@@ -50,6 +50,13 @@
       "when": 1794913364102,
       "tag": "0006_restrict_team_catalog_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794913496094,
+      "tag": "0007_restrict_agent_catalog_reads",
+      "breakpoints": true
     }
   ]
 }
