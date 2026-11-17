@@ -1,0 +1,1024 @@
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  Bot,
+  Camera,
+  Check,
+  Coins,
+  ImageIcon,
+  Images,
+  Info,
+  LayoutDashboard,
+  Lock,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
+import {
+  CAMPAIGN_ACTIONS,
+  CAMPAIGN_STYLES,
+  CAMPAIGN_TYPES,
+  CAMPAIGN_THEMES,
+  DEMO_CONFIG,
+  DEMO_MODE,
+  DEMO_PRODUCTS,
+  EMPTY_DRAFT,
+  IMAGE_COUNT_OPTIONS,
+  PRODUCT_CATEGORIES,
+  type CampaignActionId,
+  type CampaignDraft,
+  type CampaignStyle,
+  type UploadedImage,
+} from '@/lib/studio-campaign';
+import { cn } from '@/lib/utils';
+
+type Stage = 'config' | 'checkout';
+type WizardStep = 'campaign' | 'action' | 'upload' | 'theme' | 'settings';
+
+const STEPS: { id: WizardStep; label: string }[] = [
+  { id: 'campaign', label: 'Campanha' },
+  { id: 'action', label: 'Ação' },
+  { id: 'upload', label: 'Imagem' },
+  { id: 'theme', label: 'Tema' },
+  { id: 'settings', label: 'Ajustes' },
+];
+
+
+
+const ACCEPTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+
+const FIELD_CLASS =
+  'w-full rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3.5 text-base text-white placeholder:text-zinc-500 outline-none transition-colors duration-200 focus:border-[#E5484D]/60 focus:bg-white/[0.06]';
+
+const PRIMARY_BUTTON_CLASS =
+  'inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] px-7 py-4 text-base font-semibold tracking-wide text-white shadow-[0_12px_40px_-12px_rgba(229,72,77,0.9)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_50px_-10px_rgba(220,38,38,0.8)] active:translate-y-0 disabled:pointer-events-none disabled:opacity-40 disabled:hover:translate-y-0';
+
+const SECONDARY_BUTTON_CLASS =
+  'inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/20 px-6 py-3.5 text-sm font-semibold text-white transition-colors duration-300 hover:bg-white/5 sm:w-auto';
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isProcessable(file: File): boolean {
+  return ACCEPTED_TYPES.includes(file.type) && file.size <= DEMO_CONFIG.maxUploadMb * 1024 * 1024;
+}
+
+function SectionLabel({ step, title, hint }: { step: string; title: string; hint?: string }) {
+  return (
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#E5484D]">{step}</p>
+      <h3 className="mt-2 font-[family-name:var(--font-sora)] text-xl font-semibold text-white sm:text-2xl">{title}</h3>
+      {hint ? <p className="mt-2 text-sm leading-relaxed text-zinc-400">{hint}</p> : null}
+    </div>
+  );
+}
+
+function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, delay }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function WatermarkOverlay({ label = 'PRÉVIA' }: { label?: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-8 overflow-hidden bg-black/25 p-4">
+      {Array.from({ length: 12 }).map((_, i) => (
+        <span key={i} className="-rotate-[24deg] text-[11px] font-bold uppercase tracking-[0.3em] text-white/45 sm:text-xs">
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function BlurOverlay() {
+  return <div className="pointer-events-none absolute inset-0 z-10 bg-black/45 backdrop-blur-md" />;
+}
+
+function SectionCard({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div
+      className={cn(
+        'rounded-3xl border border-white/10 bg-[#111]/80 p-5 shadow-[0_20px_50px_-30px_rgba(0,0,0,0.9)] sm:p-6',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function UploadBox({
+  label,
+  image,
+  onPick,
+  onRemove,
+  acceptCamera,
+}: {
+  label: string;
+  image: UploadedImage | null;
+  onPick: (file: File) => void;
+  onRemove: () => void;
+  acceptCamera?: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleFile = useCallback(
+    (file: File | undefined) => {
+      if (!file) return;
+      if (!isProcessable(file)) {
+        setError(`Use JPG, PNG ou WEBP de até ${DEMO_CONFIG.maxUploadMb} MB.`);
+        return;
+      }
+      setError(null);
+      onPick(file);
+    },
+    [onPick],
+  );
+
+  return (
+    <div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ACCEPTED_TYPES.join(',')}
+        className="hidden"
+        onChange={(e) => {
+          handleFile(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+      {acceptCamera ? (
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            handleFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      ) : null}
+
+      {image ? (
+        <div className="flex flex-col gap-4 rounded-3xl border border-[#E5484D]/30 bg-[#E5484D]/[0.06] p-4 sm:flex-row sm:items-center">
+          <img src={image.url} alt={`Referência: ${image.name}`} className="h-24 w-full rounded-2xl object-cover sm:h-20 sm:w-20" />
+          <div className="min-w-0 flex-1">
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D]/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#FCA5A5]">
+              <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Referência recebida
+            </p>
+            <p className="mt-1.5 truncate text-sm font-medium text-white">{image.name}</p>
+            <p className="text-xs text-zinc-400">
+              {image.mimeType.replace('image/', '').toUpperCase()} · {formatBytes(image.sizeBytes)}
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="rounded-full border border-white/20 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-white/10"
+            >
+              Trocar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onRemove();
+                setError(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-white/10 px-4 py-2 text-xs font-medium text-zinc-400 transition-colors hover:border-[#E5484D]/40 hover:text-[#FCA5A5]"
+            >
+              <Trash2 className="h-3 w-3" aria-hidden="true" />
+              Remover
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            handleFile(e.dataTransfer.files?.[0]);
+          }}
+          className={cn(
+            'flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed p-6 text-center transition-colors duration-300 sm:p-8',
+            dragging ? 'border-[#E5484D] bg-[#E5484D]/10' : 'border-white/15 bg-white/[0.03] hover:border-white/30',
+          )}
+        >
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E5484D]/15 text-[#FCA5A5]">
+            <Upload className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="text-sm font-medium text-white">{label}</p>
+          <p className="max-w-xs text-xs leading-relaxed text-zinc-400">
+            Envie uma imagem nítida para preservar melhor os detalhes. JPG, PNG ou WEBP até {DEMO_CONFIG.maxUploadMb} MB.
+          </p>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="rounded-full border border-[#E5484D]/50 bg-[#E5484D]/15 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#E5484D]/25"
+            >
+              Enviar imagem
+            </button>
+            {acceptCamera ? (
+              <button
+                type="button"
+                onClick={() => cameraRef.current?.click()}
+                className="inline-flex items-center gap-2 rounded-full border border-white/20 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+              >
+                <Camera className="h-4 w-4" aria-hidden="true" />
+                Abrir câmera
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+      {error ? (
+        <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-[#FCA5A5]">
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ThumbStrip({
+  images,
+  onRemove,
+  onAdd,
+  max,
+}: {
+  images: UploadedImage[];
+  onRemove: (id: string) => void;
+  onAdd: (file: File) => void;
+  max: number;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  if (images.length === 0 && max > 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-[#E5484D]/40 hover:text-white"
+      >
+        <Images className="h-3.5 w-3.5" aria-hidden="true" />
+        Adicionar até {max} imagens de apoio
+      </button>
+    );
+  }
+  return (
+    <div className="mt-1">
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ACCEPTED_TYPES.join(',')}
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          files.forEach((file) => {
+            if (isProcessable(file)) onAdd(file);
+          });
+          e.target.value = '';
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        {images.map((img) => (
+          <div key={img.id} className="group relative">
+            <img src={img.url} alt={`Referência complementar: ${img.name}`} className="h-14 w-14 rounded-xl object-cover" />
+            <button
+              type="button"
+              onClick={() => onRemove(img.id)}
+              aria-label={`Remover ${img.name}`}
+              className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-[#0A0A0B] text-zinc-300 transition-colors hover:text-[#FCA5A5]"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </div>
+        ))}
+        {images.length < max ? (
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="flex h-14 w-14 items-center justify-center rounded-xl border border-dashed border-white/20 text-zinc-400 transition-colors hover:border-[#E5484D]/50 hover:text-white"
+            aria-label="Adicionar imagens de apoio"
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      <p className="mt-2 text-xs text-zinc-500">
+        {images.length} de {max} imagens de apoio
+      </p>
+    </div>
+  );
+}
+
+function ConsentCheckbox({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-colors hover:border-white/20">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#E5484D]" />
+      <span className="text-sm leading-relaxed text-zinc-200">{label}</span>
+    </label>
+  );
+}
+
+function Stepper({ current, onJump }: { current: WizardStep; onJump: (step: WizardStep) => void }) {
+  const currentIndex = STEPS.findIndex((s) => s.id === current);
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:gap-2">
+      {STEPS.map((step, i) => {
+        const done = i < currentIndex;
+        const active = i === currentIndex;
+        const clickable = done || i === currentIndex;
+        return (
+          <button
+            key={step.id}
+            type="button"
+            disabled={!clickable}
+            onClick={() => clickable && onJump(step.id)}
+            className={cn(
+              'flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-200 sm:text-sm',
+              active
+                ? 'bg-[#E5484D]/15 text-[#FCA5A5]'
+                : done
+                  ? 'text-white hover:bg-white/5'
+                  : 'text-zinc-500',
+              !clickable && 'cursor-default',
+            )}
+          >
+            <span
+              className={cn(
+                'flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold sm:h-6 sm:w-6 sm:text-xs',
+                active
+                  ? 'bg-[#E5484D] text-white'
+                  : done
+                    ? 'bg-[#E5484D]/30 text-[#FCA5A5]'
+                    : 'bg-white/10 text-zinc-400',
+              )}
+            >
+              {done ? <Check className="h-3 w-3" aria-hidden="true" /> : i + 1}
+            </span>
+            <span className="hidden sm:inline">{step.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function StepperConnector({ current }: { current: WizardStep }) {
+  const currentIndex = STEPS.findIndex((s) => s.id === current);
+  return (
+    <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-white/8">
+      <div
+        className="h-full rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] transition-all duration-500"
+        style={{ width: `${((currentIndex + 1) / STEPS.length) * 100}%` }}
+      />
+    </div>
+  );
+}
+
+function getTheme(themeId: string | null) {
+  return CAMPAIGN_THEMES.find((t) => t.id === themeId) ?? null;
+}
+function getType(typeId: string | null) {
+  return CAMPAIGN_TYPES.find((t) => t.id === typeId) ?? null;
+}
+
+export function StudioCreator() {
+  const [stage, setStage] = useState<Stage>('config');
+  const [step, setStep] = useState<WizardStep>('campaign');
+  const [draft, setDraft] = useState<CampaignDraft>(EMPTY_DRAFT);
+  const [productSearch, setProductSearch] = useState('');
+  const [productCategory, setProductCategory] = useState<string>('Todas');
+
+  // Identification
+
+  const [previewIndex, setPreviewIndex] = useState(0);
+  const creatorRef = useRef<HTMLDivElement>(null);
+  const stepAnchorRef = useRef<HTMLDivElement>(null);
+
+  const type = getType(draft.typeId);
+  const theme = getTheme(draft.themeId);
+  const needsRef = !type || !type.showProductSelector || draft.productNotRegistered || (!!draft.productId && draft.productId !== null);
+  const action = CAMPAIGN_ACTIONS.find((a) => a.id === draft.actionId) ?? null;
+
+  const consentOk = !type?.showChildConsent && !type?.showPersonFields && !type?.showPetFields ? true : draft.consentGiven;
+
+  const stepDone: Record<WizardStep, boolean> = {
+    campaign: !!draft.typeId,
+    action: !!draft.actionId,
+    upload: !!draft.mainRef || (!!draft.productId && !draft.productNotRegistered),
+    theme: !!draft.themeId,
+    settings: !!draft.themeId,
+  };
+
+  const canProceed = stepDone[step];
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    return DEMO_PRODUCTS.filter((p) => {
+      const matchesCategory = productCategory === 'Todas' || p.category === productCategory;
+      const matchesQuery = !q || p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q);
+      return matchesCategory && matchesQuery;
+    });
+  }, [productSearch, productCategory]);
+
+  const scrollToStep = useCallback(() => {
+    stepAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  const goToStep = useCallback(
+    (next: WizardStep) => {
+      setStep(next);
+      requestAnimationFrame(scrollToStep);
+    },
+    [scrollToStep],
+  );
+
+  const handlePickFile = (file: File) => {
+    const url = URL.createObjectURL(file);
+    setDraft((prev) => ({
+      ...prev,
+      mainRef: { id: `ref-${Date.now()}`, file, url, name: file.name, sizeBytes: file.size, mimeType: file.type },
+    }));
+  };
+
+  const advanceFromUpload = () => goToStep('theme');
+
+  if (stage === 'checkout') {
+    return (
+      <div ref={creatorRef} className="relative overflow-hidden border-y border-white/10 bg-[#0D0D0F] py-16 sm:py-20">
+        <div className="pointer-events-none absolute -right-32 top-10 h-[400px] w-[400px] rounded-full bg-[#7C1D1F]/20 blur-[120px]" />
+        <div className="relative mx-auto max-w-5xl px-5 sm:px-8">
+          <div className="text-center">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#E5484D]/30 bg-[#E5484D]/10 px-4 py-1.5 text-xs font-medium text-[#FCA5A5]">
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              Checkout
+            </span>
+            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-2xl font-semibold text-white sm:text-4xl">
+              Escolha como deseja liberar seu álbum
+            </h2>
+            <p className="mt-3 text-sm text-zinc-300 sm:text-base">
+              {type?.title} · {theme?.name} · {draft.imageCount} imagens
+            </p>
+          </div>
+
+          <div role="status" className="mt-8 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-amber-100">
+            O Stripe ainda não está conectado. Este checkout está indisponível: nenhum pagamento será cobrado e nenhuma compra ou geração real será liberada.
+          </div>
+
+          <div className="mt-5 grid gap-5 lg:grid-cols-2">
+            <div className="relative flex flex-col rounded-3xl border border-[#E5484D]/50 bg-gradient-to-b from-[#1A0D0E] to-[#111] p-6 shadow-[0_0_80px_-20px_rgba(229,72,77,0.5)] sm:p-8">
+              <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-white">
+                Recomendado
+              </span>
+              <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">Plano Pro</h3>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-300">Crie campanhas todos os meses com um desconto especial.</p>
+              <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm text-zinc-200">
+                {['Mais campanhas por mês', 'Desconto especial', 'Álbum em alta resolução', 'Sem marca d\u2019água', 'Biblioteca de templates', 'Histórico de campanhas'].map((f) => (
+                  <li key={f} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <button type="button" disabled className={cn(PRIMARY_BUTTON_CLASS, 'mt-6')}>
+                Stripe ainda não ativado
+              </button>
+            </div>
+
+            <div className="flex flex-col rounded-3xl border border-white/10 bg-[#111]/80 p-6 sm:p-8">
+              <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">Pagamento único</h3>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-300">Libere apenas este álbum sem assinatura.</p>
+              <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm text-zinc-200">
+                {['Liberação deste álbum', 'Imagens em alta resolução', 'Download completo', 'Sem compromisso mensal'].map((f) => (
+                  <li key={f} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <button type="button" disabled className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/20 px-6 py-4 text-base font-semibold text-white opacity-50">
+                Pagamento indisponível
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-6 text-center">
+            <button type="button" onClick={() => setStage('config')} className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 transition-colors hover:text-white">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Voltar e editar campanha
+            </button>
+            {DEMO_MODE ? <p className="mt-4 text-[11px] uppercase tracking-widest text-zinc-600">Modo de demonstração.</p> : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isLastStep = step === 'settings';
+  const stepIndex = STEPS.findIndex((s) => s.id === step);
+
+  const stepContent: Record<WizardStep, React.ReactNode> = {
+    campaign: (
+      <SectionCard>
+        <SectionLabel step="Etapa 1" title="O que você quer criar?" hint="Escolha o tipo de campanha. As ações aparecem na próxima etapa." />
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {CAMPAIGN_TYPES.map((t) => {
+            const selected = draft.typeId === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setDraft((p) => ({ ...p, typeId: t.id, consentGiven: false, actionId: null }))}
+                className={cn(
+                  'flex items-start gap-3 rounded-2xl border p-4 text-left transition-all duration-300',
+                  selected ? 'border-[#E5484D]/60 bg-[#E5484D]/10 shadow-[0_0_30px_-10px_rgba(229,72,77,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.05]',
+                )}
+              >
+                <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', selected ? 'bg-[#E5484D]/20 text-[#FCA5A5]' : 'bg-white/[0.06] text-zinc-300')}>
+                  <t.icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-white">{t.title}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-zinc-400">{t.description}</span>
+                </span>
+                {selected ? <Check className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      </SectionCard>
+    ),
+    action: (
+      <SectionCard>
+        <SectionLabel
+          step="Etapa 2"
+          title="O que deseja fazer?"
+          hint={`Dentro de "${type?.title ?? ''}", escolha a ação que os agentes vão executar.`}
+        />
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {CAMPAIGN_ACTIONS.map((a) => {
+            const selected = draft.actionId === a.id;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => setDraft((p) => ({ ...p, actionId: a.id }))}
+                className={cn(
+                  'flex items-start gap-3 rounded-2xl border p-5 text-left transition-all duration-300',
+                  selected ? 'border-[#E5484D]/60 bg-[#E5484D]/10 shadow-[0_0_30px_-10px_rgba(229,72,77,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.05]',
+                )}
+              >
+                <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', selected ? 'bg-[#E5484D]/20 text-[#FCA5A5]' : 'bg-white/[0.06] text-zinc-300')}>
+                  <a.icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-white">{a.title}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-zinc-400">{a.description}</span>
+                </span>
+                {selected ? <Check className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      </SectionCard>
+    ),
+    upload: (
+      <>
+        <SectionCard>
+          <SectionLabel step="Etapa 3" title="Envie sua imagem" hint="A primeira imagem será a referência principal. Você pode adicionar até 5 imagens de apoio." />
+          <div className="mt-5">
+            <UploadBox
+              label="Arraste uma foto ou toque no botão"
+              image={draft.mainRef}
+              onPick={handlePickFile}
+              onRemove={() => setDraft((p) => ({ ...p, mainRef: null }))}
+              acceptCamera
+            />
+          </div>
+          {draft.mainRef ? (
+            <div className="mt-4">
+              <ThumbStrip
+                images={draft.extraRefs}
+                max={DEMO_CONFIG.maxExtraReferences}
+                onAdd={(file) =>
+                  setDraft((p) =>
+                    p.extraRefs.length >= DEMO_CONFIG.maxExtraReferences
+                      ? p
+                      : {
+                          ...p,
+                          extraRefs: [
+                            ...p.extraRefs,
+                            {
+                              id: `extra-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                              file,
+                              url: URL.createObjectURL(file),
+                              name: file.name,
+                              sizeBytes: file.size,
+                              mimeType: file.type,
+                            },
+                          ],
+                        },
+                  )
+                }
+                onRemove={(id) => setDraft((p) => ({ ...p, extraRefs: p.extraRefs.filter((r) => r.id !== id) }))}
+              />
+            </div>
+          ) : null}
+        </SectionCard>
+
+        {type?.showProductSelector ? (
+          <SectionCard className="mt-5">
+            <SectionLabel
+              step="Produto"
+              title={draft.productNotRegistered ? 'Produto não cadastrado' : 'Escolha um produto cadastrado'}
+              hint={draft.productNotRegistered ? 'Os agentes preservarão embalagem, cores e detalhes da sua foto.' : 'Selecione um produto ou marque "não cadastrado" para enviar a imagem.'}
+            />
+            {!draft.productNotRegistered ? (
+              <>
+                <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
+                    <input type="text" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Pesquisar por nome ou marca..." className={cn(FIELD_CLASS, 'pl-11')} />
+                  </div>
+                  <select value={productCategory} onChange={(e) => setProductCategory(e.target.value)} className={cn(FIELD_CLASS, 'sm:w-56')}>
+                    <option value="Todas">Todas as categorias</option>
+                    {PRODUCT_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {filteredProducts.map((p) => {
+                    const selected = draft.productId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setDraft((prev) => ({ ...prev, productId: selected ? null : p.id }))}
+                        className={cn('flex items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-300', selected ? 'border-[#E5484D]/60 bg-[#E5484D]/10' : 'border-white/10 bg-white/[0.03] hover:border-white/25')}
+                      >
+                        <img src={p.image} alt={p.name} className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-white">{p.name}</span>
+                          <span className="block text-xs text-zinc-400">{p.brand} · {p.category}</span>
+                        </span>
+                        {selected ? <Check className="h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" /> : null}
+                      </button>
+                    );
+                  })}
+                  {filteredProducts.length === 0 ? (
+                    <p className="col-span-full rounded-2xl border border-dashed border-white/15 p-4 text-center text-sm text-zinc-400">Nenhum produto encontrado. Use a opção abaixo.</p>
+                  ) : null}
+                </div>
+                <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={draft.productNotRegistered}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, productNotRegistered: e.target.checked, productId: null }))}
+                    className="h-5 w-5 accent-[#E5484D]"
+                  />
+                  Produto não cadastrado — quero enviar a imagem
+                </label>
+              </>
+            ) : (
+              <div className="mt-4">
+                <UploadBox label="Envie a imagem do produto" image={draft.mainRef} onPick={handlePickFile} onRemove={() => setDraft((p) => ({ ...p, mainRef: null }))} acceptCamera />
+                <button type="button" onClick={() => setDraft((p) => ({ ...p, productNotRegistered: false }))} className="mt-3 text-xs font-medium text-zinc-400 underline-offset-2 hover:text-white hover:underline">
+                  Ver produtos cadastrados
+                </button>
+              </div>
+            )}
+          </SectionCard>
+        ) : null}
+
+        {type?.showPersonFields ? (
+          <SectionCard className="mt-5">
+            <SectionLabel step="Contexto" title="Detalhes da pessoa" />
+            <div className="mt-5 space-y-4">
+              <input type="text" value={draft.subjectName} onChange={(e) => setDraft((p) => ({ ...p, subjectName: e.target.value }))} placeholder="Nome (opcional)" className={FIELD_CLASS} />
+              <ConsentCheckbox checked={draft.consentGiven} onChange={(v) => setDraft((p) => ({ ...p, consentGiven: v }))} label="Confirmo que tenho autorização para usar esta imagem em uma campanha gerada por IA." />
+            </div>
+          </SectionCard>
+        ) : null}
+
+        {type?.showChildConsent ? (
+          <SectionCard className="mt-5">
+            <SectionLabel step="Contexto" title="Sobre a criança" />
+            <div className="mt-5 space-y-4">
+              <input type="text" value={draft.subjectName} onChange={(e) => setDraft((p) => ({ ...p, subjectName: e.target.value }))} placeholder="Nome ou apelido (opcional)" className={FIELD_CLASS} />
+              <ConsentCheckbox checked={draft.consentGiven} onChange={(v) => setDraft((p) => ({ ...p, consentGiven: v }))} label="Sou responsável pela criança ou tenho autorização do responsável legal para usar esta imagem." />
+              <p className="flex items-start gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-xs leading-relaxed text-zinc-400">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" />
+                Não criamos campanhas adultas, sensuais, perigosas ou inadequadas envolvendo crianças. Os temas disponíveis são seguros e familiares.
+              </p>
+            </div>
+          </SectionCard>
+        ) : null}
+
+        {type?.showPetFields ? (
+          <SectionCard className="mt-5">
+            <SectionLabel step="Contexto" title="Sobre o pet" />
+            <div className="mt-5 space-y-4">
+              <input type="text" value={draft.subjectName} onChange={(e) => setDraft((p) => ({ ...p, subjectName: e.target.value }))} placeholder="Nome do animal" className={FIELD_CLASS} />
+              <input type="text" value={draft.petType} onChange={(e) => setDraft((p) => ({ ...p, petType: e.target.value }))} placeholder="Tipo de animal (cachorro, gato...)" className={FIELD_CLASS} />
+              <input type="text" value={draft.petPersonality} onChange={(e) => setDraft((p) => ({ ...p, petPersonality: e.target.value }))} placeholder="Personalidade (brincalhão, calmo, curioso...)" className={FIELD_CLASS} />
+              <ConsentCheckbox checked={draft.consentGiven} onChange={(v) => setDraft((p) => ({ ...p, consentGiven: v }))} label="Confirmo que sou responsável por esta imagem e autorizo o uso na campanha." />
+              <p className="text-xs leading-relaxed text-zinc-500">Pelagem, manchas, formato do rosto, olhos, focinho, orelhas, porte e características únicas serão preservados.</p>
+            </div>
+          </SectionCard>
+        ) : null}
+      </>
+    ),
+    theme: (
+      <SectionCard>
+        <SectionLabel step="Etapa 4" title="Escolher tema" hint="Templates prontos criados para cada ocasião." />
+        <div className="mt-5 -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0">
+          {CAMPAIGN_THEMES.map((t) => {
+            const selected = draft.themeId === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setDraft((p) => ({ ...p, themeId: t.id, imageCount: t.suggestedCount, style: t.style as CampaignStyle }))}
+                className={cn('relative w-[220px] shrink-0 snap-start overflow-hidden rounded-2xl border text-left transition-all duration-300 sm:w-auto', selected ? 'border-[#E5484D]/60 shadow-[0_0_30px_-10px_rgba(229,72,77,0.6)]' : 'border-white/10 hover:border-white/25')}
+              >
+                <img src={t.demoImages[0]} alt={`Tema: ${t.name}`} className="h-32 w-full object-cover" />
+                {selected ? (
+                  <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] text-white">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                ) : null}
+                <div className="bg-white/[0.04] p-3">
+                  <p className="text-sm font-semibold text-white">{t.name}</p>
+                  <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-zinc-400">{t.description}</p>
+                  <p className="mt-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">{t.style} · {t.suggestedCount} imagens</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </SectionCard>
+    ),
+    settings: (
+      <>
+        <SectionCard>
+          <SectionLabel step="Etapa 5" title="Conte o que você quer criar" hint="Os agentes transformam sua instrução em prompts profissionais automaticamente." />
+          <textarea value={draft.instruction} onChange={(e) => setDraft((p) => ({ ...p, instruction: e.target.value }))} rows={4} placeholder="Exemplo: quero meu cachorro em cenas engraçadas de Natal, Ano Novo e verão." className={cn(FIELD_CLASS, 'mt-5 resize-none')} />
+          <div className="mt-3 flex flex-wrap gap-2">
+            {['Quero este produto em uma campanha de Natal luxuosa.', 'Quero meu filho em um álbum de Natal alegre e familiar.', 'Quero esta pessoa usando o produto em uma campanha profissional.', 'Quero criar 8 imagens para divulgar minha marca no Instagram.'].map((ex) => (
+              <button key={ex} type="button" onClick={() => setDraft((p) => ({ ...p, instruction: ex }))} className="rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-xs text-zinc-300 transition-colors hover:border-[#E5484D]/40 hover:text-white">
+                {ex.length > 44 ? `${ex.slice(0, 44)}...` : ex}
+              </button>
+            ))}
+          </div>
+        </SectionCard>
+
+        <SectionCard className="mt-5">
+          <SectionLabel step="Ajustes" title="Configurações rápidas" />
+          <div className="mt-5 space-y-5">
+            <div>
+              <p className="text-sm font-medium text-zinc-300">Quantidade de imagens</p>
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {IMAGE_COUNT_OPTIONS.map((n) => (
+                  <button key={n} type="button" onClick={() => setDraft((p) => ({ ...p, imageCount: n }))} className={cn('rounded-xl border py-2.5 text-sm font-semibold transition-all duration-200', draft.imageCount === n ? 'border-[#E5484D]/60 bg-[#E5484D]/15 text-white' : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/25')}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-zinc-300">Estilo</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {CAMPAIGN_STYLES.map((s) => (
+                  <button key={s} type="button" onClick={() => setDraft((p) => ({ ...p, style: s }))} className={cn('rounded-full border px-4 py-2 text-xs font-medium transition-all duration-200', draft.style === s ? 'border-[#E5484D]/60 bg-[#E5484D]/15 text-white' : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/25')}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5484D]/25 bg-[#E5484D]/[0.07] px-4 py-3 text-sm">
+              <Coins className="h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" />
+              <span className="font-medium text-white">Formato da campanha: vertical 4:5 — {DEMO_CONFIG.finalWidth}x{DEMO_CONFIG.finalHeight} px</span>
+              <span className="ml-auto hidden items-center gap-1.5 text-xs text-zinc-400 sm:inline-flex">
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                Preservação: máxima
+              </span>
+            </div>
+          </div>
+        </SectionCard>
+
+        <SectionCard className="mt-5 border-[#E5484D]/30 bg-gradient-to-b from-[#1A0D0E]/60 to-[#111]/80">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E5484D]">Resumo da campanha</p>
+          <ul className="mt-3 space-y-1.5 text-sm text-zinc-300">
+            <li>Tipo: {type?.title}</li>
+            <li>Ação: {action?.title}</li>
+            <li>Tema: {theme?.name}</li>
+            <li>Referência: {draft.mainRef ? draft.mainRef.name : draft.productId ? 'Produto cadastrado' : 'Sem imagem'}</li>
+            <li>{draft.imageCount} imagens · estilo {draft.style} · vertical 4:5</li>
+          </ul>
+        </SectionCard>
+      </>
+    ),
+  };
+
+  const nextStep = () => {
+    const order: WizardStep[] = ['campaign', 'action', 'upload', 'theme', 'settings'];
+    const idx = order.indexOf(step);
+    if (idx < order.length - 1) goToStep(order[idx + 1]);
+  };
+  const prevStep = () => {
+    const order: WizardStep[] = ['campaign', 'action', 'upload', 'theme', 'settings'];
+    const idx = order.indexOf(step);
+    if (idx > 0) goToStep(order[idx - 1]);
+  };
+
+  return (
+    <section id="criar" ref={creatorRef} className="relative scroll-mt-20 overflow-hidden border-y border-white/10 bg-[#0D0D0F] py-16 sm:py-20 lg:py-28">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-40 top-32 h-[460px] w-[460px] rounded-full bg-[#E5484D]/12 blur-[130px]" />
+        <div className="absolute right-[-140px] bottom-20 h-[480px] w-[480px] rounded-full bg-[#7C1D1F]/15 blur-[140px]" />
+      </div>
+
+      <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
+        <Reveal>
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#E5484D]">Crie sua campanha com IA</p>
+            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl">
+              Transforme sua imagem em um álbum incrível.
+            </h2>
+            <p className="mt-5 text-base leading-relaxed text-zinc-300">
+              Escolha a campanha, selecione a ação, envie sua imagem e avance para o checkout. Tudo aqui, sem sair da página.
+            </p>
+          </div>
+        </Reveal>
+
+        <div ref={stepAnchorRef} className="mt-10 scroll-mt-20">
+          <SectionCard className="border-[#E5484D]/20">
+            <Stepper current={step} onJump={goToStep} />
+            <StepperConnector current={step} />
+          </SectionCard>
+        </div>
+
+        <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:gap-10">
+          <div className="space-y-5">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={step}
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.3 }}
+              >
+                {stepContent[step]}
+              </motion.div>
+            </AnimatePresence>
+
+            {step === 'upload' && draft.mainRef ? (
+              <button type="button" onClick={advanceFromUpload} className={PRIMARY_BUTTON_CLASS}>
+                Avançar para o tema
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
+          <aside className="lg:sticky lg:top-24 lg:self-start">
+            <SectionCard className="border-[#E5484D]/25 bg-gradient-to-b from-[#1A0D0E]/70 to-[#111]/90">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E5484D]">Prévia da campanha</p>
+              <div className="mt-4">
+                <div className="relative mx-auto aspect-[4/5] w-full max-w-[260px] overflow-hidden rounded-3xl border border-white/10 bg-[#0A0A0B]">
+                  {(() => {
+                    const previewPool = theme?.demoImages ?? ['/images/studio/03_serum_cana_de_acucar.png', '/images/studio/04_coca_cola_bandeja.png', '/images/studio/05_creme_rooftop_neve.png'];
+                    const src = draft.mainRef?.url ?? previewPool[previewIndex % previewPool.length];
+                    return (
+                      <>
+                        <AnimatePresence mode="wait">
+                          <motion.img key={src} src={src} alt="Prévia da campanha" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45 }} className="h-full w-full object-cover" />
+                        </AnimatePresence>
+                        <WatermarkOverlay label="DEMO" />
+                      </>
+                    );
+                  })()}
+                </div>
+                {theme ? (
+                  <div className="mt-3 flex justify-center gap-1.5">
+                    {(theme.demoImages.length > 1 ? theme.demoImages : ['/images/studio/03_serum_cana_de_acucar.png']).map((_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setPreviewIndex(i)}
+                        aria-label={`Ver prévia ${i + 1}`}
+                        className={cn('h-1.5 rounded-full transition-all duration-300', previewIndex % (theme.demoImages.length || 1) === i ? 'w-6 bg-[#E5484D]' : 'w-1.5 bg-white/25 hover:bg-white/50')}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              <ul className="mt-5 space-y-2 text-sm text-zinc-300">
+                {STEPS.map((s, i) => (
+                  <li key={s.id} className="flex items-center gap-2">
+                    <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold', stepDone[s.id] ? 'bg-[#E5484D] text-white' : i === stepIndex ? 'bg-white/20 text-white' : 'bg-white/8 text-zinc-500')}>
+                      {stepDone[s.id] ? <Check className="h-3 w-3" aria-hidden="true" /> : i + 1}
+                    </span>
+                    {s.label} {stepDone[s.id] ? '— concluído' : i === stepIndex ? '— atual' : ''}
+                  </li>
+                ))}
+              </ul>
+
+              {DEMO_MODE ? <p className="mt-4 text-center text-[11px] uppercase tracking-widest text-zinc-600">Modo de demonstração.</p> : null}
+            </SectionCard>
+          </aside>
+        </div>
+      </div>
+
+      {/* Desktop navigation bar */}
+      <div className="relative z-20 mt-8 hidden sm:block">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
+          {stepIndex > 0 ? (
+            <button type="button" onClick={prevStep} className={SECONDARY_BUTTON_CLASS}>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Voltar
+            </button>
+          ) : (
+            <span />
+          )}
+          {!isLastStep ? (
+            <button type="button" disabled={!canProceed} onClick={nextStep} className={cn(PRIMARY_BUTTON_CLASS, 'max-w-xs')}>
+              Continuar
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="button" disabled={!canProceed || !consentOk} onClick={() => setStage('checkout')} className={cn(PRIMARY_BUTTON_CLASS, 'max-w-xs')}>
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Criar meu álbum com IA
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile fixed bottom bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0A0A0B]/95 px-4 py-3 backdrop-blur-xl sm:hidden">
+        <div className="flex items-center gap-2">
+          {stepIndex > 0 ? (
+            <button type="button" onClick={prevStep} className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/20 text-white transition-colors hover:bg-white/5">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
+          {!isLastStep ? (
+            <button type="button" disabled={!canProceed} onClick={nextStep} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5')}>
+              Continuar
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="button" disabled={!canProceed || !consentOk} onClick={() => setStage('checkout')} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5')}>
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Criar meu álbum
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="pointer-events-none h-16 sm:hidden" />
+    </section>
+  );
+}

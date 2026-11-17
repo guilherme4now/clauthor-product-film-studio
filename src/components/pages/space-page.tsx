@@ -1,0 +1,1087 @@
+
+import { invokeFunction } from '@/lib/backend/invoke';
+import { FormEvent, useCallback, useEffect, useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
+import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
+import {
+  AlertCircle, ArrowRight, ArrowUp, Check, CheckCircle2, ChevronRight,
+  Clapperboard, Clock,
+  CreditCard, FileText, Home, Key, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
+  Mail, MessageSquare, Paperclip, RefreshCw, Search, Settings, ShieldCheck, Sparkles,
+  UserRound, X, Zap,
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { useAuthGuard } from '@/lib/auth-guard';
+import { productSquads, type TeamTemplate } from '@/lib/product-squads-data';
+import { buildCustomTeamTemplate, type CustomSquadRow } from '@/lib/custom-squads';
+import { needs, getNeedById, FREE_TEXT_EXAMPLE, DISAMBIGUATION_OPTIONS, type NeedConfig } from '@/lib/need-config';
+import { integrations, recentActivity, paymentIntegrations, type Integration } from '@/lib/workspace-data';
+import { cn } from '@/lib/utils';
+import { tokensToWords, tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
+import { AppShell } from '@/components/app-shell';
+import { BriefingWorkspace } from '@/components/space/briefing-workspace';
+import { ChatWorkspace } from '@/components/space/chat-workspace';
+import { PreviewWorkspace } from '@/components/space/preview-workspace';
+import { AgentLivePanel } from '@/components/space/agent-live-panel';
+import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-panel';
+import { InfluencerWizard } from '@/components/landing/influencer-wizard';
+import { WhatsAppAgentCta } from '@/components/landing/whatsapp-agent-cta';
+
+type View = 'home' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history';
+
+type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
+type Profile = {
+  full_name: string; company_name: string; company_segment: string; company_size: string;
+  role: 'member' | 'admin'; plan: string; tokens_used: number; tokens_limit: number; credits: number;
+};
+type Run = { id: string; agent_slug: string; status: string; created_at: string; input_preview?: string | null };
+type TeamStepResult = { agentSlug: string; agentName: string; output: string; tokensUsed: number; status: string };
+type RunTeamResponse = {
+  executionId?: string; squadId?: string; squadName?: string; status?: string;
+  plan?: { summary: string; taskCount: number };
+  steps?: TeamStepResult[]; finalOutput?: string; error?: string;
+  totalTokensUsed?: number;
+  scopeNotice?: string; limitationsNotice?: string;
+  reviewRules?: string[]; approvalRequiredFor?: string[];
+};
+type TeamSetting = { squad_id: string; is_active: boolean };
+type TeamSubscription = { squad_id: string; status: string };
+
+const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
+
+const VIEWS: View[] = ['home', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history'];
+const readView = (raw: string | null): View => (VIEWS.includes(raw as View) ? (raw as View) : 'home');
+
+const integrationIcons: Record<string, typeof Mail> = {
+  whatsapp: MessageSquare, gmail: Mail, crm: LayoutGrid, pipedrive: LayoutGrid,
+  facebook: MessageSquare, asaas: Zap, notion: FileText, sheets: LayoutGrid,
+  instagram: MessageSquare, outlook: Mail, slack: MessageSquare,
+};
+
+const PHASE_TEXT: Record<string, string> = {
+  preparing: 'Preparando seu pedido',
+  error: 'Não foi possível concluir',
+  awaiting_approval: 'Aguardando sua aprovação',
+  done: 'Resultado pronto',
+};
+
+const currentTime = () => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+
+function formatRelative(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const diffMs = now.getTime() - d.getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return 'agora';
+  if (diffMin < 60) return `${diffMin}min`;
+  const diffH = Math.floor(diffMin / 60);
+  if (diffH < 24) return `${diffH}h`;
+  const diffD = Math.floor(diffH / 24);
+  if (diffD < 7) return `${diffD}d`;
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(d);
+}
+
+function composeMessage(need: NeedConfig, values: Record<string, string>, routedText?: string): string {
+  const parts: string[] = [];
+  if (routedText && routedText.trim()) parts.push(`Solicitação: ${routedText.trim()}`);
+  for (const field of need.briefingFields) {
+    const val = values[field.key];
+    if (val && val.trim()) parts.push(`${field.label}\n${val.trim()}`);
+  }
+  return parts.join('\n\n');
+}
+
+function SpaceContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const auth = useAuthGuard('user');
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [teamSettings, setTeamSettings] = useState<TeamSetting[]>([]);
+  const [teamSubs, setTeamSubs] = useState<TeamSubscription[]>([]);
+  const [customTeams, setCustomTeams] = useState<TeamTemplate[]>([]);
+  const [view, setViewState] = useState<View>(() => readView(searchParams.get('view')));
+
+  const setView = (v: View) => {
+    setViewState(v);
+    router.replace(`/space?view=${v}`);
+  };
+  useEffect(() => { setViewState(readView(searchParams.get('view'))); }, [searchParams]);
+  const [selectedNeed, setSelectedNeed] = useState<NeedConfig | null>(null);
+  const [briefingValues, setBriefingValues] = useState<Record<string, string>>({});
+  const [routedText, setRoutedText] = useState('');
+  const [routedTeamId, setRoutedTeamId] = useState('');
+  const [freeText, setFreeText] = useState('');
+  const [routing, setRouting] = useState(false);
+  const [disambiguation, setDisambiguation] = useState<{ reason: string; suggestedTeamId?: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [executionResult, setExecutionResult] = useState<RunTeamResponse | null>(null);
+  const [executionError, setExecutionError] = useState('');
+  const [executionNotice, setExecutionNotice] = useState<{ scope: string; limitations: string } | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<string | null>(null);
+  const [composedBriefing, setComposedBriefing] = useState('');
+  const [hiringTeam, setHiringTeam] = useState<TeamTemplate | null>(null);
+  const [hiring, setHiring] = useState(false);
+  const [showSupport, setShowSupport] = useState(false);
+  const [ticketForm, setTicketForm] = useState({ subject: '', message: '' });
+  const [submittingTicket, setSubmittingTicket] = useState(false);
+  const [integrationState, setIntegrationState] = useState<Record<string, 'connected' | 'disconnected'>>(
+    Object.fromEntries(integrations.map((i) => [i.id, 'disconnected']))
+  );
+  const [connectingIntegration, setConnectingIntegration] = useState<Integration | null>(null);
+  const [showWhatsappConnection, setShowWhatsappConnection] = useState(false);
+  const [wizardTeam, setWizardTeam] = useState<TeamTemplate | null>(null);
+  const [agentSearch, setAgentSearch] = useState('');
+  const [historySearch, setHistorySearch] = useState('');
+  const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
+  const [executionSince, setExecutionSince] = useState<{ teamId: string; since: string } | null>(null);
+  const [liveTasks, setLiveTasks] = useState<Array<{ agent_name: string; status: string; description: string; output_data: string | null }>>([]);
+  const [homeAttachments, setHomeAttachments] = useState<Array<{ name: string; path: string; size: number }>>([]);
+  const [homeUploading, setHomeUploading] = useState(false);
+  const [homeUploadError, setHomeUploadError] = useState('');
+  const [hiringError, setHiringError] = useState('');
+  const [supportError, setSupportError] = useState('');
+  const [ticketSuccess, setTicketSuccess] = useState(false);
+
+  const HOME_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+
+  const handleHomeFileUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    if (!HOME_ACCEPTED_TYPES.includes(file.type)) {
+      setHomeUploadError('Tipo não suportado. Use PDF, Word, Excel, imagem ou texto.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setHomeUploadError('O arquivo deve ter no máximo 10MB.');
+      return;
+    }
+    setHomeUploading(true); setHomeUploadError('');
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData.session) throw new Error('Faça login para anexar arquivos.');
+      const userId = sessionData.session.user.id;
+      const ext = (file.name.split('.').pop() || 'file').toLowerCase().replace(/[^a-z0-9]/g, '') || 'file';
+      const path = `${userId}/home/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+      const { error } = await supabase.storage.from('squad-attachments').upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw new Error('Não foi possível enviar o arquivo. Tente novamente.');
+      setHomeAttachments((prev) => [...prev, { name: file.name, path, size: file.size }]);
+    } catch (err) {
+      setHomeUploadError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
+    } finally {
+      setHomeUploading(false);
+    }
+  };
+
+  const removeHomeAttachment = async (att: { name: string; path: string; size: number }) => {
+    await supabase.storage.from('squad-attachments').remove([att.path]);
+    setHomeAttachments((prev) => prev.filter((a) => a.path !== att.path));
+  };
+
+  const navigate = useCallback((path: string) => { router.push(path); }, [router]);
+
+  const subscribedTeamIds = useMemo(() => new Set(teamSubs.filter((s) => s.status === 'active' || s.status === 'trialing').map((s) => s.squad_id)), [teamSubs]);
+
+  const activeTeamId = selectedNeed?.squadId || routedTeamId;
+  const allTeams = useMemo(() => [...productSquads, ...customTeams], [customTeams]);
+  const activeTeam = useMemo(() => allTeams.find((s) => s.id === activeTeamId) ?? null, [allTeams, activeTeamId]);
+
+  const executionPhase = sending ? 'preparing' : executionError ? 'error' : pendingApproval ? 'awaiting_approval' : executionResult ? 'done' : 'preparing';
+
+  const loadWorkspace = useCallback(async () => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) { navigate('/login'); return; }
+    const userId = sessionData.session.user.id;
+    const [profileResult, runsResult, teamSettingsResult, subsResult, whatsappResult] = await Promise.all([
+      supabase.from('company_profiles').select('full_name, company_name, company_segment, company_size, role, plan, tokens_used, tokens_limit, credits').eq('id', userId).maybeSingle(),
+      supabase.from('agent_runs').select('id, agent_slug, status, created_at, input_preview').eq('user_id', userId).order('created_at', { ascending: false }).limit(20),
+      supabase.from('squad_settings').select('squad_id, is_active'),
+      supabase.from('user_squad_subscriptions').select('squad_id, status').eq('user_id', userId),
+      supabase.from('whatsapp_connections').select('status').eq('user_id', userId).maybeSingle(),
+    ]);
+    if (profileResult.error) { setError('Não foi possível carregar seu espaço agora.'); setLoading(false); return; }
+    setProfile(profileResult.data as Profile | null);
+    setRuns((runsResult.data as Run[]) ?? []);
+    setTeamSettings((teamSettingsResult.data as TeamSetting[]) ?? []);
+    setTeamSubs((subsResult.data as TeamSubscription[]) ?? []);
+    const { data: customRows } = await supabase
+      .from('squad_configs')
+      .select('id, name, description, objective, agents')
+      .like('id', 'squad-custom-%')
+      .eq('is_active', true);
+    const customSquads = (customRows as CustomSquadRow[] | null) ?? [];
+    const agentIds = Array.from(new Set(customSquads.flatMap((row) => row.agents)));
+    const agentNames = new Map<string, string>();
+    if (agentIds.length > 0) {
+      const { data: agentRows } = await supabase.from('agent_catalog').select('id, name').in('id', agentIds);
+      (agentRows as Array<{ id: string; name: string }> | null)?.forEach((a) => agentNames.set(a.id, a.name));
+    }
+    setCustomTeams(customSquads.map((row) => buildCustomTeamTemplate(row, agentNames)));
+    const { data: integrationData } = await supabase.from('user_integrations').select('provider, status, display_name').eq('user_id', userId);
+    if (integrationData) {
+      const dbState: Record<string, 'connected' | 'disconnected'> = {};
+      (integrationData as UserIntegration[]).forEach((ui) => { dbState[ui.provider] = ui.status === 'connected' ? 'connected' : 'disconnected'; });
+      setIntegrationState((prev) => ({ ...prev, ...dbState }));
+    }
+    const whatsappConnection = whatsappResult.data;
+    if (!whatsappResult.error && whatsappConnection) {
+      setIntegrationState((prev) => ({ ...prev, whatsapp: whatsappConnection.status === 'connected' ? 'connected' : 'disconnected' }));
+    }
+    setLoading(false);
+  }, [navigate]);
+
+  useEffect(() => { if (auth.state === 'authenticated') loadWorkspace(); }, [loadWorkspace, auth.state]);
+
+  const signOut = async () => { await supabase.auth.signOut(); navigate('/'); };
+
+  const goHome = () => {
+    setView('home'); setSelectedNeed(null); setBriefingValues({}); setRoutedText(''); setRoutedTeamId('');
+    setExecutionResult(null); setExecutionError(''); setExecutionNotice(null); setPendingApproval(null);
+    setDisambiguation(null); setFreeText(''); setError(''); setLiveExecutionId(null); setLiveTasks([]);
+  };
+
+  useEffect(() => {
+    if (!liveExecutionId) return;
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const poll = async () => {
+      const { data } = await supabase
+        .from('squad_tasks')
+        .select('agent_name, status, description, output_data')
+        .eq('execution_id', liveExecutionId)
+        .order('step_order', { ascending: true });
+      if (!data) return;
+      setLiveTasks(data as typeof liveTasks);
+      const allSettled = data.length > 0 && data.every((t) => t.status === 'completed' || t.status === 'failed');
+      if (allSettled && interval) clearInterval(interval);
+    };
+    poll();
+    interval = setInterval(poll, 1500);
+    return () => { if (interval) clearInterval(interval); };
+  }, [liveExecutionId]);
+
+  useEffect(() => {
+    if (!sending || liveExecutionId || !executionSince) return;
+    const findRun = async () => {
+      const { data } = await supabase
+        .from('squad_runs')
+        .select('id')
+        .eq('squad_config_id', executionSince.teamId)
+        .gte('created_at', executionSince.since)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (data?.id) setLiveExecutionId(data.id as string);
+    };
+    void findRun();
+    const interval = setInterval(findRun, 1500);
+    return () => clearInterval(interval);
+  }, [sending, liveExecutionId, executionSince]);
+
+  const selectNeed = (need: NeedConfig) => {
+    setDisambiguation(null); setError('');
+    if (need.id === 'custom') {
+      setSelectedNeed(need); setBriefingValues({}); setRoutedText(''); setRoutedTeamId('');
+      setView('briefing'); return;
+    }
+    const isSubscribed = subscribedTeamIds.has(need.squadId);
+    if (!isSubscribed) {
+      const team = allTeams.find((s) => s.id === need.squadId);
+      if (team) setHiringTeam(team);
+      return;
+    }
+    setSelectedNeed(need); setBriefingValues({}); setRoutedText(''); setRoutedTeamId('');
+    setView('briefing');
+  };
+
+  const routeFreeText = async (text: string) => {
+    if (!text.trim() || routing) return;
+    setRouting(true); setDisambiguation(null); setError('');
+    try {
+      const { data, error: invokeError } = await invokeFunction('route-request', { body: { text } });
+      if (invokeError) throw new Error(invokeError.message);
+      if (data?.error) throw new Error(data.error);
+      if (data?.needs_disambiguation) {
+        setDisambiguation({ reason: data.reason ?? 'Não foi possível entender claramente o que você precisa.', suggestedTeamId: data.suggested_squad_id });
+        setRouting(false); return;
+      }
+      const teamId = data?.squad_id;
+      if (!teamId) { setDisambiguation({ reason: 'Não foi possível identificar o fluxo.' }); setRouting(false); return; }
+      const isSubscribed = subscribedTeamIds.has(teamId);
+      if (!isSubscribed) {
+        const team = allTeams.find((s) => s.id === teamId);
+        if (team) setHiringTeam(team);
+        setRouting(false); return;
+      }
+      const need = needs.find((n) => n.squadId === teamId);
+      if (need) {
+        setSelectedNeed(need); setBriefingValues({}); setRoutedText(text); setRoutedTeamId('');
+        setView('briefing');
+      } else {
+        const customNeed = getNeedById('custom');
+        if (customNeed) { setSelectedNeed(customNeed); setBriefingValues({ descricao: text }); setRoutedText(''); setRoutedTeamId(teamId); setView('briefing'); }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível classificar sua solicitação.');
+    } finally { setRouting(false); }
+  };
+
+  const submitBriefing = () => {
+    if (!selectedNeed) return;
+    for (const field of selectedNeed.briefingFields) {
+      if (field.required && !(briefingValues[field.key]?.trim())) return;
+    }
+    setView('preview');
+  };
+
+  const startExecution = async () => {
+    if (!selectedNeed) return;
+    let teamId = selectedNeed.squadId || routedTeamId;
+    const message = composeMessage(selectedNeed, briefingValues, routedText);
+    if (!teamId) {
+      setRouting(true);
+      try {
+        const { data, error: invokeError } = await invokeFunction('route-request', { body: { text: message } });
+        if (invokeError) throw new Error(invokeError.message);
+        if (data?.error) throw new Error(data.error);
+        if (data?.needs_disambiguation) {
+          setDisambiguation({ reason: data.reason ?? 'Não foi possível entender claramente o que você precisa.', suggestedTeamId: data.suggested_squad_id });
+          setRouting(false); return;
+        }
+        teamId = data?.squad_id;
+        if (!teamId) { setDisambiguation({ reason: 'Não foi possível identificar o fluxo.' }); setRouting(false); return; }
+        setRoutedTeamId(teamId);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao rotear solicitação.');
+        setRouting(false); return;
+      }
+      setRouting(false);
+    }
+    if (!teamId) return;
+    setView('execution'); setSending(true); setExecutionResult(null); setExecutionError('');
+    setExecutionNotice(null); setPendingApproval(null); setComposedBriefing(message);
+    setLiveExecutionId(null);
+    setExecutionSince({ teamId, since: new Date(Date.now() - 5000).toISOString() });
+    try {
+      const attachments = homeAttachments.map((att) => ({ path: att.path, name: att.name }));
+      const { data, error: invokeError } = await invokeFunction('run-squad', { body: { squadId: teamId, message, attachments } });
+      if (invokeError) throw new Error(invokeError.message || 'Falha ao executar.');
+      if (data?.error && !data?.status) throw new Error(data.error);
+      const result = data as RunTeamResponse;
+      setExecutionResult(result);
+      if (result.executionId) setLiveExecutionId(result.executionId);
+      if (result.scopeNotice || result.limitationsNotice) setExecutionNotice({ scope: result.scopeNotice ?? '', limitations: result.limitationsNotice ?? '' });
+      if (result.status === 'waiting_approval' && result.executionId) setPendingApproval(result.executionId);
+      if (result.status === 'failed' || result.status === 'timed_out') setExecutionError(result.error ?? 'Não foi possível concluir a execução.');
+      loadWorkspace();
+    } catch (err) {
+      setExecutionError(err instanceof Error ? err.message : 'Não foi possível concluir.');
+    } finally { setSending(false); }
+  };
+
+  const handleApproval = async (action: 'approve' | 'reject' | 'request_changes') => {
+    if (!pendingApproval) return;
+    try {
+      const { data, error: invokeError } = await invokeFunction('approve-execution', { body: { executionId: pendingApproval, action } });
+      if (invokeError) throw new Error(invokeError.message);
+      if (data?.error) throw new Error(data.error);
+      setPendingApproval(null);
+      setExecutionResult((prev) => (prev ? { ...prev, status: data.status } : prev));
+      setExecutionNotice({ scope: data.message ?? '', limitations: '' });
+    } catch (err) { setExecutionError(err instanceof Error ? err.message : 'Erro ao processar aprovação.'); }
+  };
+
+  const handleHireTeam = async () => {
+    if (!hiringTeam) return;
+    setHiring(true);
+    const { error: trialError } = await supabase.rpc('start_team_trial', { p_squad_id: hiringTeam.id, p_squad_name: hiringTeam.name });
+    setHiring(false);
+    if (trialError) {
+      setHiringError(trialError.message.includes('already_subscribed') ? 'Você já tem este time de agentes.' : 'Não foi possível ativar o time de agentes agora.');
+      setHiring(false);
+      return;
+    }
+    setHiringTeam(null); setHiringError(''); await loadWorkspace();
+  };
+
+  const openTeam = (team: TeamTemplate) => {
+    const need = needs.find((n) => n.squadId === team.id);
+    if (team.usesWizard) { setWizardTeam(team); return; }
+    if (need) { selectNeed(need); return; }
+    const customNeed = getNeedById('custom');
+    if (!customNeed) return;
+    setSelectedNeed(customNeed); setBriefingValues({ descricao: team.description });
+    setRoutedText(''); setRoutedTeamId(team.id);
+    setView('briefing');
+  };
+
+  const submitTicket = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!ticketForm.subject.trim() || !ticketForm.message.trim()) return;
+    setSubmittingTicket(true);
+    const { error: ticketError } = await supabase.from('support_tickets').insert(ticketForm);
+    setSubmittingTicket(false);
+    if (ticketError) { setSupportError('Não foi possível abrir o chamado.'); return; }
+    setTicketForm({ subject: '', message: '' }); setTicketSuccess(true); setSupportError('');
+    setTimeout(() => { setShowSupport(false); setTicketSuccess(false); }, 2500);
+  };
+
+  const anyModalOpen = Boolean(connectingIntegration || showWhatsappConnection || hiringTeam || showSupport);
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setConnectingIntegration(null); setShowWhatsappConnection(false); setHiringTeam(null); setShowSupport(false);
+      setHiringError(''); setSupportError('');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [anyModalOpen]);
+
+  const onOverlayClick = (close: () => void) => (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (e.target === e.currentTarget) close();
+  };
+
+  const copyToClipboard = (text: string) => { navigator.clipboard.writeText(text); };
+
+  if (auth.state === 'loading') return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
+  if (loading) return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
+  if (error && !profile) return <div className="ds-empty"><p>{error}</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Voltar</button></div>;
+  if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
+
+  const tokenPercent = profile.tokens_limit > 0 ? Math.min(100, Math.round((profile.tokens_used / profile.tokens_limit) * 100)) : 0;
+  const firstName = (profile.full_name ?? '').split(' ')[0];
+  const connectedCount = Object.values(integrationState).filter((s) => s === 'connected').length;
+
+  const headerTitle: Record<View, string> = {
+    home: `Olá, ${firstName}`,
+    briefing: selectedNeed?.title ?? 'Briefing',
+    preview: 'Revisar antes de começar',
+    execution: PHASE_TEXT[executionPhase],
+    explore: 'Explorar times de agentes',
+    integrations: 'Integrações',
+    account: 'Conta',
+    agents: 'Central de agentes',
+    history: 'Histórico de conversas',
+  };
+
+  return (
+    <div className="app-content-wide workspace-surface">
+      {/* Token chip + title */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-.03em' }}>{headerTitle[view]}</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="ms-credit-chip" title="Créditos para gerar vídeos">
+            <Sparkles size={12} /><span>{profile.credits} créditos</span>
+          </div>
+          <div className={cn('ms-token-chip', tokenPercent >= 80 && 'is-warning', tokenPercent >= 95 && 'is-critical')} title={TOKEN_TOOLTIP}>
+            <Zap size={11} />
+            <span className="ms-token-chip-label">{tokensToWords(profile.tokens_used)}<i>/</i>{tokensToWords(profile.tokens_limit)}</span>
+            <span className="ms-token-chip-pct">{tokenPercent}%</span>
+            <div className="ms-token-chip-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
+          </div>
+        </div>
+      </div>
+
+      <div className="ms-content-body">
+          {/* ── Home view (chat-first) ── */}
+          {view === 'home' && (
+            <div className="ms-chat-home">
+              <div className="ms-welcome-panel">
+                <div>
+                  <span className="ms-welcome-kicker"><Sparkles size={13} /> WORKSPACE AO VIVO</span>
+                  <h2>Qual trabalho você quer tirar do papel hoje?</h2>
+                  <p>Descreva o desafio do seu jeito. O coordenador organiza o contexto, escolhe os agentes certos e prepara o próximo passo com você.</p>
+                </div>
+                <div className="ms-welcome-checklist" aria-label="Como o time trabalha">
+                  <span><CheckCircle2 size={14} /> Briefing organizado</span>
+                  <span><CheckCircle2 size={14} /> Agentes especializados</span>
+                  <span><CheckCircle2 size={14} /> Revisão antes da entrega</span>
+                </div>
+              </div>
+              <WhatsAppAgentCta compact onConnect={() => setView('integrations')} />
+              <div className="ms-starter-prompts" aria-label="Comece por aqui">
+                <span className="ms-starter-label">Comece por aqui</span>
+                <button type="button" onClick={() => setFreeText('Quero organizar uma decisão importante da minha empresa.')}>Organizar uma decisão</button>
+                <button type="button" onClick={() => setFreeText('Quero criar uma campanha e saber quais são os próximos testes.')}>Criar uma campanha</button>
+                <button type="button" onClick={() => setFreeText('Quero transformar um documento em próximos passos claros.')}>Analisar um documento</button>
+              </div>
+              {/* Quick agent selection */}
+              <div className="ms-quick-agents">
+                <div className="ms-quick-agents-row">
+                  {influencerTeam && (
+                    <button className="ms-quick-agent-pill" onClick={() => setWizardTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
+                      <Clapperboard size={14} /><span>Influencer IA</span>
+                    </button>
+                  )}
+                  {needs.filter((n) => subscribedTeamIds.has(n.squadId)).map((need) => {
+                    const Icon = need.icon;
+                    return (
+                      <button key={need.id} className="ms-quick-agent-pill" onClick={() => selectNeed(need)} style={{ ['--qa-accent' as string]: need.accent }}>
+                        <Icon size={14} /><span>{need.title}</span>
+                      </button>
+                    );
+                  })}
+                  <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={() => setView('explore')}>
+                    <Sparkles size={14} /><span>Explorar times de agentes</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Prominent chat input */}
+              <div className="ms-chat-hero">
+                <div className="ms-chat-hero-box">
+                  <textarea
+                    className="ms-chat-hero-input"
+                    value={freeText}
+                    onChange={(e) => setFreeText(e.target.value)}
+                    placeholder="Digite o que você precisa resolver. A ClAuthor entende e conecta você ao time de agentes certo."
+                    rows={3}
+                    disabled={routing}
+                    autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
+                  />
+                  <div className="ms-chat-hero-bar">
+                    <div className="ms-chat-hero-tools">
+                      <label className="ms-chat-tool" title="Anexar arquivo">
+                        {homeUploading ? <LoaderCircle size={14} className="ms-spinner" /> : <Paperclip size={14} />}<span>Anexar</span>
+                        <input type="file" hidden accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
+                      </label>
+                      <button type="button" className="ms-chat-tool" onClick={() => setFreeText('Quero criar uma imagem para minhas redes sociais. Pode me ajudar com o briefing?')}><Sparkles size={14} /> <span>Criar imagem</span></button>
+                      <span className="ms-chat-hero-hint">Enter para enviar · Shift+Enter para nova linha</span>
+                    </div>
+                    <button className="ms-chat-hero-send" onClick={() => routeFreeText(freeText)} disabled={routing || !freeText.trim()}>
+                      {routing ? <LoaderCircle size={16} className="ms-spinner" /> : <><span>Enviar</span><ArrowUp size={15} /></>}
+                    </button>
+                  </div>
+                </div>
+                {disambiguation && (
+                  <div className="ms-disambiguation">
+                    <p>Entendi parcialmente. Você quer criar conteúdo, analisar um documento, preparar uma campanha ou fazer outra coisa?</p>
+                    <div className="ms-disambiguation-btns">
+                      {DISAMBIGUATION_OPTIONS.map((opt) => (
+                        <button key={opt.needId} className="ms-disambiguation-btn" onClick={() => { const n = getNeedById(opt.needId); if (n) selectNeed(n); }}>
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {homeAttachments.length > 0 && (
+                  <div className="bw-attachments" style={{ marginTop: 8 }}>
+                    {homeAttachments.map((att) => (
+                      <div key={att.path} className="bw-attachment-chip">
+                        <FileText size={13} />
+                        <span className="bw-attachment-name">{att.name}</span>
+                        <button type="button" className="bw-attachment-remove" onClick={() => removeHomeAttachment(att)}><X size={12} /></button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
+                {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
+              </div>
+
+              {/* Recent conversations */}
+              <div className="ms-recent-conversations">
+                <div className="ms-recent-header">
+                  <h3>Conversas recentes</h3>
+                  {runs.length > 0 && <button className="ms-recent-link" onClick={() => setView('history')}>Ver tudo <ChevronRight size={12} /></button>}
+                </div>
+                {runs.length === 0 ? (
+                  <div className="ms-recent-empty">
+                    <MessageSquare size={20} />
+                    <p>Suas conversas aparecerão aqui. Comece enviando uma mensagem acima.</p>
+                  </div>
+                ) : (
+                  <div className="ms-recent-list">
+                    {runs.slice(0, 6).map((run) => {
+                      const team = allTeams.find((s) => s.id === run.agent_slug);
+                      const need = needs.find((n) => n.squadId === run.agent_slug);
+                      const Icon = team?.icon ?? Sparkles;
+                      const preview = run.input_preview ?? need?.title ?? run.agent_slug;
+                      return (
+                        <button key={run.id} className="ms-recent-item" onClick={() => { const n = needs.find((x) => x.squadId === run.agent_slug); if (n) selectNeed(n); else setView('history'); }}>
+                          <span className="ms-recent-icon" style={{ ['--accent' as string]: team?.accent ?? '#6366f1' }}><Icon size={14} /></span>
+                          <div className="ms-recent-body">
+                            <strong>{need?.title ?? team?.name ?? run.agent_slug}</strong>
+                            <span className="ms-recent-preview">{preview.length > 60 ? preview.slice(0, 60) + '…' : preview}</span>
+                          </div>
+                          <span className="ms-recent-time"><Clock size={11} /> {formatRelative(run.created_at)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── Agents view ── */}
+          {view === 'agents' && (
+            <div className="ms-agents-view">
+              <div className="ms-agents-search">
+                <Search size={15} />
+                <input type="text" placeholder="Buscar agentes por nome ou especialidade..." value={agentSearch} onChange={(e) => setAgentSearch(e.target.value)} />
+              </div>
+              <div className="ms-agents-grid">
+                {allTeams.map((team) => {
+                  const need = needs.find((n) => n.squadId === team.id);
+                  const isSubscribed = subscribedTeamIds.has(team.id);
+                  const Icon = team.icon;
+                  const searchLower = agentSearch.toLowerCase();
+                  const matchesSearch = !agentSearch ||
+                    team.name.toLowerCase().includes(searchLower) ||
+                    (need?.title ?? '').toLowerCase().includes(searchLower) ||
+                    (need?.description ?? '').toLowerCase().includes(searchLower) ||
+                    team.agents.some((a) => a.name.toLowerCase().includes(searchLower) || a.role.toLowerCase().includes(searchLower));
+                  if (!matchesSearch) return null;
+                  return (
+                    <div key={team.id} className={cn('ms-agent-card', !isSubscribed && 'is-locked')} style={{ ['--agent-accent' as string]: team.accent }}>
+                      <div className="ms-agent-card-head">
+                        <span className="ms-agent-card-icon"><Icon size={18} /></span>
+                        <div className="ms-agent-card-info">
+                          <h3>{need?.title ?? team.name}</h3>
+                          <span className="ms-agent-card-status">{isSubscribed ? <><CheckCircle2 size={11} /> Ativo</> : <><Lock size={11} /> Não contratado</>}</span>
+                        </div>
+                      </div>
+                      <p className="ms-agent-card-desc">{need?.description ?? team.description}</p>
+                      <div className="ms-agent-card-roster">
+                        {team.agents.slice(0, 4).map((a) => (
+                          <span key={a.name} className="ms-agent-card-chip" title={a.role}>{a.name}</span>
+                        ))}
+                        {team.agents.length > 4 && <span className="ms-agent-card-chip">+{team.agents.length - 4}</span>}
+                      </div>
+                      <div className="ms-agent-card-footer">
+                        <span className="ms-agent-card-meta">{team.agents.length} agentes · R$ {team.price}/mês</span>
+                        {isSubscribed ? (
+                          <button className="ms-agent-card-btn" onClick={() => openTeam(team)}>
+                            <Sparkles size={13} /> Iniciar
+                          </button>
+                        ) : (
+                          <button className="ms-agent-card-btn ms-agent-card-btn-outline" onClick={() => setHiringTeam(team)}>
+                            Ativar trial
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ── History view ── */}
+          {view === 'history' && (
+            <div className="ms-history-view">
+              <div className="ms-history-search">
+                <Search size={15} />
+                <input type="text" placeholder="Buscar conversas..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />
+              </div>
+              {runs.length === 0 ? (
+                <div className="ms-recent-empty" style={{ padding: '40px 16px' }}>
+                  <MessageSquare size={24} />
+                  <p>Nenhuma conversa ainda. Volte ao início e envie sua primeira mensagem.</p>
+                  <button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('home')}>Ir para o chat</button>
+                </div>
+              ) : (
+                <div className="ms-history-list">
+                  {runs
+                    .filter((r) => {
+                      if (!historySearch.trim()) return true;
+                      const team = allTeams.find((s) => s.id === r.agent_slug);
+                      const need = needs.find((n) => n.squadId === r.agent_slug);
+                      const haystack = `${need?.title ?? ''} ${team?.name ?? ''} ${r.input_preview ?? ''} ${r.agent_slug}`.toLowerCase();
+                      return haystack.includes(historySearch.toLowerCase());
+                    })
+                    .map((run) => {
+                      const team = allTeams.find((s) => s.id === run.agent_slug);
+                      const need = needs.find((n) => n.squadId === run.agent_slug);
+                      const Icon = team?.icon ?? Sparkles;
+                      const preview = run.input_preview ?? need?.title ?? run.agent_slug;
+                      const statusLabel = run.status === 'completed' ? 'Concluído' : run.status === 'error' ? 'Erro' : run.status === 'running' ? 'Em andamento' : run.status;
+                      return (
+                        <div key={run.id} className="ms-history-item">
+                          <span className="ms-history-icon" style={{ ['--accent' as string]: team?.accent ?? '#6366f1' }}><Icon size={15} /></span>
+                          <div className="ms-history-body">
+                            <div className="ms-history-top">
+                              <strong>{need?.title ?? team?.name ?? run.agent_slug}</strong>
+                              <span className={cn('ms-history-status', run.status === 'completed' && 'is-done', run.status === 'error' && 'is-error')}>{statusLabel}</span>
+                            </div>
+                            <span className="ms-history-preview">{preview.length > 100 ? preview.slice(0, 100) + '…' : preview}</span>
+                            <span className="ms-history-time">{formatRelative(run.created_at)} · {new Date(run.created_at).toLocaleDateString('pt-BR')}</span>
+                          </div>
+                          {need && subscribedTeamIds.has(need.squadId) && (
+                            <button className="ms-history-continue" onClick={() => selectNeed(need)}>
+                              <RefreshCw size={12} /> Continuar
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Briefing view ── */}
+          {view === 'briefing' && !selectedNeed && (
+            <div className="ds-empty"><p>Escolha um time de agentes para começar o briefing.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('explore')}>Explorar times</button></div>
+          )}
+          {view === 'briefing' && selectedNeed && (
+            <BriefingWorkspace
+              need={selectedNeed}
+              values={briefingValues}
+              onChange={(key, value) => setBriefingValues((c) => ({ ...c, [key]: value }))}
+              onSubmit={submitBriefing}
+              onBack={goHome}
+              team={activeTeam ?? undefined}
+            />
+          )}
+
+          {/* ── Preview view ── */}
+          {view === 'preview' && selectedNeed && (
+            <PreviewWorkspace
+              need={selectedNeed}
+              request={composedBriefing || composeMessage(selectedNeed, briefingValues, routedText)}
+              source={`${routedText ? 'Sua descrição livre' : 'Briefing preenchido'}${briefingValues.anexo ? ' + arquivos anexados' : ''}`}
+              starting={routing}
+              onStart={startExecution}
+              onBack={() => setView('briefing')}
+              extra={disambiguation && (
+                <div className="bw-notice">
+                  <p>{disambiguation.reason}</p>
+                  <div className="ms-disambiguation-btns">
+                    {DISAMBIGUATION_OPTIONS.map((opt) => (
+                      <button key={opt.needId} className="ms-disambiguation-btn" onClick={() => { const n = getNeedById(opt.needId); if (n) selectNeed(n); }}>{opt.label}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            />
+          )}
+
+          {/* ── Execution view ── */}
+          {view === 'execution' && selectedNeed && (
+            <ChatWorkspace
+              title={selectedNeed.title}
+              description={selectedNeed.description}
+              onBack={goHome}
+              team={activeTeam ?? undefined}
+              liveTasks={liveTasks}
+              isExecuting={sending}
+              footer={
+                pendingApproval ? (
+                  <>
+                    <p>Aprove para o time seguir com o próximo passo.</p>
+                    <div className="bw-actions">
+                      <button type="button" className="bw-ghost" onClick={() => handleApproval('request_changes')}><RefreshCw size={13} /> Pedir ajustes</button>
+                      <button type="button" className="bw-ghost" onClick={() => handleApproval('reject')}><X size={13} /> Rejeitar</button>
+                      <button type="button" className="bw-send" onClick={() => handleApproval('approve')}><Check size={13} /> Aprovar</button>
+                    </div>
+                  </>
+                ) : executionResult?.finalOutput ? (
+                  <>
+                    <p>Resultado pronto. Você pode copiar, ajustar ou refazer.</p>
+                    <div className="bw-actions">
+                      <button type="button" className="bw-ghost" onClick={() => copyToClipboard(executionResult.finalOutput ?? '')}><FileText size={13} /> Copiar</button>
+                      <button type="button" className="bw-ghost" onClick={() => setView('briefing')}><RefreshCw size={13} /> Ajustar</button>
+                      <button type="button" className="bw-send" onClick={() => startExecution()}><RefreshCw size={13} /> Refazer</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p>{executionError ? 'Não foi possível concluir. Você pode voltar e tentar de novo.' : 'O time está trabalhando no seu pedido.'}</p>
+                    <div className="bw-actions">
+                      <button type="button" className="bw-ghost" onClick={goHome}><Home size={13} /> Início</button>
+                    </div>
+                  </>
+                )
+              }
+            >
+              <div className="bw-msg">
+                <span className="bw-author">Status</span>
+                <div className="bw-status">
+                  {sending && <LoaderCircle size={16} className="ms-spinner" />}
+                  {executionPhase === 'done' && <CheckCircle2 size={16} style={{ color: 'var(--success)' }} />}
+                  {executionPhase === 'error' && <AlertCircle size={16} style={{ color: 'hsl(0 84% 60%)' }} />}
+                  {executionPhase === 'awaiting_approval' && <ShieldCheck size={16} style={{ color: 'var(--amber)' }} />}
+                  <p>{PHASE_TEXT[executionPhase]}</p>
+                </div>
+              </div>
+
+              {sending && (
+                <div className="bw-msg bw-msg-live">
+                  <span className="bw-author">Tempo real</span>
+                  <div className="bw-live-indicator">
+                    <span className="bw-live-dot" />
+                    <p>O time de agentes está trabalhando. Acompanhe cada etapa no painel ao lado.</p>
+                  </div>
+                </div>
+              )}
+
+              {executionResult?.plan?.summary && (
+                <div className="bw-msg">
+                  <span className="bw-author">Plano</span>
+                  <p>{executionResult.plan.summary} ({executionResult.plan.taskCount} tarefas)</p>
+                </div>
+              )}
+
+              {executionNotice && (
+                <div className="bw-notice">
+                  <strong>Escopo deste time de agentes</strong>
+                  <p>{executionNotice.scope}</p>
+                  {executionNotice.limitations && <p>{executionNotice.limitations}</p>}
+                </div>
+              )}
+
+              {executionResult?.steps?.map((step, i) => {
+                const role = activeTeam?.agents.find((a) => a.name === step.agentName)?.role;
+                return (
+                  <div key={i} className="bw-msg bw-msg-wide">
+                    <span className="bw-author">{step.agentName}{role ? ` · ${role}` : ''}{step.status === 'completed' ? ' · concluído' : ''}</span>
+                    {step.output && <p className="bw-prewrap">{step.output}</p>}
+                  </div>
+                );
+              })}
+
+              {executionResult?.finalOutput && (
+                <div className="bw-msg bw-msg-wide">
+                  <span className="bw-author">Resultado</span>
+                  {activeTeam ? <StructuredResult text={executionResult.finalOutput} team={activeTeam} /> : <p className="bw-prewrap">{executionResult.finalOutput}</p>}
+                </div>
+              )}
+
+              {executionResult?.totalTokensUsed != null && executionResult.totalTokensUsed > 0 && (
+                <p className="bw-meta">{tokensToWordsFull(executionResult.totalTokensUsed)} palavras processadas</p>
+              )}
+
+              {executionError && <div className="bw-notice"><AlertCircle size={13} /> {executionError}</div>}
+            </ChatWorkspace>
+          )}
+
+          {/* ── Explore teams view ── */}
+          {view === 'explore' && (
+            <div className="ms-explore">
+              <p className="ms-need-home-sub">Estes são os times de agentes disponíveis na plataforma. Cada um resolve um tipo de necessidade.</p>
+              <div className="ms-explore-grid">
+                {allTeams.map((team) => {
+                  const need = needs.find((n) => n.squadId === team.id);
+                  const isSubscribed = subscribedTeamIds.has(team.id);
+                  const Icon = team.icon;
+                  return (
+                    <div key={team.id} className="ms-explore-card" style={{ ['--need-accent' as string]: team.accent }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span className="ms-need-card-icon" style={{ flexShrink: 0 }}><Icon size={16} /></span>
+                        <h3>{need?.title ?? team.name}</h3>
+                      </div>
+                      <p style={{ marginTop: 8 }}>{need?.description ?? team.description}</p>
+                      <div className="ms-explore-card-meta">
+                        <span>{team.agents.length} agentes</span>
+                        <span>·</span>
+                        <span>R$ {team.price}/mês</span>
+                      </div>
+                      {isSubscribed ? (
+                        <button className="ms-explore-card-btn" style={{ background: 'rgba(57,230,160,.1)', color: 'var(--success)', border: '1px solid rgba(57,230,160,.2)' }} onClick={() => openTeam(team)}>
+                          <Check size={12} /> Usar
+                        </button>
+                      ) : (
+                        <button className="ms-explore-card-btn" style={{ background: 'var(--surface-2)', color: 'var(--text-2)', border: '1px solid var(--border-2)' }} onClick={() => setHiringTeam(team)}>
+                          Ativar trial
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ── Integrations view ── */}
+          {view === 'integrations' && (
+            <div className="ms-integrations">
+              <div className="ms-integrations-header">
+                <h2>Integrações</h2>
+                <p>As integrações estão sendo preparadas para uma experiência mais segura e completa.</p>
+              </div>
+              <div className="ms-int-grid">
+                {integrations.map((integration) => {
+                  const Icon = integrationIcons[integration.icon] ?? Link2;
+                  const isWhatsapp = integration.id === 'whatsapp';
+                  const isConnected = integrationState[integration.id] === 'connected';
+                  return (
+                    <button key={integration.id} type="button" className={cn('ms-int-card', !isWhatsapp && 'is-locked')} onClick={() => isWhatsapp ? setShowWhatsappConnection(true) : undefined}>
+                      <span className="ms-int-icon"><Icon size={18} /></span>
+                      <div className="ms-int-info"><strong>{integration.name}</strong><span>{integration.category}</span></div>
+                      <span className={cn('ms-int-status', isWhatsapp && isConnected ? 'is-connected' : 'coming-soon')}>
+                        {isWhatsapp && isConnected ? <><Check size={11} /> Conectado</> : isWhatsapp ? <><MessageSquare size={11} /> Conectar</> : <><Lock size={11} /> Em breve</>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="ms-int-payments">
+                <span className="ms-int-payments-label">Gateways de pagamento</span>
+                <div className="ms-int-grid">
+                  {paymentIntegrations.map((integration) => {
+                    const Icon = integrationIcons[integration.icon] ?? CreditCard;
+                    return (
+                      <div key={integration.id} className="ms-int-card is-locked">
+                        <span className="ms-int-icon"><Icon size={18} /></span>
+                        <div className="ms-int-info"><strong>{integration.name}</strong><span>{integration.category}</span></div>
+                        <span className="ms-int-status coming-soon"><Lock size={11} /> Em breve</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── Account view ── */}
+          {view === 'account' && (
+            <div className="ms-account">
+              <div className="ms-account-section">
+                <span className="ms-account-label">Perfil</span>
+                <div className="ms-account-row"><strong>{profile.full_name}</strong></div>
+                <div className="ms-account-row"><span>Empresa</span><strong>{profile.company_name}</strong></div>
+                <div className="ms-account-row"><span>Segmento</span><strong>{profile.company_segment || '—'}</strong></div>
+              </div>
+              <div className="ms-account-section">
+                <span className="ms-account-label">Assinatura</span>
+                <div className="ms-account-row"><span>Plano</span><strong>{PLAN_LABEL[profile.plan] ?? profile.plan}</strong></div>
+                <div className="ms-account-row"><span>Palavras processadas</span><strong title={TOKEN_TOOLTIP}>{tokensToWordsFull(profile.tokens_used)} / {tokensToWordsFull(profile.tokens_limit)}</strong></div>
+                <div className="ms-account-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
+                {tokenPercent >= 80 && <div className="ms-account-warn"><AlertCircle size={11} /> {tokenPercent >= 95 ? 'Quase esgotado' : 'Palavras acabando'}</div>}
+                <button className="ms-account-btn" onClick={() => navigate('/tokens')}><Key size={13} /> Gerenciar tokens</button>
+              </div>
+              <div className="ms-account-section">
+                <span className="ms-account-label">Créditos de vídeo</span>
+                <div className="ms-account-row"><span>Saldo atual</span><strong>{profile.credits} crédito(s)</strong></div>
+                <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 6 }}>Vídeos do Time de Influencer IA usam créditos. 5s = 1 crédito, 10s = 2 créditos, 30s = 6 créditos.</p>
+                <button className="ms-account-btn" onClick={() => navigate('/tokens')}><CreditCard size={13} /> Comprar créditos</button>
+              </div>
+              <div className="ms-account-section">
+                <span className="ms-account-label">Ações</span>
+                {profile.role === 'admin' && <button className="ms-account-btn" onClick={() => navigate('/admin')}><Settings size={13} /> Painel admin</button>}
+                <button className="ms-account-btn" onClick={() => setShowSupport(true)}><LifeBuoy size={13} /> Suporte</button>
+                <button className="ms-account-btn ms-account-btn-danger" onClick={signOut}><UserRound size={13} /> Sair</button>
+              </div>
+            </div>
+          )}
+        </div>
+
+      {/* ── Right panel: live agent activity during execution ── */}
+      {view === 'execution' && activeTeam && (
+        <AgentLivePanel
+          executionId={liveExecutionId}
+          team={activeTeam}
+          tokenPercent={tokenPercent}
+          tokensRemaining={profile.tokens_limit - profile.tokens_used}
+          isExecuting={sending}
+        />
+      )}
+
+      {/* Integration connect modal */}
+      {showWhatsappConnection && auth.userId && (
+        <WhatsAppConnectionPanel
+          userId={auth.userId}
+          onClose={() => setShowWhatsappConnection(false)}
+          onStateChange={(status) => setIntegrationState((current) => ({ ...current, whatsapp: status }))}
+        />
+      )}
+      {connectingIntegration && (
+        <div className="ms-overlay" role="dialog" aria-modal="true" onClick={onOverlayClick(() => setConnectingIntegration(null))}>
+          <div className="ms-modal">
+            <button className="ms-modal-close" aria-label="Fechar" onClick={() => setConnectingIntegration(null)}><X size={18} /></button>
+            <div className="ms-modal-icon">{(() => { const Icon = integrationIcons[connectingIntegration.icon] ?? Link2; return <Icon size={28} />; })()}</div>
+            {connectingIntegration.id === 'whatsapp' ? (
+              <>
+                <h2>Conectar WhatsApp aos agentes</h2>
+                <p>O cartão está pronto para receber sua conexão, mas o envio real depende da configuração da Meta Cloud API ou da Evolution API no servidor.</p>
+                <div className="ms-modal-note"><ShieldCheck size={14} /> O token e as credenciais nunca devem ser colocados no navegador.</div>
+                <button className="ms-hire-btn" type="button" onClick={() => { setConnectingIntegration(null); setShowSupport(true); setTicketForm({ subject: 'Ativar WhatsApp para os agentes', message: 'Quero conectar meu WhatsApp aos agentes. Vou usar Meta Cloud API ou Evolution API. Preciso das instruções de configuração e webhook.' }); }}>Solicitar ativação segura <ArrowRight size={14} /></button>
+              </>
+            ) : (
+              <>
+                <h2>{connectingIntegration.name} ainda não está disponível</h2>
+                <p>Esta conexão ainda não foi ativada na sua conta. Fale com o suporte para pedir a ativação.</p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Hiring modal */}
+      {hiringTeam && (
+        <div className="ms-overlay" role="dialog" aria-modal="true" onClick={onOverlayClick(() => { setHiringTeam(null); setHiringError(''); })}>
+          <div className="ms-modal ms-modal-hire">
+            <button className="ms-modal-close" aria-label="Fechar" onClick={() => { setHiringTeam(null); setHiringError(''); }}><X size={18} /></button>
+            {(() => { const Icon = hiringTeam.icon; return <div className="ms-modal-icon" style={{ color: hiringTeam.accent, borderColor: hiringTeam.accent }}><Icon size={28} /></div>; })()}
+            <h2>{hiringTeam.name}</h2>
+            <p className="ms-modal-hire-desc">{hiringTeam.description}</p>
+            <div className="ms-hire-info">
+              <div className="ms-hire-row"><span>Agentes</span><strong>{hiringTeam.agents.length}</strong></div>
+              <div className="ms-hire-row"><span>Palavras inclusas</span><strong>{hiringTeam.tokenBudget && hiringTeam.tokenBudget >= 1_000_000 ? `${hiringTeam.tokenBudget / 1_000_000}M` : hiringTeam.tokenBudget}</strong></div>
+              <div className="ms-hire-row"><span>Assinatura</span><strong>R$ {hiringTeam.price}/mês</strong></div>
+            </div>
+            <div className="ms-hire-trial"><Check size={12} /> 7 dias de trial gratuito — cancele quando quiser</div>
+            <button className="ms-hire-btn" onClick={handleHireTeam} disabled={hiring} style={{ background: hiringTeam.accent }}>
+              {hiring ? <LoaderCircle size={15} className="ms-spinner" /> : <>Ativar trial <ArrowUp size={14} /></>}
+            </button>
+            <p className="ms-hire-note">O pagamento é configurado pelo admin. Sem cobrança agora.</p>
+            {hiringError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {hiringError}</div>}
+          </div>
+        </div>
+      )}
+
+      {/* Support modal */}
+      {showSupport && (
+        <div className="ms-overlay" role="dialog" aria-modal="true" onClick={onOverlayClick(() => { setShowSupport(false); setSupportError(''); setTicketSuccess(false); })}>
+          <div className="ms-modal">
+            <button className="ms-modal-close" aria-label="Fechar" onClick={() => { setShowSupport(false); setSupportError(''); setTicketSuccess(false); }}><X size={18} /></button>
+            <span className="ms-modal-label"><LifeBuoy size={13} /> SUPORTE</span>
+            <h2>Como podemos ajudar?</h2>
+            <form className="ms-modal-form" onSubmit={submitTicket}>
+              <input value={ticketForm.subject} onChange={(e) => setTicketForm((c) => ({ ...c, subject: e.target.value }))} placeholder="Assunto" required />
+              <textarea value={ticketForm.message} onChange={(e) => setTicketForm((c) => ({ ...c, message: e.target.value }))} placeholder="Descreva o que você precisa..." required />
+              <button type="submit" disabled={submittingTicket}>{submittingTicket ? 'Enviando...' : 'Enviar'}<ArrowUp size={14} /></button>
+            </form>
+            {ticketSuccess && <p className="auth-success" style={{ marginTop: 12, fontSize: 13 }}>Chamado aberto com sucesso! Entraremos em contato em breve.</p>}
+            {supportError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {supportError}</div>}
+          </div>
+        </div>
+      )}
+      {wizardTeam && (
+        <InfluencerWizard team={wizardTeam} onClose={() => setWizardTeam(null)} />
+      )}
+    </div>
+  );
+}
+
+const influencerTeam = productSquads.find((s) => s.id === 'squad-influencer-ia') ?? null;
+
+export default function SpacePage() {
+  return (
+    <AppShell variant="user">
+      <Suspense fallback={<div className="ds-empty"><p>Carregando...</p></div>}>
+        <SpaceContent />
+      </Suspense>
+    </AppShell>
+  );
+}
+
+function StructuredResult({ text, team }: { text: string; team: TeamTemplate }) {
+  const sections = text.split(/\n(?=#{1,3}\s)/).filter((s) => s.trim());
+  return (
+    <div className="ms-structured">
+      {sections.map((section, index) => {
+        const lines = section.split('\n');
+        const title = lines[0].replace(/^#+\s*/, '').trim();
+        const body = lines.slice(1).join('\n').trim();
+        return (<div className="ms-result-block" key={index} style={{ ['--accent' as string]: team.accent }}><h4>{title}</h4><p>{body}</p></div>);
+      })}
+      {sections.length === 0 && <p>{text}</p>}
+    </div>
+  );
+}

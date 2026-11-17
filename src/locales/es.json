@@ -1,0 +1,329 @@
+{
+  "meta": {
+    "home": {
+      "title": "clauthor — Equipos de agentes que entregan trabajo real",
+      "description": "Contrata equipos de agentes de IA para trabajo real. Trazable, con revisión humana. Menos es más."
+    },
+    "login": {
+      "title": "Entrar · clauthor",
+      "description": "Entra en clauthor y continúa tu trabajo con tu equipo de agentes."
+    },
+    "terms": {
+      "title": "Términos de Uso · clauthor",
+      "description": "Términos de uso de la plataforma clauthor."
+    },
+    "privacy": {
+      "title": "Política de Privacidad · clauthor",
+      "description": "Cómo clauthor recopila, usa y protege tus datos personales."
+    }
+  },
+  "languages": {
+    "pt-BR": "Português",
+    "en": "English",
+    "es": "Español"
+  },
+  "nav": {
+    "times": "Equipos de agentes",
+    "howItWorks": "Cómo funciona",
+    "plans": "Planes",
+    "login": "Entrar",
+    "language": "Idioma",
+    "menu": "Menú"
+  },
+  "footer": {
+    "description": "Equipos de agentes de IA que entregan trabajo real. Trazable, con revisión humana.",
+    "product": "Producto",
+    "legal": "Legal",
+    "privacy": "Política de Privacidad",
+    "terms": "Términos de Uso",
+    "linkedinSoon": "LinkedIn próximamente",
+    "instagramSoon": "Instagram próximamente",
+    "youtubeSoon": "YouTube próximamente",
+    "madeWith": "Hecho con cariño para trabajo que importa",
+    "copyright": "© {year} clauthor",
+    "disclaimer": "Las simulaciones son demostraciones del producto.",
+    "resources": "Recursos",
+    "faq": "Preguntas frecuentes",
+    "contact": "Contacto",
+    "contactText": "Habla con el equipo desde tu workspace.",
+    "contactAction": "Abrir soporte",
+    "socialLabel": "Redes sociales"
+  },
+  "hero": {
+    "eyebrow": "EQUIPOS DE AGENTES · INTELIGENCIA COORDINADA",
+    "titleLine1": "Equipos de agentes listos.",
+    "titleLine2": "Soluciones para tu empresa.",
+    "sub": "Elige un frente de trabajo, describe el desafío y deja que agentes especializados organicen el contexto, detecten riesgos y preparen el siguiente paso.",
+    "ctaChat": "Empezar una conversación",
+    "ctaExplore": "Conoce los equipos de agentes"
+  },
+  "heroPreview": {
+    "label": "Vista previa del workspace de clauthor",
+    "workspace": "workspace",
+    "connected": "4 conectados",
+    "openPreview": "Abrir vista previa",
+    "team": "EQUIPO JURÍDICO",
+    "title": "Briefing del análisis",
+    "private": "privado",
+    "coordinator": "Nina · coordinación",
+    "you": "Tú",
+    "now": "ahora",
+    "agentGreeting": "Hola. Describe lo que necesitas y organizo el equipo de agentes.",
+    "userMessage": "Analiza este contrato y encuentra los puntos de riesgo.",
+    "agentReply": "Entendido. Voy a cruzar contexto, riesgos y próximos pasos.",
+    "composer": "Escribe al equipo de agentes...",
+    "send": "Enviar mensaje",
+    "activityTitle": "ACTIVIDAD",
+    "live": "en vivo",
+    "progress": "PROGRESO",
+    "activity": {
+      "briefing": "Briefing recibido",
+      "briefingDetail": "Solicitud organizada",
+      "context": "Contexto reunido",
+      "contextDetail": "Nina · coordinación",
+      "review": "Revisión preparada",
+      "reviewDetail": "Esperando tu decisión"
+    }
+  },
+  "proof": [
+    { "title": "Proceso", "text": "trazable de principio a fin" },
+    { "title": "Contexto", "text": "organizado en conjunto" },
+    { "title": "Revisión", "text": "antes de cualquier entrega" },
+    { "title": "Listo", "text": "para el próximo desafío" }
+  ],
+  "benefits": {
+    "eyebrow": "Por qué clauthor",
+    "title": "Menos es más. Pero entrega más.",
+    "items": [
+      { "title": "10 veces más rápido", "desc": "Agentes en paralelo entregan en minutos lo que tomaría horas." },
+      { "title": "Especialistas en paralelo", "desc": "Cada agente tiene una función. Trabajan al mismo tiempo." },
+      { "title": "Trazabilidad total", "desc": "Cada decisión queda registrada. Ves quién hizo qué." },
+      { "title": "Siempre mejorando", "desc": "Un nuevo equipo de agentes entra en juego cada semana." },
+      { "title": "Revisión integrada", "desc": "El resultado pasa por revisión antes de llegar a ti." },
+      { "title": "24/7", "desc": "Los equipos de agentes no duermen. Tu trabajo continúa mientras descansas." }
+    ]
+  },
+  "how": {
+    "eyebrow": "Cómo funciona",
+    "title": "Cuatro pasos. Cero fricción.",
+    "sub": "Del briefing a la entrega, cada etapa es visible y auditable.",
+    "steps": [
+      { "title": "Briefing", "desc": "Describes lo que necesitas. La coordinación lo organiza y reparte el trabajo." },
+      { "title": "Distribución", "desc": "Agentes especializados asumen cada parte en paralelo." },
+      { "title": "Ejecución", "desc": "Cada agente trabaja con contexto, permisos y revisión." },
+      { "title": "Entrega", "desc": "Resultado revisado, trazado y listo para usar." }
+    ]
+  },
+  "testimonials": {
+    "eyebrow": "Quienes ya pusieron un equipo de agentes en marcha",
+    "titleLine1": "Menos operación.",
+    "titleLine2": "Más solución.",
+    "sub": "Una experiencia pensada para convertir desafíos complejos en próximos pasos simples, claros y compartidos.",
+    "items": [
+      {
+        "quote": "La solución es muy fácil de usar. En pocos clics, el equipo entiende el contexto y ya muestra el siguiente paso.",
+        "name": "Gabriel Magalhães",
+        "role": "CEO · Elefante de Peso"
+      },
+      {
+        "quote": "Lo que más me sorprendió fue seguir el razonamiento de los agentes sin tener que manejar una herramienta complicada.",
+        "name": "Rogério Medeiros",
+        "role": "CEO · A Fornal"
+      },
+      {
+        "quote": "La conversación quita el peso de empezar desde cero. Explicas el desafío y recibes una estructura clara para decidir.",
+        "name": "Equipo de operaciones",
+        "role": "Cliente"
+      }
+    ]
+  },
+  "faq": {
+    "eyebrow": "Preguntas frecuentes",
+    "title": "Todo claro antes de empezar.",
+    "sub": "Las respuestas más comunes sobre los equipos de agentes y el trabajo que entregan.",
+    "items": [
+      { "question": "¿Qué son los equipos de agentes?", "answer": "Son equipos de agentes de IA especializados que trabajan juntos. Un agente coordina el contexto mientras los demás investigan, analizan, producen y revisan el resultado." },
+      { "question": "¿Necesito saber usar inteligencia artificial?", "answer": "No. Describe lo que necesitas con lenguaje natural y conversa con el equipo. La coordinación organiza los siguientes pasos por ti." },
+      { "question": "¿Puedo seguir el trabajo de los agentes?", "answer": "Sí. El workspace muestra el avance, las decisiones tomadas y lo que necesita tu aprobación antes de la entrega." },
+      { "question": "¿Los resultados sustituyen a un profesional?", "answer": "No. Los resultados son asistidos por IA y deben ser revisados por una persona cualificada, especialmente en temas jurídicos, financieros o regulados." },
+      { "question": "¿Puedo empezar sin compromiso?", "answer": "Sí. Puedes conocer los equipos, probar una simulación y crear tu cuenta para continuar el trabajo en tu propio workspace." }
+    ]
+  },
+  "pricing": {
+    "eyebrow": "Planes",
+    "title": "Paga por lo que usas.",
+    "sub": "Empieza con un equipo de agentes. Amplía cuando lo necesites.",
+    "badge": "EL MÁS ELEGIDO",
+    "customPrice": "A medida",
+    "perMonth": "/mes",
+    "cta": "Crear cuenta",
+    "note": "Suscripciones activas próximamente. Las cuentas actuales tienen acceso gratuito.",
+    "plans": {
+      "essential": {
+        "name": "Esencial",
+        "desc": "Para empezar con un equipo de agentes.",
+        "tokens": "10M tokens/mes",
+        "features": ["1 equipo de agentes activo", "Historial de ejecuciones", "Revisión humana", "Soporte por correo electrónico"]
+      },
+      "scale": {
+        "name": "Escala",
+        "desc": "Para equipos que necesitan más.",
+        "tokens": "40M tokens/mes",
+        "features": ["3 equipos de agentes simultáneos", "Tokens de GPT Action", "Prioridad en la cola", "Soporte prioritario", "API para integraciones"]
+      },
+      "enterprise": {
+        "name": "Enterprise",
+        "desc": "Para operaciones a gran escala.",
+        "tokens": "100M+ tokens/mes",
+        "features": ["Equipos de agentes ilimitados", "Agentes personalizados", "SSO y auditoría", "Gerente dedicado", "SLA garantizado"]
+      }
+    }
+  },
+  "cta": {
+    "title": "¿Cuál será tu próximo equipo de agentes?",
+    "text": "Elige un equipo listo o crea un equipo de agentes personalizado para convertir tus ideas en resultados.",
+    "button": "Empezar ahora"
+  },
+  "legal": {
+    "eyebrow": "LEGAL",
+    "updated": "Última actualización: 20 de octubre de 2026",
+    "terms": {
+      "title": "Términos de Uso",
+      "sections": [
+        { "title": "1. Aceptación", "text": "Al crear una cuenta o usar clauthor, aceptas estos términos. Si no estás de acuerdo, no uses la plataforma." },
+        { "title": "2. Naturaleza del servicio", "text": "Los equipos entregan trabajo asistido por IA. Los resultados son sugerencias y borradores. No sustituyen la orientación profesional, especialmente en materias jurídicas, financieras o reguladas." },
+        {
+          "title": "3. Responsabilidades",
+          "items": [
+            { "text": "Eres responsable de la precisión de la información que envías a los equipos." },
+            { "text": "Te comprometes a no intentar acceder a datos de otras cuentas ni eludir los controles de acceso." },
+            { "text": "clauthor no se responsabiliza por decisiones tomadas con base en resultados de IA sin revisión humana." }
+          ]
+        },
+        { "title": "4. Planes y tokens", "text": "Los planes determinan el límite de tokens por ciclo. Mientras las suscripciones no estén activas, los límites son administrativos y pueden ajustarse desde el panel del administrador." },
+        { "title": "5. Cuentas administrativas", "text": "Las cuentas con rol de administrador pueden gestionar planes, tokens y roles de otras cuentas. Estas acciones se registran para auditoría. El uso indebido de privilegios administrativos conlleva la revocación." },
+        { "title": "6. Suspensión", "text": "Nos reservamos el derecho de suspender cuentas que infrinjan estos términos o comprometan la seguridad de la plataforma." }
+      ]
+    },
+    "privacy": {
+      "title": "Política de Privacidad",
+      "sections": [
+        { "title": "1. Quiénes somos", "text": "clauthor opera una plataforma de equipos de agentes de IA que colaboran para entregar trabajo asistido. Esta política describe cómo tratamos los datos que compartes con nosotros." },
+        {
+          "title": "2. Datos que recopilamos",
+          "items": [
+            { "label": "Cuenta:", "text": "correo electrónico, contraseña (cifrada), nombre y datos de la empresa indicados durante el onboarding." },
+            { "label": "Uso:", "text": "mensajes enviados a los equipos, historial de ejecución y métricas de tokens consumidos." },
+            { "label": "Técnicos:", "text": "dirección IP, tipo de navegador y registros de acceso para seguridad y auditoría." }
+          ]
+        },
+        {
+          "title": "3. Cómo usamos tus datos",
+          "items": [
+            { "text": "Para autenticar tu cuenta y mantener tu espacio de trabajo." },
+            { "text": "Para contextualizar a los equipos con el perfil de tu empresa." },
+            { "text": "Para registrar cambios de plan y acciones administrativas con fines de auditoría." },
+            { "text": "Para cumplir obligaciones legales y proteger la plataforma contra el uso indebido." }
+          ]
+        },
+        { "title": "4. Compartición", "text": "No vendemos tus datos. Compartimos solo lo necesario con proveedores de infraestructura (base de datos y alojamiento) y, cuando los equipos estén activos, con proveedores de IA, siempre bajo contratos de tratamiento de datos." },
+        {
+          "title": "5. Tus derechos (LGPD)",
+          "items": [
+            { "text": "Acceder, corregir o eliminar tus datos personales." },
+            { "text": "Solicitar la portabilidad y revocar el consentimiento." },
+            { "text": "Contactarnos por el canal oficial para cualquier solicitud." }
+          ]
+        },
+        { "title": "6. Seguridad", "text": "Aplicamos control de acceso por fila (RLS), funciones protegidas en el servidor y registro de acciones privilegiadas. El panel administrativo está restringido a cuentas con rol de administrador, verificado en la base de datos y no en el navegador." },
+        { "title": "7. Retención", "text": "Conservamos tus datos mientras tu cuenta esté activa. Después de la eliminación, borramos los datos personales dentro de un plazo técnico razonable, salvo obligaciones legales de retención." }
+      ]
+    }
+  },
+  "notFound": {
+    "title": "Página no encontrada",
+    "text": "La página que buscas no existe o fue movida. Revisa la dirección o vuelve al inicio.",
+    "home": "Ir al inicio",
+    "login": "Entrar"
+  },
+  "error": {
+    "title": "Algo salió mal",
+    "text": "Ocurrió un error inesperado al cargar esta página. Inténtalo de nuevo. Si el problema continúa, contacta con el soporte.",
+    "retry": "Intentar de nuevo",
+    "home": "Inicio"
+  },
+  "showcase": {
+    "eyebrow": "Equipos de agentes · equipos de IA",
+    "title": "Crea con un equipo entero de IA",
+    "sub": "Los equipos de agentes de ClAuthor reúnen agentes especializados que trabajan juntos para convertir una idea en un resultado listo.",
+    "hint": "Elige un equipo de agentes, explica lo que necesitas y deja que la inteligencia artificial se encargue de los siguientes pasos.",
+    "explore": "Explorar equipos de agentes",
+    "createOwn": "Crear mi propio equipo de agentes",
+    "steps": [
+      { "title": "Elige un equipo de agentes", "text": "Elige un equipo de agentes preparado para tu objetivo." },
+      { "title": "Da una instrucción", "text": "Explica lo que quieres crear con lenguaje natural." },
+      { "title": "Recibe el resultado", "text": "Los agentes trabajan juntos y entregan un resultado organizado." }
+    ],
+    "from": "Desde",
+    "perMonth": "/mes",
+    "words": "{count} palabras",
+    "millionWords": "{count}M palabras",
+    "creditsApart": "Créditos ClAuthor por separado",
+    "learnMore": "Conocer",
+    "useTeam": "Usar equipo de agentes",
+    "comingBadge": "PRÓXIMAMENTE",
+    "comingText": "Próximamente disponible",
+    "coming": {
+      "name": "Equipo Personalizado",
+      "description": "Arma tu propio equipo de agentes para cualquier objetivo."
+    }
+  },
+  "sim": {
+    "eyebrow": "Espacio de trabajo en vivo",
+    "title": "El trabajo ocurre aquí.",
+    "sub": "Conversa con el equipo de agentes. Sigue cada decisión mientras los agentes colaboran.",
+    "completed": "Completado",
+    "paused": "Pausado",
+    "running": "Ejecutando",
+    "pause": "Pausar",
+    "resume": "Continuar",
+    "restart": "Reiniciar",
+    "teamReady": "Equipo listo",
+    "teamSub": "Soluciones para tu empresa",
+    "agents": "Agentes",
+    "agentRoles": { "nina": "Planificación", "caio": "Contexto", "lia": "Respuesta", "rafa": "Revisión" },
+    "chatEyebrow": "Conversación",
+    "chatTitle": "Briefing del análisis",
+    "typing": "El equipo de agentes está escribiendo",
+    "composerLabel": "Mensaje",
+    "composerPlaceholder": "Dile al equipo de agentes lo que necesitas...",
+    "send": "Enviar",
+    "quickPrompts": ["Analiza este contrato completo.", "¿Cuáles son las cláusulas más arriesgadas?", "Crea una lista de puntos para negociar."],
+    "disclaimer": "Análisis asistidos por IA. Valida las conclusiones con un profesional.",
+    "activityEyebrow": "Actividad",
+    "activityTitle": "En tiempo real",
+    "progress": "Progreso",
+    "now": "ahora",
+    "briefingReceived": "Briefing recibido",
+    "briefingReceivedSub": "Solicitud organizada",
+    "workingNow": "Trabajando ahora",
+    "queued": "En cola",
+    "replyToUser": "Entendido. Lo organizaré y mostraré los próximos pasos en la actividad.",
+    "demoChat": [
+      "Hola. Soy el coordinador de tu equipo de agentes. Describe lo que necesitas y reparto el trabajo.",
+      "Analiza este contrato y destaca lo que merece atención.",
+      "Entendido. Separaré el documento, buscaré el contexto y prepararé un resumen para revisión.",
+      "El contexto ya está organizado. Ahora estoy cruzando los puntos principales entre los agentes.",
+      "El equipo está preparando los próximos pasos para que los sigas y decidas."
+    ],
+    "timeline": {
+      "m1": { "activity": "Entendiendo", "text": "Identifiqué el problema principal y organicé la información necesaria para preparar una respuesta confiable." },
+      "m2": { "activity": "Analizando", "text": "Revisé el historial disponible del cliente. Los pedidos anteriores se completaron con éxito, así que esta situación parece ser una excepción." },
+      "m3": { "activity": "Coordinando", "text": "Los hallazgos de Caio confirman el análisis del historial. Lia, usa este contexto al preparar la respuesta." },
+      "m4": { "activity": "Escribiendo", "text": "Estoy preparando una respuesta personalizada que reconoce el problema, explica los próximos pasos y propone una solución adecuada." },
+      "m5": { "activity": "Revisando", "text": "El borrador es coherente con el contexto disponible. Estoy verificando tono, claridad y cumplimiento de la política antes de la aprobación." },
+      "m6": { "activity": "Sintetizando", "text": "Incorporé la retroalimentación de Rafa y mejoré la claridad de la solución propuesta." },
+      "m7": { "activity": "Aprobado", "text": "La respuesta final pasó la revisión. Está lista para entregar." }
+    }
+  }
+}

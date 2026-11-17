@@ -1,0 +1,207 @@
+import { supabase } from '@/lib/supabase';
+
+const IMAGE_BUCKET = 'squad-attachments';
+const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const SIGNED_URL_SECONDS = 3600;
+
+export interface ProductAnswers {
+  name: string;
+  description: string;
+  price: string;
+  targetAudience: string;
+  differentiators: string;
+  provableBenefits: string;
+  salesLink: string;
+  callToAction: string;
+  confirmed: boolean;
+}
+
+export interface InfluencerAnswers {
+  gender: 'auto' | 'woman' | 'man';
+  name: string;
+  age: string;
+  eyes: string;
+  hair: string;
+  skinTone: string;
+  appearance: string;
+  bodyType: string;
+  clothing: string;
+  personality: string;
+  languageAccent: string;
+  speechStyle: string;
+  extraDetails: string;
+  realPersonAuthorized: boolean;
+  aiNoticeAccepted: boolean;
+}
+
+export interface InfluencerDraft {
+  id: string | null;
+  currentStep: number;
+  product: ProductAnswers;
+  influencer: InfluencerAnswers;
+  productImagePath: string | null;
+  referenceImagePath: string | null;
+}
+
+export const emptyProductAnswers: ProductAnswers = {
+  name: '',
+  description: '',
+  price: '',
+  targetAudience: '',
+  differentiators: '',
+  provableBenefits: '',
+  salesLink: '',
+  callToAction: '',
+  confirmed: false,
+};
+
+export const emptyInfluencerAnswers: InfluencerAnswers = {
+  gender: 'auto',
+  name: '',
+  age: '',
+  eyes: '',
+  hair: '',
+  skinTone: '',
+  appearance: '',
+  bodyType: '',
+  clothing: '',
+  personality: '',
+  languageAccent: '',
+  speechStyle: '',
+  extraDetails: '',
+  realPersonAuthorized: false,
+  aiNoticeAccepted: false,
+};
+
+export function emptyDraft(): InfluencerDraft {
+  return {
+    id: null,
+    currentStep: 1,
+    product: emptyProductAnswers,
+    influencer: emptyInfluencerAnswers,
+    productImagePath: null,
+    referenceImagePath: null,
+  };
+}
+
+export function validateProductStep(product: ProductAnswers): string[] {
+  const errors: string[] = [];
+  if (!product.name.trim()) errors.push('Informe o nome do produto.');
+  if (!product.description.trim()) errors.push('Descreva o produto.');
+  if (!product.confirmed) errors.push('Confirme que as informações do produto estão corretas para continuar.');
+  return errors;
+}
+
+export function validateInfluencerStep(influencer: InfluencerAnswers, hasReferenceImage: boolean): string[] {
+  const errors: string[] = [];
+  const age = Number(influencer.age);
+  if (influencer.age.trim() && (!Number.isInteger(age) || age < 18 || age > 99)) errors.push('A influencer precisa ter entre 18 e 99 anos.');
+  if (hasReferenceImage && !influencer.realPersonAuthorized) {
+    errors.push('Confirme que você tem autorização para usar a pessoa da foto de referência.');
+  }
+  if (!influencer.aiNoticeAccepted) errors.push('Confirme que entende que a influencer e os vídeos são gerados por IA.');
+  return errors;
+}
+
+interface DraftRow {
+  id: string;
+  current_step: number;
+  product: Partial<ProductAnswers> | null;
+  influencer: Partial<InfluencerAnswers> | null;
+  product_image_path: string | null;
+  reference_image_path: string | null;
+}
+
+function rowToDraft(row: DraftRow): InfluencerDraft {
+  return {
+    id: row.id,
+    currentStep: row.current_step,
+    product: { ...emptyProductAnswers, ...row.product },
+    influencer: { ...emptyInfluencerAnswers, ...row.influencer },
+    productImagePath: row.product_image_path,
+    referenceImagePath: row.reference_image_path,
+  };
+}
+
+async function currentUserId(): Promise<string> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) throw new Error('Faça login para continuar.');
+  return data.user.id;
+}
+
+export async function loadLatestDraft(): Promise<InfluencerDraft | null> {
+  const { data, error } = await supabase
+    .from('influencer_drafts')
+    .select('id, current_step, product, influencer, product_image_path, reference_image_path')
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error('Não foi possível carregar seu rascunho.');
+  return data ? rowToDraft(data as DraftRow) : null;
+}
+
+export async function saveDraft(draft: InfluencerDraft): Promise<InfluencerDraft> {
+  const payload = {
+    current_step: draft.currentStep,
+    product: draft.product,
+    influencer: draft.influencer,
+    product_image_path: draft.productImagePath,
+    reference_image_path: draft.referenceImagePath,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (draft.id) {
+    const { error } = await supabase.from('influencer_drafts').update(payload).eq('id', draft.id);
+    if (error) throw new Error('Não foi possível salvar o rascunho. Tente novamente.');
+    return draft;
+  }
+
+  const { data, error } = await supabase
+    .from('influencer_drafts')
+    .insert(payload)
+    .select('id')
+    .single();
+  if (error || !data) throw new Error('Não foi possível salvar o rascunho. Tente novamente.');
+  return { ...draft, id: (data as { id: string }).id };
+}
+
+export async function deleteDraft(draft: InfluencerDraft): Promise<void> {
+  const paths = [draft.productImagePath, draft.referenceImagePath].filter((p): p is string => !!p);
+  if (paths.length > 0) {
+    const { error: storageError } = await supabase.storage.from(IMAGE_BUCKET).remove(paths);
+    if (storageError) throw new Error('Não foi possível apagar as imagens do rascunho.');
+  }
+  if (draft.id) {
+    const { error } = await supabase.from('influencer_drafts').delete().eq('id', draft.id);
+    if (error) throw new Error('Não foi possível apagar o rascunho.');
+  }
+}
+
+export async function uploadInfluencerImage(file: File, kind: 'product' | 'reference'): Promise<string> {
+  if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) throw new Error('Use uma imagem PNG, JPG ou WebP.');
+  if (file.size > MAX_IMAGE_SIZE) throw new Error('A imagem deve ter no máximo 10MB.');
+
+  const userId = await currentUserId();
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  const path = `${userId}/influencer/${kind}-${Date.now()}-${crypto.randomUUID()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(IMAGE_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false });
+  if (error) throw new Error('Não foi possível enviar a imagem. Tente novamente.');
+  return path;
+}
+
+export async function removeInfluencerImage(path: string): Promise<void> {
+  const { error } = await supabase.storage.from(IMAGE_BUCKET).remove([path]);
+  if (error) throw new Error('Não foi possível apagar a imagem.');
+}
+
+export async function getInfluencerImageUrl(path: string): Promise<string | null> {
+  const { data, error } = await supabase.storage
+    .from(IMAGE_BUCKET)
+    .createSignedUrl(path, SIGNED_URL_SECONDS);
+  if (error || !data?.signedUrl) return null;
+  return data.signedUrl;
+}

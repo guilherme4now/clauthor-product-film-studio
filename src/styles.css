@@ -1,35 +1,27 @@
 /*
  * Tailwind v4 entry: config lives here, with no tailwind.config.js or PostCSS plugin.
- * - Keep every @import in this top block, above @theme and the rest of the file. Install an
- *   npm package before @importing its CSS. Never @import a remote URL (web fonts, CDN CSS): the
- *   build resolves @import from the filesystem. Load those with a <link> in the head() of
- *   src/routes/__root.tsx and name the family in a --font-* token in @theme inline below.
+ * Keep every @import in this top block. Web fonts load via <link> in src/routes/__root.tsx.
  */
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./styles/app.css";
+@import "./styles/landing.css";
+@import "./styles/whatsapp-cta.css";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design system definition.
+ * ClAuthor design system.
  *
- * The design lives in this file: oklch color tokens on the shadcn variables
- * (--background, --foreground, --primary, --secondary, --muted, --accent, ...) plus
- * new tokens as needed, font tokens, and custom styles and animations.
- *
- * The @theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
+ * The source app reads colors as HSL triplets (`hsl(var(--scheme-x) / .1)`) in inline styles,
+ * so the canonical palette is the --scheme-* triplets below. The shadcn variables and the
+ * Tailwind color utilities are derived from them, so both stay in sync and theme together.
  */
 
 @theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -53,10 +45,14 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
+  --color-border: var(--border-color);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
+  --color-signal: var(--signal);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-whatsapp: var(--whatsapp);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -70,86 +66,172 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --animate-fade-in: fade-in 0.3s ease-out;
+  --animate-slide-in-right: slide-in-right 0.3s ease-out;
 }
 
-:root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
-}
-
+/* Dark is the brand default (html gets .dark from the theme provider). */
+:root,
 .dark {
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --font-inter: "Inter";
+  --font-sora: "Sora";
+  --radius: 0.75rem;
+
+  --scheme-background: 240 6% 4%;
+  --scheme-foreground: 0 0% 98%;
+  --scheme-card: 240 5% 7%;
+  --scheme-card-foreground: 0 0% 98%;
+  --scheme-popover: 240 5% 8%;
+  --scheme-popover-foreground: 0 0% 98%;
+  --scheme-primary: 358 75% 59%;
+  --scheme-primary-foreground: 0 0% 100%;
+  --scheme-secondary: 240 4% 12%;
+  --scheme-secondary-foreground: 0 0% 96%;
+  --scheme-muted: 240 4% 11%;
+  --scheme-muted-foreground: 240 5% 63%;
+  --scheme-accent: 240 4% 14%;
+  --scheme-accent-foreground: 0 0% 98%;
+  --scheme-destructive: 358 75% 59%;
+  --scheme-destructive-foreground: 0 0% 100%;
+  --scheme-border: 240 4% 16%;
+  --scheme-input: 240 4% 18%;
+  --scheme-ring: 352 100% 55%;
+  --scheme-chart-1: 352 100% 55%;
+  --scheme-chart-2: 142 64% 46%;
+  --scheme-chart-3: 38 92% 52%;
+  --scheme-chart-4: 217 91% 62%;
+  --scheme-chart-5: 262 60% 64%;
+  --scheme-sidebar: 240 6% 5%;
+  --scheme-sidebar-foreground: 0 0% 92%;
+  --scheme-sidebar-accent: 240 4% 12%;
+  --scheme-sidebar-accent-foreground: 0 0% 98%;
+  --scheme-sidebar-border: 240 4% 13%;
+
+  /* Raw surface/text tokens used directly by the source components. */
+  --bg: hsl(var(--scheme-background));
+  --surface: hsl(240 5% 7%);
+  --surface-2: hsl(240 4% 10%);
+  --text: hsl(0 0% 98%);
+  --text-2: hsl(240 5% 72%);
+  --text-3: hsl(240 4% 52%);
+  --border: hsl(0 0% 100% / 0.08);
+  --border-2: hsl(0 0% 100% / 0.14);
+  --signal: hsl(352 100% 55%);
+  --signal-soft: hsl(352 100% 55% / 0.12);
+  --success: hsl(142 64% 46%);
+  --brand-success: hsl(142 64% 46%);
+  --error: hsl(358 75% 59%);
+  --warning: hsl(38 92% 52%);
+  --amber: hsl(38 92% 52%);
+  --whatsapp: hsl(142 70% 49%);
+  --shadow-card: 0 1px 0 hsl(0 0% 100% / 0.04) inset, 0 24px 60px -32px hsl(0 0% 0% / 0.8);
+  --shadow-glow: 0 0 0 1px hsl(352 100% 55% / 0.25), 0 18px 50px -20px hsl(352 100% 55% / 0.45);
+  --gradient-signal: linear-gradient(135deg, hsl(352 100% 58%), hsl(358 75% 50%));
+  --gradient-hero: radial-gradient(60% 50% at 50% 0%, hsl(352 100% 55% / 0.16), transparent 70%);
+
+  /* shadcn tokens derived from the palette. */
+  --background: hsl(var(--scheme-background));
+  --foreground: hsl(var(--scheme-foreground));
+  --card: hsl(var(--scheme-card));
+  --card-foreground: hsl(var(--scheme-card-foreground));
+  --popover: hsl(var(--scheme-popover));
+  --popover-foreground: hsl(var(--scheme-popover-foreground));
+  --primary: hsl(var(--scheme-primary));
+  --primary-foreground: hsl(var(--scheme-primary-foreground));
+  --secondary: hsl(var(--scheme-secondary));
+  --secondary-foreground: hsl(var(--scheme-secondary-foreground));
+  --muted: hsl(var(--scheme-muted));
+  --muted-foreground: hsl(var(--scheme-muted-foreground));
+  --accent: hsl(var(--scheme-accent));
+  --accent-foreground: hsl(var(--scheme-accent-foreground));
+  --destructive: hsl(var(--scheme-destructive));
+  --destructive-foreground: hsl(var(--scheme-destructive-foreground));
+  --border-color: hsl(var(--scheme-border));
+  --input: hsl(var(--scheme-input));
+  --ring: hsl(var(--scheme-ring));
+  --chart-1: hsl(var(--scheme-chart-1));
+  --chart-2: hsl(var(--scheme-chart-2));
+  --chart-3: hsl(var(--scheme-chart-3));
+  --chart-4: hsl(var(--scheme-chart-4));
+  --chart-5: hsl(var(--scheme-chart-5));
+  --sidebar: hsl(var(--scheme-sidebar));
+  --sidebar-foreground: hsl(var(--scheme-sidebar-foreground));
+  --sidebar-primary: hsl(var(--scheme-primary));
+  --sidebar-primary-foreground: hsl(var(--scheme-primary-foreground));
+  --sidebar-accent: hsl(var(--scheme-sidebar-accent));
+  --sidebar-accent-foreground: hsl(var(--scheme-sidebar-accent-foreground));
+  --sidebar-border: hsl(var(--scheme-sidebar-border));
+  --sidebar-ring: hsl(var(--scheme-ring));
+  color-scheme: dark;
+}
+
+.light {
+  --scheme-background: 0 0% 99%;
+  --scheme-foreground: 240 10% 6%;
+  --scheme-card: 0 0% 100%;
+  --scheme-card-foreground: 240 10% 6%;
+  --scheme-popover: 0 0% 100%;
+  --scheme-popover-foreground: 240 10% 6%;
+  --scheme-primary: 358 70% 52%;
+  --scheme-primary-foreground: 0 0% 100%;
+  --scheme-secondary: 240 5% 95%;
+  --scheme-secondary-foreground: 240 10% 10%;
+  --scheme-muted: 240 5% 95%;
+  --scheme-muted-foreground: 240 4% 40%;
+  --scheme-accent: 240 5% 93%;
+  --scheme-accent-foreground: 240 10% 8%;
+  --scheme-destructive: 358 70% 50%;
+  --scheme-border: 240 6% 88%;
+  --scheme-input: 240 6% 86%;
+  --scheme-ring: 352 90% 50%;
+  --scheme-sidebar: 0 0% 98%;
+  --scheme-sidebar-foreground: 240 10% 10%;
+  --scheme-sidebar-accent: 240 5% 93%;
+  --scheme-sidebar-accent-foreground: 240 10% 8%;
+  --scheme-sidebar-border: 240 6% 90%;
+  --bg: hsl(var(--scheme-background));
+  --surface: hsl(0 0% 100%);
+  --surface-2: hsl(240 5% 96%);
+  --text: hsl(240 10% 6%);
+  --text-2: hsl(240 5% 30%);
+  --text-3: hsl(240 4% 46%);
+  --border: hsl(240 10% 10% / 0.1);
+  --border-2: hsl(240 10% 10% / 0.16);
+  --shadow-card: 0 1px 2px hsl(240 10% 10% / 0.05), 0 18px 40px -28px hsl(240 10% 10% / 0.25);
+  color-scheme: light;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
 }
 
 @layer base {
   * {
     border-color: var(--color-border);
   }
-
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+/* Web fonts are loaded in the root route head; these names feed --font-sans / --font-display. */
+:root {
+  --font-inter: "Inter";
+  --font-sora: "Sora";
 }

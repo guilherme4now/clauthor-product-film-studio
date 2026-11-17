@@ -1,0 +1,329 @@
+{
+  "meta": {
+    "home": {
+      "title": "clauthor — AI agent teams that deliver real work",
+      "description": "Hire AI agent teams for real work. Traceable, with human review. Less is more."
+    },
+    "login": {
+      "title": "Sign in · clauthor",
+      "description": "Sign in to clauthor and continue your work with your agent team."
+    },
+    "terms": {
+      "title": "Terms of Use · clauthor",
+      "description": "Terms of use for the clauthor platform."
+    },
+    "privacy": {
+      "title": "Privacy Policy · clauthor",
+      "description": "How clauthor collects, uses, and protects your personal data."
+    }
+  },
+  "languages": {
+    "pt-BR": "Português",
+    "en": "English",
+    "es": "Español"
+  },
+  "nav": {
+    "times": "Agent teams",
+    "howItWorks": "How it works",
+    "plans": "Plans",
+    "login": "Sign in",
+    "language": "Language",
+    "menu": "Menu"
+  },
+  "footer": {
+    "description": "AI agent teams that deliver real work. Traceable, with human review.",
+    "product": "Product",
+    "legal": "Legal",
+    "privacy": "Privacy Policy",
+    "terms": "Terms of Use",
+    "linkedinSoon": "LinkedIn coming soon",
+    "instagramSoon": "Instagram coming soon",
+    "youtubeSoon": "YouTube coming soon",
+    "madeWith": "Made with care for work that matters",
+    "copyright": "© {year} clauthor",
+    "disclaimer": "The simulations are product demonstrations.",
+    "resources": "Resources",
+    "faq": "Frequently asked questions",
+    "contact": "Contact",
+    "contactText": "Talk to the team from your workspace.",
+    "contactAction": "Open support",
+    "socialLabel": "Social networks"
+  },
+  "hero": {
+    "eyebrow": "AGENT TEAMS · COORDINATED INTELLIGENCE",
+    "titleLine1": "Ready-made agent teams.",
+    "titleLine2": "Solutions for your business.",
+    "sub": "Choose a line of work, describe the challenge, and let specialized agents organize the context, spot risks, and prepare the next step.",
+    "ctaChat": "Start a conversation",
+    "ctaExplore": "Explore agent teams"
+  },
+  "heroPreview": {
+    "label": "clauthor workspace preview",
+    "workspace": "workspace",
+    "connected": "4 connected",
+    "openPreview": "Open preview",
+    "team": "LEGAL TEAM",
+    "title": "Briefing analysis",
+    "private": "private",
+    "coordinator": "Nina · coordination",
+    "you": "You",
+    "now": "now",
+    "agentGreeting": "Hello. Describe what you need and I'll organize the agent team.",
+    "userMessage": "Analyze this contract and find the risk points.",
+    "agentReply": "Got it. I'll cross-check context, risks, and next steps.",
+    "composer": "Write to the agent team...",
+    "send": "Send message",
+    "activityTitle": "ACTIVITY",
+    "live": "live",
+    "progress": "PROGRESS",
+    "activity": {
+      "briefing": "Briefing received",
+      "briefingDetail": "Request organized",
+      "context": "Context gathered",
+      "contextDetail": "Nina · coordination",
+      "review": "Review prepared",
+      "reviewDetail": "Waiting for your decision"
+    }
+  },
+  "proof": [
+    { "title": "Process", "text": "traceable from start to finish" },
+    { "title": "Context", "text": "organized together" },
+    { "title": "Review", "text": "before any delivery" },
+    { "title": "Ready", "text": "for the next challenge" }
+  ],
+  "benefits": {
+    "eyebrow": "Why clauthor",
+    "title": "Less is more. Yet it delivers more.",
+    "items": [
+      { "title": "10x faster", "desc": "Agents working in parallel deliver in minutes what would take hours." },
+      { "title": "Specialists in parallel", "desc": "Each agent has a role. They work at the same time." },
+      { "title": "Full traceability", "desc": "Every decision is recorded. You see who did what." },
+      { "title": "Always improving", "desc": "A new agent team joins the lineup every week." },
+      { "title": "Built-in review", "desc": "Results go through review before they reach you." },
+      { "title": "24/7", "desc": "Agent teams never sleep. Your work keeps going while you rest." }
+    ]
+  },
+  "how": {
+    "eyebrow": "How it works",
+    "title": "Four steps. Zero friction.",
+    "sub": "From briefing to delivery, every step is visible and auditable.",
+    "steps": [
+      { "title": "Briefing", "desc": "You describe what you need. The coordinator organizes it and distributes the work." },
+      { "title": "Distribution", "desc": "Specialized agents take on each part in parallel." },
+      { "title": "Execution", "desc": "Each agent works with context, permissions, and review." },
+      { "title": "Delivery", "desc": "Reviewed, traced, and ready to use results." }
+    ]
+  },
+  "testimonials": {
+    "eyebrow": "Teams already putting agents to work",
+    "titleLine1": "Less operations.",
+    "titleLine2": "More solution.",
+    "sub": "An experience designed to turn complex challenges into simple, clear, shared next steps.",
+    "items": [
+      {
+        "quote": "The solution is very easy to use. In a few clicks, the team understands the context and already shows the next step.",
+        "name": "Gabriel Magalhães",
+        "role": "CEO · Elefante de Peso"
+      },
+      {
+        "quote": "What surprised me most was following the agents' reasoning without having to operate a complicated tool.",
+        "name": "Rogério Medeiros",
+        "role": "CEO · A Fornal"
+      },
+      {
+        "quote": "The conversation removes the weight of starting from scratch. You explain the challenge and get a clear structure to decide.",
+        "name": "Operations team",
+        "role": "Customer"
+      }
+    ]
+  },
+  "faq": {
+    "eyebrow": "Frequently asked questions",
+    "title": "Everything clear before you start.",
+    "sub": "The most common answers about agent teams and the work they deliver.",
+    "items": [
+      { "question": "What are agent teams?", "answer": "They are teams of specialized AI agents working together. One agent coordinates context while the others research, analyze, produce, and review the result." },
+      { "question": "Do I need to know how to use AI?", "answer": "No. Describe what you need in natural language and chat with the team. Coordination organizes the next steps for you." },
+      { "question": "Can I follow the agents' work?", "answer": "Yes. The workspace shows the work as it progresses, the decisions made, and what needs your approval before delivery." },
+      { "question": "Do the results replace a professional?", "answer": "No. Results are AI-assisted and should be reviewed by a qualified person, especially for legal, financial, or regulated topics." },
+      { "question": "Can I start without a commitment?", "answer": "Yes. Explore the teams, try a simulation, and create an account to continue the work in your own workspace." }
+    ]
+  },
+  "pricing": {
+    "eyebrow": "Plans",
+    "title": "Pay for what you use.",
+    "sub": "Start with one agent team. Expand when you need to.",
+    "badge": "MOST CHOSEN",
+    "customPrice": "Custom",
+    "perMonth": "/month",
+    "cta": "Create account",
+    "note": "Active subscriptions coming soon. Current accounts have free access.",
+    "plans": {
+      "essential": {
+        "name": "Essential",
+        "desc": "To get started with one agent team.",
+        "tokens": "10M tokens/month",
+        "features": ["1 active agent team", "Execution history", "Human review", "Email support"]
+      },
+      "scale": {
+        "name": "Scale",
+        "desc": "For teams that need more.",
+        "tokens": "40M tokens/month",
+        "features": ["3 agent teams running at once", "GPT Action tokens", "Priority in the queue", "Priority support", "API for integrations"]
+      },
+      "enterprise": {
+        "name": "Enterprise",
+        "desc": "For operations at scale.",
+        "tokens": "100M+ tokens/month",
+        "features": ["Unlimited agent teams", "Custom agents", "SSO and auditing", "Dedicated manager", "Guaranteed SLA"]
+      }
+    }
+  },
+  "cta": {
+    "title": "What will your next agent team be?",
+    "text": "Choose a ready-made team or build a custom agent team to turn your ideas into results.",
+    "button": "Get started now"
+  },
+  "legal": {
+    "eyebrow": "LEGAL",
+    "updated": "Last updated: October 20, 2026",
+    "terms": {
+      "title": "Terms of Use",
+      "sections": [
+        { "title": "1. Acceptance", "text": "By creating an account or using clauthor, you agree to these terms. If you do not agree, do not use the platform." },
+        { "title": "2. Nature of the service", "text": "The teams deliver AI-assisted work. Results are suggestions and drafts. They do not replace professional advice, especially on legal, financial, or regulated matters." },
+        {
+          "title": "3. Responsibilities",
+          "items": [
+            { "text": "You are responsible for the accuracy of the information you send to the teams." },
+            { "text": "You agree not to try to access data from other accounts or bypass access controls." },
+            { "text": "clauthor is not liable for decisions made based on AI output without human review." }
+          ]
+        },
+        { "title": "4. Plans and tokens", "text": "Plans set the token limit per cycle. While subscriptions are not active, limits are administrative and may be adjusted from the administrator panel." },
+        { "title": "5. Administrative accounts", "text": "Accounts with the admin role may manage plans, tokens, and roles of other accounts. These actions are logged for auditing. Misuse of administrative privileges leads to revocation." },
+        { "title": "6. Suspension", "text": "We reserve the right to suspend accounts that violate these terms or compromise the platform's security." }
+      ]
+    },
+    "privacy": {
+      "title": "Privacy Policy",
+      "sections": [
+        { "title": "1. Who we are", "text": "clauthor operates a platform of AI agent teams that collaborate to deliver assisted work. This policy describes how we handle the data you share with us." },
+        {
+          "title": "2. Data we collect",
+          "items": [
+            { "label": "Account:", "text": "email, password (encrypted), name, and company details provided during onboarding." },
+            { "label": "Usage:", "text": "messages sent to the teams, execution history, and metrics of tokens consumed." },
+            { "label": "Technical:", "text": "IP address, browser type, and access logs for security and auditing." }
+          ]
+        },
+        {
+          "title": "3. How we use your data",
+          "items": [
+            { "text": "To authenticate your account and keep your workspace." },
+            { "text": "To give the teams context based on your company profile." },
+            { "text": "To record plan changes and administrative actions for auditing purposes." },
+            { "text": "To meet legal obligations and protect the platform against misuse." }
+          ]
+        },
+        { "title": "4. Sharing", "text": "We do not sell your data. We share only what is necessary with infrastructure providers (database and hosting) and, when the teams are active, with AI providers, always under data processing agreements." },
+        {
+          "title": "5. Your rights (LGPD)",
+          "items": [
+            { "text": "Access, correct, or delete your personal data." },
+            { "text": "Request portability and withdraw consent." },
+            { "text": "Contact us through the official channel for any request." }
+          ]
+        },
+        { "title": "6. Security", "text": "We apply row-level access control (RLS), server-protected functions, and logging of privileged actions. The administrative panel is restricted to accounts with the admin role, verified in the database, not in the browser." },
+        { "title": "7. Retention", "text": "We keep your data while your account is active. After deletion, we remove personal data within a reasonable technical timeframe, except where legal retention obligations apply." }
+      ]
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "The page you are looking for does not exist or has been moved. Check the address or go back to the home page.",
+    "home": "Go to home page",
+    "login": "Sign in"
+  },
+  "error": {
+    "title": "Something went wrong",
+    "text": "An unexpected error occurred while loading this page. Try again. If the problem persists, contact support.",
+    "retry": "Try again",
+    "home": "Home"
+  },
+  "showcase": {
+    "eyebrow": "Agent teams · AI teams",
+    "title": "Create with a full AI team",
+    "sub": "ClAuthor's agent teams bring together specialized agents who work together to turn an idea into a finished result.",
+    "hint": "Pick an agent team, explain what you need and let artificial intelligence handle the next steps.",
+    "explore": "Explore agent teams",
+    "createOwn": "Create my own agent team",
+    "steps": [
+      { "title": "Pick an agent team", "text": "Choose a team of agents prepared for your goal." },
+      { "title": "Give an instruction", "text": "Explain what you want to create in plain language." },
+      { "title": "Get the result", "text": "The agents work together and deliver an organized result." }
+    ],
+    "from": "Starting at",
+    "perMonth": "/month",
+    "words": "{count} words",
+    "millionWords": "{count}M words",
+    "creditsApart": "ClAuthor credits sold separately",
+    "learnMore": "Learn more",
+    "useTeam": "Use agent team",
+    "comingBadge": "COMING SOON",
+    "comingText": "Coming soon",
+    "coming": {
+      "name": "Custom Team",
+      "description": "Build your own team of agents for any goal."
+    }
+  },
+  "sim": {
+    "eyebrow": "Live workspace",
+    "title": "The work happens here.",
+    "sub": "Chat with the agent team. Follow every decision while the agents collaborate.",
+    "completed": "Completed",
+    "paused": "Paused",
+    "running": "Running",
+    "pause": "Pause",
+    "resume": "Resume",
+    "restart": "Restart",
+    "teamReady": "Team ready",
+    "teamSub": "Solutions for your business",
+    "agents": "Agents",
+    "agentRoles": { "nina": "Planning", "caio": "Context", "lia": "Response", "rafa": "Review" },
+    "chatEyebrow": "Conversation",
+    "chatTitle": "Analysis briefing",
+    "typing": "The agent team is writing",
+    "composerLabel": "Message",
+    "composerPlaceholder": "Tell the agent team what you need...",
+    "send": "Send",
+    "quickPrompts": ["Analyze this entire contract.", "Which clauses are the riskiest?", "Create a list of points to negotiate."],
+    "disclaimer": "AI-assisted analyses. Validate conclusions with a professional.",
+    "activityEyebrow": "Activity",
+    "activityTitle": "Real time",
+    "progress": "Progress",
+    "now": "now",
+    "briefingReceived": "Briefing received",
+    "briefingReceivedSub": "Request organized",
+    "workingNow": "Working now",
+    "queued": "Queued",
+    "replyToUser": "Got it. I'll organize this and show the next steps in the activity panel.",
+    "demoChat": [
+      "Hello. I'm the coordinator of your agent team. Describe what you need and I'll distribute the work.",
+      "Analyze this contract and highlight what needs attention.",
+      "Understood. I'll separate the document, gather the context and prepare a summary for review.",
+      "The context is already organized. Now I'm cross-checking the main points among the agents.",
+      "The team is preparing the next steps for you to follow and decide."
+    ],
+    "timeline": {
+      "m1": { "activity": "Understanding", "text": "I identified the main problem and organized the information needed to prepare a reliable response." },
+      "m2": { "activity": "Analyzing", "text": "I checked the customer's available history. Previous orders were completed successfully, so this situation seems to be an exception." },
+      "m3": { "activity": "Coordinating", "text": "Caio's findings confirm the history analysis. Lia, use this context when preparing the response." },
+      "m4": { "activity": "Writing", "text": "I'm preparing a personalized response that acknowledges the problem, explains the next steps and proposes a suitable resolution." },
+      "m5": { "activity": "Reviewing", "text": "The draft is consistent with the available context. I'm checking tone, clarity and policy compliance before approval." },
+      "m6": { "activity": "Synthesizing", "text": "I incorporated Rafa's feedback and improved the clarity of the proposed resolution." },
+      "m7": { "activity": "Approved", "text": "The final response passed review. It's ready to be delivered." }
+    }
+  }
+}

@@ -1,0 +1,276 @@
+export type IntegrationCategory =
+  | 'payment'
+  | 'messaging'
+  | 'email'
+  | 'documents'
+  | 'social'
+  | 'crm'
+  | 'ai'
+  | 'analytics'
+  | 'storage'
+  | 'webhooks'
+  | 'reputation';
+
+export type IntegrationStatus =
+  | 'not_configured'
+  | 'configured'
+  | 'connected'
+  | 'error'
+  | 'incomplete'
+  | 'syncing'
+  | 'disconnected';
+
+export type FieldType = 'text' | 'password' | 'select' | 'url' | 'textarea';
+
+export interface ConfigField {
+  key: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  placeholder?: string;
+  options?: string[];
+  helpText?: string;
+  isSecret: boolean;
+  docsUrl?: string;
+}
+
+export interface IntegrationDef {
+  id: string;
+  name: string;
+  category: IntegrationCategory;
+  description: string;
+  icon: string;
+  docsUrl?: string;
+  fields: ConfigField[];
+  envVars: string[];
+  edgeFunction?: string;
+  implemented: boolean;
+  notes?: string;
+}
+
+export const CATEGORY_LABELS: Record<IntegrationCategory, string> = {
+  payment: 'Pagamentos',
+  messaging: 'Mensageria',
+  email: 'E-mail',
+  documents: 'Documentos',
+  social: 'Social',
+  crm: 'CRM',
+  ai: 'Inteligência artificial',
+  analytics: 'Analytics',
+  storage: 'Armazenamento',
+  webhooks: 'Webhooks',
+  reputation: 'Reputação',
+};
+
+export const STATUS_LABELS: Record<IntegrationStatus, string> = {
+  not_configured: 'Não configurada',
+  configured: 'Configurada',
+  connected: 'Conectada',
+  error: 'Erro de conexão',
+  incomplete: 'Configuração incompleta',
+  syncing: 'Sincronizando',
+  disconnected: 'Desconectada',
+};
+
+export const integrationRegistry: IntegrationDef[] = [
+  {
+    id: 'google_gemini',
+    name: 'Google Gemini',
+    category: 'ai',
+    description: 'Motor de inteligência artificial que executa os agentes da plataforma.',
+    icon: 'sparkles',
+    docsUrl: 'https://aistudio.google.com/apikey',
+    fields: [
+      { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'AIza...', helpText: 'Chave do Google Gemini usada nas Edge Functions.' },
+    ],
+    envVars: ['GEMINI_API_KEY'],
+    edgeFunction: 'run-squad',
+    implemented: true,
+    notes: 'A chave é configurada como secret no Supabase e usada apenas no backend.',
+  },
+  {
+    id: 'stripe',
+    name: 'Stripe',
+    category: 'payment',
+    description: 'Gateway de pagamentos internacionais com suporte a assinaturas e cartões.',
+    icon: 'credit-card',
+    docsUrl: 'https://dashboard.stripe.com/apikeys',
+    fields: [
+      { key: 'publishable_key', label: 'Publishable Key', type: 'text', required: true, isSecret: false, placeholder: 'pk_live_...' },
+      { key: 'secret_key', label: 'Secret Key', type: 'password', required: true, isSecret: true, placeholder: 'sk_live_...' },
+      { key: 'webhook_secret', label: 'Webhook Secret', type: 'password', required: false, isSecret: true, placeholder: 'whsec_...' },
+      { key: 'environment', label: 'Ambiente', type: 'select', required: true, isSecret: false, options: ['test', 'production'] },
+      { key: 'currency', label: 'Moeda padrão', type: 'text', required: false, isSecret: false, placeholder: 'BRL' },
+    ],
+    envVars: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'],
+    implemented: false,
+    notes: 'Estrutura preparada. Requer credenciais do Stripe e Edge Function para processar webhooks.',
+  },
+  {
+    id: 'asaas',
+    name: 'Asaas',
+    category: 'payment',
+    description: 'Gateway de pagamentos nacional com boletos, PIX e cartões.',
+    icon: 'zap',
+    docsUrl: 'https://docs.asaas.com/docs/credenciais-de-acesso',
+    fields: [
+      { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: '$aa...' },
+      { key: 'environment', label: 'Ambiente', type: 'select', required: true, isSecret: false, options: ['sandbox', 'production'] },
+      { key: 'webhook_url', label: 'URL de Webhook', type: 'url', required: false, isSecret: false, placeholder: 'https://...' },
+    ],
+    envVars: ['ASAAS_API_KEY'],
+    implemented: false,
+    notes: 'Estrutura preparada. Requer credenciais do Asaas.',
+  },
+  {
+    id: 'mercado_pago',
+    name: 'Mercado Pago',
+    category: 'payment',
+    description: 'Checkout, PIX e cartões via Mercado Pago.',
+    icon: 'credit-card',
+    docsUrl: 'https://www.mercadopago.com.br/developers/panel/credentials',
+    fields: [
+      { key: 'access_token', label: 'Access Token', type: 'password', required: true, isSecret: true, placeholder: 'APP_USR-...' },
+      { key: 'public_key', label: 'Public Key', type: 'text', required: true, isSecret: false, placeholder: 'APP_USR-...' },
+      { key: 'environment', label: 'Ambiente', type: 'select', required: true, isSecret: false, options: ['sandbox', 'production'] },
+    ],
+    envVars: ['MERCADO_PAGO_ACCESS_TOKEN'],
+    implemented: false,
+    notes: 'Estrutura preparada. Requer credenciais do Mercado Pago.',
+  },
+  {
+    id: 'evolution_whatsapp',
+    name: 'Evolution API · WhatsApp',
+    category: 'messaging',
+    description: 'Conecta uma instância do WhatsApp pela Evolution API para receber eventos e preparar ações dos agentes.',
+    icon: 'message-square',
+    docsUrl: 'https://docs.evolutionfoundation.com.br/en/evolution-api/set-webhook',
+    fields: [
+      { key: 'api_url', label: 'EVOLUTION_API_URL', type: 'url', required: true, placeholder: 'https://clauthor.com', helpText: 'URL base do servidor Evolution API, sem / no final.', isSecret: false },
+      { key: 'instance', label: 'EVOLUTION_INSTANCE', type: 'text', required: true, placeholder: 'clauthor', isSecret: false },
+      { key: 'api_key', label: 'EVOLUTION_API_KEY', type: 'password', required: true, placeholder: 'TOKEN_DA_INSTANCIA_CLAUTHOR', helpText: 'Token da instância. Fica restrito ao backend.', isSecret: true },
+      { key: 'webhook_url', label: 'EVOLUTION_WEBHOOK_URL', type: 'url', required: true, placeholder: 'https://clauthor.com/webhook/evolution', helpText: 'Endpoint público que receberá os eventos do WhatsApp.', isSecret: false },
+    ],
+    envVars: ['EVOLUTION_API_URL', 'EVOLUTION_INSTANCE', 'EVOLUTION_API_KEY', 'EVOLUTION_WEBHOOK_URL'],
+    edgeFunction: 'manage-integration',
+    implemented: true,
+    notes: 'O teste consulta o estado da instância e configura os eventos MESSAGES_UPSERT e CONNECTION_UPDATE no webhook informado.',
+  },
+  {
+    id: 'whatsapp',
+    name: 'WhatsApp Business',
+    category: 'messaging',
+    description: 'Envio e recebimento de mensagens via WhatsApp Business Cloud API.',
+    icon: 'message-square',
+    docsUrl: 'https://developers.facebook.com/docs/whatsapp/cloud-api/get-started',
+    fields: [
+      { key: 'access_token', label: 'Access Token', type: 'password', required: true, isSecret: true },
+      { key: 'phone_number_id', label: 'Phone Number ID', type: 'text', required: true, isSecret: false },
+      { key: 'business_account_id', label: 'Business Account ID', type: 'text', required: true, isSecret: false },
+      { key: 'webhook_verify_token', label: 'Webhook Verify Token', type: 'text', required: true, isSecret: false },
+      { key: 'sender_number', label: 'Número remetente', type: 'text', required: false, isSecret: false, placeholder: '+55...' },
+      { key: 'environment', label: 'Ambiente', type: 'select', required: true, isSecret: false, options: ['test', 'production'] },
+    ],
+    envVars: ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID'],
+    implemented: false,
+    notes: 'Estrutura preparada. Recredenciais da Meta for Developers.',
+  },
+  {
+    id: 'smtp',
+    name: 'SMTP / E-mail',
+    category: 'email',
+    description: 'Servidor SMTP para envio de e-mails transacionais e notificações.',
+    icon: 'mail',
+    docsUrl: 'https://stackoverflow.com/questions/44711/how-does-email-work',
+    fields: [
+      { key: 'host', label: 'SMTP Host', type: 'text', required: true, isSecret: false, placeholder: 'smtp.gmail.com' },
+      { key: 'port', label: 'SMTP Port', type: 'text', required: true, isSecret: false, placeholder: '587' },
+      { key: 'username', label: 'SMTP Username', type: 'text', required: true, isSecret: false },
+      { key: 'password', label: 'SMTP Password', type: 'password', required: true, isSecret: true },
+      { key: 'encryption', label: 'Criptografia', type: 'select', required: false, isSecret: false, options: ['none', 'TLS', 'SSL'] },
+      { key: 'sender_name', label: 'Nome do remetente', type: 'text', required: true, isSecret: false, placeholder: 'ClAuthor' },
+      { key: 'sender_email', label: 'E-mail do remetente', type: 'text', required: true, isSecret: false, placeholder: 'noreply@clauthor.com' },
+      { key: 'reply_to', label: 'Reply-to', type: 'text', required: false, isSecret: false },
+    ],
+    envVars: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD'],
+    implemented: false,
+    notes: 'Estrutura preparada. Requer servidor SMTP configurado.',
+  },
+  {
+    id: 'notion',
+    name: 'Notion',
+    category: 'documents',
+    description: 'Integração com bases e documentos do Notion.',
+    icon: 'file-text',
+    docsUrl: 'https://www.notion.so/help/integrations',
+    fields: [
+      { key: 'integration_token', label: 'Integration Token', type: 'password', required: true, isSecret: true, placeholder: 'secret_...' },
+      { key: 'workspace', label: 'Workspace', type: 'text', required: false, isSecret: false },
+      { key: 'database_id', label: 'Database ID', type: 'text', required: false, isSecret: false, helpText: 'ID da base de destino no Notion.' },
+    ],
+    envVars: ['NOTION_INTEGRATION_TOKEN'],
+    implemented: false,
+    notes: 'Estrutura preparada. Requer integration token do Notion.',
+  },
+  {
+    id: 'reclame_aqui',
+    name: 'Reclame Aqui',
+    category: 'reputation',
+    description: 'Monitoramento de reclamações e reputação no Reclame Aqui.',
+    icon: 'shield-check',
+    docsUrl: 'https://www.reclameaqui.com.br/',
+    fields: [
+      { key: 'client_id', label: 'Client ID', type: 'text', required: true, isSecret: false },
+      { key: 'client_secret', label: 'Client Secret', type: 'password', required: true, isSecret: true },
+      { key: 'api_key', label: 'API Key', type: 'password', required: false, isSecret: true },
+      { key: 'environment', label: 'Ambiente', type: 'select', required: true, isSecret: false, options: ['sandbox', 'production'] },
+    ],
+    envVars: ['RECLAME_AQUI_CLIENT_ID', 'RECLAME_AQUI_CLIENT_SECRET'],
+    implemented: false,
+    notes: 'Depende de credenciais e documentação oficial do Reclame Aqui. Verifique se há API oficial disponível.',
+  },
+  {
+    id: 'google_analytics',
+    name: 'Google Analytics',
+    category: 'analytics',
+    description: 'Rastreamento de métricas e comportamento de usuários.',
+    icon: 'bar-chart-3',
+    docsUrl: 'https://analytics.google.com/',
+    fields: [
+      { key: 'measurement_id', label: 'Measurement ID', type: 'text', required: true, isSecret: false, placeholder: 'G-XXXXXXX' },
+      { key: 'api_secret', label: 'API Secret', type: 'password', required: false, isSecret: true },
+    ],
+    envVars: ['GA_MEASUREMENT_ID'],
+    implemented: false,
+    notes: 'Estrutura preparada. Requer Measurement ID do Google Analytics 4.',
+  },
+  {
+    id: 'webhooks',
+    name: 'Webhooks',
+    category: 'webhooks',
+    description: 'Gerencie webhooks para eventos da plataforma.',
+    icon: 'plug',
+    docsUrl: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Webhooks',
+    fields: [
+      { key: 'endpoint_url', label: 'URL do Webhook', type: 'url', required: true, isSecret: false, placeholder: 'https://...' },
+      { key: 'secret', label: 'Secret', type: 'password', required: true, isSecret: true, helpText: 'Usado para assinar e validar o webhook.' },
+      { key: 'events', label: 'Eventos assinados', type: 'textarea', required: false, isSecret: false, placeholder: 'user.created, payment.completed' },
+    ],
+    envVars: [],
+    implemented: false,
+    notes: 'Configure URLs de webhook para receber eventos da plataforma.',
+  },
+];
+
+export function getIntegrationById(id: string): IntegrationDef | undefined {
+  return integrationRegistry.find((i) => i.id === id);
+}
+
+export function getIntegrationsByCategory(category: IntegrationCategory): IntegrationDef[] {
+  return integrationRegistry.filter((i) => i.category === category);
+}
+
+export function maskSecret(value: string): string {
+  if (value.length <= 4) return '••••';
+  return '••••' + value.slice(-4);
+}

@@ -1,0 +1,81 @@
+import type { LucideIcon } from 'lucide-react';
+import {
+  FileText,
+  Megaphone,
+  MessageCircle,
+  RefreshCw,
+  Scale,
+  ShieldCheck,
+  TrendingUp,
+  Video,
+  Clapperboard,
+} from 'lucide-react';
+import ptBRTeams from '@/locales/teams/pt-BR.json';
+
+export interface TeamAgent {
+  name: string;
+  role: string;
+}
+
+export interface TeamTemplate {
+  id: string;
+  name: string;
+  description: string;
+  accent: string;
+  icon: LucideIcon;
+  agents: TeamAgent[];
+  briefingExample: string;
+  howItWorks: string;
+  examples: string[];
+  executionSteps: string[];
+  formatLabel?: string;
+  formatOptions?: string[];
+  attachmentLabel?: string;
+  isCustom?: boolean;
+  comingSoon?: boolean;
+  quickPrompts?: string[];
+  chatPlaceholder?: string;
+  welcomeMessage?: string;
+  price?: number;
+  tokenBudget?: number;
+  usesWizard?: boolean;
+  landingPath?: string;
+}
+
+export type TeamCopy = Pick<
+  TeamTemplate,
+  'name' | 'description' | 'agents' | 'briefingExample' | 'howItWorks' | 'examples' | 'executionSteps'
+> &
+  Partial<
+    Pick<TeamTemplate, 'formatLabel' | 'formatOptions' | 'attachmentLabel' | 'quickPrompts' | 'chatPlaceholder' | 'welcomeMessage'>
+  >;
+
+type TeamVisual = {
+  id: string;
+  accent: string;
+  icon: LucideIcon;
+  price?: number;
+  tokenBudget?: number;
+  usesWizard?: boolean;
+  landingPath?: string;
+};
+
+const TEAM_VISUALS: TeamVisual[] = [
+  { id: 'squad-videos', accent: '#e53e3e', icon: Video, price: 120, tokenBudget: 10_000_000 },
+  { id: 'squad-conteudo', accent: '#dc2626', icon: FileText, price: 97, tokenBudget: 8_000_000 },
+  { id: 'squad-marketing', accent: '#ef4444', icon: Megaphone, price: 187, tokenBudget: 12_000_000 },
+  { id: 'squad-juridico', accent: '#dc2626', icon: Scale, price: 247, tokenBudget: 15_000_000 },
+  { id: 'squad-reputacao', accent: '#e53e3e', icon: ShieldCheck, price: 147, tokenBudget: 8_000_000 },
+  { id: 'squad-social-seller', accent: '#e11d48', icon: MessageCircle, price: 127, tokenBudget: 8_000_000 },
+  { id: 'squad-reacende', accent: '#f43f5e', icon: RefreshCw, price: 127, tokenBudget: 8_000_000 },
+  { id: 'squad-videos-virais', accent: '#ff4757', icon: TrendingUp, price: 167, tokenBudget: 12_000_000 },
+  { id: 'squad-copywriting', accent: '#c81e1e', icon: FileText, price: 107, tokenBudget: 8_000_000 },
+  { id: 'squad-redes-sociais', accent: '#e11d48', icon: Megaphone, price: 137, tokenBudget: 10_000_000 },
+  { id: 'squad-influencer-ia', accent: '#ea580c', icon: Clapperboard, price: 49, usesWizard: true, landingPath: '/time-de-influencer-ia' },
+];
+
+export function buildTeamTemplates(copy: Record<string, TeamCopy>): TeamTemplate[] {
+  return TEAM_VISUALS.map((visual) => ({ ...visual, ...copy[visual.id] }));
+}
+
+export const productSquads: TeamTemplate[] = buildTeamTemplates(ptBRTeams);

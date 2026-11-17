@@ -1,0 +1,492 @@
+
+import { useState, useEffect, useRef, useCallback } from 'react';
+import Link from '@/lib/next-compat/link';
+import Image from '@/lib/next-compat/image';
+import { usePathname, useRouter, useSearchParams } from '@/lib/next-compat/navigation';
+import {
+  LayoutDashboard,
+  Users,
+  CreditCard,
+  Coins,
+  Ticket,
+  Settings,
+  BarChart3,
+  Plug,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronRight,
+  Bell,
+  LogOut,
+  User,
+  Sparkles,
+  ShieldCheck,
+  MessageSquare,
+  History,
+  Megaphone,
+  BrainCircuit,
+  Radio,
+  CheckCircle2,
+  AlertCircle,
+  LoaderCircle,
+  Gauge,
+} from 'lucide-react';
+import { ThemeToggle } from './theme-toggle';
+import { TokenLimitGate } from './space/token-limit-modal';
+import { supabase } from '@/lib/supabase';
+
+type NavItem = {
+  label: string;
+  href: string;
+  icon: typeof LayoutDashboard;
+  badge?: string;
+  roles?: string[];
+};
+
+const adminNav: NavItem[] = [
+  { label: 'Painel', href: '/admin', icon: LayoutDashboard },
+  { label: 'Usuários', href: '/admin?tab=accounts', icon: Users },
+  { label: 'Assinaturas', href: '/admin?tab=subs', icon: CreditCard },
+  { label: 'Pagamentos', href: '/admin?tab=payments', icon: Coins },
+  { label: 'Reserva de tokens', href: '/admin?tab=tokens', icon: Gauge },
+  { label: 'Agentes', href: '/admin?tab=agents', icon: Sparkles },
+  { label: 'Times de agentes', href: '/admin?tab=times', icon: BarChart3 },
+  { label: 'Comunicação', href: '/admin?tab=communication', icon: Megaphone },
+  { label: 'Assistente IA', href: '/admin?tab=assistant', icon: BrainCircuit },
+  { label: 'Monitoramento', href: '/admin?tab=monitoring', icon: Radio },
+  { label: 'APIs', href: '/admin?tab=apis', icon: Plug },
+  { label: 'Suporte', href: '/admin?tab=support', icon: Ticket },
+  { label: 'Auditoria', href: '/admin?tab=audit', icon: ShieldCheck },
+];
+
+const userNav: NavItem[] = [
+  { label: 'Início', href: '/space?view=home', icon: MessageSquare },
+  { label: 'Agentes', href: '/space?view=agents', icon: Sparkles },
+  { label: 'Histórico', href: '/space?view=history', icon: History },
+  { label: 'Explorar', href: '/space?view=explore', icon: BarChart3 },
+  { label: 'Integrações', href: '/space?view=integrations', icon: Plug },
+  { label: 'Conta', href: '/space?view=account', icon: User },
+];
+
+function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label: string; href?: string }[] {
+  if (pathname === '/admin') {
+    const tabLabels: Record<string, string> = { dashboard: 'Painel', accounts: 'Usuários', subs: 'Assinaturas', payments: 'Pagamentos', tokens: 'Reserva de tokens', agents: 'Agentes', times: 'Times de agentes', support: 'Suporte', apis: 'APIs', audit: 'Auditoria', communication: 'Comunicação', assistant: 'Assistente IA', monitoring: 'Monitoramento' };
+    return [{ label: 'Admin' }, { label: tabLabels[tab ?? 'dashboard'] ?? 'Painel' }];
+  }
+  if (pathname === '/space') {
+    const viewLabels: Record<string, string> = { home: 'Início', agents: 'Agentes', history: 'Histórico', explore: 'Explorar', integrations: 'Integrações', account: 'Conta', briefing: 'Briefing', preview: 'Revisão', execution: 'Execução' };
+    return [{ label: 'Espaço de trabalho' }, { label: viewLabels[view ?? 'home'] ?? 'Início' }];
+  }
+  if (pathname === '/tokens') return [{ label: 'Espaço de trabalho' }, { label: 'Tokens' }];
+  return [];
+}
+
+type NotificationItem = {
+  id: string;
+  title: string;
+  preview: string;
+  status: string;
+  created_at: string;
+};
+
+function timeAgo(iso: string): string {
+  const d = new Date(iso);
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (diffMin < 1) return 'agora';
+  if (diffMin < 60) return `${diffMin}min`;
+  const diffH = Math.floor(diffMin / 60);
+  if (diffH < 24) return `${diffH}h`;
+  const diffD = Math.floor(diffH / 24);
+  if (diffD < 7) return `${diffD}d`;
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(d);
+}
+
+export function AppShell({
+  children,
+  variant = 'user',
+}: {
+  children: React.ReactNode;
+  variant?: 'admin' | 'user';
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [userEmail, setUserEmail] = useState('');
+  const [userName, setUserName] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+  const profileLoaded = useRef(false);
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nav = variant === 'admin' ? adminNav : userNav;
+  const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('sidebar-collapsed');
+    if (saved === 'true') setCollapsed(true);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('sidebar-collapsed', String(collapsed));
+  }, [collapsed]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    if (profileLoaded.current) return;
+    profileLoaded.current = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (data.session?.user) {
+        setUserEmail(data.session.user.email || '');
+        const { data: profile } = await supabase
+          .from('company_profiles')
+          .select('role, full_name')
+          .eq('id', data.session.user.id)
+          .maybeSingle();
+        setUserName(profile?.full_name || data.session.user.email?.split('@')[0] || '');
+        setIsAdmin(profile?.role === 'admin');
+      }
+    });
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    setNotifLoading(true);
+    try {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) { setNotifLoading(false); return; }
+      const userId = session.session.user.id;
+      const { data, error } = await supabase
+        .from('agent_runs')
+        .select('id, agent_slug, status, created_at, input_preview')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(8);
+      if (error) { setNotifLoading(false); return; }
+      const items: NotificationItem[] = (data ?? []).map((r: Record<string, unknown>) => ({
+        id: r.id as string,
+        title: (r.agent_slug as string) ?? 'Agente',
+        preview: ((r.input_preview as string) ?? '').slice(0, 70),
+        status: r.status as string,
+        created_at: r.created_at as string,
+      }));
+      setNotifications(items);
+    } catch {
+      /* ignore */
+    } finally {
+      setNotifLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNotifications();
+  }, [loadNotifications]);
+
+  const handleNotifClick = () => {
+    const next = !notifOpen;
+    setNotifOpen(next);
+    setProfileOpen(false);
+    if (next) void loadNotifications();
+  };
+
+  const toggleCollapse = () => setCollapsed((c) => !c);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.push('/');
+  };
+
+  const closeMobile = () => setMobileOpen(false);
+
+  const isActive = (href: string) => {
+    if (href.includes('?')) {
+      const [basePath, query] = href.split('?');
+      const params = new URLSearchParams(query);
+      const tab = params.get('tab');
+      const view = params.get('view');
+      if (basePath === pathname) {
+        const queryKey = tab ? 'tab' : view ? 'view' : null;
+        const queryVal = tab ?? view;
+        if (!queryKey) return true;
+        const currentVal = searchParams.get(queryKey);
+        return currentVal === queryVal || (!currentVal && queryVal === 'home');
+      }
+      return false;
+    }
+    return pathname === href;
+  };
+
+  return (
+    <div className="app-shell">
+      {/* Mobile overlay */}
+      {mobileOpen && (
+        <div
+          onClick={closeMobile}
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'hsl(0 0% 0% / 0.5)',
+            zIndex: 40,
+          }}
+          className="md:hidden"
+        />
+      )}
+
+      <aside className={`app-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+        <div className="app-sidebar-brand">
+          <Link href={variant === 'admin' ? '/admin' : '/space'} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {!logoError ? (
+              <>
+                <span className="app-sidebar-logo-mark">
+                  <Image src="/White_C_with_Red_Accent_Dot.png" alt="clauthor" width={120} height={40} priority onError={() => setLogoError(true)} />
+                </span>
+                <span className="app-sidebar-logo-full">
+                  <Image src="/Clauthor_Logo_with_Red_Dot.png" alt="clauthor" width={96} height={32} priority onError={() => setLogoError(true)} />
+                </span>
+              </>
+            ) : (
+              <span className="brand-text">clauthor</span>
+            )}
+          </Link>
+        </div>
+
+        <nav className="app-sidebar-nav">
+          <div className="app-sidebar-section-label">{variant === 'admin' ? 'Administração' : 'Espaço de trabalho'}</div>
+          {nav.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`app-sidebar-item ${active ? 'is-active' : ''}`}
+                onClick={closeMobile}
+              >
+                <Icon size={18} />
+                <span>{item.label}</span>
+                {item.badge && <span className="app-sidebar-item-badge">{item.badge}</span>}
+              </Link>
+            );
+          })}
+
+          {variant === 'user' && isAdmin && (
+            <>
+              <div className="app-sidebar-section-label">Conta</div>
+              <Link
+                href="/admin"
+                className="app-sidebar-item"
+                onClick={closeMobile}
+              >
+                <Settings size={18} />
+                <span>Admin</span>
+              </Link>
+            </>
+          )}
+        </nav>
+
+        <div className="app-sidebar-footer">
+          <button className="app-sidebar-collapse-btn" onClick={toggleCollapse} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+        </div>
+      </aside>
+
+      <div className="app-main">
+        <header className="app-header">
+          <div className="app-header-left">
+            <button
+              className="app-sidebar-collapse-btn md:hidden"
+              style={{ width: 36, height: 36 }}
+              onClick={() => setMobileOpen(true)}
+              aria-label="Abrir menu lateral"
+            >
+              <PanelLeftOpen size={18} />
+            </button>
+            <div className="app-header-breadcrumb" aria-label="Você está em">
+              {crumbs.map((crumb, i) => (
+                <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {i > 0 && <ChevronRight size={12} className="sep" />}
+                  {crumb.href ? (
+                    <Link href={crumb.href}>{crumb.label}</Link>
+                  ) : i === crumbs.length - 1 ? (
+                    <strong>{crumb.label}</strong>
+                  ) : (
+                    <span>{crumb.label}</span>
+                  )}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="app-header-right">
+            <ThemeToggle />
+            <div style={{ position: 'relative' }}>
+              <button className="app-header-icon-btn" onClick={handleNotifClick} aria-label="Notificações">
+                <Bell size={18} />
+                {notifications.length > 0 && <span className="dot" />}
+              </button>
+              {notifOpen && (
+                <>
+                  <div style={{ position: 'fixed', inset: 0, zIndex: 98 }} onClick={() => setNotifOpen(false)} />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 42,
+                      right: 0,
+                      zIndex: 99,
+                      width: 320,
+                      maxHeight: 420,
+                      overflowY: 'auto',
+                      padding: 8,
+                      border: '1px solid hsl(var(--scheme-border))',
+                      borderRadius: 12,
+                      background: 'hsl(var(--scheme-popover))',
+                      boxShadow: '0 16px 48px hsl(0 0% 0% / 0.25)',
+                    }}
+                  >
+                    <div style={{ padding: '10px 12px', borderBottom: '1px solid hsl(var(--scheme-border))', marginBottom: 4, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: 13, color: 'hsl(var(--scheme-foreground))' }}>Notificações</strong>
+                      <Link href="/space?view=history" onClick={() => setNotifOpen(false)} style={{ fontSize: 11, color: 'hsl(var(--scheme-primary))' }}>Ver tudo</Link>
+                    </div>
+                    {notifLoading ? (
+                      <div style={{ padding: '20px 12px', display: 'flex', justifyContent: 'center' }}><LoaderCircle size={16} className="auth-spinner" style={{ color: 'hsl(var(--scheme-muted-foreground))' }} /></div>
+                    ) : notifications.length === 0 ? (
+                      <div style={{ padding: '20px 12px', textAlign: 'center' }}>
+                        <Bell size={20} style={{ color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 8 }} />
+                        <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>Nenhuma notificação ainda.</p>
+                      </div>
+                    ) : (
+                      notifications.map((n) => {
+                        const isError = n.status === 'error';
+                        const isDone = n.status === 'completed';
+                        const Icon = isError ? AlertCircle : isDone ? CheckCircle2 : LoaderCircle;
+                        const color = isError ? 'hsl(var(--scheme-destructive))' : isDone ? 'hsl(var(--brand-success))' : 'hsl(var(--scheme-muted-foreground))';
+                        return (
+                          <Link
+                            key={n.id}
+                            href="/space?view=history"
+                            onClick={() => setNotifOpen(false)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: 10,
+                              padding: '10px 12px',
+                              borderRadius: 8,
+                              fontSize: 12,
+                              color: 'hsl(var(--scheme-muted-foreground))',
+                              borderBottom: '1px solid hsl(var(--scheme-border) / 0.5)',
+                            }}
+                          >
+                            <Icon size={14} style={{ color, flexShrink: 0, marginTop: 1 }} />
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 2 }}>
+                                <strong style={{ fontSize: 12, color: 'hsl(var(--scheme-foreground))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.title}</strong>
+                                <span style={{ fontSize: 10, color: 'hsl(var(--scheme-muted-foreground) / 0.7)', flexShrink: 0 }}>{timeAgo(n.created_at)}</span>
+                              </div>
+                              <p style={{ fontSize: 11, color: 'hsl(var(--scheme-muted-foreground))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.preview || 'Sem descrição'}</p>
+                            </div>
+                          </Link>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+            <div style={{ position: 'relative' }}>
+              <button
+                className="app-header-avatar"
+                onClick={() => setProfileOpen((o) => !o)}
+              >
+                {userName.charAt(0).toUpperCase() || 'U'}
+              </button>
+              {profileOpen && (
+                <>
+                  <div
+                    style={{ position: 'fixed', inset: 0, zIndex: 98 }}
+                    onClick={() => setProfileOpen(false)}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 42,
+                      right: 0,
+                      zIndex: 99,
+                      minWidth: 220,
+                      padding: 8,
+                      border: '1px solid hsl(var(--scheme-border))',
+                      borderRadius: 12,
+                      background: 'hsl(var(--scheme-popover))',
+                      boxShadow: '0 16px 48px hsl(0 0% 0% / 0.2)',
+                    }}
+                  >
+                    <div style={{ padding: '10px 12px', borderBottom: '1px solid hsl(var(--scheme-border))', marginBottom: 4 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'hsl(var(--scheme-foreground))' }}>
+                        {userName}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'hsl(var(--scheme-muted-foreground))', marginTop: 2 }}>
+                        {userEmail}
+                      </div>
+                    </div>
+                    <Link
+                      href="/space?view=account"
+                      onClick={() => setProfileOpen(false)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '9px 12px',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        color: 'hsl(var(--scheme-muted-foreground))',
+                      }}
+                      className="hover:bg-accent"
+                    >
+                      <User size={15} />
+                      Minha conta
+                    </Link>
+                    <button
+                      onClick={handleLogout}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '9px 12px',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        width: '100%',
+                        textAlign: 'left',
+                        color: 'hsl(var(--scheme-destructive))',
+                      }}
+                    >
+                      <LogOut size={15} />
+                      Sair
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="app-content">{children}</main>
+        {variant === 'user' && <TokenLimitGate />}
+      </div>
+    </div>
+  );
+}

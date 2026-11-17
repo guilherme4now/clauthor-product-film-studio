@@ -1,0 +1,296 @@
+
+import { useEffect, useState } from 'react';
+import { LoaderCircle, Sparkles } from 'lucide-react';
+import { TextAreaField, TextField } from './influencer-fields';
+import { InfluencerPlanResult } from './influencer-plan-result';
+import { InfluencerVideoStep } from './influencer-video-step';
+import {
+  CREDIT_COSTS,
+  STYLE_SUGGESTIONS,
+  VIDEO_DURATIONS,
+  VIDEO_FORMATS,
+  getCreditPricing,
+  getUserCredits,
+  loadLatestCampaign,
+  requestCampaignPlan,
+  type Campaign,
+  type CampaignBrief,
+  type VideoFormat,
+} from '@/lib/influencer-campaign';
+
+interface Props {
+  draftId: string;
+  productName: string;
+  accent: string;
+  onBack: () => void;
+  onFinish: () => void;
+}
+
+type View = 'loading' | 'form' | 'working' | 'result' | 'generate' | 'error';
+
+const EMPTY_BRIEF: CampaignBrief = { description: '', format: 'vertical', durationSeconds: VIDEO_DURATIONS[1], style: '' };
+
+function validateBrief(brief: CampaignBrief): string[] {
+  const problems: string[] = [];
+  if (brief.description.trim().length < 10) problems.push('Descreva o vídeo com pelo menos 10 caracteres.');
+  if (brief.description.length > 1000) problems.push('A descrição do vídeo pode ter no máximo 1000 caracteres.');
+  return problems;
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
+}
+
+export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFinish }: Props) {
+  const [view, setView] = useState<View>('loading');
+  const [brief, setBrief] = useState<CampaignBrief>(EMPTY_BRIEF);
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [message, setMessage] = useState('');
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoMessage, setDemoMessage] = useState('');
+  const [creditsAvailable, setCreditsAvailable] = useState<number | null>(null);
+  const [videoPricing, setVideoPricing] = useState<Record<number, number>>(CREDIT_COSTS);
+  const [creditLoading, setCreditLoading] = useState(false);
+  const [creditLoadError, setCreditLoadError] = useState('');
+  const [autoStartVideo, setAutoStartVideo] = useState(false);
+
+  const showForm = (prefill: CampaignBrief | null) => {
+    if (prefill) {
+      setBrief(prefill);
+    } else {
+      setBrief({
+        ...EMPTY_BRIEF,
+        description: `Criar um vídeo apresentando ${productName || 'o produto'} e seus principais diferenciais.`,
+      });
+    }
+    setView('form');
+  };
+
+  useEffect(() => {
+    let active = true;
+    loadLatestCampaign(draftId)
+      .then((latest) => {
+        if (!active) return;
+        if (latest?.status === 'completed' && latest.plan) {
+          setCampaign(latest);
+          setView('result');
+        } else {
+          setMessage(latest?.status === 'failed' ? latest.errorMessage ?? '' : '');
+          showForm(latest?.brief ?? null);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setMessage(errorText(err));
+        setView('error');
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftId]);
+
+  useEffect(() => {
+    if (view !== 'result' || !campaign?.id) return;
+    let active = true;
+    setCreditLoading(true);
+    setCreditsAvailable(null);
+    setVideoPricing(CREDIT_COSTS);
+    setCreditLoadError('');
+    Promise.all([getUserCredits(), getCreditPricing()])
+      .then(([available, prices]) => {
+        if (!active) return;
+        setCreditsAvailable(available);
+        setVideoPricing(prices);
+      })
+      .catch((err) => {
+        if (active) setCreditLoadError(errorText(err));
+      })
+      .finally(() => {
+        if (active) setCreditLoading(false);
+      });
+    return () => { active = false; };
+  }, [view, campaign?.id]);
+
+  const update = <K extends keyof CampaignBrief>(key: K, value: CampaignBrief[K]) =>
+    setBrief((current) => ({ ...current, [key]: value }));
+
+  const handleSubmit = async () => {
+    const problems = validateBrief(brief);
+    setErrors(problems);
+    if (problems.length > 0) return;
+
+    setView('working');
+    setMessage('');
+    try {
+      const result = await requestCampaignPlan(draftId, { ...brief, description: brief.description.trim() });
+      setCampaign(result.campaign);
+      setDemoMode(result.demoMode);
+      setDemoMessage(result.demoMessage ?? '');
+      setView('result');
+    } catch (err) {
+      setMessage(errorText(err));
+      setView('form');
+    }
+  };
+
+  const videoDuration = campaign?.brief?.durationSeconds ?? brief.durationSeconds;
+  const videoCost = videoPricing[videoDuration] ?? null;
+  const handleApproveAndGenerate = () => {
+    const reviewerApproved = campaign?.plan?.revisora?.aprovado === true;
+    if (
+      !campaign || demoMode || !reviewerApproved || creditLoading ||
+      creditsAvailable === null || videoCost === null || creditsAvailable < videoCost
+    ) return;
+    setAutoStartVideo(true);
+    setView('generate');
+  };
+
+  if (view === 'loading') {
+    return (
+      <div className="infl-state">
+        <LoaderCircle size={22} className="auth-spinner" style={{ color: accent }} />
+        <p>Carregando seu projeto...</p>
+      </div>
+    );
+  }
+
+  if (view === 'error') {
+    return (
+      <div className="infl-state">
+        <p>{message || 'Não foi possível carregar seu projeto.'}</p>
+        <button className="btn-primary" onClick={onBack}>Voltar</button>
+      </div>
+    );
+  }
+
+  if (view === 'working') {
+    return (
+      <div className="infl-state">
+        <LoaderCircle size={22} className="auth-spinner" style={{ color: accent }} />
+        <strong>A IA está preparando seu roteiro</strong>
+        <p>Uma análise estruturada percorre cinco papéis especialistas: produto, estratégia, influenciadora, roteiro e revisão. Isso pode levar alguns instantes.</p>
+      </div>
+    );
+  }
+
+  if (view === 'result' && campaign?.plan) {
+    return (
+        <InfluencerPlanResult
+          plan={campaign.plan}
+          brief={campaign.brief ?? brief}
+        accent={accent}
+          demoMode={demoMode}
+          demoMessage={demoMessage}
+          onAdjust={() => showForm(campaign.brief)}
+          onBack={onBack}
+          onGenerate={handleApproveAndGenerate}
+          creditsAvailable={creditsAvailable}
+          creditCost={videoCost}
+          creditLoading={creditLoading}
+          creditError={creditLoadError}
+        />
+    );
+  }
+
+  if (view === 'generate' && campaign) {
+    return (
+        <InfluencerVideoStep
+          campaignId={campaign.id}
+          accent={accent}
+          initialDuration={campaign.brief?.durationSeconds ?? brief.durationSeconds}
+          autoStart={autoStartVideo}
+          onBack={() => setView('result')}
+        onDone={onFinish}
+      />
+    );
+  }
+
+  return (
+    <div className="infl-step">
+      <p className="infl-step-intro">
+        O briefing já foi criado a partir do seu produto. Ajuste apenas se quiser; os 5 agentes fazem o restante e entregam o roteiro para você revisar.
+      </p>
+
+      {errors.length > 0 && (
+        <div className="time-exec-error" role="alert">
+          {errors.map((problem) => (
+            <p key={problem}>{problem}</p>
+          ))}
+        </div>
+      )}
+
+      <TextAreaField
+        label="Direção do vídeo"
+        value={brief.description}
+        onChange={(value) => update('description', value)}
+        placeholder="Ex.: Minha influenciadora segurando o produto e apresentando os diferenciais em tom animado."
+        maxLength={1000}
+        rows={4}
+      />
+
+      <div className="infl-field">
+        <span className="infl-field-label">Formato</span>
+        <div className="infl-choice-group" role="radiogroup" aria-label="Formato do vídeo">
+          {VIDEO_FORMATS.map((format) => (
+            <button
+              key={format.value}
+              type="button"
+              role="radio"
+              aria-checked={brief.format === format.value}
+              className={`infl-choice ${brief.format === format.value ? 'is-selected' : ''}`}
+              onClick={() => update('format', format.value as VideoFormat)}
+            >
+              <strong>{format.label}</strong>
+              <span>{format.hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="infl-field">
+        <span className="infl-field-label">Duração do roteiro</span>
+        <div className="infl-choice-group" role="radiogroup" aria-label="Duração do roteiro">
+          {VIDEO_DURATIONS.map((seconds) => (
+            <button
+              key={seconds}
+              type="button"
+              role="radio"
+              aria-checked={brief.durationSeconds === seconds}
+              className={`infl-choice ${brief.durationSeconds === seconds ? 'is-selected' : ''}`}
+              onClick={() => update('durationSeconds', seconds)}
+            >
+              <strong>{seconds}s</strong>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <TextField
+        label="Estilo da campanha"
+        value={brief.style}
+        onChange={(value) => update('style', value)}
+        placeholder="Ex.: Clean e minimalista"
+        optional
+        maxLength={60}
+      />
+      <div className="infl-chips">
+        {STYLE_SUGGESTIONS.map((suggestion) => (
+          <button key={suggestion} type="button" className="infl-chip" onClick={() => update('style', suggestion)}>
+            {suggestion}
+          </button>
+        ))}
+      </div>
+
+      {message && <p className="infl-message" role="status">{message}</p>}
+
+      <div className="infl-actions">
+        <button className="btn-ghost" onClick={onBack}>Voltar</button>
+        <button className="btn-primary" onClick={handleSubmit} style={{ background: accent }}>
+          <Sparkles size={15} /> Preparar roteiro
+        </button>
+      </div>
+    </div>
+  );
+}

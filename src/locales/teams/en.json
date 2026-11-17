@@ -1,0 +1,209 @@
+{
+  "squad-videos": {
+    "name": "Video Production Team",
+    "description": "Create videos for ads, social media, Reels, TikTok and Shorts.",
+    "agents": [
+      { "name": "Planner", "role": "Structure and concept" },
+      { "name": "Scriptwriter", "role": "Text and storytelling" },
+      { "name": "Visual Director", "role": "Scenes and aesthetics" },
+      { "name": "Scene Creator", "role": "Visual description" },
+      { "name": "Reviewer", "role": "Final quality" }
+    ],
+    "briefingExample": "Create a 30-second vertical video to promote my product, with a strong opening, persuasive script, dynamic scenes, captions and a call to buy now.",
+    "howItWorks": "The Planner defines the structure, the Scriptwriter writes the text, the Visual Director describes the scenes, the Scene Creator details each shot and the Reviewer ensures the final quality.",
+    "examples": ["30-second ad for Instagram", "Reels with a current trend to grow reach", "Educational Short about my product", "Launch video with a call to action"],
+    "executionSteps": ["Briefing received", "Planning", "Script", "Scenes", "Review", "Result ready"],
+    "formatOptions": ["Vertical (Reels/TikTok/Shorts)", "Horizontal (YouTube)"],
+    "quickPrompts": ["30s Reels about my product", "Vertical ad with a strong CTA", "Educational Short about my service", "Launch video with a call to action"],
+    "chatPlaceholder": "Describe the video you want to create...",
+    "welcomeMessage": "Hi! I'm the Planner. Describe the video you need and the team gets to work."
+  },
+  "squad-conteudo": {
+    "name": "Content Creators Team",
+    "description": "Turn ideas into posts, scripts, captions and content ready to publish.",
+    "agents": [
+      { "name": "Researcher", "role": "Trends and data" },
+      { "name": "Scriptwriter", "role": "Content structure" },
+      { "name": "Editor", "role": "Polish and clarity" },
+      { "name": "SEO Specialist", "role": "Visibility and keywords" },
+      { "name": "Reviewer", "role": "Final quality" }
+    ],
+    "briefingExample": "Create a carousel about 5 common mistakes of people starting in digital marketing, with accessible language and practical examples.",
+    "howItWorks": "The Researcher gathers trends, the Scriptwriter structures the content, the Editor refines the text, the SEO Specialist optimizes for reach and the Reviewer approves the final version.",
+    "examples": ["7-slide carousel about productivity", "Caption for the brand's birthday post", "20-minute podcast script", "10-page e-book about sales"],
+    "executionSteps": ["Briefing received", "Research", "Structure", "Editing", "Review", "Result ready"],
+    "formatOptions": ["Carousel (Instagram)", "Text/Article", "Email", "Script"],
+    "quickPrompts": ["Carousel about 5 common mistakes", "Caption for a brand post", "20-minute podcast script", "10-page sales e-book"],
+    "chatPlaceholder": "Explain the content you want to produce...",
+    "welcomeMessage": "Hi! I'm the Researcher. Tell me what you want to write and the team will structure everything."
+  },
+  "squad-marketing": {
+    "name": "Marketing Team",
+    "description": "Create campaigns, offers, calls to action, ads and strategies to sell more.",
+    "agents": [
+      { "name": "Strategist", "role": "Plan and goals" },
+      { "name": "Audience Analyst", "role": "Profile and segmentation" },
+      { "name": "Copywriter", "role": "Sales copy" },
+      { "name": "Offer Specialist", "role": "Proposal and discount" },
+      { "name": "Reviewer", "role": "Final quality" }
+    ],
+    "briefingExample": "Create a Black Friday campaign for my clothing store, with an offer, Instagram ads and a launch email.",
+    "howItWorks": "The Strategist defines the plan, the Audience Analyst identifies the audience, the Copywriter writes the texts, the Offer Specialist structures the proposal and the Reviewer ensures consistency.",
+    "examples": ["Complete Black Friday campaign", "Product launch ad", "Funnel strategy for Instagram", "Win-back offer for customers"],
+    "executionSteps": ["Briefing received", "Strategy", "Offer", "Campaign", "Review", "Result ready"],
+    "formatOptions": ["Full campaign", "Ads", "Email", "Funnel plan"],
+    "quickPrompts": ["Complete Black Friday campaign", "Product launch ad", "Funnel strategy for Instagram", "Win-back offer for customers"],
+    "chatPlaceholder": "Describe the campaign or strategy you want to build...",
+    "welcomeMessage": "Hi! I'm the Strategist. Describe your marketing goal and the team will build the campaign."
+  },
+  "squad-juridico": {
+    "name": "Legal Team",
+    "description": "Assisted legal analysis: organizes risks and prepares questions for professional review.",
+    "agents": [
+      { "name": "Lex", "role": "Legal coordinator" },
+      { "name": "Clara", "role": "Extraction and context" },
+      { "name": "Íris", "role": "Contract review" },
+      { "name": "Nilo", "role": "Compliance and data" },
+      { "name": "Vera", "role": "Drafting and review" }
+    ],
+    "briefingExample": "Analyze this legal document, identify risky clauses and prepare questions to take to a lawyer.",
+    "howItWorks": "Lex coordinates the analysis, Clara extracts clauses and context, Íris assesses legal risks, Nilo checks compliance and data, and Vera prepares the final draft and recommendations.",
+    "examples": ["Service agreement", "Commercial partnership term", "Non-disclosure agreement (NDA)", "Supply contract"],
+    "executionSteps": ["Document received", "Extraction", "Risk analysis", "Recommendations", "Professional review", "Analysis ready"],
+    "formatLabel": "Document type",
+    "formatOptions": ["Service agreement", "Commercial partnership term", "Non-disclosure agreement (NDA)", "Supply contract"],
+    "attachmentLabel": "Attach legal document",
+    "quickPrompts": ["Analyze this contract", "Identify the main risks", "Prepare points to negotiate"],
+    "chatPlaceholder": "Describe the document or legal question for the team to analyze...",
+    "welcomeMessage": "Hello. I'm Nina, your coordinator. Describe what you need analyzed and I'll put the team to work."
+  },
+  "squad-reputacao": {
+    "name": "Reputation Management Team",
+    "description": "Turns public complaints into respectful, human conversations.",
+    "agents": [
+      { "name": "Bia", "role": "Listening" },
+      { "name": "Theo", "role": "Context" },
+      { "name": "Maya", "role": "Response" },
+      { "name": "Nico", "role": "Brand guardian" }
+    ],
+    "briefingExample": "Analyze this public complaint and prepare a respectful, human and safe response for the brand.",
+    "howItWorks": "Bia identifies the emotion, Theo organizes the context, Maya drafts the response and Nico reviews the tone and the risks for the brand.",
+    "examples": ["Response to a public complaint", "Negative customer review", "Critical comment on social media", "Crisis response plan"],
+    "executionSteps": ["Complaint received", "Context", "Response draft", "Tone review", "Response ready"],
+    "formatLabel": "Channel",
+    "formatOptions": ["Reclame Aqui", "Instagram", "Google", "Email"],
+    "quickPrompts": ["Reply to a complaint on Reclame Aqui", "Response to a negative review", "Crisis response plan"],
+    "chatPlaceholder": "Describe the complaint or situation for the team to prepare the response...",
+    "welcomeMessage": "Hi! I'm Bia. Share the complaint and the team will prepare a human and safe response."
+  },
+  "squad-social-seller": {
+    "name": "Sales Team",
+    "description": "Reads interest, qualifies leads and moves them to the right next step.",
+    "agents": [
+      { "name": "Duda", "role": "Radar" },
+      { "name": "Leo", "role": "Consultant" },
+      { "name": "Gui", "role": "Next step" }
+    ],
+    "briefingExample": "Analyze this conversation showing interest and suggest a consultative reply that moves the person to the next step.",
+    "howItWorks": "Duda identifies the interest, Leo understands the need and Gui recommends the most suitable next step.",
+    "examples": ["Comment with buying intent", "Direct message on Instagram", "Question about price", "Lead asking for more information"],
+    "executionSteps": ["Interest identified", "Context", "Qualification", "Next step", "Handoff ready"],
+    "formatLabel": "Channel",
+    "formatOptions": ["Instagram", "WhatsApp", "Website chat", "Email"],
+    "quickPrompts": ["Reply to \"I'm interested, how does it work?\"", "Qualify an Instagram lead", "Route a pricing question"],
+    "chatPlaceholder": "Describe the conversation or the contact's interest...",
+    "welcomeMessage": "Hi! I'm Duda. Share the conversation and the team will suggest the best next step."
+  },
+  "squad-reacende": {
+    "name": "Customer Reactivation Team",
+    "description": "Re-engages stalled contacts with respect and good humor, behind the scenes.",
+    "agents": [
+      { "name": "Joca", "role": "Funnel detective" },
+      { "name": "Pri", "role": "Common-sense guardian" },
+      { "name": "Tito", "role": "Writer" }
+    ],
+    "briefingExample": "Write a respectful message to resume a conversation with a contact who stopped replying.",
+    "howItWorks": "Joca recovers the context, Pri defines an approach without pressure and Tito writes a light message to restart the conversation.",
+    "examples": ["Lead stalled for a few weeks", "Quote without a reply", "Customer who did not finish the purchase", "Contact who asked to talk later"],
+    "executionSteps": ["Contact identified", "History", "Re-engagement strategy", "Message", "Review", "Reactivation ready"],
+    "formatLabel": "Channel",
+    "formatOptions": ["WhatsApp", "Instagram", "Email", "SMS"],
+    "quickPrompts": ["Reactivate a lead stalled for weeks", "Follow up on a quote without a reply", "Win back a customer who did not buy"],
+    "chatPlaceholder": "Describe the stalled contact and the context of the conversation...",
+    "welcomeMessage": "Hi! I'm Joca. Tell me about the stalled contact and the team will prepare an elegant follow-up."
+  },
+  "squad-videos-virais": {
+    "name": "Viral Videos Team",
+    "description": "Ideas and scripts with the potential to go viral.",
+    "agents": [
+      { "name": "Trend Hunter", "role": "Trends and opportunities" },
+      { "name": "Viral Strategist", "role": "Hooks and retention" },
+      { "name": "Viral Scriptwriter", "role": "Script with a strong hook" },
+      { "name": "CTA Specialist", "role": "Viral call to action" },
+      { "name": "Reviewer", "role": "Final quality" }
+    ],
+    "briefingExample": "Create a 15-second viral video about my product using a current TikTok trend, with a strong hook in the first 3 seconds.",
+    "howItWorks": "The Trend Hunter spots trends, the Viral Strategist defines the hook, the Viral Scriptwriter writes the script, the CTA Specialist creates the call to action and the Reviewer approves.",
+    "examples": ["Viral video using a TikTok trend", "Reels with a hook in the first 3 seconds", "Shorts with viral potential", "Reaction video on a current trend"],
+    "executionSteps": ["Briefing received", "Trend analysis", "Ideation", "Viral script", "Hook and CTA", "Result ready"],
+    "formatOptions": ["Vertical (TikTok/Reels/Shorts)", "Horizontal (YouTube)"],
+    "quickPrompts": ["Viral video with a TikTok trend", "Reels with a strong hook", "Shorts with viral potential"],
+    "chatPlaceholder": "Describe the viral video you want to create...",
+    "welcomeMessage": "Hi! I'm the Trend Hunter. Describe your goal and the team will find the perfect trend."
+  },
+  "squad-copywriting": {
+    "name": "Copywriting Team",
+    "description": "Persuasive texts for pages, ads and products.",
+    "agents": [
+      { "name": "Analyst", "role": "Audience and pain points" },
+      { "name": "Researcher", "role": "Objections and proof" },
+      { "name": "Copywriter", "role": "Sales copy" },
+      { "name": "Editor", "role": "Polish and clarity" },
+      { "name": "Reviewer", "role": "Compliance and claims" }
+    ],
+    "briefingExample": "Create a sales page for my online course, with a strong headline, benefits, social proof and a call to action.",
+    "howItWorks": "The Analyst identifies the audience, the Researcher uncovers pain points and objections, the Copywriter writes the copy, the Editor refines it and the Reviewer checks compliance.",
+    "examples": ["Course sales page", "Product ad with a CTA", "Landing page copy", "Sales email"],
+    "executionSteps": ["Briefing received", "Audience analysis", "Pain point research", "Persuasive writing", "Refinement", "Review", "Result ready"],
+    "quickPrompts": ["Sales page for a course", "Ad with a strong CTA", "Copy for a landing page", "Sales email"],
+    "chatPlaceholder": "Describe the persuasive text you need...",
+    "welcomeMessage": "Hi! I'm the Analyst. Tell me what you want to write and the team will create persuasive copy."
+  },
+  "squad-redes-sociais": {
+    "name": "Social Media Team",
+    "description": "Planning and content production for your social networks.",
+    "agents": [
+      { "name": "Planner", "role": "Strategy and calendar" },
+      { "name": "Scriptwriter", "role": "Content by channel" },
+      { "name": "Caption Writer", "role": "Texts and hashtags" },
+      { "name": "Adapter", "role": "Format per network" },
+      { "name": "Reviewer", "role": "Final quality" }
+    ],
+    "briefingExample": "Create a content calendar for Instagram and LinkedIn this week, with posts, captions and hashtags.",
+    "howItWorks": "The Planner defines the strategy, the Scriptwriter creates the content, the Caption Writer writes the texts, the Adapter formats each network and the Reviewer approves.",
+    "examples": ["Weekly calendar for Instagram", "Posts for LinkedIn", "Captions with hashtags", "Monthly content plan"],
+    "executionSteps": ["Briefing received", "Planning", "Script", "Captions", "Adaptation", "Review", "Result ready"],
+    "quickPrompts": ["Weekly Instagram calendar", "Posts for LinkedIn", "Captions with hashtags", "Monthly plan"],
+    "chatPlaceholder": "Describe the content for your social networks...",
+    "welcomeMessage": "Hi! I'm the Planner. Tell me your goal and the team will build the content calendar."
+  },
+  "squad-influencer-ia": {
+    "name": "AI Influencer Team",
+    "description": "Create a virtual influencer for your brand and turn your product into videos for TikTok and Instagram.",
+    "agents": [
+      { "name": "Product Analyst", "role": "Missing data and information" },
+      { "name": "Brand Strategist", "role": "Audience and positioning" },
+      { "name": "Influencer Creator", "role": "Visual profile and personality" },
+      { "name": "Sales Scriptwriter", "role": "Hook, product and call to action" },
+      { "name": "Reviewer", "role": "Claims checked against your data" }
+    ],
+    "briefingExample": "I want a 30-second vertical video for TikTok presenting my product, with a young, relaxed influencer and a call to buy through the link.",
+    "howItWorks": "The Product Analyst organizes your data and points out what is missing, the Brand Strategist suggests audience and positioning, the Influencer Creator builds the profile, the Sales Scriptwriter writes the hook and the call to action, and the Reviewer checks that every claim matches the information you confirmed.",
+    "examples": ["Vertical product video for TikTok", "Instagram Reels with a virtual influencer", "Short script with hook and call to action", "Video series for a product launch"],
+    "executionSteps": ["Product received", "Data analysis", "Influencer profile", "Script", "Review", "Video generated"],
+    "formatOptions": ["Vertical 9:16 (TikTok/Reels)"],
+    "quickPrompts": ["Vertical product video for TikTok", "Reels with a virtual influencer", "Short script with call to action"],
+    "chatPlaceholder": "Describe the product and the influencer you want to create...",
+    "welcomeMessage": "Hi! I'm the Product Analyst. Tell me about your product and I'll point out what's missing before creating the influencer."
+  }
+}

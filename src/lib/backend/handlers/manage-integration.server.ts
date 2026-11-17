@@ -1,0 +1,305 @@
+import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
+import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
+export async function handler(req: Request): Promise<Response> {
+  const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+  };
+
+
+  try {
+
+
+
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Token de autenticação ausente." }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const userClient = createUserClient(authHeader);
+
+    const { data: userData, error: userErr } = await userClient.auth.getUser();
+    if (userErr || !userData.user) {
+      return new Response(JSON.stringify({ error: "Sessão inválida." }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const adminClient = createServiceClient();
+
+    async function markIntegrationConfigured(id: string) {
+      const { data: existing } = await adminClient
+        .from("api_keys_config")
+        .select("config_data, environment")
+        .eq("id", id)
+        .maybeSingle();
+      await userClient.rpc("save_integration_config", {
+        p_id: id,
+        p_config_data: existing?.config_data ?? {},
+        p_environment: existing?.environment ?? null,
+        p_has_secret: true,
+      });
+    }
+
+    const { data: profile } = await adminClient
+      .from("company_profiles")
+      .select("role")
+      .eq("id", userData.user.id)
+      .maybeSingle();
+
+    if (profile?.role !== "admin") {
+      return new Response(JSON.stringify({ error: "Acesso restrito a administradores." }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const body = await req.json();
+    const action = body.action as string;
+    const integrationId = body.integrationId as string;
+
+    if (!action || !integrationId) {
+      return new Response(JSON.stringify({ error: "Parâmetros ausentes." }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "test") {
+      if (integrationId === "evolution_whatsapp") {
+        const { data: savedConfig } = await adminClient
+          .from("api_keys_config")
+          .select("config_data")
+          .eq("id", integrationId)
+          .maybeSingle();
+        const config = (savedConfig?.config_data ?? {}) as Record<string, unknown>;
+        const apiUrl = typeof config['api_url'] === "string" ? config['api_url'].trim().replace(/\/+$/, "") : "";
+        const instance = typeof config['instance'] === "string" ? config['instance'].trim() : "";
+        const apiKey = typeof config['api_key'] === "string" ? config['api_key'].trim() : "";
+        const webhookUrl = typeof config['webhook_url'] === "string" ? config['webhook_url'].trim() : "";
+        const missing = [
+          !apiUrl && "EVOLUTION_API_URL",
+          !instance && "EVOLUTION_INSTANCE",
+          !apiKey && "EVOLUTION_API_KEY",
+          !webhookUrl && "EVOLUTION_WEBHOOK_URL",
+        ].filter(Boolean) as string[];
+        if (missing.length > 0) {
+          const msg = `Preencha no admin: ${missing.join(", ")}.`;
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        if (!/^https:\/\//i.test(apiUrl) || !/^https:\/\//i.test(webhookUrl)) {
+          const msg = "EVOLUTION_API_URL e EVOLUTION_WEBHOOK_URL devem usar HTTPS.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        try {
+          const headers = { apikey: apiKey, "Content-Type": "application/json" };
+          const stateResponse = await fetch(`${apiUrl}/instance/connectionState/${encodeURIComponent(instance)}`, {
+            headers,
+            signal: AbortSignal.timeout(10000),
+          });
+          const stateBody = await stateResponse.text();
+          if (!stateResponse.ok) {
+            const msg = `Evolution API respondeu ${stateResponse.status} ao consultar a instância ${instance}.`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg, providerResponse: stateBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+          const webhookResponse = await fetch(`${apiUrl}/webhook/set/${encodeURIComponent(instance)}`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              enabled: true,
+              url: webhookUrl,
+              events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
+              headers: {},
+              base64: false,
+            }),
+            signal: AbortSignal.timeout(10000),
+          });
+          const webhookBody = await webhookResponse.text();
+          if (!webhookResponse.ok) {
+            const msg = `A instância respondeu, mas o webhook não pôde ser configurado (${webhookResponse.status}).`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg, providerResponse: webhookBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+          const msg = `Evolution API conectada. Instância ${instance} encontrada e webhook configurado.`;
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+          return new Response(JSON.stringify({ success: true, message: msg, connectionState: stateBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch {
+          const msg = "Não foi possível alcançar a Evolution API. Verifique URL, HTTPS, instância e token.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "error", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
+
+      const envVarMap: Record<string, string[]> = {
+        google_gemini: ["GEMINI_API_KEY"],
+        openai: ["OPENAI_API_KEY"],
+        stripe: ["STRIPE_SECRET_KEY"],
+        asaas: ["ASAAS_API_KEY"],
+        mercado_pago: ["MERCADO_PAGO_ACCESS_TOKEN"],
+        whatsapp: ["WHATSAPP_ACCESS_TOKEN"],
+        smtp: ["SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD"],
+        notion: ["NOTION_INTEGRATION_TOKEN"],
+        reclame_aqui: ["RECLAME_AQUI_CLIENT_ID", "RECLAME_AQUI_CLIENT_SECRET"],
+        google_analytics: ["GA_MEASUREMENT_ID"],
+        webhooks: [],
+      };
+
+      const requiredVars = envVarMap[integrationId] ?? [];
+      const missing: string[] = [];
+      for (const v of requiredVars) {
+        if (!env(v)) missing.push(v);
+      }
+
+      if (missing.length > 0) {
+        const msg = `Variáveis de ambiente ausentes: ${missing.join(", ")}. Configure-as como secrets no Supabase.`;
+        await userClient.rpc("update_integration_test_result", {
+          p_id: integrationId, p_status: "failed", p_message: msg,
+        });
+        return new Response(JSON.stringify({ success: false, message: msg }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      if (integrationId === "google_gemini") {
+        try {
+          const apiKey = env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY");
+          if (!apiKey) {
+            const msg = "GEMINI_API_KEY não configurada. Defina como secret no Supabase.";
+            await userClient.rpc("update_integration_test_result", {
+              p_id: integrationId, p_status: "failed", p_message: msg,
+            });
+            return new Response(JSON.stringify({ success: false, message: msg }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash?key=${apiKey}`,
+            { signal: AbortSignal.timeout(10000) },
+          );
+          if (!resp.ok) {
+            const msg = `Google Gemini respondeu ${resp.status}. Verifique se a chave é válida.`;
+            await userClient.rpc("update_integration_test_result", {
+              p_id: integrationId, p_status: "failed", p_message: msg,
+            });
+            return new Response(JSON.stringify({ success: false, message: msg }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+          const msg = "Conexão realizada com sucesso.";
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "success", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: true, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        } catch (err) {
+          const msg = "A API do Google Gemini não respondeu dentro do prazo. Tente novamente.";
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "error", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: false, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+
+      if (integrationId === "openai") {
+        try {
+          const apiKey = env("OPENAI_API_KEY");
+          if (!apiKey) {
+            const msg = "OPENAI_API_KEY não configurada.";
+            await userClient.rpc("update_integration_test_result", {
+              p_id: integrationId, p_status: "failed", p_message: msg,
+            });
+            return new Response(JSON.stringify({ success: false, message: msg }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+          const resp = await fetch("https://api.openai.com/v1/models", {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!resp.ok) {
+            const msg = `OpenAI respondeu ${resp.status}. Verifique se a chave é válida.`;
+            await userClient.rpc("update_integration_test_result", {
+              p_id: integrationId, p_status: "failed", p_message: msg,
+            });
+            return new Response(JSON.stringify({ success: false, message: msg }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+          const msg = "Conexão realizada com sucesso.";
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "success", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: true, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        } catch (err) {
+          const msg = "A API da OpenAI não respondeu dentro do prazo. Tente novamente.";
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "error", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: false, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+
+      const msg = "Credenciais presentes. Teste específico da API requer configuração completa do serviço.";
+      await userClient.rpc("update_integration_test_result", {
+        p_id: integrationId, p_status: "success", p_message: msg,
+      });
+      return new Response(JSON.stringify({ success: true, message: msg }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "save") {
+      const { configData, environment, hasSecret } = body;
+      const { error: saveErr } = await userClient.rpc("save_integration_config", {
+        p_id: integrationId,
+        p_config_data: configData ?? {},
+        p_environment: environment ?? null,
+        p_has_secret: hasSecret ?? false,
+      });
+      if (saveErr) {
+        return new Response(JSON.stringify({ error: "Não foi possível salvar a configuração." }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, message: "Configuração salva." }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "clear") {
+      const { error: clearErr } = await userClient.rpc("clear_integration_config", {
+        p_id: integrationId,
+      });
+      if (clearErr) {
+        return new Response(JSON.stringify({ error: "Não foi possível remover a configuração." }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, message: "Configuração removida." }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    return new Response(JSON.stringify({ error: "Ação não reconhecida." }), {
+      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    return new Response(JSON.stringify({ error: "Erro interno no servidor." }), {
+      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+}

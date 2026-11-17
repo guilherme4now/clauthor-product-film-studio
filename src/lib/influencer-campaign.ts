@@ -1,0 +1,219 @@
+import { invokeFunction } from '@/lib/backend/invoke';
+import { FunctionsHttpError } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
+
+export type VideoFormat = "vertical" | "horizontal";
+export type CampaignStatus = "planning" | "completed" | "failed";
+export type VideoGenStatus = "queued" | "processing" | "completed" | "failed" | "refunded";
+
+export const VIDEO_FORMATS: { value: VideoFormat; label: string; hint: string }[] = [
+  { value: "vertical", label: "Vertical", hint: "Reels, TikTok e Stories" },
+  { value: "horizontal", label: "Horizontal", hint: "YouTube e anúncios" },
+];
+
+export const VIDEO_DURATIONS = [4, 6, 8] as const;
+
+export const CREDIT_COSTS: Record<number, number> = {
+  4: 1,
+  6: 2,
+  8: 3,
+};
+
+export const STYLE_SUGGESTIONS = ["Clean e minimalista", "Divertido e animado", "Luxo e sofisticado", "Natural e casual"];
+
+export interface CampaignBrief {
+  description: string;
+  format: VideoFormat;
+  durationSeconds: number;
+  style: string;
+}
+
+export interface CampaignScene {
+  ordem: number;
+  duracaoSegundos: number;
+  acao: string;
+  fala: string;
+  expressao: string;
+}
+
+export interface CampaignPlan {
+  analistaProduto: { produtoResumo: string; dadosFaltantes: string[]; observacoes: string };
+  estrategista: { publicoAlvo: string; posicionamento: string; tom: string };
+  criadora: { nome: string; aparencia: string; personalidade: string; estiloComunicacao: string };
+  roteiro: { gancho: string; cenas: CampaignScene[]; chamadaFinal: string };
+  revisora: { aprovado: boolean; ajustes: string[]; limitacoes: string[] };
+}
+
+export interface Campaign {
+  id: string;
+  status: CampaignStatus;
+  brief: CampaignBrief | null;
+  plan: CampaignPlan | null;
+  errorMessage: string | null;
+  demoMode: boolean;
+  createdAt: string;
+}
+
+export interface VideoGeneration {
+  id: string;
+  status: VideoGenStatus;
+  durationSeconds: number;
+  creditsCost: number;
+  videoUrl: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+interface CampaignRow {
+  id: string;
+  status: string;
+  brief: CampaignBrief | null;
+  plan: CampaignPlan | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+const CAMPAIGN_STATUSES: CampaignStatus[] = ["planning", "completed", "failed"];
+
+function toCampaign(row: CampaignRow): Campaign {
+  if (!CAMPAIGN_STATUSES.includes(row.status as CampaignStatus)) throw new Error("Status da campanha desconhecido.");
+  return {
+    id: row.id,
+    status: row.status as CampaignStatus,
+    brief: row.brief,
+    plan: row.plan,
+    errorMessage: row.error_message,
+    demoMode: false,
+    createdAt: row.created_at,
+  };
+}
+
+export async function loadLatestCampaign(draftId: string): Promise<Campaign | null> {
+  const { data, error } = await supabase
+    .from("influencer_campaigns")
+    .select("id, status, brief, plan, error_message, created_at")
+    .eq("draft_id", draftId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error("Não foi possível carregar o vídeo deste rascunho.");
+  return data ? toCampaign(data as CampaignRow) : null;
+}
+
+async function readFunctionError(error: unknown): Promise<string> {
+  if (error instanceof FunctionsHttpError) {
+    const body = await error.context.json().catch(() => null);
+    if (body && typeof body.error === "string") return body.error;
+  }
+  return "Não foi possível preparar o vídeo. Tente novamente.";
+}
+
+export async function requestCampaignPlan(draftId: string, brief: CampaignBrief): Promise<{ campaign: Campaign; demoMode: boolean; demoMessage?: string }> {
+  const { data, error } = await invokeFunction("plan-influencer-campaign", {
+    body: { draftId, brief },
+  });
+  if (error) throw new Error(await readFunctionError(error));
+
+  const response = data as { campaignId?: unknown; plan?: unknown; demoMode?: boolean; demoMessage?: string } | null;
+  if (!response || typeof response.campaignId !== "string" || !response.plan) {
+    throw new Error("A resposta do servidor veio incompleta. Tente novamente.");
+  }
+
+  const campaign: Campaign = {
+    id: response.campaignId,
+    status: "completed",
+    brief,
+    plan: response.plan as CampaignPlan,
+    errorMessage: null,
+    demoMode: response.demoMode ?? false,
+    createdAt: new Date().toISOString(),
+  };
+
+  return {
+    campaign,
+    demoMode: response.demoMode ?? false,
+    demoMessage: response.demoMessage,
+  };
+}
+
+export async function getUserCredits(): Promise<number> {
+  const { data, error } = await supabase
+    .from("company_profiles")
+    .select("credits")
+    .maybeSingle();
+  if (error) throw new Error("Não foi possível carregar seus créditos.");
+  return (data as { credits?: number } | null)?.credits ?? 0;
+}
+
+export async function getCreditPricing(): Promise<Record<number, number>> {
+  const { data, error } = await supabase
+    .from("credit_pricing")
+    .select("pricing")
+    .eq("id", "influencer_video")
+    .maybeSingle();
+  if (error || !data) return CREDIT_COSTS;
+  const raw = (data as { pricing: Record<string, number> }).pricing;
+  const result: Record<number, number> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    result[Number(key)] = Number(val);
+  }
+  return Object.keys(result).length > 0 ? result : CREDIT_COSTS;
+}
+
+export async function generateVideo(campaignId: string, durationSeconds: number): Promise<{ generationId: string }> {
+  const { data, error } = await invokeFunction("generate-influencer-video", {
+    body: { campaignId, durationSeconds },
+  });
+  if (error) throw new Error(await readFunctionError(error));
+  const response = data as { generationId?: unknown } | null;
+  if (!response || typeof response.generationId !== "string") {
+    throw new Error("A resposta do servidor veio incompleta. Tente novamente.");
+  }
+  return { generationId: response.generationId };
+}
+
+export async function getVideoStatus(generationId: string): Promise<{ status: VideoGenStatus; videoUrl: string | null; error?: string }> {
+  const { data, error } = await invokeFunction("generate-influencer-video", {
+    body: { action: "status", generationId },
+  });
+  if (error) throw new Error(await readFunctionError(error));
+  const response = data as { status?: unknown; videoUrl?: unknown; error?: unknown } | null;
+  if (!response || typeof response.status !== "string") {
+    throw new Error("A resposta do servidor veio incompleta. Tente novamente.");
+  }
+  return {
+    status: response.status as VideoGenStatus,
+    videoUrl: typeof response.videoUrl === "string" ? response.videoUrl : null,
+    error: typeof response.error === "string" ? response.error : undefined,
+  };
+}
+
+export async function loadVideoGenerations(campaignId?: string): Promise<VideoGeneration[]> {
+  let query = supabase
+    .from("video_generations")
+    .select("id, status, duration_seconds, credits_cost, video_url, error_message, created_at")
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (campaignId) {
+    query = query.eq("campaign_id", campaignId);
+  }
+  const { data, error } = await query;
+  if (error) throw new Error("Não foi possível carregar o histórico de vídeos.");
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    status: row.status as VideoGenStatus,
+    durationSeconds: row.duration_seconds,
+    creditsCost: row.credits_cost,
+    videoUrl: row.video_url,
+    errorMessage: row.error_message,
+    createdAt: row.created_at,
+  }));
+}
+
+export const VIDEO_STATUS_LABELS: Record<VideoGenStatus, string> = {
+  queued: "Aguardando confirmação",
+  processing: "Processando",
+  completed: "Concluído",
+  failed: "Falhou",
+  refunded: "Créditos devolvidos",
+};
