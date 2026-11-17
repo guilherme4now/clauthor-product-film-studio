@@ -484,6 +484,11 @@ export function StudioCreator() {
 
   const advanceFromUpload = () => goToStep('theme');
 
+  const openCheckout = () => {
+    setStage('checkout');
+    requestAnimationFrame(() => creatorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+
   if (stage === 'checkout') {
     return (
       <div ref={creatorRef} className="relative overflow-hidden border-y border-white/10 bg-[#0D0D0F] py-16 sm:py-20">
@@ -928,7 +933,7 @@ export function StudioCreator() {
               <div className="mt-4">
                 <div className="relative mx-auto aspect-[4/5] w-full max-w-[260px] overflow-hidden rounded-3xl border border-white/10 bg-[#0A0A0B]">
                   {(() => {
-                    const previewPool = theme?.demoImages ?? ['/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp', '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'];
+                    const previewPool = theme?.demoImages ?? ['/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp', '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'];
                     const src = draft.mainRef?.url ?? previewPool[previewIndex % previewPool.length];
                     return (
                       <>
@@ -989,7 +994,7 @@ export function StudioCreator() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
-            <button type="button" disabled={!canProceed || !consentOk} onClick={() => setStage('checkout')} className={cn(PRIMARY_BUTTON_CLASS, 'max-w-xs')}>
+            <button type="button" disabled={!canProceed || !consentOk} onClick={openCheckout} className={cn(PRIMARY_BUTTON_CLASS, 'max-w-xs')}>
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               Criar meu álbum com IA
             </button>
@@ -1011,7 +1016,7 @@ export function StudioCreator() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
-            <button type="button" disabled={!canProceed || !consentOk} onClick={() => setStage('checkout')} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5')}>
+            <button type="button" disabled={!canProceed || !consentOk} onClick={openCheckout} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5')}>
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               Criar meu álbum
             </button>

@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { Gift, ImageIcon, Sparkles, Upload, Bot, Album } from 'lucide-react';
 
-export const ORDER_HREF = '#pacotes';
+export const ORDER_HREF = '#criar';
 
 export const GALLERY_CATEGORIES = ['Todos', 'Produtos', 'Profissional', 'Lifestyle', 'Executivo', 'Editorial', 'Luxo', 'Natal'] as const;
 
@@ -26,15 +26,6 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     categories: ['Produtos', 'Natal', 'Luxo'],
     width: 1161,
     height: 1354,
-  },
-  {
-    id: 'coca-cola-bandeja',
-    src: '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp',
-    title: 'Produto em cena publicitária',
-    alt: 'Lata de Coca-Cola com gorro de Natal servida em uma bandeja diante de uma árvore iluminada',
-    categories: ['Produtos', 'Natal', 'Lifestyle'],
-    width: 1610,
-    height: 1920,
   },
   {
     id: 'creme-rooftop-neve',

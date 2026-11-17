@@ -13,8 +13,8 @@ const FLOATING_SHOTS = [
     float: 12,
   },
   {
-    src: '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp',
-    alt: 'Lata de refrigerante em uma campanha publicitária de Natal criada por agentes de IA',
+    src: '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp',
+    alt: 'Lata vermelha com o rótulo "Sua marca aqui" em uma campanha de Natal criada por agentes de IA',
     label: 'Campanha',
     className: 'right-[0%] top-[0%] w-[40%] rotate-[3deg] sm:w-[36%]',
     delay: 0.35,
