@@ -177,7 +177,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Clima de encantamento com luzes, neve e aconchego natalino.',
     style: 'Cinematográfico',
     suggestedCount: 8,
-    demoImages: ['/images/studio/02_papai_noel_painel_relogio.jpg', '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png', '/images/studio/05_creme_rooftop_neve.jpg'],
+    demoImages: ['/__l5e/assets-v1/94fb229e-42f3-4e13-a5bd-eb66c883da5c/papai_noel_painel_relogio.webp', '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'],
   },
   {
     id: 'natal-engracado',
@@ -185,7 +185,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Cenas divertidas e espontâneas com espírito natalino.',
     style: 'Divertido',
     suggestedCount: 6,
-    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/images/studio/04_coca_cola_bandeja.jpg'],
+    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp'],
   },
   {
     id: 'ano-novo',
@@ -193,7 +193,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Brilho, brindes e celebração para virada do ano.',
     style: 'Elegante',
     suggestedCount: 6,
-    demoImages: ['/images/christmas/Confronto_Natalino_na_Floresta_Nevada.webp', '/images/studio/05_creme_rooftop_neve.jpg'],
+    demoImages: ['/images/christmas/Confronto_Natalino_na_Floresta_Nevada.webp', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'],
   },
   {
     id: 'natal-ano-novo',
@@ -201,7 +201,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'O melhor das duas festas em uma campanha só.',
     style: 'Cinematográfico',
     suggestedCount: 8,
-    demoImages: ['/images/studio/02_papai_noel_painel_relogio.jpg', '/images/christmas/Confronto_Natalino_na_Floresta_Nevada.webp'],
+    demoImages: ['/__l5e/assets-v1/94fb229e-42f3-4e13-a5bd-eb66c883da5c/papai_noel_painel_relogio.webp', '/images/christmas/Confronto_Natalino_na_Floresta_Nevada.webp'],
   },
   {
     id: 'verao-praia',
@@ -209,7 +209,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Sol, areia e cores vivas para a estação mais quente.',
     style: 'Realista',
     suggestedCount: 6,
-    demoImages: ['/images/studio/05_creme_rooftop_neve.jpg', '/images/studio/03_serum_cana_de_acucar.jpg'],
+    demoImages: ['/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp', '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp'],
   },
   {
     id: 'produto-na-mao',
@@ -217,7 +217,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Close publicitário com o produto como protagonista.',
     style: 'Realista',
     suggestedCount: 8,
-    demoImages: ['/images/studio/04_coca_cola_bandeja.jpg', '/images/studio/06_hidratante_cachecol_tricot.jpg'],
+    demoImages: ['/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp', '/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp'],
   },
   {
     id: 'campanha-premium',
@@ -225,7 +225,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Acabamento publicitário de alto padrão para sua marca.',
     style: 'Premium',
     suggestedCount: 8,
-    demoImages: ['/images/studio/03_serum_cana_de_acucar.jpg', '/images/studio/05_creme_rooftop_neve.jpg'],
+    demoImages: ['/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'],
   },
   {
     id: 'editorial-luxo',
@@ -233,7 +233,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Composição sofisticada com iluminação de estúdio.',
     style: 'Elegante',
     suggestedCount: 6,
-    demoImages: ['/images/gallery/a775fcb4-7a77-4015-9d31-31bc5e0532d6.png', '/images/studio/03_serum_cana_de_acucar.jpg'],
+    demoImages: ['/images/gallery/a775fcb4-7a77-4015-9d31-31bc5e0532d6.png', '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp'],
   },
   {
     id: 'foto-catalogo',
@@ -241,7 +241,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Imagens limpas e diretas para vitrine e e-commerce.',
     style: 'Realista',
     suggestedCount: 6,
-    demoImages: ['/images/studio/04_coca_cola_bandeja.jpg', '/images/studio/06_hidratante_cachecol_tricot.jpg'],
+    demoImages: ['/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp', '/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp'],
   },
   {
     id: 'pet-divertido',
@@ -249,7 +249,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Seu animal em cenas fofas e cheias de personalidade.',
     style: 'Divertido',
     suggestedCount: 6,
-    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/images/studio/04_coca_cola_bandeja.jpg'],
+    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp'],
   },
   {
     id: 'cao-bravo',
@@ -265,7 +265,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Cenas calorosas com a família reunida.',
     style: 'Realista',
     suggestedCount: 8,
-    demoImages: ['/images/studio/06_hidratante_cachecol_tricot.jpg', '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png'],
+    demoImages: ['/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp', '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png'],
   },
   {
     id: 'aniversario',
@@ -273,7 +273,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Festa, bolo e comemoração em cada imagem.',
     style: 'Divertido',
     suggestedCount: 6,
-    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/images/studio/02_papai_noel_painel_relogio.jpg'],
+    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/__l5e/assets-v1/94fb229e-42f3-4e13-a5bd-eb66c883da5c/papai_noel_painel_relogio.webp'],
   },
   {
     id: 'presente-tematico',
@@ -289,7 +289,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Série de imagens prontas para o seu feed.',
     style: 'Premium',
     suggestedCount: 10,
-    demoImages: ['/images/studio/03_serum_cana_de_acucar.jpg', '/images/studio/04_coca_cola_bandeja.jpg', '/images/studio/05_creme_rooftop_neve.jpg'],
+    demoImages: ['/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp', '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'],
   },
 ];
 
@@ -325,7 +325,7 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     name: 'Sérum Vitamina C',
     brand: 'Glow Labs',
     category: 'Cosméticos',
-    image: '/images/studio/03_serum_cana_de_acucar.jpg',
+    image: '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp',
     features: ['Frasco de vidro âmbar', 'Rótulo minimalista', 'Conta-gotas dourado'],
     colors: ['Âmbar', 'Branco', 'Dourado'],
   },
@@ -334,7 +334,7 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     name: 'Refrigerante Lata 350ml',
     brand: 'Refresca',
     category: 'Bebidas',
-    image: '/images/studio/04_coca_cola_bandeja.jpg',
+    image: '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp',
     features: ['Lata metálica', 'Rótulo clássico', 'Serve gelada'],
     colors: ['Vermelho', 'Prata'],
   },
@@ -343,7 +343,7 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     name: 'Creme Facial Reparador',
     brand: 'Glow Labs',
     category: 'Cosméticos',
-    image: '/images/studio/05_creme_rooftop_neve.jpg',
+    image: '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp',
     features: ['Pote de vidro fosco', 'Tampa dourada', 'Textura premium'],
     colors: ['Branco', 'Dourado'],
   },
@@ -352,7 +352,7 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     name: 'Hidratante Corporal',
     brand: 'Glow Labs',
     category: 'Cosméticos',
-    image: '/images/studio/06_hidratante_cachecol_tricot.jpg',
+    image: '/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp',
     features: ['Frasco pump', 'Rótulo clean', 'Fragrância suave'],
     colors: ['Branco', 'Bege'],
   },
@@ -436,10 +436,13 @@ export function getType(typeId: CampaignTypeId | null): CampaignType | null {
 export function buildGeneratedImages(draft: CampaignDraft): GeneratedImage[] {
   const theme = getTheme(draft.themeId);
   const pool = theme?.demoImages ?? [
-    '/images/studio/03_serum_cana_de_acucar.jpg',
-    '/images/studio/04_coca_cola_bandeja.jpg',
-    '/images/studio/05_creme_rooftop_neve.jpg',
-    '/images/studio/06_hidratante_cachecol_tricot.jpg',
+    '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp',
+    '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp',
+    '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp',
+    '/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp',
+    '/__l5e/assets-v1/06182ccb-db5f-42bb-b74c-06bad44f2d7e/skincare_luva_papai_noel.webp',
+    '/__l5e/assets-v1/5ceeda20-1058-46ee-987a-2d8753a56200/lata_enfeite_natal.webp',
+    '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp',
   ];
   const subject = draft.subjectName.trim() || getType(draft.typeId)?.title || 'Campanha';
   return Array.from({ length: draft.imageCount }, (_, i) => ({

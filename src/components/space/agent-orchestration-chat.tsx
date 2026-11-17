@@ -50,7 +50,7 @@ const DEMO_DELIVERIES: Delivery[] = [
     agent: 'Agente Designer',
     role: 'Direção visual',
     text: 'Criei uma primeira direção visual para a campanha. A composição preserva o produto e usa contraste editorial.',
-    image: '/images/studio/03_serum_cana_de_acucar.jpg',
+    image: '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp',
     status: 'pending',
   },
   {

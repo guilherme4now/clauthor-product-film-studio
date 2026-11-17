@@ -928,7 +928,7 @@ export function StudioCreator() {
               <div className="mt-4">
                 <div className="relative mx-auto aspect-[4/5] w-full max-w-[260px] overflow-hidden rounded-3xl border border-white/10 bg-[#0A0A0B]">
                   {(() => {
-                    const previewPool = theme?.demoImages ?? ['/images/studio/03_serum_cana_de_acucar.jpg', '/images/studio/04_coca_cola_bandeja.jpg', '/images/studio/05_creme_rooftop_neve.jpg'];
+                    const previewPool = theme?.demoImages ?? ['/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp', '/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'];
                     const src = draft.mainRef?.url ?? previewPool[previewIndex % previewPool.length];
                     return (
                       <>
@@ -942,7 +942,7 @@ export function StudioCreator() {
                 </div>
                 {theme ? (
                   <div className="mt-3 flex justify-center gap-1.5">
-                    {(theme.demoImages.length > 1 ? theme.demoImages : ['/images/studio/03_serum_cana_de_acucar.jpg']).map((_, i) => (
+                    {(theme.demoImages.length > 1 ? theme.demoImages : ['/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp']).map((_, i) => (
                       <button
                         key={i}
                         type="button"
