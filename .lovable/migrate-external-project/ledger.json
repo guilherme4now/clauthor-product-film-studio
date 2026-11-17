@@ -111,7 +111,7 @@
       "source": "edge functions",
       "outcome": "preserve",
       "status": "blocked",
-      "next_action": "GEMINI_API_KEY via secure form"
+      "next_action": "user declined the GEMINI_API_KEY form; awaiting choice: add Gemini key later or switch to built-in AI"
     },
     {
       "capability": "WhatsApp via Evolution API (connect/QR/status)",
