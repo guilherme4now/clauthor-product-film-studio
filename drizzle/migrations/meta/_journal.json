@@ -43,6 +43,13 @@
       "when": 1794912909077,
       "tag": "0005_clauthor_admin_communication_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794913364102,
+      "tag": "0006_restrict_team_catalog_reads",
+      "breakpoints": true
     }
   ]
 }
