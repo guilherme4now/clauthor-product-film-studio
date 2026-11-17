@@ -154,7 +154,7 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
     if (tpl.id) {
       result = await supabase.from('message_templates').update(payload).eq('id', tpl.id);
     } else {
-      result = await supabase.from('message_templates').insert(payload);
+      result = await supabase.from('message_templates').insert({ ...payload, name: payload.name ?? '' });
     }
     setActingId('');
     if (result.error) { setError('Não foi possível salvar o modelo.'); return; }

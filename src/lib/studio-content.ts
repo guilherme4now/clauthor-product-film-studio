@@ -20,7 +20,7 @@ export type GalleryItem = {
 export const GALLERY_ITEMS: GalleryItem[] = [
   {
     id: 'serum-cana-de-acucar',
-    src: '/images/studio/03_serum_cana_de_acucar.png',
+    src: '/images/studio/03_serum_cana_de_acucar.jpg',
     title: 'Seu produto em uma campanha de Natal',
     alt: 'Frasco de sérum de vitamina C apresentado em um cenário natalino com bengalas doces e neve',
     categories: ['Produtos', 'Natal', 'Luxo'],
@@ -29,7 +29,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
   {
     id: 'coca-cola-bandeja',
-    src: '/images/studio/04_coca_cola_bandeja.png',
+    src: '/images/studio/04_coca_cola_bandeja.jpg',
     title: 'Produto em cena publicitária',
     alt: 'Lata de Coca-Cola com gorro de Natal em uma bandeja diante de uma árvore iluminada',
     categories: ['Produtos', 'Natal', 'Lifestyle'],
@@ -38,7 +38,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
   {
     id: 'creme-rooftop-neve',
-    src: '/images/studio/05_creme_rooftop_neve.png',
+    src: '/images/studio/05_creme_rooftop_neve.jpg',
     title: 'Produto em uma história cinematográfica',
     alt: 'Tubo de creme cor-de-rosa em um telhado nevado com Papai Noel ao fundo',
     categories: ['Produtos', 'Natal', 'Editorial'],
@@ -47,7 +47,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
   {
     id: 'hidratante-cachecol',
-    src: '/images/studio/06_hidratante_cachecol_tricot.png',
+    src: '/images/studio/06_hidratante_cachecol_tricot.jpg',
     title: 'Produto com direção visual',
     alt: 'Hidratante em um cenário natalino rosa com cachecol de tricô e árvore de Natal',
     categories: ['Produtos', 'Natal', 'Lifestyle'],
@@ -56,7 +56,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
   {
     id: 'papai-noel-painel-relogio',
-    src: '/images/studio/02_papai_noel_painel_relogio.png',
+    src: '/images/studio/02_papai_noel_painel_relogio.jpg',
     title: 'Produto em campanha de impacto',
     alt: 'Papai Noel em um painel digital segurando um relógio esportivo em uma rua de Natal',
     categories: ['Produtos', 'Natal', 'Editorial'],

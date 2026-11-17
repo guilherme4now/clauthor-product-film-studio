@@ -14,6 +14,68 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_chat_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          metadata: Json | null
+          role: string
+          session_id: string
+          tokens_used: number
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          role: string
+          session_id: string
+          tokens_used?: number
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          role?: string
+          session_id?: string
+          tokens_used?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_chat_messages_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "admin_chat_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      admin_chat_sessions: {
+        Row: {
+          admin_id: string
+          created_at: string
+          id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          admin_id: string
+          created_at?: string
+          id?: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       agent_catalog: {
         Row: {
           completion_criteria: string
@@ -298,6 +360,146 @@ export type Database = {
           },
         ]
       }
+      automations: {
+        Row: {
+          action_config: Json | null
+          action_type: string
+          conditions: Json | null
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          last_executed_at: string | null
+          max_frequency_hours: number
+          name: string
+          requires_approval: boolean
+          total_executions: number
+          total_failures: number
+          total_successes: number
+          trigger_config: Json | null
+          trigger_type: string
+          updated_at: string
+        }
+        Insert: {
+          action_config?: Json | null
+          action_type?: string
+          conditions?: Json | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          last_executed_at?: string | null
+          max_frequency_hours?: number
+          name: string
+          requires_approval?: boolean
+          total_executions?: number
+          total_failures?: number
+          total_successes?: number
+          trigger_config?: Json | null
+          trigger_type?: string
+          updated_at?: string
+        }
+        Update: {
+          action_config?: Json | null
+          action_type?: string
+          conditions?: Json | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          last_executed_at?: string | null
+          max_frequency_hours?: number
+          name?: string
+          requires_approval?: boolean
+          total_executions?: number
+          total_failures?: number
+          total_successes?: number
+          trigger_config?: Json | null
+          trigger_type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      campaigns: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          custom_body: string | null
+          custom_subject: string | null
+          id: string
+          name: string
+          scheduled_at: string | null
+          segment_filter: Json | null
+          started_at: string | null
+          status: string
+          template_id: string | null
+          total_delivered: number
+          total_failed: number
+          total_opened: number
+          total_responded: number
+          total_sent: number
+          trigger_type: string | null
+          trigger_value: string | null
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          custom_body?: string | null
+          custom_subject?: string | null
+          id?: string
+          name: string
+          scheduled_at?: string | null
+          segment_filter?: Json | null
+          started_at?: string | null
+          status?: string
+          template_id?: string | null
+          total_delivered?: number
+          total_failed?: number
+          total_opened?: number
+          total_responded?: number
+          total_sent?: number
+          trigger_type?: string | null
+          trigger_value?: string | null
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          custom_body?: string | null
+          custom_subject?: string | null
+          id?: string
+          name?: string
+          scheduled_at?: string | null
+          segment_filter?: Json | null
+          started_at?: string | null
+          status?: string
+          template_id?: string | null
+          total_delivered?: number
+          total_failed?: number
+          total_opened?: number
+          total_responded?: number
+          total_sent?: number
+          trigger_type?: string | null
+          trigger_value?: string | null
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaigns_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "message_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       company_onboarding_drafts: {
         Row: {
           company_name: string | null
@@ -576,6 +778,42 @@ export type Database = {
           privacy_version?: string
           terms_version?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      message_templates: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          subject: string
+          type: string
+          updated_at: string
+          variables: string[]
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          subject?: string
+          type?: string
+          updated_at?: string
+          variables?: string[]
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          subject?: string
+          type?: string
+          updated_at?: string
+          variables?: string[]
         }
         Relationships: []
       }

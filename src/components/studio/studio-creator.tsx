@@ -928,7 +928,7 @@ export function StudioCreator() {
               <div className="mt-4">
                 <div className="relative mx-auto aspect-[4/5] w-full max-w-[260px] overflow-hidden rounded-3xl border border-white/10 bg-[#0A0A0B]">
                   {(() => {
-                    const previewPool = theme?.demoImages ?? ['/images/studio/03_serum_cana_de_acucar.png', '/images/studio/04_coca_cola_bandeja.png', '/images/studio/05_creme_rooftop_neve.png'];
+                    const previewPool = theme?.demoImages ?? ['/images/studio/03_serum_cana_de_acucar.jpg', '/images/studio/04_coca_cola_bandeja.jpg', '/images/studio/05_creme_rooftop_neve.jpg'];
                     const src = draft.mainRef?.url ?? previewPool[previewIndex % previewPool.length];
                     return (
                       <>
@@ -942,7 +942,7 @@ export function StudioCreator() {
                 </div>
                 {theme ? (
                   <div className="mt-3 flex justify-center gap-1.5">
-                    {(theme.demoImages.length > 1 ? theme.demoImages : ['/images/studio/03_serum_cana_de_acucar.png']).map((_, i) => (
+                    {(theme.demoImages.length > 1 ? theme.demoImages : ['/images/studio/03_serum_cana_de_acucar.jpg']).map((_, i) => (
                       <button
                         key={i}
                         type="button"

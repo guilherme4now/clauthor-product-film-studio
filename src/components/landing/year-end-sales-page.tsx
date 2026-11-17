@@ -190,7 +190,7 @@ export function YearEndSalesPage() {
 
       <footer className="year-end-footer"><span>© ClAuthor</span><a href="/">Voltar para o site</a><a href="/termos-uso">Termos de uso</a><a href="/politica-privacidade">Privacidade</a></footer>
 
-      <style jsx>{`
+      <style>{`
         .year-end-page { min-height: 100vh; background: var(--bg); color: var(--text); }
         .year-end-nav { max-width: none; margin: 0; padding: 17px max(24px, calc((100vw - 1080px) / 2)); display: flex; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid hsl(240 6% 88%); }
         .year-end-brand img { width: 108px; height: auto; display: block; }

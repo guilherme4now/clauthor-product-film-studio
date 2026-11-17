@@ -1,26 +1,131 @@
 {
   "source": "code-archive (Bolt export, Next.js 13 + Supabase)",
   "capabilities": [
-    {"capability": "code: public pages (/, /login, /termos-uso, /politica-privacidade, /estudio, /time-de-influencer-ia, /time-venda-de-fim-de-ano, /tokens)", "source": "app/*", "outcome": "migrate", "status": "in_progress", "next_action": "port to TanStack routes"},
-    {"capability": "code: workspace /space and admin /admin", "source": "app/space, app/admin", "outcome": "migrate", "status": "in_progress", "next_action": "port to TanStack routes"},
-    {"capability": "i18n pt-BR/en/es with /en and /es prefixes", "source": "middleware.ts, lib/i18n, locales", "outcome": "migrate", "status": "in_progress", "next_action": "recreate locale-prefixed public routes"},
-    {"capability": "styling: custom design-system classes", "source": "app/globals.css (archive copy is incomplete: only WhatsApp CTA styles)", "outcome": "recreate", "status": "in_progress", "next_action": "recreate styles; ask user for full stylesheet"},
-    {"capability": "schema (29 tables, RPCs, RLS)", "source": "supabase/migrations", "outcome": "migrate", "status": "pending", "next_action": "apply consolidated migrations to Lovable Cloud"},
-    {"capability": "seed data (agent catalog, squad configs, agent instructions, pricing)", "source": "seed migrations", "outcome": "migrate", "status": "pending", "next_action": "included in migrations"},
-    {"capability": "application records", "source": "Supabase project (no export attached)", "outcome": "migrate", "status": "pending", "next_action": "request per-table CSV exports after preview"},
-    {"capability": "auth identities", "source": "Supabase Auth email/password (no export attached)", "outcome": "migrate", "status": "pending", "next_action": "request users export; first-login verify + new password"},
-    {"capability": "legacy WhatsApp pseudo-email accounts (55XXXXXXXXXXX@clauthor.app)", "source": "auth-panel", "outcome": "blocker", "status": "pending", "next_action": "cannot verify email ownership; needs decision"},
-    {"capability": "authorization (admin/member roles in company_profiles)", "source": "migrations + auth-guard", "outcome": "migrate", "status": "pending", "next_action": "keep server-side role checks"},
-    {"capability": "storage buckets (squad attachments, influencer attachments, veo videos)", "source": "migrations", "outcome": "migrate", "status": "pending", "next_action": "create buckets + policies; file bytes need export"},
-    {"capability": "edge functions (11) -> server functions", "source": "supabase/functions", "outcome": "migrate", "status": "pending", "next_action": "port to TanStack server functions"},
-    {"capability": "public endpoint gpt-action (verify_jwt=false)", "source": "supabase/functions/gpt-action", "outcome": "preserve", "status": "pending", "next_action": "server route under /api/public"},
-    {"capability": "AI provider Google Gemini + Veo (GEMINI_API_KEY)", "source": "edge functions", "outcome": "preserve", "status": "pending", "next_action": "request GEMINI_API_KEY via secure form before verification"},
-    {"capability": "OpenAI key health test", "source": "manage-integration", "outcome": "preserve", "status": "pending", "next_action": "optional OPENAI_API_KEY"},
-    {"capability": "Evolution API (WhatsApp) per-user connection", "source": "manage-whatsapp + api_keys_config", "outcome": "preserve", "status": "pending", "next_action": "admin re-enters config in admin panel"},
-    {"capability": "schedule renew-token-cycles (daily 03:00)", "source": "pg_cron in migration", "outcome": "migrate", "status": "pending", "next_action": "recreate cron"},
-    {"capability": "unused extensions pg_net, pgjwt, http, hmac shim", "source": "migrations", "outcome": "drop (unused by app code)", "status": "pending", "next_action": "verify unused"},
-    {"capability": "Stripe", "source": ".env.example says out of scope; payment config table only", "outcome": "preserve config table", "status": "pending", "next_action": "none"},
-    {"capability": "cutover (domain clauthor.com, Evolution webhook URL)", "source": "docs", "outcome": "pending", "status": "pending", "next_action": "after publish"},
-    {"capability": "verification", "source": "-", "outcome": "pending", "status": "pending", "next_action": "build, routes, sign-in, CRUD"}
+    {
+      "capability": "code: public pages + team landing pages + studio",
+      "source": "app/*",
+      "outcome": "migrate",
+      "status": "verified",
+      "next_action": "none — all routes load in preview (browser check)"
+    },
+    {
+      "capability": "code: workspace /space, admin /admin, access tokens /tokens",
+      "source": "app/space, app/admin, app/tokens",
+      "outcome": "migrate",
+      "status": "implemented",
+      "next_action": "verify signed in once the first account exists (redirect to /login verified signed-out)"
+    },
+    {
+      "capability": "i18n pt-BR/en/es with /en and /es prefixes",
+      "source": "middleware.ts, lib/i18n, locales",
+      "outcome": "migrate",
+      "status": "verified",
+      "next_action": "saved-language cookie redirect not recreated (switcher still works)"
+    },
+    {
+      "capability": "styling",
+      "source": "app/globals.css (archive copy incomplete)",
+      "outcome": "recreate",
+      "status": "implemented",
+      "next_action": "user to compare with original look; supply original stylesheet if available"
+    },
+    {
+      "capability": "studio images",
+      "source": "public/images/studio (5 files were 0 bytes in archive)",
+      "outcome": "recreate",
+      "status": "implemented",
+      "next_action": "replace with original photos if user has them"
+    },
+    {
+      "capability": "schema (29 tables, RPCs, RLS) + seed catalog",
+      "source": "supabase/migrations",
+      "outcome": "migrate",
+      "status": "implemented",
+      "next_action": "none"
+    },
+    {
+      "capability": "admin communication center + assistant tables (missing from source migrations)",
+      "source": "components/admin",
+      "outcome": "recreate",
+      "status": "implemented",
+      "next_action": "assistant AI action never existed in source gpt-action; needs decision"
+    },
+    {
+      "capability": "monthly token renewal schedule (daily 03:00)",
+      "source": "migration cron renew-token-cycles",
+      "outcome": "migrate",
+      "status": "implemented",
+      "next_action": "none"
+    },
+    {
+      "capability": "application records",
+      "source": "Supabase project (no export attached)",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "request per-table CSV exports"
+    },
+    {
+      "capability": "auth identities",
+      "source": "Supabase Auth (no export attached)",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "request users export; users reset password via 'Esqueci minha senha' on first visit"
+    },
+    {
+      "capability": "legacy WhatsApp pseudo-email accounts",
+      "source": "auth-panel",
+      "outcome": "blocker",
+      "status": "pending",
+      "next_action": "no verifiable email; needs decision when users arrive"
+    },
+    {
+      "capability": "authorization (admin/member)",
+      "source": "company_profiles.role",
+      "outcome": "migrate",
+      "status": "implemented",
+      "next_action": "roles now in protected user_roles; first admin must be granted after the owner signs up"
+    },
+    {
+      "capability": "storage buckets + file bytes",
+      "source": "migrations",
+      "outcome": "migrate",
+      "status": "partial",
+      "next_action": "buckets created; existing file bytes need export"
+    },
+    {
+      "capability": "11 edge functions -> server actions",
+      "source": "supabase/functions",
+      "outcome": "migrate",
+      "status": "implemented",
+      "next_action": "run with GEMINI_API_KEY once provided"
+    },
+    {
+      "capability": "public endpoint gpt-action",
+      "source": "supabase/functions/gpt-action",
+      "outcome": "preserve",
+      "status": "verified",
+      "next_action": "new URL /api/public/gpt-action must replace old URL in external GPT configs (cutover)"
+    },
+    {
+      "capability": "AI provider Google Gemini + Veo",
+      "source": "edge functions",
+      "outcome": "preserve",
+      "status": "blocked",
+      "next_action": "GEMINI_API_KEY via secure form"
+    },
+    {
+      "capability": "WhatsApp via Evolution API (connect/QR/status)",
+      "source": "manage-whatsapp",
+      "outcome": "preserve",
+      "status": "implemented",
+      "next_action": "admin enters Evolution settings in admin integrations; inbound message routing was never built in source"
+    },
+    {
+      "capability": "cutover (domain, old URLs)",
+      "source": "clauthor.com",
+      "outcome": "pending",
+      "status": "pending",
+      "next_action": "publish, then point domain"
+    }
   ]
 }

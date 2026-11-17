@@ -391,7 +391,7 @@ export function InfluencerIaPage() {
         <a href="/politica-privacidade">Privacidade</a>
       </footer>
 
-      <style jsx>{`
+      <style>{`
         :global(body) { background: #0a0a0b; }
 
         .infl-page {

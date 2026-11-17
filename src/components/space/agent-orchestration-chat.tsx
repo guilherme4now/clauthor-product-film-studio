@@ -50,7 +50,7 @@ const DEMO_DELIVERIES: Delivery[] = [
     agent: 'Agente Designer',
     role: 'Direção visual',
     text: 'Criei uma primeira direção visual para a campanha. A composição preserva o produto e usa contraste editorial.',
-    image: '/images/studio/03_serum_cana_de_acucar.png',
+    image: '/images/studio/03_serum_cana_de_acucar.jpg',
     status: 'pending',
   },
   {

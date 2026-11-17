@@ -10,12 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as LangRouteImport } from './routes/$lang'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as EstudioRouteImport } from './routes/estudio'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as PoliticaPrivacidadeRouteImport } from './routes/politica-privacidade'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SpaceRouteImport } from './routes/space'
+import { Route as TermosUsoRouteImport } from './routes/termos-uso'
+import { Route as TimeDeInfluencerIaRouteImport } from './routes/time-de-influencer-ia'
+import { Route as TimeVendaDeFimDeAnoRouteImport } from './routes/time-venda-de-fim-de-ano'
+import { Route as TokensRouteImport } from './routes/tokens'
+import { Route as LangIndexRouteImport } from './routes/$lang.index'
+import { Route as LangLoginRouteImport } from './routes/$lang.login'
+import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.politica-privacidade'
+import { Route as LangTermosUsoRouteImport } from './routes/$lang.termos-uso'
 import { Route as ApiPublicGptActionRouteImport } from './routes/api/public/gpt-action'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const LangRoute = LangRouteImport.update({
+  id: '/$lang',
+  path: '/$lang',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EstudioRoute = EstudioRouteImport.update({
+  id: '/estudio',
+  path: '/estudio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PoliticaPrivacidadeRoute = PoliticaPrivacidadeRouteImport.update({
+  id: '/politica-privacidade',
+  path: '/politica-privacidade',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpaceRoute = SpaceRouteImport.update({
+  id: '/space',
+  path: '/space',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermosUsoRoute = TermosUsoRouteImport.update({
+  id: '/termos-uso',
+  path: '/termos-uso',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TimeDeInfluencerIaRoute = TimeDeInfluencerIaRouteImport.update({
+  id: '/time-de-influencer-ia',
+  path: '/time-de-influencer-ia',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TimeVendaDeFimDeAnoRoute = TimeVendaDeFimDeAnoRouteImport.update({
+  id: '/time-venda-de-fim-de-ano',
+  path: '/time-venda-de-fim-de-ano',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TokensRoute = TokensRouteImport.update({
+  id: '/tokens',
+  path: '/tokens',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LangIndexRoute = LangIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => LangRoute,
+} as any)
+const LangLoginRoute = LangLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => LangRoute,
+} as any)
+const LangPoliticaPrivacidadeRoute = LangPoliticaPrivacidadeRouteImport.update({
+  id: '/politica-privacidade',
+  path: '/politica-privacidade',
+  getParentRoute: () => LangRoute,
+} as any)
+const LangTermosUsoRoute = LangTermosUsoRouteImport.update({
+  id: '/termos-uso',
+  path: '/termos-uso',
+  getParentRoute: () => LangRoute,
 } as any)
 const ApiPublicGptActionRoute = ApiPublicGptActionRouteImport.update({
   id: '/api/public/gpt-action',
@@ -25,27 +115,133 @@ const ApiPublicGptActionRoute = ApiPublicGptActionRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$lang': typeof LangRouteWithChildren
+  '/admin': typeof AdminRoute
+  '/estudio': typeof EstudioRoute
+  '/login': typeof LoginRoute
+  '/politica-privacidade': typeof PoliticaPrivacidadeRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/space': typeof SpaceRoute
+  '/termos-uso': typeof TermosUsoRoute
+  '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
+  '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/tokens': typeof TokensRoute
+  '/$lang/login': typeof LangLoginRoute
+  '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
+  '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/$lang/': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/estudio': typeof EstudioRoute
+  '/login': typeof LoginRoute
+  '/politica-privacidade': typeof PoliticaPrivacidadeRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/space': typeof SpaceRoute
+  '/termos-uso': typeof TermosUsoRoute
+  '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
+  '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/tokens': typeof TokensRoute
+  '/$lang/login': typeof LangLoginRoute
+  '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
+  '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/$lang': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/$lang': typeof LangRouteWithChildren
+  '/admin': typeof AdminRoute
+  '/estudio': typeof EstudioRoute
+  '/login': typeof LoginRoute
+  '/politica-privacidade': typeof PoliticaPrivacidadeRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/space': typeof SpaceRoute
+  '/termos-uso': typeof TermosUsoRoute
+  '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
+  '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/tokens': typeof TokensRoute
+  '/$lang/login': typeof LangLoginRoute
+  '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
+  '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/$lang/': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/public/gpt-action'
+  fullPaths:
+    | '/'
+    | '/$lang'
+    | '/admin'
+    | '/estudio'
+    | '/login'
+    | '/politica-privacidade'
+    | '/sitemap.xml'
+    | '/space'
+    | '/termos-uso'
+    | '/time-de-influencer-ia'
+    | '/time-venda-de-fim-de-ano'
+    | '/tokens'
+    | '/$lang/login'
+    | '/$lang/politica-privacidade'
+    | '/$lang/termos-uso'
+    | '/$lang/'
+    | '/api/public/gpt-action'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/public/gpt-action'
-  id: '__root__' | '/' | '/api/public/gpt-action'
+  to:
+    | '/'
+    | '/admin'
+    | '/estudio'
+    | '/login'
+    | '/politica-privacidade'
+    | '/sitemap.xml'
+    | '/space'
+    | '/termos-uso'
+    | '/time-de-influencer-ia'
+    | '/time-venda-de-fim-de-ano'
+    | '/tokens'
+    | '/$lang/login'
+    | '/$lang/politica-privacidade'
+    | '/$lang/termos-uso'
+    | '/$lang'
+    | '/api/public/gpt-action'
+  id:
+    | '__root__'
+    | '/'
+    | '/$lang'
+    | '/admin'
+    | '/estudio'
+    | '/login'
+    | '/politica-privacidade'
+    | '/sitemap.xml'
+    | '/space'
+    | '/termos-uso'
+    | '/time-de-influencer-ia'
+    | '/time-venda-de-fim-de-ano'
+    | '/tokens'
+    | '/$lang/login'
+    | '/$lang/politica-privacidade'
+    | '/$lang/termos-uso'
+    | '/$lang/'
+    | '/api/public/gpt-action'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  LangRoute: typeof LangRouteWithChildren
+  AdminRoute: typeof AdminRoute
+  EstudioRoute: typeof EstudioRoute
+  LoginRoute: typeof LoginRoute
+  PoliticaPrivacidadeRoute: typeof PoliticaPrivacidadeRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SpaceRoute: typeof SpaceRoute
+  TermosUsoRoute: typeof TermosUsoRoute
+  TimeDeInfluencerIaRoute: typeof TimeDeInfluencerIaRoute
+  TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
+  TokensRoute: typeof TokensRoute
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
 }
 
@@ -58,6 +254,111 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$lang': {
+      id: '/$lang'
+      path: '/$lang'
+      fullPath: '/$lang'
+      preLoaderRoute: typeof LangRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/estudio': {
+      id: '/estudio'
+      path: '/estudio'
+      fullPath: '/estudio'
+      preLoaderRoute: typeof EstudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/politica-privacidade': {
+      id: '/politica-privacidade'
+      path: '/politica-privacidade'
+      fullPath: '/politica-privacidade'
+      preLoaderRoute: typeof PoliticaPrivacidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/space': {
+      id: '/space'
+      path: '/space'
+      fullPath: '/space'
+      preLoaderRoute: typeof SpaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/termos-uso': {
+      id: '/termos-uso'
+      path: '/termos-uso'
+      fullPath: '/termos-uso'
+      preLoaderRoute: typeof TermosUsoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/time-de-influencer-ia': {
+      id: '/time-de-influencer-ia'
+      path: '/time-de-influencer-ia'
+      fullPath: '/time-de-influencer-ia'
+      preLoaderRoute: typeof TimeDeInfluencerIaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/time-venda-de-fim-de-ano': {
+      id: '/time-venda-de-fim-de-ano'
+      path: '/time-venda-de-fim-de-ano'
+      fullPath: '/time-venda-de-fim-de-ano'
+      preLoaderRoute: typeof TimeVendaDeFimDeAnoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tokens': {
+      id: '/tokens'
+      path: '/tokens'
+      fullPath: '/tokens'
+      preLoaderRoute: typeof TokensRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$lang/': {
+      id: '/$lang/'
+      path: '/'
+      fullPath: '/$lang/'
+      preLoaderRoute: typeof LangIndexRouteImport
+      parentRoute: typeof LangRoute
+    }
+    '/$lang/login': {
+      id: '/$lang/login'
+      path: '/login'
+      fullPath: '/$lang/login'
+      preLoaderRoute: typeof LangLoginRouteImport
+      parentRoute: typeof LangRoute
+    }
+    '/$lang/politica-privacidade': {
+      id: '/$lang/politica-privacidade'
+      path: '/politica-privacidade'
+      fullPath: '/$lang/politica-privacidade'
+      preLoaderRoute: typeof LangPoliticaPrivacidadeRouteImport
+      parentRoute: typeof LangRoute
+    }
+    '/$lang/termos-uso': {
+      id: '/$lang/termos-uso'
+      path: '/termos-uso'
+      fullPath: '/$lang/termos-uso'
+      preLoaderRoute: typeof LangTermosUsoRouteImport
+      parentRoute: typeof LangRoute
+    }
     '/api/public/gpt-action': {
       id: '/api/public/gpt-action'
       path: '/api/public/gpt-action'
@@ -68,8 +369,35 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface LangRouteChildren {
+  LangLoginRoute: typeof LangLoginRoute
+  LangPoliticaPrivacidadeRoute: typeof LangPoliticaPrivacidadeRoute
+  LangTermosUsoRoute: typeof LangTermosUsoRoute
+  LangIndexRoute: typeof LangIndexRoute
+}
+
+const LangRouteChildren: LangRouteChildren = {
+  LangLoginRoute: LangLoginRoute,
+  LangPoliticaPrivacidadeRoute: LangPoliticaPrivacidadeRoute,
+  LangTermosUsoRoute: LangTermosUsoRoute,
+  LangIndexRoute: LangIndexRoute,
+}
+
+const LangRouteWithChildren = LangRoute._addFileChildren(LangRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  LangRoute: LangRouteWithChildren,
+  AdminRoute: AdminRoute,
+  EstudioRoute: EstudioRoute,
+  LoginRoute: LoginRoute,
+  PoliticaPrivacidadeRoute: PoliticaPrivacidadeRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SpaceRoute: SpaceRoute,
+  TermosUsoRoute: TermosUsoRoute,
+  TimeDeInfluencerIaRoute: TimeDeInfluencerIaRoute,
+  TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
+  TokensRoute: TokensRoute,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
 }
 export const routeTree = rootRouteImport

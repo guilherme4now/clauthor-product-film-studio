@@ -5,7 +5,7 @@ import { ORDER_HREF, TRUST_ITEMS } from '@/lib/studio-content';
 
 const FLOATING_SHOTS = [
   {
-    src: '/images/studio/03_serum_cana_de_acucar.png',
+    src: '/images/studio/03_serum_cana_de_acucar.jpg',
     alt: 'Frasco de sérum de vitamina C em um cenário natalino criado por agentes de IA',
     label: 'Produto',
     className: 'left-[2%] top-[6%] w-[52%] rotate-[-4deg] sm:w-[46%]',
@@ -13,7 +13,7 @@ const FLOATING_SHOTS = [
     float: 12,
   },
   {
-    src: '/images/studio/04_coca_cola_bandeja.png',
+    src: '/images/studio/04_coca_cola_bandeja.jpg',
     alt: 'Lata de refrigerante em uma campanha publicitária de Natal criada por agentes de IA',
     label: 'Campanha',
     className: 'right-[0%] top-[0%] w-[40%] rotate-[3deg] sm:w-[36%]',
@@ -21,7 +21,7 @@ const FLOATING_SHOTS = [
     float: 16,
   },
   {
-    src: '/images/studio/05_creme_rooftop_neve.png',
+    src: '/images/studio/05_creme_rooftop_neve.jpg',
     alt: 'Produto de beleza em um cenário cinematográfico com neve criado por agentes de IA',
     label: 'Cinematográfico',
     className: 'bottom-[2%] right-[6%] w-[46%] rotate-[2deg] sm:w-[42%]',
@@ -29,7 +29,7 @@ const FLOATING_SHOTS = [
     float: 10,
   },
   {
-    src: '/images/studio/06_hidratante_cachecol_tricot.png',
+    src: '/images/studio/06_hidratante_cachecol_tricot.jpg',
     alt: 'Hidratante em um cenário natalino com cachecol de tricô criado por agentes de IA',
     label: 'Lifestyle',
     className: 'bottom-[4%] left-[10%] w-[34%] rotate-[-6deg] sm:w-[30%]',

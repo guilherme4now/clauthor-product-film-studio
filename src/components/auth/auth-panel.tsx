@@ -194,7 +194,7 @@ export function AuthPanel() {
     }
 
     const result = mode === 'signup'
-      ? await supabase.auth.signUp({ email: form.email, password: form.password })
+      ? await supabase.auth.signUp({ email: form.email, password: form.password, options: { emailRedirectTo: `${window.location.origin}/login` } })
       : await supabase.auth.signInWithPassword({ email: form.email, password: form.password });
     if (result.error) {
       setErrorMessage(result.error.message.includes('already registered') ? 'Este e-mail já possui uma conta. Entre para continuar.' : mode === 'login' ? 'E-mail ou senha incorretos.' : 'Não foi possível criar a conta. Verifique os dados e tente novamente.');

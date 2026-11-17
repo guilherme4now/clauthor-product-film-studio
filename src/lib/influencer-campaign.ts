@@ -84,7 +84,7 @@ function toCampaign(row: CampaignRow): Campaign {
     plan: row.plan,
     errorMessage: row.error_message,
     demoMode: false,
-    createdAt: row.created_at,
+    createdAt: row.created_at ?? '',
   };
 }
 
@@ -206,7 +206,7 @@ export async function loadVideoGenerations(campaignId?: string): Promise<VideoGe
     creditsCost: row.credits_cost,
     videoUrl: row.video_url,
     errorMessage: row.error_message,
-    createdAt: row.created_at,
+    createdAt: row.created_at ?? "",
   }));
 }
 
