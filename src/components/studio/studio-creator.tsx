@@ -37,10 +37,13 @@ import {
   type CampaignDraft,
   type CampaignStyle,
   type UploadedImage,
+  type VideoSelection,
+  formatBRL,
 } from '@/lib/studio-campaign';
+import { StudioResult } from '@/components/studio/studio-result';
 import { cn } from '@/lib/utils';
 
-type Stage = 'config' | 'checkout';
+type Stage = 'config' | 'result' | 'checkout';
 type WizardStep = 'campaign' | 'action' | 'upload' | 'theme' | 'settings';
 
 const STEPS: { id: WizardStep; label: string }[] = [
@@ -425,6 +428,7 @@ function getType(typeId: string | null) {
 
 export function StudioCreator() {
   const [stage, setStage] = useState<Stage>('config');
+  const [videoSelection, setVideoSelection] = useState<VideoSelection | null>(null);
   const [step, setStep] = useState<WizardStep>('campaign');
   const [draft, setDraft] = useState<CampaignDraft>(EMPTY_DRAFT);
   const [productSearch, setProductSearch] = useState('');
@@ -484,10 +488,34 @@ export function StudioCreator() {
 
   const advanceFromUpload = () => goToStep('theme');
 
-  const openCheckout = () => {
-    setStage('checkout');
+  const goToStage = (next: Stage) => {
+    setStage(next);
     requestAnimationFrame(() => creatorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
+  const openResult = () => goToStage('result');
+
+  if (stage === 'result') {
+    return (
+      <section id="criar" ref={creatorRef} className="relative scroll-mt-20 overflow-hidden border-y border-white/10 bg-[#0D0D0F] py-16 sm:py-20">
+        <div className="pointer-events-none absolute -left-32 top-10 h-[400px] w-[400px] rounded-full bg-[#7C1D1F]/20 blur-[120px]" />
+        <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
+          <StudioResult
+            draft={draft}
+            initialSelection={videoSelection}
+            onEdit={() => {
+              setVideoSelection(null);
+              goToStage('config');
+            }}
+            onUpgrade={(selection) => {
+              setVideoSelection(selection);
+              goToStage('checkout');
+            }}
+          />
+          {DEMO_MODE ? <p className="mt-6 text-center text-[11px] uppercase tracking-widest text-zinc-600">Modo de demonstração.</p> : null}
+        </div>
+      </section>
+    );
+  }
 
   if (stage === 'checkout') {
     return (
@@ -500,22 +528,60 @@ export function StudioCreator() {
               Checkout
             </span>
             <h2 className="mt-4 font-[family-name:var(--font-sora)] text-2xl font-semibold text-white sm:text-4xl">
-              Escolha como deseja liberar seu álbum
+              {videoSelection ? 'Faça o upgrade e receba seu vídeo' : 'Escolha como deseja liberar seu álbum'}
             </h2>
             <p className="mt-3 text-sm text-zinc-300 sm:text-base">
-              {type?.title} · {theme?.name} · {draft.imageCount} imagens
+              {type?.title} · {theme?.name} · {videoSelection ? `vídeo de ${videoSelection.duration.seconds}s` : `${draft.imageCount} imagens`}
             </p>
           </div>
 
-          <div role="status" className="mt-8 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-amber-100">
-            O Stripe ainda não está conectado. Este checkout está indisponível: nenhum pagamento será cobrado e nenhuma compra ou geração real será liberada.
+          {videoSelection ? (
+            <div className="mt-8 flex flex-col items-center gap-5 rounded-3xl border border-white/10 bg-[#111]/80 p-5 sm:flex-row sm:p-6">
+              <div className="relative aspect-[9/16] w-28 shrink-0 overflow-hidden rounded-2xl border border-white/10">
+                <img src={videoSelection.image.src} alt={videoSelection.image.title} className="h-full w-full object-cover" />
+                <WatermarkOverlay />
+              </div>
+              <div className="flex-1 text-center sm:text-left">
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E5484D]">Seu pedido</p>
+                <p className="mt-2 text-lg font-semibold text-white">Vídeo de {videoSelection.duration.seconds}s da imagem escolhida</p>
+                <p className="mt-1 text-sm text-zinc-400">{videoSelection.image.title} · em alta resolução, sem marca d’água</p>
+              </div>
+              <p className="font-[family-name:var(--font-sora)] text-3xl font-semibold text-white">{formatBRL(videoSelection.duration.priceCents)}</p>
+            </div>
+          ) : null}
+
+          <div role="status" className="mt-5 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-amber-100">
+            O pagamento ainda não está ativo. Nenhum valor será cobrado e nenhum vídeo ou álbum real será criado por enquanto.
           </div>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-2">
             <div className="relative flex flex-col rounded-3xl border border-[#E5484D]/50 bg-gradient-to-b from-[#1A0D0E] to-[#111] p-6 shadow-[0_0_80px_-20px_rgba(229,72,77,0.5)] sm:p-8">
               <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-white">
-                Recomendado
+                {videoSelection ? 'Seu vídeo' : 'Recomendado'}
               </span>
+              <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
+                {videoSelection ? `Upgrade para vídeo · ${formatBRL(videoSelection.duration.priceCents)}` : 'Pagamento único'}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-300">
+                {videoSelection ? 'Pague uma vez e os agentes criam o vídeo da imagem que você escolheu.' : 'Libere apenas este álbum sem assinatura.'}
+              </p>
+              <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm text-zinc-200">
+                {(videoSelection
+                  ? [`Vídeo de ${videoSelection.duration.seconds} segundos`, 'Imagem escolhida em alta resolução', 'Sem marca d\u2019água', 'Download completo']
+                  : ['Liberação deste álbum', 'Imagens em alta resolução', 'Download completo', 'Sem compromisso mensal']
+                ).map((f) => (
+                  <li key={f} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <button type="button" disabled className={cn(PRIMARY_BUTTON_CLASS, 'mt-6')}>
+                Pagamento ainda não ativo
+              </button>
+            </div>
+
+            <div className="flex flex-col rounded-3xl border border-white/10 bg-[#111]/80 p-6 sm:p-8">
               <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">Plano Pro</h3>
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">Crie campanhas todos os meses com um desconto especial.</p>
               <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm text-zinc-200">
@@ -526,32 +592,16 @@ export function StudioCreator() {
                   </li>
                 ))}
               </ul>
-              <button type="button" disabled className={cn(PRIMARY_BUTTON_CLASS, 'mt-6')}>
-                Stripe ainda não ativado
-              </button>
-            </div>
-
-            <div className="flex flex-col rounded-3xl border border-white/10 bg-[#111]/80 p-6 sm:p-8">
-              <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">Pagamento único</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-300">Libere apenas este álbum sem assinatura.</p>
-              <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm text-zinc-200">
-                {['Liberação deste álbum', 'Imagens em alta resolução', 'Download completo', 'Sem compromisso mensal'].map((f) => (
-                  <li key={f} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
               <button type="button" disabled className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/20 px-6 py-4 text-base font-semibold text-white opacity-50">
-                Pagamento indisponível
+                Pagamento ainda não ativo
               </button>
             </div>
           </div>
 
           <div className="mt-6 text-center">
-            <button type="button" onClick={() => setStage('config')} className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 transition-colors hover:text-white">
+            <button type="button" onClick={() => goToStage(videoSelection ? 'result' : 'config')} className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 transition-colors hover:text-white">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Voltar e editar campanha
+              {videoSelection ? 'Voltar para as imagens' : 'Voltar e editar campanha'}
             </button>
             {DEMO_MODE ? <p className="mt-4 text-[11px] uppercase tracking-widest text-zinc-600">Modo de demonstração.</p> : null}
           </div>
@@ -994,7 +1044,7 @@ export function StudioCreator() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
-            <button type="button" disabled={!canProceed || !consentOk} onClick={openCheckout} className={cn(PRIMARY_BUTTON_CLASS, 'max-w-xs')}>
+            <button type="button" disabled={!canProceed || !consentOk} onClick={openResult} className={cn(PRIMARY_BUTTON_CLASS, 'max-w-xs')}>
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               Criar meu álbum com IA
             </button>
@@ -1016,7 +1066,7 @@ export function StudioCreator() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
-            <button type="button" disabled={!canProceed || !consentOk} onClick={openCheckout} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5')}>
+            <button type="button" disabled={!canProceed || !consentOk} onClick={openResult} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5')}>
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               Criar meu álbum
             </button>

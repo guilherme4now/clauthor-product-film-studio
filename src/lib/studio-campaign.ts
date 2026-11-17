@@ -433,23 +433,60 @@ export function getType(typeId: CampaignTypeId | null): CampaignType | null {
   return CAMPAIGN_TYPES.find((t) => t.id === typeId) ?? null;
 }
 
+const DEFAULT_RESULT_POOL = [
+  '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp',
+  '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp',
+  '/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp',
+  '/__l5e/assets-v1/06182ccb-db5f-42bb-b74c-06bad44f2d7e/skincare_luva_papai_noel.webp',
+  '/__l5e/assets-v1/5ceeda20-1058-46ee-987a-2d8753a56200/lata_enfeite_natal.webp',
+  '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp',
+];
+
+/** Number of simulated images shown after "Criar": one for a single image, the chosen count for an album. */
+export function resultImageCount(draft: CampaignDraft): number {
+  return draft.actionId === 'imagem' ? 1 : draft.imageCount;
+}
+
 export function buildGeneratedImages(draft: CampaignDraft): GeneratedImage[] {
   const theme = getTheme(draft.themeId);
-  const pool = theme?.demoImages ?? [
-    '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp',
-    '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp',
-    '/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp',
-    '/__l5e/assets-v1/06182ccb-db5f-42bb-b74c-06bad44f2d7e/skincare_luva_papai_noel.webp',
-    '/__l5e/assets-v1/5ceeda20-1058-46ee-987a-2d8753a56200/lata_enfeite_natal.webp',
-    '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp',
-  ];
+  const pool = Array.from(new Set([...(theme?.demoImages ?? []), ...DEFAULT_RESULT_POOL]));
   const subject = draft.subjectName.trim() || getType(draft.typeId)?.title || 'Campanha';
-  return Array.from({ length: draft.imageCount }, (_, i) => ({
-    id: `gen-${i}-${pool[i % pool.length]}`,
+  return Array.from({ length: resultImageCount(draft) }, (_, i) => ({
+    id: `gen-${i}`,
     src: pool[i % pool.length],
     title: `${subject} — Cena ${i + 1}`,
   }));
 }
+
+export type VideoDurationOption = { seconds: 10 | 14 | 20; priceCents: number };
+
+/** Estúdio video upgrade price: the same for every length. */
+export const STUDIO_VIDEO_PRICE_CENTS = 4200;
+
+/** Estúdio video upgrade lengths chosen by the owner. */
+export const STUDIO_VIDEO_DURATIONS: VideoDurationOption[] = [
+  { seconds: 10, priceCents: STUDIO_VIDEO_PRICE_CENTS },
+  { seconds: 14, priceCents: STUDIO_VIDEO_PRICE_CENTS },
+  { seconds: 20, priceCents: STUDIO_VIDEO_PRICE_CENTS },
+];
+
+export function formatBRL(cents: number): string {
+  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+export type VideoMotionId = 'zoom' | 'pan' | 'reveal';
+
+export const VIDEO_MOTIONS: { id: VideoMotionId; label: string; description: string }[] = [
+  { id: 'zoom', label: 'Zoom suave', description: 'A câmera se aproxima devagar do produto.' },
+  { id: 'pan', label: 'Panorâmica', description: 'A câmera desliza pela cena de um lado ao outro.' },
+  { id: 'reveal', label: 'Revelação', description: 'A cena começa aberta e revela o produto.' },
+];
+
+export type VideoSelection = {
+  image: GeneratedImage;
+  duration: VideoDurationOption;
+  motion: VideoMotionId;
+};
 
 export function buildCampaignPrompt(draft: CampaignDraft): string {
   const theme = getTheme(draft.themeId);
