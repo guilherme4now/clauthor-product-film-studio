@@ -1,11 +1,11 @@
 {
-  "version": 1,
   "asset_id": "53b6faa3-93de-402e-9826-cdaf0cb8783e",
-  "project_id": "aca78ac5-573b-4bf4-84a6-6824e86e2fc2",
-  "url": "/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp",
-  "r2_key": "a/v1/aca78ac5-573b-4bf4-84a6-6824e86e2fc2/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp",
-  "original_filename": "coca_cola_bandeja.webp",
-  "size": 90778,
   "content_type": "image/webp",
-  "created_at": "2026-11-17T11:16:15Z"
+  "created_at": "2026-11-17T11:16:15Z",
+  "original_filename": "coca_cola_bandeja.webp",
+  "project_id": "0a528196-5f93-4c02-ab33-f41744519b93",
+  "r2_key": "a/v1/0a528196-5f93-4c02-ab33-f41744519b93/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp",
+  "size": 90778,
+  "url": "/__l5e/assets-v1/53b6faa3-93de-402e-9826-cdaf0cb8783e/coca_cola_bandeja.webp",
+  "version": 1
 }

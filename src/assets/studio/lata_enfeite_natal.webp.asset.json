@@ -1,11 +1,11 @@
 {
-  "version": 1,
   "asset_id": "5ceeda20-1058-46ee-987a-2d8753a56200",
-  "project_id": "aca78ac5-573b-4bf4-84a6-6824e86e2fc2",
-  "url": "/__l5e/assets-v1/5ceeda20-1058-46ee-987a-2d8753a56200/lata_enfeite_natal.webp",
-  "r2_key": "a/v1/aca78ac5-573b-4bf4-84a6-6824e86e2fc2/5ceeda20-1058-46ee-987a-2d8753a56200/lata_enfeite_natal.webp",
-  "original_filename": "lata_enfeite_natal.webp",
-  "size": 166324,
   "content_type": "image/webp",
-  "created_at": "2026-11-17T11:16:10Z"
+  "created_at": "2026-11-17T11:16:10Z",
+  "original_filename": "lata_enfeite_natal.webp",
+  "project_id": "0a528196-5f93-4c02-ab33-f41744519b93",
+  "r2_key": "a/v1/0a528196-5f93-4c02-ab33-f41744519b93/5ceeda20-1058-46ee-987a-2d8753a56200/lata_enfeite_natal.webp",
+  "size": 166324,
+  "url": "/__l5e/assets-v1/5ceeda20-1058-46ee-987a-2d8753a56200/lata_enfeite_natal.webp",
+  "version": 1
 }
