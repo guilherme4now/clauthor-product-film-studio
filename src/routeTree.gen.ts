@@ -26,6 +26,7 @@ import { Route as LangLoginRouteImport } from './routes/$lang.login'
 import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.politica-privacidade'
 import { Route as LangTermosUsoRouteImport } from './routes/$lang.termos-uso'
 import { Route as ApiPublicGptActionRouteImport } from './routes/api/public/gpt-action'
+import { Route as ApiPublicEvolutionWebhookRouteImport } from './routes/api/public/evolution/webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -112,6 +113,12 @@ const ApiPublicGptActionRoute = ApiPublicGptActionRouteImport.update({
   path: '/api/public/gpt-action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicEvolutionWebhookRoute =
+  ApiPublicEvolutionWebhookRouteImport.update({
+    id: '/api/public/evolution/webhook',
+    path: '/api/public/evolution/webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/$lang/termos-uso': typeof LangTermosUsoRoute
   '/$lang/': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -149,6 +157,7 @@ export interface FileRoutesByTo {
   '/$lang/termos-uso': typeof LangTermosUsoRoute
   '/$lang': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -169,6 +178,7 @@ export interface FileRoutesById {
   '/$lang/termos-uso': typeof LangTermosUsoRoute
   '/$lang/': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
     | '/$lang/termos-uso'
     | '/$lang/'
     | '/api/public/gpt-action'
+    | '/api/public/evolution/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -208,6 +219,7 @@ export interface FileRouteTypes {
     | '/$lang/termos-uso'
     | '/$lang'
     | '/api/public/gpt-action'
+    | '/api/public/evolution/webhook'
   id:
     | '__root__'
     | '/'
@@ -227,6 +239,7 @@ export interface FileRouteTypes {
     | '/$lang/termos-uso'
     | '/$lang/'
     | '/api/public/gpt-action'
+    | '/api/public/evolution/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -243,6 +256,7 @@ export interface RootRouteChildren {
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
   TokensRoute: typeof TokensRoute
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
+  ApiPublicEvolutionWebhookRoute: typeof ApiPublicEvolutionWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -366,6 +380,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGptActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/evolution/webhook': {
+      id: '/api/public/evolution/webhook'
+      path: '/api/public/evolution/webhook'
+      fullPath: '/api/public/evolution/webhook'
+      preLoaderRoute: typeof ApiPublicEvolutionWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -399,6 +420,7 @@ const rootRouteChildren: RootRouteChildren = {
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
   TokensRoute: TokensRoute,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
+  ApiPublicEvolutionWebhookRoute: ApiPublicEvolutionWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

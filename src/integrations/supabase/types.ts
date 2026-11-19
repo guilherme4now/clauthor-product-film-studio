@@ -1529,6 +1529,7 @@ export type Database = {
       }
       whatsapp_connections: {
         Row: {
+          allowed_numbers: string[]
           connected_at: string | null
           created_at: string
           id: string
@@ -1538,11 +1539,13 @@ export type Database = {
           metadata: Json
           phone_number: string | null
           provider: string
+          reply_mode: string
           status: string
           updated_at: string
           user_id: string
         }
         Insert: {
+          allowed_numbers?: string[]
           connected_at?: string | null
           created_at?: string
           id?: string
@@ -1552,11 +1555,13 @@ export type Database = {
           metadata?: Json
           phone_number?: string | null
           provider?: string
+          reply_mode?: string
           status?: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          allowed_numbers?: string[]
           connected_at?: string | null
           created_at?: string
           id?: string
@@ -1566,8 +1571,72 @@ export type Database = {
           metadata?: Json
           phone_number?: string | null
           provider?: string
+          reply_mode?: string
           status?: string
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      whatsapp_messages: {
+        Row: {
+          agent_name: string | null
+          attempts: number
+          body: string | null
+          created_at: string
+          direction: string
+          error: string | null
+          from_me: boolean
+          id: string
+          instance_name: string
+          message_id: string
+          message_type: string | null
+          payload: Json | null
+          processed_at: string | null
+          remote_jid: string
+          reply_to: string | null
+          status: string
+          tokens_used: number
+          user_id: string
+        }
+        Insert: {
+          agent_name?: string | null
+          attempts?: number
+          body?: string | null
+          created_at?: string
+          direction: string
+          error?: string | null
+          from_me?: boolean
+          id?: string
+          instance_name: string
+          message_id: string
+          message_type?: string | null
+          payload?: Json | null
+          processed_at?: string | null
+          remote_jid: string
+          reply_to?: string | null
+          status?: string
+          tokens_used?: number
+          user_id: string
+        }
+        Update: {
+          agent_name?: string | null
+          attempts?: number
+          body?: string | null
+          created_at?: string
+          direction?: string
+          error?: string | null
+          from_me?: boolean
+          id?: string
+          instance_name?: string
+          message_id?: string
+          message_type?: string | null
+          payload?: Json | null
+          processed_at?: string | null
+          remote_jid?: string
+          reply_to?: string | null
+          status?: string
+          tokens_used?: number
           user_id?: string
         }
         Relationships: []

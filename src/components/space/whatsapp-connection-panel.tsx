@@ -4,7 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, LoaderCircle, LogOut, MessageCircle, QrCode, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
-type Connection = { instanceName: string; status: 'disconnected' | 'connecting' | 'connected' | 'error'; phoneNumber?: string | null };
+type ReplyMode = 'self' | 'allowlist' | 'everyone';
+type Connection = { instanceName: string; status: 'disconnected' | 'connecting' | 'connected' | 'error'; phoneNumber?: string | null; replyMode?: ReplyMode; allowedNumbers?: string[] };
+
+const REPLY_OPTIONS: { value: ReplyMode; label: string; hint: string }[] = [
+  { value: 'self', label: 'Só eu', hint: 'Os agentes respondem só na conversa com você mesmo no WhatsApp.' },
+  { value: 'allowlist', label: 'Números autorizados', hint: 'Os agentes respondem só os números que você listar.' },
+  { value: 'everyone', label: 'Qualquer pessoa', hint: 'Os agentes respondem todo mundo que mandar mensagem (menos grupos).' },
+];
 
 type Props = { userId: string; onClose: () => void; onStateChange: (status: 'connected' | 'disconnected') => void };
 
@@ -20,10 +27,14 @@ export function WhatsAppConnectionPanel({ userId, onClose, onStateChange }: Prop
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [replyMode, setReplyMode] = useState<ReplyMode>('self');
+  const [numbersText, setNumbersText] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsMessage, setSettingsMessage] = useState('');
 
-  const call = useCallback(async (action: 'connect' | 'status' | 'disconnect') => {
+  const call = useCallback(async (action: 'connect' | 'status' | 'disconnect' | 'settings', extra: Record<string, unknown> = {}) => {
     const { data, error: invokeError } = await invokeFunction('manage-whatsapp', {
-      body: { action, instanceName: instanceName.trim() },
+      body: { action, instanceName: instanceName.trim(), ...extra },
     });
     if (invokeError) throw new Error(invokeError.message || 'Não foi possível falar com o servidor.');
     if (data?.error) throw new Error(data.error);
@@ -54,6 +65,26 @@ export function WhatsAppConnectionPanel({ userId, onClose, onStateChange }: Prop
     })();
     return () => { active = false; };
   }, [call, onStateChange]);
+
+  useEffect(() => {
+    if (!connection) return;
+    if (connection.replyMode) setReplyMode(connection.replyMode);
+    if (connection.allowedNumbers) setNumbersText(connection.allowedNumbers.join('\n'));
+  }, [connection?.replyMode, connection?.allowedNumbers?.join(',')]);
+
+  const saveSettings = async () => {
+    setSavingSettings(true); setSettingsMessage(''); setError('');
+    try {
+      const allowedNumbers = numbersText.split(/[\n,;]+/).map((n) => n.trim()).filter(Boolean);
+      const data = await call('settings', { replyMode, allowedNumbers });
+      setConnection(data.connection);
+      setSettingsMessage('Preferência salva.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   useEffect(() => {
     if (!connection || connection.status === 'connected' || connection.status === 'disconnected') return;
@@ -113,6 +144,7 @@ export function WhatsAppConnectionPanel({ userId, onClose, onStateChange }: Prop
             <CheckCircle2 size={30} color="var(--success)" />
             <strong style={{ display: 'block', marginTop: 8 }}>WhatsApp conectado</strong>
             <span style={{ display: 'block', marginTop: 4, color: 'var(--text-2)', fontSize: 12 }}>{connection.phoneNumber ? `Número: ${connection.phoneNumber}` : `Instância: ${connection.instanceName}`}</span>
+            <span style={{ display: 'block', marginTop: 8, color: 'var(--text-2)', fontSize: 12 }}>Para falar com os agentes, abra no WhatsApp a conversa com você mesmo e mande, por exemplo: “Crie uma imagem do meu produto em clima de Natal”.</span>
           </div>
         ) : qrCode ? (
           <div style={{ marginTop: 18, textAlign: 'center' }}>
@@ -122,6 +154,28 @@ export function WhatsAppConnectionPanel({ userId, onClose, onStateChange }: Prop
         ) : connection?.status === 'connecting' ? (
           <div style={{ marginTop: 18, padding: 22, textAlign: 'center', borderRadius: 12, background: 'var(--surface-2)' }}><LoaderCircle size={25} className="ms-spinner" /><p style={{ margin: '10px 0 0', fontSize: 13 }}>Aguardando o QR Code da Evolution...</p></div>
         ) : null}
+
+        {connection && connection.status !== 'disconnected' && (
+          <fieldset style={{ marginTop: 16, border: '1px solid var(--border)', borderRadius: 12, padding: 14, textAlign: 'left' }}>
+            <legend style={{ fontSize: 12, fontWeight: 600, padding: '0 6px' }}>Quem os agentes respondem</legend>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {REPLY_OPTIONS.map((option) => (
+                <label key={option.value} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
+                  <input type="radio" name="reply-mode" value={option.value} checked={replyMode === option.value} onChange={() => setReplyMode(option.value)} style={{ marginTop: 3 }} />
+                  <span><strong style={{ fontSize: 13 }}>{option.label}</strong><span style={{ display: 'block', fontSize: 11, color: 'var(--text-3)' }}>{option.hint}</span></span>
+                </label>
+              ))}
+            </div>
+            {replyMode === 'allowlist' && (
+              <label style={{ display: 'grid', gap: 6, marginTop: 10 }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>Números autorizados (um por linha, com DDI e DDD)</span>
+                <textarea className="ds-input" rows={3} value={numbersText} onChange={(event) => setNumbersText(event.target.value)} placeholder="5511999998888" />
+              </label>
+            )}
+            <button className="ds-btn ds-btn-ghost" type="button" onClick={saveSettings} disabled={savingSettings} style={{ marginTop: 10 }}>{savingSettings ? 'Salvando...' : 'Salvar preferência'}</button>
+            {settingsMessage && <span style={{ marginLeft: 10, fontSize: 12, color: 'var(--success)' }}>{settingsMessage}</span>}
+          </fieldset>
+        )}
 
         {message && <p className="auth-success" style={{ marginTop: 12 }}>{message}</p>}
         {error && <div className="ms-chat-error" style={{ marginTop: 12 }}>{error}</div>}

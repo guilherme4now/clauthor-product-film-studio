@@ -1,5 +1,10 @@
-import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
-import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
+import { createServiceClient, createUserClient } from "../clients.server";
+import { backendConfigured } from "./shared/supabase-http.server";
+import {
+  callEvolution, evolutionError, fetchOwnerPhone, loadEvolutionConfig, ownerFromPayload,
+  setInstanceWebhook, webhookUrl, WEBHOOK_EVENTS,
+} from "./shared/evolution.server";
+import { normalizeNumbers, REPLY_MODES, type ReplyMode } from "@/lib/whatsapp/reply-rules";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,8 +12,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, Apikey, X-Client-Info",
 };
 
-type Action = "connect" | "status" | "disconnect";
-type EvolutionConfig = { api_url?: unknown; api_key?: unknown; webhook_url?: unknown; instance?: unknown };
+type Action = "connect" | "status" | "disconnect" | "settings";
 
 type ConnectionRow = {
   id: string;
@@ -16,17 +20,13 @@ type ConnectionRow = {
   instance_name: string;
   phone_number: string | null;
   status: string;
-  last_error: string | null;
   connected_at: string | null;
-  last_checked_at: string | null;
+  reply_mode: ReplyMode;
+  allowed_numbers: string[];
 };
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-}
-
-function cleanInstance(value: unknown) {
-  return typeof value === "string" ? value.trim() : "";
 }
 
 function extractStatus(payload: any): "connected" | "connecting" | "disconnected" {
@@ -41,129 +41,130 @@ function extractQr(payload: any): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-function extractPhone(payload: any): string | null {
-  const value = payload?.instance?.owner ?? payload?.owner ?? payload?.phoneNumber ?? payload?.number;
-  return typeof value === "string" && value.length > 0 ? value.split("@")[0]! : null;
+function view(row: Pick<ConnectionRow, "instance_name" | "status" | "phone_number" | "reply_mode" | "allowed_numbers">) {
+  return {
+    instanceName: row.instance_name,
+    status: row.status,
+    phoneNumber: row.phone_number,
+    replyMode: row.reply_mode ?? "self",
+    allowedNumbers: row.allowed_numbers ?? [],
+  };
 }
 
 export async function handler(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
 
   try {
-    const supabaseUrl = env("SUPABASE_URL");
-
-
     const authHeader = req.headers.get("Authorization");
     if (!backendConfigured() || !authHeader) return json({ error: "Sessão não identificada." }, 401);
 
     const userClient = createUserClient(authHeader);
-    const adminClient = createServiceClient();
+    const admin = createServiceClient();
     const { data: authData, error: authError } = await userClient.auth.getUser();
     if (authError || !authData.user) return json({ error: "Sessão inválida." }, 401);
+    const userId = authData.user.id;
 
     const body = await req.json().catch(() => ({}));
     const action = body.action as Action;
-    if (!['connect', 'status', 'disconnect'].includes(action)) return json({ error: "Ação inválida." }, 400);
+    if (!["connect", "status", "disconnect", "settings"].includes(action)) return json({ error: "Ação inválida." }, 400);
 
-    const { data: savedConfig } = await adminClient.from("api_keys_config").select("config_data, is_configured").eq("id", "evolution_whatsapp").maybeSingle();
-    const config = (savedConfig?.config_data ?? {}) as EvolutionConfig;
-    const apiUrl = typeof config.api_url === "string" ? config.api_url.trim().replace(/\/+$/, "") : "";
-    const apiKey = typeof config.api_key === "string" ? config.api_key.trim() : "";
-    const webhookUrl = typeof config.webhook_url === "string" ? config.webhook_url.trim() : "";
-    if (!savedConfig?.is_configured || !apiUrl || !apiKey || !webhookUrl) {
-      return json({ error: "O administrador ainda não configurou a Evolution API." }, 409);
+    const { data: existing } = await admin.from("whatsapp_connections").select("*").eq("user_id", userId).maybeSingle() as { data: ConnectionRow | null };
+
+    // Settings only touch our own database, so they work even before Evolution is configured.
+    if (action === "settings") {
+      if (!existing) return json({ error: "Conecte o WhatsApp antes de escolher quem os agentes respondem." }, 404);
+      const mode = body.replyMode as ReplyMode;
+      if (!REPLY_MODES.includes(mode)) return json({ error: "Opção inválida." }, 400);
+      const numbers = normalizeNumbers(Array.isArray(body.allowedNumbers) ? body.allowedNumbers.map(String) : []);
+      if (mode === "allowlist" && numbers.length === 0) return json({ error: "Informe pelo menos um número com DDD (ex.: 5511999998888)." }, 400);
+      const { data: updated, error } = await admin.from("whatsapp_connections")
+        .update({ reply_mode: mode, allowed_numbers: numbers, updated_at: new Date().toISOString() })
+        .eq("user_id", userId).select("*").single();
+      if (error || !updated) return json({ error: "Não foi possível salvar." }, 500);
+      return json({ success: true, connection: view(updated as ConnectionRow) });
     }
 
-    const { data: existing } = await adminClient.from("whatsapp_connections").select("*").eq("user_id", authData.user.id).maybeSingle() as { data: ConnectionRow | null };
-    const instanceName = cleanInstance(body.instanceName ?? existing?.instance_name);
-    if (!instanceName || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{2,60}$/.test(instanceName)) {
+    const cfg = await loadEvolutionConfig(admin);
+    if (!cfg) return json({ error: "O servidor do WhatsApp (Evolution) ainda não foi configurado pelo administrador." }, 409);
+    if (!webhookUrl()) return json({ error: "Configuração do webhook ausente no servidor." }, 500);
+
+    const instanceName = typeof (body.instanceName ?? existing?.instance_name) === "string" ? String(body.instanceName ?? existing?.instance_name).trim() : "";
+    if (action === "connect" && (!instanceName || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{2,60}$/.test(instanceName))) {
       return json({ error: "Informe um nome de instância com 3 a 61 caracteres, usando letras, números, _ ou -." }, 400);
     }
 
-    const headers = { apikey: apiKey, "Content-Type": "application/json" };
-    const callEvolution = async (path: string, init: RequestInit = {}) => {
-      const response = await fetch(`${apiUrl}${path}`, { ...init, headers: { ...headers, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(15000) });
-      const text = await response.text();
-      let parsed: any = null;
-      try { parsed = text ? JSON.parse(text) : null; } catch { parsed = { raw: text.slice(0, 500) }; }
-      return { response, data: parsed };
-    };
+    const now = () => new Date().toISOString();
 
     if (action === "connect") {
-      const { error: upsertError } = await adminClient.from("whatsapp_connections").upsert({
-        user_id: authData.user.id,
-        instance_name: instanceName,
-        status: "connecting",
-        last_error: null,
-        last_checked_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+      const { error: upsertError } = await admin.from("whatsapp_connections").upsert({
+        user_id: userId, instance_name: instanceName, status: "connecting", last_error: null, last_checked_at: now(), updated_at: now(),
       }, { onConflict: "user_id" });
       if (upsertError) {
         if (upsertError.code === "23505") return json({ error: "Esta instância ou número já está sendo usado por outra conexão do ClAuthor." }, 409);
         return json({ error: "Não foi possível salvar a conexão." }, 500);
       }
 
-      let result = await callEvolution(`/instance/connect/${encodeURIComponent(instanceName)}`);
-      if (result.response.status === 404) {
-        result = await callEvolution(`/instance/create`, {
-          method: "POST",
-          body: JSON.stringify({
+      let result = await callEvolution(cfg, `/instance/connect/${encodeURIComponent(instanceName)}`);
+      if (result.status === 404) {
+        result = await callEvolution(cfg, `/instance/create`, {
+          body: {
             instanceName,
-            instance: instanceName,
             integration: "WHATSAPP-BAILEYS",
             qrcode: true,
-            webhook: {
-              enabled: true,
-              url: webhookUrl,
-              events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
-              base64: false,
-            },
-          }),
+            webhook: { enabled: true, url: webhookUrl(), byEvents: false, base64: false, events: WEBHOOK_EVENTS },
+          },
         });
-        if (result.response.ok || result.response.status === 409) {
-          result = await callEvolution(`/instance/connect/${encodeURIComponent(instanceName)}`);
+        if (result.ok || result.status === 403 || result.status === 409) {
+          result = await callEvolution(cfg, `/instance/connect/${encodeURIComponent(instanceName)}`);
         }
       }
 
-      if (!result.response.ok) {
-        const message = result.data?.message || result.data?.error || `Evolution API respondeu ${result.response.status}.`;
-        await adminClient.from("whatsapp_connections").update({ status: "error", last_error: String(message).slice(0, 500), last_checked_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("user_id", authData.user.id);
-        return json({ error: `Não foi possível iniciar a conexão: ${String(message).slice(0, 300)}` }, 502);
+      if (!result.ok) {
+        const message = evolutionError(result);
+        await admin.from("whatsapp_connections").update({ status: "error", last_error: message, last_checked_at: now(), updated_at: now() }).eq("user_id", userId);
+        return json({ error: `Não foi possível iniciar a conexão: ${message}` }, 502);
       }
+
+      // Make sure WhatsApp events reach the agents even for instances created earlier.
+      const hook = await setInstanceWebhook(cfg, instanceName);
+      if (!hook.ok) console.error("manage-whatsapp webhook", hook.status, JSON.stringify(hook.data).slice(0, 300));
 
       const qrCode = extractQr(result.data);
       const status = qrCode ? "connecting" : extractStatus(result.data);
-      const phoneNumber = extractPhone(result.data);
-      await adminClient.from("whatsapp_connections").update({
-        instance_name: instanceName,
-        phone_number: phoneNumber,
-        status,
-        connected_at: status === "connected" ? new Date().toISOString() : existing?.connected_at ?? null,
-        last_checked_at: new Date().toISOString(),
-        last_error: null,
-        updated_at: new Date().toISOString(),
-      }).eq("user_id", authData.user.id);
-      return json({ success: true, connection: { instanceName, status, phoneNumber }, qrCode, provider: result.data });
+      const phoneNumber = ownerFromPayload(result.data) ?? (status === "connected" ? await fetchOwnerPhone(cfg, instanceName) : null);
+      const { data: row } = await admin.from("whatsapp_connections").update({
+        instance_name: instanceName, phone_number: phoneNumber, status,
+        connected_at: status === "connected" ? now() : existing?.connected_at ?? null,
+        last_checked_at: now(), last_error: null, updated_at: now(),
+      }).eq("user_id", userId).select("*").single();
+      return json({ success: true, connection: view((row ?? { instance_name: instanceName, status, phone_number: phoneNumber, reply_mode: "self", allowed_numbers: [] }) as ConnectionRow), qrCode });
     }
 
     if (!existing) return json({ error: "Nenhuma instância foi cadastrada para este usuário." }, 404);
-    const effectiveInstance = existing.instance_name;
+    const instance = existing.instance_name;
 
     if (action === "status") {
-      const result = await callEvolution(`/instance/connectionState/${encodeURIComponent(effectiveInstance)}`);
-      if (!result.response.ok) return json({ error: `Não foi possível consultar a instância (${result.response.status}).` }, 502);
+      const result = await callEvolution(cfg, `/instance/connectionState/${encodeURIComponent(instance)}`);
+      if (!result.ok) return json({ error: `Não foi possível consultar a instância: ${evolutionError(result)}` }, 502);
       const status = extractStatus(result.data);
-      const phoneNumber = extractPhone(result.data) ?? existing.phone_number;
-      await adminClient.from("whatsapp_connections").update({ status, phone_number: phoneNumber, last_checked_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_error: null }).eq("user_id", authData.user.id);
-      return json({ success: true, connection: { instanceName: effectiveInstance, status, phoneNumber } });
+      let phoneNumber = ownerFromPayload(result.data) ?? existing.phone_number;
+      if (status === "connected" && !phoneNumber) phoneNumber = await fetchOwnerPhone(cfg, instance);
+      if (status === "connected" && existing.status !== "connected") await setInstanceWebhook(cfg, instance);
+      const { data: row } = await admin.from("whatsapp_connections").update({
+        status, phone_number: phoneNumber, last_checked_at: now(), updated_at: now(), last_error: null,
+        connected_at: status === "connected" ? existing.connected_at ?? now() : existing.connected_at,
+      }).eq("user_id", userId).select("*").single();
+      return json({ success: true, connection: view((row ?? existing) as ConnectionRow) });
     }
 
-    const result = await callEvolution(`/instance/logout/${encodeURIComponent(effectiveInstance)}`, { method: "DELETE" });
-    if (!result.response.ok && result.response.status !== 404) return json({ error: `Não foi possível desconectar a instância (${result.response.status}).` }, 502);
-    await adminClient.from("whatsapp_connections").update({ status: "disconnected", phone_number: null, connected_at: null, last_checked_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("user_id", authData.user.id);
-    return json({ success: true, connection: { instanceName: effectiveInstance, status: "disconnected", phoneNumber: null } });
+    const result = await callEvolution(cfg, `/instance/logout/${encodeURIComponent(instance)}`, { method: "DELETE" });
+    if (!result.ok && result.status !== 404) return json({ error: `Não foi possível desconectar: ${evolutionError(result)}` }, 502);
+    const { data: row } = await admin.from("whatsapp_connections").update({
+      status: "disconnected", phone_number: null, connected_at: null, last_checked_at: now(), updated_at: now(),
+    }).eq("user_id", userId).select("*").single();
+    return json({ success: true, connection: view((row ?? existing) as ConnectionRow) });
   } catch (error) {
     console.error("manage-whatsapp", error);
-    return json({ error: "Erro inesperado ao falar com a Evolution API." }, 500);
+    return json({ error: "Erro inesperado ao falar com o servidor do WhatsApp." }, 500);
   }
 }
