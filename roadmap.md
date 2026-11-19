@@ -10,3 +10,5 @@
 - [ ] WhatsApp live test — blocked: Evolution server address has no valid HTTPS certificate / route (shows "404 page not found"); needs fixing on the server side
 - [ ] Evolution global key and Gemini key — waiting on user (secure forms)
 - [ ] User account + admin access — waiting on user to sign up
+- [x] Home page: "one click, the agents create everything" copy + live one-click demo
+- [x] Sign-up: Google button and no email confirmation step (user chose)

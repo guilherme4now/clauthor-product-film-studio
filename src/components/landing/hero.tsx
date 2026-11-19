@@ -41,18 +41,18 @@ const SOLUTIONS: Solution[] = [
 ];
 
 const WORKFLOW_STEPS = [
-  'Briefing recebido',
-  'Estratégia sendo criada',
-  'Conteúdo em produção',
-  'Entrega pronta para aprovação',
+  'Estrategista: “Entendi o objetivo. Plano montado.”',
+  'Copywriter: “Textos e legendas prontos.”',
+  'Diretor de Arte: “Imagens criadas.”',
+  'Revisor: “Tudo revisado. Pronto para você aprovar.”',
 ];
 
 const STATUS_CYCLE = [
-  'Pronto para começar',
-  'Iniciando solução',
-  'Organizando briefing',
-  'Criando entrega',
-  'Em andamento',
+  'Esperando o seu clique',
+  'Agentes conversando entre si',
+  'Plano criado',
+  'Criando textos e imagens',
+  'Revisando a entrega',
 ];
 
 type Variant = {
@@ -64,24 +64,36 @@ type Variant = {
 
 const VARIANTS: Variant[] = [
   {
-    eyebrow: 'SOLUÇÕES PRONTAS PARA EMPRESAS',
-    title: ['Escolha um desafio.', 'Resolva com um clique.'],
-    description: 'Do planejamento à entrega final, transforme uma ideia em resultado sem começar do zero.',
-    cta: 'Escolher uma solução',
+    eyebrow: 'UM CLIQUE. UM TIME INTEIRO TRABALHANDO.',
+    title: ['Escolha o desafio.', 'Os agentes criam tudo.'],
+    description: 'Você clica uma vez. Estrategista, redator, designer e revisor conversam entre si e entregam campanha, textos e imagens prontos para usar.',
+    cta: 'Resolver com um clique',
   },
   {
-    eyebrow: 'DO DESAFIO À ENTREGA',
-    title: ['Você escolhe o objetivo.', 'A gente organiza o caminho.'],
-    description: 'Campanhas, vídeos, conteúdos e estratégias preparados em um workspace inteligente.',
+    eyebrow: 'SEM BRIEFING LONGO. SEM REUNIÃO.',
+    title: ['Você dá o clique.', 'A equipe entrega pronto.'],
+    description: 'Os agentes dividem o trabalho, revisam o trabalho uns dos outros e mostram o resultado em minutos. Você só aprova.',
+    cta: 'Ver os agentes trabalhando',
+  },
+  {
+    eyebrow: 'DA IDEIA À ENTREGA EM MINUTOS',
+    title: ['Uma equipe de marketing', 'que trabalha por você.'],
+    description: 'Campanhas, posts, imagens, vídeos e atendimento pelo WhatsApp. Tudo começa com um clique.',
     cta: 'Começar agora',
   },
-  {
-    eyebrow: 'MENOS COMPLEXIDADE. MAIS RESULTADO.',
-    title: ['Tudo o que você precisa', 'para fazer acontecer.'],
-    description: 'Selecione uma solução pronta e acompanhe cada etapa enquanto o trabalho avança.',
-    cta: 'Resolver meu desafio',
-  },
 ];
+
+/** What the agents say, in order, when someone picks a challenge in the one-click demo. */
+function demoConversation(title: string): { agent: string; text: string }[] {
+  const goal = title.toLowerCase();
+  return [
+    { agent: 'Coordenador', text: `Pedido recebido: ${goal}. Chamando a equipe certa.` },
+    { agent: 'Estrategista', text: 'Defini o público, a mensagem principal e as etapas. Copywriter, pode começar.' },
+    { agent: 'Copywriter', text: 'Textos, títulos e legendas prontos. Diretor de Arte, as imagens são com você.' },
+    { agent: 'Diretor de Arte', text: 'Imagens criadas no estilo da marca. Revisor, confere tudo?' },
+    { agent: 'Revisor', text: 'Revisado e organizado. A entrega está pronta para você aprovar.' },
+  ];
+}
 
 type Phase = 'idle' | 'selecting' | 'processing' | 'done';
 
@@ -93,6 +105,8 @@ export function Hero() {
   const [currentStep, setCurrentStep] = useState(0);
   const [statusIndex, setStatusIndex] = useState(0);
   const [showModal, setShowModal] = useState(false);
+  const [demoSolution, setDemoSolution] = useState<Solution | null>(null);
+  const [demoStep, setDemoStep] = useState(0);
   const cycleRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const variant = VARIANTS[variantIndex];
@@ -140,9 +154,28 @@ export function Hero() {
   const handleCtaClick = () => setShowModal(true);
 
   const handleSolutionPick = (solutionId: string) => {
+    const solution = SOLUTIONS.find((item) => item.id === solutionId) ?? null;
+    setDemoSolution(solution);
+    setDemoStep(0);
+  };
+
+  useEffect(() => {
+    if (!demoSolution) return;
+    const total = demoConversation(demoSolution.title).length;
+    if (demoStep >= total) return;
+    const timer = setTimeout(() => setDemoStep((value) => value + 1), demoStep === 0 ? 500 : 1300);
+    return () => clearTimeout(timer);
+  }, [demoSolution, demoStep]);
+
+  const closeModal = () => {
     setShowModal(false);
+    setDemoSolution(null);
+    setDemoStep(0);
+  };
+
+  const goToSignup = () => {
     const url = localizedPath(locale, '/login');
-    window.location.href = url;
+    window.location.href = demoSolution ? `${url}?desafio=${encodeURIComponent(demoSolution.id)}` : url;
   };
 
   return (
@@ -183,7 +216,7 @@ export function Hero() {
             </div>
 
             <p className="hero-solutions-disclaimer">
-              Por trás de cada solução, uma inteligência especializada organiza o trabalho para você.
+              Você não precisa entender de marketing nem de IA: escolha o desafio e veja os agentes resolvendo na sua frente.
             </p>
           </div>
 
@@ -287,7 +320,7 @@ export function Hero() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setShowModal(false)}
+            onClick={closeModal}
           >
             <motion.div
               className="hero-solutions-modal"
@@ -297,27 +330,54 @@ export function Hero() {
               transition={{ type: 'spring', stiffness: 300, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
             >
-              <button className="hero-solutions-modal-close" onClick={() => setShowModal(false)} aria-label="Fechar">
+              <button className="hero-solutions-modal-close" onClick={closeModal} aria-label="Fechar">
                 <X size={18} />
               </button>
-              <h2>Qual problema você quer resolver?</h2>
-              <p>Escolha uma solução e comece agora.</p>
-              <div className="hero-solutions-modal-grid">
-                {SOLUTIONS.map((sol) => (
-                  <button
-                    key={sol.id}
-                    className="hero-solutions-modal-card"
-                    onClick={() => handleSolutionPick(sol.id)}
-                  >
-                    <span className="hero-solutions-modal-card-icon"><sol.icon size={18} /></span>
-                    <div>
-                      <strong>{sol.title}</strong>
-                      <span>{sol.description}</span>
+              {demoSolution ? (
+                <div className="hero-demo">
+                  <h2>{demoSolution.title}: os agentes já estão trabalhando</h2>
+                  <p>Um clique e a equipe começou. Veja a conversa entre eles:</p>
+                  <div className="hero-demo-chat" aria-live="polite">
+                    {demoConversation(demoSolution.title).slice(0, demoStep).map((line) => (
+                      <motion.div key={line.agent} className="hero-demo-line" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+                        <strong>{line.agent}</strong>
+                        <span>{line.text}</span>
+                      </motion.div>
+                    ))}
+                    {demoStep < demoConversation(demoSolution.title).length && (
+                      <div className="hero-demo-typing"><Loader2 size={13} className="hero-solutions-spinner" /> Agentes conversando...</div>
+                    )}
+                  </div>
+                  {demoStep >= demoConversation(demoSolution.title).length ? (
+                    <div className="hero-demo-done">
+                      <span><Check size={15} /> Entrega pronta. Crie sua conta em segundos para receber a sua de verdade.</span>
+                      <button type="button" className="btn-primary" onClick={goToSignup}>Receber minha entrega <ArrowRight size={15} /></button>
                     </div>
-                    <span className="hero-solutions-modal-card-cta">Começar <ArrowRight size={13} /></span>
-                  </button>
-                ))}
-              </div>
+                  ) : null}
+                  <button type="button" className="btn-ghost hero-demo-back" onClick={() => { setDemoSolution(null); setDemoStep(0); }}>Escolher outro desafio</button>
+                </div>
+              ) : (
+                <>
+                  <h2>Qual desafio você quer resolver?</h2>
+                  <p>Clique em um e veja os agentes criando tudo na hora.</p>
+                  <div className="hero-solutions-modal-grid">
+                    {SOLUTIONS.map((sol) => (
+                      <button
+                        key={sol.id}
+                        className="hero-solutions-modal-card"
+                        onClick={() => handleSolutionPick(sol.id)}
+                      >
+                        <span className="hero-solutions-modal-card-icon"><sol.icon size={18} /></span>
+                        <div>
+                          <strong>{sol.title}</strong>
+                          <span>{sol.description}</span>
+                        </div>
+                        <span className="hero-solutions-modal-card-cta">Resolver <ArrowRight size={13} /></span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </motion.div>
           </motion.div>
         )}

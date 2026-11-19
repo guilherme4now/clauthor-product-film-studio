@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, Eye, EyeOff, Loader2, LockKeyhole, MessageCircle, Sparkles } from 'lucide-react';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { supabase } from '@/lib/supabase';
+import { lovable } from '@/integrations/lovable/index';
 import { normalizeWhatsappDigits, whatsappPseudoEmail } from '@/lib/whatsapp-auth';
 
 type AuthMode = 'login' | 'signup';
@@ -28,6 +29,18 @@ const segments = ['Tecnologia e software', 'Serviços profissionais', 'Marketing
 const sizes = ['Só eu', '2–10 pessoas', '11–50 pessoas', '51–200 pessoas', '201+ pessoas'];
 const goalOptions = ['Vendas e prospecção', 'Marketing e conteúdo', 'Atendimento', 'Reputação', 'Operações jurídicas', 'Produtividade e automação'];
 const toolOptions = ['Gmail ou Google Workspace', 'Outlook ou Microsoft 365', 'WhatsApp', 'CRM', 'Notion ou documentos', 'Outro sistema'];
+
+/** Turns sign-up / sign-in errors into a clear next step instead of a generic failure. */
+function authErrorMessage(error: { message: string; code?: string }, mode: AuthMode): string {
+  const code = error.code ?? '';
+  const text = error.message.toLowerCase();
+  if (code === 'user_already_exists' || text.includes('already registered')) return 'Este e-mail já possui uma conta. Clique em "Entrar" para continuar.';
+  if (code === 'weak_password' || text.includes('weak')) return 'Essa senha é fácil de adivinhar ou já apareceu em vazamentos na internet. Escolha outra, misturando letras, números e símbolos.';
+  if (code === 'email_address_invalid' || text.includes('invalid') && text.includes('email')) return 'Esse e-mail não foi aceito. Use um endereço de e-mail real.';
+  if (code.startsWith('over_') || text.includes('rate limit')) return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
+  if (code === 'email_not_confirmed') return 'Seu e-mail ainda não foi confirmado. Abra o link que enviamos ou crie a conta novamente.';
+  return mode === 'login' ? 'E-mail ou senha incorretos.' : 'Não foi possível criar a conta. Verifique os dados e tente novamente.';
+}
 
 export function AuthPanel() {
   const router = useRouter();
@@ -197,7 +210,7 @@ export function AuthPanel() {
       ? await supabase.auth.signUp({ email: form.email, password: form.password, options: { emailRedirectTo: `${window.location.origin}/login` } })
       : await supabase.auth.signInWithPassword({ email: form.email, password: form.password });
     if (result.error) {
-      setErrorMessage(result.error.message.includes('already registered') ? 'Este e-mail já possui uma conta. Entre para continuar.' : mode === 'login' ? 'E-mail ou senha incorretos.' : 'Não foi possível criar a conta. Verifique os dados e tente novamente.');
+      setErrorMessage(authErrorMessage(result.error, mode));
       setSaving(false);
       return;
     }
@@ -223,6 +236,25 @@ export function AuthPanel() {
       }
     }
     await resumeAfterAuth(result.data.user.id);
+  };
+
+  const handleGoogle = async () => {
+    setSaving(true);
+    setErrorMessage('');
+    setSuccessMessage('');
+    const result = await lovable.auth.signInWithOAuth('google', { redirect_uri: `${window.location.origin}/login` });
+    if (result.error) {
+      setErrorMessage('Não foi possível entrar com o Google. Tente novamente.');
+      setSaving(false);
+      return;
+    }
+    if (result.redirected) return;
+    const { data } = await supabase.auth.getSession();
+    if (data.session) {
+      await resumeAfterAuth(data.session.user.id);
+      return;
+    }
+    setSaving(false);
   };
 
   const handleForgotPassword = async (event: FormEvent<HTMLFormElement>) => {
@@ -389,6 +421,12 @@ export function AuthPanel() {
                 <button className={mode === 'signup' ? 'is-active' : ''} onClick={() => { setMode('signup'); setErrorMessage(''); setSuccessMessage(''); }}>Criar conta</button>
                 <button className={mode === 'login' ? 'is-active' : ''} onClick={() => { setMode('login'); setErrorMessage(''); setSuccessMessage(''); }}>Entrar</button>
               </div>
+
+              <button type="button" className="auth-google" onClick={handleGoogle} disabled={saving}>
+                <svg aria-hidden="true" width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+                <span>Continuar com Google</span>
+              </button>
+              <div className="auth-divider"><span>ou use seu e-mail</span></div>
 
               <div className="auth-method-switch">
                 <button type="button" className={authMethod === 'email' ? 'is-active' : ''} onClick={() => { setAuthMethod('email'); setErrorMessage(''); setSuccessMessage(''); }}>

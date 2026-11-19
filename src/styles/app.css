@@ -551,3 +551,23 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 /* Studio (pre-launch demo) page */
 .studio-page { background: oklch(0.145 0.004 285); color: oklch(0.985 0 0); font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif; }
 .studio-prelaunch-banner { position: fixed; inset: auto 0 0 0; z-index: 70; border-top: 1px solid oklch(0.82 0.16 80 / 0.3); backdrop-filter: blur(12px); background: oklch(0.25 0.04 80 / 0.92); padding: 10px 20px; text-align: center; font-size: 14px; line-height: 1.6; color: oklch(0.95 0.06 90); }
+
+/* Google sign-in button (Google branding: dark theme) */
+.auth-google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; background: #131314; border: 1px solid #8E918F; color: #E3E3E3; font-weight: 500; font-size: 14px; line-height: 20px; cursor: pointer; margin-bottom: 14px; transition: filter .15s ease; }
+.auth-google:hover:not(:disabled) { filter: brightness(1.15); }
+.auth-google:disabled { opacity: .6; cursor: wait; }
+.auth-divider { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--text-3, rgba(255,255,255,.5)); font-size: 12px; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--border, rgba(255,255,255,.12)); }
+
+/* One-click demo inside the home page challenge picker */
+.hero-demo { display: grid; gap: 14px; text-align: left; }
+.hero-demo h2 { margin: 0; }
+.hero-demo p { margin: 0; color: var(--text-2); }
+.hero-demo-chat { display: grid; gap: 10px; min-height: 260px; padding: 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+.hero-demo-line { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border-left: 3px solid var(--signal); }
+.hero-demo-line strong { font-size: 12px; color: var(--signal); letter-spacing: .02em; }
+.hero-demo-line span { font-size: 14px; color: var(--text); }
+.hero-demo-typing { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); }
+.hero-demo-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.hero-demo-done span { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--success); }
+.hero-demo-back { justify-self: start; }
