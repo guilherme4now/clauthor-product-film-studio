@@ -366,44 +366,38 @@ function ConsentCheckbox({
 function Stepper({ current, onJump }: { current: WizardStep; onJump: (step: WizardStep) => void }) {
   const currentIndex = STEPS.findIndex((s) => s.id === current);
   return (
-    <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:gap-2">
+    <ol className="grid grid-cols-5 gap-1 sm:gap-2">
       {STEPS.map((step, i) => {
         const done = i < currentIndex;
         const active = i === currentIndex;
         const clickable = done || i === currentIndex;
         return (
-          <button
-            key={step.id}
-            type="button"
-            disabled={!clickable}
-            onClick={() => clickable && onJump(step.id)}
-            className={cn(
-              'flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-200 sm:text-sm',
-              active
-                ? 'bg-[#E5484D]/15 text-[#FCA5A5]'
-                : done
-                  ? 'text-white hover:bg-white/5'
-                  : 'text-zinc-500',
-              !clickable && 'cursor-default',
-            )}
-          >
-            <span
+          <li key={step.id} className="min-w-0">
+            <button
+              type="button"
+              disabled={!clickable}
+              onClick={() => clickable && onJump(step.id)}
+              aria-current={active ? 'step' : undefined}
               className={cn(
-                'flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold sm:h-6 sm:w-6 sm:text-xs',
-                active
-                  ? 'bg-[#E5484D] text-white'
-                  : done
-                    ? 'bg-[#E5484D]/30 text-[#FCA5A5]'
-                    : 'bg-white/10 text-zinc-400',
+                'flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl px-0.5 py-2 text-[10px] font-medium tracking-tight transition-colors duration-200 sm:flex-row sm:justify-center sm:gap-2 sm:px-3 sm:text-sm sm:tracking-normal',
+                active ? 'bg-[#E5484D]/15 text-[#FCA5A5]' : done ? 'text-white hover:bg-white/5' : 'text-zinc-500',
+                !clickable && 'cursor-default',
               )}
             >
-              {done ? <Check className="h-3 w-3" aria-hidden="true" /> : i + 1}
-            </span>
-            <span className="hidden sm:inline">{step.label}</span>
-          </button>
+              <span
+                className={cn(
+                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                  active ? 'bg-[#E5484D] text-white shadow-[0_0_20px_-4px_rgba(229,72,77,0.9)]' : done ? 'bg-[#E5484D]/30 text-[#FCA5A5]' : 'bg-white/10 text-zinc-400',
+                )}
+              >
+                {done ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : i + 1}
+              </span>
+              <span className="max-w-full truncate">{step.label}</span>
+            </button>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }
 
@@ -485,8 +479,6 @@ export function StudioCreator() {
       mainRef: { id: `ref-${Date.now()}`, file, url, name: file.name, sizeBytes: file.size, mimeType: file.type },
     }));
   };
-
-  const advanceFromUpload = () => goToStep('theme');
 
   const goToStage = (next: Stage) => {
     setStage(next);
@@ -617,7 +609,7 @@ export function StudioCreator() {
     campaign: (
       <SectionCard>
         <SectionLabel step="Etapa 1" title="O que você quer criar?" hint="Escolha o tipo de campanha. As ações aparecem na próxima etapa." />
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-3">
           {CAMPAIGN_TYPES.map((t) => {
             const selected = draft.typeId === t.id;
             return (
@@ -625,19 +617,24 @@ export function StudioCreator() {
                 key={t.id}
                 type="button"
                 onClick={() => setDraft((p) => ({ ...p, typeId: t.id, consentGiven: false, actionId: null }))}
+                aria-pressed={selected}
                 className={cn(
-                  'flex items-start gap-3 rounded-2xl border p-4 text-left transition-all duration-300',
+                  'relative flex min-w-0 flex-col items-start gap-2.5 rounded-2xl border p-3.5 text-left transition-all duration-300 sm:flex-row sm:gap-3 sm:p-4',
                   selected ? 'border-[#E5484D]/60 bg-[#E5484D]/10 shadow-[0_0_30px_-10px_rgba(229,72,77,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.05]',
                 )}
               >
                 <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', selected ? 'bg-[#E5484D]/20 text-[#FCA5A5]' : 'bg-white/[0.06] text-zinc-300')}>
                   <t.icon className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-white">{t.title}</span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-zinc-400">{t.description}</span>
+                <span className="min-w-0 pr-5 sm:pr-6">
+                  <span className="block text-[13px] font-semibold leading-snug text-white sm:text-sm">{t.title}</span>
+                  <span className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-400 sm:line-clamp-none sm:text-xs">{t.description}</span>
                 </span>
-                {selected ? <Check className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" /> : null}
+                {selected ? (
+                  <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#E5484D] text-white sm:right-3 sm:top-3">
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -828,7 +825,7 @@ export function StudioCreator() {
     theme: (
       <SectionCard>
         <SectionLabel step="Etapa 4" title="Escolher tema" hint="Templates prontos criados para cada ocasião." />
-        <div className="mt-5 -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0">
+        <div className="mt-5 -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 xl:grid-cols-3">
           {CAMPAIGN_THEMES.map((t) => {
             const selected = draft.themeId === t.id;
             return (
@@ -836,9 +833,9 @@ export function StudioCreator() {
                 key={t.id}
                 type="button"
                 onClick={() => setDraft((p) => ({ ...p, themeId: t.id, imageCount: t.suggestedCount, style: t.style as CampaignStyle }))}
-                className={cn('relative w-[220px] shrink-0 snap-start overflow-hidden rounded-2xl border text-left transition-all duration-300 sm:w-auto', selected ? 'border-[#E5484D]/60 shadow-[0_0_30px_-10px_rgba(229,72,77,0.6)]' : 'border-white/10 hover:border-white/25')}
+                className={cn('relative w-[72%] max-w-[260px] shrink-0 snap-start sm:max-w-none overflow-hidden rounded-2xl border text-left transition-all duration-300 sm:w-auto', selected ? 'border-[#E5484D]/60 shadow-[0_0_30px_-10px_rgba(229,72,77,0.6)]' : 'border-white/10 hover:border-white/25')}
               >
-                <img src={t.demoImages[0]} alt={`Tema: ${t.name}`} className="h-32 w-full object-cover" />
+                <img src={t.demoImages[0]} alt={`Tema: ${t.name}`} className="aspect-[4/3] w-full object-cover sm:aspect-[16/10]" />
                 {selected ? (
                   <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] text-white">
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -894,7 +891,7 @@ export function StudioCreator() {
             </div>
             <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5484D]/25 bg-[#E5484D]/[0.07] px-4 py-3 text-sm">
               <Coins className="h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" />
-              <span className="font-medium text-white">Formato da campanha: vertical 4:5 — {DEMO_CONFIG.finalWidth}x{DEMO_CONFIG.finalHeight} px</span>
+              <span className="min-w-0 flex-1 font-medium text-white">Formato da campanha: vertical 4:5 — {DEMO_CONFIG.finalWidth}x{DEMO_CONFIG.finalHeight} px</span>
               <span className="ml-auto hidden items-center gap-1.5 text-xs text-zinc-400 sm:inline-flex">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 Preservação: máxima
@@ -928,35 +925,98 @@ export function StudioCreator() {
     if (idx > 0) goToStep(order[idx - 1]);
   };
 
+  const previewPool = theme?.demoImages ?? [
+    '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp',
+    '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp',
+    '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp',
+  ];
+  const previewSrc = draft.mainRef?.url ?? previewPool[previewIndex % previewPool.length];
+  const summaryChips = [type?.title, action?.title, theme?.name].filter(Boolean) as string[];
+
+  const navButtons = (
+    <div className="flex items-center gap-2 sm:gap-3">
+      {stepIndex > 0 ? (
+        <button
+          type="button"
+          onClick={prevStep}
+          aria-label="Voltar"
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/20 text-white transition-colors hover:bg-white/5 sm:h-auto sm:w-auto sm:gap-2 sm:px-6 sm:py-3.5 sm:text-sm sm:font-semibold"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden sm:inline">Voltar</span>
+        </button>
+      ) : null}
+      <p className="hidden min-w-0 flex-1 text-sm text-zinc-400 md:block">
+        {canProceed ? (isLastStep ? 'Tudo pronto. Os agentes já podem criar.' : 'Pronto, siga para a próxima etapa.') : 'Faça sua escolha para continuar.'}
+      </p>
+      {!isLastStep ? (
+        <button type="button" disabled={!canProceed} onClick={nextStep} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5 sm:ml-auto sm:max-w-xs')}>
+          Continuar
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ) : (
+        <button type="button" disabled={!canProceed || !consentOk} onClick={openResult} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5 sm:ml-auto sm:max-w-xs')}>
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          Criar meu álbum
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <section id="criar" ref={creatorRef} className="relative scroll-mt-20 overflow-hidden border-y border-white/10 bg-[#0D0D0F] py-16 sm:py-20 lg:py-28">
+    <section id="criar" ref={creatorRef} className="relative scroll-mt-20 overflow-clip border-y border-white/10 bg-[#0D0D0F] py-14 sm:py-20 lg:py-24">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -left-40 top-32 h-[460px] w-[460px] rounded-full bg-[#E5484D]/12 blur-[130px]" />
         <div className="absolute right-[-140px] bottom-20 h-[480px] w-[480px] rounded-full bg-[#7C1D1F]/15 blur-[140px]" />
       </div>
 
-      <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-8">
         <Reveal>
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#E5484D]">Crie sua campanha com IA</p>
-            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl">
+            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-[28px] font-semibold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl">
               Transforme sua imagem em um álbum incrível.
             </h2>
-            <p className="mt-5 text-base leading-relaxed text-zinc-300">
-              Escolha a campanha, selecione a ação, envie sua imagem e avance para o checkout. Tudo aqui, sem sair da página.
+            <p className="mt-4 text-[15px] leading-relaxed text-zinc-300 sm:mt-5 sm:text-base">
+              5 passos rápidos: escolha a campanha, a ação, envie sua imagem e os agentes montam o álbum para você.
             </p>
           </div>
         </Reveal>
 
-        <div ref={stepAnchorRef} className="mt-10 scroll-mt-20">
-          <SectionCard className="border-[#E5484D]/20">
+        <div ref={stepAnchorRef} className="mt-8 scroll-mt-20 sm:mt-10">
+          <SectionCard className="border-[#E5484D]/20 p-3 sm:p-4">
             <Stepper current={step} onJump={goToStep} />
-            <StepperConnector current={step} />
+            <div className="mt-3 px-1">
+              <StepperConnector current={step} />
+            </div>
           </SectionCard>
+
+          {/* Compact preview on phones and tablets */}
+          <div className="mt-3 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#111]/80 p-3 lg:hidden">
+            <div className="relative h-16 w-[52px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#0A0A0B]">
+              <img src={previewSrc} alt="Prévia da campanha" className="h-full w-full object-cover" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E5484D]">
+                Etapa {stepIndex + 1} de {STEPS.length}
+              </p>
+              {summaryChips.length > 0 ? (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {summaryChips.map((chip) => (
+                    <span key={chip} className="max-w-full truncate rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 text-[11px] text-zinc-200">
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-sm text-zinc-400">Sua prévia aparece aqui conforme você escolhe.</p>
+              )}
+            </div>
+          </div>
         </div>
 
-        <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:gap-10">
-          <div className="space-y-5">
+        <div className="mt-5 grid gap-6 lg:mt-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
+          <div className="min-w-0">
             <AnimatePresence mode="wait">
               <motion.div
                 key={step}
@@ -969,41 +1029,31 @@ export function StudioCreator() {
               </motion.div>
             </AnimatePresence>
 
-            {step === 'upload' && draft.mainRef ? (
-              <button type="button" onClick={advanceFromUpload} className={PRIMARY_BUTTON_CLASS}>
-                Avançar para o tema
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            ) : null}
+            {/* Step navigation: stays visible at the bottom while the creator is on screen */}
+            <div className="sticky bottom-[calc(var(--studio-banner-h,0px)+env(safe-area-inset-bottom))] z-30 -mx-4 mt-4 border-t border-white/10 bg-[#0A0A0B]/95 px-4 py-3 backdrop-blur-xl sm:bottom-[calc(var(--studio-banner-h,0px)+12px)] sm:mx-0 sm:mt-5 sm:rounded-3xl sm:border sm:border-white/12 sm:bg-[#141416]/95 sm:p-3 sm:pl-4 sm:shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)]">
+              {navButtons}
+            </div>
           </div>
 
-          <aside className="lg:sticky lg:top-24 lg:self-start">
+          <aside className="hidden lg:sticky lg:top-24 lg:block lg:self-start">
             <SectionCard className="border-[#E5484D]/25 bg-gradient-to-b from-[#1A0D0E]/70 to-[#111]/90">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E5484D]">Prévia da campanha</p>
               <div className="mt-4">
-                <div className="relative mx-auto aspect-[4/5] w-full max-w-[260px] overflow-hidden rounded-3xl border border-white/10 bg-[#0A0A0B]">
-                  {(() => {
-                    const previewPool = theme?.demoImages ?? ['/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp', '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'];
-                    const src = draft.mainRef?.url ?? previewPool[previewIndex % previewPool.length];
-                    return (
-                      <>
-                        <AnimatePresence mode="wait">
-                          <motion.img key={src} src={src} alt="Prévia da campanha" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45 }} className="h-full w-full object-cover" />
-                        </AnimatePresence>
-                        <WatermarkOverlay label="DEMO" />
-                      </>
-                    );
-                  })()}
+                <div className="relative mx-auto aspect-[4/5] w-full max-w-[240px] overflow-hidden rounded-3xl border border-white/10 bg-[#0A0A0B]">
+                  <AnimatePresence mode="wait">
+                    <motion.img key={previewSrc} src={previewSrc} alt="Prévia da campanha" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45 }} className="h-full w-full object-cover" />
+                  </AnimatePresence>
+                  <WatermarkOverlay label="DEMO" />
                 </div>
-                {theme ? (
+                {theme && theme.demoImages.length > 1 && !draft.mainRef ? (
                   <div className="mt-3 flex justify-center gap-1.5">
-                    {(theme.demoImages.length > 1 ? theme.demoImages : ['/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp']).map((_, i) => (
+                    {theme.demoImages.map((_, i) => (
                       <button
                         key={i}
                         type="button"
                         onClick={() => setPreviewIndex(i)}
                         aria-label={`Ver prévia ${i + 1}`}
-                        className={cn('h-1.5 rounded-full transition-all duration-300', previewIndex % (theme.demoImages.length || 1) === i ? 'w-6 bg-[#E5484D]' : 'w-1.5 bg-white/25 hover:bg-white/50')}
+                        className={cn('h-1.5 rounded-full transition-all duration-300', previewIndex % theme.demoImages.length === i ? 'w-6 bg-[#E5484D]' : 'w-1.5 bg-white/25 hover:bg-white/50')}
                       />
                     ))}
                   </div>
@@ -1013,10 +1063,12 @@ export function StudioCreator() {
               <ul className="mt-5 space-y-2 text-sm text-zinc-300">
                 {STEPS.map((s, i) => (
                   <li key={s.id} className="flex items-center gap-2">
-                    <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold', stepDone[s.id] ? 'bg-[#E5484D] text-white' : i === stepIndex ? 'bg-white/20 text-white' : 'bg-white/8 text-zinc-500')}>
+                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold', stepDone[s.id] ? 'bg-[#E5484D] text-white' : i === stepIndex ? 'bg-white/20 text-white' : 'bg-white/8 text-zinc-500')}>
                       {stepDone[s.id] ? <Check className="h-3 w-3" aria-hidden="true" /> : i + 1}
                     </span>
-                    {s.label} {stepDone[s.id] ? '— concluído' : i === stepIndex ? '— atual' : ''}
+                    <span className="min-w-0 truncate">
+                      {s.label} {stepDone[s.id] ? '— concluído' : i === stepIndex ? '— atual' : ''}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -1026,54 +1078,6 @@ export function StudioCreator() {
           </aside>
         </div>
       </div>
-
-      {/* Desktop navigation bar */}
-      <div className="relative z-20 mt-8 hidden sm:block">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
-          {stepIndex > 0 ? (
-            <button type="button" onClick={prevStep} className={SECONDARY_BUTTON_CLASS}>
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Voltar
-            </button>
-          ) : (
-            <span />
-          )}
-          {!isLastStep ? (
-            <button type="button" disabled={!canProceed} onClick={nextStep} className={cn(PRIMARY_BUTTON_CLASS, 'max-w-xs')}>
-              Continuar
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : (
-            <button type="button" disabled={!canProceed || !consentOk} onClick={openResult} className={cn(PRIMARY_BUTTON_CLASS, 'max-w-xs')}>
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              Criar meu álbum com IA
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Mobile fixed bottom bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0A0A0B]/95 px-4 py-3 backdrop-blur-xl sm:hidden">
-        <div className="flex items-center gap-2">
-          {stepIndex > 0 ? (
-            <button type="button" onClick={prevStep} className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/20 text-white transition-colors hover:bg-white/5">
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : null}
-          {!isLastStep ? (
-            <button type="button" disabled={!canProceed} onClick={nextStep} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5')}>
-              Continuar
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : (
-            <button type="button" disabled={!canProceed || !consentOk} onClick={openResult} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5')}>
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              Criar meu álbum
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="pointer-events-none h-16 sm:hidden" />
     </section>
   );
 }

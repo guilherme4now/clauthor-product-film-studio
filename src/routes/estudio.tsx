@@ -26,8 +26,12 @@ function EstudioPage() {
   return (
     <main className="studio-page min-h-screen scroll-smooth antialiased">
       <div role="status" className="studio-prelaunch-banner">
-        <strong>Pré-lançamento:</strong> o checkout Stripe e a geração real de imagens ainda não estão ativados. Esta página é
-        demonstrativa; não há cobrança nem entrega de campanhas reais.
+        <strong>Pré-lançamento:</strong>{" "}
+        <span className="studio-prelaunch-full">
+          o checkout Stripe e a geração real de imagens ainda não estão ativados. Esta página é demonstrativa; não há cobrança nem
+          entrega de campanhas reais.
+        </span>
+        <span className="studio-prelaunch-short">demonstração, sem cobrança.</span>
       </div>
       <StudioNavbar />
       <StudioHero />
