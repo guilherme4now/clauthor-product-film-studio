@@ -250,8 +250,16 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
         </p>
       </div>
 
+      {draft.concept ? (
+        <div className="mx-auto mt-6 max-w-3xl rounded-3xl border border-[#E5484D]/25 bg-[#E5484D]/[0.07] p-4 text-center sm:p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E5484D]">Conceito · {draft.concept.conceptName}</p>
+          {draft.concept.headline ? <p className="mt-2 font-[family-name:var(--font-sora)] text-lg font-semibold text-white sm:text-xl">{draft.concept.headline}</p> : null}
+          {draft.concept.tagline ? <p className="mt-1 text-sm text-zinc-300">{draft.concept.tagline}</p> : null}
+        </div>
+      ) : null}
+
       <div className={cn('mt-8 grid gap-4', images.length === 1 ? 'mx-auto max-w-sm' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')}>
-        {images.map((img) => {
+        {images.map((img, index) => {
           const isSelected = img.id === selectedId;
           return (
             <button
@@ -264,7 +272,12 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
             >
               <img src={img.src} alt={img.title} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
               <Watermark />
-              <span className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 to-transparent px-3 pb-3 pt-8 text-xs font-medium text-white">{img.title}</span>
+              <span className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-10 text-xs font-medium text-white">
+                {draft.concept?.pieces[index]?.title ?? img.title}
+                {draft.concept?.pieces[index]?.caption ? (
+                  <span className="mt-1 line-clamp-2 text-[11px] font-normal leading-snug text-zinc-300">{draft.concept.pieces[index].caption}</span>
+                ) : null}
+              </span>
               {isSelected ? (
                 <span className="absolute right-3 top-3 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-[#E5484D] text-white">
                   <Check className="h-4 w-4" aria-hidden="true" />

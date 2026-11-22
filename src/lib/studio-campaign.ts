@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import { EMPTY_BRIEF, type AlbumBrief, type AlbumConcept } from '@/lib/studio/album-concept';
 import {
   Album,
   Baby,
@@ -393,6 +394,10 @@ export type CampaignDraft = {
   instruction: string;
   imageCount: number;
   style: CampaignStyle;
+  /** Objective, audience and product the customer gives the agents. */
+  brief: AlbumBrief;
+  /** AI proposal of concept and texts, when the customer generated one. */
+  concept: AlbumConcept | null;
 };
 
 export const EMPTY_DRAFT: CampaignDraft = {
@@ -410,6 +415,8 @@ export const EMPTY_DRAFT: CampaignDraft = {
   instruction: '',
   imageCount: 6,
   style: 'Realista',
+  brief: EMPTY_BRIEF,
+  concept: null,
 };
 
 export const PANEL_HREF = '/space';

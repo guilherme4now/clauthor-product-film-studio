@@ -39,8 +39,10 @@ import {
   type UploadedImage,
   type VideoSelection,
   formatBRL,
+  buildGeneratedImages,
 } from '@/lib/studio-campaign';
 import { StudioResult } from '@/components/studio/studio-result';
+import { StudioConcept } from '@/components/studio/studio-concept';
 import { cn } from '@/lib/utils';
 
 type Stage = 'config' | 'result' | 'checkout';
@@ -450,6 +452,7 @@ export function StudioCreator() {
   };
 
   const canProceed = stepDone[step];
+  const pieceCount = buildGeneratedImages(draft).length;
 
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
@@ -854,8 +857,24 @@ export function StudioCreator() {
     ),
     settings: (
       <>
-        <SectionCard>
-          <SectionLabel step="Etapa 5" title="Conte o que você quer criar" hint="Os agentes transformam sua instrução em prompts profissionais automaticamente." />
+        <StudioConcept
+          brief={draft.brief}
+          concept={draft.concept}
+          pieceCount={pieceCount}
+          productSuggestion={DEMO_PRODUCTS.find((p) => p.id === draft.productId)?.name}
+          context={{
+            campaignType: type?.title,
+            action: action?.title,
+            theme: theme?.name,
+            style: draft.style,
+            instruction: draft.instruction.trim() || undefined,
+          }}
+          onBriefChange={(brief) => setDraft((p) => ({ ...p, brief }))}
+          onConcept={(concept) => setDraft((p) => ({ ...p, concept }))}
+        />
+
+        <SectionCard className="mt-5">
+          <SectionLabel step="Pedido extra (opcional)" title="Conte o que você quer criar" hint="Os agentes transformam sua instrução em prompts profissionais automaticamente." />
           <textarea value={draft.instruction} onChange={(e) => setDraft((p) => ({ ...p, instruction: e.target.value }))} rows={4} placeholder="Exemplo: quero meu cachorro em cenas engraçadas de Natal, Ano Novo e verão." className={cn(FIELD_CLASS, 'mt-5 resize-none')} />
           <div className="mt-3 flex flex-wrap gap-2">
             {['Quero este produto em uma campanha de Natal luxuosa.', 'Quero meu filho em um álbum de Natal alegre e familiar.', 'Quero esta pessoa usando o produto em uma campanha profissional.', 'Quero criar 8 imagens para divulgar minha marca no Instagram.'].map((ex) => (
@@ -908,6 +927,7 @@ export function StudioCreator() {
             <li>Tema: {theme?.name}</li>
             <li>Referência: {draft.mainRef ? draft.mainRef.name : draft.productId ? 'Produto cadastrado' : 'Sem imagem'}</li>
             <li>{draft.imageCount} imagens · estilo {draft.style} · vertical 4:5</li>
+            {draft.concept ? <li>Conceito: {draft.concept.conceptName}</li> : null}
           </ul>
         </SectionCard>
       </>
