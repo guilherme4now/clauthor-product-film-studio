@@ -173,6 +173,7 @@ html:not(.light) :is(.nav-brand, .infl-brand, .year-end-brand) img { filter: inv
 .time-card-arrow { margin-left: auto; color: var(--text-2); }
 .time-card-coming { background: var(--surface-2); border-style: dashed; }
 .time-card-coming h3 { color: var(--text-2); }
+.time-card-btn-soon, .time-modal-soon { opacity: .55; cursor: not-allowed; pointer-events: none; }
 .time-card-demo { margin-top: 18px; display: inline-flex; align-items: center; gap: 6px; color: var(--signal); }
 /* Team showcase. */
 .showcase-layout { display: grid; grid-template-columns: .8fr 1.2fr; gap: 50px; align-items: start; }

@@ -16,6 +16,7 @@
 - [ ] WhatsApp live test — blocked: Evolution server address has no valid HTTPS certificate / route (shows "404 page not found"); needs fixing on the server side
 - [ ] Evolution global key and Gemini key — waiting on user (secure forms)
 - [ ] User account + admin access — waiting on user to sign up
+- [x] Mark the 10 not-yet-configured teams (Jurídico, Marketing, Conteúdo etc.) as "Em breve" in the chat picker and on the site, so only Reels IA and Influencer IA are selectable
 - [x] Home page: "one click, the agents create everything" copy + live one-click demo
 - [x] Sign-up: Google button and no email confirmation step (user chose)
 - [x] Estúdio: AI proposal of concept and texts from objective, audience and product (signed-in only)

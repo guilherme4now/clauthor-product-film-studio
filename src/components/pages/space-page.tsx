@@ -410,6 +410,7 @@ function SpaceContent() {
   };
 
   const openTeam = (team: TeamTemplate) => {
+    if (team.comingSoon) return;
     const need = needs.find((n) => n.squadId === team.id);
     if (team.usesReelsStudio) { setView('reels'); return; }
     if (team.usesWizard) { setView('influencer'); return; }
@@ -653,6 +654,7 @@ function SpaceContent() {
                 {allTeams.map((team) => {
                   const need = needs.find((n) => n.squadId === team.id);
                   const isSubscribed = subscribedTeamIds.has(team.id);
+                  const soon = Boolean(team.comingSoon);
                   const Icon = team.icon;
                   const searchLower = agentSearch.toLowerCase();
                   const matchesSearch = !agentSearch ||
@@ -662,12 +664,12 @@ function SpaceContent() {
                     team.agents.some((a) => a.name.toLowerCase().includes(searchLower) || a.role.toLowerCase().includes(searchLower));
                   if (!matchesSearch) return null;
                   return (
-                    <div key={team.id} className={cn('ms-agent-card', !isSubscribed && 'is-locked')} style={{ ['--agent-accent' as string]: team.accent }}>
+                    <div key={team.id} className={cn('ms-agent-card', !isSubscribed && 'is-locked', soon && 'is-soon')} style={{ ['--agent-accent' as string]: team.accent }}>
                       <div className="ms-agent-card-head">
                         <span className="ms-agent-card-icon"><Icon size={18} /></span>
                         <div className="ms-agent-card-info">
                           <h3>{need?.title ?? team.name}</h3>
-                          <span className="ms-agent-card-status">{isSubscribed ? <><CheckCircle2 size={11} /> Ativo</> : <><Lock size={11} /> Não contratado</>}</span>
+                          <span className="ms-agent-card-status">{soon ? <><Clock size={11} /> Em breve</> : isSubscribed ? <><CheckCircle2 size={11} /> Ativo</> : <><Lock size={11} /> Não contratado</>}</span>
                         </div>
                       </div>
                       <p className="ms-agent-card-desc">{need?.description ?? team.description}</p>
@@ -678,8 +680,12 @@ function SpaceContent() {
                         {team.agents.length > 4 && <span className="ms-agent-card-chip">+{team.agents.length - 4}</span>}
                       </div>
                       <div className="ms-agent-card-footer">
-                        <span className="ms-agent-card-meta">{team.usesReelsStudio ? `${team.agents.length} agentes · Disponível para teste` : `${team.agents.length} agentes · R$ ${team.price}/mês`}</span>
-                        {isSubscribed ? (
+                        <span className="ms-agent-card-meta">{team.usesReelsStudio ? `${team.agents.length} agentes · Disponível para teste` : soon ? `${team.agents.length} agentes · Em breve` : `${team.agents.length} agentes · R$ ${team.price}/mês`}</span>
+                        {soon ? (
+                          <button className="ms-agent-card-btn ms-agent-card-btn-outline" disabled>
+                            <Clock size={13} /> Em breve
+                          </button>
+                        ) : isSubscribed ? (
                           <button className="ms-agent-card-btn" onClick={() => openTeam(team)}>
                             <Sparkles size={13} /> Iniciar
                           </button>
@@ -904,9 +910,10 @@ function SpaceContent() {
                 {allTeams.map((team) => {
                   const need = needs.find((n) => n.squadId === team.id);
                   const isSubscribed = subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio);
+                  const soon = Boolean(team.comingSoon);
                   const Icon = team.icon;
                   return (
-                    <div key={team.id} className="ms-explore-card" style={{ ['--need-accent' as string]: team.accent }}>
+                    <div key={team.id} className={cn('ms-explore-card', soon && 'is-soon')} style={{ ['--need-accent' as string]: team.accent }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span className="ms-need-card-icon" style={{ flexShrink: 0 }}><Icon size={16} /></span>
                         <h3>{need?.title ?? team.name}</h3>
@@ -915,9 +922,13 @@ function SpaceContent() {
                       <div className="ms-explore-card-meta">
                         <span>{team.agents.length} agentes</span>
                         <span>·</span>
-                        <span>{team.usesReelsStudio ? 'Disponível para teste' : `R$ ${team.price}/mês`}</span>
+                        <span>{soon ? 'Em breve' : team.usesReelsStudio ? 'Disponível para teste' : `R$ ${team.price}/mês`}</span>
                       </div>
-                      {isSubscribed ? (
+                      {soon ? (
+                        <button className="ms-explore-card-btn" style={{ background: 'var(--surface-2)', color: 'var(--text-3)', border: '1px solid var(--border-2)', cursor: 'not-allowed' }} disabled>
+                          <Clock size={12} /> Em breve
+                        </button>
+                      ) : isSubscribed ? (
                         <button className="ms-explore-card-btn" style={{ background: 'rgba(57,230,160,.1)', color: 'var(--success)', border: '1px solid rgba(57,230,160,.2)' }} onClick={() => openTeam(team)}>
                           <Check size={12} /> Usar
                         </button>

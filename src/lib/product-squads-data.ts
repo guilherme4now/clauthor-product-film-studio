@@ -60,19 +60,22 @@ type TeamVisual = {
   usesWizard?: boolean;
   usesReelsStudio?: boolean;
   landingPath?: string;
+  comingSoon?: boolean;
 };
 
+// Only the teams whose agents are registered and verified end to end are selectable.
+// The rest stay in the catalogue, labelled "Em breve", until their agents are configured.
 const TEAM_VISUALS: TeamVisual[] = [
-  { id: 'squad-videos', accent: '#e53e3e', icon: Video, price: 120, tokenBudget: 10_000_000 },
-  { id: 'squad-conteudo', accent: '#dc2626', icon: FileText, price: 97, tokenBudget: 8_000_000 },
-  { id: 'squad-marketing', accent: '#ef4444', icon: Megaphone, price: 187, tokenBudget: 12_000_000 },
-  { id: 'squad-juridico', accent: '#dc2626', icon: Scale, price: 247, tokenBudget: 15_000_000 },
-  { id: 'squad-reputacao', accent: '#e53e3e', icon: ShieldCheck, price: 147, tokenBudget: 8_000_000 },
-  { id: 'squad-social-seller', accent: '#e11d48', icon: MessageCircle, price: 127, tokenBudget: 8_000_000 },
-  { id: 'squad-reacende', accent: '#f43f5e', icon: RefreshCw, price: 127, tokenBudget: 8_000_000 },
-  { id: 'squad-videos-virais', accent: '#ff4757', icon: TrendingUp, price: 167, tokenBudget: 12_000_000 },
-  { id: 'squad-copywriting', accent: '#c81e1e', icon: FileText, price: 107, tokenBudget: 8_000_000 },
-  { id: 'squad-redes-sociais', accent: '#e11d48', icon: Megaphone, price: 137, tokenBudget: 10_000_000 },
+  { id: 'squad-videos', accent: '#e53e3e', icon: Video, price: 120, tokenBudget: 10_000_000, comingSoon: true },
+  { id: 'squad-conteudo', accent: '#dc2626', icon: FileText, price: 97, tokenBudget: 8_000_000, comingSoon: true },
+  { id: 'squad-marketing', accent: '#ef4444', icon: Megaphone, price: 187, tokenBudget: 12_000_000, comingSoon: true },
+  { id: 'squad-juridico', accent: '#dc2626', icon: Scale, price: 247, tokenBudget: 15_000_000, comingSoon: true },
+  { id: 'squad-reputacao', accent: '#e53e3e', icon: ShieldCheck, price: 147, tokenBudget: 8_000_000, comingSoon: true },
+  { id: 'squad-social-seller', accent: '#e11d48', icon: MessageCircle, price: 127, tokenBudget: 8_000_000, comingSoon: true },
+  { id: 'squad-reacende', accent: '#f43f5e', icon: RefreshCw, price: 127, tokenBudget: 8_000_000, comingSoon: true },
+  { id: 'squad-videos-virais', accent: '#ff4757', icon: TrendingUp, price: 167, tokenBudget: 12_000_000, comingSoon: true },
+  { id: 'squad-copywriting', accent: '#c81e1e', icon: FileText, price: 107, tokenBudget: 8_000_000, comingSoon: true },
+  { id: 'squad-redes-sociais', accent: '#e11d48', icon: Megaphone, price: 137, tokenBudget: 10_000_000, comingSoon: true },
   { id: 'squad-influencer-ia', accent: '#ea580c', icon: Clapperboard, price: 49, usesWizard: true, landingPath: '/time-de-influencer-ia' },
   { id: 'squad-reels-ia', accent: '#e53950', icon: Clapperboard, usesReelsStudio: true },
 ];

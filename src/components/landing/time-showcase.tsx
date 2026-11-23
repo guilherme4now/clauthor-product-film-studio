@@ -28,7 +28,7 @@ export function TimeShowcase() {
   const formatTokens = (budget: number) =>
     budget >= 1_000_000 ? t('showcase.millionWords', { count: budget / 1_000_000 }) : t('showcase.words', { count: budget });
 
-  const activeTeams = teams.filter((s) => !s.comingSoon);
+  const activeTeams = teams;
 
   return (
     <section className="section public-dark-section" id="times-showcase" style={{ background: 'var(--bg)' }}>
@@ -64,16 +64,21 @@ export function TimeShowcase() {
         <div className="showcase-cards" id="times-cards">
           {activeTeams.map((team) => {
             const Icon = team.icon;
+            const soon = Boolean(team.comingSoon);
             return (
               <div
                 key={team.id}
-                className="time-card time-product-card"
+                className={`time-card time-product-card${soon ? ' time-card-coming' : ''}`}
                 style={{ ['--time-accent' as string]: team.accent }}
               >
                 <div className="time-card-top">
-                  <div className="time-product-icon" style={{ color: team.accent }}>
+                  <div
+                    className="time-product-icon"
+                    style={{ color: soon ? COMING_SOON_ACCENT : team.accent, opacity: soon ? 0.5 : 1 }}
+                  >
                     <Icon size={22} />
                   </div>
+                  {soon && <span className="time-custom-badge">{t('showcase.comingBadge')}</span>}
                 </div>
                 <h3>{team.name}</h3>
                 <p>{team.description}</p>
@@ -102,15 +107,21 @@ export function TimeShowcase() {
                       {t('showcase.learnMore')} <ChevronRight size={14} />
                     </button>
                   )}
-                  <button className="time-card-btn-primary" onClick={() => openTeam(team)}>
-                    <span className="time-card-btn-icon"><Play size={12} fill="currentColor" /></span>
-                    {t('showcase.useTeam')}
-                  </button>
+                  {soon ? (
+                    <span className="time-card-btn-primary time-card-btn-soon" aria-disabled="true">
+                      <span className="time-card-btn-icon"><Clock size={12} /></span>
+                      {t('showcase.comingText')}
+                    </span>
+                  ) : (
+                    <button className="time-card-btn-primary" onClick={() => openTeam(team)}>
+                      <span className="time-card-btn-icon"><Play size={12} fill="currentColor" /></span>
+                      {t('showcase.useTeam')}
+                    </button>
+                  )}
                 </div>
               </div>
             );
           })}
-
           <div
             className="time-card time-product-card time-card-coming"
             style={{ ['--time-accent' as string]: COMING_SOON_ACCENT }}

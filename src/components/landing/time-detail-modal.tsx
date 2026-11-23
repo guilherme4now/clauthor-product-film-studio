@@ -1,6 +1,6 @@
 
 import { useEffect } from 'react';
-import { ArrowRight, Play, Sparkles, Users, X } from 'lucide-react';
+import { ArrowRight, Clock, Play, Sparkles, Users, X } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 
 interface Props {
@@ -83,9 +83,15 @@ export function TimeDetailModal({ team, onClose, onUseTeam }: Props) {
 
         <div className="time-modal-footer">
           <button className="btn-ghost" onClick={onClose}>Voltar</button>
-          <button className="btn-primary" onClick={() => onUseTeam(team)}>
-            <Play size={15} /> Usar este time de agentes <ArrowRight size={15} />
-          </button>
+          {team.comingSoon ? (
+            <span className="btn-primary time-modal-soon" aria-disabled="true">
+              <Clock size={15} /> Em breve <ArrowRight size={15} />
+            </span>
+          ) : (
+            <button className="btn-primary" onClick={() => onUseTeam(team)}>
+              <Play size={15} /> Usar este time de agentes <ArrowRight size={15} />
+            </button>
+          )}
         </div>
       </div>
     </div>
