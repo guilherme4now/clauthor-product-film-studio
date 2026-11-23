@@ -21,6 +21,7 @@ import { CommunicationCenter } from '@/components/admin/communication-center';
 import { AdminAssistant } from '@/components/admin/admin-assistant';
 import { TechnicalMonitoring } from '@/components/admin/technical-monitoring';
 import { TokenReservePanel } from '@/components/admin/token-reserve-panel';
+import { SherlockPocPanel } from '@/components/admin/sherlock-poc-panel';
 import { BrainCircuit, Radio, Megaphone } from 'lucide-react';
 
 type AdminRow = {
@@ -84,7 +85,7 @@ type SupportTicket = {
 
 type CatalogAgent = { id: string; name: string; description: string };
 
-type TabKey = 'dashboard' | 'accounts' | 'agents' | 'times' | 'subs' | 'support' | 'payments' | 'tokens' | 'apis' | 'audit' | 'communication' | 'assistant' | 'monitoring';
+type TabKey = 'dashboard' | 'accounts' | 'agents' | 'times' | 'subs' | 'support' | 'payments' | 'tokens' | 'apis' | 'audit' | 'communication' | 'assistant' | 'monitoring' | 'sherlock';
 
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 const PLAN_PRICE: Record<string, number> = { essential: 97, scale: 297, enterprise: 997 };
@@ -95,7 +96,7 @@ const EVENT_LABEL: Record<string, string> = {
   admin_demoted: 'Admin revogado',
 };
 
-const VALID_TABS: TabKey[] = ['dashboard', 'accounts', 'agents', 'times', 'subs', 'support', 'payments', 'tokens', 'apis', 'audit', 'communication', 'assistant', 'monitoring'];
+const VALID_TABS: TabKey[] = ['dashboard', 'accounts', 'agents', 'times', 'subs', 'support', 'payments', 'tokens', 'apis', 'audit', 'communication', 'assistant', 'monitoring', 'sherlock'];
 
 function AdminContent() {
   const router = useRouter();
@@ -787,6 +788,17 @@ function AdminContent() {
             <div className="ds-section-sub" style={{ marginTop: 4 }}>Erros, falhas de integração e eventos do sistema.</div>
           </div>
           <TechnicalMonitoring />
+        </div>
+      )}
+
+      {/* ── Controlled Sherlock proof of concept ── */}
+      {view === 'sherlock' && (
+        <div>
+          <div style={{ marginBottom: 16 }}>
+            <div className="ds-section-title" style={{ fontSize: 18 }}>Sherlock PoC</div>
+            <div className="ds-section-sub" style={{ marginTop: 4 }}>Execução real, isolada e auditável de um único usuário público.</div>
+          </div>
+          <SherlockPocPanel />
         </div>
       )}
 

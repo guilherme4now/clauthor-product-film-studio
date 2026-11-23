@@ -30,6 +30,7 @@ import {
   LoaderCircle,
   Gauge,
   Clapperboard,
+  Search,
 } from 'lucide-react';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
@@ -55,6 +56,7 @@ const adminNav: NavItem[] = [
   { label: 'Comunicação', href: '/admin?tab=communication', icon: Megaphone },
   { label: 'Assistente IA', href: '/admin?tab=assistant', icon: BrainCircuit },
   { label: 'Monitoramento', href: '/admin?tab=monitoring', icon: Radio },
+  { label: 'Sherlock PoC', href: '/admin?tab=sherlock', icon: Search },
   { label: 'APIs', href: '/admin?tab=apis', icon: Plug },
   { label: 'Suporte', href: '/admin?tab=support', icon: Ticket },
   { label: 'Auditoria', href: '/admin?tab=audit', icon: ShieldCheck },
@@ -73,7 +75,7 @@ const userNav: NavItem[] = [
 
 function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label: string; href?: string }[] {
   if (pathname === '/admin') {
-    const tabLabels: Record<string, string> = { dashboard: 'Painel', accounts: 'Usuários', subs: 'Assinaturas', payments: 'Pagamentos', tokens: 'Reserva de tokens', agents: 'Agentes', times: 'Times de agentes', support: 'Suporte', apis: 'APIs', audit: 'Auditoria', communication: 'Comunicação', assistant: 'Assistente IA', monitoring: 'Monitoramento' };
+    const tabLabels: Record<string, string> = { dashboard: 'Painel', accounts: 'Usuários', subs: 'Assinaturas', payments: 'Pagamentos', tokens: 'Reserva de tokens', agents: 'Agentes', times: 'Times de agentes', support: 'Suporte', apis: 'APIs', audit: 'Auditoria', communication: 'Comunicação', assistant: 'Assistente IA', monitoring: 'Monitoramento', sherlock: 'Sherlock PoC' };
     return [{ label: 'Admin' }, { label: tabLabels[tab ?? 'dashboard'] ?? 'Painel' }];
   }
   if (pathname === '/space') {
@@ -230,6 +232,7 @@ export function AppShell({
       }
       return false;
     }
+    if (variant === 'admin' && href === '/admin' && searchParams.get('tab')) return false;
     return pathname === href;
   };
 

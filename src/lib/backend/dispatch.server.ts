@@ -28,6 +28,8 @@ async function loadHandler(name: BackendFunctionName): Promise<Handler> {
       return (await import("./handlers/run-agent.server")).handler;
     case "run-squad":
       return (await import("./handlers/run-squad.server")).handler;
+    case "sherlock-poc":
+      return (await import("./handlers/sherlock-poc.server")).handler;
   }
 }
 

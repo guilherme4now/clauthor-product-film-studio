@@ -11,6 +11,7 @@ export const BACKEND_FUNCTIONS = [
   "route-request",
   "run-agent",
   "run-squad",
+  "sherlock-poc",
 ] as const;
 
 export type BackendFunctionName = (typeof BACKEND_FUNCTIONS)[number];
