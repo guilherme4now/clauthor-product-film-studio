@@ -36,7 +36,8 @@ html:not(.light) .public-site :is(.nav-brand, .infl-brand, .year-end-brand) img 
 :where(.nav, .footer, .section, .hero-solutions, .hero-product-preview, .live-section, .live-compact, .faq-section, .testimonials-section, .cta-section, .time-modal-overlay, .sim-modal, .infl-page, .year-end-page, .legal-page, .whatsapp-agent-cta) :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; }
 :where(.time-modal-overlay, .infl-page, .year-end-page) :is(button, input, textarea, select):disabled { opacity: .5; cursor: not-allowed; }
 /* Navbar and language switcher. */
-.nav { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 88%, transparent); border-bottom: 1px solid var(--border); backdrop-filter: blur(20px); }
+.nav { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 94%, transparent); border-bottom: 1px solid var(--border); backdrop-filter: blur(24px) saturate(1.4); }
+.public-site .nav { background: color-mix(in srgb, var(--surface) 92%, transparent); }
 .nav-inner { display: flex; align-items: center; gap: 32px; min-height: 74px; }
 .nav-brand { display: inline-flex; flex-shrink: 0; }
 .nav-brand img { width: 110px; height: auto; }
@@ -56,6 +57,10 @@ html:not(.light) :is(.nav-brand, .infl-brand, .year-end-brand) img { filter: inv
 .nav-mobile-langs { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Hero and solution picker. */
 .hero-solutions { position: relative; isolation: isolate; overflow: hidden; padding: 90px 0 76px; background: var(--gradient-hero); }
+.public-site .hero-solutions { background: var(--bg); }
+.public-site .hero-solutions-glow { display: none; }
+.public-site .hero-solutions-grid { opacity: .12; }
+.public-site .hero-solutions-title { letter-spacing: -.06em; }
 .hero-solutions-layout { position: relative; display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: center; width: min(1180px, calc(100% - 48px)); margin: auto; }
 .hero-solutions-copy { min-width: 0; }
 .hero-solutions-title { margin: 22px 0; color: var(--text); font: 600 clamp(36px, 4.2vw, 58px)/1.12 var(--font-sora), sans-serif; letter-spacing: -.055em; text-wrap: balance; }

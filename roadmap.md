@@ -15,3 +15,6 @@
 - [x] Estúdio: AI proposal of concept and texts from objective, audience and product (signed-in only)
 - [x] Responsive agent chat redesign: agents on the left, live action on the right, in both the user workspace and the public site demo
 - [x] Public site: white background with dark text; keep referenced team, live-chat and pricing sections black; leave signed-in app unchanged
+- [x] Public header: white Apple-style hero instead of pink
+- [x] Apply uploaded C logo to favicon and collapsible workspace sidebar
+- [x] Remove user-facing API token area

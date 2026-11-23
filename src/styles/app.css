@@ -74,8 +74,8 @@
 .app-sidebar-brand { height:72px; padding:22px; display:flex; align-items:center; }
 .app-sidebar-logo-full { display:block; }
 .app-sidebar-logo-full img { width:112px; height:auto; object-fit:contain; }
-.app-sidebar-logo-mark { display:none; width:28px; overflow:hidden; }
-.app-sidebar-logo-mark img { max-width:none; width:76px; height:auto; }
+.app-sidebar-logo-mark { display:none; width:32px; height:32px; flex:0 0 32px; }
+.app-sidebar-logo-mark img { display:block; width:32px; height:32px; object-fit:contain; }
 .brand-text { color:var(--text); font:600 22px var(--font-sora),sans-serif; letter-spacing:-.06em; }
 .app-sidebar-nav { flex:1; min-height:0; overflow-y:auto; padding:12px; }
 .app-sidebar-section-label { padding:18px 12px 9px; color:var(--text-3); font-size:9px; letter-spacing:.12em; text-transform:uppercase; font-weight:600; }

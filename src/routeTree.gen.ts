@@ -20,7 +20,6 @@ import { Route as SpaceRouteImport } from './routes/space'
 import { Route as TermosUsoRouteImport } from './routes/termos-uso'
 import { Route as TimeDeInfluencerIaRouteImport } from './routes/time-de-influencer-ia'
 import { Route as TimeVendaDeFimDeAnoRouteImport } from './routes/time-venda-de-fim-de-ano'
-import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as LangIndexRouteImport } from './routes/$lang.index'
 import { Route as LangLoginRouteImport } from './routes/$lang.login'
 import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.politica-privacidade'
@@ -83,11 +82,6 @@ const TimeVendaDeFimDeAnoRoute = TimeVendaDeFimDeAnoRouteImport.update({
   path: '/time-venda-de-fim-de-ano',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TokensRoute = TokensRouteImport.update({
-  id: '/tokens',
-  path: '/tokens',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LangIndexRoute = LangIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -132,7 +126,6 @@ export interface FileRoutesByFullPath {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
-  '/tokens': typeof TokensRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
@@ -151,7 +144,6 @@ export interface FileRoutesByTo {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
-  '/tokens': typeof TokensRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
@@ -172,7 +164,6 @@ export interface FileRoutesById {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
-  '/tokens': typeof TokensRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
@@ -194,7 +185,6 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
-    | '/tokens'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
@@ -213,7 +203,6 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
-    | '/tokens'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
@@ -233,7 +222,6 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
-    | '/tokens'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
@@ -254,7 +242,6 @@ export interface RootRouteChildren {
   TermosUsoRoute: typeof TermosUsoRoute
   TimeDeInfluencerIaRoute: typeof TimeDeInfluencerIaRoute
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
-  TokensRoute: typeof TokensRoute
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
   ApiPublicEvolutionWebhookRoute: typeof ApiPublicEvolutionWebhookRoute
 }
@@ -338,13 +325,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TimeVendaDeFimDeAnoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tokens': {
-      id: '/tokens'
-      path: '/tokens'
-      fullPath: '/tokens'
-      preLoaderRoute: typeof TokensRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/$lang/': {
       id: '/$lang/'
       path: '/'
@@ -418,7 +398,6 @@ const rootRouteChildren: RootRouteChildren = {
   TermosUsoRoute: TermosUsoRoute,
   TimeDeInfluencerIaRoute: TimeDeInfluencerIaRoute,
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
-  TokensRoute: TokensRoute,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
   ApiPublicEvolutionWebhookRoute: ApiPublicEvolutionWebhookRoute,
 }

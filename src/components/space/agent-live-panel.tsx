@@ -1,7 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react';
-import Link from '@/lib/next-compat/link';
-import { Check, LoaderCircle, Zap, Play, ArrowRight, Clock, AlertCircle } from 'lucide-react';
+import { Check, LoaderCircle, Zap, Play, Clock, AlertCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
@@ -288,7 +287,6 @@ export function AgentLivePanel({
         <div className="ms-live-token-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
         <div className="ms-live-token-detail">
           <span>{tokensToWordsFull(tokensRemaining)} restantes</span>
-          <Link href="/tokens" className="ms-live-token-link">Comprar mais <ArrowRight size={10} /></Link>
         </div>
       </div>
     </aside>

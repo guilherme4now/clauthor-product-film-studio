@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowRight, ArrowUp, Check, CheckCircle2, ChevronRight,
   Clapperboard, Clock,
-  CreditCard, FileText, Home, Key, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
+  CreditCard, FileText, Home, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, MessageSquare, Paperclip, RefreshCw, Search, Settings, ShieldCheck, Sparkles,
   UserRound, X, Zap,
 } from 'lucide-react';
@@ -956,13 +956,11 @@ function SpaceContent() {
                 <div className="ms-account-row"><span>Palavras processadas</span><strong title={TOKEN_TOOLTIP}>{tokensToWordsFull(profile.tokens_used)} / {tokensToWordsFull(profile.tokens_limit)}</strong></div>
                 <div className="ms-account-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
                 {tokenPercent >= 80 && <div className="ms-account-warn"><AlertCircle size={11} /> {tokenPercent >= 95 ? 'Quase esgotado' : 'Palavras acabando'}</div>}
-                <button className="ms-account-btn" onClick={() => navigate('/tokens')}><Key size={13} /> Gerenciar tokens</button>
               </div>
               <div className="ms-account-section">
                 <span className="ms-account-label">Créditos de vídeo</span>
                 <div className="ms-account-row"><span>Saldo atual</span><strong>{profile.credits} crédito(s)</strong></div>
                 <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 6 }}>Vídeos do Time de Influencer IA usam créditos. 5s = 1 crédito, 10s = 2 créditos, 30s = 6 créditos.</p>
-                <button className="ms-account-btn" onClick={() => navigate('/tokens')}><CreditCard size={13} /> Comprar créditos</button>
               </div>
               <div className="ms-account-section">
                 <span className="ms-account-label">Ações</span>
