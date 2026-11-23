@@ -18,3 +18,4 @@
 - [x] Public header: white Apple-style hero instead of pink
 - [x] Apply uploaded C logo to favicon and collapsible workspace sidebar
 - [x] Remove user-facing API token area
+- [ ] Activate Time de Influencer IA in the backend and verify script + video with demo@clauthor.com
