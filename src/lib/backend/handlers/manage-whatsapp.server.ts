@@ -5,6 +5,7 @@ import {
   setInstanceWebhook, webhookUrl, WEBHOOK_EVENTS,
 } from "./shared/evolution.server";
 import { normalizeNumbers, REPLY_MODES, type ReplyMode } from "@/lib/whatsapp/reply-rules";
+import { sendWhatsAppWelcomeOnce, type WhatsAppWelcomeResult } from "./shared/whatsapp-welcome.server";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -137,7 +138,14 @@ export async function handler(req: Request): Promise<Response> {
         connected_at: status === "connected" ? now() : existing?.connected_at ?? null,
         last_checked_at: now(), last_error: null, updated_at: now(),
       }).eq("user_id", userId).select("*").single();
-      return json({ success: true, connection: view((row ?? { instance_name: instanceName, status, phone_number: phoneNumber, reply_mode: "self", allowed_numbers: [] }) as ConnectionRow), qrCode });
+      const savedConnection = (row ?? {
+        id: existing?.id ?? "", user_id: userId, instance_name: instanceName, status, phone_number: phoneNumber,
+        connected_at: status === "connected" ? now() : existing?.connected_at ?? null,
+        reply_mode: existing?.reply_mode ?? "self", allowed_numbers: existing?.allowed_numbers ?? [],
+      }) as ConnectionRow;
+      let welcome: WhatsAppWelcomeResult | null = null;
+      if (status === "connected") welcome = await sendWhatsAppWelcomeOnce(admin, cfg, savedConnection);
+      return json({ success: true, connection: view(savedConnection), qrCode, welcome });
     }
 
     if (!existing) return json({ error: "Nenhuma instância foi cadastrada para este usuário." }, 404);
@@ -154,7 +162,9 @@ export async function handler(req: Request): Promise<Response> {
         status, phone_number: phoneNumber, last_checked_at: now(), updated_at: now(), last_error: null,
         connected_at: status === "connected" ? existing.connected_at ?? now() : existing.connected_at,
       }).eq("user_id", userId).select("*").single();
-      return json({ success: true, connection: view((row ?? existing) as ConnectionRow) });
+      const savedConnection = (row ?? existing) as ConnectionRow;
+      const welcome = status === "connected" ? await sendWhatsAppWelcomeOnce(admin, cfg, savedConnection) : null;
+      return json({ success: true, connection: view(savedConnection), welcome });
     }
 
     const result = await callEvolution(cfg, `/instance/logout/${encodeURIComponent(instance)}`, { method: "DELETE" });

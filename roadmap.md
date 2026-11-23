@@ -20,3 +20,5 @@
 - [x] Remove user-facing API token area
 - [x] Activate Time de Influencer IA in the backend and verify script + 4s video with demo@clauthor.com (1 credit charged, video completed)
 - [x] Move Influencer IA creation into the workspace chat with real live progress and a playable 8s result; require product photo, simplify scripts and preserve the video on return
+- [x] WhatsApp: automatic, idempotent greeting with the contracted service (unit tested; live delivery still depends on the Evolution certificate repair)
+- [x] Workspace activity page: open WhatsApp conversations, generated videos and current credit balance (verified with demo account on desktop/mobile)

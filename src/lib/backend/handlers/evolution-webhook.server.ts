@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createServiceClient, env, type AnyClient } from "../clients.server";
 import { fetchOwnerPhone, loadEvolutionConfig, ownerFromPayload, sendImage, sendText, sentMessageId, type EvolutionConfig } from "./shared/evolution.server";
 import { runWhatsAppBrain } from "./shared/whatsapp-brain.server";
+import { sendWhatsAppWelcomeOnce } from "./shared/whatsapp-welcome.server";
 import { AGENT_MARKER, decideReply, type ReplyMode } from "@/lib/whatsapp/reply-rules";
 
 const PayloadSchema = z.object({
@@ -146,12 +147,17 @@ export async function handler(req: Request): Promise<Response> {
   if (event === "connection.update") {
     const state = String(data?.state ?? "").toLowerCase();
     const status = state === "open" ? "connected" : state === "connecting" ? "connecting" : state === "close" ? "disconnected" : conn.status;
-    const owner = ownerFromPayload(data);
+    let owner = ownerFromPayload(data) ?? conn.phone_number;
+    const cfg = status === "connected" ? await loadEvolutionConfig(admin) : null;
+    if (status === "connected" && !owner && cfg) owner = await fetchOwnerPhone(cfg, instanceName);
     await admin.from("whatsapp_connections").update({
-      status, ...(owner ? { phone_number: owner } : {}), ...(status === "connected" ? { connected_at: new Date().toISOString() } : {}),
+      status, ...(owner ? { phone_number: owner } : {}), ...(status === "connected" ? { connected_at: conn.status === "connected" ? undefined : new Date().toISOString() } : {}),
       last_checked_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     }).eq("instance_name", instanceName);
-    return ok({ status });
+    const welcome = status === "connected" && cfg
+      ? await sendWhatsAppWelcomeOnce(admin, cfg, { ...conn, phone_number: owner })
+      : null;
+    return ok({ status, ...(welcome ? { welcome } : {}) });
   }
 
   if (event !== "messages.upsert") return ok({ ignored: event });

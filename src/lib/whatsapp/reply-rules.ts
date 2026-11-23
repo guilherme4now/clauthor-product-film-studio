@@ -1,3 +1,5 @@
+import { WHATSAPP_WELCOME_OPENING } from './welcome-message';
+
 /**
  * Decides whether the ClAuthor agents should answer an incoming WhatsApp message.
  * Pure module (no server imports) so it can be unit tested and reused by the UI.
@@ -62,7 +64,7 @@ export function decideReply(
   if (isIgnoredChat(msg.remoteJid)) return { answer: false, reason: 'group_or_broadcast' };
   const text = msg.text.trim();
   if (!text) return { answer: false, reason: 'empty' };
-  if (text.startsWith(AGENT_MARKER)) return { answer: false, reason: 'agent_message' };
+  if (text.startsWith(AGENT_MARKER) || text.startsWith(WHATSAPP_WELCOME_OPENING)) return { answer: false, reason: 'automatic_message' };
 
   const phone = senderPhone(msg);
   const owner = settings.ownerPhone ?? '';

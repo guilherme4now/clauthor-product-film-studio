@@ -26,8 +26,9 @@ import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-
 import { InfluencerWizard } from '@/components/landing/influencer-wizard';
 import { WhatsAppAgentCta } from '@/components/landing/whatsapp-agent-cta';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
+import { ActivityDashboard } from '@/components/space/activity-dashboard';
 
-type View = 'home' | 'influencer' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history';
+type View = 'home' | 'influencer' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
 type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
 type Profile = {
@@ -49,7 +50,7 @@ type TeamSubscription = { squad_id: string; status: string };
 
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 
-const VIEWS: View[] = ['home', 'influencer', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history'];
+const VIEWS: View[] = ['home', 'influencer', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
 const readView = (raw: string | null): View => (VIEWS.includes(raw as View) ? (raw as View) : 'home');
 
 const integrationIcons: Record<string, typeof Mail> = {
@@ -464,6 +465,7 @@ function SpaceContent() {
     account: 'Conta',
     agents: 'Central de agentes',
     history: 'Histórico de conversas',
+    activity: 'Acompanhamento',
   };
 
   return (
@@ -734,6 +736,17 @@ function SpaceContent() {
                 </div>
               )}
             </div>
+          )}
+
+          {/* ── Real WhatsApp conversations, generated videos and current credits ── */}
+          {view === 'activity' && auth.userId && (
+            <ActivityDashboard
+              userId={auth.userId}
+              initialCredits={profile.credits}
+              onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
+              onOpenInfluencer={() => setView('influencer')}
+              onConnectWhatsApp={() => setShowWhatsappConnection(true)}
+            />
           )}
 
           {/* ── Briefing view ── */}

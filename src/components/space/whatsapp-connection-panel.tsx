@@ -19,6 +19,17 @@ function qrImageSource(value: string) {
   return value.startsWith('data:image/') ? value : `data:image/png;base64,${value}`;
 }
 
+type WelcomeState = { status: 'sent' | 'already_sent' | 'pending' | 'skipped' | 'failed'; error?: string } | null | undefined;
+
+function welcomeFeedback(welcome: WelcomeState): string {
+  if (welcome?.status === 'sent') return 'WhatsApp conectado. A saudação com seu serviço contratado foi enviada na conversa com você mesmo.';
+  if (welcome?.status === 'already_sent') return 'WhatsApp conectado. A saudação automática já foi enviada anteriormente.';
+  if (welcome?.status === 'pending') return 'WhatsApp conectado. A saudação automática está sendo enviada.';
+  if (welcome?.status === 'skipped') return 'WhatsApp conectado. A saudação será enviada assim que o número for identificado.';
+  if (welcome?.status === 'failed') return `WhatsApp conectado, mas a saudação não foi enviada. ${welcome.error ?? 'Ela será tentada novamente na próxima atualização.'}`;
+  return 'WhatsApp conectado.';
+}
+
 export function WhatsAppConnectionPanel({ userId, onClose, onStateChange }: Props) {
   const defaultInstance = useMemo(() => `clauthor_user_${userId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10)}`, [userId]);
   const [instanceName, setInstanceName] = useState(defaultInstance);
@@ -38,14 +49,17 @@ export function WhatsAppConnectionPanel({ userId, onClose, onStateChange }: Prop
     });
     if (invokeError) throw new Error(invokeError.message || 'Não foi possível falar com o servidor.');
     if (data?.error) throw new Error(data.error);
-    return data as { connection: Connection; qrCode?: string | null };
+    return data as { connection: Connection; qrCode?: string | null; welcome?: { status: 'sent' | 'already_sent' | 'pending' | 'skipped' | 'failed'; error?: string } | null };
   }, [instanceName]);
 
   const refreshStatus = useCallback(async () => {
     try {
       const data = await call('status');
       setConnection(data.connection);
-      if (data.connection.status === 'connected') onStateChange('connected');
+      if (data.connection.status === 'connected') {
+        onStateChange('connected');
+        setMessage(welcomeFeedback(data.welcome));
+      }
     } catch {
       // Enquanto a função ainda não estiver publicada, não transformar o polling em erro visual.
     }
@@ -100,7 +114,7 @@ export function WhatsAppConnectionPanel({ userId, onClose, onStateChange }: Prop
       setQrCode(data.qrCode ?? null);
       if (data.connection.status === 'connected') {
         onStateChange('connected');
-        setMessage('WhatsApp conectado.');
+        setMessage(welcomeFeedback(data.welcome));
       } else {
         setMessage('Aponte a câmera do WhatsApp para o QR Code.');
       }
