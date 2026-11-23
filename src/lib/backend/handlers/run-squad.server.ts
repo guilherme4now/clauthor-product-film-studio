@@ -158,7 +158,7 @@ export async function handler(req: Request): Promise<Response> {
   const supabaseUrl = env("SUPABASE_URL")!;
 
 
-  const aiApiKey = env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY");
+  const aiApiKey = (env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY") ?? "lovable-ai-gateway");
 
   const db: Db = {
     url: supabaseUrl,

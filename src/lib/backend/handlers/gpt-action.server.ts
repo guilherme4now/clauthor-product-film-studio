@@ -1,3 +1,4 @@
+import { geminiFetch } from "./shared/gateway-fetch.server";
 import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
 // Edge Function: gpt-action
@@ -31,7 +32,7 @@ async function callGeminiWithRetry(
 ): Promise<{ ok: boolean; status: number; text: string; data?: Record<string, unknown> }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
   for (let attempt = 0; attempt < AI_MAX_RETRIES; attempt++) {
-    const resp = await fetch(url, {
+    const resp = await geminiFetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -75,7 +76,7 @@ export async function handler(req: Request): Promise<Response> {
 
   const supabaseUrl = env("SUPABASE_URL")!;
 
-  const aiApiKey = env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY");
+  const aiApiKey = (env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY") ?? "lovable-ai-gateway");
 
   const serviceHeaders = {
     

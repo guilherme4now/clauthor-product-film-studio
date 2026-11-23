@@ -1,3 +1,4 @@
+import { geminiFetch } from "./gateway-fetch.server";
 const GEMINI_MODEL = "gemini-2.0-flash";
 const AI_MAX_RETRIES = 3;
 const AI_RETRY_BASE_MS = 1000;
@@ -26,7 +27,7 @@ export async function callGemini(
   for (let attempt = 0; attempt < AI_MAX_RETRIES; attempt++) {
     let resp: Response;
     try {
-      resp = await fetch(url, {
+      resp = await geminiFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body,

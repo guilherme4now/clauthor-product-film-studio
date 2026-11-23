@@ -309,7 +309,10 @@ function SpaceContent() {
       }
       const teamId = data?.squad_id;
       if (!teamId) { setDisambiguation({ reason: 'Não foi possível identificar o fluxo.' }); setRouting(false); return; }
+      const routedTeam = allTeams.find((s) => s.id === teamId);
+      if (routedTeam?.usesReelsStudio) { setView('reels'); return; }
       const isSubscribed = subscribedTeamIds.has(teamId);
+      if (routedTeam?.usesWizard && isSubscribed) { setView('influencer'); return; }
       if (!isSubscribed) {
         const team = allTeams.find((s) => s.id === teamId);
         if (team) setHiringTeam(team);

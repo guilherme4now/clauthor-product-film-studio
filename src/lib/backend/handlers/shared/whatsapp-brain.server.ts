@@ -1,3 +1,4 @@
+import { geminiFetch } from "./gateway-fetch.server";
 import { env, type AnyClient } from "../../clients.server";
 
 const TEXT_MODEL = "gemini-2.5-flash";
@@ -27,7 +28,7 @@ async function gemini(apiKey: string, model: string, body: unknown, timeoutMs: n
   for (let attempt = 0; attempt < 3; attempt++) {
     let resp: Response;
     try {
-      resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      resp = await geminiFetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify(body),
@@ -71,7 +72,7 @@ function parseDecision(raw: string): { agent: string; reply: string; wants_image
 
 /** Runs the agent team for one WhatsApp message, with token reservation and settlement. */
 export async function runWhatsAppBrain(admin: AnyClient, userId: string, message: string, history: HistoryItem[]): Promise<BrainOutcome> {
-  const apiKey = env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY");
+  const apiKey = (env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY") ?? "lovable-ai-gateway");
   if (!apiKey) {
     return { kind: "error", userMessage: "Os agentes ainda não estão ativos: falta configurar a chave de IA no ClAuthor.", detail: "missing GEMINI_API_KEY" };
   }
