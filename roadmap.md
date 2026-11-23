@@ -1,7 +1,7 @@
 # Roadmap
 
 - [x] Prova de conceito controlada do Sherlock 0.16.2: serviço isolado, tela somente para admin, consulta real ao GitHub e diagnóstico completo sem secrets (desktop, celular e falha técnica testados)
-- [ ] Sherlock PoC no site publicado — requer hospedar o runner Python em HTTPS e configurar o segredo compartilhado; sem isso a tela informa indisponibilidade real
+- [ ] Sherlock PoC no site publicado — publicar o runner Python no Railway, configurar URL HTTPS e segredo compartilhado, republicar e testar no domínio
 
 - [x] Time de Produção de Reels IA — primeira versão integrada: equipe, dashboard, uploads, templates, Brand Kit, dualidade, textos com IA, pipeline, aprovação, feed e exportação 9:16 (testada de ponta a ponta)
 - [ ] Reels — próxima fase: Produção em Lote, calendário e publicação pela API oficial da Meta

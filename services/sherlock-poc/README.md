@@ -28,6 +28,10 @@ Build this directory as an isolated container and deploy it to a Python-capable 
 
 The app's published server runtime cannot spawn Python processes. Without a reachable deployed runner, the admin panel deliberately reports the integration as unavailable and shows the full technical error; it never substitutes sample results.
 
+### Railway
+
+`railway.json` selects this directory's Dockerfile and the isolated runner start command. Deploy with this directory as the service root, then generate a Railway domain on port `8765`. Configure `SHERLOCK_POC_SHARED_SECRET` on both Railway and the ClAuthor backend, and set the app's `SHERLOCK_POC_RUNNER_URL` to the generated HTTPS origin. The runner refuses public non-loopback operation without the shared secret.
+
 Endpoints:
 
 - `GET /health`: installation/version report.
