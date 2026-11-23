@@ -577,6 +577,13 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .aw-agents, .aw-main, .aw-live { width:100%; }
   .aw-agent-list { display:flex; overflow-x:auto; scroll-snap-type:x proximity; }
   .aw-agent { flex:0 0 164px; scroll-snap-align:start; }
+  .ms-chat-home { display:flex; flex-direction:column; }
+  .ms-welcome-panel { order:1; }
+  .ms-starter-prompts { order:2; }
+  .ms-chat-hero { order:3; }
+  .ms-quick-agents { order:4; }
+  .ms-chat-home > .whatsapp-agent-cta { order:5; }
+  .ms-recent-conversations { order:6; }
   .aw-orchestrator-note { display:none; }
   .aw-live { display:block; }
   .aw-live-visual { height:190px; min-height:0; }
