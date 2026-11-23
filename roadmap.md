@@ -13,3 +13,4 @@
 - [x] Home page: "one click, the agents create everything" copy + live one-click demo
 - [x] Sign-up: Google button and no email confirmation step (user chose)
 - [x] Estúdio: AI proposal of concept and texts from objective, audience and product (signed-in only)
+- [ ] Responsive agent chat redesign: agents on the left, live action on the right, in both the user workspace and the public site demo

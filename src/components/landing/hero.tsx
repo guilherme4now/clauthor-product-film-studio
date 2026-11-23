@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { localizedPath } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
+import { AgentWorkspaceLayout, type AgentSceneAgent } from '@/components/shared/agent-workspace-layout';
 
 type Solution = {
   id: string;
@@ -96,6 +97,14 @@ function demoConversation(title: string): { agent: string; text: string }[] {
 }
 
 type Phase = 'idle' | 'selecting' | 'processing' | 'done';
+
+const DEMO_ROSTER: AgentSceneAgent[] = [
+  { id: 'coordinator', name: 'Coordenador', role: 'Orquestração', activity: 'Organizando o desafio' },
+  { id: 'strategist', name: 'Estrategista', role: 'Estratégia', activity: 'Desenhando o plano' },
+  { id: 'copywriter', name: 'Copywriter', role: 'Textos', activity: 'Criando textos e legendas' },
+  { id: 'art-director', name: 'Diretor de Arte', role: 'Criação visual', activity: 'Criando as imagens' },
+  { id: 'reviewer', name: 'Revisor', role: 'Qualidade', activity: 'Revisando a entrega' },
+];
 
 export function Hero() {
   const { locale } = useI18n();
@@ -323,7 +332,7 @@ export function Hero() {
             onClick={closeModal}
           >
             <motion.div
-              className="hero-solutions-modal"
+              className={`hero-solutions-modal ${demoSolution ? 'hero-solutions-modal-demo' : ''}`}
               initial={{ scale: 0.92, y: 20 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.92, y: 20 }}
@@ -334,28 +343,37 @@ export function Hero() {
                 <X size={18} />
               </button>
               {demoSolution ? (
-                <div className="hero-demo">
-                  <h2>{demoSolution.title}: os agentes já estão trabalhando</h2>
-                  <p>Um clique e a equipe começou. Veja a conversa entre eles:</p>
-                  <div className="hero-demo-chat" aria-live="polite">
-                    {demoConversation(demoSolution.title).slice(0, demoStep).map((line) => (
-                      <motion.div key={line.agent} className="hero-demo-line" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-                        <strong>{line.agent}</strong>
-                        <span>{line.text}</span>
-                      </motion.div>
-                    ))}
-                    {demoStep < demoConversation(demoSolution.title).length && (
-                      <div className="hero-demo-typing"><Loader2 size={13} className="hero-solutions-spinner" /> Agentes conversando...</div>
-                    )}
-                  </div>
-                  {demoStep >= demoConversation(demoSolution.title).length ? (
-                    <div className="hero-demo-done">
-                      <span><Check size={15} /> Entrega pronta. Crie sua conta em segundos para receber a sua de verdade.</span>
-                      <button type="button" className="btn-primary" onClick={goToSignup}>Receber minha entrega <ArrowRight size={15} /></button>
+                <AgentWorkspaceLayout
+                  state={demoStep >= demoConversation(demoSolution.title).length ? 'done' : 'working'}
+                  activeStep={Math.min(demoStep, DEMO_ROSTER.length - 1)}
+                  request={demoSolution.title}
+                  roster={DEMO_ROSTER}
+                  className="aw-layout-public"
+                >
+                  <div className="hero-demo">
+                    <span className="hero-eyebrow">DESAFIO EM ANDAMENTO</span>
+                    <h2>{demoSolution.title}</h2>
+                    <p>Os agentes conversam, criam e revisam. Você acompanha tudo por aqui.</p>
+                    <div className="hero-demo-chat" aria-live="polite">
+                      {demoConversation(demoSolution.title).slice(0, demoStep).map((line) => (
+                        <motion.div key={line.agent} className="hero-demo-line" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+                          <strong>{line.agent}</strong>
+                          <span>{line.text}</span>
+                        </motion.div>
+                      ))}
+                      {demoStep < demoConversation(demoSolution.title).length && (
+                        <div className="hero-demo-typing"><Loader2 size={13} className="hero-solutions-spinner" /> Agentes conversando...</div>
+                      )}
                     </div>
-                  ) : null}
-                  <button type="button" className="btn-ghost hero-demo-back" onClick={() => { setDemoSolution(null); setDemoStep(0); }}>Escolher outro desafio</button>
-                </div>
+                    {demoStep >= demoConversation(demoSolution.title).length ? (
+                      <div className="hero-demo-done">
+                        <span><Check size={15} /> Entrega pronta. Crie sua conta em segundos para receber a sua de verdade.</span>
+                        <button type="button" className="btn-primary" onClick={goToSignup}>Receber minha entrega <ArrowRight size={15} /></button>
+                      </div>
+                    ) : null}
+                    <button type="button" className="btn-ghost hero-demo-back" onClick={() => { setDemoSolution(null); setDemoStep(0); }}>Escolher outro desafio</button>
+                  </div>
+                </AgentWorkspaceLayout>
               ) : (
                 <>
                   <h2>Qual desafio você quer resolver?</h2>

@@ -25,6 +25,7 @@ import { AgentLivePanel } from '@/components/space/agent-live-panel';
 import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-panel';
 import { InfluencerWizard } from '@/components/landing/influencer-wizard';
 import { WhatsAppAgentCta } from '@/components/landing/whatsapp-agent-cta';
+import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 
 type View = 'home' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history';
 
@@ -468,9 +469,9 @@ function SpaceContent() {
   return (
     <div className="app-content-wide workspace-surface">
       {/* Token chip + title */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-.03em' }}>{headerTitle[view]}</h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div className="ms-workspace-heading">
+        <h1>{headerTitle[view]}</h1>
+        <div>
           <div className="ms-credit-chip" title="Créditos para gerar vídeos">
             <Sparkles size={12} /><span>{profile.credits} créditos</span>
           </div>
@@ -486,6 +487,7 @@ function SpaceContent() {
       <div className="ms-content-body">
           {/* ── Home view (chat-first) ── */}
           {view === 'home' && (
+            <AgentWorkspaceLayout state={routing ? 'working' : 'idle'} request={freeText} className="ms-home-workspace">
             <div className="ms-chat-home">
               <div className="ms-welcome-panel">
                 <div>
@@ -615,6 +617,7 @@ function SpaceContent() {
                 )}
               </div>
             </div>
+            </AgentWorkspaceLayout>
           )}
 
           {/* ── Agents view ── */}
