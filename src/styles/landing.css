@@ -1,4 +1,29 @@
 /* Public primitives — token-driven, shared with both color schemes. */
+.public-site { min-height:100dvh; background:var(--bg); color:var(--text); font-family:var(--font-inter),sans-serif; }
+html:not(.light) .public-site :is(.nav-brand, .infl-brand, .year-end-brand) img { filter:none; }
+.public-dark-section,
+.public-site :is(.hero-solutions-panel, .hero-product-preview, .hero-solutions-modal-demo, .aw-layout) {
+  --scheme-background:240 6% 4%;
+  --scheme-foreground:0 0% 98%;
+  --scheme-primary-foreground:0 0% 100%;
+  --scheme-border:240 4% 16%;
+  --scheme-input:240 4% 18%;
+  --bg:hsl(240 6% 4%);
+  --surface:hsl(240 5% 7%);
+  --surface-2:hsl(240 4% 10%);
+  --text:hsl(0 0% 98%);
+  --text-2:hsl(240 5% 72%);
+  --text-3:hsl(240 4% 52%);
+  --border:hsl(0 0% 100% / .08);
+  --border-2:hsl(0 0% 100% / .14);
+  --border-color:hsl(var(--scheme-border));
+  --background:hsl(var(--scheme-background));
+  --foreground:hsl(var(--scheme-foreground));
+  --shadow-card:0 1px 0 hsl(0 0% 100% / .04) inset, 0 24px 60px -32px hsl(0 0% 0% / .8);
+  color:var(--text);
+  color-scheme:dark;
+}
+.public-dark-section { background:var(--bg); color:var(--text); }
 .section, .live-section, .faq-section, .testimonials-section { padding: 88px 0; scroll-margin-top: 90px; }
 .section-inner, .live-inner, .showcase-layout, .nav-inner, .footer-inner, .footer-bottom, .proof-bar { width: min(1180px, calc(100% - 48px)); margin-inline: auto; }
 .section-title { max-width: 750px; margin: 12px 0 18px; font: 600 clamp(28px, 3.4vw, 44px)/1.17 var(--font-sora), sans-serif; letter-spacing: -.045em; text-wrap: balance; }

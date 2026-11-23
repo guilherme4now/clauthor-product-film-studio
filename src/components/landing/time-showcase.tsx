@@ -27,7 +27,7 @@ export function TimeShowcase() {
   const activeTeams = teams.filter((s) => !s.comingSoon);
 
   return (
-    <section className="section" id="times-showcase" style={{ background: 'var(--bg)' }}>
+    <section className="section public-dark-section" id="times-showcase" style={{ background: 'var(--bg)' }}>
       <div className="showcase-layout">
         <div className="showcase-intro">
           <p className="section-eyebrow">{t('showcase.eyebrow')}</p>

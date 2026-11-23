@@ -165,7 +165,8 @@
   color-scheme: dark;
 }
 
-.light {
+.light,
+.public-site {
   --scheme-background: 0 0% 99%;
   --scheme-foreground: 240 10% 6%;
   --scheme-card: 0 0% 100%;

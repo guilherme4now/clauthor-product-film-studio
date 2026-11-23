@@ -19,7 +19,7 @@ export function HomePage() {
   const { locale } = useI18n();
   const proof = getMessages(locale).proof;
   return (
-    <>
+    <div className="public-site">
       <Navbar />
       <Hero />
       <WhatsAppAgentCta />
@@ -40,7 +40,7 @@ export function HomePage() {
       <Pricing />
       <CallToAction />
       <Footer />
-    </>
+    </div>
   );
 }
 
@@ -49,11 +49,11 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   const { legal } = getMessages(locale);
   const doc = kind === 'terms' ? legal.terms : legal.privacy;
   return (
-    <>
+    <div className="public-site">
       <Navbar />
       <LegalDocument eyebrow={legal.eyebrow} title={doc.title} updated={legal.updated} sections={doc.sections} />
       <Footer />
-    </>
+    </div>
   );
 }
 

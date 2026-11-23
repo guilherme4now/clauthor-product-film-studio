@@ -194,7 +194,7 @@ export function LiveSimulationSection({ compact = false }: { compact?: boolean }
   }
 
   return (
-    <section className="live-section" id="live-simulation">
+    <section className="live-section public-dark-section" id="live-simulation">
       <div className="live-inner">{content}</div>
     </section>
   );

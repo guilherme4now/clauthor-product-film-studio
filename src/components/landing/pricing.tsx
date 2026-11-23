@@ -15,7 +15,7 @@ export function Pricing() {
   const { locale, t, raw } = useI18n();
   const copy = raw<Record<string, PlanCopy>>('pricing.plans');
   return (
-    <section className="section" id="planos">
+    <section className="section public-dark-section" id="planos">
       <div className="section-inner">
         <p className="section-eyebrow">{t('pricing.eyebrow')}</p>
         <h2 className="section-title">{t('pricing.title')}</h2>
