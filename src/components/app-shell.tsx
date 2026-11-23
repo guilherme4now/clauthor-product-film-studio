@@ -64,7 +64,6 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
-  { label: 'Time de Produção de Reels IA', href: '/space?view=reels', icon: Clapperboard },
   { label: 'Agentes', href: '/space?view=agents', icon: Sparkles },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Acompanhamento', href: '/space?view=activity', icon: Radio },
