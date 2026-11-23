@@ -19,3 +19,4 @@
 - [x] Apply uploaded C logo to favicon and collapsible workspace sidebar
 - [x] Remove user-facing API token area
 - [x] Activate Time de Influencer IA in the backend and verify script + 4s video with demo@clauthor.com (1 credit charged, video completed)
+- [x] Move Influencer IA creation into the workspace chat with real live progress and a playable 8s result; require product photo, simplify scripts and preserve the video on return

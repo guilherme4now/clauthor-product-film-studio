@@ -11,7 +11,8 @@ export const VIDEO_FORMATS: { value: VideoFormat; label: string; hint: string }[
   { value: "horizontal", label: "Horizontal", hint: "YouTube e anúncios" },
 ];
 
-export const VIDEO_DURATIONS = [4, 6, 8] as const;
+// Product-image videos use 8 seconds for better motion and speech; shorter legacy prices remain in CREDIT_COSTS.
+export const VIDEO_DURATIONS = [8] as const;
 
 export const CREDIT_COSTS: Record<number, number> = {
   4: 1,
@@ -62,6 +63,7 @@ export interface VideoGeneration {
   videoUrl: string | null;
   errorMessage: string | null;
   createdAt: string;
+  updatedAt: string;
 }
 
 interface CampaignRow {
@@ -191,7 +193,7 @@ export async function getVideoStatus(generationId: string): Promise<{ status: Vi
 export async function loadVideoGenerations(campaignId?: string): Promise<VideoGeneration[]> {
   let query = supabase
     .from("video_generations")
-    .select("id, status, duration_seconds, credits_cost, video_url, error_message, created_at")
+    .select("id, status, duration_seconds, credits_cost, video_url, error_message, created_at, updated_at")
     .order("created_at", { ascending: false })
     .limit(20);
   if (campaignId) {
@@ -207,6 +209,7 @@ export async function loadVideoGenerations(campaignId?: string): Promise<VideoGe
     videoUrl: row.video_url,
     errorMessage: row.error_message,
     createdAt: row.created_at ?? "",
+    updatedAt: row.updated_at ?? row.created_at ?? "",
   }));
 }
 

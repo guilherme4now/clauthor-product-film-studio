@@ -15,6 +15,7 @@ interface Props {
   creditCost: number | null;
   creditLoading: boolean;
   creditError: string;
+  hasProductImage: boolean;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -47,12 +48,12 @@ function ListItems({ items }: { items?: string[] }) {
   );
 }
 
-export function InfluencerPlanResult({ plan, brief, accent, demoMode, demoMessage, onAdjust, onBack, onGenerate, creditsAvailable, creditCost, creditLoading, creditError }: Props) {
+export function InfluencerPlanResult({ plan, brief, accent, demoMode, demoMessage, onAdjust, onBack, onGenerate, creditsAvailable, creditCost, creditLoading, creditError, hasProductImage }: Props) {
   const formatLabel = VIDEO_FORMATS.find((format) => format.value === brief.format)?.label ?? brief.format;
   const scenes = plan.roteiro?.cenas ?? [];
   const reviewerApproved = plan.revisora?.aprovado === true;
   const enoughCredits = creditsAvailable !== null && creditCost !== null && creditsAvailable >= creditCost;
-  const canGenerate = !demoMode && reviewerApproved && !creditLoading && !creditError && enoughCredits;
+  const canGenerate = !demoMode && reviewerApproved && hasProductImage && brief.durationSeconds === 8 && !creditLoading && !creditError && enoughCredits;
 
   return (
     <div className="infl-step">
@@ -155,6 +156,8 @@ export function InfluencerPlanResult({ plan, brief, accent, demoMode, demoMessag
         </div>
       </div>
 
+      {!hasProductImage && <div className="infl-plan-notice">Para não trocar sua embalagem, volte ao produto e envie uma foto real e nítida antes de gerar.</div>}
+      {brief.durationSeconds !== 8 && <div className="infl-plan-notice">Este roteiro antigo precisa ser ajustado para 8 segundos para dar espaço à apresentação, à fala e aos movimentos naturais.</div>}
       {demoMode && <div className="infl-plan-notice">Esta campanha está em modo de demonstração; não é possível iniciar uma geração real.</div>}
       {creditError && <div className="infl-plan-notice">Não foi possível confirmar seu saldo: {creditError} A geração foi bloqueada por segurança.</div>}
       {!demoMode && !creditLoading && !creditError && reviewerApproved && !enoughCredits && (
@@ -170,7 +173,7 @@ export function InfluencerPlanResult({ plan, brief, accent, demoMode, demoMessag
         </button>
         <button className="btn-primary" onClick={onGenerate} disabled={!canGenerate} style={{ background: accent, opacity: canGenerate ? 1 : 0.55 }}>
           {creditLoading ? <LoaderCircle size={15} className="auth-spinner" /> : reviewerApproved ? <Film size={15} /> : <CheckCircle2 size={15} />}
-          {demoMode ? 'Demonstração — geração indisponível' : !reviewerApproved ? 'Ajuste o roteiro para continuar' : creditLoading ? 'Verificando saldo…' : creditError ? 'Saldo indisponível' : !enoughCredits ? 'Créditos insuficientes' : `Aprovar roteiro e gerar · ${creditCost} crédito(s)`}
+          {demoMode ? 'Demonstração — geração indisponível' : !hasProductImage ? 'Envie a foto do produto para gerar' : brief.durationSeconds !== 8 ? 'Ajuste o roteiro para 8 segundos' : !reviewerApproved ? 'Ajuste o roteiro para continuar' : creditLoading ? 'Verificando saldo…' : creditError ? 'Saldo indisponível' : !enoughCredits ? 'Créditos insuficientes' : `Aprovar roteiro e gerar · ${creditCost} crédito(s)`}
         </button>
       </div>
     </div>

@@ -27,7 +27,7 @@ import { InfluencerWizard } from '@/components/landing/influencer-wizard';
 import { WhatsAppAgentCta } from '@/components/landing/whatsapp-agent-cta';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 
-type View = 'home' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history';
+type View = 'home' | 'influencer' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history';
 
 type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
 type Profile = {
@@ -49,7 +49,7 @@ type TeamSubscription = { squad_id: string; status: string };
 
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 
-const VIEWS: View[] = ['home', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history'];
+const VIEWS: View[] = ['home', 'influencer', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history'];
 const readView = (raw: string | null): View => (VIEWS.includes(raw as View) ? (raw as View) : 'home');
 
 const integrationIcons: Record<string, typeof Mail> = {
@@ -132,7 +132,6 @@ function SpaceContent() {
   );
   const [connectingIntegration, setConnectingIntegration] = useState<Integration | null>(null);
   const [showWhatsappConnection, setShowWhatsappConnection] = useState(false);
-  const [wizardTeam, setWizardTeam] = useState<TeamTemplate | null>(null);
   const [agentSearch, setAgentSearch] = useState('');
   const [historySearch, setHistorySearch] = useState('');
   const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
@@ -407,7 +406,7 @@ function SpaceContent() {
 
   const openTeam = (team: TeamTemplate) => {
     const need = needs.find((n) => n.squadId === team.id);
-    if (team.usesWizard) { setWizardTeam(team); return; }
+    if (team.usesWizard) { setView('influencer'); return; }
     if (need) { selectNeed(need); return; }
     const customNeed = getNeedById('custom');
     if (!customNeed) return;
@@ -456,6 +455,7 @@ function SpaceContent() {
 
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
+    influencer: 'Time de Influencer IA',
     briefing: selectedNeed?.title ?? 'Briefing',
     preview: 'Revisar antes de começar',
     execution: PHASE_TEXT[executionPhase],
@@ -485,6 +485,15 @@ function SpaceContent() {
       </div>
 
       <div className="ms-content-body">
+          {view === 'influencer' && influencerTeam && (
+            <InfluencerWizard
+              team={influencerTeam}
+              variant="workspace"
+              onClose={() => setView('home')}
+              onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
+            />
+          )}
+
           {/* ── Home view (chat-first) ── */}
           {view === 'home' && (
             <AgentWorkspaceLayout state={routing ? 'working' : 'idle'} request={freeText} className="ms-home-workspace">
@@ -512,7 +521,7 @@ function SpaceContent() {
               <div className="ms-quick-agents">
                 <div className="ms-quick-agents-row">
                   {influencerTeam && (
-                    <button className="ms-quick-agent-pill" onClick={() => setWizardTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
+                    <button className="ms-quick-agent-pill" onClick={() => openTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
                       <Clapperboard size={14} /><span>Influencer IA</span>
                     </button>
                   )}
@@ -1052,9 +1061,6 @@ function SpaceContent() {
             {supportError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {supportError}</div>}
           </div>
         </div>
-      )}
-      {wizardTeam && (
-        <InfluencerWizard team={wizardTeam} onClose={() => setWizardTeam(null)} />
       )}
     </div>
   );

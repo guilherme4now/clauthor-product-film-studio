@@ -32,10 +32,11 @@ export function InfluencerProductStep({ value, imagePath, onChange, onImageChang
 
       <InfluencerImageField
         kind="product"
-        label="Foto do produto"
-        hint="Enviar foto do produto (PNG, JPG ou WebP)"
+        label="Foto real do produto"
+        hint="Enviar foto nítida da embalagem (PNG, JPG ou WebP)"
         path={imagePath}
         onChange={onImageChange}
+        required
       />
 
       <label className="infl-check">

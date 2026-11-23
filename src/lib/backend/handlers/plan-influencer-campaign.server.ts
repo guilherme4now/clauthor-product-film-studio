@@ -1,6 +1,7 @@
 import { GatewayError, PaymentRequiredError, RateLimitError, generateChatCompletion, type GeminiChatMessage } from '@lovable.dev/ai-gateway';
 import { createServiceClient, type AnyClient } from "../clients.server";
 import { userResponseFor } from "./shared/supabase-http.server";
+import { validateInfluencerPlanTiming } from "@/lib/influencer-quality-rules";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +11,7 @@ const corsHeaders = {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORMAT_RATIOS: Record<string, string> = { vertical: "9:16", horizontal: "16:9" };
-const ALLOWED_DURATIONS = [4, 6, 8];
+const ALLOWED_DURATIONS = [8];
 const STALE_PLANNING_MS = 5 * 60 * 1000;
 const STORAGE_BUCKET = "squad-attachments";
 const GEMINI_MODEL = "google/gemini-3.8-flash";
@@ -38,6 +39,10 @@ Regras obrigatórias:
 - Nao invente precos, descontos, garantias, resultados, depoimentos, beneficios nao informados, certificacoes ou promessas medicas/financeiras.
 - Se faltar informacao importante do produto, o Analista deve apontar nos campos "missingInfo".
 - Respeite exatamente a duracao e o formato pedidos.
+- Para 4s: apenas 1 cena e no maximo 7 palavras faladas no total. Para 6s: no maximo 2 cenas e 11 palavras. Para 8s: no maximo 2 cenas e 15 palavras.
+- A soma das duracoes das cenas precisa ser exatamente a duracao escolhida. Prefira uma tomada continua, gestos naturais e uma acao de produto clara.
+- Nao proponha legendas, textos na tela, nomes sobrepostos ou logotipos gerados. A chamada final sera usada na legenda da publicacao, nao como texto no video.
+- Descreva aparencia natural, pele realista, maos anatomicamente corretas e movimento suave; evite poses estaticas, cortes abruptos e mudancas de identidade ou embalagem.
 - O roteiro deve ser aprovado pelo usuario antes de gerar o video.
 - O campo de perfil informa apenas uma preferencia: se estiver como auto, os agentes devem escolher a melhor identidade para o produto e o publico; se estiver como mulher ou homem, respeite essa escolha.
 - Nome, idade e detalhes visuais vazios devem ser criados pelos agentes de forma coerente, sem pedir ao usuario para preencher mais campos.
@@ -106,7 +111,7 @@ async function callPlanner(messages: GeminiChatMessage[]): Promise<{ content: st
   }
 }
 
-function readPlan(content: string): Record<string, unknown> {
+function readPlan(content: string, durationSeconds: number): Record<string, unknown> {
   let plan: Record<string, any>;
   try {
     plan = JSON.parse(content);
@@ -119,6 +124,8 @@ function readPlan(content: string): Record<string, unknown> {
     plan['roteiro'].cenas.length > 0 &&
     typeof plan?.['revisora']?.aprovado !== "undefined";
   if (!complete) throw new Error("O plano gerado veio incompleto. Tente novamente.");
+  const qualityProblems = validateInfluencerPlanTiming(plan as { roteiro?: { cenas?: Array<{ fala?: string; duracaoSegundos?: number }> } }, durationSeconds);
+  if (qualityProblems.length > 0) throw new Error(`O roteiro precisa ser mais simples para caber naturalmente no vídeo. ${qualityProblems.join(' ')}`);
   return plan;
 }
 
@@ -195,14 +202,14 @@ export async function handler(req: Request): Promise<Response> {
           }),
         },
       ];
-      if (productImage) userContent.push({ type: "image_url", image_url: { url: productImage, detail: "low" } });
-      if (referenceImage) userContent.push({ type: "image_url", image_url: { url: referenceImage, detail: "low" } });
+      if (productImage) userContent.push({ type: "image_url", image_url: { url: productImage, detail: "high" } });
+      if (referenceImage) userContent.push({ type: "image_url", image_url: { url: referenceImage, detail: "high" } });
 
       const result = await callPlanner([
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: userContent },
       ]);
-      const plan = readPlan(result.content);
+      const plan = readPlan(result.content, brief.durationSeconds);
 
       await admin
         .from("influencer_campaigns")

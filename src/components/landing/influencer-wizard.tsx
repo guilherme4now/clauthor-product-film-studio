@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle, Save, Trash2, X } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 import { supabase } from '@/lib/supabase';
@@ -14,14 +13,19 @@ import {
   type InfluencerDraft,
   type ProductAnswers,
 } from '@/lib/influencer-draft';
+import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
+import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { TimeAuthModal } from './time-auth-modal';
 import { InfluencerProductStep } from './influencer-product-step';
 import { InfluencerProfileStep } from './influencer-profile-step';
 import { InfluencerPlanStep } from './influencer-plan-step';
+import { VideoProgressPanel } from './influencer-video-progress';
 
 interface Props {
   team: TeamTemplate;
   onClose: () => void;
+  variant?: 'modal' | 'workspace';
+  onCreditsChange?: (credits: number) => void;
 }
 
 type Phase = 'loading' | 'gate' | 'editing' | 'saved' | 'error';
@@ -32,16 +36,18 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerWizard({ team, onClose }: Props) {
+export function InfluencerWizard({ team, onClose, variant = 'modal', onCreditsChange }: Props) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [draft, setDraft] = useState<InfluencerDraft>(emptyDraft);
   const [errors, setErrors] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [activity, setActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
 
   const Icon = team.icon;
   const step = draft.currentStep;
+  const isWorkspace = variant === 'workspace';
 
   const loadEditor = async () => {
     setPhase('loading');
@@ -70,6 +76,16 @@ export function InfluencerWizard({ team, onClose }: Props) {
   }, []);
 
   useEffect(() => {
+    if (!isWorkspace) return;
+    setActivity({
+      state: 'idle',
+      activeStep: Math.max(0, step - 1),
+      request: draft.product.name ? `Criar um vídeo para ${draft.product.name}` : 'Criar um vídeo com influenciadora virtual',
+    });
+  }, [isWorkspace, step, draft.product.name]);
+
+  useEffect(() => {
+    if (isWorkspace) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     const previousOverflow = document.body.style.overflow;
@@ -78,8 +94,9 @@ export function InfluencerWizard({ team, onClose }: Props) {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [onClose]);
+  }, [isWorkspace, onClose]);
 
+  const handleActivityChange = useCallback((next: InfluencerWorkspaceActivity) => setActivity(next), []);
   const updateProduct = (product: ProductAnswers) => setDraft((d) => ({ ...d, product }));
   const updateInfluencer = (influencer: InfluencerAnswers) => setDraft((d) => ({ ...d, influencer }));
 
@@ -105,7 +122,7 @@ export function InfluencerWizard({ team, onClose }: Props) {
 
   const handleNext = async () => {
     if (step === 1) {
-      const problems = validateProductStep(draft.product);
+      const problems = validateProductStep(draft.product, Boolean(draft.productImagePath));
       setErrors(problems);
       if (problems.length > 0) return;
       const saved = await persist({ ...draft, currentStep: 2 });
@@ -158,14 +175,11 @@ export function InfluencerWizard({ team, onClose }: Props) {
     </ol>
   );
 
-  const renderErrors = () =>
-    errors.length > 0 && (
-      <div className="time-exec-error" role="alert">
-        {errors.map((problem) => (
-          <p key={problem}>{problem}</p>
-        ))}
-      </div>
-    );
+  const renderErrors = () => errors.length > 0 && (
+    <div className="time-exec-error" role="alert">
+      {errors.map((problem) => <p key={problem}>{problem}</p>)}
+    </div>
+  );
 
   const renderBody = () => {
     if (phase === 'loading') {
@@ -205,29 +219,37 @@ export function InfluencerWizard({ team, onClose }: Props) {
             onReferenceChange={(path) => setDraft((d) => ({ ...d, referenceImagePath: path }))}
           />
         ) : (
-          <InfluencerPlanStep draftId={draft.id ?? ''} productName={draft.product.name} accent={team.accent} onBack={handleBack} onFinish={onClose} />
+          <InfluencerPlanStep
+            draftId={draft.id ?? ''}
+            productName={draft.product.name}
+            accent={team.accent}
+            onBack={handleBack}
+            onFinish={onClose}
+            hasProductImage={Boolean(draft.productImagePath)}
+            chatMode={isWorkspace}
+            onActivityChange={handleActivityChange}
+            onCreditsChange={onCreditsChange}
+          />
         )}
 
         {message && <p className="infl-message" role="status">{message}</p>}
 
         {step < 3 && (
-        <div className="infl-actions">
-          {step > 1 ? (
-            <button className="btn-ghost" onClick={handleBack} disabled={busy}>
-              <ArrowLeft size={15} /> Voltar
-            </button>
-          ) : (
-            <span />
-          )}
-          <div className="infl-actions-right">
-            <button className="btn-ghost" onClick={handleSaveDraft} disabled={busy}>
-              <Save size={15} /> Salvar rascunho
-            </button>
-            <button className="btn-primary" onClick={handleNext} disabled={busy}>
-              {step === 1 ? 'Continuar' : step === 2 ? 'Revisar com o time' : 'Continuar'} <ArrowRight size={15} />
-            </button>
+          <div className="infl-actions">
+            {step > 1 ? (
+              <button className="btn-ghost" onClick={handleBack} disabled={busy}>
+                <ArrowLeft size={15} /> Voltar
+              </button>
+            ) : <span />}
+            <div className="infl-actions-right">
+              <button className="btn-ghost" onClick={handleSaveDraft} disabled={busy}>
+                <Save size={15} /> Salvar rascunho
+              </button>
+              <button className="btn-primary" onClick={handleNext} disabled={busy}>
+                {step === 1 ? 'Continuar' : 'Revisar com o time'} <ArrowRight size={15} />
+              </button>
+            </div>
           </div>
-        </div>
         )}
 
         {draft.id && (
@@ -249,32 +271,78 @@ export function InfluencerWizard({ team, onClose }: Props) {
     );
   };
 
+  if (isWorkspace) {
+    const roster = team.agents.map((agent, index) => ({
+      id: `${team.id}-${index}`,
+      name: agent.name,
+      role: agent.role,
+      activity: team.executionSteps[index] ?? agent.role,
+      color: team.accent,
+    }));
+    return (
+      <AgentWorkspaceLayout
+        state={activity.state}
+        activeStep={activity.activeStep}
+        request={activity.request}
+        roster={roster}
+        className="infl-workspace-layout"
+        liveContent={activity.video ? (
+          <div className="infl-workspace-live">
+            <VideoProgressPanel
+              state={activity.video.state}
+              startedAt={activity.video.startedAt}
+              endedAt={activity.video.endedAt}
+              accent={team.accent}
+            />
+            <p>O status vem da geração real. O player aparece na conversa assim que o arquivo estiver pronto.</p>
+          </div>
+        ) : undefined}
+      >
+        <section className="infl-chat-shell" style={{ ['--time-accent' as string]: team.accent }}>
+          <header className="infl-chat-header">
+            <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>
+            <div><span>CONVERSA DE CRIAÇÃO</span><strong>{team.name}</strong></div>
+          </header>
+          <div className="infl-chat-thread" aria-live="polite">
+            <div className="infl-chat-message is-agent">
+              <span>Coordenador do time</span>
+              <p>Vamos criar tudo aqui no chat. Você acompanha os agentes à esquerda e a produção real ao vivo à direita.</p>
+              <small>Foto real do produto obrigatória · sem legendas artificiais · 8s para preservar a referência e criar movimento natural</small>
+            </div>
+            {draft.product.name && (
+              <div className="infl-chat-message is-user">
+                <span>Você</span>
+                <p>Quero criar um vídeo para <strong>{draft.product.name}</strong>.</p>
+              </div>
+            )}
+            <div className="infl-chat-message is-agent infl-chat-workcard">
+              <span>{step === 1 ? 'Analista de Produto' : step === 2 ? 'Criadora da Influencer' : 'Time de criação'}</span>
+              {phase === 'gate' ? (
+                <div className="infl-state"><p>Entre na sua conta para criar a influencer e salvar seu rascunho.</p></div>
+              ) : renderBody()}
+            </div>
+          </div>
+          {phase === 'gate' && <TimeAuthModal onClose={onClose} onAuthenticated={() => void loadEditor()} />}
+        </section>
+      </AgentWorkspaceLayout>
+    );
+  }
+
   return (
     <div className="time-modal-overlay" onClick={onClose}>
       <div className="time-modal-panel time-exec-panel infl-panel" onClick={(e) => e.stopPropagation()} style={{ ['--time-accent' as string]: team.accent }}>
-        <button className="time-modal-close" onClick={onClose} aria-label="Fechar">
-          <X size={18} />
-        </button>
-
+        <button className="time-modal-close" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
         <div className="time-modal-header">
-          <span className="time-modal-icon" style={{ color: team.accent }}>
-            <Icon size={24} />
-          </span>
+          <span className="time-modal-icon" style={{ color: team.accent }}><Icon size={24} /></span>
           <div>
             <h2>{team.name}</h2>
             <p>Conteúdo gerado por IA. Influencer e vídeos são criados com inteligência artificial.</p>
           </div>
         </div>
-
         {phase === 'gate' ? (
-          <div className="infl-state">
-            <p>Entre na sua conta para criar a influencer e salvar seu rascunho.</p>
-          </div>
+          <div className="infl-state"><p>Entre na sua conta para criar a influencer e salvar seu rascunho.</p></div>
         ) : renderBody()}
-
-        {phase === 'gate' && (
-          <TimeAuthModal onClose={onClose} onAuthenticated={() => void loadEditor()} />
-        )}
+        {phase === 'gate' && <TimeAuthModal onClose={onClose} onAuthenticated={() => void loadEditor()} />}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { LoaderCircle, Sparkles } from 'lucide-react';
 import { TextAreaField, TextField } from './influencer-fields';
 import { InfluencerPlanResult } from './influencer-plan-result';
 import { InfluencerVideoStep } from './influencer-video-step';
+import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import {
   CREDIT_COSTS,
   STYLE_SUGGESTIONS,
@@ -12,6 +13,7 @@ import {
   getCreditPricing,
   getUserCredits,
   loadLatestCampaign,
+  loadVideoGenerations,
   requestCampaignPlan,
   type Campaign,
   type CampaignBrief,
@@ -24,11 +26,15 @@ interface Props {
   accent: string;
   onBack: () => void;
   onFinish: () => void;
+  hasProductImage: boolean;
+  chatMode?: boolean;
+  onActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
+  onCreditsChange?: (credits: number) => void;
 }
 
 type View = 'loading' | 'form' | 'working' | 'result' | 'generate' | 'error';
 
-const EMPTY_BRIEF: CampaignBrief = { description: '', format: 'vertical', durationSeconds: VIDEO_DURATIONS[1], style: '' };
+const EMPTY_BRIEF: CampaignBrief = { description: '', format: 'vertical', durationSeconds: VIDEO_DURATIONS[0], style: '' };
 
 function validateBrief(brief: CampaignBrief): string[] {
   const problems: string[] = [];
@@ -41,7 +47,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFinish }: Props) {
+export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFinish, hasProductImage, chatMode = false, onActivityChange, onCreditsChange }: Props) {
   const [view, setView] = useState<View>('loading');
   const [brief, setBrief] = useState<CampaignBrief>(EMPTY_BRIEF);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -54,6 +60,15 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
   const [creditLoading, setCreditLoading] = useState(false);
   const [creditLoadError, setCreditLoadError] = useState('');
   const [autoStartVideo, setAutoStartVideo] = useState(false);
+
+  useEffect(() => {
+    if (!onActivityChange || view === 'generate') return;
+    onActivityChange({
+      state: view === 'working' ? 'working' : view === 'result' ? 'done' : 'idle',
+      activeStep: view === 'working' ? 0 : 4,
+      request: brief.description || `Criar um vídeo para ${productName}`,
+    });
+  }, [view, brief.description, productName, onActivityChange]);
 
   const showForm = (prefill: CampaignBrief | null) => {
     if (prefill) {
@@ -70,11 +85,13 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
   useEffect(() => {
     let active = true;
     loadLatestCampaign(draftId)
-      .then((latest) => {
+      .then(async (latest) => {
         if (!active) return;
         if (latest?.status === 'completed' && latest.plan) {
           setCampaign(latest);
-          setView('result');
+          const generations = await loadVideoGenerations(latest.id).catch(() => []);
+          const hasVideoToWatch = generations.some((generation) => generation.status === 'completed' || generation.status === 'processing' || generation.status === 'queued');
+          setView(hasVideoToWatch ? 'generate' : 'result');
         } else {
           setMessage(latest?.status === 'failed' ? latest.errorMessage ?? '' : '');
           showForm(latest?.brief ?? null);
@@ -190,6 +207,7 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
           creditCost={videoCost}
           creditLoading={creditLoading}
           creditError={creditLoadError}
+          hasProductImage={hasProductImage}
         />
     );
   }
@@ -203,6 +221,9 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
           autoStart={autoStartVideo}
           onBack={() => setView('result')}
         onDone={onFinish}
+        chatMode={chatMode}
+        onActivityChange={onActivityChange}
+        onCreditsChange={onCreditsChange}
       />
     );
   }
@@ -251,6 +272,7 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
 
       <div className="infl-field">
         <span className="infl-field-label">Duração do roteiro</span>
+        <small className="infl-hint">Usamos 8 segundos para dar tempo à apresentação do produto, à fala e aos movimentos naturais.</small>
         <div className="infl-choice-group" role="radiogroup" aria-label="Duração do roteiro">
           {VIDEO_DURATIONS.map((seconds) => (
             <button

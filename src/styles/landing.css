@@ -538,7 +538,7 @@ html:not(.light) :is(.nav-brand, .infl-brand, .year-end-brand) img { filter: inv
 .infl-image-preview img { display: block; max-width: 100%; max-height: 240px; border-radius: 12px; }
 .infl-image-preview .time-exec-file-remove { position: absolute; top: 8px; right: 8px; }
 .infl-field-error { color: var(--signal); font-size: 11px; }
-.infl-plan-summary { padding-bottom: 20px; }
+.infl-plan-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 20px; color: var(--text-2); font-size: 11px; }
 .infl-plan-row, .infl-credit-row { display: flex; justify-content: space-between; gap: 20px; padding-block: 10px; font-size: 12px; border-bottom: 1px solid var(--border); }
 .infl-plan-section { margin-top: 24px; }
 .infl-plan-section h3 { font-size: 14px; margin-bottom: 12px; }

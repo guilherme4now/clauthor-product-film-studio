@@ -301,6 +301,32 @@
 .ms-workspace-heading > div { display:flex; align-items:center; gap:10px; }
 .ms-home-workspace { margin-top:4px; }
 
+/* Influencer creation happens in the conversation, with real generation status on the right. */
+.infl-workspace-layout { --signal:var(--time-accent,#ea580c); }
+.infl-chat-shell { overflow:hidden; border:1px solid var(--border); border-radius:16px; background:var(--surface); box-shadow:var(--shadow-card); }
+.infl-chat-header { display:flex; align-items:center; gap:14px; padding:14px 16px; border-bottom:1px solid var(--border); }
+.infl-chat-header > div { display:grid; gap:3px; }
+.infl-chat-header span { color:var(--text-3); font-size:8px; font-weight:700; letter-spacing:.11em; }
+.infl-chat-header strong { color:var(--text); font-size:13px; }
+.infl-chat-thread { display:grid; gap:14px; max-height:760px; overflow-y:auto; padding:18px; }
+.infl-chat-message { max-width:92%; padding:13px 15px; border:1px solid var(--border); border-radius:14px 14px 14px 4px; background:var(--surface-2); }
+.infl-chat-message > span { display:block; margin-bottom:7px; color:var(--time-accent,var(--signal)); font-size:9px; font-weight:700; letter-spacing:.05em; }
+.infl-chat-message > p { color:var(--text-2); font-size:12px; line-height:1.7; }
+.infl-chat-message > small { display:block; margin-top:9px; color:var(--text-3); font-size:9px; line-height:1.6; }
+.infl-chat-message.is-user { justify-self:end; border-radius:14px 14px 4px 14px; background:var(--signal-soft); }
+.infl-chat-workcard { max-width:100%; padding:16px; background:var(--surface); }
+.infl-chat-workcard .infl-stepper { margin-bottom:12px; }
+.infl-chat-video-preview { display:grid; place-items:center; gap:14px; min-height:300px; padding:28px 20px; text-align:center; }
+.infl-chat-video-preview > strong { color:var(--text); font-size:15px; }
+.infl-chat-video-preview > p { max-width:460px; color:var(--text-2); font-size:11px; line-height:1.8; }
+.infl-video-orbit { display:grid; place-items:center; width:72px; height:72px; border:1px solid var(--time-accent,var(--signal)); border-radius:50%; color:var(--time-accent,var(--signal)); background:var(--signal-soft); box-shadow:0 0 0 12px color-mix(in srgb,var(--time-accent,var(--signal)) 6%,transparent); }
+.infl-real-status { display:inline-flex; align-items:center; gap:7px; color:var(--text-3); font-size:9px; }
+.infl-real-status > span { width:6px; height:6px; border-radius:50%; background:var(--success); }
+.infl-chat-video { display:block; width:100%; max-height:560px; border-radius:12px; background:var(--bg); }
+.infl-workspace-live { padding:10px; }
+.infl-workspace-live .infl-progress { width:100%; box-shadow:none; }
+.infl-workspace-live > p { padding:8px 6px 4px; color:var(--text-3); font-size:9px; line-height:1.6; }
+
 /* Workspace home, catalog, account and integrations */
 .ms-content-body { min-width:0; }
 .ms-chat-home { max-width:960px; margin:10px auto; }
@@ -556,6 +582,11 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .app-sidebar.collapsed .app-sidebar-brand { padding:22px; }
 }
 @media (max-width:720px) {
+  .infl-chat-thread { max-height:none; padding:12px; }
+  .infl-chat-message { max-width:100%; }
+  .infl-chat-header { align-items:flex-start; padding:12px; }
+  .infl-chat-header .btn-ghost { padding-inline:8px; }
+  .infl-chat-video-preview { min-height:240px; padding:22px 12px; }
   .app-header { padding:10px 14px; min-height:58px; gap:8px; }
   .app-header-left, .app-header-right { gap:7px; }
   .app-header-breadcrumb { font-size:10px; gap:5px; }

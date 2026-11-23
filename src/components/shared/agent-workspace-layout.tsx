@@ -39,6 +39,7 @@ export function AgentWorkspaceLayout({
   request,
   roster = DEFAULT_ROSTER,
   className,
+  liveContent,
 }: {
   children: ReactNode;
   state: AgentSceneState;
@@ -46,6 +47,7 @@ export function AgentWorkspaceLayout({
   request?: string;
   roster?: AgentSceneAgent[];
   className?: string;
+  liveContent?: ReactNode;
 }) {
   const currentIndex = Math.max(0, Math.min(activeStep, roster.length - 1));
   const currentAgent = roster[currentIndex] ?? roster[0];
@@ -111,43 +113,47 @@ export function AgentWorkspaceLayout({
           <span className={cn('aw-live-badge', `is-${state}`)}>{stateLabel}</span>
         </div>
 
-        <div className="aw-live-visual">
-          <img src={workspaceLiveImage.url} alt="Equipe criativa trabalhando em conjunto no estúdio" />
-          <div className="aw-live-shade" />
-          <div className="aw-live-request">
-            <span>{state === 'idle' ? 'SEU PRÓXIMO DESAFIO' : 'EM PRODUÇÃO'}</span>
-            <p>{request?.trim() || 'Envie um pedido e acompanhe cada etapa do trabalho aqui.'}</p>
-          </div>
-        </div>
-
-        {currentAgent ? (
-          <div className="aw-live-current" aria-live="polite">
-            <AgentGlyph color={currentAgent.color ?? 'var(--signal)'} active={state === 'working'} size="sm" />
-            <div>
-              <span>{state === 'done' ? 'Entrega revisada' : state === 'idle' ? 'Time pronto para começar' : currentAgent.activity}</span>
-              <strong>{state === 'done' ? 'Tudo pronto para sua aprovação' : state === 'idle' ? 'Você revisa antes da entrega' : `${currentAgent.name} · ${currentAgent.role}`}</strong>
-            </div>
-            {state === 'done' ? <CheckCircle2 size={17} className="aw-live-check" /> : (
-              <span className={cn('aw-wave', state === 'working' && 'is-active')} aria-hidden="true"><i /><i /><i /><i /></span>
-            )}
-          </div>
-        ) : null}
-
-        <div className="aw-timeline">
-          <span className="aw-eyebrow">ACOMPANHE A PRODUÇÃO</span>
-          {roster.map((agent, index) => {
-            const status = getStatus(index);
-            return (
-              <div key={agent.id} className={cn('aw-timeline-row', `is-${status}`)}>
-                <span className="aw-timeline-icon"><AgentStatusIcon status={status} /></span>
-                <div>
-                  <strong>{agent.activity}</strong>
-                  <span>{agent.name} · {statusLabel(status)}</span>
-                </div>
+        {liveContent ?? (
+          <>
+            <div className="aw-live-visual">
+              <img src={workspaceLiveImage.url} alt="Equipe criativa trabalhando em conjunto no estúdio" />
+              <div className="aw-live-shade" />
+              <div className="aw-live-request">
+                <span>{state === 'idle' ? 'SEU PRÓXIMO DESAFIO' : 'EM PRODUÇÃO'}</span>
+                <p>{request?.trim() || 'Envie um pedido e acompanhe cada etapa do trabalho aqui.'}</p>
               </div>
-            );
-          })}
-        </div>
+            </div>
+
+            {currentAgent ? (
+              <div className="aw-live-current" aria-live="polite">
+                <AgentGlyph color={currentAgent.color ?? 'var(--signal)'} active={state === 'working'} size="sm" />
+                <div>
+                  <span>{state === 'done' ? 'Entrega revisada' : state === 'idle' ? 'Time pronto para começar' : currentAgent.activity}</span>
+                  <strong>{state === 'done' ? 'Tudo pronto para sua aprovação' : state === 'idle' ? 'Você revisa antes da entrega' : `${currentAgent.name} · ${currentAgent.role}`}</strong>
+                </div>
+                {state === 'done' ? <CheckCircle2 size={17} className="aw-live-check" /> : (
+                  <span className={cn('aw-wave', state === 'working' && 'is-active')} aria-hidden="true"><i /><i /><i /><i /></span>
+                )}
+              </div>
+            ) : null}
+
+            <div className="aw-timeline">
+              <span className="aw-eyebrow">ACOMPANHE A PRODUÇÃO</span>
+              {roster.map((agent, index) => {
+                const status = getStatus(index);
+                return (
+                  <div key={agent.id} className={cn('aw-timeline-row', `is-${status}`)}>
+                    <span className="aw-timeline-icon"><AgentStatusIcon status={status} /></span>
+                    <div>
+                      <strong>{agent.activity}</strong>
+                      <span>{agent.name} · {statusLabel(status)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </aside>
     </div>
   );

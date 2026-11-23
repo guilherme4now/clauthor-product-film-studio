@@ -86,10 +86,11 @@ export function emptyDraft(): InfluencerDraft {
   };
 }
 
-export function validateProductStep(product: ProductAnswers): string[] {
+export function validateProductStep(product: ProductAnswers, hasProductImage: boolean): string[] {
   const errors: string[] = [];
   if (!product.name.trim()) errors.push('Informe o nome do produto.');
   if (!product.description.trim()) errors.push('Descreva o produto.');
+  if (!hasProductImage) errors.push('Envie uma foto real e nítida do produto para manter a embalagem fiel no vídeo.');
   if (!product.confirmed) errors.push('Confirme que as informações do produto estão corretas para continuar.');
   return errors;
 }

@@ -13,9 +13,10 @@ interface Props {
   hint: string;
   path: string | null;
   onChange: (path: string | null) => void;
+  required?: boolean;
 }
 
-export function InfluencerImageField({ kind, label, hint, path, onChange }: Props) {
+export function InfluencerImageField({ kind, label, hint, path, onChange, required = false }: Props) {
   const inputId = useId();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -63,7 +64,7 @@ export function InfluencerImageField({ kind, label, hint, path, onChange }: Prop
 
   return (
     <div className="time-exec-label infl-image-field">
-      <span>{label} <em>opcional</em></span>
+      <span>{label} <em>{required ? 'obrigatória' : 'opcional'}</em></span>
       {path ? (
         <div className="infl-image-preview">
           {previewUrl ? (

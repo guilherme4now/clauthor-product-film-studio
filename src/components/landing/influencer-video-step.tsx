@@ -13,6 +13,7 @@ import {
   type VideoGeneration,
 } from '@/lib/influencer-campaign';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
+import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 
 interface Props {
   campaignId: string;
@@ -21,6 +22,9 @@ interface Props {
   autoStart?: boolean;
   onBack: () => void;
   onDone: () => void;
+  chatMode?: boolean;
+  onActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
+  onCreditsChange?: (credits: number) => void;
 }
 
 type Phase = 'pick' | 'generating' | 'done' | 'failed';
@@ -33,7 +37,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDEO_DURATIONS[1], autoStart = false, onBack, onDone }: Props) {
+export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDEO_DURATIONS[0], autoStart = false, onBack, onDone, chatMode = false, onActivityChange, onCreditsChange }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [phase, setPhase] = useState<Phase>('pick');
@@ -48,14 +52,54 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const autoStartedRef = useRef(false);
 
   useEffect(() => {
+    if (!onActivityChange) return;
+    if (!timing) {
+      onActivityChange({ state: 'idle', activeStep: 4, request: 'Preparando a geração do vídeo' });
+      return;
+    }
+    onActivityChange({
+      state: phase === 'generating' ? 'working' : phase === 'done' ? 'done' : 'idle',
+      activeStep: 4,
+      request: `Criando um vídeo de ${duration} segundos com a foto real do produto`,
+      video: {
+        state: phase === 'generating' ? 'generating' : phase === 'done' ? 'completed' : 'failed',
+        startedAt: timing.startedAt,
+        endedAt: timing.endedAt,
+      },
+    });
+  }, [phase, timing, duration, onActivityChange]);
+
+  useEffect(() => {
     mountedRef.current = true;
     Promise.all([getUserCredits(), getCreditPricing(), loadVideoGenerations(campaignId)])
-      .then(([userCredits, prices, gens]) => {
+      .then(async ([userCredits, prices, gens]) => {
         if (!mountedRef.current) return;
         setCredits(userCredits);
         setPricing(prices);
         setGenerations(gens);
-        if (autoStart && !autoStartedRef.current) {
+        const activeGeneration = gens.find((generation) => generation.status === 'processing' || generation.status === 'queued');
+        if (activeGeneration) {
+          autoStartedRef.current = true;
+          setDuration(activeGeneration.durationSeconds);
+          setTiming({ startedAt: new Date(activeGeneration.createdAt).getTime(), endedAt: null });
+          setPhase('generating');
+          void waitForVideo(activeGeneration.id);
+        } else if (!autoStart) {
+          const completedGeneration = gens.find((generation) => generation.status === 'completed');
+          if (completedGeneration) {
+            const status = await getVideoStatus(completedGeneration.id);
+            if (!mountedRef.current) return;
+            if (status.status === 'completed' && status.videoUrl) {
+              setDuration(completedGeneration.durationSeconds);
+              setVideoUrl(status.videoUrl);
+              setTiming({
+                startedAt: new Date(completedGeneration.createdAt).getTime(),
+                endedAt: new Date(completedGeneration.updatedAt).getTime(),
+              });
+              setPhase('done');
+            }
+          }
+        } else if (!autoStartedRef.current) {
           autoStartedRef.current = true;
           const requiredCredits = prices[initialDuration] ?? CREDIT_COSTS[initialDuration] ?? 1;
           if (userCredits < requiredCredits) {
@@ -84,6 +128,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       const [userCredits, gens] = await Promise.all([getUserCredits(), loadVideoGenerations(campaignId)]);
       if (!mountedRef.current) return;
       setCredits(userCredits);
+      onCreditsChange?.(userCredits);
       setGenerations(gens);
     } catch {
       /* the history reloads the next time the step opens */
@@ -174,70 +219,79 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   }
 
   if (phase === 'generating' && timing) {
-    return (
+    const preview = (
+      <div className="infl-live-preview infl-chat-video-preview">
+        <span className="infl-video-orbit"><Film size={28} /></span>
+        <strong>A IA está criando seu vídeo agora</strong>
+        <p>Estamos preservando a embalagem da foto e criando movimento, expressões e fala naturais. O player aparece aqui automaticamente.</p>
+        <span className="infl-real-status"><span /> Status real: processando · atualização a cada 5 segundos</span>
+      </div>
+    );
+    return chatMode ? preview : (
       <div className="infl-live-layout">
         <VideoProgressPanel state="generating" startedAt={timing.startedAt} endedAt={timing.endedAt} accent={accent} />
-        <div className="infl-live-preview">
-          <LoaderCircle size={22} className="auth-spinner" style={{ color: accent }} />
-          <strong>Seu vídeo aparecerá aqui</strong>
-          <p>Isso pode levar alguns minutos. Não feche esta janela.</p>
-        </div>
+        {preview}
       </div>
     );
   }
 
   if (phase === 'done' && videoUrl && timing) {
-    return (
+    const result = (
+      <div className="infl-step">
+        <div className="infl-plan-banner" style={{ color: 'var(--success)' }}>
+          <CheckCircle2 size={18} />
+          <span>Seu vídeo ficou pronto e já está no chat.</span>
+        </div>
+
+        <video
+          src={videoUrl}
+          controls
+          playsInline
+          className="infl-chat-video"
+        />
+
+        <div className="infl-actions">
+          <a className="btn-ghost" href={videoUrl} download="video-influencer.mp4" target="_blank" rel="noreferrer">
+            <Download size={15} /> Baixar vídeo
+          </a>
+          <button className="btn-ghost" onClick={() => { setPhase('pick'); setVideoUrl(null); setTiming(null); }}>
+            Gerar outro vídeo
+          </button>
+          <button className="btn-primary" onClick={onDone}>
+            Concluir
+          </button>
+        </div>
+      </div>
+    );
+    return chatMode ? result : (
       <div className="infl-live-layout">
         <VideoProgressPanel state="completed" startedAt={timing.startedAt} endedAt={timing.endedAt} accent={accent} />
-        <div className="infl-step">
-          <div className="infl-plan-banner" style={{ color: 'var(--success)' }}>
-            <CheckCircle2 size={18} />
-            <span>Vídeo gerado com sucesso!</span>
-          </div>
-
-          <video
-            src={videoUrl}
-            controls
-            playsInline
-            style={{ width: '100%', maxHeight: 520, borderRadius: 12, background: '#000' }}
-          />
-
-          <div className="infl-actions">
-            <a className="btn-ghost" href={videoUrl} download="video-influencer.mp4" target="_blank" rel="noreferrer">
-              <Download size={15} /> Baixar vídeo
-            </a>
-            <button className="btn-ghost" onClick={() => { setPhase('pick'); setVideoUrl(null); setTiming(null); }}>
-              Gerar outro vídeo
-            </button>
-            <button className="btn-primary" onClick={onDone}>
-              Concluir
-            </button>
-          </div>
-        </div>
+        {result}
       </div>
     );
   }
 
   if (phase === 'failed' && timing) {
-    return (
+    const errorContent = (
+      <div className="infl-step">
+        <div className="infl-plan-banner" style={{ color: 'var(--error)' }}>
+          <X size={18} />
+          <span>Não foi possível gerar o vídeo</span>
+        </div>
+        <p className="infl-message" role="status">{failure}</p>
+        <p className="infl-plan-notice">Se uma falha técnica ocorreu depois da cobrança, o reembolso é automático. Verifique o saldo antes de tentar novamente.</p>
+        <div className="infl-actions">
+          <button className="btn-ghost" onClick={onBack}>Voltar ao roteiro</button>
+          <button className="btn-primary" onClick={() => { setPhase('pick'); setTiming(null); }} style={{ background: accent }}>
+            Tentar novamente
+          </button>
+        </div>
+      </div>
+    );
+    return chatMode ? errorContent : (
       <div className="infl-live-layout">
         <VideoProgressPanel state="failed" startedAt={timing.startedAt} endedAt={timing.endedAt} accent={accent} />
-        <div className="infl-step">
-          <div className="infl-plan-banner" style={{ color: 'var(--error)' }}>
-            <X size={18} />
-            <span>Não foi possível gerar o vídeo</span>
-          </div>
-          <p className="infl-message" role="status">{failure}</p>
-          <p className="infl-plan-notice">Se uma falha técnica ocorreu depois da cobrança, o reembolso é automático. Verifique o saldo antes de tentar novamente.</p>
-
-          <div className="infl-actions">
-            <button className="btn-ghost" onClick={onBack}>Voltar ao roteiro</button>
-            <button className="btn-primary" onClick={() => { setPhase('pick'); setTiming(null); }} style={{ background: accent }}>
-              Tentar novamente
-            </button>
-          </div>
-        </div>
+        {errorContent}
       </div>
     );
   }
@@ -246,7 +300,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     <div className="infl-step">
       <div className="infl-plan-banner" style={{ color: accent }}>
         <CheckCircle2 size={18} />
-        <span>Roteiro aprovado! Escolha a duração e gere seu vídeo.</span>
+        <span>Roteiro aprovado! Confirme para acompanhar a criação aqui no chat.</span>
       </div>
 
       <div className="infl-field">

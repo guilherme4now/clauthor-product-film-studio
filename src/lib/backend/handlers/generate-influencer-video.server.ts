@@ -1,4 +1,4 @@
-import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, generateVideo, getVideo } from '@lovable.dev/ai-gateway';
+import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, generateVideo, getVideo, type VeoInlineMedia } from '@lovable.dev/ai-gateway';
 import { createServiceClient, type AnyClient } from "../clients.server";
 import { userResponseFor } from "./shared/supabase-http.server";
 
@@ -9,7 +9,7 @@ const corsHeaders = {
 };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ALLOWED_DURATIONS = [4, 6, 8];
+const ALLOWED_DURATIONS = [8];
 const VEO_MODEL = "google/veo-3.1-fast";
 const VIDEO_BUCKET = "influencer-videos";
 const SIGNED_URL_SECONDS = 3600;
@@ -41,18 +41,23 @@ function buildPrompt(plan: Record<string, unknown> | null, brief: Record<string,
   const roteiro = plan?.['roteiro'] as Record<string, unknown> | undefined;
   const scenes = (roteiro?.['cenas'] as Record<string, string>[]) ?? [];
   const sceneText = scenes
-    .map((scene) => `${scene['acao'] ?? ""}. Says in Portuguese: "${scene['fala'] ?? ""}". Expression: ${scene['expressao'] ?? ""}.`)
+    .map((scene) => `${scene['acao'] ?? ""}${scene['fala'] ? ` Says only this in natural Brazilian Portuguese: "${scene['fala']}"` : " No dialogue"}. Expression: ${scene['expressao'] ?? ""}.`)
     .join(" ");
   const prompt = [
-    `A ${durationSeconds} second ${brief?.['format'] === "horizontal" ? "horizontal" : "vertical"} social media video.`,
+    `Create a photorealistic ${durationSeconds}-second ${brief?.['format'] === "horizontal" ? "horizontal" : "vertical"} social video with natural human movement and one clear product interaction.`,
+    "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: begin on the supplied product image and keep that exact same physical product. Preserve its packaging shape, proportions, colors, label and printed branding; never redesign, rename, replace or morph it.",
+    "The same adult enters the shot naturally, picks up the exact product and interacts with it in one continuous movement.",
+    "Keep the same adult person's identity, face, skin texture, hair, wardrobe and body throughout. Realistic hands and anatomy, subtle blinking, natural facial expression and fluid gestures; no waxy or mannequin appearance.",
+    "Use a single continuous cinematic take with a slow camera push-in and visible product handling; avoid a static portrait, abrupt cuts and identity changes.",
+    "Do not generate subtitles, captions, titles, usernames, watermarks or any on-screen text. The only readable text allowed is the original text already printed on the referenced product packaging.",
     criadora ? `Character: ${criadora['nome']}, ${criadora['aparencia']}. Personality: ${criadora['personalidade']}.` : "",
+    brief?.['description'] ? `Creative direction: ${String(brief['description'])}.` : "",
     `Hook: ${String(roteiro?.['gancho'] ?? "")}`,
     sceneText,
-    `Call to action: ${String(roteiro?.['chamadaFinal'] ?? "")}`,
     brief?.['style'] ? `Visual style: ${String(brief['style'])}.` : "",
-    "Natural lighting, smooth camera movement, product clearly visible, realistic and professional look.",
+    "Natural lighting, realistic depth of field, professional product-commercial cinematography and clear Portuguese speech when dialogue is present.",
   ].filter(Boolean).join(" ");
-  return prompt.slice(0, 2000);
+  return prompt.slice(0, 3500);
 }
 
 type GatewayVideoJob = {
@@ -71,17 +76,31 @@ function videoGatewayError(error: unknown, fallback: string): Error {
   return error instanceof Error ? error : new Error(fallback);
 }
 
-async function startVeoJob(prompt: string, durationSeconds: number, format: string): Promise<string> {
+async function readReferenceImage(admin: Admin, userId: string, path: string | null): Promise<VeoInlineMedia | null> {
+  if (!path || !path.startsWith(`${userId}/`)) return null;
+  const { data, error } = await admin.storage.from("squad-attachments").download(path);
+  if (error || !data) return null;
+  return {
+    bytesBase64Encoded: Buffer.from(await data.arrayBuffer()).toString("base64"),
+    mimeType: data.type || "image/jpeg",
+  };
+}
+
+async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia): Promise<string> {
   try {
     const job = await generateVideo({
       model: VEO_MODEL,
-      instances: [{ prompt }],
+      instances: [{ prompt, image: productImage }],
       parameters: {
         aspectRatio: (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9",
         durationSeconds,
         resolution: "720p",
         personGeneration: "allow_adult",
         sampleCount: 1,
+        generateAudio: true,
+        enhancePrompt: true,
+        compressionQuality: "lossless",
+        negativePrompt: "subtitles, captions, on-screen text, misspelled text, watermarks, changed packaging, changed logo, deformed hands, extra fingers, face morphing, identity changes, waxy skin, mannequin, static portrait, jitter, abrupt cuts",
       },
     });
     if (!job.id) throw new Error("A IA de vídeo não retornou um identificador de geração.");
@@ -112,17 +131,30 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   const durationSeconds = typeof body['durationSeconds'] === "number" ? body['durationSeconds'] : 0;
 
   if (!UUID_PATTERN.test(campaignId)) return json({ error: "Campanha inválida." }, 400);
-  if (!ALLOWED_DURATIONS.includes(durationSeconds)) return json({ error: "Duração inválida." }, 400);
+  if (!ALLOWED_DURATIONS.includes(durationSeconds)) return json({ error: "Para preservar a foto de referência do produto, escolha 8 segundos." }, 400);
 
   const { data: campaign, error: campaignError } = await admin
     .from("influencer_campaigns")
-    .select("id, user_id, status, plan, brief")
+    .select("id, user_id, draft_id, status, plan, brief")
     .eq("id", campaignId)
     .eq("user_id", userId)
     .maybeSingle();
   if (campaignError) throw campaignError;
   if (!campaign) return json({ error: "Campanha não encontrada." }, 404);
   if (campaign.status !== "completed") return json({ error: "O roteiro precisa estar aprovado antes de gerar o vídeo." }, 400);
+
+  const { data: draft, error: draftError } = await admin
+    .from("influencer_drafts")
+    .select("product_image_path, reference_image_path")
+    .eq("id", campaign.draft_id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (draftError) throw draftError;
+  if (!draft?.product_image_path) {
+    return json({ error: "Envie uma foto real e nítida do produto antes de gerar, para preservar a embalagem." }, 400);
+  }
+  const productImage = await readReferenceImage(admin, userId, draft.product_image_path);
+  if (!productImage) return json({ error: "Não foi possível ler a foto do produto. Envie-a novamente." }, 400);
 
   const { data: pricingRow, error: pricingError } = await admin
     .from("credit_pricing")
@@ -183,7 +215,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   const format = String((campaign.brief as Record<string, unknown> | null)?.['format'] ?? "vertical");
 
   try {
-    const operation = await startVeoJob(prompt, durationSeconds, format);
+    const operation = await startVeoJob(prompt, durationSeconds, format, productImage);
     const { data: savedOperation, error: saveOperationError } = await admin.from("video_generations")
       .update({ provider_operation: operation, updated_at: new Date().toISOString() })
       .eq("id", genRecord.id)
