@@ -27,8 +27,9 @@ import { InfluencerWizard } from '@/components/landing/influencer-wizard';
 import { WhatsAppAgentCta } from '@/components/landing/whatsapp-agent-cta';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ActivityDashboard } from '@/components/space/activity-dashboard';
+import { ReelsStudio } from '@/components/space/reels-studio';
 
-type View = 'home' | 'influencer' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
+type View = 'home' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
 type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
 type Profile = {
@@ -50,7 +51,7 @@ type TeamSubscription = { squad_id: string; status: string };
 
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 
-const VIEWS: View[] = ['home', 'influencer', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
+const VIEWS: View[] = ['home', 'influencer', 'reels', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
 const readView = (raw: string | null): View => (VIEWS.includes(raw as View) ? (raw as View) : 'home');
 
 const integrationIcons: Record<string, typeof Mail> = {
@@ -407,6 +408,7 @@ function SpaceContent() {
 
   const openTeam = (team: TeamTemplate) => {
     const need = needs.find((n) => n.squadId === team.id);
+    if (team.usesReelsStudio) { setView('reels'); return; }
     if (team.usesWizard) { setView('influencer'); return; }
     if (need) { selectNeed(need); return; }
     const customNeed = getNeedById('custom');
@@ -457,6 +459,7 @@ function SpaceContent() {
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
     influencer: 'Time de Influencer IA',
+    reels: 'Time de Produção de Reels IA',
     briefing: selectedNeed?.title ?? 'Briefing',
     preview: 'Revisar antes de começar',
     execution: PHASE_TEXT[executionPhase],
@@ -487,6 +490,8 @@ function SpaceContent() {
       </div>
 
       <div className="ms-content-body">
+          {view === 'reels' && auth.userId && <ReelsStudio userId={auth.userId} />}
+
           {view === 'influencer' && influencerTeam && (
             <InfluencerWizard
               team={influencerTeam}
@@ -522,6 +527,9 @@ function SpaceContent() {
               {/* Quick agent selection */}
               <div className="ms-quick-agents">
                 <div className="ms-quick-agents-row">
+                  <button className="ms-quick-agent-pill" onClick={() => setView('reels')} style={{ ['--qa-accent' as string]: '#e53950' }}>
+                    <Clapperboard size={14} /><span>Produção de Reels IA</span>
+                  </button>
                   {influencerTeam && (
                     <button className="ms-quick-agent-pill" onClick={() => openTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
                       <Clapperboard size={14} /><span>Influencer IA</span>
@@ -667,7 +675,7 @@ function SpaceContent() {
                         {team.agents.length > 4 && <span className="ms-agent-card-chip">+{team.agents.length - 4}</span>}
                       </div>
                       <div className="ms-agent-card-footer">
-                        <span className="ms-agent-card-meta">{team.agents.length} agentes · R$ {team.price}/mês</span>
+                        <span className="ms-agent-card-meta">{team.usesReelsStudio ? `${team.agents.length} agentes · Disponível para teste` : `${team.agents.length} agentes · R$ ${team.price}/mês`}</span>
                         {isSubscribed ? (
                           <button className="ms-agent-card-btn" onClick={() => openTeam(team)}>
                             <Sparkles size={13} /> Iniciar
@@ -892,7 +900,7 @@ function SpaceContent() {
               <div className="ms-explore-grid">
                 {allTeams.map((team) => {
                   const need = needs.find((n) => n.squadId === team.id);
-                  const isSubscribed = subscribedTeamIds.has(team.id);
+                  const isSubscribed = subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio);
                   const Icon = team.icon;
                   return (
                     <div key={team.id} className="ms-explore-card" style={{ ['--need-accent' as string]: team.accent }}>
@@ -904,7 +912,7 @@ function SpaceContent() {
                       <div className="ms-explore-card-meta">
                         <span>{team.agents.length} agentes</span>
                         <span>·</span>
-                        <span>R$ {team.price}/mês</span>
+                        <span>{team.usesReelsStudio ? 'Disponível para teste' : `R$ ${team.price}/mês`}</span>
                       </div>
                       {isSubscribed ? (
                         <button className="ms-explore-card-btn" style={{ background: 'rgba(57,230,160,.1)', color: 'var(--success)', border: '1px solid rgba(57,230,160,.2)' }} onClick={() => openTeam(team)}>

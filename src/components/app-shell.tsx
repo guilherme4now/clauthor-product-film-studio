@@ -29,6 +29,7 @@ import {
   AlertCircle,
   LoaderCircle,
   Gauge,
+  Clapperboard,
 } from 'lucide-react';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
@@ -61,6 +62,7 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
+  { label: 'Time de Produção de Reels IA', href: '/space?view=reels', icon: Clapperboard },
   { label: 'Agentes', href: '/space?view=agents', icon: Sparkles },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Acompanhamento', href: '/space?view=activity', icon: Radio },
@@ -75,7 +77,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
     return [{ label: 'Admin' }, { label: tabLabels[tab ?? 'dashboard'] ?? 'Painel' }];
   }
   if (pathname === '/space') {
-    const viewLabels: Record<string, string> = { home: 'Início', agents: 'Agentes', history: 'Histórico', activity: 'Acompanhamento', influencer: 'Influencer IA', explore: 'Explorar', integrations: 'Integrações', account: 'Conta', briefing: 'Briefing', preview: 'Revisão', execution: 'Execução' };
+    const viewLabels: Record<string, string> = { home: 'Início', agents: 'Agentes', history: 'Histórico', activity: 'Acompanhamento', influencer: 'Influencer IA', reels: 'Time de Produção de Reels IA', explore: 'Explorar', integrations: 'Integrações', account: 'Conta', briefing: 'Briefing', preview: 'Revisão', execution: 'Execução' };
     return [{ label: 'Espaço de trabalho' }, { label: viewLabels[view ?? 'home'] ?? 'Início' }];
   }
   return [];

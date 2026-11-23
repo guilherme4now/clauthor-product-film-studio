@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Time de Produção de Reels IA — primeira versão integrada: equipe, dashboard, uploads, templates, Brand Kit, dualidade, textos com IA, pipeline, aprovação, feed e exportação 9:16 (testada de ponta a ponta)
+- [ ] Reels — próxima fase: Produção em Lote, calendário e publicação pela API oficial da Meta
+
 - [ ] Apply the layout from the GitHub repo StartupsG8/Clauthorhoje-whatsapp — blocked: repo is private; need it public for a moment or a ZIP download ("Code → Download ZIP")
 - [ ] Replace the invalid Gemini key for remaining direct-provider features; Influencer IA now uses built-in AI Gateway
 - [ ] Import existing data and users — waiting on exports

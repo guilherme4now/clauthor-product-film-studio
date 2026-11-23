@@ -39,6 +39,7 @@ export interface TeamTemplate {
   price?: number;
   tokenBudget?: number;
   usesWizard?: boolean;
+  usesReelsStudio?: boolean;
   landingPath?: string;
 }
 
@@ -57,6 +58,7 @@ type TeamVisual = {
   price?: number;
   tokenBudget?: number;
   usesWizard?: boolean;
+  usesReelsStudio?: boolean;
   landingPath?: string;
 };
 
@@ -72,6 +74,7 @@ const TEAM_VISUALS: TeamVisual[] = [
   { id: 'squad-copywriting', accent: '#c81e1e', icon: FileText, price: 107, tokenBudget: 8_000_000 },
   { id: 'squad-redes-sociais', accent: '#e11d48', icon: Megaphone, price: 137, tokenBudget: 10_000_000 },
   { id: 'squad-influencer-ia', accent: '#ea580c', icon: Clapperboard, price: 49, usesWizard: true, landingPath: '/time-de-influencer-ia' },
+  { id: 'squad-reels-ia', accent: '#e53950', icon: Clapperboard, usesReelsStudio: true },
 ];
 
 export function buildTeamTemplates(copy: Record<string, TeamCopy>): TeamTemplate[] {

@@ -1,0 +1,235 @@
+import type { ReelsBrandKit, ReelsDesign, ReelsMediaRef, ReelsProject } from './reels-types';
+
+type ResolvedMedia = ReelsMediaRef & { url: string };
+type Drawable = HTMLImageElement | HTMLVideoElement;
+
+export type ReelsExportResult = { blob: Blob; coverBlob: Blob; mimeType: string; extension: string };
+
+const WIDTH = 720;
+const HEIGHT = 1280;
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Não foi possível carregar uma imagem para a exportação.'));
+    image.src = url;
+  });
+}
+
+function loadVideo(url: string): Promise<HTMLVideoElement> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.crossOrigin = 'anonymous';
+    video.preload = 'auto';
+    video.playsInline = true;
+    video.muted = false;
+    video.onloadeddata = () => resolve(video);
+    video.onerror = () => reject(new Error('Não foi possível carregar um vídeo para a exportação.'));
+    video.src = url;
+    video.load();
+  });
+}
+
+function drawCover(context: CanvasRenderingContext2D, source: Drawable, x: number, y: number, width: number, height: number, opacity = 1) {
+  const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
+  const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
+  if (!sourceWidth || !sourceHeight) return;
+  const scale = Math.max(width / sourceWidth, height / sourceHeight);
+  const cropWidth = width / scale;
+  const cropHeight = height / scale;
+  context.save();
+  context.globalAlpha = opacity;
+  context.beginPath();
+  context.rect(x, y, width, height);
+  context.clip();
+  context.drawImage(source, (sourceWidth - cropWidth) / 2, (sourceHeight - cropHeight) / 2, cropWidth, cropHeight, x, y, width, height);
+  context.restore();
+}
+
+function wrapText(context: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = [];
+  for (const paragraph of text.split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(/\s+/)) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && context.measureText(candidate).width > maxWidth) { lines.push(line); line = word; }
+      else line = candidate;
+    }
+    if (line) lines.push(line);
+  }
+  return lines.slice(0, 6);
+}
+
+function drawTextBlock(context: CanvasRenderingContext2D, text: string, y: number, design: ReelsDesign, size: number, align: CanvasTextAlign = 'center') {
+  if (!text.trim()) return;
+  context.save();
+  context.font = `700 ${size}px ${design.fontFamily}, sans-serif`;
+  context.textAlign = align;
+  context.textBaseline = 'middle';
+  const maxWidth = WIDTH - 96;
+  const lines = wrapText(context, text, maxWidth);
+  const lineHeight = size * 1.18;
+  const blockHeight = lines.length * lineHeight + 28;
+  const textWidth = Math.min(maxWidth, Math.max(...lines.map((line) => context.measureText(line).width), 0));
+  const boxX = align === 'center' ? (WIDTH - textWidth) / 2 - 20 : 28;
+  context.fillStyle = 'rgba(0,0,0,.58)';
+  context.beginPath();
+  context.roundRect(boxX, y - 14, textWidth + 40, blockHeight, 18);
+  context.fill();
+  context.fillStyle = design.textColor;
+  lines.forEach((line, index) => context.fillText(line, align === 'center' ? WIDTH / 2 : 48, y + 14 + index * lineHeight));
+  context.restore();
+}
+
+function signaturePosition(design: ReelsDesign): { x: number; y: number; align: CanvasTextAlign } {
+  const margin = design.signatureMargin;
+  return {
+    x: design.signaturePosition.endsWith('right') ? WIDTH - margin : margin,
+    y: design.signaturePosition.startsWith('top') ? margin + 20 : HEIGHT - margin,
+    align: design.signaturePosition.endsWith('right') ? 'right' : 'left',
+  };
+}
+
+function drawFrame(
+  canvas: HTMLCanvasElement,
+  design: ReelsDesign,
+  primary: Drawable,
+  secondary: Drawable | null,
+  brand: ReelsBrandKit | null,
+  signatureImage: HTMLImageElement | null,
+) {
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.clearRect(0, 0, WIDTH, HEIGHT);
+  context.fillStyle = '#09090b';
+  context.fillRect(0, 0, WIDTH, HEIGHT);
+  if (design.layout === 'split-vertical' && secondary) {
+    drawCover(context, primary, 0, 0, WIDTH / 2, HEIGHT);
+    drawCover(context, secondary, WIDTH / 2, 0, WIDTH / 2, HEIGHT, design.secondaryOpacity / 100);
+  } else if (design.layout === 'split-horizontal' && secondary) {
+    drawCover(context, primary, 0, 0, WIDTH, HEIGHT / 2);
+    drawCover(context, secondary, 0, HEIGHT / 2, WIDTH, HEIGHT / 2, design.secondaryOpacity / 100);
+  } else {
+    drawCover(context, primary, 0, 0, WIDTH, HEIGHT);
+    if (design.layout === 'picture-in-picture' && secondary) {
+      const width = WIDTH * design.secondarySize / 100;
+      const height = width * 1.25;
+      const x = WIDTH - width - 38;
+      const y = HEIGHT * 0.38;
+      context.save();
+      context.beginPath();
+      context.roundRect(x, y, width, height, design.borderRadius);
+      context.clip();
+      drawCover(context, secondary, x, y, width, height, design.secondaryOpacity / 100);
+      context.restore();
+      context.strokeStyle = design.primaryColor;
+      context.lineWidth = 4;
+      context.beginPath();
+      context.roundRect(x, y, width, height, design.borderRadius);
+      context.stroke();
+    }
+  }
+  const gradient = context.createLinearGradient(0, 0, 0, HEIGHT);
+  gradient.addColorStop(0, 'rgba(0,0,0,.34)');
+  gradient.addColorStop(0.45, 'rgba(0,0,0,0)');
+  gradient.addColorStop(1, 'rgba(0,0,0,.55)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, WIDTH, HEIGHT);
+  drawTextBlock(context, design.hook, 70, design, 48);
+  if (design.showCaptions) drawTextBlock(context, design.captionText || design.middleText, HEIGHT * 0.7, design, 32);
+  drawTextBlock(context, design.cta, HEIGHT - 210, design, 34);
+
+  if (design.signatureEnabled && brand) {
+    const position = signaturePosition(design);
+    context.save();
+    context.globalAlpha = design.signatureOpacity / 100;
+    const label = brand.signature_text || brand.instagram_handle || brand.brand_name;
+    if (signatureImage) {
+      const width = WIDTH * design.signatureSize / 100;
+      const height = Math.min(120, signatureImage.naturalHeight * (width / signatureImage.naturalWidth));
+      const x = position.align === 'right' ? position.x - width : position.x;
+      context.drawImage(signatureImage, x, position.y - height, width, height);
+    } else if (label) {
+      context.font = `700 ${Math.max(20, design.signatureSize * 1.5)}px ${design.fontFamily}, sans-serif`;
+      context.textAlign = position.align;
+      context.textBaseline = 'bottom';
+      context.fillStyle = design.textColor;
+      context.shadowColor = 'rgba(0,0,0,.75)';
+      context.shadowBlur = 8;
+      context.fillText(label, position.x, position.y);
+    }
+    context.restore();
+  }
+}
+
+function recorderMimeType(): { mimeType: string; extension: string } {
+  const candidates = [
+    { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
+    { mimeType: 'video/webm;codecs=vp9,opus', extension: 'webm' },
+    { mimeType: 'video/webm', extension: 'webm' },
+  ];
+  return candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate.mimeType)) ?? { mimeType: '', extension: 'webm' };
+}
+
+/** Browser-native 9:16 renderer: cuts, composites two media, draws texts and signature, and records a real video file. */
+export async function renderReelsExport(
+  project: ReelsProject,
+  primaryMedia: ResolvedMedia,
+  secondaryMedia: ResolvedMedia | null,
+  brand: ReelsBrandKit | null,
+  signatureUrl: string | null,
+  onProgress: (percent: number) => void,
+): Promise<ReelsExportResult> {
+  if (typeof MediaRecorder === 'undefined') throw new Error('Este navegador não permite exportar o Reel. Tente pelo Chrome atualizado.');
+  const primary = primaryMedia.mimeType.startsWith('video/') ? await loadVideo(primaryMedia.url) : await loadImage(primaryMedia.url);
+  const secondary = secondaryMedia
+    ? secondaryMedia.mimeType.startsWith('video/') ? await loadVideo(secondaryMedia.url) : await loadImage(secondaryMedia.url)
+    : null;
+  const signatureImage = signatureUrl ? await loadImage(signatureUrl) : null;
+  const canvas = document.createElement('canvas');
+  canvas.width = WIDTH;
+  canvas.height = HEIGHT;
+  drawFrame(canvas, project.design, primary, secondary, brand, signatureImage);
+  const coverBlob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Não foi possível criar a capa.')), 'image/png'));
+  const stream = canvas.captureStream(30);
+  const videos = [primary, secondary].filter((item): item is HTMLVideoElement => item instanceof HTMLVideoElement);
+  for (const video of videos) {
+    const capturable = video as HTMLVideoElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
+    const mediaStream = capturable.captureStream?.() ?? capturable.mozCaptureStream?.();
+    mediaStream?.getAudioTracks().forEach((track) => stream.addTrack(track));
+  }
+  const selectedMime = recorderMimeType();
+  const recorder = new MediaRecorder(stream, selectedMime.mimeType ? { mimeType: selectedMime.mimeType, videoBitsPerSecond: 5_000_000 } : undefined);
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+  const stopped = new Promise<void>((resolve, reject) => {
+    recorder.onstop = () => resolve();
+    recorder.onerror = () => reject(new Error('A exportação foi interrompida. Tente novamente.'));
+  });
+  const duration = Math.max(1, Math.min(180, project.duration_seconds));
+  for (const video of videos) {
+    video.currentTime = Math.min(project.design.trimStart, Math.max(0, video.duration - 0.1));
+    await video.play();
+  }
+  const startedAt = performance.now();
+  recorder.start(250);
+  await new Promise<void>((resolve) => {
+    const tick = (now: number) => {
+      const elapsed = (now - startedAt) / 1000;
+      drawFrame(canvas, project.design, primary, secondary, brand, signatureImage);
+      onProgress(Math.min(99, Math.round(elapsed / duration * 100)));
+      if (elapsed >= duration) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  recorder.stop();
+  await stopped;
+  videos.forEach((video) => video.pause());
+  stream.getTracks().forEach((track) => track.stop());
+  onProgress(100);
+  const mimeType = recorder.mimeType || selectedMime.mimeType || 'video/webm';
+  return { blob: new Blob(chunks, { type: mimeType }), coverBlob, mimeType, extension: mimeType.includes('mp4') ? 'mp4' : 'webm' };
+}

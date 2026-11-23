@@ -17,7 +17,11 @@ export function TimeShowcase() {
   const [executionTeam, setExecutionTeam] = useState<TeamTemplate | null>(null);
   const [wizardTeam, setWizardTeam] = useState<TeamTemplate | null>(null);
 
-  const openTeam = (team: TeamTemplate) => (team.usesWizard ? setWizardTeam(team) : setExecutionTeam(team));
+  const openTeam = (team: TeamTemplate) => {
+    if (team.usesReelsStudio) { window.location.assign('/space?view=reels'); return; }
+    if (team.usesWizard) setWizardTeam(team);
+    else setExecutionTeam(team);
+  };
 
   const teams = useMemo(() => buildTeamTemplates(raw<Record<string, TeamCopy>>('teams')), [raw]);
   const steps = raw<ShowcaseStep[]>('showcase.steps');
@@ -81,11 +85,11 @@ export function TimeShowcase() {
                 </div>
                 <div className="time-card-pricing">
                   <div className="time-price-info">
-                    <span className="time-price-label">{t('showcase.from')}</span>
-                    <div className="time-price-value">
-                      <small>R$</small><strong>{team.price}</strong><small>{t('showcase.perMonth')}</small>
-                    </div>
-                    <span className="time-price-tokens">{team.tokenBudget ? formatTokens(team.tokenBudget) : t('showcase.creditsApart')}</span>
+                    {team.usesReelsStudio ? (
+                      <><span className="time-price-label">NOVO · DISPONÍVEL PARA TESTE</span><div className="time-price-value"><strong>10</strong><small>agentes</small></div><span className="time-price-tokens">5 templates · Exportação 9:16</span></>
+                    ) : (
+                      <><span className="time-price-label">{t('showcase.from')}</span><div className="time-price-value"><small>R$</small><strong>{team.price}</strong><small>{t('showcase.perMonth')}</small></div><span className="time-price-tokens">{team.tokenBudget ? formatTokens(team.tokenBudget) : t('showcase.creditsApart')}</span></>
+                    )}
                   </div>
                 </div>
                 <div className="time-card-actions">

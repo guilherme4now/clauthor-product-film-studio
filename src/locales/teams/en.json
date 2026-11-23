@@ -205,5 +205,29 @@
     "quickPrompts": ["Vertical product video for TikTok", "Reels with a virtual influencer", "Short script with call to action"],
     "chatPlaceholder": "Describe the product and the influencer you want to create...",
     "welcomeMessage": "Hi! I'm the Product Analyst. Tell me about your product and I'll point out what's missing before creating the influencer."
+  },
+  "squad-reels-ia": {
+    "name": "AI Reels Production Team",
+    "description": "Turn ideas, your own videos and references into original, reviewed Reels ready for Instagram.",
+    "agents": [
+      { "name": "Production Lead", "role": "Planning and tracking" },
+      { "name": "Reference Researcher", "role": "Public references and metrics" },
+      { "name": "Content Strategist", "role": "Patterns and original ideas" },
+      { "name": "Scriptwriter", "role": "Hooks and three variations" },
+      { "name": "Copywriter", "role": "Captions in four tones" },
+      { "name": "Template Designer", "role": "Vertical formats" },
+      { "name": "Duality Editor", "role": "Media compositions" },
+      { "name": "Visual Identity", "role": "Brand Kit and signature" },
+      { "name": "Video Editor", "role": "Cuts and 9:16 export" },
+      { "name": "Quality Reviewer", "role": "Checklist before approval" }
+    ],
+    "briefingExample": "I want three Reels to promote my service, with niche references, original scripts, captions, my brand identity and vertical export.",
+    "howItWorks": "The Lead organizes the campaign, Research and Strategy analyze references without copying, the Scriptwriter creates three variations, the Copywriter prepares captions and the editors compose the video with your identity. Quality reviews it before your approval and export.",
+    "examples": ["Reel with video and supporting image", "Before and after split screen", "Three scripts for the same idea", "Vertical video with brand signature"],
+    "executionSteps": ["Briefing", "References", "Strategy", "3 scripts", "Editing", "Review", "Approval", "9:16 export"],
+    "formatOptions": ["Vertical 9:16 (Instagram Reels)"],
+    "quickPrompts": ["Create a Reel with my identity", "Turn references into an original idea", "Build a before and after"],
+    "chatPlaceholder": "Describe the Reel you want to produce...",
+    "welcomeMessage": "Hi! I'm the Production Lead. I'll coordinate your Reel from briefing to export."
   }
 }

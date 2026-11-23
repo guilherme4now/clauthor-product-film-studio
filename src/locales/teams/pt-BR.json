@@ -205,5 +205,29 @@
     "quickPrompts": ["Vídeo vertical de apresentação para TikTok", "Reels com influencer virtual", "Roteiro curto com chamada para ação"],
     "chatPlaceholder": "Descreva o produto e a influencer que você quer criar...",
     "welcomeMessage": "Olá! Sou o Analista de Produto. Me conte sobre seu produto e eu aponto o que falta antes de criar a influencer."
+  },
+  "squad-reels-ia": {
+    "name": "Time de Produção de Reels IA",
+    "description": "Transforme ideias, vídeos próprios e referências em Reels originais, revisados e prontos para o Instagram.",
+    "agents": [
+      { "name": "Líder de Produção", "role": "Plano e acompanhamento" },
+      { "name": "Pesquisador de Referências", "role": "Referências públicas e métricas" },
+      { "name": "Estrategista de Conteúdo", "role": "Padrões e ideias originais" },
+      { "name": "Roteirista", "role": "Ganchos e três variações" },
+      { "name": "Copywriter", "role": "Legendas em quatro tons" },
+      { "name": "Designer de Templates", "role": "Formatos verticais" },
+      { "name": "Editor de Dualidade", "role": "Combinação de mídias" },
+      { "name": "Identidade Visual", "role": "Brand Kit e assinatura" },
+      { "name": "Editor de Vídeo", "role": "Cortes e exportação 9:16" },
+      { "name": "Revisor de Qualidade", "role": "Checklist antes da aprovação" }
+    ],
+    "briefingExample": "Quero criar três Reels para divulgar meu serviço, com referências do meu nicho, roteiro original, legenda, identidade da marca e exportação vertical.",
+    "howItWorks": "O Líder organiza a campanha, o Pesquisador e o Estrategista analisam referências sem copiar, o Roteirista cria três variações, o Copywriter prepara as legendas e os editores montam o vídeo com sua identidade. O Revisor confere a versão antes da sua aprovação e exportação.",
+    "examples": ["Reel com vídeo e imagem de apoio", "Antes e depois em tela dividida", "Três roteiros para a mesma ideia", "Vídeo vertical com assinatura da marca"],
+    "executionSteps": ["Briefing", "Referências", "Estratégia", "3 roteiros", "Edição", "Revisão", "Aprovação", "Exportação 9:16"],
+    "formatOptions": ["Vertical 9:16 (Instagram Reels)"],
+    "quickPrompts": ["Criar um Reel com minha identidade", "Transformar referências em ideia original", "Montar um antes e depois"],
+    "chatPlaceholder": "Descreva o Reel que você quer produzir...",
+    "welcomeMessage": "Olá! Sou o Líder de Produção. Vou coordenar seu Reel do briefing à exportação."
   }
 }

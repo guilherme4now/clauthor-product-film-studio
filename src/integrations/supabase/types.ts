@@ -817,6 +817,380 @@ export type Database = {
         }
         Relationships: []
       }
+      reels_activities: {
+        Row: {
+          created_at: string
+          id: string
+          member_name: string
+          project_id: string | null
+          result: string
+          status: string
+          task: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          member_name: string
+          project_id?: string | null
+          result?: string
+          status?: string
+          task: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          member_name?: string
+          project_id?: string | null
+          result?: string
+          status?: string
+          task?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reels_activities_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "reels_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reels_approvals: {
+        Row: {
+          comment: string
+          created_at: string
+          id: string
+          member_name: string
+          new_status: string
+          previous_status: string
+          project_id: string
+          quality: Json
+          user_id: string
+          version: number
+        }
+        Insert: {
+          comment?: string
+          created_at?: string
+          id?: string
+          member_name?: string
+          new_status: string
+          previous_status: string
+          project_id: string
+          quality?: Json
+          user_id: string
+          version: number
+        }
+        Update: {
+          comment?: string
+          created_at?: string
+          id?: string
+          member_name?: string
+          new_status?: string
+          previous_status?: string
+          project_id?: string
+          quality?: Json
+          user_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reels_approvals_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "reels_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reels_assets: {
+        Row: {
+          created_at: string
+          file_name: string
+          id: string
+          kind: string
+          metadata: Json
+          mime_type: string
+          path: string
+          project_id: string | null
+          size_bytes: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          file_name: string
+          id?: string
+          kind: string
+          metadata?: Json
+          mime_type: string
+          path: string
+          project_id?: string | null
+          size_bytes?: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          file_name?: string
+          id?: string
+          kind?: string
+          metadata?: Json
+          mime_type?: string
+          path?: string
+          project_id?: string | null
+          size_bytes?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reels_assets_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "reels_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reels_brand_kits: {
+        Row: {
+          auto_apply: boolean
+          brand_name: string
+          colors: Json
+          created_at: string
+          default_cta: string
+          font_family: string
+          instagram_handle: string
+          logo_path: string | null
+          signature_margin: number
+          signature_opacity: number
+          signature_path: string | null
+          signature_position: string
+          signature_size: number
+          signature_text: string
+          slogan: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          auto_apply?: boolean
+          brand_name?: string
+          colors?: Json
+          created_at?: string
+          default_cta?: string
+          font_family?: string
+          instagram_handle?: string
+          logo_path?: string | null
+          signature_margin?: number
+          signature_opacity?: number
+          signature_path?: string | null
+          signature_position?: string
+          signature_size?: number
+          signature_text?: string
+          slogan?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          auto_apply?: boolean
+          brand_name?: string
+          colors?: Json
+          created_at?: string
+          default_cta?: string
+          font_family?: string
+          instagram_handle?: string
+          logo_path?: string | null
+          signature_margin?: number
+          signature_opacity?: number
+          signature_path?: string | null
+          signature_position?: string
+          signature_size?: number
+          signature_text?: string
+          slogan?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      reels_projects: {
+        Row: {
+          brief: Json
+          caption: string
+          content: Json
+          cover_path: string | null
+          created_at: string
+          design: Json
+          duration_seconds: number
+          export_mime_type: string | null
+          export_path: string | null
+          hashtags: string[]
+          id: string
+          media: Json
+          quality: Json
+          selected_variation: number
+          status: string
+          template_id: string | null
+          title: string
+          updated_at: string
+          user_id: string
+          version: number
+        }
+        Insert: {
+          brief?: Json
+          caption?: string
+          content?: Json
+          cover_path?: string | null
+          created_at?: string
+          design?: Json
+          duration_seconds?: number
+          export_mime_type?: string | null
+          export_path?: string | null
+          hashtags?: string[]
+          id?: string
+          media?: Json
+          quality?: Json
+          selected_variation?: number
+          status?: string
+          template_id?: string | null
+          title?: string
+          updated_at?: string
+          user_id: string
+          version?: number
+        }
+        Update: {
+          brief?: Json
+          caption?: string
+          content?: Json
+          cover_path?: string | null
+          created_at?: string
+          design?: Json
+          duration_seconds?: number
+          export_mime_type?: string | null
+          export_path?: string | null
+          hashtags?: string[]
+          id?: string
+          media?: Json
+          quality?: Json
+          selected_variation?: number
+          status?: string
+          template_id?: string | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reels_projects_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "reels_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reels_references: {
+        Row: {
+          analysis: string
+          comments_count: number
+          created_at: string
+          duration_seconds: number | null
+          hook: string
+          id: string
+          likes_count: number
+          notes: string
+          profile_name: string
+          rating: number
+          reference_date: string | null
+          status: string
+          structure: string
+          theme: string
+          updated_at: string
+          url: string
+          user_id: string
+          views_count: number
+        }
+        Insert: {
+          analysis?: string
+          comments_count?: number
+          created_at?: string
+          duration_seconds?: number | null
+          hook?: string
+          id?: string
+          likes_count?: number
+          notes?: string
+          profile_name?: string
+          rating?: number
+          reference_date?: string | null
+          status?: string
+          structure?: string
+          theme?: string
+          updated_at?: string
+          url: string
+          user_id: string
+          views_count?: number
+        }
+        Update: {
+          analysis?: string
+          comments_count?: number
+          created_at?: string
+          duration_seconds?: number | null
+          hook?: string
+          id?: string
+          likes_count?: number
+          notes?: string
+          profile_name?: string
+          rating?: number
+          reference_date?: string | null
+          status?: string
+          structure?: string
+          theme?: string
+          updated_at?: string
+          url?: string
+          user_id?: string
+          views_count?: number
+        }
+        Relationships: []
+      }
+      reels_templates: {
+        Row: {
+          category: string
+          config: Json
+          created_at: string
+          description: string
+          duration_seconds: number
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          category?: string
+          config?: Json
+          created_at?: string
+          description?: string
+          duration_seconds?: number
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          category?: string
+          config?: Json
+          created_at?: string
+          description?: string
+          duration_seconds?: number
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       squad_configs: {
         Row: {
           agents: string[]
