@@ -1,5 +1,6 @@
-import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
-import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
+import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, generateVideo, getVideo } from '@lovable.dev/ai-gateway';
+import { createServiceClient, type AnyClient } from "../clients.server";
+import { userResponseFor } from "./shared/supabase-http.server";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,8 +10,7 @@ const corsHeaders = {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_DURATIONS = [4, 6, 8];
-const VEO_MODEL = "veo-3.1-fast-generate-preview";
-const VEO_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+const VEO_MODEL = "google/veo-3.1-fast";
 const VIDEO_BUCKET = "influencer-videos";
 const SIGNED_URL_SECONDS = 3600;
 const STALE_GENERATION_MS = 15 * 60 * 1000;
@@ -36,12 +36,6 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function getApiKey(): string {
-  const apiKey = env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY");
-  if (!apiKey) throw new Error("VIDEO_API_KEY_NOT_CONFIGURED");
-  return apiKey;
-}
-
 function buildPrompt(plan: Record<string, unknown> | null, brief: Record<string, unknown> | null, durationSeconds: number): string {
   const criadora = plan?.['criadora'] as Record<string, string> | undefined;
   const roteiro = plan?.['roteiro'] as Record<string, unknown> | undefined;
@@ -61,39 +55,48 @@ function buildPrompt(plan: Record<string, unknown> | null, brief: Record<string,
   return prompt.slice(0, 2000);
 }
 
-async function startVeoOperation(apiKey: string, prompt: string, durationSeconds: number, format: string): Promise<string> {
-  const response = await fetch(`${VEO_BASE_URL}/models/${VEO_MODEL}:predictLongRunning`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
+type GatewayVideoJob = {
+  id?: string;
+  status?: "queued" | "in_progress" | "completed" | "failed";
+  error?: { message?: string };
+};
+
+function videoGatewayError(error: unknown, fallback: string): Error {
+  if (error instanceof RateLimitError) return new Error("Muitos vídeos sendo gerados ao mesmo tempo. Espere um pouco e tente de novo.");
+  if (error instanceof PaymentRequiredError) return new Error("A geração de vídeo está pausada no momento. Tente mais tarde.");
+  if (error instanceof GatewayError) {
+    console.error("generate-influencer-video gateway error", error.code, error.httpStatus, error.ids);
+    return new Error(fallback);
+  }
+  return error instanceof Error ? error : new Error(fallback);
+}
+
+async function startVeoJob(prompt: string, durationSeconds: number, format: string): Promise<string> {
+  try {
+    const job = await generateVideo({
+      model: VEO_MODEL,
       instances: [{ prompt }],
       parameters: {
-        aspectRatio: ASPECT_RATIOS[format] ?? "9:16",
+        aspectRatio: (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9",
         durationSeconds,
+        resolution: "720p",
         personGeneration: "allow_adult",
         sampleCount: 1,
       },
-    }),
-  });
-  if (!response.ok) throw new Error(`A IA de vídeo não aceitou a solicitação (código ${response.status}).`);
-  const payload = await response.json();
-  if (typeof payload?.name !== "string") throw new Error("A IA de vídeo não retornou um identificador de geração.");
-  return payload.name;
+    });
+    if (!job.id) throw new Error("A IA de vídeo não retornou um identificador de geração.");
+    return job.id;
+  } catch (error) {
+    throw videoGatewayError(error, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
+  }
 }
 
-async function fetchVeoOperation(apiKey: string, operation: string): Promise<Record<string, any>> {
-  const response = await fetch(`${VEO_BASE_URL}/${operation}`, {
-    headers: { "x-goog-api-key": apiKey },
-  });
-  if (!response.ok) throw new Error(`Não foi possível consultar a geração (código ${response.status}).`);
-  return await response.json();
-}
-
-function extractVideoUri(operation: Record<string, any>): string | null {
-  const response = operation['response'] ?? {};
-  const samples = response.generateVideoResponse?.generatedSamples ?? response.generatedVideos ?? [];
-  const uri = samples[0]?.video?.uri;
-  return typeof uri === "string" ? uri : null;
+async function fetchVeoJob(jobId: string): Promise<GatewayVideoJob> {
+  try {
+    return await getVideo(jobId) as GatewayVideoJob;
+  } catch (error) {
+    throw videoGatewayError(error, "Não foi possível consultar a geração do vídeo.");
+  }
 }
 
 async function failGeneration(admin: Admin, gen: GenerationRow, message: string): Promise<void> {
@@ -110,8 +113,6 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
 
   if (!UUID_PATTERN.test(campaignId)) return json({ error: "Campanha inválida." }, 400);
   if (!ALLOWED_DURATIONS.includes(durationSeconds)) return json({ error: "Duração inválida." }, 400);
-
-  const apiKey = getApiKey();
 
   const { data: campaign, error: campaignError } = await admin
     .from("influencer_campaigns")
@@ -182,7 +183,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   const format = String((campaign.brief as Record<string, unknown> | null)?.['format'] ?? "vertical");
 
   try {
-    const operation = await startVeoOperation(apiKey, prompt, durationSeconds, format);
+    const operation = await startVeoJob(prompt, durationSeconds, format);
     const { data: savedOperation, error: saveOperationError } = await admin.from("video_generations")
       .update({ provider_operation: operation, updated_at: new Date().toISOString() })
       .eq("id", genRecord.id)
@@ -220,7 +221,6 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
     return json({ generationId, status: gen.status, error: gen.error_message ?? "Não foi possível gerar o vídeo." });
   }
 
-  const apiKey = getApiKey();
   const ageMs = Date.now() - new Date(gen.created_at).getTime();
   if (ageMs > STALE_GENERATION_MS) {
     await failGeneration(admin, gen as GenerationRow, "A geração demorou mais que o esperado. Seus créditos foram devolvidos.");
@@ -228,30 +228,30 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
   }
   if (!gen.provider_operation) return json({ generationId, status: "processing" });
 
-  let operation: Record<string, any>;
+  let operation: GatewayVideoJob;
   try {
-    operation = await fetchVeoOperation(apiKey, gen.provider_operation);
+    operation = await fetchVeoJob(gen.provider_operation);
   } catch {
     // A transient provider/API outage is not evidence that generation failed.
     // Keep the reservation and let the client retry status polling.
     return json({ generationId, status: "processing" });
   }
-  if (!operation['done']) return json({ generationId, status: "processing" });
-
-  const failure = operation['error']?.message ?? (operation['response']?.raiMediaFilteredCount ? "O conteúdo foi bloqueado pelas regras de segurança da IA." : null);
-  const uri = failure ? null : extractVideoUri(operation);
-  if (failure || !uri) {
-    const message = failure ?? "A IA não retornou um vídeo.";
+  if (operation.status === "failed") {
+    const message = operation.error?.message ?? "A IA não retornou um vídeo.";
     await failGeneration(admin, gen as GenerationRow, message);
     return json({ generationId, status: "failed", error: message });
   }
+  if (operation.status !== "completed") return json({ generationId, status: "processing" });
 
-  const download = await fetch(uri, { headers: { "x-goog-api-key": apiKey } });
-  if (!download.ok) {
-    await failGeneration(admin, gen as GenerationRow, `Não foi possível baixar o vídeo gerado (código ${download.status}).`);
-    return json({ generationId, status: "failed", error: "Não foi possível baixar o vídeo gerado." });
+  let bytes: Uint8Array;
+  try {
+    const download = await downloadVideo(gen.provider_operation);
+    bytes = new Uint8Array(await (await download.blob()).arrayBuffer());
+  } catch (error) {
+    const message = videoGatewayError(error, "Não foi possível baixar o vídeo gerado.").message;
+    await failGeneration(admin, gen as GenerationRow, message);
+    return json({ generationId, status: "failed", error: message });
   }
-  const bytes = new Uint8Array(await download.arrayBuffer());
   const path = `${userId}/${gen.id}.mp4`;
   const { error: uploadError } = await admin.storage
     .from(VIDEO_BUCKET)
@@ -305,9 +305,6 @@ export async function handler(req: Request): Promise<Response> {
     if (body?.['action'] === "status") return await checkGeneration(admin, user.id, body);
     return await startGeneration(admin, user.id, body ?? {});
   } catch (err) {
-    if (err instanceof Error && err.message === "VIDEO_API_KEY_NOT_CONFIGURED") {
-      return json({ error: "A geração de vídeo ainda não está disponível. Tente mais tarde." }, 503);
-    }
     console.error("generate-influencer-video failed", err);
     return json({ error: "Não foi possível gerar o vídeo. Tente novamente." }, 500);
   }

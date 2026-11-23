@@ -1,7 +1,7 @@
 # Roadmap
 
 - [ ] Apply the layout from the GitHub repo StartupsG8/Clauthorhoje-whatsapp — blocked: repo is private; need it public for a moment or a ZIP download ("Code → Download ZIP")
-- [ ] AI provider choice (Gemini key or built-in AI) — waiting on user
+- [ ] Replace the invalid Gemini key for remaining direct-provider features; Influencer IA now uses built-in AI Gateway
 - [ ] Import existing data and users — waiting on exports
 - [x] Estúdio: after "Criar", show simulated images → pick one → simulated video preview (10s/14s/20s) → upgrade checkout
 - [x] Video upgrade price: R$ 42,00 for any length
@@ -18,4 +18,4 @@
 - [x] Public header: white Apple-style hero instead of pink
 - [x] Apply uploaded C logo to favicon and collapsible workspace sidebar
 - [x] Remove user-facing API token area
-- [ ] Activate Time de Influencer IA in the backend and verify script + video with demo@clauthor.com
+- [x] Activate Time de Influencer IA in the backend and verify script + 4s video with demo@clauthor.com (1 credit charged, video completed)

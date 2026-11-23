@@ -1,5 +1,6 @@
-import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
-import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
+import { GatewayError, PaymentRequiredError, RateLimitError, generateChatCompletion, type GeminiChatMessage } from '@lovable.dev/ai-gateway';
+import { createServiceClient, type AnyClient } from "../clients.server";
+import { userResponseFor } from "./shared/supabase-http.server";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,7 +13,7 @@ const FORMAT_RATIOS: Record<string, string> = { vertical: "9:16", horizontal: "1
 const ALLOWED_DURATIONS = [4, 6, 8];
 const STALE_PLANNING_MS = 5 * 60 * 1000;
 const STORAGE_BUCKET = "squad-attachments";
-const GEMINI_MODEL = "gemini-2.0-flash";
+const GEMINI_MODEL = "google/gemini-3.8-flash";
 
 interface Brief {
   description: string;
@@ -20,6 +21,8 @@ interface Brief {
   durationSeconds: number;
   style: string;
 }
+
+type PlannerUserContent = Extract<Extract<GeminiChatMessage, { role: "user" }>["content"], unknown[]>;
 
 const SYSTEM_PROMPT = `Voce coordena uma equipe de 5 agentes que produz campanhas de video publicitario com uma influenciadora virtual. Os agentes trabalham em sequencia e entregam UM plano final estruturado.
 
@@ -80,107 +83,27 @@ async function signedImageUrl(
   return data.signedUrl;
 }
 
-async function callGemini(messages: unknown[], attempt = 0): Promise<{ content: string; tokens: number }> {
-  const apiKey = env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY");
-  if (!apiKey) throw new Error("GEMINI_API_KEY_NOT_CONFIGURED");
-
-  const systemMsg = messages.find((m) => (m as Record<string, string>)['role'] === "system") as Record<string, string> | undefined;
-  const userMsg = messages.find((m) => (m as Record<string, string>)['role'] === "user") as Record<string, unknown> | undefined;
-  const systemInstruction = systemMsg?.['content'] ?? "";
-  const userContent = userMsg?.['content'];
-
-  const parts: Record<string, unknown>[] = [];
-  if (typeof userContent === "string") {
-    parts.push({ text: userContent });
-  } else if (Array.isArray(userContent)) {
-    for (const part of userContent as Record<string, unknown>[]) {
-      if (part['type'] === "text") parts.push({ text: part['text'] });
-      if (part['type'] === "image_url") {
-        const imageUrl = (part['image_url'] as Record<string, string>)?.['url'] ?? "";
-        if (imageUrl) {
-          const base64Match = imageUrl.match(/^data:(image\/[^;]+);base64,(.+)$/);
-          if (base64Match) {
-            parts.push({ inlineData: { mimeType: base64Match[1], data: base64Match[2] } });
-          } else {
-            parts.push({ text: `[Imagem disponível em: ${imageUrl}]` });
-          }
-        }
-      }
-    }
-  }
-
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: { maxOutputTokens: 4000, temperature: 0.7, responseMimeType: "application/json" },
-      }),
-    },
-  );
-
-  if ((response.status === 429 || response.status >= 500) && attempt < 3) {
-    await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
-    return callGemini(messages, attempt + 1);
-  }
-  if (!response.ok) throw new Error(`A inteligência artificial não respondeu (código ${response.status}).`);
-
-  const payload = await response.json();
-  const candidates = payload?.candidates ?? [];
-  const content = candidates[0]!?.content?.parts?.map((p: Record<string, string>) => p['text'] ?? "").join("") ?? "";
-  if (typeof content !== "string" || !content.trim()) throw new Error("A resposta da inteligência artificial veio vazia.");
-  const tokens = Number(payload?.usageMetadata?.totalTokenCount ?? 0);
-  return { content, tokens };
-}
-
-function buildDemoPlan(brief: Brief, product: Record<string, unknown>, influencer: Record<string, unknown>): Record<string, unknown> {
-  const productName = (product['name'] as string) ?? "seu produto";
-  const influencerName = (influencer['name'] as string) ?? "Lua";
-  const sceneCount = brief.durationSeconds <= 4 ? 1 : 2;
-  const perScene = Math.round(brief.durationSeconds / sceneCount);
-
-  const scenes: Record<string, unknown>[] = [];
-  for (let i = 0; i < sceneCount; i++) {
-    scenes.push({
-      ordem: i + 1,
-      duracaoSegundos: perScene,
-      acao: i === 0 ? `${influencerName} segura o ${productName} e sorri para a câmera` : i === 1 ? `${influencerName} demonstra o ${productName} em uso` : `${influencerName} faz a chamada final com o produto em destaque`,
-      fala: i === 0 ? `Olá! Olha só o que eu trouxe para você hoje.` : i === 1 ? `Olha como é fácil usar e o resultado que dá.` : `Clica no link e garanta o seu agora!`,
-      expressao: i === 0 ? "Animada, acolhedora" : i === 1 ? "Confiante, demonstrativa" : "Entusiasmada, direta",
+async function callPlanner(messages: GeminiChatMessage[]): Promise<{ content: string; tokens: number }> {
+  try {
+    const response = await generateChatCompletion({
+      model: GEMINI_MODEL,
+      messages,
+      max_tokens: 4000,
+      temperature: 0.7,
+      response_format: { type: "json_object" },
     });
+    const content = response.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || !content.trim()) throw new Error("A resposta da inteligência artificial veio vazia.");
+    return { content, tokens: Number(response.usage?.total_tokens ?? 0) };
+  } catch (error) {
+    if (error instanceof RateLimitError) throw new Error("Muitas criações ao mesmo tempo. Espere um minuto e tente de novo.");
+    if (error instanceof PaymentRequiredError) throw new Error("A criação com IA está pausada no momento. Tente mais tarde.");
+    if (error instanceof GatewayError) {
+      console.error("plan-influencer-campaign gateway error", error.code, error.httpStatus, error.ids);
+      throw new Error("A inteligência artificial não respondeu. Tente novamente em instantes.");
+    }
+    throw error;
   }
-
-  return {
-    analistaProduto: {
-      produtoResumo: `${productName}: ${(product['description'] as string) ?? "produto a ser divulgado"}`,
-      dadosFaltantes: product['price'] ? [] : ["Preço não informado — não será mencionado no roteiro"],
-      observacoes: "Dados do produto preservados conforme informado pelo cliente.",
-    },
-    estrategista: {
-      publicoAlvo: (product['targetAudience'] as string) ?? "Público interessado em produtos de beleza e lifestyle",
-      posicionamento: `Posicionar ${productName} como solução prática e desejável`,
-      tom: brief.style || "Animado e autêntico",
-    },
-    criadora: {
-      nome: influencerName,
-      aparencia: (influencer['appearance'] as string) ?? "Jovem, cabelos castanhos, estilo casual chic",
-      personalidade: (influencer['personality'] as string) ?? "Carismática, divertida e confiável",
-      estiloComunicacao: (influencer['speechStyle'] as string) ?? "Linguagem direta e amigável, gírias leves",
-    },
-    roteiro: {
-      gancho: `Você já viu algo tão perfeito quanto o ${productName}?`,
-      cenas: scenes,
-      chamadaFinal: (product['callToAction'] as string) ?? `Clique no link da bio e garanta o seu ${productName}!`,
-    },
-    revisora: {
-      aprovado: true,
-      ajustes: [],
-      limitacoes: ["Identidade facial não é garantida em vídeos gerados por IA", "Sem promessas de resultados individuais"],
-    },
-  };
 }
 
 function readPlan(content: string): Record<string, unknown> {
@@ -251,31 +174,13 @@ export async function handler(req: Request): Promise<Response> {
       .single();
     if (insertError || !campaign) throw insertError ?? new Error("campaign insert failed");
 
-    const hasApiKey = !!(env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY"));
-
-    if (!hasApiKey) {
-      const demoPlan = buildDemoPlan(brief, draft.product ?? {}, draft.influencer ?? {});
-      await admin
-        .from("influencer_campaigns")
-        .update({ status: "completed", plan: demoPlan, tokens_used: 0, updated_at: new Date().toISOString() })
-        .eq("id", campaign.id);
-
-      return json({
-        campaignId: campaign.id,
-        status: "completed",
-        plan: demoPlan,
-        demoMode: true,
-        demoMessage: "Modo demonstração: nenhuma API foi chamada e nenhum crédito foi consumido.",
-      });
-    }
-
     try {
       const [productImage, referenceImage] = await Promise.all([
         signedImageUrl(admin, user.id, draft.product_image_path),
         signedImageUrl(admin, user.id, draft.reference_image_path),
       ]);
 
-      const userContent: unknown[] = [
+      const userContent: PlannerUserContent = [
         {
           type: "text",
           text: JSON.stringify({
@@ -293,7 +198,7 @@ export async function handler(req: Request): Promise<Response> {
       if (productImage) userContent.push({ type: "image_url", image_url: { url: productImage, detail: "low" } });
       if (referenceImage) userContent.push({ type: "image_url", image_url: { url: referenceImage, detail: "low" } });
 
-      const result = await callGemini([
+      const result = await callPlanner([
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: userContent },
       ]);
