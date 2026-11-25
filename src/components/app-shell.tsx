@@ -31,6 +31,8 @@ import {
   Gauge,
   Clapperboard,
   Search,
+  CircleUserRound,
+  MessageCircle,
 } from 'lucide-react';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
@@ -43,6 +45,7 @@ type NavItem = {
   icon: typeof LayoutDashboard;
   badge?: string;
   roles?: string[];
+  comingSoon?: boolean;
 };
 
 const adminNav: NavItem[] = [
@@ -51,7 +54,7 @@ const adminNav: NavItem[] = [
   { label: 'Assinaturas', href: '/admin?tab=subs', icon: CreditCard },
   { label: 'Pagamentos', href: '/admin?tab=payments', icon: Coins },
   { label: 'Reserva de tokens', href: '/admin?tab=tokens', icon: Gauge },
-  { label: 'Agentes', href: '/admin?tab=agents', icon: Sparkles },
+  { label: 'Agentes', href: '/admin?tab=agents', icon: CircleUserRound },
   { label: 'Times de agentes', href: '/admin?tab=times', icon: BarChart3 },
   { label: 'Comunicação', href: '/admin?tab=communication', icon: Megaphone },
   { label: 'Assistente IA', href: '/admin?tab=assistant', icon: BrainCircuit },
@@ -64,7 +67,8 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
-  { label: 'Agentes', href: '/space?view=agents', icon: Sparkles },
+  { label: 'Agentes', href: '/space?view=agents', icon: CircleUserRound },
+  { label: 'WhatsApp', href: '/space?view=integrations', icon: MessageCircle, badge: 'Em breve', comingSoon: true },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Acompanhamento', href: '/space?view=activity', icon: Radio },
   { label: 'Explorar', href: '/space?view=explore', icon: BarChart3 },
@@ -275,6 +279,13 @@ export function AppShell({
           {nav.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
+            if (item.comingSoon) return (
+              <div key={item.label} className="app-sidebar-item is-coming-soon" aria-disabled="true" title={`${item.label} · Em breve`}>
+                <Icon size={18} strokeWidth={1.5} />
+                <span>{item.label}</span>
+                <span className="app-sidebar-item-badge">{item.badge}</span>
+              </div>
+            );
             return (
               <Link
                 key={item.href}
@@ -282,7 +293,7 @@ export function AppShell({
                 className={`app-sidebar-item ${active ? 'is-active' : ''}`}
                 onClick={closeMobile}
               >
-                <Icon size={18} />
+                <Icon size={18} strokeWidth={1.5} />
                 <span>{item.label}</span>
                 {item.badge && <span className="app-sidebar-item-badge">{item.badge}</span>}
               </Link>

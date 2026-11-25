@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, ChevronRight, Pause, Play, RotateCcw, UserRound } from 'lucide-react';
 import { AgentGlyph } from './agent-glyph';
 import { agents, timelineMessages, workflowFlow, type AgentId, type AgentStatus } from '@/lib/orchestration-data';
-import workspaceLiveImage from '@/assets/clauthor-workspace-live.png.asset.json';
+import workspaceLiveImage from '@/assets/clauthor-agent-mascots.png.asset.json';
 
 type ChatMessage = { id: string; sender: 'user' | 'assistant'; text: string; time: string };
 
@@ -154,7 +154,7 @@ export function LiveSimulationSection({ compact = false }: { compact?: boolean }
 
         <aside className="live-activity">
           <div className="live-action-visual">
-            <img src={workspaceLiveImage.url} alt="Equipe criativa trabalhando em conjunto no estúdio" />
+            <img src={workspaceLiveImage.url} alt="ClAuthor e seus quatro agentes em vermelho, preto e branco" />
             <span className="live-action-label"><i /> LIVE ACTION</span>
           </div>
           <div className="live-activity-header">

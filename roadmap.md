@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Replace live-action image on site and workspace, show WhatsApp as coming soon beside agents, simplify sidebar agent icon, and contain chat scrolling (desktop/mobile verified with a temporary account).
+
 - [x] Prova de conceito controlada do Sherlock 0.16.2: serviço isolado, tela somente para admin, consulta real ao GitHub e diagnóstico completo sem secrets (desktop, celular e falha técnica testados)
 - [ ] Sherlock PoC no site publicado — publicar o runner Python no Railway, configurar URL HTTPS e segredo compartilhado, republicar e testar no domínio
 

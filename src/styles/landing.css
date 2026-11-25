@@ -743,3 +743,9 @@ section.whatsapp-agent-cta { border-color: color-mix(in srgb, var(--whatsapp) 28
 .infl-agents-section, .infl-create-section, .infl-credits-section, .infl-faq-section, .infl-gallery-section, .infl-testimonials, .year-end-testimonials { scroll-margin-top: 88px; }
 /* Preserve light-theme text contrast against the existing WhatsApp sheet. */
 section.whatsapp-agent-cta p { color: var(--text-2); }
+.live-action-visual img { object-fit:contain; object-position:center; filter:none; }
+.live-action-visual::after { display:none; }
+.live-chat-msgs { height:360px; min-height:0; flex:none; overscroll-behavior:contain; scrollbar-width:thin; }
+.agent-chat-thread { height: min(440px, 55dvh); max-height:none; align-content:start; overscroll-behavior:contain; scrollbar-width:thin; }
+.whatsapp-agent-cta .whatsapp-agent-cta-button:disabled { opacity:.7; cursor:not-allowed; transform:none; box-shadow:none; }
+@media (max-width:720px) { .live-chat-msgs { height:300px; min-height:0; } }

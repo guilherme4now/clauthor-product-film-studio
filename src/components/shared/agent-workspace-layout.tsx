@@ -3,7 +3,7 @@ import { Check, CheckCircle2, LoaderCircle, Radio } from 'lucide-react';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents as defaultAgents, workflowFlow } from '@/lib/orchestration-data';
 import { cn } from '@/lib/utils';
-import workspaceLiveImage from '@/assets/clauthor-workspace-live.png.asset.json';
+import workspaceLiveImage from '@/assets/clauthor-agent-mascots.png.asset.json';
 
 export type AgentSceneState = 'idle' | 'working' | 'done';
 
@@ -116,7 +116,7 @@ export function AgentWorkspaceLayout({
         {liveContent ?? (
           <>
             <div className="aw-live-visual">
-              <img src={workspaceLiveImage.url} alt="Equipe criativa trabalhando em conjunto no estúdio" />
+              <img src={workspaceLiveImage.url} alt="ClAuthor e seus quatro agentes em vermelho, preto e branco" />
               <div className="aw-live-shade" />
               <div className="aw-live-request">
                 <span>{state === 'idle' ? 'SEU PRÓXIMO DESAFIO' : 'EM PRODUÇÃO'}</span>

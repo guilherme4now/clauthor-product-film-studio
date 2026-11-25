@@ -24,7 +24,7 @@ import { PreviewWorkspace } from '@/components/space/preview-workspace';
 import { AgentLivePanel } from '@/components/space/agent-live-panel';
 import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-panel';
 import { InfluencerWizard } from '@/components/landing/influencer-wizard';
-import { WhatsAppAgentCta } from '@/components/landing/whatsapp-agent-cta';
+import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ActivityDashboard } from '@/components/space/activity-dashboard';
 import { ReelsStudio } from '@/components/space/reels-studio';
@@ -521,7 +521,6 @@ function SpaceContent() {
                   <span><CheckCircle2 size={14} /> Revisão antes da entrega</span>
                 </div>
               </div>
-              <WhatsAppAgentCta compact onConnect={() => setView('integrations')} />
               <div className="ms-starter-prompts" aria-label="Comece por aqui">
                 <span className="ms-starter-label">Comece por aqui</span>
                 <button type="button" onClick={() => setFreeText('Quero organizar uma decisão importante da minha empresa.')}>Organizar uma decisão</button>
@@ -531,6 +530,9 @@ function SpaceContent() {
               {/* Quick agent selection */}
               <div className="ms-quick-agents">
                 <div className="ms-quick-agents-row">
+                  <Button variant="outline" size="sm" disabled className="ms-quick-agent-pill ms-whatsapp-soon">
+                    <MessageSquare size={14} /><span>WhatsApp</span><span className="ds-badge">Em breve</span>
+                  </Button>
                   <button className="ms-quick-agent-pill" onClick={() => setView('reels')} style={{ ['--qa-accent' as string]: '#e53950' }}>
                     <Clapperboard size={14} /><span>Produção de Reels IA</span>
                   </button>
