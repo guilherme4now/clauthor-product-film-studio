@@ -609,38 +609,6 @@ function SpaceContent() {
                 {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
               </div>
 
-              {/* Recent conversations */}
-              <div className="ms-recent-conversations">
-                <div className="ms-recent-header">
-                  <h3>Conversas recentes</h3>
-                  {runs.length > 0 && <button className="ms-recent-link" onClick={() => setView('history')}>Ver tudo <ChevronRight size={12} /></button>}
-                </div>
-                {runs.length === 0 ? (
-                  <div className="ms-recent-empty">
-                    <MessageSquare size={20} />
-                    <p>Suas conversas aparecerão aqui. Comece enviando uma mensagem acima.</p>
-                  </div>
-                ) : (
-                  <div className="ms-recent-list">
-                    {runs.slice(0, 6).map((run) => {
-                      const team = allTeams.find((s) => s.id === run.agent_slug);
-                      const need = needs.find((n) => n.squadId === run.agent_slug);
-                      const Icon = team?.icon ?? Sparkles;
-                      const preview = run.input_preview ?? need?.title ?? run.agent_slug;
-                      return (
-                        <button key={run.id} className="ms-recent-item" onClick={() => { const n = needs.find((x) => x.squadId === run.agent_slug); if (n) selectNeed(n); else setView('history'); }}>
-                          <span className="ms-recent-icon" style={{ ['--accent' as string]: team?.accent ?? '#6366f1' }}><Icon size={14} /></span>
-                          <div className="ms-recent-body">
-                            <strong>{need?.title ?? team?.name ?? run.agent_slug}</strong>
-                            <span className="ms-recent-preview">{preview.length > 60 ? preview.slice(0, 60) + '…' : preview}</span>
-                          </div>
-                          <span className="ms-recent-time"><Clock size={11} /> {formatRelative(run.created_at)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
             </div>
             </AgentWorkspaceLayout>
           )}

@@ -1,5 +1,6 @@
 # Roadmap
 
+- [x] Workspace home: enlarged the ChatGPT-style composer, kept Agents left / chat center / Live Action right on one desktop row, and removed recent conversations (desktop/mobile verified with a temporary account).
 - [x] Replace live-action image on site and workspace, show WhatsApp as coming soon beside agents, simplify sidebar agent icon, and contain chat scrolling (desktop/mobile verified with a temporary account).
 
 - [x] Prova de conceito controlada do Sherlock 0.16.2: serviço isolado, tela somente para admin, consulta real ao GitHub e diagnóstico completo sem secrets (desktop, celular e falha técnica testados)

@@ -1065,39 +1065,47 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .reels-brand-note { grid-column:auto; }
 }
 
-/* Keep the workspace stationary; only the conversation area scrolls. */
+/* Keep the workspace stationary: agents, a larger ChatGPT-style composer
+   and live action remain in three aligned columns without changing colors. */
 .app-main:has(.ms-home-workspace) { height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
 .app-main:has(.ms-home-workspace) > .app-header { flex-shrink:0; }
 .app-main:has(.ms-home-workspace) > .app-content { flex:1; min-height:0; display:flex; }
 .workspace-surface:has(.ms-home-workspace) { display:flex; flex-direction:column; min-height:0; }
 .workspace-surface:has(.ms-home-workspace) .ms-workspace-heading { flex-shrink:0; margin-bottom:12px; }
 .ms-content-body:has(.ms-home-workspace) { flex:1; min-height:0; }
-.ms-home-workspace { height:100%; min-height:0; align-items:stretch; grid-template-columns:140px minmax(0,1fr) 200px; }
-.ms-home-workspace > .aw-agents, .ms-home-workspace > .aw-live { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
-.ms-home-workspace > .aw-live { display:block; grid-column:auto; }
+.ms-home-workspace { height:100%; min-height:0; align-items:stretch; grid-template-columns:150px minmax(0,1fr) 230px; grid-template-rows:minmax(0,1fr); gap:14px; }
+.ms-home-workspace > .aw-agents { grid-column:1; grid-row:1; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.ms-home-workspace > .aw-main { grid-column:2; grid-row:1; min-height:0; overflow:hidden; }
+.ms-home-workspace > .aw-live { display:block; grid-column:3; grid-row:1; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.ms-home-workspace .aw-agent-list { display:grid; gap:6px; padding:8px; }
+.ms-home-workspace .aw-agent { padding:9px 6px; }
 .ms-home-workspace .aw-live-visual { height:auto; min-height:0; aspect-ratio:1370 / 768; }
 .ms-home-workspace .aw-live-shade { display:none; }
 .ms-home-workspace .aw-live-request { position:static; padding:10px 12px; background:var(--surface); }
-.ms-home-workspace .aw-main { min-height:0; overflow:hidden; }
-.ms-home-workspace .ms-chat-home { height:100%; margin:0; display:flex; flex-direction:column; gap:12px; }
-.ms-home-workspace .ms-welcome-panel { padding:0 4px; border:0; background:none; box-shadow:none; flex-shrink:0; order:0; }
-.ms-home-workspace .ms-welcome-panel h2 { font-size:20px; letter-spacing:0; margin:8px 0; }
+.ms-home-workspace .ms-chat-home { width:100%; max-width:920px; height:100%; margin:0 auto; display:flex; flex-direction:column; justify-content:center; gap:16px; }
+.ms-home-workspace .ms-welcome-panel { padding:0 4px; border:0; background:none; box-shadow:none; flex-shrink:0; order:0; text-align:center; }
+.ms-home-workspace .ms-welcome-panel > div { width:100%; }
+.ms-home-workspace .ms-welcome-panel h2 { font-size:clamp(21px,2.2vw,29px); letter-spacing:-.035em; margin:8px 0; }
 .ms-home-workspace .ms-welcome-panel p, .ms-home-workspace .ms-welcome-checklist, .ms-home-workspace .ms-starter-prompts { display:none; }
 .ms-home-workspace .ms-quick-agents { flex-shrink:0; margin:0; order:1; }
-.ms-home-workspace .ms-recent-conversations { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; order:2; }
-.ms-home-workspace .ms-chat-hero { flex-shrink:0; margin:0; order:3; }
-.ms-home-workspace .ms-chat-hero-box { padding:12px; border-radius:8px; }
-.ms-home-workspace .ms-chat-hero-input { min-height:70px; max-height:100px; resize:none; font-size:13px; }
+.ms-home-workspace .ms-quick-agents-row { justify-content:center; }
+.ms-home-workspace .ms-chat-hero { flex-shrink:0; width:100%; margin:0; order:2; }
+.ms-home-workspace .ms-chat-hero-box { padding:16px; border-radius:20px; }
+.ms-home-workspace .ms-chat-hero-input { min-height:124px; max-height:200px; resize:none; font-size:15px; line-height:1.65; }
 .ms-home-workspace .ms-chat-hero-hint { display:none; }
-.ms-home-workspace .ms-chat-hero-bar { gap:8px; }
-.ms-home-workspace .ms-chat-hero-tools { gap:8px; flex-wrap:wrap; }
+.ms-home-workspace .ms-chat-hero-bar { gap:12px; margin-top:8px; }
+.ms-home-workspace .ms-chat-hero-tools { gap:16px; flex-wrap:wrap; }
+.ms-home-workspace .ms-chat-tool { font-size:12px; }
+.ms-home-workspace .ms-chat-hero-send { min-height:46px; padding:12px 18px; border-radius:14px; }
 .ms-whatsapp-soon { color:var(--whatsapp); border-style:dashed; }
 .app-sidebar-item.is-coming-soon { color:var(--text-3); cursor:default; gap:8px; }
 .app-sidebar-item.is-coming-soon:hover { background:transparent; color:var(--text-3); }
-@media (max-width:900px) and (min-width:721px) {
-  .ms-home-workspace { grid-template-columns:112px minmax(0,1fr) 170px; gap:10px; }
+@media (max-width:1100px) and (min-width:721px) {
+  .ms-home-workspace { grid-template-columns:118px minmax(0,1fr) 180px; gap:10px; }
   .ms-home-workspace .aw-agent { padding:8px 2px; gap:4px; }
-  .ms-home-workspace .aw-agent-state { display:none; }
+  .ms-home-workspace .aw-agent-state, .ms-home-workspace .aw-orchestrator-note { display:none; }
+  .ms-home-workspace .ms-quick-agent-pill { padding:6px 8px; }
+  .ms-home-workspace .ms-chat-hero-box { padding:13px; }
 }
 @media (max-width:720px) {
   .ms-home-workspace { display:grid; grid-template-columns:minmax(0,1fr) 110px; grid-template-rows:100px minmax(0,1fr); gap:10px; }
@@ -1107,12 +1115,19 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace .aw-panel-heading { padding:6px 10px; }
   .ms-home-workspace .aw-eyebrow, .ms-home-workspace .aw-count, .ms-home-workspace .aw-live-heading, .ms-home-workspace .aw-live-current, .ms-home-workspace .aw-timeline, .ms-home-workspace .aw-live-request { display:none; }
   .ms-home-workspace .aw-live-visual { height:100%; aspect-ratio:auto; }
-  .ms-home-workspace .aw-agent-list { padding:2px 6px; }
-  .ms-home-workspace .aw-agent { flex-basis:145px; padding:4px; }
-  .ms-home-workspace .ms-welcome-panel h2 { font-size:17px; margin:4px 0; }
+  .ms-home-workspace .aw-agent-list { display:flex; padding:2px 6px; }
+  .ms-home-workspace .aw-agent { flex:0 0 126px; padding:4px; }
+  .ms-home-workspace .ms-welcome-panel h2 { font-size:18px; margin:4px 0; }
   .ms-home-workspace .ms-welcome-kicker { display:none; }
-  .ms-home-workspace .ms-chat-home { gap:8px; }
-  .ms-home-workspace .ms-chat-hero-input { min-height:56px; }
-  .ms-home-workspace .ms-chat-hero-send { min-height:34px; padding:7px 11px; }
-  .ms-home-workspace .ms-chat-hero-tools span { display:none; }
+  .ms-home-workspace .ms-chat-home { gap:12px; }
+  .ms-home-workspace .ms-quick-agents-row { flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; padding-bottom:2px; scrollbar-width:none; }
+  .ms-home-workspace .ms-quick-agent-pill { flex-shrink:0; }
+  .ms-home-workspace .ms-chat-hero-box { padding:13px; border-radius:16px; }
+  .ms-home-workspace .ms-chat-hero-input { min-height:96px; font-size:16px; }
+  .ms-home-workspace .ms-chat-hero-send { min-height:40px; padding:9px 13px; }
+  .ms-home-workspace .ms-chat-hero-tools { gap:12px; }
+}
+@media (max-height:700px) and (min-width:721px) {
+  .ms-home-workspace .ms-chat-home { gap:10px; }
+  .ms-home-workspace .ms-chat-hero-input { min-height:82px; }
 }
