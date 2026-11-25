@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { ReelsPreview } from "./reels-preview";
+import { setComposerActions } from "@/lib/chat/composer-actions";
 import { REELS_CHAT_LAYOUTS } from "@/lib/reels/reels-chat";
 import { QUALITY_LABELS, type ReelsQuality } from "@/lib/reels/reels-quality";
 import {
@@ -141,6 +142,27 @@ export function ReelsChatFlow({
   const needsSecondary = project?.design.layout !== "single";
   const mediaReady = Boolean(primary && (!needsSecondary || secondary));
   const [adjusting, setAdjusting] = useState(false);
+  const handlersRef = useRef({ onStage, onApprove });
+  handlersRef.current = { onStage, onApprove };
+  const approveBlocked = saving || quality?.classification === "precisa_alteracao";
+
+  useEffect(() => {
+    if (project && stage === "media" && mediaReady && !adjusting) {
+      setComposerActions([
+        { id: "continue", label: "Sim, continuar", primary: true, disabled: saving, onClick: () => handlersRef.current.onStage("brand") },
+        { id: "adjust", label: "Não, ajustar", onClick: () => setAdjusting(true) },
+      ]);
+    } else if (project && stage === "review") {
+      setComposerActions([
+        { id: "approve", label: `Aprovar ${count > 1 ? `${count} Reels` : "Reel"}`, primary: true, disabled: approveBlocked, onClick: () => void handlersRef.current.onApprove() },
+        { id: "edit", label: "Não, ajustar textos", onClick: () => handlersRef.current.onStage("text") },
+      ]);
+    } else {
+      setComposerActions([]);
+    }
+  }, [project, stage, mediaReady, adjusting, saving, approveBlocked, count]);
+
+  useEffect(() => () => setComposerActions([]), []);
 
   const preview = project ? (
     <ReelsPreview
@@ -273,18 +295,7 @@ export function ReelsChatFlow({
                     Confira os materiais enviados. Podemos seguir para a próxima etapa?
                     <small> {count} {count === 1 ? "Reel planejado" : "Reels planejados"}</small>
                   </p>
-                  <div className="reels-convo-choices">
-                    <button
-                      className="reels-convo-choice is-primary"
-                      disabled={saving}
-                      onClick={() => onStage("brand")}
-                    >
-                      <Check size={13} /> Sim, continuar
-                    </button>
-                    <button className="reels-convo-choice" onClick={() => setAdjusting(true)}>
-                      <Pencil size={12} /> Não, ajustar
-                    </button>
-                  </div>
+                  <p className="reels-convo-hint">Responda com um clique logo abaixo, ao lado de Enviar.</p>
                 </div>
               )}
               {mediaReady && adjusting && (
@@ -543,21 +554,7 @@ export function ReelsChatFlow({
                   </button>
                 </div>
               </div>
-              <div className="reels-chat-actions">
-                <span>Nada é publicado automaticamente.</span>
-                <button
-                  className="ds-btn ds-btn-primary"
-                  disabled={saving || quality?.classification === "precisa_alteracao"}
-                  onClick={() => void onApprove()}
-                >
-                  {saving ? (
-                    <LoaderCircle size={14} className="ms-spinner" />
-                  ) : (
-                    <BadgeCheck size={14} />
-                  )}{" "}
-                  Aprovar {count > 1 ? `${count} Reels` : "Reel"}
-                </button>
-              </div>
+              <p className="reels-convo-hint">Nada é publicado automaticamente. Aprove com um clique ao lado de Enviar.</p>
             </section>
           )}
 

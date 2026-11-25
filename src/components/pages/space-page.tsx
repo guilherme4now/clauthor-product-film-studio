@@ -32,6 +32,7 @@ import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout
 import { ActivityDashboard } from '@/components/space/activity-dashboard';
 import { ReelsStudio } from '@/components/space/reels-studio';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
+import { useComposerActions } from '@/lib/chat/composer-actions';
 
 type View = 'home' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
@@ -121,6 +122,7 @@ function SpaceContent() {
   const [routedText, setRoutedText] = useState('');
   const [routedTeamId, setRoutedTeamId] = useState('');
   const [freeText, setFreeText] = useState('');
+  const composerActions = useComposerActions();
   const [routing, setRouting] = useState(false);
   const [disambiguation, setDisambiguation] = useState<{ reason: string; suggestedTeamId?: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -737,6 +739,15 @@ function SpaceContent() {
                       <button type="button" className="ms-chat-tool" onClick={() => setFreeText('Quero criar uma imagem para minhas redes sociais. Pode me ajudar com o briefing?')}><Sparkles size={14} /> <span>Criar imagem</span></button>
                       <span className="ms-chat-hero-hint">Enter para enviar · Shift+Enter para nova linha</span>
                     </div>
+                    {composerActions.length > 0 && (
+                      <div className="ms-composer-actions" role="group" aria-label="Responder com um clique">
+                        {composerActions.map((action) => (
+                          <button key={action.id} type="button" className={cn('ms-composer-action', action.primary && 'is-primary')} disabled={action.disabled} onClick={action.onClick}>
+                            {action.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <button className="ms-chat-hero-send" onClick={() => routeFreeText(freeText)} disabled={routing || homeUploading || !freeText.trim()}>
                       {routing ? <LoaderCircle size={16} className="ms-spinner" /> : <><span>Enviar</span><ArrowUp size={15} /></>}
                     </button>

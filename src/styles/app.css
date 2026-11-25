@@ -1716,3 +1716,17 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-chat-home:has(.reels-chat-flow) .ms-chat-hero-input { min-height:44px; max-height:140px; resize:none; }
 .ms-chat-home:has(.reels-chat-flow) .ms-chat-hero-box { min-height:0; }
 @media (max-width:720px) { .reels-convo-file { max-width:none; flex-basis:100%; } }
+
+/* ===== One-click answers inside the composer ===== */
+.ms-composer-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-left:auto; }
+.ms-composer-action { display:inline-flex; align-items:center; height:34px; padding:0 14px; border:1px solid var(--border); border-radius:999px; color:var(--text-2); background:transparent; font-size:12.5px; font-weight:500; cursor:pointer; transition:background .2s ease,color .2s ease; }
+.ms-composer-action:hover { color:var(--text); background:color-mix(in srgb,var(--text) 5%,transparent); }
+.ms-composer-action.is-primary { border-color:transparent; color:var(--text); background:var(--signal); }
+.ms-composer-action.is-primary:hover { background:color-mix(in srgb,var(--signal) 88%,var(--text)); }
+.ms-composer-action:disabled { opacity:.5; cursor:default; }
+.ms-chat-hero-bar:has(.ms-composer-actions) .ms-chat-hero-hint { display:none; }
+.reels-convo-hint { margin:0; color:var(--text-3); font-size:11px; }
+/* Reels in chat: no separate scrollbar look, content flows in the one conversation */
+.ms-chat-home:has(.reels-chat-flow) .ms-conversation-thread { scrollbar-width:none; }
+.ms-chat-home:has(.reels-chat-flow) .ms-conversation-thread::-webkit-scrollbar { display:none; }
+@media (max-width:720px) { .ms-composer-actions { order:-1; width:100%; justify-content:flex-start; } }
