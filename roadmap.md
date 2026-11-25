@@ -1,5 +1,6 @@
 # Roadmap
 
+- [x] Redesign premium do painel: ambiente único de chat, cinco agentes visíveis sem rolagem aparente, Live Action discreta, composer maior e foco neutro sem contorno vermelho (desktop/mobile verificados)
 - [x] Reels no chat: pedido reconhece quantidade/dualidade, uploads em etapas, logo + assinatura, quatro modelos, IA com a quantidade pedida, edição por versão, aprovação em lote e exportação; cinco Reels reais testados e salvos, desktop/mobile; cartão Soluções preto
 
 - [x] Compact the landing Solutions block with smaller text and the second uploaded image layered above it; restore Agents / Live Action beside the persistent workspace chat (desktop/mobile verified)
