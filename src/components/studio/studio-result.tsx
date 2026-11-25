@@ -13,6 +13,20 @@ import {
   type VideoSelection,
 } from '@/lib/studio-campaign';
 import { cn } from '@/lib/utils';
+import { generateAlbumImage } from '@/lib/studio/album-image.functions';
+
+/** Shrinks the product photo to a JPEG data URL small enough to send to the AI. */
+async function productToDataUrl(file: File, max = 1280): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext('2d')?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.9);
+}
+
+type SceneState = { status: 'pending' | 'done' | 'error'; src?: string };
 
 const PROCESSING_STEPS = [
   { icon: Bot, label: 'Diretor de arte planejando as cenas' },
@@ -122,8 +136,52 @@ type Props = {
 };
 
 export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null }: Props) {
-  const images = useMemo(() => buildGeneratedImages(draft), [draft]);
   const theme = getTheme(draft.themeId);
+  const baseImages = useMemo(() => buildGeneratedImages(draft), [draft]);
+  const productFile = draft.mainRef?.file ?? null;
+  const [scenes, setScenes] = useState<SceneState[]>(() => baseImages.map(() => ({ status: 'pending' })));
+  const [genError, setGenError] = useState<string | null>(null);
+  const [genRun, setGenRun] = useState(0);
+
+  useEffect(() => {
+    if (!productFile) return;
+    let cancelled = false;
+    setGenError(null);
+    setScenes(baseImages.map(() => ({ status: 'pending' })));
+    (async () => {
+      let dataUrl: string;
+      try { dataUrl = await productToDataUrl(productFile); } catch { setGenError('Não consegui ler a foto do produto.'); return; }
+      const count = baseImages.length;
+      const runOne = async (i: number) => {
+        try {
+          const res = await generateAlbumImage({ data: {
+            productImage: dataUrl, sceneIndex: i, sceneCount: count,
+            theme: theme?.name, style: draft.style, instruction: draft.instruction?.slice(0, 600) || undefined,
+            sceneHint: draft.concept?.pieces[i]?.title?.slice(0, 400) || undefined,
+          } });
+          if (cancelled) return;
+          if (res.ok) setScenes((p) => p.map((s, j) => (j === i ? { status: 'done', src: res.image } : s)));
+          else { setScenes((p) => p.map((s, j) => (j === i ? { status: 'error' } : s))); setGenError(res.error); }
+        } catch {
+          if (cancelled) return;
+          setScenes((p) => p.map((s, j) => (j === i ? { status: 'error' } : s)));
+          setGenError('Entre na sua conta para criar as fotos com o seu produto.');
+        }
+      };
+      for (let i = 0; i < count; i += 2) {
+        if (cancelled) return;
+        await Promise.all([runOne(i), i + 1 < count ? runOne(i + 1) : Promise.resolve()]);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productFile, genRun]);
+
+  const images: GeneratedImage[] = useMemo(
+    () => baseImages.map((img, i) => (productFile ? { ...img, src: scenes[i]?.src ?? draft.mainRef?.url ?? img.src } : img)),
+    [baseImages, scenes, productFile, draft.mainRef?.url],
+  );
+  const generating = !!productFile && scenes.some((s) => s.status === 'pending');
   const [processingStep, setProcessingStep] = useState(initialSelection ? PROCESSING_STEPS.length : 0);
   const processing = processingStep < PROCESSING_STEPS.length;
   const [selectedId, setSelectedId] = useState<string | null>(initialSelection?.image.id ?? (images.length === 1 ? images[0].id : null));
@@ -246,9 +304,16 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
           {images.length === 1 ? 'Sua imagem foi criada' : `Suas ${images.length} imagens foram criadas`}
         </h3>
         <p className="mt-3 text-sm text-zinc-300 sm:text-base">
-          {theme ? `Tema ${theme.name}. ` : ''}Simulação com marca d’água. Escolha a imagem de que mais gostou para transformar em vídeo.
+          {theme ? `Tema ${theme.name}. ` : ''}{productFile ? (generating ? `Os agentes estão fotografando o seu produto: ${scenes.filter((x) => x.status === 'done').length} de ${scenes.length} prontas.` : 'Cada foto foi criada pela IA a partir do seu produto.') : 'Simulação com marca d’água.'} Escolha a imagem de que mais gostou para transformar em vídeo.
         </p>
       </div>
+
+      {genError ? (
+        <div role="alert" className="mx-auto mt-5 flex max-w-xl flex-wrap items-center justify-center gap-3 rounded-2xl border border-white/15 bg-white/[0.04] px-4 py-3 text-sm text-zinc-200">
+          {genError}
+          {!generating ? <button type="button" onClick={() => setGenRun((n) => n + 1)} className="rounded-full border border-white/25 px-3 py-1 text-xs font-semibold text-white hover:bg-white/10">Tentar de novo</button> : null}
+        </div>
+      ) : null}
 
       {draft.concept ? (
         <div className="mx-auto mt-6 max-w-3xl rounded-3xl border border-[#E5484D]/25 bg-[#E5484D]/[0.07] p-4 text-center sm:p-5">
@@ -270,7 +335,12 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
               aria-label={`Escolher ${img.title}`}
               className={cn('group relative aspect-[4/5] overflow-hidden rounded-3xl border-2 bg-[#0A0A0B] text-left transition-all', isSelected ? 'border-[#E5484D] shadow-[0_0_40px_-10px_rgba(229,72,77,0.8)]' : 'border-white/10 hover:border-white/30')}
             >
-              <img src={img.src} alt={img.title} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+              <img src={img.src} alt={img.title} className={cn('h-full w-full object-cover transition-all duration-500 group-hover:scale-105', productFile && scenes[index]?.status === 'pending' && 'scale-105 blur-md brightness-50')} />
+              {productFile && scenes[index]?.status === 'pending' ? (
+                <span className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 text-xs font-medium text-white">
+                  <Sparkles className="h-5 w-5 animate-pulse" aria-hidden="true" /> Criando cena {index + 1}…
+                </span>
+              ) : null}
               <Watermark />
               <span className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-10 text-xs font-medium text-white">
                 {draft.concept?.pieces[index]?.title ?? img.title}
