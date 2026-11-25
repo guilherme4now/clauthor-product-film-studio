@@ -144,7 +144,8 @@ function SpaceContent() {
   const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
   const [executionSince, setExecutionSince] = useState<{ teamId: string; since: string } | null>(null);
   const [liveTasks, setLiveTasks] = useState<Array<{ agent_name: string; status: string; description: string; output_data: string | null }>>([]);
-  const [homeAttachments, setHomeAttachments] = useState<Array<{ name: string; path: string; size: number }>>([]);
+  const [homeDragOver, setHomeDragOver] = useState(false);
+  const [homeAttachments, setHomeAttachments] = useState<Array<{ name: string; path: string; size: number; preview?: string; kind?: 'image' | 'video' | 'file' }>>([]);
   const [homeUploading, setHomeUploading] = useState(false);
   const [homeUploadError, setHomeUploadError] = useState('');
   const [hiringError, setHiringError] = useState('');
@@ -177,13 +178,16 @@ function SpaceContent() {
     setConversationMessages((current) => appendConversationMessage(current, role, text));
   }, []);
 
-  const HOME_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+  const HOME_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
-  const handleHomeFileUpload = async (files: FileList | null) => {
+  const handleHomeFileUpload = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
-    const file = files[0];
+    for (const file of Array.from(files)) await uploadHomeFile(file);
+  };
+
+  const uploadHomeFile = async (file: File) => {
     if (!HOME_ACCEPTED_TYPES.includes(file.type)) {
-      setHomeUploadError('Tipo não suportado. Use PDF, Word, Excel, imagem ou texto.');
+      setHomeUploadError('Tipo não suportado. Use imagem, vídeo, PDF, Word, Excel ou texto.');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -199,7 +203,8 @@ function SpaceContent() {
       const path = `${userId}/home/${Date.now()}-${crypto.randomUUID()}.${ext}`;
       const { error } = await supabase.storage.from('squad-attachments').upload(path, file, { contentType: file.type, upsert: false });
       if (error) throw new Error('Não foi possível enviar o arquivo. Tente novamente.');
-      setHomeAttachments((prev) => [...prev, { name: file.name, path, size: file.size }]);
+      const kind = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : 'file';
+      setHomeAttachments((prev) => [...prev, { name: file.name, path, size: file.size, kind, preview: kind === 'file' ? undefined : URL.createObjectURL(file) }]);
     } catch (err) {
       setHomeUploadError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
     } finally {
@@ -207,7 +212,8 @@ function SpaceContent() {
     }
   };
 
-  const removeHomeAttachment = async (att: { name: string; path: string; size: number }) => {
+  const removeHomeAttachment = async (att: { name: string; path: string; size: number; preview?: string }) => {
+    if (att.preview) URL.revokeObjectURL(att.preview);
     await supabase.storage.from('squad-attachments').remove([att.path]);
     setHomeAttachments((prev) => prev.filter((a) => a.path !== att.path));
   };
@@ -690,42 +696,33 @@ function SpaceContent() {
                 <button type="button" onClick={() => setFreeText('Quero criar uma campanha e saber quais são os próximos testes.')}>Criar uma campanha</button>
                 <button type="button" onClick={() => setFreeText('Quero transformar um documento em próximos passos claros.')}>Analisar um documento</button>
               </div>}
-              {/* Quick agent selection */}
-              <div className="ms-quick-agents">
-                <div className="ms-quick-agents-row">
-                  <Button variant="outline" size="sm" disabled className="ms-quick-agent-pill ms-whatsapp-soon">
-                    <MessageSquare size={14} /><span>WhatsApp</span><span className="ds-badge">Em breve</span>
-                  </Button>
-                  {reelsTeam && <button className="ms-quick-agent-pill" onClick={() => openTeam(reelsTeam)} style={{ ['--qa-accent' as string]: '#e53950' }}>
-                    <Clapperboard size={14} /><span>Produção de Reels IA</span>
-                  </button>}
-                  {influencerTeam && (
-                    <button className="ms-quick-agent-pill" onClick={() => openTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
-                      <Clapperboard size={14} /><span>Influencer IA</span>
-                    </button>
-                  )}
-                  {needs.filter((n) => subscribedTeamIds.has(n.squadId)).map((need) => {
-                    const Icon = need.icon;
-                    return (
-                      <button key={need.id} className="ms-quick-agent-pill" onClick={() => selectNeed(need)} style={{ ['--qa-accent' as string]: need.accent }}>
-                        <Icon size={14} /><span>{need.title}</span>
-                      </button>
-                    );
-                  })}
-                  <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={openExplore}>
-                    <Sparkles size={14} /><span>Explorar times de agentes</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Prominent chat input */}
               <div className="ms-chat-hero">
-                <div className="ms-chat-hero-box">
+                <div
+                  className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
+                  onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
+                  onDragLeave={() => setHomeDragOver(false)}
+                  onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
+                >
+                  {homeAttachments.length > 0 && (
+                    <div className="ms-composer-attachments">
+                      {homeAttachments.map((att) => (
+                        <div key={att.path} className="ms-composer-att" title={att.name}>
+                          {att.kind === 'image' && att.preview ? <img src={att.preview} alt={att.name} />
+                            : att.kind === 'video' && att.preview ? <video src={att.preview} muted playsInline />
+                            : <span className="ms-composer-att-file"><FileText size={14} /><span>{att.name}</span></span>}
+                          <button type="button" aria-label={`Remover ${att.name}`} onClick={() => removeHomeAttachment(att)}><X size={11} /></button>
+                        </div>
+                      ))}
+                      {homeUploading && <div className="ms-composer-att ms-composer-att-loading"><LoaderCircle size={14} className="ms-spinner" /></div>}
+                    </div>
+                  )}
                   <textarea
+                    onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); handleHomeFileUpload(files); } }}
                     className="ms-chat-hero-input"
                     value={freeText}
                     onChange={(e) => setFreeText(e.target.value)}
-                    placeholder="Digite o que você precisa resolver. A ClAuthor entende e conecta você ao time de agentes certo."
+                    placeholder="Escreva, cole ou arraste imagens, vídeos e documentos…"
                     rows={3}
                     disabled={routing}
                     autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
@@ -735,16 +732,44 @@ function SpaceContent() {
                     <div className="ms-chat-hero-tools">
                       <label className="ms-chat-tool" title="Anexar arquivo">
                         {homeUploading ? <LoaderCircle size={14} className="ms-spinner" /> : <Paperclip size={14} />}<span>Anexar</span>
-                        <input type="file" hidden accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
+                        <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
                       </label>
                       <button type="button" className="ms-chat-tool" onClick={() => setFreeText('Quero criar uma imagem para minhas redes sociais. Pode me ajudar com o briefing?')}><Sparkles size={14} /> <span>Criar imagem</span></button>
                       <span className="ms-chat-hero-hint">Enter para enviar · Shift+Enter para nova linha</span>
                     </div>
-                    <button className="ms-chat-hero-send" onClick={() => routeFreeText(freeText)} disabled={routing || !freeText.trim()}>
+                    <button className="ms-chat-hero-send" onClick={() => routeFreeText(freeText)} disabled={routing || homeUploading || !freeText.trim()}>
                       {routing ? <LoaderCircle size={16} className="ms-spinner" /> : <><span>Enviar</span><ArrowUp size={15} /></>}
                     </button>
                   </div>
                 </div>
+            {/* Quick agent shortcuts below composer */}
+                <div className="ms-quick-agents">
+                  <div className="ms-quick-agents-row">
+                    <Button variant="outline" size="sm" disabled className="ms-quick-agent-pill ms-whatsapp-soon">
+                      <MessageSquare size={14} /><span>WhatsApp</span><span className="ds-badge">Em breve</span>
+                    </Button>
+                    {reelsTeam && <button className="ms-quick-agent-pill" onClick={() => openTeam(reelsTeam)} style={{ ['--qa-accent' as string]: '#e53950' }}>
+                      <Clapperboard size={14} /><span>Produção de Reels IA</span>
+                    </button>}
+                    {influencerTeam && (
+                      <button className="ms-quick-agent-pill" onClick={() => openTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
+                        <Clapperboard size={14} /><span>Influencer IA</span>
+                      </button>
+                    )}
+                    {needs.filter((n) => subscribedTeamIds.has(n.squadId)).map((need) => {
+                      const Icon = need.icon;
+                      return (
+                        <button key={need.id} className="ms-quick-agent-pill" onClick={() => selectNeed(need)} style={{ ['--qa-accent' as string]: need.accent }}>
+                          <Icon size={14} /><span>{need.title}</span>
+                        </button>
+                      );
+                    })}
+                    <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={openExplore}>
+                      <Sparkles size={14} /><span>Explorar times de agentes</span>
+                    </button>
+                  </div>
+                </div>
+  
                 {disambiguation && (
                   <div className="ms-disambiguation">
                     <p>Entendi parcialmente. Você quer criar conteúdo, analisar um documento, preparar uma campanha ou fazer outra coisa?</p>
@@ -755,17 +780,6 @@ function SpaceContent() {
                         </button>
                       ))}
                     </div>
-                  </div>
-                )}
-                {homeAttachments.length > 0 && (
-                  <div className="bw-attachments" style={{ marginTop: 8 }}>
-                    {homeAttachments.map((att) => (
-                      <div key={att.path} className="bw-attachment-chip">
-                        <FileText size={13} />
-                        <span className="bw-attachment-name">{att.name}</span>
-                        <button type="button" className="bw-attachment-remove" onClick={() => removeHomeAttachment(att)}><X size={12} /></button>
-                      </div>
-                    ))}
                   </div>
                 )}
                 {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}

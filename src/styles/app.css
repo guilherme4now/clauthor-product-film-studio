@@ -1630,3 +1630,18 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace .ms-chat-hero-input,
   .ms-home-workspace .ms-chat-home.has-conversation .ms-chat-hero-input { min-height:58px; max-height:120px; }
 }
+
+/* Unified composer: text + attachments in one field, shortcuts below */
+.ms-home-workspace .ms-chat-hero{display:flex;flex-direction:column;gap:10px}
+.ms-home-workspace .ms-chat-hero-box{transition:border-color .15s,background .15s;border:1px solid var(--border);border-radius:20px}
+.ms-home-workspace .ms-chat-hero-box.is-dragover{border-color:color-mix(in srgb,var(--primary) 70%,transparent);background:color-mix(in srgb,var(--primary) 6%,transparent)}
+.ms-composer-attachments{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 0}
+.ms-composer-att{position:relative;width:56px;height:56px;border-radius:12px;overflow:hidden;border:1px solid var(--border);background:color-mix(in srgb,var(--fg) 5%,transparent);display:flex;align-items:center;justify-content:center}
+.ms-composer-att img,.ms-composer-att video{width:100%;height:100%;object-fit:cover}
+.ms-composer-att-file{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;font-size:9px;color:var(--muted-fg,var(--fg));text-align:center}
+.ms-composer-att-file span{max-width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-composer-att button{position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:999px;border:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--fg);cursor:pointer}
+.ms-home-workspace .ms-chat-hero .ms-quick-agents{margin:0;padding:0}
+.ms-home-workspace .ms-chat-hero .ms-quick-agents-row{justify-content:flex-start;gap:6px}
+.ms-home-workspace .ms-chat-hero .ms-quick-agent-pill{border-radius:999px;font-size:12px;padding:5px 11px;height:auto;border:1px solid var(--border);background:transparent;flex:0 0 auto}
+@media (max-width:720px){.ms-home-workspace .ms-chat-hero-hint{display:none}}
