@@ -1854,3 +1854,53 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .bw-composer-area { border-top:0; padding-top:4px; background:transparent; }
 .bw-composer-input, .bw-composer-input:focus-within { border-color:transparent; background:transparent; box-shadow:none; outline:0; }
 .bw-thread { padding-bottom:8px; }
+
+/* =====================================================================
+   Manus-style minimal chat: one surface, monochrome, approvals on the left.
+   ===================================================================== */
+/* One container only: the outer workspace frame. The chat has no inner frame. */
+.ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home { border:0; border-radius:0; background:transparent; }
+.ms-home-workspace.is-live-popover .ms-conversation-thread { padding:12px 6px 4px; gap:16px; }
+.ms-home-workspace.is-live-popover .ms-chat-hero { padding:4px 6px 10px; gap:8px; }
+/* Writing area = one row. Shortcuts only on the empty start screen. */
+.ms-home-workspace.is-live-popover .ms-chat-home.has-conversation .ms-quick-agents { display:none; }
+.ms-home-workspace.is-live-popover .ms-chat-tool:nth-child(2) { display:none; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-input { min-height:40px !important; height:40px; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-send {
+  display:grid; place-items:center; width:38px; min-width:38px; height:38px; min-height:38px !important; padding:0 !important;
+  border:0; border-radius:50%; color:var(--bg); background:var(--text); box-shadow:none;
+}
+.ms-home-workspace.is-live-popover .ms-chat-hero-send > span { display:none; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-send:disabled { color:var(--text-3); background:var(--surface-2); opacity:1; }
+
+/* Monochrome: no accent colors inside the chat or the agent list */
+.ms-home-workspace.is-live-popover .agent-glyph { --glyph-color: var(--text-2) !important; }
+.ms-home-workspace.is-live-popover .ms-quick-agent-pill { --qa-accent: var(--text-2) !important; color:var(--text-2); }
+.ms-home-workspace.is-live-popover .ms-quick-agent-pill svg { color:var(--text-2) !important; }
+.ms-home-workspace.is-live-popover .ms-msg-avatar { color:var(--text-2) !important; background:var(--surface-2); }
+.ms-home-workspace.is-live-popover .is-user > .ms-msg-bubble { border-color:var(--border); background:var(--surface-2); }
+.ms-home-workspace.is-live-popover .ms-msg-bubble { background:transparent; border-color:transparent; padding:6px 0; }
+.ms-home-workspace.is-live-popover .is-user > .ms-msg-bubble { padding:10px 14px; }
+.ms-home-workspace.is-live-popover .reels-chat-steps button.is-active::after { background:var(--text); }
+.ms-home-workspace.is-live-popover .reels-chat-steps button.is-active > span { border-color:var(--text); color:var(--text); }
+.ms-home-workspace.is-live-popover .reels-convo-choice.is-primary { color:var(--bg); background:var(--text); }
+.ms-home-workspace.is-live-popover .reels-convo-choice.is-primary:hover { background:color-mix(in srgb,var(--text) 86%,var(--bg)); }
+.ms-home-workspace.is-live-popover .reels-convo-approved > p { color:var(--text); background:var(--surface-2); border:1px solid var(--border); }
+.ms-home-workspace.is-live-popover .aw-live-pill .aw-status-dot { filter:grayscale(1); }
+
+/* Approval: left-aligned, like an assistant message, buttons under the text */
+.ms-home-workspace.is-live-popover .reels-approval-card {
+  flex-direction:column; align-items:flex-start; gap:10px; max-width:560px; margin-right:auto;
+  padding:0; border:0; border-radius:0; background:transparent;
+}
+.ms-home-workspace.is-live-popover .reels-approval-copy { flex:none; }
+.ms-home-workspace.is-live-popover .reels-approval-actions { justify-content:flex-start; width:auto; }
+.ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home { box-shadow:none; }
+.ms-home-workspace.is-live-popover .aw-agent .agent-glyph { color:var(--text-2); border-color:var(--border); background:var(--surface-2); box-shadow:none; }
+.ms-home-workspace.is-live-popover .aw-agent.is-working { box-shadow:inset 2px 0 0 var(--text-2); }
+.ms-home-workspace.is-live-popover .ms-welcome-kicker { color:var(--text-3); }
+.ms-home-workspace.is-live-popover .aw-agent.is-working { border-color:var(--border); background:var(--surface-2); }
+/* Influencer inside the minimal chat: neutral accents */
+.ms-home-workspace.is-live-popover .infl-product-upload-heading > span { color:var(--text-3); }
+.ms-home-workspace.is-live-popover .infl-product-upload-primary .time-exec-attach { border-color:var(--border-2); background:transparent; }
+.ms-home-workspace.is-live-popover .infl-product-upload-primary .time-exec-attach svg { color:var(--text-2); }

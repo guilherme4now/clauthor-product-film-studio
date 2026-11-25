@@ -624,7 +624,6 @@ function ApprovalCard({
 }) {
   return (
     <div className="reels-approval-card" role="group" aria-label={title}>
-      <span className="reels-approval-icon" aria-hidden="true"><Clapperboard size={18} /></span>
       <div className="reels-approval-copy">
         <strong>{title}</strong>
         <span>{description}</span>
