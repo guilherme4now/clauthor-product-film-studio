@@ -771,3 +771,10 @@ section.whatsapp-agent-cta p { color: var(--text-2); }
   .hero-solutions-visual-stack .hero-solutions-card-body strong { font-size:11px; }
   .hero-solutions-visual-stack .hero-solutions-card-body span { font-size:10px; }
 }
+
+/* Coming-soon cards: legible, not faded */
+.time-card-coming h3 { color: var(--text); }
+.time-card-coming p, .time-card-coming .time-agent-chip { color: color-mix(in srgb, var(--text) 82%, transparent); }
+.time-card-coming .time-custom-badge, .time-card-coming .time-price-label, .time-card-coming .time-price-tokens, .time-card-coming .time-coming-soon-text { color: var(--text-2); }
+.time-card-coming .time-product-icon { border-color: var(--border-2); }
+.time-card-btn-soon, .time-modal-soon { opacity: .85; }

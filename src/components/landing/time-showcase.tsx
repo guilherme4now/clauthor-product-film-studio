@@ -74,7 +74,7 @@ export function TimeShowcase() {
                 <div className="time-card-top">
                   <div
                     className="time-product-icon"
-                    style={{ color: soon ? COMING_SOON_ACCENT : team.accent, opacity: soon ? 0.5 : 1 }}
+                    style={{ color: soon ? COMING_SOON_ACCENT : team.accent, opacity: 1 }}
                   >
                     <Icon size={22} />
                   </div>
@@ -127,7 +127,7 @@ export function TimeShowcase() {
             style={{ ['--time-accent' as string]: COMING_SOON_ACCENT }}
           >
             <div className="time-card-top">
-              <div className="time-product-icon" style={{ color: COMING_SOON_ACCENT, opacity: 0.5 }}>
+              <div className="time-product-icon" style={{ color: COMING_SOON_ACCENT, opacity: 1 }}>
                 <Clock size={22} />
               </div>
               <span className="time-custom-badge">{t('showcase.comingBadge')}</span>

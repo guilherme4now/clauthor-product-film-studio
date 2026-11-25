@@ -1863,7 +1863,7 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-home-workspace.is-live-popover .ms-conversation-thread { padding:12px 6px 4px; gap:16px; }
 .ms-home-workspace.is-live-popover .ms-chat-hero { padding:4px 6px 10px; gap:8px; }
 /* Writing area = one row. Shortcuts only on the empty start screen. */
-.ms-home-workspace.is-live-popover .ms-chat-home.has-conversation .ms-quick-agents { display:none; }
+.ms-home-workspace.is-live-popover .ms-chat-home.has-conversation .ms-quick-agents { display:block; margin-top:6px; }
 .ms-home-workspace.is-live-popover .ms-chat-tool:nth-child(2) { display:none; }
 .ms-home-workspace.is-live-popover .ms-chat-hero-input { min-height:40px !important; height:40px; }
 .ms-home-workspace.is-live-popover .ms-chat-hero-send {
@@ -1912,3 +1912,8 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-home-workspace.is-live-popover .ms-explore-card { --need-accent: var(--text-2) !important; }
 .ms-home-workspace.is-live-popover .ms-conversation-explore .ms-explore-card-btn.is-ready { color:var(--bg); border-color:transparent; background:var(--text); }
 .ms-home-workspace.is-live-popover .ms-conversation-card-heading > span { color:var(--text-3); }
+
+/* Contracted-team shortcuts always sit right under the composer, one color */
+.ms-home-workspace.is-live-popover .ms-quick-agent-pill { color:var(--text); border-color:var(--border-2); background:transparent; }
+.ms-home-workspace.is-live-popover .ms-quick-agent-pill svg { color:var(--text) !important; }
+.ms-home-workspace.is-live-popover .ms-quick-agent-pill:hover { background:var(--surface-2); }
