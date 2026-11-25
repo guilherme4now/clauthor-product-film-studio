@@ -1685,3 +1685,34 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .reels-chat-steps { gap:6px; }
   .reels-chat-steps button { font-size:10px; gap:4px; }
 }
+
+/* ===== Reels: media stage as conversation (scoped) ===== */
+.reels-chat-flow .reels-chat-steps { padding:0 0 8px; gap:6px; }
+.reels-chat-flow .reels-chat-steps::after { height:1px; }
+.reels-chat-flow .reels-chat-steps button { font-size:10px; padding:2px 0; }
+.reels-chat-flow .reels-chat-steps button::after { bottom:-8px; height:1px; }
+.reels-chat-flow .reels-chat-steps button > span { flex-basis:14px; width:14px; height:14px; font-size:8px; }
+.reels-convo { display:grid; gap:14px; min-width:0; }
+.reels-convo-msg { display:grid; gap:8px; min-width:0; max-width:620px; }
+.reels-convo-author { color:var(--text-3); font-size:10px; font-weight:600; letter-spacing:.04em; }
+.reels-convo-msg > p { margin:0; color:var(--text); font-size:13px; line-height:1.6; }
+.reels-convo-msg > p small { color:var(--text-3); font-size:11px; }
+.reels-convo-uploads { display:flex; flex-wrap:wrap; gap:8px; }
+.reels-convo-file { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 200px; max-width:300px; padding:8px 12px 8px 8px; border:1px solid var(--border); border-radius:12px; background:transparent; cursor:pointer; transition:background .2s ease,border-color .2s ease; }
+.reels-convo-file:hover { background:color-mix(in srgb,var(--text) 4%,transparent); border-color:var(--border-2); }
+.reels-convo-file-icon { display:grid; place-items:center; flex:0 0 32px; width:32px; height:32px; border-radius:8px; color:var(--text-2); background:color-mix(in srgb,var(--text) 5%,transparent); }
+.reels-convo-file .reels-chat-file-preview { flex:0 0 32px; width:32px; height:32px; border-radius:8px; object-fit:cover; }
+.reels-convo-file-text { display:grid; min-width:0; }
+.reels-convo-file-text strong { overflow:hidden; color:var(--text); font-size:12px; font-weight:500; text-overflow:ellipsis; white-space:nowrap; }
+.reels-convo-file-text small { color:var(--text-3); font-size:10.5px; }
+.reels-convo-file.has-file { border-color:color-mix(in srgb,var(--text) 14%,var(--border)); }
+.reels-convo-choices { display:flex; flex-wrap:wrap; gap:8px; }
+.reels-convo-choice { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; border:1px solid var(--border); border-radius:999px; color:var(--text-2); background:transparent; font-size:12px; font-weight:500; cursor:pointer; transition:background .2s ease,color .2s ease; }
+.reels-convo-choice:hover { color:var(--text); background:color-mix(in srgb,var(--text) 5%,transparent); }
+.reels-convo-choice.is-primary { border-color:transparent; color:var(--text); background:var(--signal); }
+.reels-convo-choice.is-primary:hover { background:color-mix(in srgb,var(--signal) 88%,var(--text)); }
+.reels-convo-choice:disabled { opacity:.5; cursor:default; }
+/* Compact composer while a Reels production is in the conversation */
+.ms-chat-home:has(.reels-chat-flow) .ms-chat-hero-input { min-height:44px; max-height:140px; resize:none; }
+.ms-chat-home:has(.reels-chat-flow) .ms-chat-hero-box { min-height:0; }
+@media (max-width:720px) { .reels-convo-file { max-width:none; flex-basis:100%; } }

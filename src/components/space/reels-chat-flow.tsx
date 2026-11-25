@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -139,6 +139,8 @@ export function ReelsChatFlow({
           STEPS.findIndex((step) => step.id === stage),
         );
   const needsSecondary = project?.design.layout !== "single";
+  const mediaReady = Boolean(primary && (!needsSecondary || secondary));
+  const [adjusting, setAdjusting] = useState(false);
 
   const preview = project ? (
     <ReelsPreview
@@ -207,72 +209,95 @@ export function ReelsChatFlow({
           </div>
 
           {stage === "media" && (
-            <section className="reels-chat-section">
-              <div className="reels-chat-section-heading">
-                <span>ETAPA 01</span>
-                <h3>Adicione suas mídias</h3>
-                <p>Vídeo ou imagem principal e uma segunda mídia. Dá para trocar depois.</p>
-              </div>
-              <div className="reels-chat-uploads">
-                <label className={`reels-chat-upload is-primary ${primary ? "has-file" : ""}`}>
-                  {primary ? (
-                    <FilePreview
-                      path={primary.path}
-                      name={primary.name}
-                      mimeType={primary.mimeType}
-                      url={mediaUrls[primary.path]}
+            <section className="reels-convo" aria-label="Etapa de mídias">
+              <div className="reels-convo-msg">
+                <span className="reels-convo-author">Time de Reels</span>
+                <p>
+                  Vamos começar. Envie o vídeo ou imagem principal
+                  {needsSecondary ? " e a segunda mídia para a dualidade." : ". A segunda mídia é opcional."}
+                </p>
+                <div className="reels-convo-uploads">
+                  <label className={`reels-convo-file ${primary ? "has-file" : ""}`}>
+                    {primary ? (
+                      <FilePreview
+                        path={primary.path}
+                        name={primary.name}
+                        mimeType={primary.mimeType}
+                        url={mediaUrls[primary.path]}
+                      />
+                    ) : (
+                      <span className="reels-convo-file-icon"><Upload size={14} /></span>
+                    )}
+                    <span className="reels-convo-file-text">
+                      <strong>{primary ? primary.name : "Mídia principal"}</strong>
+                      <small>{primary ? "Trocar arquivo" : "Vídeo ou imagem"}</small>
+                    </span>
+                    <input
+                      type="file"
+                      hidden
+                      accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+                      onChange={(event) => { setAdjusting(false); onUploadMedia("primary", event.target.files?.[0]); }}
                     />
-                  ) : (
-                    <Upload size={15} />
-                  )}
-                  <strong>{primary ? primary.name : "Vídeo ou imagem principal"}</strong>
-                  <span>{primary ? "Clique para substituir" : "MP4, MOV, WebP, PNG ou JPG"}</span>
-                  <input
-                    type="file"
-                    hidden
-                    accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-                    onChange={(event) => onUploadMedia("primary", event.target.files?.[0])}
-                  />
-                </label>
-                <label className={`reels-chat-upload ${secondary ? "has-file" : ""}`}>
-                  {secondary ? (
-                    <FilePreview
-                      path={secondary.path}
-                      name={secondary.name}
-                      mimeType={secondary.mimeType}
-                      url={mediaUrls[secondary.path]}
+                  </label>
+                  <label className={`reels-convo-file ${secondary ? "has-file" : ""}`}>
+                    {secondary ? (
+                      <FilePreview
+                        path={secondary.path}
+                        name={secondary.name}
+                        mimeType={secondary.mimeType}
+                        url={mediaUrls[secondary.path]}
+                      />
+                    ) : (
+                      <span className="reels-convo-file-icon"><Layers3 size={14} /></span>
+                    )}
+                    <span className="reels-convo-file-text">
+                      <strong>{secondary ? secondary.name : "Segunda mídia"}</strong>
+                      <small>
+                        {secondary ? "Trocar arquivo" : needsSecondary ? "Necessária" : "Opcional"}
+                      </small>
+                    </span>
+                    <input
+                      type="file"
+                      hidden
+                      accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+                      onChange={(event) => { setAdjusting(false); onUploadMedia("secondary", event.target.files?.[0]); }}
                     />
-                  ) : (
-                    <Layers3 size={15} />
-                  )}
-                  <strong>{secondary ? secondary.name : "Segunda mídia"}</strong>
-                  <span>
-                    {secondary
-                      ? "Clique para substituir"
-                      : needsSecondary
-                        ? "Necessária para dualidade"
-                        : "Opcional neste modelo"}
-                  </span>
-                  <input
-                    type="file"
-                    hidden
-                    accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-                    onChange={(event) => onUploadMedia("secondary", event.target.files?.[0])}
-                  />
-                </label>
+                  </label>
+                </div>
               </div>
-              <div className="reels-chat-actions">
-                <span>
-                  {count} {count === 1 ? "Reel planejado" : "Reels planejados"}
-                </span>
-                <button
-                  className="ds-btn ds-btn-primary"
-                  disabled={!primary || (needsSecondary && !secondary) || saving}
-                  onClick={() => onStage("brand")}
-                >
-                  Continuar <ArrowRight size={14} />
-                </button>
-              </div>
+
+              {mediaReady && !adjusting && (
+                <div className="reels-convo-msg">
+                  <span className="reels-convo-author">Time de Reels</span>
+                  <p>
+                    Confira os materiais enviados. Podemos seguir para a próxima etapa?
+                    <small> {count} {count === 1 ? "Reel planejado" : "Reels planejados"}</small>
+                  </p>
+                  <div className="reels-convo-choices">
+                    <button
+                      className="reels-convo-choice is-primary"
+                      disabled={saving}
+                      onClick={() => onStage("brand")}
+                    >
+                      <Check size={13} /> Sim, continuar
+                    </button>
+                    <button className="reels-convo-choice" onClick={() => setAdjusting(true)}>
+                      <Pencil size={12} /> Não, ajustar
+                    </button>
+                  </div>
+                </div>
+              )}
+              {mediaReady && adjusting && (
+                <div className="reels-convo-msg">
+                  <span className="reels-convo-author">Time de Reels</span>
+                  <p>Sem problema. Toque em uma mídia acima para trocar. Quando estiver tudo certo:</p>
+                  <div className="reels-convo-choices">
+                    <button className="reels-convo-choice" onClick={() => setAdjusting(false)}>
+                      <Check size={13} /> Pronto, revisar de novo
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
