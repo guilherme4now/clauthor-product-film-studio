@@ -1848,3 +1848,9 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace.is-live-popover .ms-conversation-thread { padding:14px 12px 4px; }
   .ms-home-workspace.is-live-popover .ms-chat-hero { padding:4px 12px 12px; }
 }
+
+/* Team execution chats (briefing / running a team): composer is part of the
+   same conversation surface — no divider line, no separate box, no red focus ring. */
+.bw-composer-area { border-top:0; padding-top:4px; background:transparent; }
+.bw-composer-input, .bw-composer-input:focus-within { border-color:transparent; background:transparent; box-shadow:none; outline:0; }
+.bw-thread { padding-bottom:8px; }
