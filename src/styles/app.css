@@ -1645,3 +1645,43 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-home-workspace .ms-chat-hero .ms-quick-agents-row{justify-content:flex-start;gap:6px}
 .ms-home-workspace .ms-chat-hero .ms-quick-agent-pill{border-radius:999px;font-size:12px;padding:5px 11px;height:auto;border:1px solid var(--border);background:transparent;flex:0 0 auto}
 @media (max-width:720px){.ms-home-workspace .ms-chat-hero-hint{display:none}}
+
+/* ===== Reels production: minimalist redesign (scoped) ===== */
+.reels-chat-flow { gap:18px; }
+.reels-chat-agent-icon { flex-basis:24px; width:24px; height:24px; border-radius:7px; background:transparent; border:1px solid var(--border); color:var(--text-2); }
+.reels-chat-agent-icon svg { width:13px; height:13px; }
+.reels-chat-intro > div > span { color:var(--text-3); font-weight:600; letter-spacing:.08em; }
+.reels-chat-intro p { font-size:13px; color:var(--text); }
+.reels-chat-steps { position:relative; gap:10px; padding:0 0 10px; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.reels-chat-steps::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px; border-radius:2px; background:var(--border); }
+.reels-chat-steps button { position:relative; justify-content:flex-start; padding:4px 0; border-radius:0; background:transparent !important; font-size:11px; font-weight:500; color:var(--text-3); transition:color .2s ease; }
+.reels-chat-steps button::after { content:""; position:absolute; left:0; right:0; bottom:-10px; height:2px; border-radius:2px; background:transparent; z-index:1; transition:background .25s ease; }
+.reels-chat-steps button > span { flex-basis:16px; width:16px; height:16px; border-color:var(--border); font-size:9px; }
+.reels-chat-steps button.is-active { color:var(--text); }
+.reels-chat-steps button.is-active::after { background:var(--signal); }
+.reels-chat-steps button.is-active > span { border-color:var(--signal); color:var(--signal); }
+.reels-chat-steps button.is-done { color:var(--text-2); }
+.reels-chat-steps button.is-done::after { background:color-mix(in srgb,var(--text) 28%,transparent); }
+.reels-chat-steps button.is-done > span { border-color:transparent; background:var(--surface-2); color:var(--text-2); }
+.reels-chat-steps button:disabled { opacity:1; }
+.reels-chat-steps button:not(.is-active):not(.is-done):disabled { color:color-mix(in srgb,var(--text-3) 70%,transparent); }
+.reels-chat-section { gap:16px; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.reels-chat-section-heading { gap:6px; }
+.reels-chat-section-heading > span { color:var(--text-3); font-size:10px; font-weight:600; letter-spacing:.1em; }
+.reels-chat-section-heading h3 { font-size:17px; font-weight:600; }
+.reels-chat-section-heading p { font-size:12px; color:var(--text-3); }
+.reels-chat-uploads { grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:10px; }
+.reels-chat-upload { grid-template-columns:30px minmax(0,1fr); gap:2px 12px; min-height:64px; padding:12px 14px; border:1px solid transparent; border-radius:12px; background:color-mix(in srgb,var(--text) 3.5%,transparent); transition:background .2s ease, border-color .2s ease; }
+.reels-chat-upload > svg { justify-self:center; padding:7px; width:30px; height:30px; border-radius:8px; background:color-mix(in srgb,var(--text) 5%,transparent); color:var(--text-2); }
+.reels-chat-upload:hover { background:color-mix(in srgb,var(--text) 6%,transparent); border-color:var(--border); }
+.reels-chat-upload.is-primary strong { color:var(--text); }
+.reels-chat-upload strong { font-size:12px; font-weight:500; }
+.reels-chat-upload span { font-size:10.5px; }
+.reels-chat-upload.has-file { border-style:solid; border-color:var(--border); background:color-mix(in srgb,var(--text) 4%,transparent); }
+.reels-chat-actions { padding-top:2px; }
+@media (max-width:720px) {
+  .reels-chat-section { padding:0; }
+  .reels-chat-uploads { grid-template-columns:minmax(0,1fr); }
+  .reels-chat-steps { gap:6px; }
+  .reels-chat-steps button { font-size:10px; gap:4px; }
+}

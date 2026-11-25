@@ -209,12 +209,12 @@ export function ReelsChatFlow({
           {stage === "media" && (
             <section className="reels-chat-section">
               <div className="reels-chat-section-heading">
-                <span>ETAPA 1</span>
-                <h3>Envie o vídeo e a imagem.</h3>
-                <p>Você poderá substituir qualquer arquivo depois de ver a prévia.</p>
+                <span>ETAPA 01</span>
+                <h3>Adicione suas mídias</h3>
+                <p>Vídeo ou imagem principal e uma segunda mídia. Dá para trocar depois.</p>
               </div>
               <div className="reels-chat-uploads">
-                <label className={`reels-chat-upload ${primary ? "has-file" : ""}`}>
+                <label className={`reels-chat-upload is-primary ${primary ? "has-file" : ""}`}>
                   {primary ? (
                     <FilePreview
                       path={primary.path}
@@ -223,7 +223,7 @@ export function ReelsChatFlow({
                       url={mediaUrls[primary.path]}
                     />
                   ) : (
-                    <Upload size={20} />
+                    <Upload size={15} />
                   )}
                   <strong>{primary ? primary.name : "Vídeo ou imagem principal"}</strong>
                   <span>{primary ? "Clique para substituir" : "MP4, MOV, WebP, PNG ou JPG"}</span>
@@ -243,7 +243,7 @@ export function ReelsChatFlow({
                       url={mediaUrls[secondary.path]}
                     />
                   ) : (
-                    <Layers3 size={20} />
+                    <Layers3 size={15} />
                   )}
                   <strong>{secondary ? secondary.name : "Segunda mídia"}</strong>
                   <span>
