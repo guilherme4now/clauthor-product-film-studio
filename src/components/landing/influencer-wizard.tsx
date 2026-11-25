@@ -25,7 +25,9 @@ interface Props {
   team: TeamTemplate;
   onClose: () => void;
   variant?: 'modal' | 'workspace';
+  embedded?: boolean;
   onCreditsChange?: (credits: number) => void;
+  onWorkspaceActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
 }
 
 type Phase = 'loading' | 'gate' | 'editing' | 'saved' | 'error';
@@ -36,7 +38,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerWizard({ team, onClose, variant = 'modal', onCreditsChange }: Props) {
+export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = false, onCreditsChange, onWorkspaceActivityChange }: Props) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [draft, setDraft] = useState<InfluencerDraft>(emptyDraft);
   const [errors, setErrors] = useState<string[]>([]);
@@ -96,7 +98,10 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', onCreditsCh
     };
   }, [isWorkspace, onClose]);
 
-  const handleActivityChange = useCallback((next: InfluencerWorkspaceActivity) => setActivity(next), []);
+  const handleActivityChange = useCallback((next: InfluencerWorkspaceActivity) => {
+    setActivity(next);
+    onWorkspaceActivityChange?.(next);
+  }, [onWorkspaceActivityChange]);
   const updateProduct = (product: ProductAnswers) => setDraft((d) => ({ ...d, product }));
   const updateInfluencer = (influencer: InfluencerAnswers) => setDraft((d) => ({ ...d, influencer }));
 
@@ -279,6 +284,37 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', onCreditsCh
       activity: team.executionSteps[index] ?? agent.role,
       color: team.accent,
     }));
+    const chat = (
+      <section className={`infl-chat-shell${embedded ? ' is-embedded' : ''}`} style={{ ['--time-accent' as string]: team.accent }}>
+        <header className="infl-chat-header">
+          <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar ao início</button>
+          <div><span>CONVERSA DE CRIAÇÃO</span><strong>{team.name}</strong></div>
+        </header>
+        <div className="infl-chat-thread" aria-live="polite">
+          <div className="infl-chat-message is-agent">
+            <span>Coordenador do time</span>
+            <p>Vamos criar tudo aqui no chat. Você acompanha os agentes à esquerda e a produção real ao vivo à direita.</p>
+            <small>Foto real do produto obrigatória · sem legendas artificiais · 8s para preservar a referência e criar movimento natural</small>
+          </div>
+          {draft.product.name && (
+            <div className="infl-chat-message is-user">
+              <span>Você</span>
+              <p>Quero criar um vídeo para <strong>{draft.product.name}</strong>.</p>
+            </div>
+          )}
+          <div className="infl-chat-message is-agent infl-chat-workcard">
+            <span>{step === 1 ? 'Analista de Produto' : step === 2 ? 'Criadora da Influencer' : 'Time de criação'}</span>
+            {phase === 'gate' ? (
+              <div className="infl-state"><p>Entre na sua conta para criar a influencer e salvar seu rascunho.</p></div>
+            ) : renderBody()}
+          </div>
+        </div>
+        {phase === 'gate' && <TimeAuthModal onClose={onClose} onAuthenticated={() => void loadEditor()} />}
+      </section>
+    );
+
+    if (embedded) return chat;
+
     return (
       <AgentWorkspaceLayout
         state={activity.state}
@@ -298,32 +334,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', onCreditsCh
           </div>
         ) : undefined}
       >
-        <section className="infl-chat-shell" style={{ ['--time-accent' as string]: team.accent }}>
-          <header className="infl-chat-header">
-            <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>
-            <div><span>CONVERSA DE CRIAÇÃO</span><strong>{team.name}</strong></div>
-          </header>
-          <div className="infl-chat-thread" aria-live="polite">
-            <div className="infl-chat-message is-agent">
-              <span>Coordenador do time</span>
-              <p>Vamos criar tudo aqui no chat. Você acompanha os agentes à esquerda e a produção real ao vivo à direita.</p>
-              <small>Foto real do produto obrigatória · sem legendas artificiais · 8s para preservar a referência e criar movimento natural</small>
-            </div>
-            {draft.product.name && (
-              <div className="infl-chat-message is-user">
-                <span>Você</span>
-                <p>Quero criar um vídeo para <strong>{draft.product.name}</strong>.</p>
-              </div>
-            )}
-            <div className="infl-chat-message is-agent infl-chat-workcard">
-              <span>{step === 1 ? 'Analista de Produto' : step === 2 ? 'Criadora da Influencer' : 'Time de criação'}</span>
-              {phase === 'gate' ? (
-                <div className="infl-state"><p>Entre na sua conta para criar a influencer e salvar seu rascunho.</p></div>
-              ) : renderBody()}
-            </div>
-          </div>
-          {phase === 'gate' && <TimeAuthModal onClose={onClose} onAuthenticated={() => void loadEditor()} />}
-        </section>
+        {chat}
       </AgentWorkspaceLayout>
     );
   }

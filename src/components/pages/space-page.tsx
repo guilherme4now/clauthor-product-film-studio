@@ -1,6 +1,9 @@
 
 import { invokeFunction } from '@/lib/backend/invoke';
-import { FormEvent, useCallback, useEffect, useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
+import { appendConversationMessage } from '@/lib/workspace-conversation';
+import { REELS_AGENTS } from '@/lib/reels/reels-types';
+import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowRight, ArrowUp, Check, CheckCircle2, ChevronRight,
@@ -28,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ActivityDashboard } from '@/components/space/activity-dashboard';
 import { ReelsStudio } from '@/components/space/reels-studio';
+import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 
 type View = 'home' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
@@ -52,6 +56,7 @@ type TeamSubscription = { squad_id: string; status: string };
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 
 const VIEWS: View[] = ['home', 'influencer', 'reels', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
+const CONVERSATION_VIEWS: View[] = ['home', 'influencer', 'reels', 'explore'];
 const readView = (raw: string | null): View => (VIEWS.includes(raw as View) ? (raw as View) : 'home');
 
 const integrationIcons: Record<string, typeof Mail> = {
@@ -145,6 +150,20 @@ function SpaceContent() {
   const [hiringError, setHiringError] = useState('');
   const [supportError, setSupportError] = useState('');
   const [ticketSuccess, setTicketSuccess] = useState(false);
+  const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>([]);
+  const [influencerActivity, setInfluencerActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
+  const [reelsActivity, setReelsActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
+  const conversationThreadRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const thread = conversationThreadRef.current;
+    if (!thread) return;
+    thread.scrollTo({ top: view === 'home' ? thread.scrollHeight : 0, behavior: 'smooth' });
+  }, [conversationMessages, view]);
+
+  const addConversationMessage = useCallback((role: 'user' | 'assistant', text: string) => {
+    setConversationMessages((current) => appendConversationMessage(current, role, text));
+  }, []);
 
   const HOME_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
@@ -298,21 +317,41 @@ function SpaceContent() {
 
   const routeFreeText = async (text: string) => {
     if (!text.trim() || routing) return;
+    const submittedText = text.trim();
+    addConversationMessage('user', submittedText);
+    setFreeText('');
     setRouting(true); setDisambiguation(null); setError('');
     try {
-      const { data, error: invokeError } = await invokeFunction('route-request', { body: { text } });
+      const { data, error: invokeError } = await invokeFunction('route-request', { body: { text: submittedText } });
       if (invokeError) throw new Error(invokeError.message);
       if (data?.error) throw new Error(data.error);
       if (data?.needs_disambiguation) {
-        setDisambiguation({ reason: data.reason ?? 'Não foi possível entender claramente o que você precisa.', suggestedTeamId: data.suggested_squad_id });
+        const reason = data.reason ?? 'Não foi possível entender claramente o que você precisa.';
+        setDisambiguation({ reason, suggestedTeamId: data.suggested_squad_id });
+        addConversationMessage('assistant', 'Entendi parcialmente. Escolha uma das opções abaixo ou descreva o pedido de outro jeito.');
         setRouting(false); return;
       }
       const teamId = data?.squad_id;
-      if (!teamId) { setDisambiguation({ reason: 'Não foi possível identificar o fluxo.' }); setRouting(false); return; }
+      if (!teamId) {
+        setDisambiguation({ reason: 'Não foi possível identificar o fluxo.' });
+        addConversationMessage('assistant', 'Não identifiquei o melhor time ainda. Você pode detalhar um pouco mais o que precisa?');
+        setRouting(false); return;
+      }
       const routedTeam = allTeams.find((s) => s.id === teamId);
-      if (routedTeam?.usesReelsStudio) { setView('reels'); return; }
+      if (routedTeam?.comingSoon) {
+        addConversationMessage('assistant', `${routedTeam.name} ainda está em breve. Você pode usar Reels IA ou Influencer IA agora.`);
+        setView('explore');
+        return;
+      }
+      if (routedTeam?.usesReelsStudio) {
+        addConversationMessage('assistant', 'Abri o Time de Produção de Reels IA aqui na conversa. Você pode criar, revisar e aprovar sem sair do chat.');
+        setView('reels'); return;
+      }
       const isSubscribed = subscribedTeamIds.has(teamId);
-      if (routedTeam?.usesWizard && isSubscribed) { setView('influencer'); return; }
+      if (routedTeam?.usesWizard && isSubscribed) {
+        addConversationMessage('assistant', 'Abri o Time de Influencer IA aqui na conversa. Preencha as etapas e aprove o roteiro e o vídeo neste mesmo espaço.');
+        setView('influencer'); return;
+      }
       if (!isSubscribed) {
         const team = allTeams.find((s) => s.id === teamId);
         if (team) setHiringTeam(team);
@@ -320,14 +359,16 @@ function SpaceContent() {
       }
       const need = needs.find((n) => n.squadId === teamId);
       if (need) {
-        setSelectedNeed(need); setBriefingValues({}); setRoutedText(text); setRoutedTeamId('');
+        setSelectedNeed(need); setBriefingValues({}); setRoutedText(submittedText); setRoutedTeamId('');
         setView('briefing');
       } else {
         const customNeed = getNeedById('custom');
-        if (customNeed) { setSelectedNeed(customNeed); setBriefingValues({ descricao: text }); setRoutedText(''); setRoutedTeamId(teamId); setView('briefing'); }
+        if (customNeed) { setSelectedNeed(customNeed); setBriefingValues({ descricao: submittedText }); setRoutedText(''); setRoutedTeamId(teamId); setView('briefing'); }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível classificar sua solicitação.');
+      const message = err instanceof Error ? err.message : 'Não foi possível classificar sua solicitação.';
+      setError(message);
+      addConversationMessage('assistant', `Não consegui encaminhar o pedido: ${message}`);
     } finally { setRouting(false); }
   };
 
@@ -409,11 +450,24 @@ function SpaceContent() {
     setHiringTeam(null); setHiringError(''); await loadWorkspace();
   };
 
+  const openExplore = () => {
+    addConversationMessage('user', 'Quero explorar os times de agentes.');
+    addConversationMessage('assistant', 'Escolha um time nos cartões abaixo. A abertura acontece aqui mesmo na conversa.');
+    setView('explore');
+  };
+
   const openTeam = (team: TeamTemplate) => {
     if (team.comingSoon) return;
+    addConversationMessage('user', `Quero usar ${team.name}.`);
     const need = needs.find((n) => n.squadId === team.id);
-    if (team.usesReelsStudio) { setView('reels'); return; }
-    if (team.usesWizard) { setView('influencer'); return; }
+    if (team.usesReelsStudio) {
+      addConversationMessage('assistant', 'O Time de Produção de Reels IA está aberto no chat. Crie, revise e aprove nos cartões da conversa.');
+      setView('reels'); return;
+    }
+    if (team.usesWizard) {
+      addConversationMessage('assistant', 'O Time de Influencer IA está aberto no chat. As etapas e aprovações ficam nesta conversa.');
+      setView('influencer'); return;
+    }
     if (need) { selectNeed(need); return; }
     const customNeed = getNeedById('custom');
     if (!customNeed) return;
@@ -459,6 +513,19 @@ function SpaceContent() {
   const tokenPercent = profile.tokens_limit > 0 ? Math.min(100, Math.round((profile.tokens_used / profile.tokens_limit) * 100)) : 0;
   const firstName = (profile.full_name ?? '').split(' ')[0];
   const connectedCount = Object.values(integrationState).filter((s) => s === 'connected').length;
+  const isConversationView = CONVERSATION_VIEWS.includes(view);
+  const conversationTeam = view === 'reels' ? reelsTeam : view === 'influencer' ? influencerTeam : null;
+  const conversationActivity = view === 'reels' ? reelsActivity : view === 'influencer' ? influencerActivity : { state: routing ? 'working' as const : 'idle' as const, activeStep: 0, request: '' };
+  const conversationRoster = view === 'reels'
+    ? REELS_AGENTS.map((agent) => ({ ...agent, color: reelsTeam?.accent ?? '#e53950' }))
+    : conversationTeam?.agents.map((agent, index) => ({
+      id: `${conversationTeam.id}-${index}`,
+      name: agent.name,
+      role: agent.role,
+      activity: conversationTeam.executionSteps[index] ?? agent.role,
+      color: conversationTeam.accent,
+    }));
+  const lastUserMessage = [...conversationMessages].reverse().find((message) => message.role === 'user')?.text ?? '';
 
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
@@ -494,22 +561,102 @@ function SpaceContent() {
       </div>
 
       <div className="ms-content-body">
-          {view === 'reels' && auth.userId && <ReelsStudio userId={auth.userId} />}
+          {/* ── One persistent conversation for messages, teams, creation and approvals ── */}
+          {isConversationView && (
+            <AgentWorkspaceLayout
+              state={conversationActivity.state}
+              activeStep={conversationActivity.activeStep}
+              request={conversationActivity.request || lastUserMessage || freeText}
+              roster={conversationRoster}
+              className="ms-home-workspace"
+              liveContent={view === 'influencer' && influencerActivity.video ? (
+                <div className="infl-workspace-live">
+                  <VideoProgressPanel
+                    state={influencerActivity.video.state}
+                    startedAt={influencerActivity.video.startedAt}
+                    endedAt={influencerActivity.video.endedAt}
+                    accent={influencerTeam?.accent ?? '#ea580c'}
+                  />
+                  <p>O status vem da geração real. O player aparece na conversa assim que o arquivo estiver pronto.</p>
+                </div>
+              ) : undefined}
+            >
+            <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
+              {(conversationMessages.length > 0 || view !== 'home') && (
+                <div className="ms-conversation-thread" ref={conversationThreadRef} role="log" aria-label="Conversa com os agentes" aria-live="polite">
+                  {conversationMessages.map((message) => (
+                    <div key={message.id} className={cn('ms-conversation-message', `is-${message.role}`)}>
+                      <span>{message.role === 'user' ? 'Você' : 'ClAuthor'}</span>
+                      <p>{message.text}</p>
+                    </div>
+                  ))}
+                  {routing && (
+                    <div className="ms-conversation-message is-assistant is-thinking">
+                      <span>ClAuthor</span>
+                      <p><LoaderCircle size={14} className="ms-spinner" /> Escolhendo o melhor time para seu pedido...</p>
+                    </div>
+                  )}
 
-          {view === 'influencer' && influencerTeam && (
-            <InfluencerWizard
-              team={influencerTeam}
-              variant="workspace"
-              onClose={() => setView('home')}
-              onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
-            />
-          )}
+                  {view === 'explore' && (
+                    <section className="ms-conversation-card ms-conversation-explore" aria-label="Times disponíveis dentro do chat">
+                      <div className="ms-conversation-card-heading">
+                        <span>ClAuthor</span>
+                        <h2>Qual time você quer chamar para esta conversa?</h2>
+                        <p>Escolha nos cartões. Reels IA e Influencer IA abrem aqui; os demais continuam sinalizados como em breve.</p>
+                      </div>
+                      <div className="ms-explore-grid">
+                        {allTeams.map((team) => {
+                          const need = needs.find((n) => n.squadId === team.id);
+                          const isSubscribed = subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio);
+                          const soon = Boolean(team.comingSoon);
+                          const Icon = team.icon;
+                          return (
+                            <article key={team.id} className={cn('ms-explore-card', soon && 'is-soon')} style={{ ['--need-accent' as string]: team.accent }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <span className="ms-need-card-icon" style={{ flexShrink: 0 }}><Icon size={16} /></span>
+                                <h3>{need?.title ?? team.name}</h3>
+                              </div>
+                              <p>{need?.description ?? team.description}</p>
+                              <div className="ms-explore-card-meta">
+                                <span>{team.agents.length} agentes</span><span>·</span>
+                                <span>{soon ? 'Em breve' : team.usesReelsStudio ? 'Disponível para teste' : `R$ ${team.price}/mês`}</span>
+                              </div>
+                              {soon ? (
+                                <button className="ms-explore-card-btn" disabled><Clock size={12} /> Em breve</button>
+                              ) : isSubscribed ? (
+                                <button className="ms-explore-card-btn is-ready" onClick={() => openTeam(team)}><Check size={12} /> Usar no chat</button>
+                              ) : (
+                                <button className="ms-explore-card-btn" onClick={() => setHiringTeam(team)}>Ativar trial</button>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
 
-          {/* ── Home view (chat-first) ── */}
-          {view === 'home' && (
-            <AgentWorkspaceLayout state={routing ? 'working' : 'idle'} request={freeText} className="ms-home-workspace">
-            <div className="ms-chat-home">
-              <div className="ms-welcome-panel">
+                  {view === 'reels' && auth.userId && (
+                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Produção de Reels dentro do chat">
+                      <ReelsStudio userId={auth.userId} embedded onActivityChange={setReelsActivity} />
+                    </section>
+                  )}
+
+                  {view === 'influencer' && influencerTeam && (
+                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Influencer IA dentro do chat">
+                      <InfluencerWizard
+                        team={influencerTeam}
+                        variant="workspace"
+                        embedded
+                        onClose={() => setView('home')}
+                        onWorkspaceActivityChange={setInfluencerActivity}
+                        onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
+                      />
+                    </section>
+                  )}
+                </div>
+              )}
+
+              {view === 'home' && conversationMessages.length === 0 && <div className="ms-welcome-panel">
                 <div>
                   <span className="ms-welcome-kicker"><Sparkles size={13} /> WORKSPACE AO VIVO</span>
                   <h2>Qual trabalho você quer tirar do papel hoje?</h2>
@@ -520,22 +667,22 @@ function SpaceContent() {
                   <span><CheckCircle2 size={14} /> Agentes especializados</span>
                   <span><CheckCircle2 size={14} /> Revisão antes da entrega</span>
                 </div>
-              </div>
-              <div className="ms-starter-prompts" aria-label="Comece por aqui">
+              </div>}
+              {view === 'home' && conversationMessages.length === 0 && <div className="ms-starter-prompts" aria-label="Comece por aqui">
                 <span className="ms-starter-label">Comece por aqui</span>
                 <button type="button" onClick={() => setFreeText('Quero organizar uma decisão importante da minha empresa.')}>Organizar uma decisão</button>
                 <button type="button" onClick={() => setFreeText('Quero criar uma campanha e saber quais são os próximos testes.')}>Criar uma campanha</button>
                 <button type="button" onClick={() => setFreeText('Quero transformar um documento em próximos passos claros.')}>Analisar um documento</button>
-              </div>
+              </div>}
               {/* Quick agent selection */}
               <div className="ms-quick-agents">
                 <div className="ms-quick-agents-row">
                   <Button variant="outline" size="sm" disabled className="ms-quick-agent-pill ms-whatsapp-soon">
                     <MessageSquare size={14} /><span>WhatsApp</span><span className="ds-badge">Em breve</span>
                   </Button>
-                  <button className="ms-quick-agent-pill" onClick={() => setView('reels')} style={{ ['--qa-accent' as string]: '#e53950' }}>
+                  {reelsTeam && <button className="ms-quick-agent-pill" onClick={() => openTeam(reelsTeam)} style={{ ['--qa-accent' as string]: '#e53950' }}>
                     <Clapperboard size={14} /><span>Produção de Reels IA</span>
-                  </button>
+                  </button>}
                   {influencerTeam && (
                     <button className="ms-quick-agent-pill" onClick={() => openTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
                       <Clapperboard size={14} /><span>Influencer IA</span>
@@ -549,7 +696,7 @@ function SpaceContent() {
                       </button>
                     );
                   })}
-                  <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={() => setView('explore')}>
+                  <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={openExplore}>
                     <Sparkles size={14} /><span>Explorar times de agentes</span>
                   </button>
                 </div>
@@ -731,7 +878,7 @@ function SpaceContent() {
               userId={auth.userId}
               initialCredits={profile.credits}
               onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
-              onOpenInfluencer={() => setView('influencer')}
+              onOpenInfluencer={() => influencerTeam && openTeam(influencerTeam)}
               onConnectWhatsApp={() => setShowWhatsappConnection(true)}
             />
           )}
@@ -870,48 +1017,6 @@ function SpaceContent() {
 
               {executionError && <div className="bw-notice"><AlertCircle size={13} /> {executionError}</div>}
             </ChatWorkspace>
-          )}
-
-          {/* ── Explore teams view ── */}
-          {view === 'explore' && (
-            <div className="ms-explore">
-              <p className="ms-need-home-sub">Estes são os times de agentes disponíveis na plataforma. Cada um resolve um tipo de necessidade.</p>
-              <div className="ms-explore-grid">
-                {allTeams.map((team) => {
-                  const need = needs.find((n) => n.squadId === team.id);
-                  const isSubscribed = subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio);
-                  const soon = Boolean(team.comingSoon);
-                  const Icon = team.icon;
-                  return (
-                    <div key={team.id} className={cn('ms-explore-card', soon && 'is-soon')} style={{ ['--need-accent' as string]: team.accent }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span className="ms-need-card-icon" style={{ flexShrink: 0 }}><Icon size={16} /></span>
-                        <h3>{need?.title ?? team.name}</h3>
-                      </div>
-                      <p style={{ marginTop: 8 }}>{need?.description ?? team.description}</p>
-                      <div className="ms-explore-card-meta">
-                        <span>{team.agents.length} agentes</span>
-                        <span>·</span>
-                        <span>{soon ? 'Em breve' : team.usesReelsStudio ? 'Disponível para teste' : `R$ ${team.price}/mês`}</span>
-                      </div>
-                      {soon ? (
-                        <button className="ms-explore-card-btn" style={{ background: 'var(--surface-2)', color: 'var(--text-3)', border: '1px solid var(--border-2)', cursor: 'not-allowed' }} disabled>
-                          <Clock size={12} /> Em breve
-                        </button>
-                      ) : isSubscribed ? (
-                        <button className="ms-explore-card-btn" style={{ background: 'rgba(57,230,160,.1)', color: 'var(--success)', border: '1px solid rgba(57,230,160,.2)' }} onClick={() => openTeam(team)}>
-                          <Check size={12} /> Usar
-                        </button>
-                      ) : (
-                        <button className="ms-explore-card-btn" style={{ background: 'var(--surface-2)', color: 'var(--text-2)', border: '1px solid var(--border-2)' }} onClick={() => setHiringTeam(team)}>
-                          Ativar trial
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
           )}
 
           {/* ── Integrations view ── */}
@@ -1072,6 +1177,7 @@ function SpaceContent() {
 }
 
 const influencerTeam = productSquads.find((s) => s.id === 'squad-influencer-ia') ?? null;
+const reelsTeam = productSquads.find((s) => s.id === 'squad-reels-ia') ?? null;
 
 export default function SpacePage() {
   return (

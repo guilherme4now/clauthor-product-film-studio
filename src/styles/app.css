@@ -1131,3 +1131,51 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace .ms-chat-home { gap:10px; }
   .ms-home-workspace .ms-chat-hero-input { min-height:82px; }
 }
+
+/* Persistent ChatGPT-style conversation: history and working cards scroll;
+   team shortcuts and the composer remain stationary. */
+.ms-home-workspace .ms-chat-home.has-conversation { justify-content:flex-start; gap:12px; }
+.ms-conversation-thread { order:0; flex:1; min-height:0; display:flex; flex-direction:column; gap:12px; overflow-y:auto; overscroll-behavior:contain; padding:4px; scrollbar-width:thin; }
+.ms-conversation-message { flex-shrink:0; max-width:84%; padding:12px 15px; border:1px solid var(--border); border-radius:16px 16px 16px 5px; background:var(--surface); color:var(--text-2); }
+.ms-conversation-message > span, .ms-conversation-card-heading > span { display:block; margin-bottom:5px; color:var(--signal); font-size:9px; font-weight:700; letter-spacing:.05em; }
+.ms-conversation-message p { margin:0; font-size:12px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ms-conversation-message.is-user { align-self:flex-end; border-radius:16px 16px 5px 16px; background:var(--signal-soft); }
+.ms-conversation-message.is-user > span { color:var(--text-3); }
+.ms-conversation-message.is-thinking p { display:flex; align-items:center; gap:8px; color:var(--text-3); }
+.ms-conversation-card { flex-shrink:0; width:100%; min-width:0; }
+.ms-conversation-card-heading { padding:14px 16px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.ms-conversation-card-heading h2 { margin:3px 0 6px; color:var(--text); font:600 16px/1.35 var(--font-sora),sans-serif; letter-spacing:-.03em; }
+.ms-conversation-card-heading p { margin:0; color:var(--text-3); font-size:11px; line-height:1.6; }
+.ms-conversation-explore { display:grid; gap:12px; }
+.ms-conversation-explore .ms-explore-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.ms-conversation-explore .ms-explore-card { display:flex; flex-direction:column; padding:15px; box-shadow:none; }
+.ms-conversation-explore .ms-explore-card p { flex:1; margin:10px 0; font-size:10px; }
+.ms-conversation-explore .ms-explore-card-btn { margin-top:12px; background:var(--surface-2); color:var(--text-2); border:1px solid var(--border-2); }
+.ms-conversation-explore .ms-explore-card-btn.is-ready { color:var(--success); border-color:color-mix(in srgb,var(--success) 24%,transparent); background:color-mix(in srgb,var(--success) 8%,transparent); }
+.ms-conversation-tool { overflow:hidden; border:1px solid var(--border); border-radius:16px; background:var(--bg); }
+.ms-conversation-tool > .reels-studio, .ms-conversation-tool > .infl-chat-shell { border:0; border-radius:0; box-shadow:none; }
+.ms-conversation-tool .infl-chat-thread { max-height:none; overflow:visible; }
+.reels-studio.is-embedded { gap:14px; padding:14px; }
+.reels-studio.is-embedded .reels-team-hero { padding:16px; box-shadow:none; }
+.reels-studio.is-embedded .reels-editor-layout { grid-template-columns:minmax(0,1fr); }
+.reels-studio.is-embedded .reels-roster, .reels-studio.is-embedded .reels-editor-side { display:none; }
+.reels-studio.is-embedded .reels-editor-main { grid-row:auto; }
+.reels-studio.is-embedded .reels-dashboard-grid, .reels-studio.is-embedded .reels-reference-layout, .reels-studio.is-embedded .reels-brand-layout { grid-template-columns:minmax(0,1fr); }
+.reels-studio.is-embedded .reels-approval-layout { grid-template-columns:minmax(0,1fr); }
+.reels-studio.is-embedded .reels-approval-detail { grid-template-columns:minmax(150px,210px) minmax(0,1fr); }
+.reels-studio.is-embedded .reels-approval-history { grid-column:auto; }
+.reels-studio.is-embedded .reels-stats-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.reels-studio.is-embedded .reels-empty-project { grid-template-columns:minmax(0,1fr); padding:20px; }
+.reels-studio.is-embedded .reels-empty-visual { display:none; }
+@media (max-width:1400px) {
+  .ms-conversation-explore .ms-explore-grid { grid-template-columns:minmax(0,1fr); }
+  .reels-studio.is-embedded .reels-approval-detail { grid-template-columns:minmax(0,1fr); }
+  .reels-studio.is-embedded .reels-approval-preview { max-width:230px; margin:auto; }
+}
+@media (max-width:720px) {
+  .ms-conversation-message { max-width:94%; }
+  .ms-conversation-thread { padding:2px; }
+  .reels-studio.is-embedded { padding:10px; }
+  .reels-studio.is-embedded .reels-team-hero { padding:14px; }
+  .reels-studio.is-embedded .reels-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

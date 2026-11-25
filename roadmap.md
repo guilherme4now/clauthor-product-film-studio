@@ -1,5 +1,6 @@
 # Roadmap
 
+- [ ] Unified workspace chat: show every submitted message, open Reels / Influencer / team catalog as in-chat cards, and keep approvals in the conversation (desktop/mobile verification pending)
 - [x] Workspace home: enlarged the ChatGPT-style composer, kept Agents left / chat center / Live Action right on one desktop row, and removed recent conversations (desktop/mobile verified with a temporary account).
 - [x] Replace live-action image on site and workspace, show WhatsApp as coming soon beside agents, simplify sidebar agent icon, and contain chat scrolling (desktop/mobile verified with a temporary account).
 

@@ -64,7 +64,21 @@ function downloadBlob(blob: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-export function ReelsStudio({ userId }: { userId: string }) {
+type ReelsWorkspaceActivity = {
+  state: 'idle' | 'working' | 'done';
+  activeStep: number;
+  request: string;
+};
+
+export function ReelsStudio({
+  userId,
+  embedded = false,
+  onActivityChange,
+}: {
+  userId: string;
+  embedded?: boolean;
+  onActivityChange?: (activity: ReelsWorkspaceActivity) => void;
+}) {
   const generate = useServerFn(generateReelsContent);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [editorStep, setEditorStep] = useState<EditorStep>('brief');
@@ -114,6 +128,17 @@ export function ReelsStudio({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => { void loadData(); }, [loadData]);
+
+  useEffect(() => {
+    if (!embedded || !onActivityChange) return;
+    const status = draft?.status ?? 'ideia';
+    const activeStep = generating ? 3 : exporting ? 8 : status === 'aguardando_revisao' ? 9 : editorStep === 'script' ? 3 : editorStep === 'design' ? 8 : 0;
+    onActivityChange({
+      state: generating || exporting ? 'working' : status === 'aprovado' || status === 'publicado' ? 'done' : 'idle',
+      activeStep,
+      request: draft?.brief.product ? `Criar Reels para ${draft.brief.product}` : 'Criar um Reel vertical com o time de produção',
+    });
+  }, [draft?.brief.product, draft?.status, editorStep, embedded, exporting, generating, onActivityChange]);
 
   const primaryPath = draft?.media.primary?.path ?? '';
   const secondaryPath = draft?.media.secondary?.path ?? '';
@@ -422,7 +447,7 @@ export function ReelsStudio({ userId }: { userId: string }) {
   if (loading) return <div className="ds-empty" style={{ minHeight: 420 }}><LoaderCircle className="ms-spinner" size={28} /><p>O time está preparando sua linha de produção...</p></div>;
 
   return (
-    <div className="reels-studio">
+    <div className={`reels-studio${embedded ? ' is-embedded' : ''}`}>
       <section className="reels-team-hero">
         <div className="reels-team-hero-icon"><Clapperboard size={25} /></div>
         <div><span className="reels-eyebrow"><Sparkles size={12} /> NOVO TIME · PRODUÇÃO VERTICAL</span><h2>{REELS_TEAM_NAME}</h2><p>Da ideia ao Reel aprovado: referências, roteiros, legendas, dualidade, identidade e exportação 9:16 em um só fluxo.</p></div>
