@@ -1812,3 +1812,39 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace.is-live-popover .ms-chat-hero-send > span { display:none; }
 }
 .ms-home-workspace.is-live-popover .ms-chat-hero-input::placeholder { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* =====================================================================
+   True unification: conversation + composer are ONE surface.
+   The frame belongs to .ms-chat-home; the composer has no box, border,
+   divider or background of its own — it is the bottom of the same flow.
+   ===================================================================== */
+.ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home {
+  display:flex; flex-direction:column; gap:0; overflow:hidden;
+  border:1px solid var(--border); border-radius:22px;
+  background:color-mix(in srgb,var(--text) 2%,transparent);
+}
+.ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home:focus-within { border-color:var(--border); }
+.ms-home-workspace.is-live-popover .ms-conversation-thread { flex:1 1 auto; min-height:0; padding:20px clamp(14px,2.4vw,28px) 6px; border:0; background:transparent; }
+.ms-home-workspace.is-live-popover .ms-chat-hero,
+.ms-home-workspace.is-live-popover .ms-chat-hero:focus-within {
+  margin:0; padding:6px clamp(14px,2.4vw,28px) 14px;
+  border:0 !important; border-radius:0; outline:0;
+  background:transparent !important; box-shadow:none !important;
+}
+.ms-home-workspace.is-live-popover .ms-chat-hero::before,
+.ms-home-workspace.is-live-popover .ms-chat-hero::after,
+.ms-home-workspace.is-live-popover .ms-chat-hero-box::before,
+.ms-home-workspace.is-live-popover .ms-chat-hero-box::after { content:none; display:none; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-box,
+.ms-home-workspace.is-live-popover .ms-chat-hero-box:focus-within {
+  border:0 !important; border-radius:0; background:transparent !important; box-shadow:none !important; outline:0;
+}
+.ms-home-workspace.is-live-popover .ms-chat-hero-box.is-dragover { border-radius:14px; background:color-mix(in srgb,var(--signal) 6%,transparent) !important; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-input,
+.ms-home-workspace.is-live-popover .ms-chat-hero-input:focus { border:0; outline:0; box-shadow:none; background:transparent; }
+.ms-home-workspace.is-live-popover .ms-chat-home:not(.has-conversation) .ms-welcome-panel { border:0; background:transparent; }
+@media (max-width:720px) {
+  .ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home { border-radius:18px; }
+  .ms-home-workspace.is-live-popover .ms-conversation-thread { padding:14px 12px 4px; }
+  .ms-home-workspace.is-live-popover .ms-chat-hero { padding:4px 12px 12px; }
+}
