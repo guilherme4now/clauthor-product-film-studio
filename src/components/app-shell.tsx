@@ -265,7 +265,8 @@ export function AppShell({
                   <Image src={clauthorSymbol.url} alt="clauthor" width={32} height={32} priority onError={() => setLogoError(true)} />
                 </span>
                 <span className="app-sidebar-logo-full">
-                  <Image src="/Clauthor_Logo_with_Red_Dot.png" alt="clauthor" width={96} height={32} priority onError={() => setLogoError(true)} />
+                  <Image className="app-sidebar-logo-dark" src="/Clauthor_Logo_with_Red_Dot.png" alt="clauthor" width={96} height={32} priority onError={() => setLogoError(true)} />
+                  <Image className="app-sidebar-logo-light" src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="clauthor" width={96} height={32} />
                 </span>
               </>
             ) : (

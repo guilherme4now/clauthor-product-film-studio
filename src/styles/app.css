@@ -1909,7 +1909,6 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-home-workspace.is-live-popover .ms-conversation-tool .auth-spinner { color:var(--text-2) !important; }
 .ms-home-workspace.is-live-popover .ms-conversation-tool .btn-primary { color:var(--bg); background:var(--text); border-color:transparent; box-shadow:none; }
 .ms-home-workspace.is-live-popover .ms-conversation-tool .btn-primary:hover { border-color:transparent; filter:none; background:color-mix(in srgb,var(--text) 86%,var(--bg)); }
-.ms-home-workspace.is-live-popover .ms-explore-card { --need-accent: var(--text-2) !important; }
 .ms-home-workspace.is-live-popover .ms-conversation-explore .ms-explore-card-btn.is-ready { color:var(--bg); border-color:transparent; background:var(--text); }
 .ms-home-workspace.is-live-popover .ms-conversation-card-heading > span { color:var(--text-3); }
 
@@ -1917,3 +1916,33 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-home-workspace.is-live-popover .ms-quick-agent-pill { color:var(--text); border-color:var(--border-2); background:transparent; }
 .ms-home-workspace.is-live-popover .ms-quick-agent-pill svg { color:var(--text) !important; }
 .ms-home-workspace.is-live-popover .ms-quick-agent-pill:hover { background:var(--surface-2); }
+
+/* Software-grade chat: one flat surface color and a calm, ChatGPT-like type scale. */
+.ms-home-workspace {
+  background:var(--surface) !important;
+  box-shadow:var(--shadow-card) !important;
+  font-family:var(--font-sans);
+  -webkit-font-smoothing:antialiased;
+}
+.ms-home-workspace > :is(.aw-agents,.aw-live) { background:transparent !important; }
+.ms-home-workspace :is(h1,h2,h3,h4,strong) { font-family:var(--font-sans); letter-spacing:-0.01em; }
+.ms-home-workspace :is(.ms-chat-thread,.ms-chat-home) :is(p,li,span) { line-height:1.6; }
+.ms-home-workspace .ms-chat-thread { font-size:15px; color:var(--text); }
+.ms-home-workspace textarea { font-family:var(--font-sans); font-size:15px; color:var(--text); }
+.ms-home-workspace textarea::placeholder { color:var(--text-3); }
+.ms-home-workspace .ms-quick-agent-pill { font-size:13px; font-weight:500; }
+
+/* Explore cards: vivid team icons with white glyphs and bright text. */
+.ms-conversation-explore .ms-explore-card .ms-need-card-icon {
+  display:inline-grid; place-items:center; width:32px; height:32px; border-radius:10px;
+  background:var(--need-accent) !important; color:#fff !important; opacity:1 !important; filter:none !important;
+}
+.ms-conversation-explore .ms-explore-card h3 { color:var(--text) !important; font-size:14px; }
+.ms-conversation-explore .ms-explore-card p,
+.ms-conversation-explore .ms-explore-card-meta { color:var(--text-2) !important; opacity:1 !important; }
+.ms-conversation-explore .ms-explore-card.is-soon { opacity:1 !important; filter:none !important; }
+
+/* Light sidebar: black + red wordmark. */
+.app-sidebar-logo-light { display:none; }
+.light .app-sidebar-logo-full .app-sidebar-logo-dark { display:none; }
+.light .app-sidebar-logo-full .app-sidebar-logo-light { display:block; }
