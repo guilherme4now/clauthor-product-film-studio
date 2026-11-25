@@ -1904,3 +1904,11 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-home-workspace.is-live-popover .infl-product-upload-heading > span { color:var(--text-3); }
 .ms-home-workspace.is-live-popover .infl-product-upload-primary .time-exec-attach { border-color:var(--border-2); background:transparent; }
 .ms-home-workspace.is-live-popover .infl-product-upload-primary .time-exec-attach svg { color:var(--text-2); }
+/* Team cards and Influencer inside the minimal chat: neutral, no team colors */
+.ms-home-workspace.is-live-popover .infl-chat-shell { --time-accent: var(--text-2) !important; }
+.ms-home-workspace.is-live-popover .ms-conversation-tool .auth-spinner { color:var(--text-2) !important; }
+.ms-home-workspace.is-live-popover .ms-conversation-tool .btn-primary { color:var(--bg); background:var(--text); border-color:transparent; box-shadow:none; }
+.ms-home-workspace.is-live-popover .ms-conversation-tool .btn-primary:hover { border-color:transparent; filter:none; background:color-mix(in srgb,var(--text) 86%,var(--bg)); }
+.ms-home-workspace.is-live-popover .ms-explore-card { --need-accent: var(--text-2) !important; }
+.ms-home-workspace.is-live-popover .ms-conversation-explore .ms-explore-card-btn.is-ready { color:var(--bg); border-color:transparent; background:var(--text); }
+.ms-home-workspace.is-live-popover .ms-conversation-card-heading > span { color:var(--text-3); }
