@@ -32,7 +32,6 @@ import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout
 import { ActivityDashboard } from '@/components/space/activity-dashboard';
 import { ReelsStudio } from '@/components/space/reels-studio';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
-import { useComposerActions } from '@/lib/chat/composer-actions';
 
 type View = 'home' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
@@ -122,7 +121,6 @@ function SpaceContent() {
   const [routedText, setRoutedText] = useState('');
   const [routedTeamId, setRoutedTeamId] = useState('');
   const [freeText, setFreeText] = useState('');
-  const composerActions = useComposerActions();
   const [routing, setRouting] = useState(false);
   const [disambiguation, setDisambiguation] = useState<{ reason: string; suggestedTeamId?: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -158,12 +156,14 @@ function SpaceContent() {
   const [influencerStep, setInfluencerStep] = useState(0);
   const [reelsActivity, setReelsActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
-  const conversationThreadRef = useRef<HTMLDivElement>(null);
+  const conversationThreadRef = useRef<HTMLDivElement | null>(null);
+  const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
+  const attachThread = useCallback((el: HTMLDivElement | null) => { conversationThreadRef.current = el; setThreadEl(el); }, []);
 
   useEffect(() => {
     const thread = conversationThreadRef.current;
     if (!thread) return;
-    if (view === 'home') {
+    if (view === 'home' || view === 'reels') {
       thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
       return;
     }
@@ -175,6 +175,18 @@ function SpaceContent() {
     const top = card.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 4;
     thread.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }, [conversationMessages, view, influencerStep]);
+
+  useEffect(() => {
+    const thread = threadEl;
+    if (!thread || view !== 'reels' || typeof ResizeObserver === 'undefined') return;
+    const stick = () => { thread.scrollTop = thread.scrollHeight; };
+    const resize = new ResizeObserver(stick);
+    Array.from(thread.children).forEach((child) => resize.observe(child));
+    const mutation = new MutationObserver(() => requestAnimationFrame(stick));
+    mutation.observe(thread, { childList: true, subtree: true });
+    stick();
+    return () => { resize.disconnect(); mutation.disconnect(); };
+  }, [view, conversationMessages, threadEl]);
 
   const addConversationMessage = useCallback((role: 'user' | 'assistant', text: string) => {
     setConversationMessages((current) => appendConversationMessage(current, role, text));
@@ -592,6 +604,7 @@ function SpaceContent() {
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
               className="ms-home-workspace"
+              liveMode="popover"
               liveContent={view === 'influencer' && influencerActivity.video ? (
                 <div className="infl-workspace-live">
                   <VideoProgressPanel
@@ -606,11 +619,14 @@ function SpaceContent() {
             >
             <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
               {(conversationMessages.length > 0 || view !== 'home') && (
-                <div className="ms-conversation-thread" ref={conversationThreadRef} role="log" aria-label="Conversa com os agentes" aria-live="polite">
+                <div className="ms-conversation-thread" ref={attachThread} role="log" aria-label="Conversa com os agentes" aria-live="polite">
                   {conversationMessages.map((message) => (
                     <div key={message.id} className={cn('ms-conversation-message', `is-${message.role}`)}>
-                      <span>{message.role === 'user' ? 'Você' : 'ClAuthor'}</span>
-                      <p>{message.text}</p>
+                      <span className="ms-msg-avatar" aria-hidden="true">{message.role === 'user' ? <UserRound size={15} /> : <Zap size={15} />}</span>
+                      <div className="ms-msg-bubble">
+                        <span className="sr-only">{message.role === 'user' ? 'Você' : 'ClAuthor'}</span>
+                        <p>{message.text}</p>
+                      </div>
                     </div>
                   ))}
                   {routing && (
@@ -739,15 +755,6 @@ function SpaceContent() {
                       <button type="button" className="ms-chat-tool" onClick={() => setFreeText('Quero criar uma imagem para minhas redes sociais. Pode me ajudar com o briefing?')}><Sparkles size={14} /> <span>Criar imagem</span></button>
                       <span className="ms-chat-hero-hint">Enter para enviar · Shift+Enter para nova linha</span>
                     </div>
-                    {composerActions.length > 0 && (
-                      <div className="ms-composer-actions" role="group" aria-label="Responder com um clique">
-                        {composerActions.map((action) => (
-                          <button key={action.id} type="button" className={cn('ms-composer-action', action.primary && 'is-primary')} disabled={action.disabled} onClick={action.onClick}>
-                            {action.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
                     <button className="ms-chat-hero-send" onClick={() => routeFreeText(freeText)} disabled={routing || homeUploading || !freeText.trim()}>
                       {routing ? <LoaderCircle size={16} className="ms-spinner" /> : <><span>Enviar</span><ArrowUp size={15} /></>}
                     </button>

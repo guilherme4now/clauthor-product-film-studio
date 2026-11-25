@@ -1730,3 +1730,85 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-chat-home:has(.reels-chat-flow) .ms-conversation-thread { scrollbar-width:none; }
 .ms-chat-home:has(.reels-chat-flow) .ms-conversation-thread::-webkit-scrollbar { display:none; }
 @media (max-width:720px) { .ms-composer-actions { order:-1; width:100%; justify-content:flex-start; } }
+
+/* =====================================================================
+   Unified chat (reference): one column conversation, Live action as pill
+   ===================================================================== */
+.ms-home-workspace.is-live-popover { --text-2: hsl(240 6% 82%); --text-3: hsl(240 5% 66%); grid-template-columns:170px minmax(0,1fr); position:relative; }
+.ms-home-workspace.is-live-popover > .aw-main { grid-column:2; display:flex; flex-direction:column; min-height:0; padding:0 18px; }
+.ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home { flex:1; min-height:0; }
+.ms-home-workspace.is-live-popover > .aw-live { position:absolute; z-index:20; top:52px; right:18px; width:min(300px,calc(100% - 36px)); max-height:calc(100% - 70px); grid-column:auto; grid-row:auto; overflow-y:auto; border:1px solid var(--border); background:var(--surface); box-shadow:var(--shadow-card); }
+.ms-home-workspace.is-live-popover > .aw-live[hidden] { display:none; }
+.aw-live-pillbar { display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-shrink:0; padding:4px 0 10px; }
+.aw-live-pill { display:inline-flex; align-items:center; gap:8px; height:34px; padding:0 14px; border:1px solid var(--border); border-radius:999px; color:var(--text); background:color-mix(in srgb,var(--text) 3%,transparent); font-size:13px; font-weight:600; cursor:pointer; }
+.aw-live-pill:hover, .aw-live-pill[aria-expanded="true"] { background:color-mix(in srgb,var(--text) 7%,transparent); }
+.aw-live-close { display:grid; place-items:center; width:26px; height:26px; margin-left:6px; border-radius:8px; color:var(--text-2); background:transparent; cursor:pointer; }
+.aw-live-close:hover { background:var(--surface-2); color:var(--text); }
+
+/* Conversation: no frame, one scroll */
+.ms-home-workspace.is-live-popover .ms-chat-home { border:0; background:transparent; border-radius:0; }
+.ms-home-workspace.is-live-popover .ms-conversation-thread { gap:18px; padding:8px 4px 18px; scrollbar-width:thin; }
+
+/* Bubbles with avatars */
+.ms-home-workspace.is-live-popover .ms-conversation-message { display:flex; align-items:flex-start; gap:12px; max-width:86%; padding:0; border:0; background:transparent; box-shadow:none; }
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-user { flex-direction:row-reverse; align-self:flex-end; max-width:80%; padding:0; border:0; background:transparent; box-shadow:none; }
+.ms-msg-avatar { display:grid; place-items:center; flex:0 0 36px; width:36px; height:36px; margin:0 !important; border-radius:50%; color:var(--signal) !important; background:var(--signal-soft); }
+.is-user > .ms-msg-avatar { color:var(--text-2) !important; background:var(--surface-2); }
+.ms-msg-bubble { min-width:0; padding:12px 16px; border:1px solid var(--border); border-radius:16px; background:var(--surface-2); }
+.ms-msg-bubble p { margin:0; color:var(--text) !important; font-size:14px !important; line-height:1.6 !important; white-space:pre-wrap; overflow-wrap:anywhere; }
+.is-user > .ms-msg-bubble { border-color:transparent; background:var(--signal); }
+.is-user > .ms-msg-bubble p { color:var(--text) !important; }
+
+/* Reels inside the conversation: readable, no internal frames */
+.ms-home-workspace.is-live-popover .reels-chat-flow { gap:16px; }
+.ms-home-workspace.is-live-popover .reels-convo-msg > p { font-size:14px; }
+.ms-home-workspace.is-live-popover .reels-convo-author { color:var(--text-2); font-size:11px; }
+.ms-home-workspace.is-live-popover .reels-chat-steps button { color:var(--text-2); }
+.ms-home-workspace.is-live-popover .reels-chat-steps button.is-active { color:var(--text); }
+.ms-home-workspace.is-live-popover .reels-chat-section-heading p,
+.ms-home-workspace.is-live-popover .reels-convo-file-text small { color:var(--text-2); }
+.reels-convo-history { display:grid; gap:8px; justify-items:end; }
+.reels-convo-approved { display:grid; justify-items:end; gap:3px; }
+.reels-convo-approved > span { display:inline-flex; align-items:center; gap:4px; color:var(--text-2); font-size:10.5px; }
+.reels-convo-approved > p { margin:0; padding:8px 14px; border-radius:14px; color:var(--text); background:var(--signal); font-size:13px; }
+.reels-approval-card { display:flex; flex-wrap:wrap; align-items:center; gap:14px; max-width:680px; padding:14px 16px; border:1px solid var(--border); border-left:3px solid var(--signal); border-radius:14px; background:var(--surface-2); }
+.reels-approval-icon { display:grid; place-items:center; flex:0 0 40px; width:40px; height:40px; border-radius:10px; color:var(--signal); background:var(--signal-soft); }
+.reels-approval-copy { display:grid; gap:3px; flex:1 1 200px; min-width:0; }
+.reels-approval-copy strong { color:var(--text); font-size:14px; font-weight:600; }
+.reels-approval-copy span { color:var(--text-2); font-size:12px; line-height:1.5; }
+.reels-approval-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.reels-approval-actions .reels-convo-choice { height:36px; font-size:13px; }
+
+/* Composer: one row — attach | text | Enviar; shortcuts beneath */
+.ms-home-workspace.is-live-popover .ms-chat-hero { flex-shrink:0; padding:10px 12px 12px; border:1px solid var(--border); border-radius:18px; background:color-mix(in srgb,var(--text) 2.5%,transparent); }
+.ms-home-workspace.is-live-popover .ms-chat-hero-box { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:0 !important; padding:0; border:0; background:transparent; box-shadow:none; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-box > .ms-composer-attachments { order:-1; flex:1 0 100%; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-bar { display:contents; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-tools { order:0; display:flex; gap:2px; }
+.ms-home-workspace.is-live-popover .ms-chat-tool { padding:8px; color:var(--text-2); }
+.ms-home-workspace.is-live-popover .ms-chat-tool > span, .ms-home-workspace.is-live-popover .ms-chat-hero-hint { display:none; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-input { order:1; flex:1 1 200px; min-height:40px !important; max-height:140px; padding:9px 4px; resize:none; color:var(--text); font-size:14px; line-height:1.5; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-input::placeholder { color:var(--text-3); }
+.ms-home-workspace.is-live-popover .ms-chat-hero-send { order:2; }
+.ms-home-workspace.is-live-popover .ms-quick-agents { margin-top:8px; padding:0; border:0; }
+.ms-home-workspace.is-live-popover .ms-quick-agent-pill { color:var(--text); }
+
+@media (max-width:720px) {
+  .ms-home-workspace.is-live-popover { grid-template-columns:minmax(0,1fr); grid-template-rows:96px minmax(0,1fr); }
+  .ms-home-workspace.is-live-popover > .aw-agents { grid-column:1; }
+  .ms-home-workspace.is-live-popover > .aw-main { grid-column:1; grid-row:2; padding:0 4px; }
+  .ms-home-workspace.is-live-popover .ms-conversation-message, .ms-home-workspace.is-live-popover .ms-conversation-message.is-user { max-width:96%; }
+  .ms-msg-avatar { flex-basis:28px; width:28px; height:28px; }
+  .reels-approval-actions { width:100%; }
+}
+.ms-home-workspace.is-live-popover .ms-chat-hero-input { height:42px; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-box { padding:0 !important; }
+.ms-home-workspace.is-live-popover .ms-chat-hero-box:focus-within { box-shadow:none; }
+@media (max-width:720px) {
+  .ms-home-workspace.is-live-popover .ms-chat-hero-box { flex-wrap:nowrap; }
+  .ms-home-workspace.is-live-popover .ms-chat-hero-box:has(.ms-composer-attachments) { flex-wrap:wrap; }
+  .ms-home-workspace.is-live-popover .ms-chat-hero-input { flex:1 1 0; min-width:0; }
+  .ms-home-workspace.is-live-popover .ms-chat-tool:nth-child(2) { display:none; }
+  .ms-home-workspace.is-live-popover .ms-chat-hero-send > span { display:none; }
+}
+.ms-home-workspace.is-live-popover .ms-chat-hero-input::placeholder { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

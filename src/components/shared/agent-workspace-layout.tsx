@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Check, CheckCircle2, LoaderCircle, Radio } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Check, CheckCircle2, LoaderCircle, Radio, X } from 'lucide-react';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents as defaultAgents, workflowFlow } from '@/lib/orchestration-data';
 import { cn } from '@/lib/utils';
@@ -41,6 +41,7 @@ export function AgentWorkspaceLayout({
   className,
   liveContent,
   chatOnly = false,
+  liveMode = 'panel',
 }: {
   children: ReactNode;
   state: AgentSceneState;
@@ -50,7 +51,10 @@ export function AgentWorkspaceLayout({
   className?: string;
   liveContent?: ReactNode;
   chatOnly?: boolean;
+  /** 'popover' keeps the conversation as the only column; Live action opens from a pill. */
+  liveMode?: 'panel' | 'popover';
 }) {
+  const [liveOpen, setLiveOpen] = useState(false);
   if (chatOnly) {
     return <div className={cn('aw-layout', 'is-chat-only', className)}><div className="aw-main">{children}</div></div>;
   }
@@ -75,7 +79,7 @@ export function AgentWorkspaceLayout({
   };
 
   return (
-    <div className={cn('aw-layout', className)}>
+    <div className={cn('aw-layout', liveMode === 'popover' && 'is-live-popover', liveOpen && 'is-live-open', className)}>
       <aside className="aw-agents" aria-label="Agentes do time">
         <div className="aw-panel-heading">
           <div>
@@ -108,15 +112,29 @@ export function AgentWorkspaceLayout({
         </div>
       </aside>
 
-      <div className="aw-main">{children}</div>
+      <div className="aw-main">
+        {liveMode === 'popover' && (
+          <div className="aw-live-pillbar">
+            <button type="button" className="aw-live-pill" aria-expanded={liveOpen} onClick={() => setLiveOpen((v) => !v)}>
+              <span className={cn('aw-live-dot', state === 'working' && 'is-active')} />
+              Live action
+            </button>
+            <span className={cn('aw-live-badge', `is-${state}`)}>{stateLabel}</span>
+          </div>
+        )}
+        {children}
+      </div>
 
-      <aside className="aw-live" aria-label="Live action: produção dos agentes">
+      <aside className="aw-live" aria-label="Live action: produção dos agentes" hidden={liveMode === 'popover' && !liveOpen}>
         <div className="aw-live-heading">
           <div className="aw-live-title">
             <span className={cn('aw-live-dot', state === 'working' && 'is-active')} />
             <h3>Live action</h3>
           </div>
           <span className={cn('aw-live-badge', `is-${state}`)}>{stateLabel}</span>
+          {liveMode === 'popover' && (
+            <button type="button" className="aw-live-close" aria-label="Fechar Live action" onClick={() => setLiveOpen(false)}><X size={14} /></button>
+          )}
         </div>
 
         {liveContent ?? (

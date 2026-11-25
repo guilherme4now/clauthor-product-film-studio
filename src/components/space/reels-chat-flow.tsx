@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import { ReelsPreview } from "./reels-preview";
-import { setComposerActions } from "@/lib/chat/composer-actions";
 import { REELS_CHAT_LAYOUTS } from "@/lib/reels/reels-chat";
 import { QUALITY_LABELS, type ReelsQuality } from "@/lib/reels/reels-quality";
 import {
@@ -119,8 +118,10 @@ export function ReelsChatFlow({
   onDismissNotice: () => void;
 }) {
   const flowRef = useRef<HTMLDivElement>(null);
+  // Keep the latest step (and its approval card) visible at the bottom of the conversation.
   useEffect(() => {
-    flowRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const thread = flowRef.current?.closest(".ms-conversation-thread");
+    if (thread) thread.scrollTop = thread.scrollHeight;
   }, [stage]);
   const count = project?.brief.videoCount ?? 1;
   const variations = project?.content.variations ?? [];
@@ -142,27 +143,7 @@ export function ReelsChatFlow({
   const needsSecondary = project?.design.layout !== "single";
   const mediaReady = Boolean(primary && (!needsSecondary || secondary));
   const [adjusting, setAdjusting] = useState(false);
-  const handlersRef = useRef({ onStage, onApprove });
-  handlersRef.current = { onStage, onApprove };
   const approveBlocked = saving || quality?.classification === "precisa_alteracao";
-
-  useEffect(() => {
-    if (project && stage === "media" && mediaReady && !adjusting) {
-      setComposerActions([
-        { id: "continue", label: "Sim, continuar", primary: true, disabled: saving, onClick: () => handlersRef.current.onStage("brand") },
-        { id: "adjust", label: "Não, ajustar", onClick: () => setAdjusting(true) },
-      ]);
-    } else if (project && stage === "review") {
-      setComposerActions([
-        { id: "approve", label: `Aprovar ${count > 1 ? `${count} Reels` : "Reel"}`, primary: true, disabled: approveBlocked, onClick: () => void handlersRef.current.onApprove() },
-        { id: "edit", label: "Não, ajustar textos", onClick: () => handlersRef.current.onStage("text") },
-      ]);
-    } else {
-      setComposerActions([]);
-    }
-  }, [project, stage, mediaReady, adjusting, saving, approveBlocked, count]);
-
-  useEffect(() => () => setComposerActions([]), []);
 
   const preview = project ? (
     <ReelsPreview
@@ -230,6 +211,17 @@ export function ReelsChatFlow({
             ))}
           </div>
 
+          {currentStep > 0 && (
+            <div className="reels-convo-history" aria-label="Etapas aprovadas">
+              {STEPS.slice(0, currentStep).map((step) => (
+                <div key={step.id} className="reels-convo-approved">
+                  <span><Check size={11} /> {step.label}</span>
+                  <p>Aprovado! Pode seguir.</p>
+                </div>
+              ))}
+            </div>
+          )}
+
           {stage === "media" && (
             <section className="reels-convo" aria-label="Etapa de mídias">
               <div className="reels-convo-msg">
@@ -295,7 +287,15 @@ export function ReelsChatFlow({
                     Confira os materiais enviados. Podemos seguir para a próxima etapa?
                     <small> {count} {count === 1 ? "Reel planejado" : "Reels planejados"}</small>
                   </p>
-                  <p className="reels-convo-hint">Responda com um clique logo abaixo, ao lado de Enviar.</p>
+                  <ApprovalCard
+                    title="Mídias prontas"
+                    description="Confira as mídias e aprove para seguir para a marca."
+                    approveLabel="Sim, continuar"
+                    editLabel="Não, ajustar"
+                    disabled={saving}
+                    onApprove={() => onStage("brand")}
+                    onEdit={() => setAdjusting(true)}
+                  />
                 </div>
               )}
               {mediaReady && adjusting && (
@@ -554,7 +554,16 @@ export function ReelsChatFlow({
                   </button>
                 </div>
               </div>
-              <p className="reels-convo-hint">Nada é publicado automaticamente. Aprove com um clique ao lado de Enviar.</p>
+              <ApprovalCard
+                title={`${count > 1 ? `${count} Reels prontos` : "Reel pronto"} para aprovação`}
+                description="Nada é publicado automaticamente. Aprove para salvar ou ajuste os textos."
+                approveLabel={`Aprovar ${count > 1 ? `${count} Reels` : "Reel"}`}
+                editLabel="Editar textos"
+                disabled={approveBlocked}
+                busy={saving}
+                onApprove={() => void onApprove()}
+                onEdit={() => onStage("text")}
+              />
             </section>
           )}
 
@@ -590,6 +599,44 @@ export function ReelsChatFlow({
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function ApprovalCard({
+  title,
+  description,
+  approveLabel,
+  editLabel,
+  disabled,
+  busy,
+  onApprove,
+  onEdit,
+}: {
+  title: string;
+  description: string;
+  approveLabel: string;
+  editLabel: string;
+  disabled?: boolean;
+  busy?: boolean;
+  onApprove: () => void;
+  onEdit: () => void;
+}) {
+  return (
+    <div className="reels-approval-card" role="group" aria-label={title}>
+      <span className="reels-approval-icon" aria-hidden="true"><Clapperboard size={18} /></span>
+      <div className="reels-approval-copy">
+        <strong>{title}</strong>
+        <span>{description}</span>
+      </div>
+      <div className="reels-approval-actions">
+        <button className="reels-convo-choice is-primary" disabled={disabled} onClick={onApprove}>
+          {busy ? <LoaderCircle size={13} className="ms-spinner" /> : <Check size={13} />} {approveLabel}
+        </button>
+        <button className="reels-convo-choice" onClick={onEdit}>
+          <Pencil size={12} /> {editLabel}
+        </button>
+      </div>
     </div>
   );
 }
