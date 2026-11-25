@@ -251,7 +251,7 @@ export function Hero() {
                   <motion.div
                     key={sol.id}
                     initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: isDimmed ? 0.25 : 1, x: 0 }}
+                    animate={{ opacity: isDimmed ? 0.45 : 1, x: 0 }}
                     transition={{ duration: 0.4, delay: i * 0.12, ease: 'easeOut' }}
                     className={`hero-solutions-card ${isSelected ? 'is-selected' : ''} ${phase === 'processing' && isSelected ? 'is-processing' : ''} ${phase === 'done' && isSelected ? 'is-done' : ''}`}
                   >

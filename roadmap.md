@@ -1,5 +1,6 @@
 # Roadmap
 
+- [x] Site: fundo preto apenas em volta da imagem do time na home (painel permanece como está) — desktop/mobile verificados, seta contida no cartão
 - [x] Redesign premium do painel: ambiente único de chat, cinco agentes visíveis sem rolagem aparente, Live Action discreta, composer maior e foco neutro sem contorno vermelho (desktop/mobile verificados)
 - [x] Reels no chat: pedido reconhece quantidade/dualidade, uploads em etapas, logo + assinatura, quatro modelos, IA com a quantidade pedida, edição por versão, aprovação em lote e exportação; cinco Reels reais testados e salvos, desktop/mobile; cartão Soluções preto
 
