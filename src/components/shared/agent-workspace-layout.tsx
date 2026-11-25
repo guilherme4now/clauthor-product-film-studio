@@ -40,6 +40,7 @@ export function AgentWorkspaceLayout({
   roster = DEFAULT_ROSTER,
   className,
   liveContent,
+  chatOnly = false,
 }: {
   children: ReactNode;
   state: AgentSceneState;
@@ -48,7 +49,12 @@ export function AgentWorkspaceLayout({
   roster?: AgentSceneAgent[];
   className?: string;
   liveContent?: ReactNode;
+  chatOnly?: boolean;
 }) {
+  if (chatOnly) {
+    return <div className={cn('aw-layout', 'is-chat-only', className)}><div className="aw-main">{children}</div></div>;
+  }
+
   const currentIndex = Math.max(0, Math.min(activeStep, roster.length - 1));
   const currentAgent = roster[currentIndex] ?? roster[0];
   const stateLabel = state === 'working' ? 'AO VIVO' : state === 'done' ? 'CONCLUÍDO' : 'PRONTO';

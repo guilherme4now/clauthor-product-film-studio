@@ -28,6 +28,7 @@ interface Props {
   embedded?: boolean;
   onCreditsChange?: (credits: number) => void;
   onWorkspaceActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
+  onStepChange?: (step: number) => void;
 }
 
 type Phase = 'loading' | 'gate' | 'editing' | 'saved' | 'error';
@@ -38,7 +39,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = false, onCreditsChange, onWorkspaceActivityChange }: Props) {
+export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = false, onCreditsChange, onWorkspaceActivityChange, onStepChange }: Props) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [draft, setDraft] = useState<InfluencerDraft>(emptyDraft);
   const [errors, setErrors] = useState<string[]>([]);
@@ -56,7 +57,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     setErrors([]);
     setMessage('');
     try {
-      setDraft((await loadLatestDraft()) ?? emptyDraft());
+      const latestDraft = (await loadLatestDraft()) ?? emptyDraft();
+      setDraft(embedded ? { ...latestDraft, currentStep: 1 } : latestDraft);
       setPhase('editing');
     } catch (err) {
       setMessage(errorText(err));
@@ -76,6 +78,10 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (phase === 'editing') onStepChange?.(step);
+  }, [phase, step, onStepChange]);
 
   useEffect(() => {
     if (!isWorkspace) return;
@@ -215,6 +221,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             imagePath={draft.productImagePath}
             onChange={updateProduct}
             onImageChange={(path) => setDraft((d) => ({ ...d, productImagePath: path }))}
+            emphasizeUpload={embedded}
           />
         ) : step === 2 ? (
           <InfluencerProfileStep
@@ -293,8 +300,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
         <div className="infl-chat-thread" aria-live="polite">
           <div className="infl-chat-message is-agent">
             <span>Coordenador do time</span>
-            <p>Vamos criar tudo aqui no chat. Você acompanha os agentes à esquerda e a produção real ao vivo à direita.</p>
-            <small>Foto real do produto obrigatória · sem legendas artificiais · 8s para preservar a referência e criar movimento natural</small>
+            <p>Vamos criar tudo nesta conversa. Comece enviando a foto real do produto que a influencer vai apresentar.</p>
+            <small>Acompanhe cada etapa aqui · sem legendas artificiais · 8s para preservar a referência e criar movimento natural</small>
           </div>
           {draft.product.name && (
             <div className="infl-chat-message is-user">

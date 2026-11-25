@@ -1,5 +1,6 @@
 # Roadmap
 
+- [x] Redesign the signed-in workspace as one wide Manus/Grok-style chat, remove side panels and nested clipping, and put product image upload first in Influencer IA (real upload and next step verified on desktop/mobile)
 - [x] Unified workspace chat: every submitted message appears in the thread; Reels / Influencer / team catalog open as in-chat cards; Reels approval verified in-chat on desktop, mobile and the user's 1066×639 viewport
 - [x] Workspace home: enlarged the ChatGPT-style composer, kept Agents left / chat center / Live Action right on one desktop row, and removed recent conversations (desktop/mobile verified with a temporary account).
 - [x] Replace live-action image on site and workspace, show WhatsApp as coming soon beside agents, simplify sidebar agent icon, and contain chat scrolling (desktop/mobile verified with a temporary account).

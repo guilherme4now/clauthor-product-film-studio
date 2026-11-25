@@ -31,7 +31,6 @@ import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ActivityDashboard } from '@/components/space/activity-dashboard';
 import { ReelsStudio } from '@/components/space/reels-studio';
-import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 
 type View = 'home' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
@@ -152,6 +151,7 @@ function SpaceContent() {
   const [ticketSuccess, setTicketSuccess] = useState(false);
   const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>([]);
   const [influencerActivity, setInfluencerActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
+  const [influencerStep, setInfluencerStep] = useState(0);
   const [reelsActivity, setReelsActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const conversationThreadRef = useRef<HTMLDivElement>(null);
 
@@ -162,11 +162,14 @@ function SpaceContent() {
       thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
       return;
     }
-    const card = thread.querySelector('.ms-conversation-card');
+    const preferredSelector = view === 'influencer'
+      ? influencerStep === 1 ? '.infl-product-upload-heading' : '.infl-chat-workcard'
+      : '.ms-conversation-card';
+    const card = thread.querySelector(preferredSelector);
     if (!card) return;
     const top = card.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 4;
     thread.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-  }, [conversationMessages, view]);
+  }, [conversationMessages, view, influencerStep]);
 
   const addConversationMessage = useCallback((role: 'user' | 'assistant', text: string) => {
     setConversationMessages((current) => appendConversationMessage(current, role, text));
@@ -472,7 +475,8 @@ function SpaceContent() {
       setView('reels'); return;
     }
     if (team.usesWizard) {
-      addConversationMessage('assistant', 'O Time de Influencer IA está aberto no chat. As etapas e aprovações ficam nesta conversa.');
+      addConversationMessage('assistant', 'O Time de Influencer IA está aberto no chat. Envie a foto do produto para começar.');
+      setInfluencerStep(0);
       setView('influencer'); return;
     }
     if (need) { selectNeed(need); return; }
@@ -576,17 +580,7 @@ function SpaceContent() {
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
               className="ms-home-workspace"
-              liveContent={view === 'influencer' && influencerActivity.video ? (
-                <div className="infl-workspace-live">
-                  <VideoProgressPanel
-                    state={influencerActivity.video.state}
-                    startedAt={influencerActivity.video.startedAt}
-                    endedAt={influencerActivity.video.endedAt}
-                    accent={influencerTeam?.accent ?? '#ea580c'}
-                  />
-                  <p>O status vem da geração real. O player aparece na conversa assim que o arquivo estiver pronto.</p>
-                </div>
-              ) : undefined}
+              chatOnly
             >
             <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
               {(conversationMessages.length > 0 || view !== 'home') && (
@@ -656,6 +650,7 @@ function SpaceContent() {
                         embedded
                         onClose={() => setView('home')}
                         onWorkspaceActivityChange={setInfluencerActivity}
+                        onStepChange={setInfluencerStep}
                         onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
                       />
                     </section>
