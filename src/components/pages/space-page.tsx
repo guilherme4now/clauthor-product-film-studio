@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ActivityDashboard } from '@/components/space/activity-dashboard';
 import { ReelsStudio } from '@/components/space/reels-studio';
+import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 
 type View = 'home' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
@@ -580,7 +581,17 @@ function SpaceContent() {
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
               className="ms-home-workspace"
-              chatOnly
+              liveContent={view === 'influencer' && influencerActivity.video ? (
+                <div className="infl-workspace-live">
+                  <VideoProgressPanel
+                    state={influencerActivity.video.state}
+                    startedAt={influencerActivity.video.startedAt}
+                    endedAt={influencerActivity.video.endedAt}
+                    accent={influencerTeam?.accent ?? '#ea580c'}
+                  />
+                  <p>O status vem da geração real. O player aparece na conversa assim que o arquivo estiver pronto.</p>
+                </div>
+              ) : undefined}
             >
             <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
               {(conversationMessages.length > 0 || view !== 'home') && (

@@ -20,6 +20,7 @@ import {
 import { localizedPath } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
 import { AgentWorkspaceLayout, type AgentSceneAgent } from '@/components/shared/agent-workspace-layout';
+import solutionsTeamImage from '@/assets/clauthor-solutions-team.png.asset.json';
 
 type Solution = {
   id: string;
@@ -229,8 +230,12 @@ export function Hero() {
             </p>
           </div>
 
-          {/* Right: animated solution panel */}
-          <div className="hero-solutions-panel" aria-hidden="true">
+          {/* Right: team artwork above the compact animated solution panel */}
+          <div className="hero-solutions-visual-stack">
+            <div className="hero-solutions-team-visual public-dark-section" aria-hidden="true">
+              <img src={solutionsTeamImage.url} alt="" />
+            </div>
+            <div className="hero-solutions-panel" aria-hidden="true">
             <div className="hero-solutions-panel-top">
               <span className="hero-solutions-panel-label">Soluções</span>
               <span className={`hero-solutions-live ${phase !== 'idle' ? 'is-on' : ''}`}>
@@ -317,6 +322,7 @@ export function Hero() {
                 </motion.div>
               )}
             </AnimatePresence>
+            </div>
           </div>
         </div>
       </section>
