@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Reels no chat: pedido reconhece quantidade/dualidade, uploads em etapas, logo + assinatura, quatro modelos, IA com a quantidade pedida, edição por versão, aprovação em lote e exportação; cinco Reels reais testados e salvos, desktop/mobile; cartão Soluções preto
+
 - [x] Compact the landing Solutions block with smaller text and the second uploaded image layered above it; restore Agents / Live Action beside the persistent workspace chat (desktop/mobile verified)
 - [x] Redesign the signed-in workspace as one wide Manus/Grok-style chat, remove side panels and nested clipping, and put product image upload first in Influencer IA (real upload and next step verified on desktop/mobile)
 - [x] Unified workspace chat: every submitted message appears in the thread; Reels / Influencer / team catalog open as in-chat cards; Reels approval verified in-chat on desktop, mobile and the user's 1066×639 viewport
@@ -10,7 +12,7 @@
 - [ ] Sherlock PoC no site publicado — publicar o runner Python no Railway, configurar URL HTTPS e segredo compartilhado, republicar e testar no domínio
 
 - [x] Time de Produção de Reels IA — primeira versão integrada: equipe, dashboard, uploads, templates, Brand Kit, dualidade, textos com IA, pipeline, aprovação, feed e exportação 9:16 (testada de ponta a ponta)
-- [ ] Reels — próxima fase: Produção em Lote, calendário e publicação pela API oficial da Meta
+- [ ] Reels — próxima fase: calendário e publicação pela API oficial da Meta
 
 - [ ] Apply the layout from the GitHub repo StartupsG8/Clauthorhoje-whatsapp — blocked: repo is private; need it public for a moment or a ZIP download ("Code → Download ZIP")
 - [ ] Replace the invalid Gemini key for remaining direct-provider features; Influencer IA now uses built-in AI Gateway

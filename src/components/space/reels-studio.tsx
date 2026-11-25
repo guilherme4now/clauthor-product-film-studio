@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
   AlertCircle, ArrowLeft, ArrowRight, BadgeCheck, BarChart3, Check, CheckCircle2, ChevronRight,
@@ -9,6 +9,8 @@ import {
 import { supabase } from '@/lib/supabase';
 import type { Json } from '@/integrations/supabase/types';
 import { ReelsPreview } from './reels-preview';
+import { ReelsChatFlow, type ReelsChatStage } from './reels-chat-flow';
+import { parseReelsRequest, projectForChatVariation } from '@/lib/reels/reels-chat';
 import { generateReelsContent } from '@/lib/reels/reels-ai.functions';
 import { evaluateReelsQuality, QUALITY_LABELS, type ReelsQuality } from '@/lib/reels/reels-quality';
 import { renderReelsExport } from '@/lib/reels/reels-export';
@@ -74,10 +76,14 @@ export function ReelsStudio({
   userId,
   embedded = false,
   onActivityChange,
+  initialRequest = '',
+  requestId = 0,
 }: {
   userId: string;
   embedded?: boolean;
   onActivityChange?: (activity: ReelsWorkspaceActivity) => void;
+  initialRequest?: string;
+  requestId?: number;
 }) {
   const generate = useServerFn(generateReelsContent);
   const [tab, setTab] = useState<Tab>('dashboard');
@@ -89,10 +95,14 @@ export function ReelsStudio({
   const [projects, setProjects] = useState<ReelsProject[]>([]);
   const [templates, setTemplates] = useState<ReelsTemplate[]>([]);
   const [brand, setBrand] = useState<ReelsBrandKit>(() => emptyBrandKit(userId));
+  const brandRef = useRef<ReelsBrandKit>(brand);
+  const brandUploadQueue = useRef<Promise<void>>(Promise.resolve());
   const [references, setReferences] = useState<ReelsReference[]>([]);
   const [activities, setActivities] = useState<ReelsActivity[]>([]);
   const [approvals, setApprovals] = useState<ReelsApproval[]>([]);
   const [draft, setDraft] = useState<ReelsProject | null>(null);
+  const draftRef = useRef<ReelsProject | null>(null);
+  const mediaUploadQueue = useRef<Promise<void>>(Promise.resolve());
   const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
@@ -100,6 +110,8 @@ export function ReelsStudio({
   const [templateForm, setTemplateForm] = useState<{ id: string | null; name: string; description: string; category: string; duration: number; layout: ReelsLayout; active: boolean } | null>(null);
   const [referenceForm, setReferenceForm] = useState({ url: '', profile_name: '', theme: '', hook: '', structure: '', notes: '', views_count: 0, likes_count: 0, comments_count: 0, rating: 0 });
   const [referenceFilter, setReferenceFilter] = useState('');
+  const [chatStage, setChatStage] = useState<ReelsChatStage>('media');
+  const startedRequestRef = useRef(0);
 
   const loadData = useCallback(async () => {
     setLoading(true); setNotice(null);
@@ -128,6 +140,16 @@ export function ReelsStudio({
   }, [userId]);
 
   useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
+  useEffect(() => { brandRef.current = brand; }, [brand]);
+
+  const restoredChatDraftRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!embedded || initialRequest || !draft || restoredChatDraftRef.current === draft.id) return;
+    restoredChatDraftRef.current = draft.id;
+    if (draft.status === 'aprovado') setChatStage('done');
+    else if (draft.content.variations?.length) setChatStage('text');
+  }, [draft, embedded, initialRequest]);
 
   useEffect(() => {
     if (!embedded || !onActivityChange) return;
@@ -156,16 +178,17 @@ export function ReelsStudio({
   }, [primaryPath, secondaryPath, logoPath, signaturePath]);
 
   const selectedTemplate = templates.find((template) => template.id === draft?.template_id) ?? null;
-  const signatureUrl = brand.signature_path ? mediaUrls[brand.signature_path] : brand.logo_path ? mediaUrls[brand.logo_path] : null;
+  const signatureUrl = brand.signature_path ? mediaUrls[brand.signature_path] : null;
+  const logoUrl = brand.logo_path ? mediaUrls[brand.logo_path] : null;
 
-  const logActivities = async (items: Array<{ projectId: string | null; member: string; task: string; result: string; status?: string }>) => {
+  const logActivities = useCallback(async (items: Array<{ projectId: string | null; member: string; task: string; result: string; status?: string }>) => {
     if (!items.length) return;
     const { data, error } = await supabase.from('reels_activities').insert(items.map((item) => ({
       user_id: userId, project_id: item.projectId, member_name: item.member, task: item.task,
       result: item.result, status: item.status ?? 'concluido',
     }))).select();
     if (!error && data) setActivities((current) => [...(data as unknown as ReelsActivity[]), ...current].slice(0, 60));
-  };
+  }, [userId]);
 
   const persistProject = async (project: ReelsProject, activity?: { member: string; task: string; result: string }) => {
     setSaving(true); setNotice(null);
@@ -174,6 +197,7 @@ export function ReelsStudio({
       if (error) throw error;
       const saved = mapProject(data as unknown as Record<string, unknown>);
       setProjects((current) => current.map((item) => item.id === saved.id ? saved : item));
+      draftRef.current = saved;
       setDraft(saved);
       if (activity) await logActivities([{ projectId: saved.id, ...activity }]);
       return saved;
@@ -183,23 +207,42 @@ export function ReelsStudio({
     } finally { setSaving(false); }
   };
 
-  const createProject = async (preferredTemplate?: ReelsTemplate) => {
+  const createProject = useCallback(async (preferredTemplate?: ReelsTemplate, request = '') => {
     setSaving(true); setNotice(null);
     const template = preferredTemplate ?? templates.find((item) => item.is_active) ?? null;
+    const parsedRequest = parseReelsRequest(request);
     const design = defaultDesign(brand);
     if (template) design.layout = templateLayout(template);
+    if (embedded && request) design.layout = parsedRequest.layout;
+    const brief = embedded && request ? {
+      ...EMPTY_BRIEF,
+      niche: parsedRequest.layout === 'single' ? 'Conteúdo para Instagram' : 'Reels de dualidade',
+      product: request,
+      objective: request,
+      audience: 'Pessoas que acompanham este conteúdo no Instagram',
+      callToAction: brand.default_cta,
+      videoCount: parsedRequest.videoCount,
+    } : { ...EMPTY_BRIEF, callToAction: brand.default_cta };
     const payload = {
-      user_id: userId, title: `Reel ${projects.length + 1}`, status: 'ideia', template_id: template?.id ?? null,
-      brief: { ...EMPTY_BRIEF, callToAction: brand.default_cta } as unknown as Json,
+      user_id: userId, title: embedded && request ? `Série ${projects.length + 1}` : `Reel ${projects.length + 1}`, status: 'ideia', template_id: template?.id ?? null,
+      brief: brief as unknown as Json,
       design: design as unknown as Json, duration_seconds: template?.duration_seconds ?? 15,
     };
     const { data, error } = await supabase.from('reels_projects').insert(payload).select().single();
     setSaving(false);
-    if (error) { setNotice({ type: 'error', text: 'Não foi possível criar o projeto agora.' }); return; }
+    if (error) { setNotice({ type: 'error', text: 'Não foi possível criar o projeto agora.' }); return null; }
     const project = mapProject(data as unknown as Record<string, unknown>);
     setProjects((current) => [project, ...current]); setDraft(project); setEditorStep('brief'); setTab('editor');
+    if (embedded) setChatStage('media');
     await logActivities([{ projectId: project.id, member: 'Líder de Produção', task: 'Criou um novo plano de produção', result: project.title }]);
-  };
+    return project;
+  }, [brand, embedded, logActivities, projects.length, templates, userId]);
+
+  useEffect(() => {
+    if (!embedded || !initialRequest || loading || startedRequestRef.current === requestId) return;
+    startedRequestRef.current = requestId;
+    void createProject(undefined, initialRequest);
+  }, [createProject, embedded, initialRequest, loading, requestId]);
 
   const selectProject = (project: ReelsProject, destination: Tab = 'editor') => {
     setDraft(project); setTab(destination); setEditorStep(project.content.variations?.length ? 'design' : 'brief'); setNotice(null);
@@ -216,10 +259,10 @@ export function ReelsStudio({
     if (template.config.layout !== 'single') setEditorStep('design');
   };
 
-  const generateContent = async () => {
-    if (!draft) return;
+  const generateContent = async (): Promise<boolean> => {
+    if (!draft) return false;
     if (!draft.brief.product.trim() || !draft.brief.audience.trim() || !draft.brief.objective.trim() || !draft.brief.niche.trim()) {
-      setNotice({ type: 'error', text: 'Preencha nicho, produto, público e objetivo antes de chamar o time.' }); return;
+      setNotice({ type: 'error', text: 'Preencha nicho, produto, público e objetivo antes de chamar o time.' }); return false;
     }
     setGenerating(true); setNotice(null);
     try {
@@ -228,7 +271,7 @@ export function ReelsStudio({
         brief: draft.brief,
         references: usedReferences.map((reference) => ({ url: reference.url, profileName: reference.profile_name, theme: reference.theme, hook: reference.hook, structure: reference.structure, notes: reference.notes })),
       } });
-      if (!result.ok) { setNotice({ type: 'error', text: result.error }); return; }
+      if (!result.ok) { setNotice({ type: 'error', text: result.error }); return false; }
       const variation = result.content.variations[0];
       const copy = result.content.copies.find((item) => item.tone === 'direto') ?? result.content.copies[0];
       if (!variation || !copy) throw new Error('Incomplete AI response');
@@ -238,16 +281,19 @@ export function ReelsStudio({
         design: { ...draft.design, hook: variation.hook, middleText: variation.onScreenText, captionText: variation.onScreenText, cta: variation.cta },
       };
       const saved = await persistProject(next);
-      if (!saved) return;
+      if (!saved) return false;
       await logActivities([
         { projectId: saved.id, member: 'Líder de Produção', task: 'Organizou o plano de produção', result: result.content.productionPlan },
         { projectId: saved.id, member: 'Estrategista de Conteúdo', task: `Analisou ${usedReferences.length} referências`, result: result.content.strategy.structure },
-        { projectId: saved.id, member: 'Roteirista', task: 'Criou 3 variações de roteiro', result: result.content.variations.map((item) => item.name).join(', ') },
+        { projectId: saved.id, member: 'Roteirista', task: `Criou ${result.content.variations.length} variações de roteiro`, result: result.content.variations.map((item) => item.name).join(', ') },
         { projectId: saved.id, member: 'Copywriter', task: 'Criou legendas em 4 tons', result: 'Educativo, emocional, direto e comercial' },
       ]);
-      setEditorStep('script'); setNotice({ type: 'success', text: 'O time criou 3 roteiros e 4 opções de legenda.' });
+      if (embedded) setChatStage('text'); else setEditorStep('script');
+      setNotice({ type: 'success', text: `O time criou ${result.content.variations.length} ${result.content.variations.length === 1 ? 'roteiro' : 'roteiros'} e 4 opções de legenda.` });
+      return true;
     } catch {
       setNotice({ type: 'error', text: 'A geração foi interrompida. Seu briefing continua salvo; tente novamente.' });
+      return false;
     } finally { setGenerating(false); }
   };
 
@@ -265,22 +311,28 @@ export function ReelsStudio({
     updateDesign({ cta: copy.cta });
   };
 
-  const uploadMedia = async (slot: 'primary' | 'secondary', file: File | undefined) => {
-    if (!file || !draft) return;
+  const uploadMediaNow = async (slot: 'primary' | 'secondary', file: File | undefined) => {
+    const currentDraft = draftRef.current ?? draft;
+    if (!file || !currentDraft) return;
     if (!ACCEPTED_MEDIA.includes(file.type)) { setNotice({ type: 'error', text: 'Use MP4, WebM, MOV, PNG, JPG ou WebP.' }); return; }
     if (file.size > 500 * 1024 * 1024) { setNotice({ type: 'error', text: 'O arquivo deve ter no máximo 500 MB.' }); return; }
     setSaving(true); setNotice(null);
-    const path = `${userId}/projects/${draft.id}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
+    const path = `${userId}/projects/${currentDraft.id}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
     const { error } = await supabase.storage.from(REELS_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
     if (error) { setSaving(false); setNotice({ type: 'error', text: 'Não foi possível enviar a mídia. Tente novamente.' }); return; }
     const kind = isVideo(file.type) ? 'video' : 'image';
-    await supabase.from('reels_assets').insert({ user_id: userId, project_id: draft.id, kind, path, file_name: file.name, mime_type: file.type, size_bytes: file.size });
-    const next = { ...draft, status: 'em_edicao' as ReelsStatus, media: { ...draft.media, [slot]: { path, name: file.name, mimeType: file.type } } };
+    await supabase.from('reels_assets').insert({ user_id: userId, project_id: currentDraft.id, kind, path, file_name: file.name, mime_type: file.type, size_bytes: file.size });
+    const next = { ...currentDraft, status: 'em_edicao' as ReelsStatus, media: { ...currentDraft.media, [slot]: { path, name: file.name, mimeType: file.type } } };
     await persistProject(next, { member: slot === 'primary' ? 'Editor de Vídeo' : 'Editor de Dualidade', task: `Enviou ${kind === 'video' ? 'um vídeo' : 'uma imagem'}`, result: file.name });
     setSaving(false);
   };
 
-  const uploadBrandFile = async (kind: 'logo' | 'signature', file: File | undefined) => {
+  const uploadMedia = (slot: 'primary' | 'secondary', file: File | undefined) => {
+    mediaUploadQueue.current = mediaUploadQueue.current.then(() => uploadMediaNow(slot, file));
+    return mediaUploadQueue.current;
+  };
+
+  const uploadBrandFileNow = async (kind: 'logo' | 'signature', file: File | undefined) => {
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setNotice({ type: 'error', text: 'A marca deve ser uma imagem PNG, JPG ou WebP.' }); return; }
     setSaving(true);
@@ -288,21 +340,28 @@ export function ReelsStudio({
     const { error } = await supabase.storage.from(REELS_BUCKET).upload(path, file, { contentType: file.type });
     if (error) { setSaving(false); setNotice({ type: 'error', text: 'Não foi possível enviar a imagem da marca.' }); return; }
     await supabase.from('reels_assets').insert({ user_id: userId, project_id: null, kind, path, file_name: file.name, mime_type: file.type, size_bytes: file.size });
-    const next = { ...brand, [kind === 'logo' ? 'logo_path' : 'signature_path']: path };
+    const next = { ...(brandRef.current ?? brand), [kind === 'logo' ? 'logo_path' : 'signature_path']: path };
     const { error: saveError } = await supabase.from('reels_brand_kits').upsert({ ...next, colors: next.colors as unknown as Json });
     setSaving(false);
     if (saveError) { setNotice({ type: 'error', text: 'A imagem foi enviada, mas o Brand Kit não pôde ser salvo.' }); return; }
+    brandRef.current = next;
     setBrand(next); setNotice({ type: 'success', text: kind === 'logo' ? 'Logo adicionado ao Brand Kit.' : 'Assinatura adicionada ao Brand Kit.' });
   };
 
-  const saveBrand = async () => {
+  const uploadBrandFile = (kind: 'logo' | 'signature', file: File | undefined) => {
+    brandUploadQueue.current = brandUploadQueue.current.then(() => uploadBrandFileNow(kind, file));
+    return brandUploadQueue.current;
+  };
+
+  const saveBrand = async (): Promise<boolean> => {
     setSaving(true); setNotice(null);
     const { error } = await supabase.from('reels_brand_kits').upsert({ ...brand, colors: brand.colors as unknown as Json });
     setSaving(false);
-    if (error) { setNotice({ type: 'error', text: 'Não foi possível salvar o Brand Kit.' }); return; }
+    if (error) { setNotice({ type: 'error', text: 'Não foi possível salvar o Brand Kit.' }); return false; }
     if (draft) updateDesign({ primaryColor: brand.colors.primary, textColor: brand.colors.text, fontFamily: brand.font_family, signatureEnabled: brand.auto_apply, signaturePosition: brand.signature_position, signatureSize: brand.signature_size, signatureOpacity: brand.signature_opacity, signatureMargin: brand.signature_margin });
     await logActivities([{ projectId: draft?.id ?? null, member: 'Responsável pela Identidade Visual', task: 'Atualizou o Brand Kit', result: brand.brand_name || 'Identidade da conta' }]);
-    setNotice({ type: 'success', text: 'Brand Kit salvo. A assinatura será aplicada aos novos templates.' });
+    setNotice({ type: 'success', text: 'Logo e assinatura salvos. Eles serão aplicados ao modelo escolhido.' });
+    return true;
   };
 
   const duplicateProject = async (project: ReelsProject) => {
@@ -343,6 +402,81 @@ export function ReelsStudio({
     setApprovalComment(''); setNotice({ type: 'success', text: decision === 'approve' ? 'Reel aprovado e pronto para exportar.' : 'Decisão registrada no histórico do projeto.' });
   };
 
+  const selectChatVariation = (index: number) => {
+    setDraft((current) => {
+      if (!current) return current;
+      const variations = [...(current.content.variations ?? [])];
+      const currentVariation = variations[current.selected_variation];
+      if (currentVariation) variations[current.selected_variation] = {
+        ...currentVariation,
+        hook: current.design.hook,
+        onScreenText: current.design.captionText || current.design.middleText,
+        cta: current.design.cta,
+      };
+      const next = variations[index];
+      if (!next) return current;
+      return {
+        ...current,
+        content: { ...current.content, variations },
+        selected_variation: index,
+        design: { ...current.design, hook: next.hook, middleText: next.onScreenText, captionText: next.onScreenText, cta: next.cta },
+      };
+    });
+  };
+
+  const editChatVariation = (field: 'hook' | 'captionText' | 'cta', value: string) => {
+    setDraft((current) => {
+      if (!current) return current;
+      const variations = [...(current.content.variations ?? [])];
+      const selected = variations[current.selected_variation];
+      if (selected) variations[current.selected_variation] = {
+        ...selected,
+        ...(field === 'hook' ? { hook: value } : field === 'cta' ? { cta: value } : { onScreenText: value }),
+      };
+      return {
+        ...current,
+        content: { ...current.content, variations },
+        design: {
+          ...current.design,
+          ...(field === 'captionText' ? { captionText: value, middleText: value } : { [field]: value }),
+        },
+      };
+    });
+  };
+
+  const approveChatProduction = async () => {
+    if (!draft || !draft.content.variations?.length) return;
+    const prepared = draft.content.variations.map((_, index) => {
+      const project = projectForChatVariation(draft, index, 'aprovado');
+      return { ...project, quality: evaluateReelsQuality(project, brand, { hasDuplicate: false }) as unknown as Record<string, unknown> };
+    });
+    const first = prepared[0];
+    if (!first) return;
+    setSaving(true); setNotice(null);
+    const previousStatus = draft.status;
+    const { data: firstData, error: firstError } = await supabase.from('reels_projects').update(projectPayload(first)).eq('id', draft.id).eq('user_id', userId).select().single();
+    if (firstError) { setSaving(false); setNotice({ type: 'error', text: 'Não foi possível aprovar a série. Tente novamente.' }); return; }
+    const firstSaved = mapProject(firstData as unknown as Record<string, unknown>);
+    let siblings: ReelsProject[] = [];
+    if (prepared.length > 1) {
+      const { data, error } = await supabase.from('reels_projects').insert(prepared.slice(1).map((project) => ({ ...projectPayload(project), user_id: userId }))).select();
+      if (error) {
+        await supabase.from('reels_projects').update(projectPayload(draft)).eq('id', draft.id).eq('user_id', userId);
+        setSaving(false); setNotice({ type: 'error', text: 'A série não foi aprovada porque não foi possível salvar todas as versões. Nenhuma versão parcial foi mantida; tente novamente.' }); return;
+      }
+      siblings = ((data ?? []) as unknown as Record<string, unknown>[]).map(mapProject);
+    }
+    const savedSeries = [firstSaved, ...siblings];
+    const { error: approvalError } = await supabase.from('reels_approvals').insert(savedSeries.map((project) => ({
+      user_id: userId, project_id: project.id, version: project.version, member_name: 'Aprovador Humano',
+      comment: approvalComment, previous_status: previousStatus, new_status: 'aprovado', quality: project.quality as unknown as Json,
+    })));
+    await logActivities(savedSeries.map((project) => ({ projectId: project.id, member: 'Aprovador Humano', task: 'Aprovou o Reel na conversa', result: project.title, status: 'aprovado' })));
+    setProjects((current) => [...savedSeries, ...current.filter((project) => project.id !== draft.id)]);
+    setDraft(firstSaved); setSaving(false); setChatStage('done');
+    setNotice({ type: approvalError ? 'error' : 'success', text: approvalError ? 'A série foi aprovada, mas o histórico da decisão não pôde ser registrado.' : `${savedSeries.length} ${savedSeries.length === 1 ? 'Reel aprovado' : 'Reels aprovados'} e salvos na sua conta.` });
+  };
+
   const exportProject = async () => {
     if (!draft?.media.primary || draft.status !== 'aprovado') return;
     const primaryUrl = mediaUrls[draft.media.primary.path];
@@ -355,7 +489,7 @@ export function ReelsStudio({
       if (!savedPrimary) throw new Error('Envie a mídia principal antes de exportar.');
       const secondary = saved.media.secondary;
       const secondaryUrl = secondary ? mediaUrls[secondary.path] : null;
-      const result = await renderReelsExport(saved, { ...savedPrimary, url: primaryUrl }, secondary && secondaryUrl ? { ...secondary, url: secondaryUrl } : null, brand, signatureUrl ?? null, setExportProgress);
+      const result = await renderReelsExport(saved, { ...savedPrimary, url: primaryUrl }, secondary && secondaryUrl ? { ...secondary, url: secondaryUrl } : null, brand, signatureUrl ?? null, setExportProgress, logoUrl ?? null);
       const base = `${userId}/exports/${saved.id}/v${saved.version}-${Date.now()}`;
       const exportPath = `${base}.${result.extension}`;
       const coverPath = `${base}-cover.png`;
@@ -446,6 +580,36 @@ export function ReelsStudio({
 
   if (loading) return <div className="ds-empty" style={{ minHeight: 420 }}><LoaderCircle className="ms-spinner" size={28} /><p>O time está preparando sua linha de produção...</p></div>;
 
+  if (embedded) return (
+    <ReelsChatFlow
+      project={draft}
+      brand={brand}
+      initialRequest={initialRequest}
+      stage={chatStage}
+      notice={notice}
+      mediaUrls={mediaUrls}
+      saving={saving}
+      generating={generating}
+      exporting={exporting}
+      exportProgress={exportProgress}
+      quality={quality}
+      onStage={setChatStage}
+      onCreate={() => { void createProject(undefined, initialRequest); }}
+      onUploadMedia={(slot, file) => { void uploadMedia(slot, file); }}
+      onUploadBrand={(kind, file) => { void uploadBrandFile(kind, file); }}
+      onBrandChange={(patch) => setBrand((current) => { const next = { ...current, ...patch }; brandRef.current = next; return next; })}
+      onSaveBrand={saveBrand}
+      onLayout={(layout) => updateDesign({ layout, signatureEnabled: true })}
+      onGenerate={generateContent}
+      onSelectVariation={selectChatVariation}
+      onEditVariation={editChatVariation}
+      onCaptionChange={(caption) => updateDraft({ caption })}
+      onApprove={approveChatProduction}
+      onExport={() => { void exportProject(); }}
+      onDismissNotice={() => setNotice(null)}
+    />
+  );
+
   return (
     <div className={`reels-studio${embedded ? ' is-embedded' : ''}`}>
       <section className="reels-team-hero">
@@ -523,7 +687,7 @@ export function ReelsStudio({
               </div>}
             </main>
 
-            <aside className="reels-editor-side"><ReelsPreview project={draft} brand={brand} primaryUrl={draft.media.primary ? mediaUrls[draft.media.primary.path] ?? '' : ''} secondaryUrl={draft.media.secondary ? mediaUrls[draft.media.secondary.path] ?? '' : ''} signatureUrl={signatureUrl ?? null} /><section className="reels-live-panel"><div className="reels-aside-title"><span>LIVE ACTION</span><i /></div><div className="reels-live-status"><span className={`reels-status-dot status-${draft.status}`} /><div><strong>{statusLabel(draft.status)}</strong><span>{generating ? 'O time está produzindo seu conteúdo' : exporting ? `Renderizando vídeo · ${exportProgress}%` : selectedTemplate?.name ?? 'Sem template'}</span></div></div>{quality && <div className="reels-quality-mini"><strong><ShieldCheck size={13} /> Revisor de Qualidade</strong>{quality.checks.slice(1, 7).map((check) => <div key={check.key} className={check.passed ? 'is-ok' : 'is-pending'}>{check.passed ? <Check size={11} /> : <AlertCircle size={11} />}<span>{check.label}</span></div>)}</div>}</section></aside>
+            <aside className="reels-editor-side"><ReelsPreview project={draft} brand={brand} primaryUrl={draft.media.primary ? mediaUrls[draft.media.primary.path] ?? '' : ''} secondaryUrl={draft.media.secondary ? mediaUrls[draft.media.secondary.path] ?? '' : ''} signatureUrl={signatureUrl ?? null} logoUrl={logoUrl ?? null} /><section className="reels-live-panel"><div className="reels-aside-title"><span>LIVE ACTION</span><i /></div><div className="reels-live-status"><span className={`reels-status-dot status-${draft.status}`} /><div><strong>{statusLabel(draft.status)}</strong><span>{generating ? 'O time está produzindo seu conteúdo' : exporting ? `Renderizando vídeo · ${exportProgress}%` : selectedTemplate?.name ?? 'Sem template'}</span></div></div>{quality && <div className="reels-quality-mini"><strong><ShieldCheck size={13} /> Revisor de Qualidade</strong>{quality.checks.slice(1, 7).map((check) => <div key={check.key} className={check.passed ? 'is-ok' : 'is-pending'}>{check.passed ? <Check size={11} /> : <AlertCircle size={11} />}<span>{check.label}</span></div>)}</div>}</section></aside>
           </div>
         )
       )}
@@ -532,7 +696,7 @@ export function ReelsStudio({
 
       {tab === 'references' && <div className="reels-reference-layout"><section className="ds-card ds-card-pad"><div className="reels-section-heading"><div><span className="reels-eyebrow">PESQUISADOR DE REFERÊNCIAS</span><h3>Salvar referência pública</h3><p>O link e suas anotações alimentam a análise. Não baixamos nem reutilizamos vídeos de terceiros.</p></div></div><div className="reels-form-grid"><label className="is-wide">Link do Reel<input className="ds-input" type="url" value={referenceForm.url} onChange={(e) => setReferenceForm({ ...referenceForm, url: e.target.value })} placeholder="https://www.instagram.com/reel/..." /></label><label>Perfil<input className="ds-input" value={referenceForm.profile_name} onChange={(e) => setReferenceForm({ ...referenceForm, profile_name: e.target.value })} placeholder="@perfil" /></label><label>Tema<input className="ds-input" value={referenceForm.theme} onChange={(e) => setReferenceForm({ ...referenceForm, theme: e.target.value })} /></label><label>Visualizações<input className="ds-input" type="number" min={0} value={referenceForm.views_count} onChange={(e) => setReferenceForm({ ...referenceForm, views_count: Number(e.target.value) })} /></label><label>Curtidas<input className="ds-input" type="number" min={0} value={referenceForm.likes_count} onChange={(e) => setReferenceForm({ ...referenceForm, likes_count: Number(e.target.value) })} /></label><label>Comentários<input className="ds-input" type="number" min={0} value={referenceForm.comments_count} onChange={(e) => setReferenceForm({ ...referenceForm, comments_count: Number(e.target.value) })} /></label><label>Avaliação<select className="ds-select" value={referenceForm.rating} onChange={(e) => setReferenceForm({ ...referenceForm, rating: Number(e.target.value) })}>{[0,1,2,3,4,5].map((rating) => <option value={rating} key={rating}>{rating ? `${rating} de 5` : 'Sem avaliação'}</option>)}</select></label><label className="is-wide">Gancho utilizado<input className="ds-input" value={referenceForm.hook} onChange={(e) => setReferenceForm({ ...referenceForm, hook: e.target.value })} /></label><label className="is-wide">Estrutura do vídeo<textarea className="ds-textarea" value={referenceForm.structure} onChange={(e) => setReferenceForm({ ...referenceForm, structure: e.target.value })} /></label><label className="is-wide">Observações<textarea className="ds-textarea" value={referenceForm.notes} onChange={(e) => setReferenceForm({ ...referenceForm, notes: e.target.value })} /></label></div><button className="ds-btn ds-btn-primary" onClick={addReference} disabled={!referenceForm.url.trim()}><Plus size={14} /> Salvar referência</button></section><section className="reels-reference-list"><div className="ms-agents-search"><Search size={15} /><input value={referenceFilter} onChange={(e) => setReferenceFilter(e.target.value)} placeholder="Buscar por perfil, tema ou gancho..." /></div>{filteredReferences.length ? filteredReferences.map((reference) => <article className="ds-card ds-card-pad reels-reference-card" key={reference.id}><div className="reels-reference-top"><span className="ds-badge"><Instagram size={11} /> {reference.profile_name || 'Perfil não informado'}</span><button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => removeReference(reference)} aria-label="Excluir referência"><Trash2 size={13} /></button></div><a href={reference.url} target="_blank" rel="noreferrer">{reference.url}</a><h3>{reference.theme || 'Referência sem tema'}</h3><p><strong>Gancho:</strong> {reference.hook || 'Não informado'}</p><p>{reference.structure || reference.notes}</p><div className="reels-reference-metrics"><span>{reference.views_count.toLocaleString('pt-BR')} visualizações</span><span>{reference.likes_count.toLocaleString('pt-BR')} curtidas</span><span>{reference.comments_count.toLocaleString('pt-BR')} comentários</span></div>{draft && <button className="ds-btn ds-btn-secondary ds-btn-sm" onClick={async () => { await persistProject({ ...draft, status: 'referencia_encontrada' }); setEditorStep('brief'); setTab('editor'); }}><WandSparkles size={13} /> Usar no Reel atual</button>}</article>) : <div className="ds-empty ds-card"><Search size={25} /><p>Nenhuma referência salva. Adicione a primeira ao lado.</p></div>}</section></div>}
 
-      {tab === 'approvals' && <div className="reels-approval-layout"><section className="reels-approval-list"><div className="ds-section-header"><div><h3 className="ds-section-title">Painel de aprovação</h3><p className="ds-section-sub">Revise, comente, aprove ou peça alteração. Cada decisão fica registrada.</p></div></div>{reviewProjects.length ? reviewProjects.map((project) => <button key={project.id} className={`ds-card reels-approval-project ${draft?.id === project.id ? 'is-selected' : ''}`} onClick={() => setDraft(project)}><span className="reels-approval-thumb"><Video size={19} /></span><div><strong>{project.title}</strong><span>Versão {project.version} · {statusLabel(project.status)}</span><small>{formatDate(project.updated_at)}</small></div><ChevronRight size={16} /></button>) : <div className="ds-empty ds-card"><BadgeCheck size={28} /><p>Nenhum Reel aguardando decisão.</p><button className="ds-btn ds-btn-secondary" onClick={() => setTab('editor')}>Abrir editor</button></div>}</section><section className="ds-card ds-card-pad reels-approval-detail">{draft && reviewProjects.some((project) => project.id === draft.id) ? <><div className="reels-approval-preview"><ReelsPreview project={draft} brand={brand} primaryUrl={draft.media.primary ? mediaUrls[draft.media.primary.path] ?? '' : ''} secondaryUrl={draft.media.secondary ? mediaUrls[draft.media.secondary.path] ?? '' : ''} signatureUrl={signatureUrl ?? null} /></div><div className="reels-approval-content"><span className="reels-eyebrow">REVISOR DE QUALIDADE</span><h3>{draft.title}</h3><span className={`ds-badge quality-${quality?.classification}`}>{quality ? QUALITY_LABELS[quality.classification] : ''}</span><div className="reels-quality-list">{quality?.checks.map((check) => <div key={check.key} className={check.passed ? 'is-ok' : 'is-pending'}>{check.passed ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}<div><strong>{check.label}</strong><span>{check.detail}</span></div></div>)}</div><label>Comentário da decisão<textarea className="ds-textarea" value={approvalComment} onChange={(e) => setApprovalComment(e.target.value)} placeholder="Descreva o que precisa mudar ou registre uma observação..." /></label><div className="reels-approval-actions"><button className="ds-btn ds-btn-secondary" onClick={() => decideApproval('changes')} disabled={saving}><RefreshCw size={14} /> Pedir alteração</button><button className="ds-btn ds-btn-secondary reels-danger" onClick={() => decideApproval('reject')} disabled={saving}><X size={14} /> Rejeitar</button><button className="ds-btn ds-btn-primary" onClick={() => decideApproval('approve')} disabled={saving}><Check size={14} /> Aprovar</button></div><div className="reels-approval-actions secondary"><button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => { setTab('editor'); setEditorStep('design'); }}><Pencil size={13} /> Editar</button><button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => duplicateProject(draft)}><Copy size={13} /> Duplicar</button>{draft.export_path && <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => downloadPath(draft.export_path ?? '', `${safeFileName(draft.title)}.${draft.export_mime_type?.includes('mp4') ? 'mp4' : 'webm'}`)}><Download size={13} /> Baixar exportado</button>}{draft.status === 'aprovado' && <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={exportProject} disabled={exporting}>{exporting ? `${exportProgress}%` : <><Download size={13} /> Exportar 9:16</>}</button>}</div></div></> : <div className="ds-empty"><BadgeCheck size={30} /><p>Selecione um Reel para revisar.</p></div>}</section><section className="ds-card ds-card-pad reels-approval-history"><div className="ds-section-header"><div><h3 className="ds-section-title">Histórico de decisões</h3><p className="ds-section-sub">Usuário, membro, versão, data e mudança de status.</p></div></div>{approvals.length ? approvals.map((approval) => <div className="reels-history-row" key={approval.id}><span className="reels-feed-avatar"><UserRound size={14} /></span><div><strong>{approval.member_name} · {projects.find((project) => project.id === approval.project_id)?.title ?? 'Projeto arquivado'}</strong><span>{statusLabel(approval.previous_status)} → {statusLabel(approval.new_status)} · Versão {approval.version}</span>{approval.comment && <p>“{approval.comment}”</p>}</div><time>{formatDate(approval.created_at)}</time></div>) : <p className="ds-section-sub">Nenhuma decisão registrada ainda.</p>}</section></div>}
+      {tab === 'approvals' && <div className="reels-approval-layout"><section className="reels-approval-list"><div className="ds-section-header"><div><h3 className="ds-section-title">Painel de aprovação</h3><p className="ds-section-sub">Revise, comente, aprove ou peça alteração. Cada decisão fica registrada.</p></div></div>{reviewProjects.length ? reviewProjects.map((project) => <button key={project.id} className={`ds-card reels-approval-project ${draft?.id === project.id ? 'is-selected' : ''}`} onClick={() => setDraft(project)}><span className="reels-approval-thumb"><Video size={19} /></span><div><strong>{project.title}</strong><span>Versão {project.version} · {statusLabel(project.status)}</span><small>{formatDate(project.updated_at)}</small></div><ChevronRight size={16} /></button>) : <div className="ds-empty ds-card"><BadgeCheck size={28} /><p>Nenhum Reel aguardando decisão.</p><button className="ds-btn ds-btn-secondary" onClick={() => setTab('editor')}>Abrir editor</button></div>}</section><section className="ds-card ds-card-pad reels-approval-detail">{draft && reviewProjects.some((project) => project.id === draft.id) ? <><div className="reels-approval-preview"><ReelsPreview project={draft} brand={brand} primaryUrl={draft.media.primary ? mediaUrls[draft.media.primary.path] ?? '' : ''} secondaryUrl={draft.media.secondary ? mediaUrls[draft.media.secondary.path] ?? '' : ''} signatureUrl={signatureUrl ?? null} logoUrl={logoUrl ?? null} /></div><div className="reels-approval-content"><span className="reels-eyebrow">REVISOR DE QUALIDADE</span><h3>{draft.title}</h3><span className={`ds-badge quality-${quality?.classification}`}>{quality ? QUALITY_LABELS[quality.classification] : ''}</span><div className="reels-quality-list">{quality?.checks.map((check) => <div key={check.key} className={check.passed ? 'is-ok' : 'is-pending'}>{check.passed ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}<div><strong>{check.label}</strong><span>{check.detail}</span></div></div>)}</div><label>Comentário da decisão<textarea className="ds-textarea" value={approvalComment} onChange={(e) => setApprovalComment(e.target.value)} placeholder="Descreva o que precisa mudar ou registre uma observação..." /></label><div className="reels-approval-actions"><button className="ds-btn ds-btn-secondary" onClick={() => decideApproval('changes')} disabled={saving}><RefreshCw size={14} /> Pedir alteração</button><button className="ds-btn ds-btn-secondary reels-danger" onClick={() => decideApproval('reject')} disabled={saving}><X size={14} /> Rejeitar</button><button className="ds-btn ds-btn-primary" onClick={() => decideApproval('approve')} disabled={saving}><Check size={14} /> Aprovar</button></div><div className="reels-approval-actions secondary"><button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => { setTab('editor'); setEditorStep('design'); }}><Pencil size={13} /> Editar</button><button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => duplicateProject(draft)}><Copy size={13} /> Duplicar</button>{draft.export_path && <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => downloadPath(draft.export_path ?? '', `${safeFileName(draft.title)}.${draft.export_mime_type?.includes('mp4') ? 'mp4' : 'webm'}`)}><Download size={13} /> Baixar exportado</button>}{draft.status === 'aprovado' && <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={exportProject} disabled={exporting}>{exporting ? `${exportProgress}%` : <><Download size={13} /> Exportar 9:16</>}</button>}</div></div></> : <div className="ds-empty"><BadgeCheck size={30} /><p>Selecione um Reel para revisar.</p></div>}</section><section className="ds-card ds-card-pad reels-approval-history"><div className="ds-section-header"><div><h3 className="ds-section-title">Histórico de decisões</h3><p className="ds-section-sub">Usuário, membro, versão, data e mudança de status.</p></div></div>{approvals.length ? approvals.map((approval) => <div className="reels-history-row" key={approval.id}><span className="reels-feed-avatar"><UserRound size={14} /></span><div><strong>{approval.member_name} · {projects.find((project) => project.id === approval.project_id)?.title ?? 'Projeto arquivado'}</strong><span>{statusLabel(approval.previous_status)} → {statusLabel(approval.new_status)} · Versão {approval.version}</span>{approval.comment && <p>“{approval.comment}”</p>}</div><time>{formatDate(approval.created_at)}</time></div>) : <p className="ds-section-sub">Nenhuma decisão registrada ainda.</p>}</section></div>}
 
       {tab === 'brand' && <div className="reels-brand-layout"><section className="ds-card ds-card-pad"><div className="reels-section-heading"><div><span className="reels-eyebrow">RESPONSÁVEL PELA IDENTIDADE VISUAL</span><h3>Brand Kit</h3><p>Uma identidade única aplicada automaticamente a todos os seus Reels.</p></div></div><div className="reels-form-grid"><label>Nome da marca<input className="ds-input" value={brand.brand_name} onChange={(e) => setBrand({ ...brand, brand_name: e.target.value })} /></label><label>@Instagram<input className="ds-input" value={brand.instagram_handle} onChange={(e) => setBrand({ ...brand, instagram_handle: e.target.value })} placeholder="@suamarca" /></label><label>Slogan<input className="ds-input" value={brand.slogan} onChange={(e) => setBrand({ ...brand, slogan: e.target.value })} /></label><label>CTA padrão<input className="ds-input" value={brand.default_cta} onChange={(e) => setBrand({ ...brand, default_cta: e.target.value })} /></label><label>Fonte<select className="ds-select" value={brand.font_family} onChange={(e) => setBrand({ ...brand, font_family: e.target.value })}><option>Sora</option><option>Inter</option><option>Arial</option><option>Georgia</option></select></label><label>Posição da marca-d’água<select className="ds-select" value={brand.signature_position} onChange={(e) => setBrand({ ...brand, signature_position: e.target.value as ReelsBrandKit['signature_position'] })}><option value="top-left">Superior esquerdo</option><option value="top-right">Superior direito</option><option value="bottom-left">Inferior esquerdo</option><option value="bottom-right">Inferior direito</option></select></label><label>Cor primária<input className="ds-input reels-color-input" type="color" value={brand.colors.primary} onChange={(e) => setBrand({ ...brand, colors: { ...brand.colors, primary: e.target.value } })} /></label><label>Cor do texto<input className="ds-input reels-color-input" type="color" value={brand.colors.text} onChange={(e) => setBrand({ ...brand, colors: { ...brand.colors, text: e.target.value } })} /></label><label className="is-wide">Texto da assinatura<input className="ds-input" value={brand.signature_text} onChange={(e) => setBrand({ ...brand, signature_text: e.target.value })} placeholder="Ex.: @suamarca · conteúdo autoral" /></label><label>Tamanho ({brand.signature_size}%)<input type="range" min={8} max={50} value={brand.signature_size} onChange={(e) => setBrand({ ...brand, signature_size: Number(e.target.value) })} /></label><label>Transparência ({brand.signature_opacity}%)<input type="range" min={10} max={100} value={brand.signature_opacity} onChange={(e) => setBrand({ ...brand, signature_opacity: Number(e.target.value) })} /></label><label>Margem ({brand.signature_margin}px na exportação)<input type="range" min={12} max={120} value={brand.signature_margin} onChange={(e) => setBrand({ ...brand, signature_margin: Number(e.target.value) })} /></label></div><label className="reels-checkbox"><input type="checkbox" checked={brand.auto_apply} onChange={(e) => setBrand({ ...brand, auto_apply: e.target.checked })} /> Aplicar automaticamente quando um template for selecionado</label><div className="reels-form-actions"><button className="ds-btn ds-btn-primary" onClick={saveBrand} disabled={saving}><Save size={14} /> Salvar Brand Kit</button></div></section><aside className="reels-brand-side"><div className="reels-brand-uploads"><label className="reels-upload"><Upload size={20} /><strong>{brand.logo_path ? 'Substituir logo' : 'Enviar logo'}</strong><span>PNG, JPG ou WebP</span><input type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => uploadBrandFile('logo', e.target.files?.[0])} /></label>{brand.logo_path && mediaUrls[brand.logo_path] && <img src={mediaUrls[brand.logo_path]} alt="Logo da marca" />}</div><div className="reels-brand-uploads"><label className="reels-upload"><Upload size={20} /><strong>{brand.signature_path ? 'Substituir assinatura' : 'Enviar assinatura em imagem'}</strong><span>Use fundo transparente para melhor resultado</span><input type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => uploadBrandFile('signature', e.target.files?.[0])} /></label>{brand.signature_path && mediaUrls[brand.signature_path] && <img src={mediaUrls[brand.signature_path]} alt="Assinatura da marca" />}</div><div className="reels-brand-note"><ShieldCheck size={17} /><p>A assinatura respeita posição, tamanho, transparência e margem. A revisão alerta quando ela pode cobrir o conteúdo.</p></div></aside></div>}
     </div>

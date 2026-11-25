@@ -1,0 +1,2 @@
+ALTER TABLE public.reels_projects DROP CONSTRAINT reels_projects_selected_variation_check;
+ALTER TABLE public.reels_projects ADD CONSTRAINT reels_projects_selected_variation_check CHECK (selected_variation >= 0 AND selected_variation <= 19);

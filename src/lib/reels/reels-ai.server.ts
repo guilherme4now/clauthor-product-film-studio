@@ -5,7 +5,7 @@ const MODEL = 'google/gemini-3.8-flash';
 const string = { type: 'string' };
 const strings = { type: 'array', items: string };
 
-const responseSchema = {
+const responseSchema = (variationCount: number) => ({
   type: 'object', additionalProperties: false,
   required: ['productionPlan', 'strategy', 'variations', 'copies'],
   properties: {
@@ -16,7 +16,7 @@ const responseSchema = {
       properties: { hook: string, promise: string, structure: string, duration: string, rhythm: string, editing: string, callToAction: string, audience: string, performanceReasons: string },
     },
     variations: {
-      type: 'array', minItems: 3, maxItems: 3,
+      type: 'array', minItems: variationCount, maxItems: variationCount,
       items: {
         type: 'object', additionalProperties: false,
         required: ['name', 'hook', 'onScreenText', 'voiceover', 'scenes', 'editing', 'cta'],
@@ -32,7 +32,7 @@ const responseSchema = {
       },
     },
   },
-};
+});
 
 const SYSTEM_PROMPT = `Você coordena o Time de Produção de Reels IA da ClAuthor.
 Trabalhe como Líder de Produção, Estrategista, Roteirista e Copywriter para criar conteúdo original para Instagram.
@@ -40,7 +40,7 @@ Regras obrigatórias:
 - Escreva no idioma pedido pelo cliente e respeite nicho, produto, público, objetivo, tom e CTA.
 - Não invente preços, descontos, garantias, resultados, depoimentos, certificações ou benefícios não informados.
 - Referências servem somente para analisar padrões. Nunca copie roteiro, falas, texto ou estrutura específica de uma referência.
-- Entregue exatamente 3 variações realmente diferentes de roteiro, cada uma com gancho para os primeiros 3 segundos, textos de tela, fala, cenas, instruções de edição e CTA.
+- Entregue exatamente a quantidade de variações indicada no briefing, realmente diferentes entre si, cada uma com gancho para os primeiros 3 segundos, textos de tela, fala, cenas, instruções de edição e CTA.
 - Entregue exatamente 4 copies, uma em cada tom: educativo, emocional, direto e comercial.
 - Hashtags sem espaços, relevantes, com ou sem #.
 - Produza textos prontos para usar, concisos e adequados a vídeos verticais 9:16.
@@ -65,13 +65,13 @@ export async function createReelsContent(request: ReelsAiRequest): Promise<Reels
     const response = await generateChatCompletion({
       model: MODEL,
       messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: userPrompt(request) }],
-      response_format: { type: 'json_schema', json_schema: { name: 'reels_production', strict: true, schema: responseSchema } },
+      response_format: { type: 'json_schema', json_schema: { name: 'reels_production', strict: true, schema: responseSchema(request.brief.videoCount) } },
     });
     const rawContent = response.choices?.[0]?.message?.content;
     const raw = typeof rawContent === 'string' ? rawContent : '';
     let parsed: unknown = null;
     try { parsed = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { parsed = null; }
-    const content = normalizeReelsContent(parsed);
+    const content = normalizeReelsContent(parsed, request.brief.videoCount);
     if (!content) {
       console.error('[reels-ai] unexpected model output', raw.slice(0, 300));
       return { ok: false, error: 'O time não conseguiu concluir as três variações agora. Tente novamente.' };

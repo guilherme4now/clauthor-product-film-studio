@@ -154,6 +154,7 @@ function SpaceContent() {
   const [influencerActivity, setInfluencerActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [influencerStep, setInfluencerStep] = useState(0);
   const [reelsActivity, setReelsActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
+  const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
   const conversationThreadRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -355,7 +356,8 @@ function SpaceContent() {
         return;
       }
       if (routedTeam?.usesReelsStudio) {
-        addConversationMessage('assistant', 'Abri o Time de Produção de Reels IA aqui na conversa. Você pode criar, revisar e aprovar sem sair do chat.');
+        setReelsRequest((current) => ({ id: current.id + 1, text: submittedText }));
+        addConversationMessage('assistant', 'Entendi. Vou preparar os Reels aqui na conversa; começamos pelas suas mídias e você só revisa e aprova.');
         setView('reels'); return;
       }
       const isSubscribed = subscribedTeamIds.has(teamId);
@@ -472,7 +474,8 @@ function SpaceContent() {
     addConversationMessage('user', `Quero usar ${team.name}.`);
     const need = needs.find((n) => n.squadId === team.id);
     if (team.usesReelsStudio) {
-      addConversationMessage('assistant', 'O Time de Produção de Reels IA está aberto no chat. Crie, revise e aprove nos cartões da conversa.');
+      setReelsRequest((current) => ({ id: current.id + 1, text: 'Quero criar Reels com minha identidade visual.' }));
+      addConversationMessage('assistant', 'Vamos criar por etapas, sem sair do chat: mídias, marca, modelo e textos. Você revisa e aprova no final.');
       setView('reels'); return;
     }
     if (team.usesWizard) {
@@ -649,7 +652,7 @@ function SpaceContent() {
 
                   {view === 'reels' && auth.userId && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Produção de Reels dentro do chat">
-                      <ReelsStudio userId={auth.userId} embedded onActivityChange={setReelsActivity} />
+                      <ReelsStudio userId={auth.userId} embedded onActivityChange={setReelsActivity} initialRequest={reelsRequest.text} requestId={reelsRequest.id} />
                     </section>
                   )}
 

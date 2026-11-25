@@ -29,6 +29,13 @@ describe('conteúdo do Time de Produção de Reels IA', () => {
     expect(normalizeReelsContent({ ...raw, variations: raw.variations.slice(0, 2) })).toBeNull();
   });
 
+  it('exige cinco variações quando o pedido pede cinco Reels', () => {
+    const raw = validContent();
+    const five = [...raw.variations, ...raw.variations.slice(0, 2)].map((variation, index) => ({ ...variation, name: `Reel ${index + 1}` }));
+    expect(normalizeReelsContent({ ...raw, variations: five }, 5)?.variations).toHaveLength(5);
+    expect(normalizeReelsContent(raw, 5)).toBeNull();
+  });
+
   it('exige os 4 tons de legenda e normaliza hashtags', () => {
     const raw = validContent();
     expect(normalizeReelsContent(raw)?.copies.map((copy) => copy.tone)).toEqual(['educativo', 'emocional', 'direto', 'comercial']);

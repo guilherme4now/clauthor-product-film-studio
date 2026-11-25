@@ -72,16 +72,17 @@ function normalizeCopy(value: unknown, tone: ReelsCopyTone): ReelsCopyVersion | 
   };
 }
 
-/** Accepts only a complete, usable result: three scripts and all four requested copy tones. */
-export function normalizeReelsContent(raw: unknown): ReelsContent | null {
+/** Accepts only a complete result: the requested script count and all four copy tones. */
+export function normalizeReelsContent(raw: unknown, expectedVariations = 3): ReelsContent | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
   const rawStrategy = (item.strategy && typeof item.strategy === 'object' ? item.strategy : {}) as Record<string, unknown>;
+  const variationCount = Math.max(1, Math.min(20, Math.round(expectedVariations)));
   const variations = (Array.isArray(item.variations) ? item.variations : [])
-    .slice(0, 3)
+    .slice(0, variationCount)
     .map(normalizeVariation)
     .filter((variation): variation is ReelsScriptVariation => Boolean(variation));
-  if (variations.length !== 3) return null;
+  if (variations.length !== variationCount) return null;
   const rawCopies = Array.isArray(item.copies) ? item.copies : [];
   const copies = COPY_TONES.map((tone) => {
     const copy = rawCopies.find((candidate) => candidate && typeof candidate === 'object' && (candidate as Record<string, unknown>).tone === tone);

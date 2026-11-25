@@ -14,6 +14,7 @@ export function ReelsPreview({
   primaryUrl,
   secondaryUrl,
   signatureUrl,
+  logoUrl,
   interactive = true,
 }: {
   project: ReelsProject;
@@ -21,6 +22,7 @@ export function ReelsPreview({
   primaryUrl?: string;
   secondaryUrl?: string;
   signatureUrl?: string | null;
+  logoUrl?: string | null;
   interactive?: boolean;
 }) {
   const { design } = project;
@@ -50,6 +52,11 @@ export function ReelsPreview({
         {design.hook && <div className="reels-overlay-text reels-hook" style={{ color: design.textColor }}>{design.hook}</div>}
         {design.showCaptions && (design.captionText || design.middleText) && <div className="reels-overlay-text reels-caption" style={{ color: design.textColor }}>{design.captionText || design.middleText}</div>}
         {design.cta && <div className="reels-overlay-text reels-cta" style={{ color: design.textColor, borderColor: design.primaryColor }}>{design.cta}</div>}
+        {design.signatureEnabled && logoUrl && (
+          <div className={`reels-logo ${design.signaturePosition}`} style={{ opacity: design.signatureOpacity / 100 }}>
+            <img src={logoUrl} alt="Logo da marca" />
+          </div>
+        )}
         {design.signatureEnabled && (signatureUrl || signatureLabel) && (
           <div className={`reels-signature ${design.signaturePosition}`} style={signatureStyle}>
             {signatureUrl ? <img src={signatureUrl} alt="Assinatura da marca" /> : <span style={{ color: design.textColor }}>{signatureLabel}</span>}
