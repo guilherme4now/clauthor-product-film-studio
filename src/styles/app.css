@@ -1130,6 +1130,8 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 @media (max-height:700px) and (min-width:721px) {
   .ms-home-workspace .ms-chat-home { gap:10px; }
   .ms-home-workspace .ms-chat-hero-input { min-height:82px; }
+  .ms-home-workspace .ms-chat-home.has-conversation .ms-quick-agents-row { flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; scrollbar-width:none; }
+  .ms-home-workspace .ms-chat-home.has-conversation .ms-quick-agent-pill { flex-shrink:0; }
 }
 
 /* Persistent ChatGPT-style conversation: history and working cards scroll;

@@ -158,7 +158,14 @@ function SpaceContent() {
   useEffect(() => {
     const thread = conversationThreadRef.current;
     if (!thread) return;
-    thread.scrollTo({ top: view === 'home' ? thread.scrollHeight : 0, behavior: 'smooth' });
+    if (view === 'home') {
+      thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+      return;
+    }
+    const card = thread.querySelector('.ms-conversation-card');
+    if (!card) return;
+    const top = card.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 4;
+    thread.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }, [conversationMessages, view]);
 
   const addConversationMessage = useCallback((role: 'user' | 'assistant', text: string) => {
