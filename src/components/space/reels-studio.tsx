@@ -223,18 +223,22 @@ export function ReelsStudio({
 
   const primaryPath = draft?.media.primary?.path ?? '';
   const secondaryPath = draft?.media.secondary?.path ?? '';
+  const galleryPathsKey = (draft?.media.gallery ?? []).map((g) => g.path).join('|');
   const logoPath = brand.logo_path ?? '';
   const signaturePath = brand.signature_path ?? '';
   useEffect(() => {
-    const paths = [primaryPath, secondaryPath, logoPath, signaturePath].filter(Boolean);
+    const galleryPaths = galleryPathsKey ? galleryPathsKey.split('|') : [];
+    const paths = Array.from(new Set([primaryPath, secondaryPath, ...galleryPaths, logoPath, signaturePath].filter(Boolean)));
     if (!paths.length) { setMediaUrls({}); return; }
     let active = true;
     void Promise.all(paths.map(async (path) => {
       const { data } = await supabase.storage.from(REELS_BUCKET).createSignedUrl(path, 3600);
       return [path, data?.signedUrl ?? ''] as const;
-    })).then((entries) => { if (active) setMediaUrls(Object.fromEntries(entries.filter((entry) => entry[1]))); });
+    })).then((entries) => {
+      if (active) setMediaUrls((prev) => ({ ...prev, ...Object.fromEntries(entries.filter((entry) => entry[1])) }));
+    });
     return () => { active = false; };
-  }, [primaryPath, secondaryPath, logoPath, signaturePath]);
+  }, [primaryPath, secondaryPath, galleryPathsKey, logoPath, signaturePath]);
 
   const selectedTemplate = templates.find((template) => template.id === draft?.template_id) ?? null;
   const signatureUrl = brand.signature_path ? mediaUrls[brand.signature_path] : null;
@@ -558,6 +562,9 @@ export function ReelsStudio({
           ...currentBanner,
           enabled: true,
           verticalPosition: 50,
+          backgroundColor: currentBanner.backgroundColor === '#09090b' ? '#e11d48' : currentBanner.backgroundColor,
+          borderRadius: currentBanner.backgroundColor === '#09090b' ? 999 : currentBanner.borderRadius,
+          borderColor: currentBanner.backgroundColor === '#09090b' ? '#fda4af' : currentBanner.borderColor,
           text: currentBanner.text || 'ESCREVA AQUI NO MEIO',
         },
       },

@@ -945,7 +945,7 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .reels-preview-shade { position:absolute; inset:0; z-index:2; pointer-events:none; background:var(--reels-shade); }
 .reels-overlay-text { position:absolute; left:7%; z-index:5; width:86%; padding:8px 10px; border-radius:9px; background:hsl(0 0% 0% / .58); font-weight:700; line-height:1.2; text-align:center; text-wrap:balance; pointer-events:none; }
 .reels-hook { top:7%; font-size:clamp(12px,1.5vw,20px); }
-.reels-caption { top:64%; font-size:clamp(9px,1vw,13px); }
+.reels-caption { top:74%; font-size:clamp(9px,1vw,13px); }
 .reels-cta { bottom:12%; border:1px solid var(--signal); font-size:clamp(9px,1vw,13px); }
 .reels-logo { position:absolute; z-index:6; width:20%; max-height:7%; pointer-events:none; }
 .reels-logo.top-left, .reels-logo.bottom-left { right:6%; left:auto; }

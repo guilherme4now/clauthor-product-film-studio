@@ -1016,6 +1016,9 @@
 }
 
 .reels-banner-preset-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 5px 10px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -1026,9 +1029,107 @@
   cursor: pointer;
 }
 
-.reels-banner-preset-pill:hover {
+.reels-banner-preset-pill:hover,
+.reels-banner-preset-pill.is-active {
   color: var(--text);
   border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 12%, var(--surface));
+}
+
+.reels-banner-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.reels-dual-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.reels-visual-batch-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .reels-visual-batch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.reels-visual-batch-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+  display: grid;
+}
+
+.reels-visual-batch-card.is-active {
+  border-color: var(--signal);
+  box-shadow: 0 0 0 1px var(--signal);
+}
+
+.reels-visual-batch-thumb {
+  position: relative;
+  aspect-ratio: 9 / 14;
+  background: #09090b;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.reels-visual-batch-thumb video,
+.reels-visual-batch-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.reels-visual-batch-num {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.78);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.reels-visual-batch-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 6px;
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.reels-visual-batch-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reels-visual-batch-meta button {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  color: var(--text-3);
 }
 
 .reels-banner-overlay:hover,

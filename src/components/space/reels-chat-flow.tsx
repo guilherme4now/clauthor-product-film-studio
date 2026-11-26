@@ -535,70 +535,61 @@ export function ReelsChatFlow({
               <div className="reels-convo-msg">
                 <span className="reels-convo-author">Time de Reels</span>
                 <p>
-                  Vamos começar. Envie o vídeo ou imagem principal
-                  {needsSecondary ? " e a segunda mídia para a dualidade." : ". A segunda mídia é opcional."}
+                  <strong>1. Suba seus vídeos (1 ou até 10+ vídeos)</strong> e escolha se quer tela inteira ou <strong>Dualidade 50/50 (metade/metade com texto no meio)</strong>.
                 </p>
-                <div className="reels-convo-uploads">
-                  <label className={`reels-convo-file ${primary ? "has-file" : ""}`}>
-                    {primary ? (
-                      <FilePreview
-                        path={primary.path}
-                        name={primary.name}
-                        mimeType={primary.mimeType}
-                        url={mediaUrls[primary.path]}
-                      />
-                    ) : (
-                      <span className="reels-convo-file-icon"><Upload size={14} /></span>
-                    )}
-                    <span className="reels-convo-file-text">
-                      <strong>{primary ? primary.name : "Mídia principal"}</strong>
-                      <small>{primary ? "Trocar arquivo" : "Vídeo ou imagem"}</small>
-                    </span>
-                    <input
-                      type="file"
-                      hidden
-                      accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-                      onChange={(event) => { setAdjusting(false); onUploadMedia("primary", event.target.files?.[0]); }}
-                    />
-                  </label>
-                  <label className={`reels-convo-file ${secondary ? "has-file" : ""}`}>
-                    {secondary ? (
-                      <FilePreview
-                        path={secondary.path}
-                        name={secondary.name}
-                        mimeType={secondary.mimeType}
-                        url={mediaUrls[secondary.path]}
-                      />
-                    ) : (
-                      <span className="reels-convo-file-icon"><Layers3 size={14} /></span>
-                    )}
-                    <span className="reels-convo-file-text">
-                      <strong>{secondary ? secondary.name : "Segunda mídia"}</strong>
-                      <small>
-                        {secondary ? "Trocar arquivo" : needsSecondary ? "Necessária" : "Opcional"}
-                      </small>
-                    </span>
-                    <input
-                      type="file"
-                      hidden
-                      accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-                      onChange={(event) => { setAdjusting(false); onUploadMedia("secondary", event.target.files?.[0]); }}
-                    />
-                  </label>
-                </div>
+
+                {onUpdateDesign && (
+                  <div className="reels-dual-mode-bar" role="group" aria-label="Modo de exibição do lote">
+                    <button
+                      type="button"
+                      className={`reels-banner-preset-pill ${project.design.layout === "single" ? "is-active" : ""}`}
+                      onClick={() => onLayout("single")}
+                    >
+                      Vídeo Único (Tela cheia)
+                    </button>
+                    <button
+                      type="button"
+                      className={`reels-banner-preset-pill ${project.design.layout === "split-horizontal" ? "is-active" : ""}`}
+                      onClick={() =>
+                        onUpdateDesign({
+                          layout: "split-horizontal",
+                          banner: {
+                            ...activeBanner,
+                            enabled: true,
+                            verticalPosition: 50,
+                            backgroundColor: activeBanner.backgroundColor === "#09090b" ? "#e11d48" : activeBanner.backgroundColor,
+                            borderRadius: activeBanner.backgroundColor === "#09090b" ? 999 : activeBanner.borderRadius,
+                            text: activeBanner.text || "ESCREVA AQUI NO MEIO",
+                          },
+                        })
+                      }
+                    >
+                      Dualidade 50/50 (Cima + Baixo com texto no meio)
+                    </button>
+                    <button
+                      type="button"
+                      className={`reels-banner-preset-pill ${project.design.layout === "split-vertical" ? "is-active" : ""}`}
+                      onClick={() => onLayout("split-vertical")}
+                    >
+                      Dualidade 50/50 (Esq + Dir)
+                    </button>
+                  </div>
+                )}
 
                 {onUploadBatchMedia && (
                   <div className="reels-batch-box">
                     <div className="reels-batch-head">
                       <div>
-                        <strong style={{ fontSize: 12 }}>Lote de vídeos (ex.: 10 vídeos) com Legenda e Faixa Moderna</strong>
+                        <strong style={{ fontSize: 12 }}>
+                          Passo 1 · Seus Vídeos ({project.media.gallery?.length ? `${project.media.gallery.length} carregado(s)` : primary ? "1 carregado" : "envie 1 ou 10+ vídeos"})
+                        </strong>
                         <p style={{ fontSize: 11, margin: "2px 0 0", opacity: 0.8 }}>
-                          Suba vários vídeos de uma vez — funciona para Vídeo Único ou Dualidade, já com legenda e faixa central pronta.
+                          Selecione vários vídeos de uma vez. Clique em qualquer miniatura abaixo para visualizar e editar.
                         </p>
                       </div>
-                      <label className="ds-btn ds-btn-secondary ds-btn-sm" style={{ cursor: "pointer" }}>
+                      <label className="ds-btn ds-btn-primary ds-btn-sm" style={{ cursor: "pointer" }}>
                         <Upload size={13} />
-                        <span>{saving ? "Enviando lote..." : project.media.gallery?.length ? "Adicionar mais vídeos" : "Subir até 10+ vídeos"}</span>
+                        <span>{saving ? "Enviando..." : project.media.gallery?.length ? "+ Adicionar mais vídeos" : "Subir até 10+ vídeos"}</span>
                         <input
                           type="file"
                           hidden
@@ -614,30 +605,39 @@ export function ReelsChatFlow({
                         />
                       </label>
                     </div>
+
                     {project.media.gallery && project.media.gallery.length > 0 && (
-                      <div className="reels-batch-strip">
+                      <div className="reels-visual-batch-grid" aria-label="Visualização dos vídeos enviados">
                         {project.media.gallery.map((item, idx) => {
                           const isActive = project.media.primary?.path === item.path;
+                          const itemUrl = mediaUrls[item.path];
                           return (
-                            <div key={item.path} className={`reels-batch-chip ${isActive ? "is-active" : ""}`}>
+                            <div key={item.path} className={`reels-visual-batch-card ${isActive ? "is-active" : ""}`}>
                               <button
                                 type="button"
-                                style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}
+                                className="reels-visual-batch-thumb"
                                 onClick={() => onSelectBatchMedia?.(idx)}
+                                title={`Visualizar Vídeo ${idx + 1}: ${item.name}`}
                               >
-                                <strong>#{idx + 1}</strong>
-                                <span>{item.name.length > 18 ? `${item.name.slice(0, 18)}…` : item.name}</span>
+                                {itemUrl ? (
+                                  isVideo(item.mimeType) ? (
+                                    <video src={itemUrl} muted playsInline preload="metadata" />
+                                  ) : (
+                                    <img src={itemUrl} alt={item.name} />
+                                  )
+                                ) : (
+                                  <LoaderCircle size={16} className="ms-spinner" />
+                                )}
+                                <span className="reels-visual-batch-num">#{idx + 1}</span>
                               </button>
-                              {onRemoveBatchMedia && (
-                                <button
-                                  type="button"
-                                  aria-label={`Remover ${item.name}`}
-                                  style={{ all: "unset", cursor: "pointer", display: "inline-flex", opacity: 0.7 }}
-                                  onClick={() => onRemoveBatchMedia(idx)}
-                                >
-                                  <X size={11} />
-                                </button>
-                              )}
+                              <div className="reels-visual-batch-meta">
+                                <span>{item.name}</span>
+                                {onRemoveBatchMedia && (
+                                  <button type="button" aria-label={`Remover ${item.name}`} onClick={() => onRemoveBatchMedia(idx)}>
+                                    <X size={11} />
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           );
                         })}
@@ -645,6 +645,47 @@ export function ReelsChatFlow({
                     )}
                   </div>
                 )}
+
+                <div className="reels-convo-uploads" style={{ marginTop: 10 }}>
+                  {!onUploadBatchMedia && (
+                    <label className={`reels-convo-file ${primary ? "has-file" : ""}`}>
+                      {primary ? (
+                        <FilePreview path={primary.path} name={primary.name} mimeType={primary.mimeType} url={mediaUrls[primary.path]} />
+                      ) : (
+                        <span className="reels-convo-file-icon"><Upload size={14} /></span>
+                      )}
+                      <span className="reels-convo-file-text">
+                        <strong>{primary ? primary.name : "Vídeo ou imagem principal"}</strong>
+                        <small>{primary ? "Trocar arquivo" : "Topo / Tela cheia"}</small>
+                      </span>
+                      <input type="file" hidden accept="video/*,image/*" onChange={(event) => { setAdjusting(false); onUploadMedia("primary", event.target.files?.[0]); }} />
+                    </label>
+                  )}
+                  <label className={`reels-convo-file ${secondary ? "has-file" : ""}`}>
+                    {secondary ? (
+                      <FilePreview
+                        path={secondary.path}
+                        name={secondary.name}
+                        mimeType={secondary.mimeType}
+                        url={mediaUrls[secondary.path]}
+                      />
+                    ) : (
+                      <span className="reels-convo-file-icon"><Layers3 size={14} /></span>
+                    )}
+                    <span className="reels-convo-file-text">
+                      <strong>{secondary ? secondary.name : "Passo 2 · 2ª Mídia da Dualidade (opcional)"}</strong>
+                      <small>
+                        {secondary ? "Trocar arquivo da outra metade" : needsSecondary ? "Obrigatória para Dualidade 50/50" : "Só preencha se quiser dividir 50/50"}
+                      </small>
+                    </span>
+                    <input
+                      type="file"
+                      hidden
+                      accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.png,.jpg,.jpeg,.webp"
+                      onChange={(event) => { setAdjusting(false); onUploadMedia("secondary", event.target.files?.[0]); }}
+                    />
+                  </label>
+                </div>
               </div>
 
               {mediaReady && !adjusting && (
@@ -913,7 +954,7 @@ export function ReelsChatFlow({
                           <button
                             key={preset.id}
                             type="button"
-                            className="reels-banner-preset-pill"
+                            className={`reels-banner-preset-pill ${activeBanner.backgroundColor === preset.patch.backgroundColor && activeBanner.borderRadius === preset.patch.borderRadius ? "is-active" : ""}`}
                             onClick={() =>
                               onUpdateDesign({
                                 banner: {
@@ -924,7 +965,8 @@ export function ReelsChatFlow({
                               })
                             }
                           >
-                            {preset.label}
+                            <i className="reels-banner-swatch" style={{ background: preset.patch.backgroundColor, borderColor: preset.patch.borderColor }} />
+                            <span>{preset.label}</span>
                           </button>
                         ))}
                         <button
