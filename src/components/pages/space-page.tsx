@@ -2,7 +2,14 @@
 import { invokeFunction } from '@/lib/backend/invoke';
 import { useServerFn } from '@tanstack/react-start';
 import { TOKEN_PACKS, type TokenPack } from '@/lib/billing/token-packs';
-import { createTokenCheckoutSession, verifyStripeCheckoutAndCredit } from '@/lib/billing/stripe-tokens.functions';
+import {
+  createTeamUpgradeCheckoutSession,
+  createTokenCheckoutSession,
+  verifyStripeCheckoutAndCredit,
+  verifyTeamUpgradeAndActivate,
+} from '@/lib/billing/stripe-tokens.functions';
+import { StudioCreator } from '@/components/studio/studio-creator';
+import { StudioGallery } from '@/components/studio/studio-gallery';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
@@ -37,7 +44,7 @@ import { ActivityDashboard } from '@/components/space/activity-dashboard';
 import { ReelsStudio } from '@/components/space/reels-studio';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 
-type View = 'home' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
+type View = 'home' | 'studio' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
 type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
 type Profile = {
@@ -59,7 +66,7 @@ type TeamSubscription = { squad_id: string; status: string };
 
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 
-const VIEWS: View[] = ['home', 'influencer', 'reels', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
+const VIEWS: View[] = ['home', 'studio', 'influencer', 'reels', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
 const CONVERSATION_VIEWS: View[] = ['home', 'influencer', 'reels', 'explore'];
 const readView = (raw: string | null): View => (VIEWS.includes(raw as View) ? (raw as View) : 'home');
 
@@ -159,6 +166,9 @@ function SpaceContent() {
   const [checkoutFeedback, setCheckoutFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const startTokenCheckout = useServerFn(createTokenCheckoutSession);
   const verifyTokenCheckout = useServerFn(verifyStripeCheckoutAndCredit);
+  const startTeamCheckout = useServerFn(createTeamUpgradeCheckoutSession);
+  const verifyTeamCheckout = useServerFn(verifyTeamUpgradeAndActivate);
+  const [upgradingTeam, setUpgradingTeam] = useState(false);
   const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>([]);
   const [influencerActivity, setInfluencerActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [influencerStep, setInfluencerStep] = useState(0);
@@ -333,6 +343,18 @@ function SpaceContent() {
     const sessionId = searchParams.get('session_id');
     if (checkout === 'cancel') {
       setCheckoutFeedback({ type: 'error', text: 'Compra cancelada. Nenhum valor foi cobrado.' });
+      return;
+    }
+    if (checkout === 'team_success' && sessionId && checkoutHandledRef.current !== sessionId) {
+      checkoutHandledRef.current = sessionId;
+      void verifyTeamCheckout({ data: { sessionId } }).then((res) => {
+        if (res.ok) {
+          setCheckoutFeedback({ type: 'success', text: `${res.squadName} ativado via Stripe!` });
+          void loadWorkspace();
+        } else {
+          setCheckoutFeedback({ type: 'error', text: res.message });
+        }
+      });
       return;
     }
     if (checkout === 'success' && sessionId && checkoutHandledRef.current !== sessionId) {
@@ -657,6 +679,7 @@ function SpaceContent() {
 
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
+    studio: 'Álbum & Estúdio',
     influencer: 'Time de Influencer IA',
     reels: 'Time de Produção de Reels IA',
     briefing: selectedNeed?.title ?? 'Briefing',
@@ -1186,6 +1209,14 @@ function SpaceContent() {
             </ChatWorkspace>
           )}
 
+          {/* ── Álbum & Estúdio view (logged-in user) ── */}
+          {view === 'studio' && (
+            <div className="studio-page" style={{ borderRadius: 16, overflow: 'hidden' }}>
+              <StudioCreator />
+              <StudioGallery />
+            </div>
+          )}
+
           {/* ── Integrations view ── */}
           {view === 'integrations' && (
             <div className="ms-integrations">
@@ -1349,11 +1380,44 @@ function SpaceContent() {
               <div className="ms-hire-row"><span>Palavras inclusas</span><strong>{hiringTeam.tokenBudget ? (hiringTeam.tokenBudget >= 1_000_000 ? `${hiringTeam.tokenBudget / 1_000_000}M` : hiringTeam.tokenBudget) : 'Conforme plano'}</strong></div>
               <div className="ms-hire-row"><span>Assinatura</span><strong>{hiringTeam.price ? `R$ ${hiringTeam.price}/mês` : 'Incluso no plano'}</strong></div>
             </div>
-            <div className="ms-hire-trial"><Check size={12} /> 7 dias de trial gratuito — cancele quando quiser</div>
-            <button className="ms-hire-btn" onClick={handleHireTeam} disabled={hiring} style={{ background: hiringTeam.accent }}>
-              {hiring ? <LoaderCircle size={15} className="ms-spinner" /> : <>Ativar trial <ArrowUp size={14} /></>}
+            <div className="ms-hire-trial"><Check size={12} /> 7 dias de trial gratuito ou upgrade imediato via Stripe</div>
+            {hiringTeam.price && (
+              <button
+                className="ms-hire-btn"
+                disabled={upgradingTeam || hiring}
+                style={{ background: hiringTeam.accent, marginBottom: 8 }}
+                onClick={async () => {
+                  if (!hiringTeam.price) return;
+                  setUpgradingTeam(true);
+                  setHiringError('');
+                  try {
+                    const res = await startTeamCheckout({
+                      data: {
+                        squadId: hiringTeam.id,
+                        squadName: hiringTeam.name,
+                        priceBrl: hiringTeam.price,
+                        returnOrigin: window.location.origin,
+                      },
+                    });
+                    if (res.ok) {
+                      window.location.href = res.checkoutUrl;
+                      return;
+                    }
+                    setHiringError(res.message);
+                  } catch {
+                    setHiringError('Não foi possível abrir o checkout Stripe para este time.');
+                  } finally {
+                    setUpgradingTeam(false);
+                  }
+                }}
+              >
+                {upgradingTeam ? <LoaderCircle size={15} className="ms-spinner" /> : <>Fazer upgrade com Stripe (R$ {hiringTeam.price}/mês) <ArrowUp size={14} /></>}
+              </button>
+            )}
+            <button className="ms-hire-btn" onClick={handleHireTeam} disabled={hiring || upgradingTeam} style={{ background: hiringTeam.price ? 'var(--surface-2)' : hiringTeam.accent, color: hiringTeam.price ? 'var(--text)' : undefined, border: hiringTeam.price ? '1px solid var(--border)' : undefined }}>
+              {hiring ? <LoaderCircle size={15} className="ms-spinner" /> : <>Ativar 7 dias grátis <ArrowUp size={14} /></>}
             </button>
-            <p className="ms-hire-note">O pagamento é configurado pelo admin. Sem cobrança agora.</p>
+            <p className="ms-hire-note">Pagamento processado pelo Stripe configurado pelo admin.</p>
             {hiringError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {hiringError}</div>}
           </div>
         </div>

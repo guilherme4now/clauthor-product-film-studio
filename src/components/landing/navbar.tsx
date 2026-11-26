@@ -16,6 +16,7 @@ export function Navbar() {
     { label: t('nav.times'), href: `${home}#times` },
     { label: t('nav.howItWorks'), href: `${home}#como-funciona` },
     { label: t('nav.plans'), href: `${home}#planos` },
+    { label: 'Estúdio', href: '/estudio' },
   ];
 
   return (

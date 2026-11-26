@@ -215,3 +215,133 @@ export const grantUserTokens = createServerFn({ method: 'POST' })
 
     return { ok: true as const, newLimit: nextLimit };
   });
+
+
+const teamCheckoutSchema = z.object({
+  squadId: z.string().min(2).max(100),
+  squadName: z.string().min(2).max(120),
+  priceBrl: z.number().min(1).max(50_000),
+  returnOrigin: z.string().url(),
+});
+
+export const createTeamUpgradeCheckoutSession = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => teamCheckoutSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const secretKey = await loadStripeSecretKey();
+    if (!secretKey) {
+      return {
+        ok: false as const,
+        notConfigured: true,
+        message: 'Stripe ainda não configurado no Admin (aba APIs). Configure a Secret Key para habilitar upgrades.',
+      };
+    }
+
+    const user = context.user;
+    const origin = data.returnOrigin.replace(/\/+$/, '');
+    const params = new URLSearchParams({
+      mode: 'subscription',
+      'line_items[0][price_data][currency]': 'brl',
+      'line_items[0][price_data][product_data][name]': `ClAuthor · ${data.squadName}`,
+      'line_items[0][price_data][product_data][description]': 'Assinatura mensal do time de agentes de IA',
+      'line_items[0][price_data][unit_amount]': String(Math.round(data.priceBrl * 100)),
+      'line_items[0][price_data][recurring][interval]': 'month',
+      'line_items[0][quantity]': '1',
+      success_url: `${origin}/space?view=agents&checkout=team_success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/space?view=agents&checkout=cancel`,
+      client_reference_id: user.id,
+      'metadata[user_id]': user.id,
+      'metadata[squad_id]': data.squadId,
+      'metadata[squad_name]': data.squadName,
+      'metadata[kind]': 'team_upgrade',
+    });
+    if (user.email) params.set('customer_email', user.email);
+
+    const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!resp.ok) {
+      return {
+        ok: false as const,
+        notConfigured: false,
+        message: 'Não foi possível iniciar o checkout do time no Stripe.',
+      };
+    }
+
+    const session = (await resp.json()) as { url?: string };
+    if (!session.url) {
+      return { ok: false as const, notConfigured: false, message: 'Resposta inválida do Stripe.' };
+    }
+
+    return { ok: true as const, checkoutUrl: session.url };
+  });
+
+export const verifyTeamUpgradeAndActivate = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => verifySchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const secretKey = await loadStripeSecretKey();
+    if (!secretKey) return { ok: false as const, message: 'Stripe não configurado.' };
+
+    const resp = await fetch(
+      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(data.sessionId)}`,
+      {
+        headers: { Authorization: `Bearer ${secretKey}` },
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (!resp.ok) return { ok: false as const, message: 'Não foi possível validar o upgrade no Stripe.' };
+
+    const session = (await resp.json()) as {
+      id: string;
+      payment_status?: string;
+      metadata?: { user_id?: string; squad_id?: string; squad_name?: string; kind?: string };
+    };
+
+    if (session.payment_status !== 'paid') {
+      return { ok: false as const, message: 'Pagamento ainda não confirmado pelo Stripe.' };
+    }
+    if (session.metadata?.user_id !== context.user.id || !session.metadata?.squad_id) {
+      return { ok: false as const, message: 'Sessão de upgrade inválida para esta conta.' };
+    }
+
+    const admin = createServiceClient();
+    const squadId = session.metadata.squad_id;
+    const squadName = session.metadata.squad_name || squadId;
+
+    const { data: existingEvent } = await admin
+      .from('admin_audit_events')
+      .select('id')
+      .eq('event', 'stripe_team_upgrade')
+      .eq('detail', session.id)
+      .maybeSingle();
+
+    if (!existingEvent) {
+      await admin.from('user_squad_subscriptions').upsert(
+        {
+          user_id: context.user.id,
+          squad_id: squadId,
+          squad_name: squadName,
+          status: 'active',
+          plan: 'paid',
+        },
+        { onConflict: 'user_id,squad_id' },
+      );
+
+      await admin.from('admin_audit_events').insert({
+        profile_id: context.user.id,
+        actor_id: context.user.id,
+        event: 'stripe_team_upgrade',
+        detail: session.id,
+      });
+    }
+
+    return { ok: true as const, squadName };
+  });

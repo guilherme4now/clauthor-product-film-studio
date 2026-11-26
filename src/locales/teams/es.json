@@ -299,5 +299,46 @@
     "howItWorks": "Prepara respuestas multimedia personalizadas para aprobar antes del envío.",
     "examples": ["Manejo de objeción de precio", "Demo rápida 1-a-1", "Seguimiento en video"],
     "executionSteps": ["Contexto", "Objeción", "Producción", "Aprobación"]
+  },
+  "squad-podcast-clips": {
+    "name": "Time de Cortes & Podcast Viral",
+    "description": "Transforma videos largos, directos y podcasts en decenas de clips verticales con subtítulos dinámicos y ganchos de retención.",
+    "agents": [
+      { "name": "Detector de Momentos", "role": "Picos virales" },
+      { "name": "Editor de Ritmo", "role": "Cortes ágiles" },
+      { "name": "Diseñador de Subtítulos", "role": "Alta legibilidad" },
+      { "name": "Curador de Hooks", "role": "Títulos y portadas" }
+    ],
+    "briefingExample": "Extrae los 10 mejores momentos de este podcast de 1h en formato 9:16.",
+    "howItWorks": "Identifica los fragmentos más fuertes y prepara los clips listos para publicar.",
+    "examples": ["10 clips de podcast 9:16", "Momento viral de directo", "Shorts de entrevista"],
+    "executionSteps": ["Video largo", "Minería", "Cortes", "Subtítulos", "Exportación"]
+  },
+  "squad-launch-architect": {
+    "name": "Time de Lançamento & Funil Relâmpago",
+    "description": "Orquesta campañas de lanzamiento completas: calentamiento, apertura de carrito, objeciones y urgencia final.",
+    "agents": [
+      { "name": "Arquitecto de Embudo", "role": "Secuencia de lanzamiento" },
+      { "name": "Copywriter de Oferta", "role": "Promesa y anclaje" },
+      { "name": "Productor de Creativos", "role": "Anuncios de apertura" },
+      { "name": "Estratega de Escasez", "role": "Recuperación de carrito" }
+    ],
+    "briefingExample": "Crea un lanzamiento de 7 días para mi producto con creativos de apertura.",
+    "howItWorks": "Coordina estrategia, copy y creativos en un solo plan de ejecución.",
+    "examples": ["Campaña de apertura", "Secuencia de 7 días", "Anuncios de último día"],
+    "executionSteps": ["Oferta", "Calentamiento", "Creativos", "Revisión"]
+  },
+  "squad-brand-guardian": {
+    "name": "Time de Direção Criativa & Brand DNA",
+    "description": "Garantiza que cada video, imagen y texto siga exactamente el ADN visual, paleta y tono de tu marca.",
+    "agents": [
+      { "name": "Director Creativo", "role": "Coherencia estética" },
+      { "name": "Guardián de Tono", "role": "Voz de marca" },
+      { "name": "Auditor Visual", "role": "Paleta, logo y contraste" }
+    ],
+    "briefingExample": "Estandariza todas las piezas de esta campaña al posicionamiento premium.",
+    "howItWorks": "Aplica tu Brand Kit y valida consistencia visual y verbal antes de entregar.",
+    "examples": ["Estandarización de campaña", "Auditoría visual", "Guía de tono"],
+    "executionSteps": ["Brand Kit", "Auditoría", "Ajustes", "Aprobación"]
   }
 }

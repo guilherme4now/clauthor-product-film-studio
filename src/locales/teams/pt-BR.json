@@ -299,5 +299,46 @@
     "howItWorks": "Prepara respostas multimídia personalizadas para você aprovar antes do envio no WhatsApp.",
     "examples": ["Quebra de objeção de preço", "Demonstração rápida 1-a-1", "Follow-up consultivo em vídeo"],
     "executionSteps": ["Contexto", "Objeção", "Produção", "Aprovação"]
+  },
+  "squad-podcast-clips": {
+    "name": "Time de Cortes & Podcast Viral",
+    "description": "Transforma vídeos longos, lives e podcasts em dezenas de cortes verticais com legendas dinâmicas e ganchos de retenção.",
+    "agents": [
+      { "name": "Detector de Momentos", "role": "Clímax e cortes virais" },
+      { "name": "Editor de Ritmo", "role": "Cortes secos e dinâmica" },
+      { "name": "Designer de Legendas", "role": "Legendas de alta leitura" },
+      { "name": "Curador de Hooks", "role": "Títulos e capas" }
+    ],
+    "briefingExample": "Extraia os 10 melhores momentos deste podcast de 1h em formato 9:16 com título no topo.",
+    "howItWorks": "Identifica os trechos mais fortes, aplica enquadramento vertical inteligente e prepara os cortes prontos para publicar.",
+    "examples": ["10 cortes de podcast em 9:16", "Trecho viral de live com faixa", "Highlights de entrevista"],
+    "executionSteps": ["Vídeo longo", "Mineração", "Cortes", "Legendas", "Exportação"]
+  },
+  "squad-launch-architect": {
+    "name": "Time de Lançamento & Funil Relâmpago",
+    "description": "Orquestra campanha completa de lançamento: aquecimento, abertura de carrinho, quebra de objeções e urgência final.",
+    "agents": [
+      { "name": "Arquiteto de Funil", "role": "Sequência de lançamento" },
+      { "name": "Copywriter de Oferta", "role": "Promessa e ancoragem" },
+      { "name": "Produtor de Criativos", "role": "Anúncios de abertura e fechamento" },
+      { "name": "Estrategista de Escassez", "role": "Recuperação de checkout" }
+    ],
+    "briefingExample": "Monte um lançamento de 7 dias para meu novo curso com criativos de aquecimento e abertura.",
+    "howItWorks": "Coordena estratégia, copy e criativos em um plano único de execução para maximizar vendas na janela do lançamento.",
+    "examples": ["Campanha de abertura de carrinho", "Sequência de 7 dias de lançamento", "Criativos de último dia"],
+    "executionSteps": ["Oferta", "Aquecimento", "Criativos", "Revisão"]
+  },
+  "squad-brand-guardian": {
+    "name": "Time de Direção Criativa & Brand DNA",
+    "description": "Garante que cada vídeo, imagem e legenda siga exatamente o DNA visual, paleta, tipografia e tom de voz da sua marca.",
+    "agents": [
+      { "name": "Diretor Criativo", "role": "Coerência estética" },
+      { "name": "Guardião de Tom", "role": "Voz e vocabulário da marca" },
+      { "name": "Auditor Visual", "role": "Paleta, logo e contraste" }
+    ],
+    "briefingExample": "Revise e padronize todas as peças desta campanha para o posicionamento premium da marca.",
+    "howItWorks": "Aplica automaticamente o Brand Kit e valida consistência visual e verbal antes de qualquer entrega.",
+    "examples": ["Padronização de campanha", "Auditoria de identidade visual", "Guia de tom para criativos"],
+    "executionSteps": ["Brand Kit", "Auditoria", "Ajustes", "Aprovação"]
   }
 }
