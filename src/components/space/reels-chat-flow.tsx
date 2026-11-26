@@ -25,7 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { ReelsPreview } from "./reels-preview";
-import { ReelsBannerEditor } from "./reels-banner-editor";
+import { BANNER_STYLE_PRESETS, ReelsBannerEditor } from "./reels-banner-editor";
 import { REELS_CHAT_LAYOUTS } from "@/lib/reels/reels-chat";
 import { QUALITY_LABELS, type ReelsQuality } from "@/lib/reels/reels-quality";
 import {
@@ -92,6 +92,9 @@ export function ReelsChatFlow({
   onStage,
   onCreate,
   onUploadMedia,
+  onUploadBatchMedia,
+  onSelectBatchMedia,
+  onRemoveBatchMedia,
   onUploadBrand,
   onBrandChange,
   onSaveBrand,
@@ -134,6 +137,9 @@ export function ReelsChatFlow({
   onStage: (stage: ReelsChatStage) => void;
   onCreate: () => void;
   onUploadMedia: (slot: "primary" | "secondary", file: File | undefined) => void;
+  onUploadBatchMedia?: (files: FileList | null) => void;
+  onSelectBatchMedia?: (index: number) => void;
+  onRemoveBatchMedia?: (index: number) => void;
   onUploadBrand: (kind: "logo" | "signature", file: File | undefined) => void;
   onBrandChange: (patch: Partial<ReelsBrandKit>) => void;
   onSaveBrand: () => Promise<boolean>;
@@ -580,6 +586,63 @@ export function ReelsChatFlow({
                     />
                   </label>
                 </div>
+
+                {onUploadBatchMedia && (
+                  <div className="reels-batch-box">
+                    <div className="reels-batch-head">
+                      <div>
+                        <strong style={{ fontSize: 12 }}>Lote para Dualidade com Legenda (ex.: 10 vídeos)</strong>
+                        <p style={{ fontSize: 11, margin: "2px 0 0", opacity: 0.8 }}>
+                          Suba vários vídeos de uma vez; o layout Dualidade, a faixa central moderna e a legenda já ficam ativados.
+                        </p>
+                      </div>
+                      <label className="ds-btn ds-btn-secondary ds-btn-sm" style={{ cursor: "pointer" }}>
+                        <Upload size={13} />
+                        <span>{project.media.gallery?.length ? "Adicionar mais vídeos" : "Subir até 10+ vídeos"}</span>
+                        <input
+                          type="file"
+                          hidden
+                          multiple
+                          accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+                          onChange={(event) => {
+                            setAdjusting(false);
+                            onUploadBatchMedia(event.target.files);
+                            event.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {project.media.gallery && project.media.gallery.length > 0 && (
+                      <div className="reels-batch-strip">
+                        {project.media.gallery.map((item, idx) => {
+                          const isActive = project.media.primary?.path === item.path;
+                          return (
+                            <div key={item.path} className={`reels-batch-chip ${isActive ? "is-active" : ""}`}>
+                              <button
+                                type="button"
+                                style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}
+                                onClick={() => onSelectBatchMedia?.(idx)}
+                              >
+                                <strong>#{idx + 1}</strong>
+                                <span>{item.name.length > 18 ? `${item.name.slice(0, 18)}…` : item.name}</span>
+                              </button>
+                              {onRemoveBatchMedia && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remover ${item.name}`}
+                                  style={{ all: "unset", cursor: "pointer", display: "inline-flex", opacity: 0.7 }}
+                                  onClick={() => onRemoveBatchMedia(idx)}
+                                >
+                                  <X size={11} />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {mediaReady && !adjusting && (
@@ -795,8 +858,84 @@ export function ReelsChatFlow({
                   })}
                 </div>
               )}
+              {project.media.gallery && project.media.gallery.length > 1 && (
+                <div className="reels-batch-strip" aria-label="Vídeos carregados no lote">
+                  {project.media.gallery.map((item, idx) => (
+                    <button
+                      key={item.path}
+                      type="button"
+                      className={`reels-batch-chip ${project.media.primary?.path === item.path ? "is-active" : ""}`}
+                      onClick={() => onSelectBatchMedia?.(idx)}
+                    >
+                      <strong>Vídeo {idx + 1}</strong>
+                      <span>{item.name.length > 16 ? `${item.name.slice(0, 16)}…` : item.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div className="reels-chat-editor-grid">
                 <div className="reels-chat-text-fields">
+                  {onUpdateDesign && (
+                    <div className="reels-modern-banner-card">
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <strong style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <Sparkles size={13} /> Faixa Central da Dualidade (Design Moderno)
+                        </strong>
+                        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, cursor: "pointer" }}>
+                          <input
+                            type="checkbox"
+                            checked={project.design.showCaptions}
+                            onChange={(e) => onUpdateDesign({ showCaptions: e.target.checked })}
+                          />
+                          <span>Legenda na tela</span>
+                        </label>
+                      </div>
+                      <input
+                        className="ds-input"
+                        value={activeBanner.text}
+                        onChange={(e) =>
+                          onUpdateDesign({
+                            banner: {
+                              ...activeBanner,
+                              enabled: true,
+                              verticalPosition: 50,
+                              text: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="Escreva o texto bem no meio da dualidade..."
+                      />
+                      <div className="reels-banner-preset-row">
+                        {BANNER_STYLE_PRESETS.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            className="reels-banner-preset-pill"
+                            onClick={() =>
+                              onUpdateDesign({
+                                banner: {
+                                  ...activeBanner,
+                                  ...preset.patch,
+                                  text: activeBanner.text || "ESCREVA AQUI NO MEIO",
+                                },
+                              })
+                            }
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="reels-banner-preset-pill"
+                          onClick={() => setBannerEditorOpen((prev) => !prev)}
+                        >
+                          {bannerEditorOpen ? "Fechar ajustes" : "Ajuste fino"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <label>
                     Gancho inicial
                     <input

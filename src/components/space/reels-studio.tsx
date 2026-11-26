@@ -19,10 +19,10 @@ import { requestCloudRender } from '@/lib/reels/reels-render.functions';
 import { evaluateReelsQuality, QUALITY_LABELS, type ReelsQuality } from '@/lib/reels/reels-quality';
 import { renderReelsExport } from '@/lib/reels/reels-export';
 import {
-  defaultDesign, emptyBrandKit, isVideo, REELS_AGENTS, REELS_BUCKET, REELS_LAYOUTS, REELS_STATUSES,
+  defaultBanner, defaultDesign, emptyBrandKit, isVideo, REELS_AGENTS, REELS_BUCKET, REELS_LAYOUTS, REELS_STATUSES,
   REELS_TEAM_NAME, statusLabel, templateLayout, EMPTY_BRIEF,
   type ReelsActivity, type ReelsApproval, type ReelsBrandKit, type ReelsBrief, type ReelsCopyTone,
-  type ReelsDesign, type ReelsLayout, type ReelsProject, type ReelsReference, type ReelsStatus, type ReelsTemplate,
+  type ReelsDesign, type ReelsLayout, type ReelsMediaRef, type ReelsProject, type ReelsReference, type ReelsStatus, type ReelsTemplate,
 } from '@/lib/reels/reels-types';
 
 type Tab = 'dashboard' | 'editor' | 'templates' | 'references' | 'approvals' | 'brand';
@@ -484,6 +484,131 @@ export function ReelsStudio({
     return mediaUploadQueue.current;
   };
 
+  const uploadBatchMediaNow = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const validFiles = Array.from(files).filter(
+      (f) => ACCEPTED_MEDIA.includes(f.type) && f.size <= 500 * 1024 * 1024,
+    );
+    if (validFiles.length === 0) {
+      setNotice({ type: 'error', text: 'Envie vídeos MP4/WebM/MOV ou imagens PNG/JPG/WebP de até 500 MB.' });
+      return;
+    }
+
+    let currentDraft = draftRef.current;
+    if (!currentDraft) {
+      currentDraft = await createProject(undefined, initialRequest || 'Lote de dualidade com legenda');
+    }
+    if (!currentDraft) return;
+
+    setSaving(true);
+    setNotice(null);
+    const uploadedRefs: ReelsMediaRef[] = [];
+    const previewUrlPatch: Record<string, string> = {};
+
+    for (const file of validFiles) {
+      const path = `${userId}/projects/${currentDraft.id}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
+      const { error } = await supabase.storage.from(REELS_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+      if (error) continue;
+      const kind = isVideo(file.type) ? 'video' : 'image';
+      await supabase.from('reels_assets').insert({ user_id: userId, project_id: currentDraft.id, kind, path, file_name: file.name, mime_type: file.type, size_bytes: file.size });
+      uploadedRefs.push({ path, name: file.name, mimeType: file.type });
+      previewUrlPatch[path] = URL.createObjectURL(file);
+    }
+
+    if (uploadedRefs.length === 0) {
+      setSaving(false);
+      setNotice({ type: 'error', text: 'Não foi possível enviar os vídeos do lote agora.' });
+      return;
+    }
+
+    setMediaUrls((prev) => ({ ...prev, ...previewUrlPatch }));
+    const existingGallery = currentDraft.media.gallery ?? (currentDraft.media.primary ? [currentDraft.media.primary] : []);
+    const nextGallery = [...existingGallery, ...uploadedRefs];
+    const nextPrimary = currentDraft.media.primary ?? nextGallery[0];
+    const currentBanner = currentDraft.design.banner ?? defaultBanner();
+    const nextLayout: ReelsLayout = currentDraft.design.layout === 'single' ? 'split-vertical' : currentDraft.design.layout;
+
+    const nextProject: ReelsProject = {
+      ...currentDraft,
+      status: 'em_edicao',
+      brief: {
+        ...currentDraft.brief,
+        videoCount: Math.max(currentDraft.brief.videoCount || 1, nextGallery.length),
+      },
+      media: {
+        ...currentDraft.media,
+        primary: nextPrimary,
+        gallery: nextGallery,
+      },
+      design: {
+        ...currentDraft.design,
+        layout: nextLayout,
+        showCaptions: true,
+        banner: {
+          ...currentBanner,
+          enabled: true,
+          verticalPosition: 50,
+          text: currentBanner.text || 'ESCREVA AQUI NO MEIO',
+        },
+      },
+    };
+
+    await persistProject(nextProject, {
+      member: 'Editor de Vídeo',
+      task: `Carregou lote com ${uploadedRefs.length} mídia(s) para Dualidade`,
+      result: `${nextGallery.length} vídeos prontos no lote`,
+    });
+    setSaving(false);
+    setNotice({
+      type: 'success',
+      text: `${uploadedRefs.length} vídeo(s) adicionado(s) ao lote (${nextGallery.length} no total) com Dualidade e faixa central ativadas.`,
+    });
+  };
+
+  const uploadBatchMedia = (files: FileList | null) => {
+    mediaUploadQueue.current = mediaUploadQueue.current.then(() => uploadBatchMediaNow(files));
+    return mediaUploadQueue.current;
+  };
+
+  const selectBatchMedia = (index: number) => {
+    const current = draftRef.current;
+    const gallery = current?.media.gallery ?? [];
+    const chosen = gallery[index];
+    if (!current || !chosen) return;
+    const variationIdx = Math.min(index, Math.max(0, (current.content.variations?.length ?? 1) - 1));
+    const variation = current.content.variations?.[variationIdx];
+    const next: ReelsProject = {
+      ...current,
+      selected_variation: variationIdx,
+      media: { ...current.media, primary: chosen },
+      design: variation
+        ? {
+            ...current.design,
+            hook: variation.hook,
+            middleText: variation.onScreenText,
+            captionText: variation.onScreenText,
+            cta: variation.cta,
+          }
+        : current.design,
+    };
+    setDraft(next);
+    draftRef.current = next;
+  };
+
+  const removeBatchMedia = (index: number) => {
+    const current = draftRef.current;
+    const gallery = current?.media.gallery ?? [];
+    if (!current || !gallery[index]) return;
+    const nextGallery = gallery.filter((_, i) => i !== index);
+    const nextPrimary = current.media.primary?.path === gallery[index].path ? nextGallery[0] : current.media.primary;
+    const next: ReelsProject = {
+      ...current,
+      media: { ...current.media, primary: nextPrimary, gallery: nextGallery },
+      brief: { ...current.brief, videoCount: Math.max(1, nextGallery.length) },
+    };
+    void persistProject(next);
+  };
+
   const uploadBrandFileNow = async (kind: 'logo' | 'signature', file: File | undefined) => {
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setNotice({ type: 'error', text: 'A marca deve ser uma imagem PNG, JPG ou WebP.' }); return; }
@@ -766,6 +891,9 @@ export function ReelsStudio({
       onStage={setChatStage}
       onCreate={() => { void createProject(undefined, initialRequest); }}
       onUploadMedia={(slot, file) => { void uploadMedia(slot, file); }}
+      onUploadBatchMedia={(files) => { void uploadBatchMedia(files); }}
+      onSelectBatchMedia={selectBatchMedia}
+      onRemoveBatchMedia={removeBatchMedia}
       onUploadBrand={(kind, file) => { void uploadBrandFile(kind, file); }}
       onBrandChange={(patch) => setBrand((current) => { const next = { ...current, ...patch }; brandRef.current = next; return next; })}
       onSaveBrand={saveBrand}

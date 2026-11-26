@@ -13,6 +13,113 @@ const ANIMATIONS: Array<{ id: ReelsBannerAnimation; label: string }> = [
   { id: 'zoom', label: 'Zoom' },
 ];
 
+export const BANNER_STYLE_PRESETS: Array<{
+  id: string;
+  label: string;
+  patch: Partial<ReelsBannerConfig>;
+}> = [
+  {
+    id: 'glass',
+    label: 'Dualidade Glass',
+    patch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#09090b',
+      backgroundOpacity: 78,
+      textColor: '#ffffff',
+      borderColor: '#ffffff',
+      borderWidth: 1,
+      borderRadius: 14,
+      widthPercent: 88,
+      height: 64,
+      fontSize: 22,
+      fontFamily: 'Sora',
+      align: 'center',
+      animation: 'fade',
+    },
+  },
+  {
+    id: 'neon',
+    label: 'Neon Pulse',
+    patch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#e11d48',
+      backgroundOpacity: 92,
+      textColor: '#ffffff',
+      borderColor: '#fda4af',
+      borderWidth: 1,
+      borderRadius: 999,
+      widthPercent: 86,
+      height: 58,
+      fontSize: 22,
+      fontFamily: 'Sora',
+      align: 'center',
+      animation: 'zoom',
+    },
+  },
+  {
+    id: 'editorial',
+    label: 'Editorial White',
+    patch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#ffffff',
+      backgroundOpacity: 96,
+      textColor: '#09090b',
+      borderColor: '#e4e4e7',
+      borderWidth: 1,
+      borderRadius: 12,
+      widthPercent: 90,
+      height: 60,
+      fontSize: 21,
+      fontFamily: 'Inter',
+      align: 'center',
+      animation: 'slide-up',
+    },
+  },
+  {
+    id: 'gold',
+    label: 'Luxury Gold',
+    patch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#09090b',
+      backgroundOpacity: 90,
+      textColor: '#fef3c7',
+      borderColor: '#f59e0b',
+      borderWidth: 2,
+      borderRadius: 14,
+      widthPercent: 88,
+      height: 62,
+      fontSize: 22,
+      fontFamily: 'Georgia',
+      align: 'center',
+      animation: 'fade',
+    },
+  },
+  {
+    id: 'fullbar',
+    label: 'Tarja Cheia',
+    patch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#111827',
+      backgroundOpacity: 94,
+      textColor: '#ffffff',
+      borderColor: '#e11d48',
+      borderWidth: 2,
+      borderRadius: 0,
+      widthPercent: 100,
+      height: 66,
+      fontSize: 22,
+      fontFamily: 'Sora',
+      align: 'center',
+      animation: 'none',
+    },
+  },
+];
+
 export function ReelsBannerEditor({
   banner,
   onChange,
@@ -59,6 +166,26 @@ export function ReelsBannerEditor({
             </button>
           )}
         </div>
+      </div>
+
+      <div className="reels-banner-preset-row" aria-label="Estilos modernos para a faixa">
+        {BANNER_STYLE_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            className="reels-banner-preset-pill"
+            onClick={() => patch(preset.patch)}
+          >
+            {preset.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="reels-banner-preset-pill"
+          onClick={() => patch({ verticalPosition: 50, enabled: true })}
+        >
+          Centralizar (50%)
+        </button>
       </div>
 
       <div className="reels-banner-editor-grid">
