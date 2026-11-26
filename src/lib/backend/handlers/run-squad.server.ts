@@ -409,7 +409,9 @@ Regras:
         const userContent = i === 0
           ? `${task.description}\n\nBriefing:\n${fullMessage}`
           : `Solicitacao original do usuario:\n${fullMessage}\n\n--- Contexto acumulado das etapas anteriores ---\n${accumulatedContext}\n\n--- Sua tarefa ---\n${task.description}`;
-        const systemPrompt = `${agent.instructions}\n\n---\nSquad: ${squadConfig.name}\nRegras de revisao: ${squadConfig.review_rules.join(", ")}`;
+        const executiveDirective =
+          "Governanca Executiva ClAuthor (CEO): todos os times operam sob a lideranca do ClAuthor (CEO) com conselho C-Suite integrado — CMO (publicidade de classe mundial, gancho e conversao), CDO (estetica, UX e clareza visual), CFO (ROI, margem e viabilidade financeira) e CTO (automacao e execucao tecnica). Entregue respostas cirurgicas, persuasivas e acionaveis.";
+        const systemPrompt = `${agent.instructions}\n\n---\n${executiveDirective}\nSquad: ${squadConfig.name}\nRegras de revisao: ${squadConfig.review_rules.join(", ")}`;
         const stepBudget = Math.min(MAX_TOKENS_PER_STEP, remaining);
 
         const ai = await callGemini(aiApiKey, systemPrompt, userContent, stepBudget, 0.7);

@@ -102,8 +102,29 @@ const TEAM_VISUALS: TeamVisual[] = [
   { id: 'squad-cfo-lucro', accent: '#eab308', icon: ShieldCheck, price: 217, tokenBudget: 14_000_000 },
 ];
 
+export const EXECUTIVE_BOARD: TeamAgent[] = [
+  { name: 'ClAuthor (CEO)', role: 'CEO · Direção Criativa & Visão Suprema' },
+  { name: 'CMO', role: 'Chief Marketing Officer · Oferta & Conversão' },
+  { name: 'CDO', role: 'Chief Design Officer · Estética & Experiência' },
+  { name: 'CFO', role: 'Chief Financial Officer · ROI, Margem & Lucro' },
+  { name: 'CTO', role: 'Chief Technology Officer · Automação & Escala' },
+];
+
+function mergeWithExecutiveBoard(specialists: TeamAgent[] = []): TeamAgent[] {
+  const existingNames = new Set(specialists.map((a) => a.name.toLowerCase()));
+  const board = EXECUTIVE_BOARD.filter((exec) => !existingNames.has(exec.name.toLowerCase()));
+  return [...board, ...specialists];
+}
+
 export function buildTeamTemplates(copy: Record<string, TeamCopy>): TeamTemplate[] {
-  return TEAM_VISUALS.map((visual) => ({ ...visual, ...copy[visual.id] }));
+  return TEAM_VISUALS.map((visual) => {
+    const teamCopy = copy[visual.id];
+    return {
+      ...visual,
+      ...teamCopy,
+      agents: mergeWithExecutiveBoard(teamCopy?.agents),
+    };
+  });
 }
 
 export const productSquads: TeamTemplate[] = buildTeamTemplates(ptBRTeams);
