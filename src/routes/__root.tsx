@@ -89,10 +89,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "ClAuthor — Times de agentes de IA para sua empresa" },
+      { title: "Clauthor — Times de agentes de IA para sua empresa" },
       { name: "description", content: "Times de agentes de IA que planejam, executam e revisam o trabalho da sua empresa." },
       { name: "application-name", content: "clauthor" },
-      { property: "og:title", content: "ClAuthor — Times de agentes de IA para sua empresa" },
+      { property: "og:title", content: "Clauthor — Times de agentes de IA para sua empresa" },
       { property: "og:description", content: "Times de agentes de IA que planejam, executam e revisam o trabalho da sua empresa." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

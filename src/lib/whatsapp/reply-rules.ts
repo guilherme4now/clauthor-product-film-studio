@@ -1,7 +1,7 @@
 import { WHATSAPP_WELCOME_OPENING } from './welcome-message';
 
 /**
- * Decides whether the ClAuthor agents should answer an incoming WhatsApp message.
+ * Decides whether the Clauthor agents should answer an incoming WhatsApp message.
  * Pure module (no server imports) so it can be unit tested and reused by the UI.
  */
 export type ReplyMode = 'self' | 'allowlist' | 'everyone';

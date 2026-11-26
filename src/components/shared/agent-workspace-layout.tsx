@@ -221,7 +221,7 @@ export function AgentWorkspaceLayout({
         {liveContent ?? (
           <>
             <div className="aw-live-visual">
-              <img src={workspaceLiveImage.url} alt="ClAuthor e seus quatro agentes em vermelho, preto e branco" />
+              <img src={workspaceLiveImage.url} alt="Clauthor e seus quatro agentes em vermelho, preto e branco" />
               <div className="aw-live-shade" />
               <div className="aw-live-request">
                 <span>{state === 'idle' ? 'SEU PRÓXIMO DESAFIO' : 'EM PRODUÇÃO'}</span>

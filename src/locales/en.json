@@ -255,7 +255,7 @@
   "showcase": {
     "eyebrow": "Agent teams · AI teams",
     "title": "Create with a full AI team",
-    "sub": "ClAuthor's agent teams bring together specialized agents who work together to turn an idea into a finished result.",
+    "sub": "Clauthor's agent teams bring together specialized agents who work together to turn an idea into a finished result.",
     "hint": "Pick an agent team, explain what you need and let artificial intelligence handle the next steps.",
     "explore": "Explore agent teams",
     "createOwn": "Create my own agent team",
@@ -268,7 +268,7 @@
     "perMonth": "/month",
     "words": "{count} words",
     "millionWords": "{count}M words",
-    "creditsApart": "ClAuthor credits sold separately",
+    "creditsApart": "Clauthor credits sold separately",
     "learnMore": "Learn more",
     "useTeam": "Use agent team",
     "comingBadge": "COMING SOON",

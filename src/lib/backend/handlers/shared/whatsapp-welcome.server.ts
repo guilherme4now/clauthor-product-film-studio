@@ -72,7 +72,7 @@ export async function sendWhatsAppWelcomeOnce(
         from_me: true,
         message_type: 'text',
         body: text,
-        agent_name: 'ClAuthor',
+        agent_name: 'Clauthor',
         payload: { kind: 'connection_welcome', version: 1 },
         status: 'sending',
         attempts: 1,

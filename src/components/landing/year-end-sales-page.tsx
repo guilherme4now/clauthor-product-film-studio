@@ -102,10 +102,10 @@ export function YearEndSalesPage() {
   return (
     <main className="year-end-page">
       <header className="year-end-nav">
-        <a href="/" className="year-end-brand" aria-label="Voltar para ClAuthor">
-          <img src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="ClAuthor" />
+        <a href="/" className="year-end-brand" aria-label="Voltar para Clauthor">
+          <img src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="Clauthor" />
         </a>
-        <a className="year-end-nav-link" href="/login">Entrar no ClAuthor <ArrowRight size={15} /></a>
+        <a className="year-end-nav-link" href="/login">Entrar no Clauthor <ArrowRight size={15} /></a>
       </header>
 
       <section className="year-end-hero">
@@ -181,14 +181,14 @@ export function YearEndSalesPage() {
         <form className="year-end-form" onSubmit={handleSubmit}>
           {fields.map(([label, placeholder]) => <label key={label}>{label}<input required placeholder={placeholder} /></label>)}
           <label className="year-end-form-wide">Descrição livre do desafio<textarea required rows={5} placeholder="Exemplo: Tenho uma loja de roupas femininas e quero criar uma campanha de Natal para vender pelo WhatsApp sem depender de descontos muito altos." /></label>
-          {submitted ? <div className="year-end-success"><Check size={17} /> Briefing organizado. Para ativar seu time com segurança, continue pelo login do ClAuthor.</div> : <button className="btn-primary" type="submit">Ativar meu time de vendas <ArrowRight size={16} /></button>}
+          {submitted ? <div className="year-end-success"><Check size={17} /> Briefing organizado. Para ativar seu time com segurança, continue pelo login do Clauthor.</div> : <button className="btn-primary" type="submit">Ativar meu time de vendas <ArrowRight size={16} /></button>}
           {submitted && <a className="btn-primary year-end-login-button" href="/login">Continuar para o login <ArrowRight size={16} /></a>}
         </form>
       </section>
 
-      <section className="year-end-final"><div><span className="section-eyebrow">Próximo passo</span><h2>Sua campanha de fim de ano começa com uma conversa.</h2><p>Explique o que sua empresa vende. O time organiza a estratégia, prepara a comunicação e mostra o próximo passo.</p><a className="btn-primary" href="/login">Criar minha campanha agora <ArrowRight size={16} /></a></div><div className="year-end-final-mark"><Megaphone size={34} /><span>ClAuthor<br />Venda de Fim de Ano</span></div></section>
+      <section className="year-end-final"><div><span className="section-eyebrow">Próximo passo</span><h2>Sua campanha de fim de ano começa com uma conversa.</h2><p>Explique o que sua empresa vende. O time organiza a estratégia, prepara a comunicação e mostra o próximo passo.</p><a className="btn-primary" href="/login">Criar minha campanha agora <ArrowRight size={16} /></a></div><div className="year-end-final-mark"><Megaphone size={34} /><span>Clauthor<br />Venda de Fim de Ano</span></div></section>
 
-      <footer className="year-end-footer"><span>© ClAuthor</span><a href="/">Voltar para o site</a><a href="/termos-uso">Termos de uso</a><a href="/politica-privacidade">Privacidade</a></footer>
+      <footer className="year-end-footer"><span>© Clauthor</span><a href="/">Voltar para o site</a><a href="/termos-uso">Termos de uso</a><a href="/politica-privacidade">Privacidade</a></footer>
 
       <style>{`
         .year-end-page { min-height: 100vh; background: var(--bg); color: var(--text); }

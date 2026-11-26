@@ -60,7 +60,7 @@ function parseDecision(raw: string): { agent: string; reply: string; wants_image
     const obj = JSON.parse(cleaned);
     if (typeof obj?.reply !== "string") return null;
     return {
-      agent: typeof obj.agent === "string" && obj.agent.trim() ? obj.agent.trim().slice(0, 60) : "Equipe ClAuthor",
+      agent: typeof obj.agent === "string" && obj.agent.trim() ? obj.agent.trim().slice(0, 60) : "Equipe Clauthor",
       reply: obj.reply.slice(0, 3500),
       wants_image: obj.wants_image === true,
       image_prompt: typeof obj.image_prompt === "string" ? obj.image_prompt.slice(0, 1500) : "",
@@ -74,20 +74,20 @@ function parseDecision(raw: string): { agent: string; reply: string; wants_image
 export async function runWhatsAppBrain(admin: AnyClient, userId: string, message: string, history: HistoryItem[]): Promise<BrainOutcome> {
   const apiKey = (env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY") ?? "lovable-ai-gateway");
   if (!apiKey) {
-    return { kind: "error", userMessage: "Os agentes ainda não estão ativos: falta configurar a chave de IA no ClAuthor.", detail: "missing GEMINI_API_KEY" };
+    return { kind: "error", userMessage: "Os agentes ainda não estão ativos: falta configurar a chave de IA no Clauthor.", detail: "missing GEMINI_API_KEY" };
   }
 
   const { data: profile } = await admin.from("company_profiles")
     .select("full_name, company_name, company_segment, company_size, goals, priority_problem, tokens_used, tokens_limit, tokens_reserved")
     .eq("id", userId).maybeSingle();
-  if (!profile) return { kind: "error", userMessage: "Não encontrei sua conta no ClAuthor. Termine o cadastro no site e tente de novo.", detail: "no profile" };
+  if (!profile) return { kind: "error", userMessage: "Não encontrei sua conta no Clauthor. Termine o cadastro no site e tente de novo.", detail: "no profile" };
 
   const available = Number(profile.tokens_limit) - Number(profile.tokens_used) - Number(profile.tokens_reserved ?? 0);
   const reserved = Math.min(RESERVE_TOKENS, available);
-  if (reserved < 500) return { kind: "error", userMessage: "Seus tokens deste ciclo acabaram. Recarregue no site do ClAuthor para continuar.", detail: "quota" };
+  if (reserved < 500) return { kind: "error", userMessage: "Seus tokens deste ciclo acabaram. Recarregue no site do Clauthor para continuar.", detail: "quota" };
 
   const { error: reserveError } = await admin.rpc("reserve_agent_tokens", { p_user_id: userId, p_tokens: reserved });
-  if (reserveError) return { kind: "error", userMessage: "Seus tokens deste ciclo acabaram. Recarregue no site do ClAuthor para continuar.", detail: reserveError.message };
+  if (reserveError) return { kind: "error", userMessage: "Seus tokens deste ciclo acabaram. Recarregue no site do Clauthor para continuar.", detail: reserveError.message };
 
   let used = 0;
   const settle = async () => {
@@ -107,7 +107,7 @@ export async function runWhatsAppBrain(admin: AnyClient, userId: string, message
       `Responsável: ${profile.full_name}`,
     ].filter(Boolean).join("\n");
 
-    const system = `Você é o coordenador da equipe de agentes de IA do ClAuthor, conversando pelo WhatsApp com um cliente.
+    const system = `Você é o coordenador da equipe de agentes de IA do Clauthor, conversando pelo WhatsApp com um cliente.
 Escolha o especialista mais adequado para cada mensagem e responda como ele, em português do Brasil, de forma prática e curta (máximo 1200 caracteres), com formatação de WhatsApp (*negrito*, listas com •). Nunca use markdown de títulos (#).
 
 Equipe:
@@ -117,13 +117,13 @@ Dados do cliente:
 ${company}
 
 Quando o cliente pedir uma imagem, arte, foto ou banner, use o Diretor de Arte: wants_image=true, image_prompt com uma descrição visual detalhada em inglês (produto, cenário, luz, estilo, sem texto na imagem salvo se pedido) e reply com uma legenda curta para a imagem.
-Para vídeos, explique que o vídeo é feito no Estúdio do site ClAuthor (10, 14 ou 20 segundos) a partir da imagem escolhida.
+Para vídeos, explique que o vídeo é feito no Estúdio do site Clauthor (10, 14 ou 20 segundos) a partir da imagem escolhida.
 
 Responda SOMENTE em JSON: {"agent": "<nome do especialista>", "reply": "<texto>", "wants_image": <true|false>, "image_prompt": "<texto ou vazio>"}`;
 
     const contents = history
       .filter((h) => h.body)
-      .map((h) => ({ role: h.direction === "out" ? "model" : "user", parts: [{ text: h.direction === "out" ? JSON.stringify({ agent: h.agent_name ?? "Equipe ClAuthor", reply: h.body, wants_image: false, image_prompt: "" }) : h.body! }] }));
+      .map((h) => ({ role: h.direction === "out" ? "model" : "user", parts: [{ text: h.direction === "out" ? JSON.stringify({ agent: h.agent_name ?? "Equipe Clauthor", reply: h.body, wants_image: false, image_prompt: "" }) : h.body! }] }));
     contents.push({ role: "user", parts: [{ text: message.slice(0, 4000) }] });
 
     const textResult = await gemini(apiKey, TEXT_MODEL, {
@@ -137,7 +137,7 @@ Responda SOMENTE em JSON: {"agent": "<nome do especialista>", "reply": "<texto>"
     }
     used += tokensOf(textResult.data);
     const raw = parts(textResult.data).map((p: any) => p.text ?? "").join("");
-    const decision = parseDecision(raw) ?? { agent: "Equipe ClAuthor", reply: raw.slice(0, 3500), wants_image: false, image_prompt: "" };
+    const decision = parseDecision(raw) ?? { agent: "Equipe Clauthor", reply: raw.slice(0, 3500), wants_image: false, image_prompt: "" };
 
     if (decision.wants_image && decision.image_prompt) {
       const imageResult = await gemini(apiKey, IMAGE_MODEL, {

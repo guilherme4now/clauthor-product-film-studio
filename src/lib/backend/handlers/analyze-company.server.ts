@@ -154,7 +154,7 @@ export async function handler(req: Request): Promise<Response> {
     let fetchOk = false;
     try {
       const fetchResp = await fetch(normalizedUrl, {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; ClAuthorBot/1.0)" },
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; ClauthorBot/1.0)" },
         signal: AbortSignal.timeout(8000),
       });
       if (fetchResp.ok) {

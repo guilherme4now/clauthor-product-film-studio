@@ -101,7 +101,7 @@ export async function handler(req: Request): Promise<Response> {
         user_id: userId, instance_name: instanceName, status: "connecting", last_error: null, last_checked_at: now(), updated_at: now(),
       }, { onConflict: "user_id" });
       if (upsertError) {
-        if (upsertError.code === "23505") return json({ error: "Esta instância ou número já está sendo usado por outra conexão do ClAuthor." }, 409);
+        if (upsertError.code === "23505") return json({ error: "Esta instância ou número já está sendo usado por outra conexão do Clauthor." }, 409);
         return json({ error: "Não foi possível salvar a conexão." }, 500);
       }
 

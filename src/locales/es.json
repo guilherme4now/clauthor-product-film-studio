@@ -255,7 +255,7 @@
   "showcase": {
     "eyebrow": "Equipos de agentes · equipos de IA",
     "title": "Crea con un equipo entero de IA",
-    "sub": "Los equipos de agentes de ClAuthor reúnen agentes especializados que trabajan juntos para convertir una idea en un resultado listo.",
+    "sub": "Los equipos de agentes de Clauthor reúnen agentes especializados que trabajan juntos para convertir una idea en un resultado listo.",
     "hint": "Elige un equipo de agentes, explica lo que necesitas y deja que la inteligencia artificial se encargue de los siguientes pasos.",
     "explore": "Explorar equipos de agentes",
     "createOwn": "Crear mi propio equipo de agentes",
@@ -268,7 +268,7 @@
     "perMonth": "/mes",
     "words": "{count} palabras",
     "millionWords": "{count}M palabras",
-    "creditsApart": "Créditos ClAuthor por separado",
+    "creditsApart": "Créditos Clauthor por separado",
     "learnMore": "Conocer",
     "useTeam": "Usar equipo de agentes",
     "comingBadge": "PRÓXIMAMENTE",

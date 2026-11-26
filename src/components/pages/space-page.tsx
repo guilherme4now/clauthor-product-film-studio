@@ -757,7 +757,7 @@ function SpaceContent() {
               roster={conversationRoster}
               className="ms-home-workspace"
               liveMode="popover"
-              teamName={view === 'reels' ? 'Produção de Reels IA' : view === 'influencer' ? 'Influencer IA' : view === 'explore' ? 'Times de Agentes' : 'ClAuthor Studio'}
+              teamName={view === 'reels' ? 'Produção de Reels IA' : view === 'influencer' ? 'Influencer IA' : view === 'explore' ? 'Times de Agentes' : 'Clauthor Studio'}
               headerActions={workspaceChips}
               liveContent={view === 'influencer' && influencerActivity.video ? (
                 <div className="infl-workspace-live">
@@ -779,7 +779,7 @@ function SpaceContent() {
                       <span className="ms-msg-avatar" aria-hidden="true">{message.role === 'user' ? <UserRound size={15} /> : <Zap size={15} />}</span>
                       <div className="ms-msg-bubble">
                         <span className={message.role === 'assistant' ? 'ms-msg-author' : 'sr-only'}>
-                          {message.role === 'user' ? 'Você' : 'ClAuthor'}
+                          {message.role === 'user' ? 'Você' : 'Clauthor'}
                         </span>
                         <p>{message.text}</p>
                       </div>
@@ -789,7 +789,7 @@ function SpaceContent() {
                     <div className="ms-conversation-message is-assistant is-thinking">
                       <span className="ms-msg-avatar" aria-hidden="true"><Zap size={15} /></span>
                       <div className="ms-msg-bubble">
-                        <span className="ms-msg-author">ClAuthor</span>
+                        <span className="ms-msg-author">Clauthor</span>
                         <p className="ms-thinking-line">
                           <LoaderCircle size={14} className="ms-spinner" />
                           <span>Escolhendo o melhor time para seu pedido…</span>
@@ -812,7 +812,7 @@ function SpaceContent() {
                   {view === 'explore' && (
                     <section className="ms-conversation-card ms-conversation-explore" aria-label="Times disponíveis dentro do chat">
                       <div className="ms-conversation-card-heading">
-                        <span>ClAuthor</span>
+                        <span>Clauthor</span>
                         <h2>Qual time você quer chamar para esta conversa?</h2>
                         <p>Escolha nos cartões. Reels IA, War Room de Anúncios e Influencer IA abrem aqui; os demais continuam sinalizados como em breve.</p>
                       </div>
@@ -1349,6 +1349,11 @@ function SpaceContent() {
                 <div className="ms-account-row"><strong>{profile.full_name}</strong></div>
                 <div className="ms-account-row"><span>Empresa</span><strong>{profile.company_name}</strong></div>
                 <div className="ms-account-row"><span>Segmento</span><strong>{profile.company_segment || '—'}</strong></div>
+                <div style={{ marginTop: 10 }}>
+                  <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setView('integrations')}>
+                    <Link2 size={13} /> Gerenciar Integrações &amp; WhatsApp
+                  </button>
+                </div>
               </div>
               <div className="ms-account-section">
                 <span className="ms-account-label">Assinatura</span>

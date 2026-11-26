@@ -34,7 +34,7 @@ const responseSchema = (variationCount: number) => ({
   },
 });
 
-const SYSTEM_PROMPT = `Você coordena o Time de Produção de Reels IA da ClAuthor.
+const SYSTEM_PROMPT = `Você coordena o Time de Produção de Reels IA da Clauthor.
 Trabalhe como Líder de Produção, Estrategista, Roteirista e Copywriter para criar conteúdo original para Instagram.
 Regras obrigatórias:
 - Escreva no idioma pedido pelo cliente e respeite nicho, produto, público, objetivo, tom e CTA.

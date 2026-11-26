@@ -46,7 +46,7 @@ export const createTokenCheckoutSession = createServerFn({ method: 'POST' })
     const params = new URLSearchParams({
       mode: 'payment',
       'line_items[0][price_data][currency]': 'brl',
-      'line_items[0][price_data][product_data][name]': `ClAuthor · ${pack.label}`,
+      'line_items[0][price_data][product_data][name]': `Clauthor · ${pack.label}`,
       'line_items[0][price_data][product_data][description]': `${pack.tokens.toLocaleString('pt-BR')} tokens para uso nos agentes de IA`,
       'line_items[0][price_data][unit_amount]': String(pack.priceBrl * 100),
       'line_items[0][quantity]': '1',
@@ -242,7 +242,7 @@ export const createTeamUpgradeCheckoutSession = createServerFn({ method: 'POST' 
     const params = new URLSearchParams({
       mode: 'subscription',
       'line_items[0][price_data][currency]': 'brl',
-      'line_items[0][price_data][product_data][name]': `ClAuthor · ${data.squadName}`,
+      'line_items[0][price_data][product_data][name]': `Clauthor · ${data.squadName}`,
       'line_items[0][price_data][product_data][description]': 'Assinatura mensal do time de agentes de IA',
       'line_items[0][price_data][unit_amount]': String(Math.round(data.priceBrl * 100)),
       'line_items[0][price_data][recurring][interval]': 'month',

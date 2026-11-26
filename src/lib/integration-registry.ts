@@ -218,7 +218,7 @@ export const integrationRegistry: IntegrationDef[] = [
       { key: 'username', label: 'SMTP Username', type: 'text', required: true, isSecret: false },
       { key: 'password', label: 'SMTP Password', type: 'password', required: true, isSecret: true },
       { key: 'encryption', label: 'Criptografia', type: 'select', required: false, isSecret: false, options: ['none', 'TLS', 'SSL'] },
-      { key: 'sender_name', label: 'Nome do remetente', type: 'text', required: true, isSecret: false, placeholder: 'ClAuthor' },
+      { key: 'sender_name', label: 'Nome do remetente', type: 'text', required: true, isSecret: false, placeholder: 'Clauthor' },
       { key: 'sender_email', label: 'E-mail do remetente', type: 'text', required: true, isSecret: false, placeholder: 'noreply@clauthor.com' },
       { key: 'reply_to', label: 'Reply-to', type: 'text', required: false, isSecret: false },
     ],

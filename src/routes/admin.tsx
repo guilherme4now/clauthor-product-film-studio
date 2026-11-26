@@ -6,8 +6,8 @@ import { buildSimpleHead } from "@/lib/i18n/seo";
 export const Route = createFileRoute("/admin")({
   ssr: false,
   head: () => ({
-    ...buildSimpleHead("Painel administrativo | ClAuthor", "Gestão de contas, agentes, times, tokens e integrações do ClAuthor."),
-    meta: [...buildSimpleHead("Painel administrativo | ClAuthor", "Gestão de contas, agentes, times, tokens e integrações do ClAuthor.").meta, { name: "robots", content: "noindex" }],
+    ...buildSimpleHead("Painel administrativo | Clauthor", "Gestão de contas, agentes, times, tokens e integrações do Clauthor."),
+    meta: [...buildSimpleHead("Painel administrativo | Clauthor", "Gestão de contas, agentes, times, tokens e integrações do Clauthor.").meta, { name: "robots", content: "noindex" }],
   }),
   component: AdminPage,
 });

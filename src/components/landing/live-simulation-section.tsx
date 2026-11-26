@@ -154,7 +154,7 @@ export function LiveSimulationSection({ compact = false }: { compact?: boolean }
 
         <aside className="live-activity">
           <div className="live-action-visual">
-            <img src={workspaceLiveImage.url} alt="ClAuthor e seus quatro agentes em vermelho, preto e branco" />
+            <img src={workspaceLiveImage.url} alt="Clauthor e seus quatro agentes em vermelho, preto e branco" />
             <span className="live-action-label"><i /> LIVE ACTION</span>
           </div>
           <div className="live-activity-header">

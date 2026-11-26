@@ -144,7 +144,7 @@ export function WhatsAppConnectionPanel({ userId, onClose, onStateChange }: Prop
         <button className="ms-modal-close" aria-label="Fechar" onClick={onClose}><X size={18} /></button>
         <div className="ms-modal-icon"><MessageCircle size={28} /></div>
         <h2>Conectar seu WhatsApp</h2>
-        <p>Esta conexão pertence somente à sua conta do ClAuthor. Depois de conectar, as mensagens serão encaminhadas para os agentes desta conta.</p>
+        <p>Esta conexão pertence somente à sua conta do Clauthor. Depois de conectar, as mensagens serão encaminhadas para os agentes desta conta.</p>
         <div className="ms-modal-note"><ShieldCheck size={14} /> O token da Evolution fica no backend e não é exposto ao usuário.</div>
 
         <label style={{ display: 'grid', gap: 6, textAlign: 'left', marginTop: 12 }}>

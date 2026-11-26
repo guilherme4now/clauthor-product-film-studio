@@ -103,11 +103,12 @@ const TEAM_VISUALS: TeamVisual[] = [
 ];
 
 export const EXECUTIVE_BOARD: TeamAgent[] = [
-  { name: 'ClAuthor (CEO)', role: 'CEO · Direção Criativa & Visão Suprema' },
+  { name: 'Clauthor (CEO)', role: 'CEO · Direção Criativa & Visão Suprema' },
   { name: 'CMO', role: 'Chief Marketing Officer · Oferta & Conversão' },
   { name: 'CDO', role: 'Chief Design Officer · Estética & Experiência' },
   { name: 'CFO', role: 'Chief Financial Officer · ROI, Margem & Lucro' },
   { name: 'CTO', role: 'Chief Technology Officer · Automação & Escala' },
+  { name: 'CIO', role: 'Chief Information Officer · Dados, Segurança & Inteligência' },
 ];
 
 function mergeWithExecutiveBoard(specialists: TeamAgent[] = []): TeamAgent[] {

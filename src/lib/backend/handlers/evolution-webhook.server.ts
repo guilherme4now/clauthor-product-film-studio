@@ -144,7 +144,7 @@ async function processMessage(admin: AnyClient, cfg: EvolutionConfig | null, con
     return "no_evolution";
   }
 
-  const agent = outcome.kind === "error" ? "ClAuthor" : outcome.agent;
+  const agent = outcome.kind === "error" ? "Clauthor" : outcome.agent;
   const replyText = `${AGENT_MARKER} *${agent}*\n${outcome.kind === "error" ? outcome.userMessage : outcome.text}`;
   const sent = outcome.kind === "image"
     ? await sendImage(cfg, conn.instance_name, decision.replyTo, outcome.imageBase64, outcome.mimeType, replyText.slice(0, 1000))

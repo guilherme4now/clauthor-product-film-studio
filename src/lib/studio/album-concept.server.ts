@@ -44,7 +44,7 @@ function conceptSchema(pieceCount: number) {
   };
 }
 
-const SYSTEM_PROMPT = `Você é o diretor de criação de uma equipe de agentes de marketing da ClAuthor.
+const SYSTEM_PROMPT = `Você é o diretor de criação de uma equipe de agentes de marketing da Clauthor.
 Crie a proposta de conceito de um álbum de imagens para redes sociais, em português do Brasil.
 Regras:
 - Use o objetivo, o público e o produto informados pelo cliente; não invente preços, descontos, prazos, prêmios ou dados que ele não deu.

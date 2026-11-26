@@ -13,7 +13,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * ClAuthor design system.
+ * Clauthor design system.
  *
  * The source app reads colors as HSL triplets (`hsl(var(--scheme-x) / .1)`) in inline styles,
  * so the canonical palette is the --scheme-* triplets below. The shadcn variables and the

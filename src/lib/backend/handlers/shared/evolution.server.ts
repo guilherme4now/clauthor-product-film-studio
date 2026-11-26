@@ -1,6 +1,6 @@
 import { env, type AnyClient } from "../../clients.server";
 
-/** ClAuthor's own Evolution API server; EVOLUTION_API_URL overrides it. */
+/** Clauthor's own Evolution API server; EVOLUTION_API_URL overrides it. */
 const DEFAULT_EVOLUTION_URL = "https://evolution-clauthor.g8prospect.com";
 /** Stable public address of this app; APP_PUBLIC_URL overrides it (set it to the published URL). */
 const DEFAULT_APP_URL = "https://project--0a528196-5f93-4c02-ab33-f41744519b93-dev.lovable.app";

@@ -276,7 +276,7 @@ export function ActivityDashboard({
                 <div className="activity-message-list">
                   {selectedThread.messages.map((message) => (
                     <div key={message.id} className={cn('activity-message', message.direction === 'out' && 'is-agent')}>
-                      <span>{message.direction === 'out' ? (message.agent_name ?? 'ClAuthor') : 'Mensagem recebida'}</span>
+                      <span>{message.direction === 'out' ? (message.agent_name ?? 'Clauthor') : 'Mensagem recebida'}</span>
                       <p>{messagePreview(message)}</p>
                       <small>{formatDateTime(message.created_at)}{message.direction === 'out' && message.status === 'failed' ? ' · falha no envio' : ''}</small>
                     </div>

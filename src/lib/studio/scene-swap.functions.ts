@@ -81,7 +81,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
     const subjectMime = normalizeImageMime(data.subjectMimeType, 'subject');
     const prompt = [
-      `You are the ClAuthor Seasonal Creation Team (Art Director + Studio Lighting + Visual Preservation).`,
+      `You are the Clauthor Seasonal Creation Team (Art Director + Studio Lighting + Visual Preservation).`,
       `Image 1 is the target campaign scene: "${data.sceneTitle}" (${data.scenePrompt}).`,
       `Image 2 is the user's real subject photo.`,
       `Keep the exact background, design structure, props, lighting, color grading and framing of Image 1.`,

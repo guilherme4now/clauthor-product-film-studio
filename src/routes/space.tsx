@@ -6,8 +6,8 @@ import { buildSimpleHead } from "@/lib/i18n/seo";
 export const Route = createFileRoute("/space")({
   ssr: false,
   head: () => ({
-    ...buildSimpleHead("Workspace | ClAuthor", "Seu espaço de trabalho com times de agentes de IA."),
-    meta: [...buildSimpleHead("Workspace | ClAuthor", "Seu espaço de trabalho com times de agentes de IA.").meta, { name: "robots", content: "noindex" }],
+    ...buildSimpleHead("Workspace | Clauthor", "Seu espaço de trabalho com times de agentes de IA."),
+    meta: [...buildSimpleHead("Workspace | Clauthor", "Seu espaço de trabalho com times de agentes de IA.").meta, { name: "robots", content: "noindex" }],
   }),
   component: SpacePage,
 });
