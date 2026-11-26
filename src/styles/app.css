@@ -1961,9 +1961,9 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .ms-home-workspace.is-live-popover {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
-  height: calc(100vh - 118px);
+  height: calc(100vh - 84px);
   min-height: 540px;
-  max-height: calc(100vh - 118px);
+  max-height: calc(100vh - 84px);
   border: 1px solid var(--border);
   border-radius: 20px;
   background: var(--bg) !important;
@@ -2155,6 +2155,25 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+.aw-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 1080px) {
+  .aw-header-actions .ms-token-chip-pct,
+  .aw-header-actions .ms-token-chip-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .aw-header-actions {
+    display: none;
+  }
 }
 
 .aw-sidebar-toggle {

@@ -608,23 +608,29 @@ function SpaceContent() {
     activity: 'Acompanhamento',
   };
 
+  const workspaceChips = (
+    <>
+      <div className="ms-credit-chip" title="Créditos para gerar vídeos">
+        <Sparkles size={12} /><span>{profile.credits} créditos</span>
+      </div>
+      <div className={cn('ms-token-chip', tokenPercent >= 80 && 'is-warning', tokenPercent >= 95 && 'is-critical')} title={TOKEN_TOOLTIP}>
+        <Zap size={11} />
+        <span className="ms-token-chip-label">{tokensToWords(profile.tokens_used)}<i>/</i>{tokensToWords(profile.tokens_limit)}</span>
+        <span className="ms-token-chip-pct">{tokenPercent}%</span>
+        <div className="ms-token-chip-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
+      </div>
+    </>
+  );
+
   return (
     <div className="app-content-wide workspace-surface">
-      {/* Token chip + title */}
-      <div className="ms-workspace-heading">
-        <h1>{headerTitle[view]}</h1>
-        <div>
-          <div className="ms-credit-chip" title="Créditos para gerar vídeos">
-            <Sparkles size={12} /><span>{profile.credits} créditos</span>
-          </div>
-          <div className={cn('ms-token-chip', tokenPercent >= 80 && 'is-warning', tokenPercent >= 95 && 'is-critical')} title={TOKEN_TOOLTIP}>
-            <Zap size={11} />
-            <span className="ms-token-chip-label">{tokensToWords(profile.tokens_used)}<i>/</i>{tokensToWords(profile.tokens_limit)}</span>
-            <span className="ms-token-chip-pct">{tokenPercent}%</span>
-            <div className="ms-token-chip-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
-          </div>
+      {/* Token chip + title (hidden in conversation view because it lives inside the unified chat header) */}
+      {!isConversationView && (
+        <div className="ms-workspace-heading">
+          <h1>{headerTitle[view]}</h1>
+          <div>{workspaceChips}</div>
         </div>
-      </div>
+      )}
 
       <div className="ms-content-body">
           {/* ── One persistent conversation for messages, teams, creation and approvals ── */}
@@ -637,6 +643,7 @@ function SpaceContent() {
               className="ms-home-workspace"
               liveMode="popover"
               teamName={view === 'reels' ? 'Produção de Reels IA' : view === 'influencer' ? 'Influencer IA' : view === 'explore' ? 'Times de Agentes' : 'ClAuthor Studio'}
+              headerActions={workspaceChips}
               liveContent={view === 'influencer' && influencerActivity.video ? (
                 <div className="infl-workspace-live">
                   <VideoProgressPanel

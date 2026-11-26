@@ -43,6 +43,7 @@ export function AgentWorkspaceLayout({
   chatOnly = false,
   liveMode = 'panel',
   teamName = 'Time ativo',
+  headerActions,
 }: {
   children: ReactNode;
   state: AgentSceneState;
@@ -55,6 +56,7 @@ export function AgentWorkspaceLayout({
   /** 'popover' keeps the conversation as the only column; Live action opens from a pill. */
   liveMode?: 'panel' | 'popover';
   teamName?: string;
+  headerActions?: ReactNode;
 }) {
   const [liveOpen, setLiveOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -190,6 +192,7 @@ export function AgentWorkspaceLayout({
               </div>
             </div>
             <div className="aw-header-right">
+              {headerActions && <div className="aw-header-actions">{headerActions}</div>}
               <span className={cn('aw-live-badge', `is-${state}`)}>{stateLabel}</span>
               <button type="button" className="aw-live-pill" aria-expanded={liveOpen} onClick={() => setLiveOpen((v) => !v)}>
                 <span className={cn('aw-live-dot', state === 'working' && 'is-active')} />
