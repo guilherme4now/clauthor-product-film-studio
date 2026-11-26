@@ -97,6 +97,9 @@ const TEAM_VISUALS: TeamVisual[] = [
   { id: 'squad-oferta-irresistivel', accent: '#eab308', icon: TrendingUp, price: 197, tokenBudget: 14_000_000 },
   { id: 'squad-closer-dm', accent: '#10b981', icon: MessageCircle, price: 147, tokenBudget: 10_000_000 },
   { id: 'squad-hooks-3s', accent: '#e11d48', icon: Flame, price: 117, tokenBudget: 8_000_000 },
+  { id: 'squad-atendimento-vip', accent: '#06b6d4', icon: MessageCircle, price: 167, tokenBudget: 12_000_000 },
+  { id: 'squad-seo-organico', accent: '#3b82f6', icon: TrendingUp, price: 147, tokenBudget: 10_000_000 },
+  { id: 'squad-cfo-lucro', accent: '#eab308', icon: ShieldCheck, price: 217, tokenBudget: 14_000_000 },
 ];
 
 export function buildTeamTemplates(copy: Record<string, TeamCopy>): TeamTemplate[] {

@@ -88,7 +88,7 @@ const CREATIVE_TEAM_IDS = new Set([
   'squad-trend-remixer', 'squad-whatsapp-video', 'squad-carrossel-viral', 'squad-hooks-3s',
 ]);
 
-const LEGAL_TEAM_IDS = new Set(['squad-juridico', 'squad-reputacao']);
+const LEGAL_TEAM_IDS = new Set(['squad-juridico', 'squad-reputacao', 'squad-cfo-lucro']);
 
 function getTeamCategory(teamId: string): Exclude<AgentCategory, 'all' | 'active'> {
   if (CREATIVE_TEAM_IDS.has(teamId)) return 'creative';

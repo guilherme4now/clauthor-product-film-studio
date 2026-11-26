@@ -18,6 +18,14 @@ export type NeedId =
   | 'video'
   | 'reputation'
   | 'social_seller'
+  | 'spy_concorrentes'
+  | 'carrossel_viral'
+  | 'oferta_irresistivel'
+  | 'closer_dm'
+  | 'hooks_3s'
+  | 'atendimento_vip'
+  | 'seo_organico'
+  | 'cfo_lucro'
   | 'custom';
 
 export interface BriefingField {
@@ -53,6 +61,14 @@ export const ALLOWED_SQUAD_IDS = [
   'squad-copywriting',
   'squad-redes-sociais',
   'squad-videos-virais',
+  'squad-spy-concorrentes',
+  'squad-carrossel-viral',
+  'squad-oferta-irresistivel',
+  'squad-closer-dm',
+  'squad-hooks-3s',
+  'squad-atendimento-vip',
+  'squad-seo-organico',
+  'squad-cfo-lucro',
 ] as const;
 
 export const needs: NeedConfig[] = [
@@ -174,6 +190,114 @@ export const needs: NeedConfig[] = [
     ],
     deliveryPreview: 'Você receberá: análise dos sinais de interesse e recomendação do próximo passo.',
     limitationNotice: 'O time de agentes organiza os sinais e recomenda o próximo passo. Ele não contata o lead nem altera o CRM sem aprovação e integração real.',
+  },
+  {
+    id: 'spy_concorrentes',
+    title: 'Quero espionar um concorrente e criar um contra-ataque',
+    description: 'Mapeie ganchos, promessas e brechas da oferta concorrente.',
+    icon: TrendingUp,
+    accent: '#f97316',
+    squadId: 'squad-spy-concorrentes',
+    briefingFields: [
+      { key: 'concorrente', label: 'Nome ou link do concorrente', placeholder: 'Ex.: @concorrente ou https://...', type: 'text', required: true },
+      { key: 'seu_produto', label: 'Seu produto e diferencial', placeholder: 'O que você vende e por que é melhor', type: 'textarea', required: true },
+      { key: 'canal', label: 'Onde quer superar', placeholder: 'Meta Ads, TikTok, Google ou página de vendas', type: 'text', required: false },
+    ],
+    deliveryPreview: 'Você receberá: mapa de brechas do concorrente e 5 novos ângulos de anúncio prontos.',
+  },
+  {
+    id: 'carrossel_viral',
+    title: 'Quero um carrossel viral de 10 slides',
+    description: 'Capa magnética, slides prontos para salvar e legenda estratégica.',
+    icon: Sparkles,
+    accent: '#ec4899',
+    squadId: 'squad-carrossel-viral',
+    briefingFields: [
+      { key: 'tema', label: 'Tema ou ideia central', placeholder: 'Ex.: 5 erros que fazem lojas perder vendas no checkout', type: 'textarea', required: true },
+      { key: 'rede', label: 'Rede principal', placeholder: 'Instagram, LinkedIn ou ambos', type: 'text', required: true },
+      { key: 'cta', label: 'Chamada final', placeholder: 'Ex.: Salve este post ou comente QUERO', type: 'text', required: false },
+    ],
+    deliveryPreview: 'Você receberá: texto exato dos 10 slides + legenda + CTA de salvamento.',
+  },
+  {
+    id: 'oferta_irresistivel',
+    title: 'Quero montar uma oferta irresistível e VSL',
+    description: 'Empilhe valor, bônus, garantia e roteiro de vendas sem baixar preço.',
+    icon: TrendingUp,
+    accent: '#eab308',
+    squadId: 'squad-oferta-irresistivel',
+    briefingFields: [
+      { key: 'produto', label: 'Produto e preço atual', placeholder: 'Ex.: Curso ou produto físico de R$ 297', type: 'text', required: true },
+      { key: 'dor', label: 'Maior dor do comprador', placeholder: 'O que impede o cliente de comprar hoje?', type: 'textarea', required: true },
+      { key: 'bonus', label: 'O que você pode incluir de bônus/garantia', placeholder: 'Ex.: 7 dias de garantia, brinde, suporte', type: 'text', required: false },
+    ],
+    deliveryPreview: 'Você receberá: estrutura da oferta irresistível, bônus, garantia e roteiro de VSL.',
+  },
+  {
+    id: 'closer_dm',
+    title: 'Quero scripts de fechamento para Direct e WhatsApp',
+    description: 'Respostas humanas para fechar PIX/cartão e contornar objeções.',
+    icon: MessageCircle,
+    accent: '#10b981',
+    squadId: 'squad-closer-dm',
+    briefingFields: [
+      { key: 'produto', label: 'O que você vende e ticket', placeholder: 'Ex.: Perfume R$ 189 ou consultoria R$ 1.200', type: 'text', required: true },
+      { key: 'objecoes', label: 'Principais objeções que recebe', placeholder: 'Ex.: tá caro, vou pensar, frete alto', type: 'textarea', required: true },
+      { key: 'canal', label: 'Canal', placeholder: 'WhatsApp, Instagram Direct ou ambos', type: 'text', required: false },
+    ],
+    deliveryPreview: 'Você receberá: árvore de conversa, respostas para objeções e follow-up de fechamento.',
+  },
+  {
+    id: 'hooks_3s',
+    title: 'Quero 10 hooks de 3 segundos para meus vídeos',
+    description: 'Aberturas visuais e faladas para multiplicar retenção no início do vídeo.',
+    icon: Video,
+    accent: '#e11d48',
+    squadId: 'squad-hooks-3s',
+    briefingFields: [
+      { key: 'assunto', label: 'Produto ou assunto do vídeo', placeholder: 'Ex.: Demonstração de sérum anti-manchas', type: 'textarea', required: true },
+      { key: 'publico', label: 'Quem precisa parar o scroll', placeholder: 'Ex.: Mulheres de 25 a 45 anos', type: 'text', required: true },
+    ],
+    deliveryPreview: 'Você receberá: 10 ganchos prontos (texto na tela + fala inicial + cena dos 3s).',
+  },
+  {
+    id: 'atendimento_vip',
+    title: 'Quero montar meu agente de atendimento 24h no WhatsApp',
+    description: 'Playbook de triagem, FAQ humanizado e agendamento automático.',
+    icon: MessageCircle,
+    accent: '#06b6d4',
+    squadId: 'squad-atendimento-vip',
+    briefingFields: [
+      { key: 'negocio', label: 'Seu negócio e serviços/produtos', placeholder: 'Ex.: Clínica estética, e-commerce de moda', type: 'textarea', required: true },
+      { key: 'duvidas', label: 'Dúvidas mais comuns dos clientes', placeholder: 'Preço, prazo, localização, formas de pagamento', type: 'textarea', required: true },
+    ],
+    deliveryPreview: 'Você receberá: playbook completo de atendimento 24h, triagem e FAQ humanizado.',
+  },
+  {
+    id: 'seo_organico',
+    title: 'Quero ranquear no Google e YouTube sem pagar anúncios',
+    description: 'Artigos e pautas SEO com foco em intenção de compra.',
+    icon: FileText,
+    accent: '#3b82f6',
+    squadId: 'squad-seo-organico',
+    briefingFields: [
+      { key: 'nicho', label: 'Produto ou palavra-chave principal', placeholder: 'Ex.: Perfume árabe masculino original', type: 'text', required: true },
+      { key: 'formato', label: 'Formato desejado', placeholder: 'Artigo de blog, roteiro YouTube ou página de venda', type: 'text', required: true },
+    ],
+    deliveryPreview: 'Você receberá: estrutura de keywords, títulos H2/H3, conteúdo completo e CTA orgânico.',
+  },
+  {
+    id: 'cfo_lucro',
+    title: 'Quero calcular margem, preço ideal e CPA máximo',
+    description: 'Planejamento financeiro de lucro real para escalar com segurança.',
+    icon: ShieldCheck,
+    accent: '#eab308',
+    squadId: 'squad-cfo-lucro',
+    briefingFields: [
+      { key: 'custos', label: 'Custo do produto, taxas e preço de venda', placeholder: 'Ex.: Custo R$ 42, taxa 8%, venda R$ 149', type: 'textarea', required: true },
+      { key: 'meta', label: 'Meta de lucro ou volume mensal', placeholder: 'Ex.: Lucrar R$ 20 mil/mês', type: 'text', required: false },
+    ],
+    deliveryPreview: 'Você receberá: margem líquida unitária, CPA máximo de tráfego e sugestão de combos.',
   },
   {
     id: 'custom',

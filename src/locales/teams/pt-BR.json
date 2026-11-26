@@ -420,5 +420,44 @@
     "howItWorks": "Você envia a ideia ou produto e o time entrega 10 variações de abertura prontas para gravar ou usar na faixa do Reel.",
     "examples": ["10 hooks para tráfego pago", "Abertura polêmica/curiosa", "Hook visual sem áudio"],
     "executionSteps": ["Análise", "10 Hooks", "Direção visual", "Entrega"]
+  },
+  "squad-atendimento-vip": {
+    "name": "Time Agente de Atendimento 24h & Triagem",
+    "description": "Monta o playbook completo do seu atendente de IA para WhatsApp e site: triagem, FAQ inteligente, qualificação e agendamento sem perder leads.",
+    "agents": [
+      { "name": "Arquiteto de Triagem", "role": "Roteiro de boas-vindas e filtro" },
+      { "name": "Especialista em FAQ", "role": "Respostas rápidas sem robotização" },
+      { "name": "Agendador VIP", "role": "Conversão para reunião ou compra" }
+    ],
+    "briefingExample": "Crie o roteiro e as respostas do meu agente de WhatsApp para clínica estética agendar avaliações.",
+    "howItWorks": "Recebe seus serviços, horários e dúvidas frequentes e entrega o fluxo completo de atendimento 24h pronto para uso.",
+    "examples": ["Playbook de WhatsApp 24h", "Triagem de clientes quentes", "FAQ humanizado"],
+    "executionSteps": ["Serviços", "Triagem", "FAQ", "Playbook"]
+  },
+  "squad-seo-organico": {
+    "name": "Time SEO, Google & Tráfego Orgânico",
+    "description": "Cria artigos, pautas de YouTube e páginas otimizadas para ranquear no Google e atrair compradores todos os dias sem gastar com anúncios.",
+    "agents": [
+      { "name": "Pesquisador de Keywords", "role": "Termos com intenção de compra" },
+      { "name": "Redator SEO", "role": "Artigo estruturado para Google" },
+      { "name": "Otimizador de Conversão", "role": "CTAs orgânicos dentro do texto" }
+    ],
+    "briefingExample": "Crie um artigo otimizado para ranquear no Google para quem procura perfume árabe masculino original.",
+    "howItWorks": "Mapeia palavras-chave de fundo de funil e entrega o conteúdo completo com títulos, H2/H3 e meta description.",
+    "examples": ["Artigo de blog que vende", "Roteiro SEO para YouTube", "Página de captura orgânica"],
+    "executionSteps": ["Keywords", "Estrutura", "Redação", "Revisão SEO"]
+  },
+  "squad-cfo-lucro": {
+    "name": "Time CFO IA, Margem & Precificação",
+    "description": "Analisa custos, margem líquida, CAC, LTV e precificação ideal para garantir que você escale suas vendas com lucro real no bolso.",
+    "agents": [
+      { "name": "Analista de Margem", "role": "Custo, imposto e lucro unitário" },
+      { "name": "Estrategista de Preço", "role": "Ancoragem e combos lucrativos" },
+      { "name": "CFO de Escala", "role": "Meta de CPA e ponto de equilíbrio" }
+    ],
+    "briefingExample": "Calcule meu preço ideal e CPA máximo para um produto que custa R$ 42 e vendo a R$ 149.",
+    "howItWorks": "Recebe seus custos e taxas e entrega tabela de lucro, CPA máximo de tráfego pago e sugestões de kits para aumentar o ticket médio.",
+    "examples": ["Cálculo de CPA máximo", "Precificação com lucro real", "Estrutura de combos e upsell"],
+    "executionSteps": ["Custos", "Margens", "Precificação", "Plano CFO"]
   }
 }
