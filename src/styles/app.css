@@ -1954,10 +1954,16 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
    ===================================================================== */
 
 /* 1. Workspace Grid & Collapsible Agent Sidebar */
+.ms-workspace-heading {
+  margin-bottom: 12px;
+}
+
 .ms-home-workspace.is-live-popover {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
-  min-height: calc(100vh - 112px);
+  height: calc(100vh - 118px);
+  min-height: 540px;
+  max-height: calc(100vh - 118px);
   border: 1px solid var(--border);
   border-radius: 20px;
   background: var(--bg) !important;
@@ -2122,10 +2128,12 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 
 /* 2. Simplified Chat Header */
 .ms-home-workspace.is-live-popover > .aw-main {
+  grid-column: 2;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  padding: 0 !important;
   background: var(--bg);
 }
 
@@ -2222,6 +2230,9 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   min-height: 0;
   background: transparent !important;
   border: 0 !important;
@@ -2424,8 +2435,9 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   min-width: 0;
 }
 
-.ms-home-workspace.is-live-popover .ms-chat-tool {
-  display: inline-flex;
+.ms-home-workspace.is-live-popover .ms-chat-tool,
+.ms-home-workspace.is-live-popover .ms-chat-tool:nth-child(2) {
+  display: inline-flex !important;
   align-items: center;
   gap: 6px;
   height: 32px;
@@ -2440,12 +2452,17 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   transition: background-color 150ms ease, color 150ms ease;
 }
 
+.ms-home-workspace.is-live-popover .ms-chat-tool > span {
+  display: inline !important;
+}
+
 .ms-home-workspace.is-live-popover .ms-chat-tool:hover {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
 }
 
 .ms-home-workspace.is-live-popover .ms-chat-hero-hint {
+  display: inline !important;
   font-size: 11px;
   color: var(--text-3);
   white-space: nowrap;
@@ -2581,9 +2598,15 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace.is-live-popover,
   .ms-home-workspace.is-live-popover.is-sidebar-collapsed {
     grid-template-columns: minmax(0, 1fr);
+    height: calc(100vh - 88px);
+    max-height: none;
     min-height: calc(100vh - 88px);
     border-radius: 16px;
     position: relative;
+  }
+
+  .ms-home-workspace.is-live-popover > .aw-main {
+    grid-column: 1 / -1;
   }
 
   .aw-sidebar-toggle.is-desktop,
@@ -2653,7 +2676,7 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace.is-live-popover .aw-header-sep,
   .ms-home-workspace.is-live-popover .aw-header-availability,
   .ms-home-workspace.is-live-popover .ms-chat-hero-hint {
-    display: none;
+    display: none !important;
   }
 
   .ms-home-workspace.is-live-popover .ms-conversation-thread {

@@ -32,6 +32,7 @@ import {
   Clapperboard,
   Search,
   CircleUserRound,
+  Compass,
   MessageCircle,
 } from 'lucide-react';
 import { ThemeToggle } from './theme-toggle';
@@ -71,7 +72,7 @@ const userNav: NavItem[] = [
   { label: 'WhatsApp', href: '/space?view=integrations', icon: MessageCircle, badge: 'Em breve', comingSoon: true },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Acompanhamento', href: '/space?view=activity', icon: Radio },
-  { label: 'Explorar', href: '/space?view=explore', icon: BarChart3 },
+  { label: 'Explorar', href: '/space?view=explore', icon: Compass },
   { label: 'Integrações', href: '/space?view=integrations', icon: Plug },
   { label: 'Conta', href: '/space?view=account', icon: User },
 ];

@@ -7,10 +7,10 @@ import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowRight, ArrowUp, Check, CheckCircle2, ChevronRight,
-  Clapperboard, Clock,
+  Clapperboard, Clock, Compass,
   CreditCard, FileText, Home, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, MessageSquare, Paperclip, RefreshCw, Search, Settings, ShieldCheck, Sparkles,
-  UserRound, X, Zap,
+  UserRound, Video, X, Zap,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuthGuard } from '@/lib/auth-guard';
@@ -812,7 +812,7 @@ function SpaceContent() {
                     </button>}
                     {influencerTeam && (
                       <button className="ms-quick-agent-pill" onClick={() => openTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
-                        <Clapperboard size={14} /><span>Influencer IA</span>
+                        <Video size={14} /><span>Influencer IA</span>
                       </button>
                     )}
                     {needs.filter((n) => subscribedTeamIds.has(n.squadId)).map((need) => {
@@ -824,7 +824,7 @@ function SpaceContent() {
                       );
                     })}
                     <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={openExplore}>
-                      <Sparkles size={14} /><span>Explorar times de agentes</span>
+                      <Compass size={14} /><span>Explorar times de agentes</span>
                     </button>
                   </div>
                 </div>
