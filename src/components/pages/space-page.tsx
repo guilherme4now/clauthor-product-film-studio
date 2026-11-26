@@ -708,7 +708,7 @@ function SpaceContent() {
                       <div className="ms-conversation-card-heading">
                         <span>ClAuthor</span>
                         <h2>Qual time você quer chamar para esta conversa?</h2>
-                        <p>Escolha nos cartões. Reels IA e Influencer IA abrem aqui; os demais continuam sinalizados como em breve.</p>
+                        <p>Escolha nos cartões. Reels IA, War Room de Anúncios e Influencer IA abrem aqui; os demais continuam sinalizados como em breve.</p>
                       </div>
                       <div className="ms-explore-grid">
                         {allTeams.map((team) => {
@@ -884,7 +884,7 @@ function SpaceContent() {
               <div className="ms-agents-grid">
                 {allTeams.map((team) => {
                   const need = needs.find((n) => n.squadId === team.id);
-                  const isSubscribed = subscribedTeamIds.has(team.id);
+                  const isSubscribed = subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio);
                   const soon = Boolean(team.comingSoon);
                   const Icon = team.icon;
                   const searchLower = agentSearch.toLowerCase();
@@ -1256,8 +1256,8 @@ function SpaceContent() {
             <p className="ms-modal-hire-desc">{hiringTeam.description}</p>
             <div className="ms-hire-info">
               <div className="ms-hire-row"><span>Agentes</span><strong>{hiringTeam.agents.length}</strong></div>
-              <div className="ms-hire-row"><span>Palavras inclusas</span><strong>{hiringTeam.tokenBudget && hiringTeam.tokenBudget >= 1_000_000 ? `${hiringTeam.tokenBudget / 1_000_000}M` : hiringTeam.tokenBudget}</strong></div>
-              <div className="ms-hire-row"><span>Assinatura</span><strong>R$ {hiringTeam.price}/mês</strong></div>
+              <div className="ms-hire-row"><span>Palavras inclusas</span><strong>{hiringTeam.tokenBudget ? (hiringTeam.tokenBudget >= 1_000_000 ? `${hiringTeam.tokenBudget / 1_000_000}M` : hiringTeam.tokenBudget) : 'Conforme plano'}</strong></div>
+              <div className="ms-hire-row"><span>Assinatura</span><strong>{hiringTeam.price ? `R$ ${hiringTeam.price}/mês` : 'Incluso no plano'}</strong></div>
             </div>
             <div className="ms-hire-trial"><Check size={12} /> 7 dias de trial gratuito — cancele quando quiser</div>
             <button className="ms-hire-btn" onClick={handleHireTeam} disabled={hiring} style={{ background: hiringTeam.accent }}>
