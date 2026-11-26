@@ -158,13 +158,41 @@ function SpaceContent() {
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const prevMsgCountRef = useRef(0);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const attachThread = useCallback((el: HTMLDivElement | null) => { conversationThreadRef.current = el; setThreadEl(el); }, []);
+
+  useEffect(() => {
+    const thread = threadEl;
+    if (!thread) return;
+    const onScroll = () => {
+      const distanceFromBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight;
+      isNearBottomRef.current = distanceFromBottom < 120;
+    };
+    onScroll();
+    thread.addEventListener('scroll', onScroll, { passive: true });
+    return () => thread.removeEventListener('scroll', onScroll);
+  }, [threadEl]);
+
+  useEffect(() => {
+    const el = composerInputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [freeText]);
 
   useEffect(() => {
     const thread = conversationThreadRef.current;
     if (!thread) return;
+    const lastMsg = conversationMessages[conversationMessages.length - 1];
+    const hasNewUserMsg = conversationMessages.length > prevMsgCountRef.current && lastMsg?.role === 'user';
+    prevMsgCountRef.current = conversationMessages.length;
+
     if (view === 'home' || view === 'reels') {
-      thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+      if (hasNewUserMsg || isNearBottomRef.current) {
+        thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+      }
       return;
     }
     const preferredSelector = view === 'influencer'
@@ -179,7 +207,10 @@ function SpaceContent() {
   useEffect(() => {
     const thread = threadEl;
     if (!thread || view !== 'reels' || typeof ResizeObserver === 'undefined') return;
-    const stick = () => { thread.scrollTop = thread.scrollHeight; };
+    const stick = () => {
+      if (!isNearBottomRef.current) return;
+      thread.scrollTop = thread.scrollHeight;
+    };
     const resize = new ResizeObserver(stick);
     Array.from(thread.children).forEach((child) => resize.observe(child));
     const mutation = new MutationObserver(() => requestAnimationFrame(stick));
@@ -605,6 +636,7 @@ function SpaceContent() {
               roster={conversationRoster}
               className="ms-home-workspace"
               liveMode="popover"
+              teamName={view === 'reels' ? 'Produção de Reels IA' : view === 'influencer' ? 'Influencer IA' : view === 'explore' ? 'Times de Agentes' : 'ClAuthor Studio'}
               liveContent={view === 'influencer' && influencerActivity.video ? (
                 <div className="infl-workspace-live">
                   <VideoProgressPanel
@@ -624,15 +656,23 @@ function SpaceContent() {
                     <div key={message.id} className={cn('ms-conversation-message', `is-${message.role}`)}>
                       <span className="ms-msg-avatar" aria-hidden="true">{message.role === 'user' ? <UserRound size={15} /> : <Zap size={15} />}</span>
                       <div className="ms-msg-bubble">
-                        <span className="sr-only">{message.role === 'user' ? 'Você' : 'ClAuthor'}</span>
+                        <span className={message.role === 'assistant' ? 'ms-msg-author' : 'sr-only'}>
+                          {message.role === 'user' ? 'Você' : 'ClAuthor'}
+                        </span>
                         <p>{message.text}</p>
                       </div>
                     </div>
                   ))}
                   {routing && (
                     <div className="ms-conversation-message is-assistant is-thinking">
-                      <span>ClAuthor</span>
-                      <p><LoaderCircle size={14} className="ms-spinner" /> Escolhendo o melhor time para seu pedido...</p>
+                      <span className="ms-msg-avatar" aria-hidden="true"><Zap size={15} /></span>
+                      <div className="ms-msg-bubble">
+                        <span className="ms-msg-author">ClAuthor</span>
+                        <p className="ms-thinking-line">
+                          <LoaderCircle size={14} className="ms-spinner" />
+                          <span>Escolhendo o melhor time para seu pedido…</span>
+                        </p>
+                      </div>
                     </div>
                   )}
 
@@ -736,12 +776,13 @@ function SpaceContent() {
                     </div>
                   )}
                   <textarea
+                    ref={composerInputRef}
                     onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); handleHomeFileUpload(files); } }}
                     className="ms-chat-hero-input"
                     value={freeText}
                     onChange={(e) => setFreeText(e.target.value)}
                     placeholder="Escreva, cole ou arraste imagens, vídeos e documentos…"
-                    rows={3}
+                    rows={1}
                     disabled={routing}
                     autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}

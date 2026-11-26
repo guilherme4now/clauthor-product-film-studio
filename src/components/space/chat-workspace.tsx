@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Paperclip, X, FileText, LoaderCircle, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Paperclip, X, FileText, LoaderCircle, CheckCircle2, AlertCircle, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents, workflowFlow } from '@/lib/orchestration-data';
 import { supabase } from '@/lib/supabase';
@@ -64,13 +64,27 @@ export function ChatWorkspace({ title, description, onBack, footer, children, te
   const roster = workflowFlow.map((id) => agents[id]);
   const threadRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isNearBottomRef = useRef(true);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [rosterCollapsed, setRosterCollapsed] = useState(false);
+  const [mobileRosterOpen, setMobileRosterOpen] = useState(false);
 
   useEffect(() => {
     const el = threadRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    if (!el) return;
+    const onScroll = () => {
+      isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    };
+    onScroll();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (el && isNearBottomRef.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [children]);
 
   const rosterAgents: RosterAgent[] = team?.agents?.length
@@ -113,12 +127,30 @@ export function ChatWorkspace({ title, description, onBack, footer, children, te
   }, []);
 
   return (
-    <div className="bw bw-3col">
+    <div className={`bw bw-3col ${rosterCollapsed ? 'is-roster-collapsed' : ''} ${mobileRosterOpen ? 'is-mobile-roster-open' : ''}`}>
+      {mobileRosterOpen && (
+        <button
+          type="button"
+          className="bw-mobile-backdrop"
+          aria-label="Fechar lista de agentes"
+          onClick={() => setMobileRosterOpen(false)}
+        />
+      )}
       {/* Left column: Agent roster */}
       <aside className="bw-roster" aria-label="Agentes do time">
         <div className="bw-roster-header">
           <p className="bw-roster-label">Agentes</p>
-          <span className="bw-roster-count">{rosterAgents.length}</span>
+          <div className="bw-roster-header-actions">
+            <span className="bw-roster-count">{rosterAgents.length}</span>
+            <button
+              type="button"
+              className="bw-roster-close-mobile"
+              aria-label="Fechar barra lateral"
+              onClick={() => setMobileRosterOpen(false)}
+            >
+              <X size={14} />
+            </button>
+          </div>
         </div>
         <div className="bw-roster-list">
           {rosterAgents.map((agent) => {
@@ -156,7 +188,26 @@ export function ChatWorkspace({ title, description, onBack, footer, children, te
       {/* Center column: Chat */}
       <section className="bw-chat">
         <header className="bw-head">
-          <button type="button" className="bw-back" onClick={onBack}><ArrowLeft size={14} /> Voltar</button>
+          <div className="bw-head-actions">
+            <button
+              type="button"
+              className="bw-roster-toggle is-desktop"
+              aria-label={rosterCollapsed ? 'Expandir barra de agentes' : 'Recolher barra de agentes'}
+              onClick={() => setRosterCollapsed((v) => !v)}
+              title={rosterCollapsed ? 'Mostrar agentes' : 'Recolher agentes'}
+            >
+              {rosterCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+            </button>
+            <button
+              type="button"
+              className="bw-roster-toggle is-mobile"
+              aria-label="Abrir agentes"
+              onClick={() => setMobileRosterOpen((v) => !v)}
+            >
+              <PanelLeftOpen size={14} />
+            </button>
+            <button type="button" className="bw-back" onClick={onBack}><ArrowLeft size={14} /> Voltar</button>
+          </div>
           <div className="bw-head-info">
             <h2>{title}</h2>
             <p>{description}</p>

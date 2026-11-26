@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Check, CheckCircle2, LoaderCircle, Radio, X } from 'lucide-react';
+import { Check, CheckCircle2, LoaderCircle, PanelLeftClose, PanelLeftOpen, Radio, X } from 'lucide-react';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents as defaultAgents, workflowFlow } from '@/lib/orchestration-data';
 import { cn } from '@/lib/utils';
@@ -42,6 +42,7 @@ export function AgentWorkspaceLayout({
   liveContent,
   chatOnly = false,
   liveMode = 'panel',
+  teamName = 'Time ativo',
 }: {
   children: ReactNode;
   state: AgentSceneState;
@@ -53,8 +54,11 @@ export function AgentWorkspaceLayout({
   chatOnly?: boolean;
   /** 'popover' keeps the conversation as the only column; Live action opens from a pill. */
   liveMode?: 'panel' | 'popover';
+  teamName?: string;
 }) {
   const [liveOpen, setLiveOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   if (chatOnly) {
     return <div className={cn('aw-layout', 'is-chat-only', className)}><div className="aw-main">{children}</div></div>;
   }
@@ -78,15 +82,50 @@ export function AgentWorkspaceLayout({
     return 'Pronto';
   };
 
+  const availabilityText =
+    state === 'working'
+      ? `${currentAgent?.name ?? 'Agente'} em execução`
+      : state === 'done'
+        ? `${roster.length} concluídos`
+        : `${roster.length} disponíveis`;
+
   return (
-    <div className={cn('aw-layout', liveMode === 'popover' && 'is-live-popover', liveOpen && 'is-live-open', className)}>
+    <div
+      className={cn(
+        'aw-layout',
+        liveMode === 'popover' && 'is-live-popover',
+        liveOpen && 'is-live-open',
+        sidebarCollapsed && 'is-sidebar-collapsed',
+        mobileSidebarOpen && 'is-mobile-sidebar-open',
+        className,
+      )}
+    >
+      {mobileSidebarOpen && (
+        <button
+          type="button"
+          className="aw-mobile-backdrop"
+          aria-label="Fechar lista de agentes"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
+
       <aside className="aw-agents" aria-label="Agentes do time">
         <div className="aw-panel-heading">
-          <div>
+          <div className="aw-panel-heading-title">
             <span className="aw-eyebrow">SEU TIME</span>
             <h3>Agentes</h3>
           </div>
-          <span className="aw-count">{roster.length}</span>
+          <div className="aw-panel-heading-actions">
+            <span className="aw-count">{roster.length}</span>
+            <button
+              type="button"
+              className="aw-sidebar-close-mobile"
+              aria-label="Fechar barra lateral"
+              onClick={() => setMobileSidebarOpen(false)}
+            >
+              <X size={15} />
+            </button>
+          </div>
         </div>
         <div className="aw-agent-list">
           {roster.map((agent, index) => {
@@ -95,9 +134,14 @@ export function AgentWorkspaceLayout({
               <div key={agent.id} className={cn('aw-agent', `is-${status}`)}>
                 <AgentGlyph color={agent.color ?? 'var(--signal)'} active={status === 'working'} size="sm" />
                 <div className="aw-agent-copy">
-                  <strong>{agent.name}</strong>
+                  <div className="aw-agent-head-row">
+                    <strong>{agent.name}</strong>
+                    <span className={cn('aw-agent-status-pill', `is-${status}`)}>
+                      {status === 'working' ? 'Ativo' : statusLabel(status)}
+                    </span>
+                  </div>
                   <span>{agent.role}</span>
-                  <small>{status === 'working' ? agent.activity : statusLabel(status)}</small>
+                  {status === 'working' && <small>{agent.activity}</small>}
                 </div>
                 <span className={cn('aw-agent-state', `is-${status}`)} title={statusLabel(status)}>
                   <AgentStatusIcon status={status} />
@@ -108,19 +152,51 @@ export function AgentWorkspaceLayout({
         </div>
         <div className="aw-orchestrator-note">
           <Radio size={13} aria-hidden="true" />
-          <span>Um coordenador distribui o trabalho e mantém você no controle.</span>
+          <span>Coordenador ativo distribuindo tarefas em tempo real.</span>
         </div>
       </aside>
 
       <div className="aw-main">
         {liveMode === 'popover' && (
-          <div className="aw-live-pillbar">
-            <button type="button" className="aw-live-pill" aria-expanded={liveOpen} onClick={() => setLiveOpen((v) => !v)}>
-              <span className={cn('aw-live-dot', state === 'working' && 'is-active')} />
-              Live action
-            </button>
-            <span className={cn('aw-live-badge', `is-${state}`)}>{stateLabel}</span>
-          </div>
+          <header className="aw-live-pillbar" aria-label="Cabeçalho do chat">
+            <div className="aw-header-left">
+              <button
+                type="button"
+                className="aw-sidebar-toggle is-desktop"
+                aria-label={sidebarCollapsed ? 'Expandir barra de agentes' : 'Recolher barra de agentes'}
+                aria-expanded={!sidebarCollapsed}
+                onClick={() => setSidebarCollapsed((v) => !v)}
+                title={sidebarCollapsed ? 'Mostrar agentes' : 'Recolher agentes'}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+              </button>
+              <button
+                type="button"
+                className="aw-sidebar-toggle is-mobile"
+                aria-label="Abrir lista de agentes"
+                aria-expanded={mobileSidebarOpen}
+                onClick={() => setMobileSidebarOpen((v) => !v)}
+              >
+                <PanelLeftOpen size={15} />
+                <span>Agentes ({roster.length})</span>
+              </button>
+              <div className="aw-header-identity">
+                <span className="aw-header-team">{teamName}</span>
+                <span className="aw-header-sep" aria-hidden="true">·</span>
+                <span className="aw-header-availability">
+                  <span className={cn('aw-availability-dot', `is-${state}`)} aria-hidden="true" />
+                  {availabilityText}
+                </span>
+              </div>
+            </div>
+            <div className="aw-header-right">
+              <span className={cn('aw-live-badge', `is-${state}`)}>{stateLabel}</span>
+              <button type="button" className="aw-live-pill" aria-expanded={liveOpen} onClick={() => setLiveOpen((v) => !v)}>
+                <span className={cn('aw-live-dot', state === 'working' && 'is-active')} />
+                Live action
+              </button>
+            </div>
+          </header>
         )}
         {children}
       </div>

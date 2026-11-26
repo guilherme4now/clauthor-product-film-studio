@@ -1946,3 +1946,741 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .app-sidebar-logo-light { display:none; }
 .light .app-sidebar-logo-full .app-sidebar-logo-dark { display:none; }
 .light .app-sidebar-logo-full .app-sidebar-logo-light { display:block; }
+
+
+/* =====================================================================
+   CHAT REDESIGN — Hierarchical, Minimal Dark SaaS Experience
+   Spacing scale: 4px multiples (4, 8, 12, 16, 20, 24, 32)
+   ===================================================================== */
+
+/* 1. Workspace Grid & Collapsible Agent Sidebar */
+.ms-home-workspace.is-live-popover {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  min-height: calc(100vh - 112px);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--bg) !important;
+  overflow: hidden;
+  transition: grid-template-columns 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-home-workspace.is-live-popover.is-sidebar-collapsed {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+
+.ms-home-workspace.is-live-popover > .aw-agents {
+  display: flex;
+  flex-direction: column;
+  width: 264px;
+  min-width: 0;
+  padding: 16px 12px;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 76%, var(--bg)) !important;
+  overflow-y: auto;
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-home-workspace.is-live-popover.is-sidebar-collapsed > .aw-agents {
+  opacity: 0;
+  pointer-events: none;
+  border-right-color: transparent;
+  overflow: hidden;
+  padding-inline: 0;
+}
+
+.ms-home-workspace.is-live-popover .aw-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.ms-home-workspace.is-live-popover .aw-panel-heading-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ms-home-workspace.is-live-popover .aw-panel-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-home-workspace.is-live-popover .aw-sidebar-close-mobile {
+  display: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent:hover {
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+}
+
+.ms-home-workspace.is-live-popover .aw-agent.is-working {
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  border-color: var(--border-2);
+  box-shadow: inset 2px 0 0 var(--text);
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-copy > span {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-copy > small {
+  font-size: 11px;
+  color: var(--text-2);
+  line-height: 1.35;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-status-pill {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--text-3);
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  flex-shrink: 0;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-status-pill.is-working {
+  color: var(--bg);
+  background: var(--text);
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-status-pill.is-done {
+  color: #34d399;
+  background: color-mix(in srgb, #34d399 14%, transparent);
+}
+
+.ms-home-workspace.is-live-popover .aw-orchestrator-note {
+  margin-top: auto;
+  padding: 10px 10px 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-3);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* 2. Simplified Chat Header */
+.ms-home-workspace.is-live-popover > .aw-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.ms-home-workspace.is-live-popover .aw-live-pillbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  background: color-mix(in srgb, var(--bg) 92%, var(--surface));
+  backdrop-filter: blur(8px);
+  z-index: 4;
+}
+
+.aw-header-left,
+.aw-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.aw-sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.aw-sidebar-toggle:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border-2);
+}
+
+.aw-sidebar-toggle.is-mobile {
+  display: none;
+}
+
+.aw-header-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aw-header-team {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aw-header-sep {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.aw-header-availability {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.aw-availability-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+}
+
+.aw-availability-dot.is-working {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 20%, transparent);
+}
+
+/* 3. Main Chat Area & Message Hierarchy */
+.ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-thread {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 24px clamp(16px, 3vw, 32px) 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-3) 32%, transparent) transparent;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-thread::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-thread::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-3) 28%, transparent);
+  border-radius: 999px;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-thread::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-2) 45%, transparent);
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  animation: ms-msg-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ms-msg-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* User messages: right-aligned, subtle distinct background, controlled max-width */
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-user {
+  flex-direction: row-reverse;
+  margin-top: 8px;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-user .ms-msg-avatar {
+  display: none;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-user > .ms-msg-bubble {
+  max-width: min(76%, 560px);
+  margin-left: auto;
+  padding: 12px 16px;
+  border-radius: 18px 18px 4px 18px;
+  border: 1px solid color-mix(in srgb, var(--border-2) 80%, transparent);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-user > .ms-msg-bubble p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+/* Agent messages: left-aligned, fluid ChatGPT-like reading without card boxes */
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-assistant {
+  margin-top: 4px;
+  padding-right: 12px;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-assistant .ms-msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-assistant > .ms-msg-bubble {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 680px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.ms-msg-author {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-2);
+  margin-bottom: 4px;
+}
+
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-assistant > .ms-msg-bubble p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.ms-thinking-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2) !important;
+  font-size: 14px !important;
+}
+
+/* Empty welcome state */
+.ms-home-workspace.is-live-popover .ms-chat-home:not(.has-conversation) {
+  justify-content: center;
+  padding: 24px clamp(16px, 3vw, 32px) 32px;
+}
+
+.ms-home-workspace.is-live-popover .ms-welcome-panel {
+  max-width: 720px;
+  margin: 0 auto 20px;
+  text-align: center;
+}
+
+/* 4. ChatGPT-Inspired Sticky Composer */
+.ms-home-workspace.is-live-popover .ms-chat-hero {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 8px clamp(16px, 3vw, 32px) 16px;
+  background: linear-gradient(180deg, transparent 0%, var(--bg) 28%);
+  z-index: 3;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--border-2) !important;
+  border-radius: 20px !important;
+  background: color-mix(in srgb, var(--surface-2) 86%, var(--bg)) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28) !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-box:focus-within {
+  border-color: color-mix(in srgb, var(--text-2) 45%, var(--border-2)) !important;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36) !important;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-box.is-dragover {
+  border-color: var(--text) !important;
+  background: color-mix(in srgb, var(--surface-2) 96%, var(--text) 4%) !important;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-input {
+  width: 100%;
+  min-height: 44px !important;
+  max-height: 180px;
+  height: auto;
+  padding: 8px 8px 4px;
+  border: 0 !important;
+  outline: 0 !important;
+  resize: none;
+  overflow-y: auto;
+  background: transparent !important;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 0;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-tool:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-hint {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-send {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px !important;
+  padding: 0 !important;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 140ms ease, background-color 140ms ease;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-send:hover:not(:disabled) {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-send:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.ms-home-workspace.is-live-popover .ms-chat-hero-send:disabled {
+  background: color-mix(in srgb, var(--text-3) 22%, transparent);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+/* 5. Quick Action Chips (understated, organized, non-competing) */
+.ms-home-workspace.is-live-popover .ms-quick-agents {
+  margin-top: 10px;
+}
+
+.ms-home-workspace.is-live-popover .ms-quick-agents-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ms-home-workspace.is-live-popover .ms-quick-agent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.ms-home-workspace.is-live-popover .ms-quick-agent-pill:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border-2);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+/* 6. Execution Workspace (.bw-3col) Alignment */
+.bw-3col.is-roster-collapsed {
+  grid-template-columns: 0px minmax(0, 1fr) 290px;
+}
+
+.bw-3col.is-roster-collapsed > .bw-roster {
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  padding-inline: 0;
+  border-right-color: transparent;
+}
+
+.bw-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bw-roster-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.bw-roster-toggle:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.bw-roster-toggle.is-mobile,
+.bw-roster-close-mobile {
+  display: none;
+}
+
+.bw-roster-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 7. Responsive Breakpoints (Tablet & Mobile) */
+@media (max-width: 1080px) {
+  .ms-home-workspace.is-live-popover {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .ms-home-workspace.is-live-popover > .aw-agents {
+    width: 232px;
+  }
+}
+
+@media (max-width: 820px) {
+  .ms-home-workspace.is-live-popover,
+  .ms-home-workspace.is-live-popover.is-sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: calc(100vh - 88px);
+    border-radius: 16px;
+    position: relative;
+  }
+
+  .aw-sidebar-toggle.is-desktop,
+  .bw-roster-toggle.is-desktop {
+    display: none;
+  }
+
+  .aw-sidebar-toggle.is-mobile,
+  .bw-roster-toggle.is-mobile {
+    display: inline-flex;
+  }
+
+  .ms-home-workspace.is-live-popover .aw-sidebar-close-mobile,
+  .bw-roster-close-mobile {
+    display: grid;
+    place-items: center;
+  }
+
+  .aw-mobile-backdrop,
+  .bw-mobile-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(2px);
+    border: 0;
+    z-index: 39;
+  }
+
+  .ms-home-workspace.is-live-popover > .aw-agents {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(296px, 84vw);
+    z-index: 40;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: translateX(-105%);
+    padding: 16px 12px !important;
+    border-right: 1px solid var(--border);
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.5);
+  }
+
+  .ms-home-workspace.is-live-popover.is-mobile-sidebar-open > .aw-agents {
+    transform: translateX(0);
+  }
+
+  .bw-3col > .bw-roster {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(296px, 84vw);
+    z-index: 40;
+    transform: translateX(-105%);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .bw-3col.is-mobile-roster-open > .bw-roster {
+    transform: translateX(0);
+  }
+
+  .ms-home-workspace.is-live-popover .aw-live-pillbar {
+    padding: 10px 14px;
+  }
+
+  .ms-home-workspace.is-live-popover .aw-header-sep,
+  .ms-home-workspace.is-live-popover .aw-header-availability,
+  .ms-home-workspace.is-live-popover .ms-chat-hero-hint {
+    display: none;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-conversation-thread {
+    padding: 16px 14px 12px;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-conversation-message.is-user > .ms-msg-bubble {
+    max-width: 88%;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-chat-hero {
+    padding: 6px 12px 12px;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-quick-agents-row {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-quick-agents-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-quick-agent-pill {
+    flex-shrink: 0;
+  }
+}
