@@ -239,7 +239,15 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             value={draft.product}
             imagePath={draft.productImagePath}
             onChange={updateProduct}
-            onImageChange={(path) => setDraft((d) => ({ ...d, productImagePath: path }))}
+            onImageChange={(path) => {
+              setDraft((d) => ({ ...d, productImagePath: path }));
+              if (path) {
+                requestAnimationFrame(() => {
+                  const target = bodyRef.current?.querySelector<HTMLElement>('.infl-actions, input[type="text"], textarea');
+                  target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+              }
+            }}
             emphasizeUpload={embedded}
           />
         ) : step === 2 ? (

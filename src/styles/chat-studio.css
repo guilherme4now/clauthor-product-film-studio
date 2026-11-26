@@ -1810,14 +1810,16 @@
 
 .infl-actions,
 .infl-actions.is-sticky {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  background: color-mix(in srgb, var(--bg) 94%, var(--surface));
-  backdrop-filter: blur(8px);
-  padding: 12px 0 6px;
-  margin-top: 12px;
+  position: static;
+  background: transparent;
+  backdrop-filter: none;
+  padding: 16px 0 4px;
+  margin-top: 16px;
   border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .infl-actions .btn-primary,
