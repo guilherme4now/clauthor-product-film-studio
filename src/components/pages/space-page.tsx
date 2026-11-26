@@ -1,5 +1,8 @@
 
 import { invokeFunction } from '@/lib/backend/invoke';
+import { useServerFn } from '@tanstack/react-start';
+import { TOKEN_PACKS, type TokenPack } from '@/lib/billing/token-packs';
+import { createTokenCheckoutSession, verifyStripeCheckoutAndCredit } from '@/lib/billing/stripe-tokens.functions';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
@@ -152,6 +155,10 @@ function SpaceContent() {
   const [hiringError, setHiringError] = useState('');
   const [supportError, setSupportError] = useState('');
   const [ticketSuccess, setTicketSuccess] = useState(false);
+  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [checkoutFeedback, setCheckoutFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const startTokenCheckout = useServerFn(createTokenCheckoutSession);
+  const verifyTokenCheckout = useServerFn(verifyStripeCheckoutAndCredit);
   const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>([]);
   const [influencerActivity, setInfluencerActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [influencerStep, setInfluencerStep] = useState(0);
@@ -318,6 +325,52 @@ function SpaceContent() {
   }, [navigate]);
 
   useEffect(() => { if (auth.state === 'authenticated') loadWorkspace(); }, [loadWorkspace, auth.state]);
+
+  const checkoutHandledRef = useRef('');
+  useEffect(() => {
+    if (auth.state !== 'authenticated') return;
+    const checkout = searchParams.get('checkout');
+    const sessionId = searchParams.get('session_id');
+    if (checkout === 'cancel') {
+      setCheckoutFeedback({ type: 'error', text: 'Compra cancelada. Nenhum valor foi cobrado.' });
+      return;
+    }
+    if (checkout === 'success' && sessionId && checkoutHandledRef.current !== sessionId) {
+      checkoutHandledRef.current = sessionId;
+      void verifyTokenCheckout({ data: { sessionId } }).then((res) => {
+        if (res.ok) {
+          setCheckoutFeedback({
+            type: 'success',
+            text: res.alreadyCredited
+              ? 'Compra já confirmada e tokens creditados na sua conta.'
+              : `Pagamento confirmado! +${res.tokensAdded.toLocaleString('pt-BR')} tokens adicionados ao seu saldo.`,
+          });
+          void loadWorkspace();
+        } else {
+          setCheckoutFeedback({ type: 'error', text: res.message });
+        }
+      });
+    }
+  }, [auth.state, searchParams, verifyTokenCheckout, loadWorkspace]);
+
+  const handleBuyTokenPack = async (packId: TokenPack['id']) => {
+    setBuyingPackId(packId);
+    setCheckoutFeedback(null);
+    try {
+      const res = await startTokenCheckout({
+        data: { packId, returnOrigin: window.location.origin },
+      });
+      if (res.ok) {
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+      setCheckoutFeedback({ type: 'error', text: res.message });
+    } catch {
+      setCheckoutFeedback({ type: 'error', text: 'Não foi possível iniciar o checkout no Stripe agora.' });
+    } finally {
+      setBuyingPackId(null);
+    }
+  };
 
   const signOut = async () => { await supabase.auth.signOut(); navigate('/'); };
 
@@ -1189,6 +1242,43 @@ function SpaceContent() {
                 <div className="ms-account-row"><span>Palavras processadas</span><strong title={TOKEN_TOOLTIP}>{tokensToWordsFull(profile.tokens_used)} / {tokensToWordsFull(profile.tokens_limit)}</strong></div>
                 <div className="ms-account-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
                 {tokenPercent >= 80 && <div className="ms-account-warn"><AlertCircle size={11} /> {tokenPercent >= 95 ? 'Quase esgotado' : 'Palavras acabando'}</div>}
+              </div>
+              <div className="ms-account-section">
+                <span className="ms-account-label">Comprar pacotes de tokens (Stripe)</span>
+                <p style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 10 }}>
+                  Adicione tokens extras diretamente na sua conta com pagamento seguro via Stripe.
+                </p>
+                {checkoutFeedback && (
+                  <div className={checkoutFeedback.type === 'success' ? 'auth-success' : 'ms-chat-error'} style={{ marginBottom: 12 }}>
+                    {checkoutFeedback.text}
+                  </div>
+                )}
+                <div className="ms-token-packs-grid">
+                  {TOKEN_PACKS.map((pack) => (
+                    <div key={pack.id} className="ms-token-pack-card">
+                      <div className="ms-token-pack-head">
+                        <strong>{pack.label}</strong>
+                        {pack.badge && <span className="ms-token-pack-badge">{pack.badge}</span>}
+                      </div>
+                      <div className="ms-token-pack-price">
+                        <b>R$ {pack.priceBrl}</b>
+                        <span>R$ {pack.pricePerMillionBrl} / 1M tokens</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn-primary ds-btn-sm"
+                        disabled={buyingPackId !== null}
+                        onClick={() => void handleBuyTokenPack(pack.id)}
+                      >
+                        {buyingPackId === pack.id ? (
+                          <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</>
+                        ) : (
+                          <><CreditCard size={13} /> Comprar com Stripe</>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className="ms-account-section">
                 <span className="ms-account-label">Créditos de vídeo</span>

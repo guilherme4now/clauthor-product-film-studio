@@ -1,0 +1,217 @@
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { createServiceClient } from '@/lib/backend/clients.server';
+import { TOKEN_PACKS } from './token-packs';
+
+async function loadStripeSecretKey(): Promise<string | null> {
+  const envKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (envKey) return envKey;
+  const admin = createServiceClient();
+  const { data } = await admin
+    .from('api_keys_config')
+    .select('config_data')
+    .eq('id', 'stripe')
+    .maybeSingle();
+  const cfg = (data?.config_data ?? {}) as Record<string, unknown>;
+  const dbKey = typeof cfg.secret_key === 'string' ? cfg.secret_key.trim() : '';
+  return dbKey || null;
+}
+
+const checkoutSchema = z.object({
+  packId: z.enum(['pack-1m', 'pack-2m', 'pack-5m', 'pack-10m']),
+  returnOrigin: z.string().url(),
+});
+
+export const createTokenCheckoutSession = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => checkoutSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const pack = TOKEN_PACKS.find((p) => p.id === data.packId);
+    if (!pack) {
+      return { ok: false as const, notConfigured: false, message: 'Pacote inválido.' };
+    }
+
+    const secretKey = await loadStripeSecretKey();
+    if (!secretKey) {
+      return {
+        ok: false as const,
+        notConfigured: true,
+        message: 'Stripe ainda não foi configurado no Admin (aba APIs). Configure a Secret Key para habilitar o checkout.',
+      };
+    }
+
+    const user = context.user;
+    const origin = data.returnOrigin.replace(/\/+$/, '');
+    const params = new URLSearchParams({
+      mode: 'payment',
+      'line_items[0][price_data][currency]': 'brl',
+      'line_items[0][price_data][product_data][name]': `ClAuthor · ${pack.label}`,
+      'line_items[0][price_data][product_data][description]': `${pack.tokens.toLocaleString('pt-BR')} tokens para uso nos agentes de IA`,
+      'line_items[0][price_data][unit_amount]': String(pack.priceBrl * 100),
+      'line_items[0][quantity]': '1',
+      success_url: `${origin}/space?view=account&checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/space?view=account&checkout=cancel`,
+      client_reference_id: user.id,
+      'metadata[user_id]': user.id,
+      'metadata[pack_id]': pack.id,
+      'metadata[tokens]': String(pack.tokens),
+    });
+    if (user.email) params.set('customer_email', user.email);
+
+    const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!resp.ok) {
+      return {
+        ok: false as const,
+        notConfigured: false,
+        message: 'Não foi possível iniciar o checkout no Stripe. Confira a chave configurada no Admin.',
+      };
+    }
+
+    const session = (await resp.json()) as { url?: string };
+    if (!session.url) {
+      return { ok: false as const, notConfigured: false, message: 'Resposta inválida do Stripe.' };
+    }
+
+    return { ok: true as const, checkoutUrl: session.url };
+  });
+
+const verifySchema = z.object({
+  sessionId: z.string().min(8).max(200),
+});
+
+export const verifyStripeCheckoutAndCredit = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => verifySchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const secretKey = await loadStripeSecretKey();
+    if (!secretKey) {
+      return { ok: false as const, message: 'Stripe não configurado.' };
+    }
+
+    const resp = await fetch(
+      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(data.sessionId)}`,
+      {
+        headers: { Authorization: `Bearer ${secretKey}` },
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (!resp.ok) {
+      return { ok: false as const, message: 'Não foi possível validar o pagamento no Stripe.' };
+    }
+
+    const session = (await resp.json()) as {
+      id: string;
+      payment_status?: string;
+      metadata?: { user_id?: string; pack_id?: string; tokens?: string };
+    };
+
+    if (session.payment_status !== 'paid') {
+      return { ok: false as const, message: 'Pagamento ainda não confirmado pelo Stripe.' };
+    }
+
+    if (session.metadata?.user_id !== context.user.id) {
+      return { ok: false as const, message: 'Sessão de pagamento não pertence a esta conta.' };
+    }
+
+    const tokensToAdd = Number(session.metadata?.tokens ?? 0);
+    if (!Number.isFinite(tokensToAdd) || tokensToAdd <= 0) {
+      return { ok: false as const, message: 'Quantidade de tokens inválida.' };
+    }
+
+    const admin = createServiceClient();
+    const { data: existingEvent } = await admin
+      .from('admin_audit_events')
+      .select('id')
+      .eq('event', 'stripe_token_purchase')
+      .eq('detail', session.id)
+      .maybeSingle();
+
+    if (existingEvent) {
+      return { ok: true as const, alreadyCredited: true, tokensAdded: 0 };
+    }
+
+    const { data: profile } = await admin
+      .from('company_profiles')
+      .select('tokens_limit')
+      .eq('id', context.user.id)
+      .single();
+
+    const nextLimit = Number(profile?.tokens_limit ?? 0) + tokensToAdd;
+    const { error: updateErr } = await admin
+      .from('company_profiles')
+      .update({ tokens_limit: nextLimit })
+      .eq('id', context.user.id);
+
+    if (updateErr) {
+      return { ok: false as const, message: 'Pagamento confirmado, mas falha ao creditar tokens. Contate o suporte.' };
+    }
+
+    await admin.from('admin_audit_events').insert({
+      profile_id: context.user.id,
+      actor_id: context.user.id,
+      event: 'stripe_token_purchase',
+      detail: session.id,
+    });
+
+    return { ok: true as const, alreadyCredited: false, tokensAdded: tokensToAdd, newLimit: nextLimit };
+  });
+
+const grantSchema = z.object({
+  targetUserId: z.string().uuid(),
+  tokensAmount: z.number().int().min(100_000).max(50_000_000),
+});
+
+export const grantUserTokens = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => grantSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const admin = createServiceClient();
+    const { data: caller } = await admin
+      .from('company_profiles')
+      .select('role')
+      .eq('id', context.user.id)
+      .maybeSingle();
+
+    if (caller?.role !== 'admin') {
+      throw new Error('Not authorized');
+    }
+
+    const { data: target, error: targetErr } = await admin
+      .from('company_profiles')
+      .select('tokens_limit')
+      .eq('id', data.targetUserId)
+      .single();
+
+    if (targetErr || !target) {
+      return { ok: false as const, message: 'Conta não encontrada.' };
+    }
+
+    const nextLimit = Number(target.tokens_limit ?? 0) + data.tokensAmount;
+    const { error: updateErr } = await admin
+      .from('company_profiles')
+      .update({ tokens_limit: nextLimit })
+      .eq('id', data.targetUserId);
+
+    if (updateErr) {
+      return { ok: false as const, message: 'Não foi possível distribuir os tokens.' };
+    }
+
+    await admin.from('admin_audit_events').insert({
+      profile_id: data.targetUserId,
+      actor_id: context.user.id,
+      event: 'admin_token_grant',
+      detail: `+${data.tokensAmount.toLocaleString('pt-BR')} tokens distribuídos pelo admin`,
+    });
+
+    return { ok: true as const, newLimit: nextLimit };
+  });

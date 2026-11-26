@@ -12,7 +12,7 @@ export interface Integration {
 }
 
 export const integrations: Integration[] = [
-  { id: 'whatsapp', name: 'WhatsApp via Evolution', category: 'Mensageria', icon: 'whatsapp', status: 'disconnected', description: 'Conecte seu número por QR Code para trabalhar com os agentes', meta: 'Conectar seu número' },
+  { id: 'whatsapp', name: 'WhatsApp', category: 'Mensageria', icon: 'whatsapp', status: 'disconnected', description: 'Conecte seu número por QR Code para trabalhar com os agentes', meta: 'Conectar seu número' },
   { id: 'gmail', name: 'Gmail', category: 'E-mail', icon: 'gmail', status: 'connected', description: 'Caixa de entrada e etiquetas', lastSync: 'há 12 min', meta: '382 e-mails não lidos' },
   { id: 'pipedrive', name: 'Pipedrive CRM', category: 'Vendas', icon: 'crm', status: 'disconnected', description: 'Funil de vendas, leads e negociações', meta: 'Conectar para ativar' },
   { id: 'facebook', name: 'Facebook / Meta', category: 'Social', icon: 'instagram', status: 'disconnected', description: 'Páginas, anúncios e Messenger', meta: 'Conectar para ativar' },

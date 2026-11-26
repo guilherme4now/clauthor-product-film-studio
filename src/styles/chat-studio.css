@@ -1313,3 +1313,60 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* User Panel: Token Store (Stripe) */
+.ms-token-packs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.ms-token-pack-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-2) 60%, var(--bg));
+}
+
+.ms-token-pack-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-token-pack-head strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.ms-token-pack-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--signal) 16%, transparent);
+  color: var(--signal);
+  white-space: nowrap;
+}
+
+.ms-token-pack-price {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ms-token-pack-price b {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ms-token-pack-price span {
+  font-size: 11px;
+  color: var(--text-3);
+}

@@ -1,8 +1,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
-import { LoaderCircle, Save } from 'lucide-react';
+import { useServerFn } from '@tanstack/react-start';
+import { LoaderCircle, Plus, Save } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { TokenUsageChart } from '@/components/admin/token-usage-chart';
+import { grantUserTokens } from '@/lib/billing/stripe-tokens.functions';
 
 type OverviewUser = {
   id: string;
@@ -36,6 +38,9 @@ export function TokenReservePanel() {
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [grantingId, setGrantingId] = useState<string | null>(null);
+  const [grantMsg, setGrantMsg] = useState('');
+  const dispatchGrant = useServerFn(grantUserTokens);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,6 +78,25 @@ export function TokenReservePanel() {
     }
     setSaved(true);
     load();
+  };
+
+  const handleGrant = async (userId: string, amount: number) => {
+    setGrantingId(userId);
+    setError('');
+    setGrantMsg('');
+    try {
+      const res = await dispatchGrant({ data: { targetUserId: userId, tokensAmount: amount } });
+      if (!res.ok) {
+        setError(res.message);
+      } else {
+        setGrantMsg(`+${formatNumber(amount)} tokens distribuídos com sucesso.`);
+        load();
+      }
+    } catch {
+      setError('Não foi possível distribuir os tokens.');
+    } finally {
+      setGrantingId(null);
+    }
   };
 
   if (loading && !overview) {
@@ -150,15 +174,21 @@ export function TokenReservePanel() {
       <TokenUsageChart />
 
       <div>
-        <div className="ds-section-title" style={{ fontSize: 15, marginBottom: 12 }}>Consumo por conta</div>
+        <div className="ds-section-title" style={{ fontSize: 15, marginBottom: 12 }}>Consumo e distribuição por conta</div>
+        {grantMsg && (
+          <div style={{ fontSize: 12, color: 'hsl(var(--scheme-chart-2))', marginBottom: 10 }}>
+            {grantMsg}
+          </div>
+        )}
         <div className="ds-table-wrap">
           <table className="ds-table">
             <thead>
-              <tr><th>Conta</th><th>Empresa</th><th>Plano</th><th>Consumo</th><th>Em execução</th></tr>
+              <tr><th>Conta</th><th>Empresa</th><th>Plano</th><th>Consumo</th><th>Em execução</th><th>Distribuir tokens</th></tr>
             </thead>
             <tbody>
               {overview.users.map((u) => {
                 const pct = u.tokens_limit > 0 ? Math.min(100, (u.tokens_used / u.tokens_limit) * 100) : 0;
+                const busy = grantingId === u.id;
                 return (
                   <tr key={u.id}>
                     <td><strong>{u.full_name || 'Sem nome'}</strong></td>
@@ -169,11 +199,30 @@ export function TokenReservePanel() {
                       <div className={`ds-progress-bar ${pct > 80 ? 'warning' : ''}`} style={{ width: `${pct}%`, marginTop: 4 }} />
                     </td>
                     <td>{formatNumber(u.tokens_reserved)}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {[
+                          { label: '+1M', amount: 1_000_000 },
+                          { label: '+5M', amount: 5_000_000 },
+                          { label: '+10M', amount: 10_000_000 },
+                        ].map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            className="ds-btn ds-btn-secondary ds-btn-sm"
+                            disabled={busy}
+                            onClick={() => void handleGrant(u.id, opt.amount)}
+                          >
+                            {busy ? <LoaderCircle size={12} className="ds-spinner" /> : <Plus size={12} />} {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
               {overview.users.length === 0 && (
-                <tr><td colSpan={5} style={{ textAlign: 'center', padding: 40, color: 'hsl(var(--scheme-muted-foreground))' }}>Nenhuma conta.</td></tr>
+                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: 'hsl(var(--scheme-muted-foreground))' }}>Nenhuma conta.</td></tr>
               )}
             </tbody>
           </table>

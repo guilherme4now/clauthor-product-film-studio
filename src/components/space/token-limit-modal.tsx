@@ -71,8 +71,8 @@ export function TokenLimitGate() {
           Você usou todo o limite do seu plano. Para continuar gerando respostas com os agentes, escolha um plano com mais palavras processadas.
         </p>
         <div style={{ marginTop: 28, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <Link href="/#planos" className="ds-btn ds-btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Ver planos</Link>
-          <button type="button" onClick={close} className="ds-btn ds-btn-secondary" style={{ flex: 1, justifyContent: 'center' }}>Fechar</button>
+          <Link href="/space?view=account" onClick={close} className="ds-btn ds-btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Comprar tokens</Link>
+          <Link href="/#planos" onClick={close} className="ds-btn ds-btn-secondary" style={{ flex: 1, justifyContent: 'center' }}>Ver planos</Link>
         </div>
       </div>
     </div>
