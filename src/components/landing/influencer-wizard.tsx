@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle, Save, Trash2, X } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 import { supabase } from '@/lib/supabase';
@@ -47,6 +47,25 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [activity, setActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  const focusMissingField = () => {
+    requestAnimationFrame(() => {
+      const root = bodyRef.current;
+      if (!root) return;
+      const emptyField = Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type="file"]):not([type="hidden"]), textarea')).find(
+        (el) => !el.value.trim(),
+      );
+      if (emptyField) {
+        emptyField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        emptyField.focus();
+        emptyField.classList.add('infl-field-highlight');
+        setTimeout(() => emptyField.classList.remove('infl-field-highlight'), 2200);
+        return;
+      }
+      root.querySelector('.time-exec-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
 
   const Icon = team.icon;
   const step = draft.currentStep;
@@ -135,7 +154,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     if (step === 1) {
       const problems = validateProductStep(draft.product, Boolean(draft.productImagePath));
       setErrors(problems);
-      if (problems.length > 0) return;
+      if (problems.length > 0) { focusMissingField(); return; }
       const saved = await persist({ ...draft, currentStep: 2 });
       if (saved) setErrors([]);
       return;
@@ -143,7 +162,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
     const problems = validateInfluencerStep(draft.influencer, !!draft.referenceImagePath);
     setErrors(problems);
-    if (problems.length > 0) return;
+    if (problems.length > 0) { focusMissingField(); return; }
     const saved = await persist({ ...draft, currentStep: 3 });
     if (saved) setErrors([]);
   };
@@ -212,7 +231,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     }
 
     return (
-      <>
+      <div ref={bodyRef}>
         {renderStepper()}
         {renderErrors()}
         {step === 1 ? (
@@ -279,7 +298,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             )}
           </div>
         )}
-      </>
+      </div>
     );
   };
 

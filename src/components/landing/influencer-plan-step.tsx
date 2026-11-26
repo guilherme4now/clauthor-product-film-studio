@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Sparkles } from 'lucide-react';
 import { TextAreaField, TextField } from './influencer-fields';
 import { InfluencerPlanResult } from './influencer-plan-result';
@@ -60,6 +60,7 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
   const [creditLoading, setCreditLoading] = useState(false);
   const [creditLoadError, setCreditLoadError] = useState('');
   const [autoStartVideo, setAutoStartVideo] = useState(false);
+  const stepRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!onActivityChange || view === 'generate') return;
@@ -229,7 +230,7 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
   }
 
   return (
-    <div className="infl-step">
+    <div className="infl-step" ref={stepRef}>
       <p className="infl-step-intro">
         O briefing já foi criado a partir do seu produto. Ajuste apenas se quiser; os 5 agentes fazem o restante e entregam o roteiro para você revisar.
       </p>
@@ -325,10 +326,28 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
 
       {message && <p className="infl-message" role="status">{message}</p>}
 
-      <div className="infl-actions">
+      <div className="infl-actions is-sticky">
         <button className="btn-ghost" onClick={onBack}>Voltar</button>
-        <button className="btn-primary" onClick={handleSubmit} style={{ background: accent }}>
-          <Sparkles size={15} /> Preparar roteiro
+        <button
+          className="btn-primary infl-btn-cta"
+          onClick={() => {
+            const problems = validateBrief(brief);
+            if (problems.length > 0) {
+              requestAnimationFrame(() => {
+                const ta = stepRef.current?.querySelector('textarea');
+                if (ta) {
+                  ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  ta.focus();
+                  ta.classList.add('infl-field-highlight');
+                  setTimeout(() => ta.classList.remove('infl-field-highlight'), 2200);
+                }
+              });
+            }
+            void handleSubmit();
+          }}
+          style={{ background: accent }}
+        >
+          <Sparkles size={15} /> Confirmar e continuar
         </button>
       </div>
     </div>

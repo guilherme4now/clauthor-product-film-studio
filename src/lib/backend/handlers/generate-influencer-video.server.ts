@@ -44,8 +44,9 @@ function buildPrompt(plan: Record<string, unknown> | null, brief: Record<string,
     .map((scene) => `${scene['acao'] ?? ""}${scene['fala'] ? ` Speaks naturally to camera in Brazilian Portuguese: "${scene['fala']}"` : ""}. Expression: ${scene['expressao'] ?? "warm, natural, engaging"}.`)
     .join(" ");
   const prompt = [
-    `Create an ultra-realistic, authentic ${durationSeconds}-second ${brief?.['format'] === "horizontal" ? "horizontal 16:9" : "vertical 9:16"} handheld UGC / creator vlog video.`,
-    "STYLE: Authentic smartphone creator vlog / 'yap' talking-to-camera product recommendation. Natural eye contact with the lens, subtle organic handheld camera micro-movement, candid indoor/lifestyle daylight, realistic skin pores, natural hair movement, genuine enthusiasm and lip-synced Brazilian Portuguese speech.",
+    `Create an ultra-realistic, authentic ${durationSeconds}-second ${brief?.['format'] === "horizontal" ? "horizontal 16:9" : "vertical 9:16"} handheld UGC / creator vlog video shot on a flagship 8K cinema / ProRAW smartphone sensor.`,
+    "REALISM & TEXTURE: Real human skin texture with pores and natural micro-imperfections, 35mm f/1.8 natural lens depth of field, authentic window/daylight, crisp organic motion, zero CGI gloss, zero waxy skin.",
+    "STYLE: Authentic smartphone creator vlog / 'yap' talking-to-camera product recommendation. Natural eye contact with the lens, subtle organic handheld camera micro-movement, natural hair movement, genuine enthusiasm and lip-synced Brazilian Portuguese speech.",
     "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: begin with or naturally bring into frame the exact physical product from the supplied reference image. Preserve its exact packaging shape, proportions, colors, label and printed branding; never redesign, rename, replace or morph it.",
     "Keep the same adult creator's identity, face, voice, wardrobe and natural hand anatomy throughout. Realistic fingers gripping the product, natural blinking, expressive eyebrows and conversational hand gestures; zero waxy skin, zero robotic posture.",
     "Do not generate subtitles, captions, titles, usernames, watermarks or floating UI text. The only readable text allowed is the original label printed on the referenced product packaging.",
@@ -101,7 +102,7 @@ async function startVeoJob(prompt: string, durationSeconds: number, format: stri
       parameters: {
         aspectRatio: (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9",
         durationSeconds,
-        resolution: "720p",
+        resolution: "1080p",
         personGeneration: "allow_adult",
         sampleCount: 1,
         generateAudio: true,
