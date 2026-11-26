@@ -852,21 +852,44 @@ function SpaceContent() {
 
               {view === 'home' && conversationMessages.length === 0 && <div className="ms-welcome-panel">
                 <div>
-                  <span className="ms-welcome-kicker"><Sparkles size={13} /> WORKSPACE AO VIVO</span>
-                  <h2>Qual trabalho você quer tirar do papel hoje?</h2>
-                  <p>Descreva o desafio do seu jeito. O coordenador organiza o contexto, escolhe os agentes certos e prepara o próximo passo com você.</p>
+                  <span className="ms-welcome-kicker"><Sparkles size={13} /> UM CLIQUE · SUBAGENTES EM AÇÃO</span>
+                  <h2>O que vamos criar com 1 clique hoje?</h2>
+                  <p>Escolha uma missão abaixo ou descreva o que precisa — o time certo assume e resolve tudo aqui.</p>
                 </div>
-                <div className="ms-welcome-checklist" aria-label="Como o time trabalha">
-                  <span><CheckCircle2 size={14} /> Briefing organizado</span>
-                  <span><CheckCircle2 size={14} /> Agentes especializados</span>
-                  <span><CheckCircle2 size={14} /> Revisão antes da entrega</span>
+                <div className="ms-mission-grid" aria-label="Missões com um clique">
+                  <button type="button" className="ms-mission-card" onClick={() => setView('studio')}>
+                    <Sparkles size={16} />
+                    <div>
+                      <strong>Colocar foto em cenário</strong>
+                      <span>Produto, família, bebê ou pet em 1 clique</span>
+                    </div>
+                  </button>
+                  {reelsTeam && (
+                    <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
+                      <Clapperboard size={16} />
+                      <div>
+                        <strong>Produzir Reels com IA</strong>
+                        <span>Faixa editável, 4 formatos e exportação</span>
+                      </div>
+                    </button>
+                  )}
+                  {influencerTeam && (
+                    <button type="button" className="ms-mission-card" onClick={() => openTeam(influencerTeam)}>
+                      <Video size={16} />
+                      <div>
+                        <strong>Vídeo com Influencer IA</strong>
+                        <span>Apresentadora virtual para seu produto</span>
+                      </div>
+                    </button>
+                  )}
+                  <button type="button" className="ms-mission-card" onClick={openExplore}>
+                    <Compass size={16} />
+                    <div>
+                      <strong>Explorar todos os times</strong>
+                      <span>War Room de Ads, Cortes, Brand DNA e mais</span>
+                    </div>
+                  </button>
                 </div>
-              </div>}
-              {view === 'home' && conversationMessages.length === 0 && <div className="ms-starter-prompts" aria-label="Comece por aqui">
-                <span className="ms-starter-label">Comece por aqui</span>
-                <button type="button" onClick={() => setFreeText('Quero organizar uma decisão importante da minha empresa.')}>Organizar uma decisão</button>
-                <button type="button" onClick={() => setFreeText('Quero criar uma campanha e saber quais são os próximos testes.')}>Criar uma campanha</button>
-                <button type="button" onClick={() => setFreeText('Quero transformar um documento em próximos passos claros.')}>Analisar um documento</button>
               </div>}
               {/* Prominent chat input */}
               <div className="ms-chat-hero">
@@ -1214,7 +1237,7 @@ function SpaceContent() {
 
           {/* ── Time de Criação Sazonal & Cenários (logged-in user) ── */}
           {view === 'studio' && (
-            <SeasonalStudioPanel />
+            <SeasonalStudioPanel onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : undefined} />
           )}
 
           {/* ── Integrations view ── */}

@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
   Baby,
+  Check,
   CheckCircle2,
   Dog,
   Download,
   LoaderCircle,
   Package,
+  RefreshCw,
   Sparkles,
   Upload,
   Users,
@@ -43,14 +45,17 @@ const SEASON_FILTERS = ['Todos', 'Natal', 'Produtos', 'Luxo', 'Editorial', 'Life
 
 const TEAM_MEMBERS = [
   { name: 'Diretor de Cenário', role: 'Estrutura e enquadramento' },
-  { name: 'Preservador de Sujeito', role: 'Fidelidade do produto/rosto' },
+  { name: 'Preservador de Sujeito', role: 'Fidelidade do produto ou rosto' },
   { name: 'Designer Sazonal', role: 'Natal, datas e campanhas' },
   { name: 'Iluminador de Estúdio', role: 'Luz, sombra e reflexo' },
   { name: 'Revisor Visual', role: 'Acabamento final' },
 ];
 
-export function SeasonalStudioPanel() {
+export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void }) {
   const runSceneSwap = useServerFn(generateSceneSwap);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingSceneRef = useRef<SceneCard | null>(null);
+
   const [subject, setSubject] = useState<SubjectCategory>('produto');
   const [seasonFilter, setSeasonFilter] = useState<(typeof SEASON_FILTERS)[number]>('Todos');
   const [uploadedPreview, setUploadedPreview] = useState<string>('');
@@ -58,9 +63,23 @@ export function SeasonalStudioPanel() {
   const [uploadedMime, setUploadedMime] = useState<string>('image/jpeg');
   const [uploadedName, setUploadedName] = useState<string>('');
   const [customNote, setCustomNote] = useState<string>('');
-  const [generatingSceneId, setGeneratingSceneId] = useState<string | null>(null);
+  const [generatingScene, setGeneratingScene] = useState<SceneCard | null>(null);
+  const [activeAgentIdx, setActiveAgentIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string>('');
-  const [generatedResults, setGeneratedResults] = useState<Array<{ id: string; title: string; imageUrl: string }>>([]);
+  const [generatedResults, setGeneratedResults] = useState<
+    Array<{ id: string; scene: SceneCard; imageUrl: string }>
+  >([]);
+
+  useEffect(() => {
+    if (!generatingScene) {
+      setActiveAgentIdx(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setActiveAgentIdx((i) => Math.min(TEAM_MEMBERS.length - 1, i + 1));
+    }, 1800);
+    return () => clearInterval(timer);
+  }, [generatingScene]);
 
   const scenes: SceneCard[] = useMemo(() => {
     return GALLERY_ITEMS.map((item) => {
@@ -91,6 +110,38 @@ export function SeasonalStudioPanel() {
     });
   }, [scenes, seasonFilter]);
 
+  const executeSceneSwap = async (scene: SceneCard, base64: string, mime: string) => {
+    setGeneratingScene(scene);
+    setActiveAgentIdx(0);
+    setErrorMsg('');
+    try {
+      const res = await runSceneSwap({
+        data: {
+          sceneImageUrl: scene.src,
+          sceneTitle: scene.title,
+          scenePrompt: scene.alt,
+          subjectCategory: subject,
+          subjectImageBase64: base64,
+          subjectMimeType: mime,
+          customNote,
+          originUrl: window.location.origin,
+        },
+      });
+      if (!res.ok) {
+        setErrorMsg(res.message);
+        return;
+      }
+      setGeneratedResults((prev) => [
+        { id: `${scene.id}-${Date.now()}`, scene, imageUrl: res.imageDataUrl },
+        ...prev,
+      ]);
+    } catch {
+      setErrorMsg('Não foi possível gerar a cena agora. Tente novamente.');
+    } finally {
+      setGeneratingScene(null);
+    }
+  };
+
   const handleFileChange = (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
@@ -103,76 +154,72 @@ export function SeasonalStudioPanel() {
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = String(reader.result ?? '');
-      setUploadedPreview(dataUrl);
       const base64 = dataUrl.split(',')[1] ?? '';
+      setUploadedPreview(dataUrl);
       setUploadedBase64(base64);
+      const pending = pendingSceneRef.current;
+      if (pending && base64) {
+        pendingSceneRef.current = null;
+        void executeSceneSwap(pending, base64, file.type);
+      }
     };
     reader.readAsDataURL(file);
   };
 
-  const handleGenerateOneClick = async (scene: SceneCard) => {
+  const handleGenerateOneClick = (scene: SceneCard) => {
     if (!uploadedBase64) {
-      setErrorMsg('Primeiro anexe a foto do seu produto, família, bebê ou pet acima.');
+      pendingSceneRef.current = scene;
+      fileInputRef.current?.click();
       return;
     }
-    setGeneratingSceneId(scene.id);
-    setErrorMsg('');
-    try {
-      const res = await runSceneSwap({
-        data: {
-          sceneImageUrl: scene.src,
-          sceneTitle: scene.title,
-          scenePrompt: scene.alt,
-          subjectCategory: subject,
-          subjectImageBase64: uploadedBase64,
-          subjectMimeType: uploadedMime,
-          customNote,
-          originUrl: window.location.origin,
-        },
-      });
-      if (!res.ok) {
-        setErrorMsg(res.message);
-        return;
-      }
-      setGeneratedResults((prev) => [
-        { id: `${scene.id}-${Date.now()}`, title: scene.title, imageUrl: res.imageDataUrl },
-        ...prev,
-      ]);
-    } catch {
-      setErrorMsg('Não foi possível gerar a cena agora. Tente novamente.');
-    } finally {
-      setGeneratingSceneId(null);
-    }
+    void executeSceneSwap(scene, uploadedBase64, uploadedMime);
   };
 
   return (
     <div className="seas-studio">
-      {/* Header + Active Team Strip */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        hidden
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(e) => handleFileChange(e.target.files?.[0])}
+      />
+
+      {/* Header + Live Subagent Strip */}
       <div className="seas-header">
         <div>
-          <span className="seas-eyebrow"><Sparkles size={12} /> TIME DE CRIAÇÃO SAZONAL & CENÁRIOS</span>
-          <h2>Escolha o cenário pronto. Troque só a sua foto em 1 clique.</h2>
+          <span className="seas-eyebrow"><Sparkles size={12} /> TIME DE CRIAÇÃO SAZONAL & CENÁRIOS · 1 CLIQUE</span>
+          <h2>Escolha qualquer cenário pronto. Os subagentes fazem o resto.</h2>
           <p>
-            Mantemos a iluminação, composição e design do cenário original — substituindo apenas o produto, família, bebê ou pet pela foto que você anexar.
+            Clique em um cenário — se ainda não anexou sua foto, nós pedimos na hora e o time já entrega a cena pronta preservando luz, design e estrutura.
           </p>
         </div>
         <div className="seas-team-strip">
-          {TEAM_MEMBERS.map((member) => (
-            <div key={member.name} className={`seas-agent-pill ${generatingSceneId ? 'is-working' : ''}`}>
-              <span className="seas-agent-dot" />
-              <div>
-                <strong>{member.name}</strong>
-                <small>{member.role}</small>
+          {TEAM_MEMBERS.map((member, index) => {
+            const isWorking = Boolean(generatingScene) && index === activeAgentIdx;
+            const isDone = Boolean(generatingScene) && index < activeAgentIdx;
+            return (
+              <div
+                key={member.name}
+                className={`seas-agent-pill ${isWorking ? 'is-working' : isDone ? 'is-done' : ''}`}
+              >
+                <span className="seas-agent-dot">
+                  {isDone ? <Check size={10} /> : null}
+                </span>
+                <div>
+                  <strong>{member.name}</strong>
+                  <small>{isWorking ? 'Executando agora…' : member.role}</small>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       {/* Step 1 + Step 2: Subject Selector & 1-File Upload */}
       <div className="seas-setup-grid">
         <div className="seas-card">
-          <span className="seas-step-label">1. O QUE VOCÊ VAI COLOCAR NA CENA?</span>
+          <span className="seas-step-label">1. O QUE VOCÊ QUER COLOCAR NA CENA?</span>
           <div className="seas-subject-grid">
             {SUBJECT_OPTIONS.map((opt) => {
               const Icon = opt.icon;
@@ -194,40 +241,53 @@ export function SeasonalStudioPanel() {
             })}
           </div>
           <label className="seas-note-field">
-            <span>Detalhe opcional para o time</span>
+            <span>Ajuste opcional</span>
             <input
               className="ds-input"
               value={customNote}
               onChange={(e) => setCustomNote(e.target.value)}
-              placeholder="Ex.: manter o rótulo bem legível, clima quente de fim de ano..."
+              placeholder="Ex.: manter o rótulo nítido, clima quente de fim de ano..."
             />
           </label>
         </div>
 
         <div className="seas-card">
-          <span className="seas-step-label">2. ANEXE SUA FOTO</span>
+          <span className="seas-step-label">2. SUA FOTO (OU CLIQUE DIRETO NO CENÁRIO ABAIXO)</span>
           {uploadedPreview ? (
             <div className="seas-upload-preview">
               <img src={uploadedPreview} alt={uploadedName} />
               <div className="seas-upload-meta">
-                <strong><CheckCircle2 size={14} /> Foto pronta para os cenários</strong>
+                <strong><CheckCircle2 size={14} /> Foto carregada</strong>
                 <span>{uploadedName}</span>
-                <button
-                  type="button"
-                  className="ds-btn ds-btn-secondary ds-btn-sm"
-                  onClick={() => {
-                    setUploadedPreview('');
-                    setUploadedBase64('');
-                    setUploadedName('');
-                  }}
-                >
-                  <X size={13} /> Trocar foto
-                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Trocar foto
+                  </button>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                    onClick={() => {
+                      setUploadedPreview('');
+                      setUploadedBase64('');
+                      setUploadedName('');
+                    }}
+                  >
+                    <X size={13} /> Remover
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
-            <label
+            <div
+              role="button"
+              tabIndex={0}
               className="seas-upload-drop"
+              onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click(); }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
@@ -235,22 +295,16 @@ export function SeasonalStudioPanel() {
               }}
             >
               <Upload size={22} />
-              <strong>Clique ou arraste sua foto aqui</strong>
+              <strong>Arraste ou clique para enviar sua foto</strong>
               <span>PNG, JPG ou WebP · Produto, família, bebê ou pet</span>
-              <input
-                type="file"
-                hidden
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => handleFileChange(e.target.files?.[0])}
-              />
-            </label>
+            </div>
           )}
         </div>
       </div>
 
       {errorMsg && <div className="ms-chat-error">{errorMsg}</div>}
 
-      {/* Generated Results Gallery */}
+      {/* Before/After Generated Results */}
       {generatedResults.length > 0 && (
         <section className="seas-results">
           <div className="seas-results-head">
@@ -259,16 +313,44 @@ export function SeasonalStudioPanel() {
           <div className="seas-results-grid">
             {generatedResults.map((res) => (
               <div key={res.id} className="seas-result-card">
-                <img src={res.imageUrl} alt={res.title} />
+                <div className="seas-compare-grid">
+                  <div className="seas-compare-pane">
+                    <span>Cenário base</span>
+                    <img src={res.scene.src} alt={res.scene.title} />
+                  </div>
+                  <div className="seas-compare-pane is-result">
+                    <span>Sua criação</span>
+                    <img src={res.imageUrl} alt={res.scene.title} />
+                  </div>
+                </div>
                 <div className="seas-result-foot">
-                  <strong>{res.title}</strong>
-                  <a
-                    href={res.imageUrl}
-                    download={`clauthor-${res.id}.png`}
-                    className="ds-btn ds-btn-primary ds-btn-sm"
-                  >
-                    <Download size={13} /> Baixar PNG
-                  </a>
+                  <strong>{res.scene.title}</strong>
+                  <div className="seas-result-actions">
+                    <a
+                      href={res.imageUrl}
+                      download={`clauthor-${res.id}.png`}
+                      className="ds-btn ds-btn-primary ds-btn-sm"
+                    >
+                      <Download size={13} /> Baixar PNG
+                    </a>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-secondary ds-btn-sm"
+                      disabled={generatingScene !== null}
+                      onClick={() => handleGenerateOneClick(res.scene)}
+                    >
+                      <RefreshCw size={12} /> Nova variação
+                    </button>
+                    {onOpenReels && (
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn-ghost ds-btn-sm"
+                        onClick={onOpenReels}
+                      >
+                        Criar Reel
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -276,12 +358,12 @@ export function SeasonalStudioPanel() {
         </section>
       )}
 
-      {/* Step 3: One-Click Seasonal & Example Scenarios */}
+      {/* Step 3: 1-Click Scenario Grid */}
       <section className="seas-scenes">
         <div className="seas-scenes-head">
           <div>
-            <span className="seas-step-label">3. CLIQUE EM UM CENÁRIO PARA GERAR</span>
-            <h3>Cenários prontos e campanhas sazonais</h3>
+            <span className="seas-step-label">3. CENÁRIOS PRONTOS (1 CLIQUE PARA GERAR)</span>
+            <h3>Escolha o cenário e os subagentes montam para você</h3>
           </div>
           <div className="seas-filter-row" role="tablist">
             {SEASON_FILTERS.map((cat) => (
@@ -301,7 +383,7 @@ export function SeasonalStudioPanel() {
 
         <div className="seas-scenes-grid">
           {filteredScenes.map((scene) => {
-            const busy = generatingSceneId === scene.id;
+            const busy = generatingScene?.id === scene.id;
             return (
               <article key={scene.id} className="seas-scene-card">
                 <div className="seas-scene-thumb">
@@ -314,13 +396,15 @@ export function SeasonalStudioPanel() {
                   <button
                     type="button"
                     className="ds-btn ds-btn-primary ds-btn-sm"
-                    disabled={generatingSceneId !== null}
-                    onClick={() => void handleGenerateOneClick(scene)}
+                    disabled={generatingScene !== null}
+                    onClick={() => handleGenerateOneClick(scene)}
                   >
                     {busy ? (
-                      <><LoaderCircle size={13} className="ms-spinner" /> Aplicando no cenário…</>
-                    ) : (
+                      <><LoaderCircle size={13} className="ms-spinner" /> Subagentes criando…</>
+                    ) : uploadedBase64 ? (
                       <><Wand2 size={13} /> Gerar com minha foto</>
+                    ) : (
+                      <><Wand2 size={13} /> Escolher foto e gerar</>
                     )}
                   </button>
                 </div>

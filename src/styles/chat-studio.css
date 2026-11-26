@@ -1699,3 +1699,103 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* Chat Welcome 1-Click Mission Cards + Before/After Studio Compare */
+.ms-mission-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 680px;
+  margin: 18px auto 0;
+  text-align: left;
+}
+
+.ms-mission-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 3%, var(--bg));
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.ms-mission-card:hover {
+  border-color: var(--border-2);
+  background: var(--surface-2);
+  transform: translateY(-1px);
+}
+
+.ms-mission-card svg {
+  color: var(--signal);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ms-mission-card strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ms-mission-card span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.seas-agent-pill.is-done .seas-agent-dot {
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  background: #34d399;
+  color: #09090b;
+}
+
+.seas-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  background: var(--border);
+}
+
+.seas-compare-pane {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  background: var(--bg);
+}
+
+.seas-compare-pane > span {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.78);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.seas-compare-pane.is-result > span {
+  background: var(--signal);
+}
+
+.seas-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .ms-mission-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
