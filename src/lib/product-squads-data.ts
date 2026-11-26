@@ -87,6 +87,7 @@ const TEAM_VISUALS: TeamVisual[] = [
   { id: 'squad-podcast-clips', accent: '#8b5cf6', icon: Video, price: 137, tokenBudget: 10_000_000, comingSoon: true },
   { id: 'squad-launch-architect', accent: '#f43f5e', icon: TrendingUp, price: 227, tokenBudget: 14_000_000, comingSoon: true },
   { id: 'squad-brand-guardian', accent: '#3b82f6', icon: ShieldCheck, price: 167, tokenBudget: 10_000_000, comingSoon: true },
+  { id: 'squad-seasonal-studio', accent: '#e11d48', icon: Sparkles, price: 97, tokenBudget: 8_000_000 },
   { id: 'squad-product-film', accent: '#eab308', icon: Film, price: 247, tokenBudget: 16_000_000, comingSoon: true },
   { id: 'squad-clone-ugc', accent: '#ec4899', icon: Sparkles, price: 179, tokenBudget: 12_000_000, comingSoon: true },
   { id: 'squad-trend-remixer', accent: '#06b6d4', icon: Radar, price: 147, tokenBudget: 10_000_000, comingSoon: true },

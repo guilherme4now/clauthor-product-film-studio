@@ -340,5 +340,20 @@
     "howItWorks": "Aplica automaticamente o Brand Kit e valida consistência visual e verbal antes de qualquer entrega.",
     "examples": ["Padronização de campanha", "Auditoria de identidade visual", "Guia de tom para criativos"],
     "executionSteps": ["Brand Kit", "Auditoria", "Ajustes", "Aprovação"]
+  },
+  "squad-seasonal-studio": {
+    "name": "Time de Criação Sazonal & Cenários",
+    "description": "Preserve o cenário, a luz e o design dos exemplos prontos e troque apenas o produto, família, bebê ou pet pela sua foto em 1 clique.",
+    "agents": [
+      { "name": "Diretor de Cenário", "role": "Estrutura e enquadramento" },
+      { "name": "Preservador de Sujeito", "role": "Fidelidade do produto ou rosto" },
+      { "name": "Designer Sazonal", "role": "Natal, datas e campanhas" },
+      { "name": "Iluminador de Estúdio", "role": "Luz, sombra e reflexo" },
+      { "name": "Revisor Visual", "role": "Acabamento final" }
+    ],
+    "briefingExample": "Pegue o cenário natalino de exemplo e coloque meu frasco de sérum mantendo exatamente o mesmo visual.",
+    "howItWorks": "Você escolhe o tema (produto, família, bebê ou pet), anexa 1 foto e clica no cenário pronto. O time compõe a cena preservando o design original.",
+    "examples": ["Produto em campanha de Natal", "Ensaio temático de bebê", "Família ou pet em cenário editorial"],
+    "executionSteps": ["Foto anexada", "Cenário escolhido", "Iluminação", "Entrega"]
   }
 }

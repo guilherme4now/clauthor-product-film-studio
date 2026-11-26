@@ -69,7 +69,7 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
-  { label: 'Álbum & Estúdio', href: '/space?view=studio', icon: Images },
+  { label: 'Criação Sazonal', href: '/space?view=studio', icon: Images },
   { label: 'Agentes', href: '/space?view=agents', icon: CircleUserRound },
   { label: 'WhatsApp', href: '/space?view=integrations', icon: MessageCircle, badge: 'Em breve', comingSoon: true },
   { label: 'Histórico', href: '/space?view=history', icon: History },
@@ -85,7 +85,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
     return [{ label: 'Admin' }, { label: tabLabels[tab ?? 'dashboard'] ?? 'Painel' }];
   }
   if (pathname === '/space') {
-    const viewLabels: Record<string, string> = { home: 'Início', studio: 'Álbum & Estúdio', agents: 'Agentes', history: 'Histórico', activity: 'Acompanhamento', influencer: 'Influencer IA', reels: 'Time de Produção de Reels IA', explore: 'Explorar', integrations: 'Integrações', account: 'Conta', briefing: 'Briefing', preview: 'Revisão', execution: 'Execução' };
+    const viewLabels: Record<string, string> = { home: 'Início', studio: 'Criação Sazonal', agents: 'Agentes', history: 'Histórico', activity: 'Acompanhamento', influencer: 'Influencer IA', reels: 'Time de Produção de Reels IA', explore: 'Explorar', integrations: 'Integrações', account: 'Conta', briefing: 'Briefing', preview: 'Revisão', execution: 'Execução' };
     return [{ label: 'Espaço de trabalho' }, { label: viewLabels[view ?? 'home'] ?? 'Início' }];
   }
   return [];

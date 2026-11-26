@@ -8,8 +8,7 @@ import {
   verifyStripeCheckoutAndCredit,
   verifyTeamUpgradeAndActivate,
 } from '@/lib/billing/stripe-tokens.functions';
-import { StudioCreator } from '@/components/studio/studio-creator';
-import { StudioGallery } from '@/components/studio/studio-gallery';
+import { SeasonalStudioPanel } from '@/components/studio/seasonal-studio-panel';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
@@ -613,6 +612,10 @@ function SpaceContent() {
       addConversationMessage('assistant', 'Vamos criar por etapas, sem sair do chat: mídias, marca, modelo e textos. Você revisa e aprova no final.');
       setView('reels'); return;
     }
+    if (team.id === 'squad-seasonal-studio') {
+      setView('studio');
+      return;
+    }
     if (team.usesWizard) {
       addConversationMessage('assistant', 'O Time de Influencer IA está aberto no chat. Envie a foto do produto para começar.');
       setInfluencerStep(0);
@@ -1209,12 +1212,9 @@ function SpaceContent() {
             </ChatWorkspace>
           )}
 
-          {/* ── Álbum & Estúdio view (logged-in user) ── */}
+          {/* ── Time de Criação Sazonal & Cenários (logged-in user) ── */}
           {view === 'studio' && (
-            <div className="studio-page" style={{ borderRadius: 16, overflow: 'hidden' }}>
-              <StudioCreator />
-              <StudioGallery />
-            </div>
+            <SeasonalStudioPanel />
           )}
 
           {/* ── Integrations view ── */}

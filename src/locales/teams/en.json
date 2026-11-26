@@ -340,5 +340,20 @@
     "howItWorks": "Applies your Brand Kit and validates visual and verbal consistency before delivery.",
     "examples": ["Campaign standardization", "Visual identity audit", "Creative voice guide"],
     "executionSteps": ["Brand Kit", "Audit", "Refinement", "Approval"]
+  },
+  "squad-seasonal-studio": {
+    "name": "Time de Criação Sazonal & Cenários",
+    "description": "Keep the exact scene, lighting, and design of ready-made examples and swap only your product, family, baby, or pet photo in 1 click.",
+    "agents": [
+      { "name": "Scene Director", "role": "Layout and framing" },
+      { "name": "Subject Preserver", "role": "Product or face fidelity" },
+      { "name": "Seasonal Designer", "role": "Holiday & seasonal campaigns" },
+      { "name": "Studio Lighter", "role": "Shadows and reflections" },
+      { "name": "Visual Reviewer", "role": "Final polish" }
+    ],
+    "briefingExample": "Place my serum bottle into the Christmas campaign scene keeping the exact studio lighting.",
+    "howItWorks": "Pick your subject (product, family, baby, or pet), upload 1 photo, and click any ready scenario.",
+    "examples": ["Product in Christmas scene", "Baby themed photoshoot", "Family or pet editorial scene"],
+    "executionSteps": ["Photo uploaded", "Scene selected", "Lighting", "Delivery"]
   }
 }

@@ -340,5 +340,20 @@
     "howItWorks": "Aplica tu Brand Kit y valida consistencia visual y verbal antes de entregar.",
     "examples": ["Estandarización de campaña", "Auditoría visual", "Guía de tono"],
     "executionSteps": ["Brand Kit", "Auditoría", "Ajustes", "Aprobación"]
+  },
+  "squad-seasonal-studio": {
+    "name": "Time de Criação Sazonal & Cenários",
+    "description": "Conserva el escenario, luz y diseño de los ejemplos listos y cambia solo el producto, familia, bebé o mascota por tu foto en 1 clic.",
+    "agents": [
+      { "name": "Director de Escenario", "role": "Estructura y encuadre" },
+      { "name": "Preservador de Sujeto", "role": "Fidelidad de producto o rostro" },
+      { "name": "Diseñador Estacional", "role": "Navidad y campañas" },
+      { "name": "Iluminador de Estudio", "role": "Luces y reflejos" },
+      { "name": "Revisor Visual", "role": "Acabado final" }
+    ],
+    "briefingExample": "Coloca mi producto en el escenario navideño manteniendo exactamente el diseño.",
+    "howItWorks": "Elige la categoría, sube 1 foto y haz clic en cualquier escenario listo.",
+    "examples": ["Producto en campaña de Navidad", "Sesión temática de bebé", "Familia o mascota editorial"],
+    "executionSteps": ["Foto subida", "Escenario", "Iluminación", "Entrega"]
   }
 }
