@@ -35,6 +35,14 @@ const CATEGORY_DIRECTIVE: Record<'produto' | 'familia' | 'bebe' | 'pet', string>
   pet: 'Place the exact dog/pet from Image 2 naturally into the scene of Image 1, preserving fur markings, proportions, lighting and shadows.',
 };
 
+function normalizeImageMime(rawMime: string, urlOrName: string): string {
+  const clean = rawMime.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (clean === 'image/png' || clean === 'image/jpeg' || clean === 'image/webp') return clean;
+  if (urlOrName.toLowerCase().endsWith('.png')) return 'image/png';
+  if (urlOrName.toLowerCase().endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
 export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => sceneSwapSchema.parse(input))
@@ -56,18 +64,22 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     let sceneMime = 'image/webp';
     try {
       const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(10000) });
-      if (!sceneResp.ok) throw new Error('Scene image unavailable');
-      sceneMime = sceneResp.headers.get('content-type') || 'image/webp';
+      const rawContentType = sceneResp.headers.get('content-type') || '';
+      if (!sceneResp.ok || !rawContentType.toLowerCase().startsWith('image/')) {
+        throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
+      }
+      sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
       const buf = Buffer.from(await sceneResp.arrayBuffer());
       sceneBase64 = buf.toString('base64');
-    } catch {
+    } catch (err) {
       return {
         ok: false as const,
         notConfigured: false,
-        message: 'Não foi possível carregar a imagem base do cenário para composição.',
+        message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
       };
     }
 
+    const subjectMime = normalizeImageMime(data.subjectMimeType, 'subject');
     const prompt = [
       `You are the ClAuthor Seasonal Creation Team (Art Director + Studio Lighting + Visual Preservation).`,
       `Image 1 is the target campaign scene: "${data.sceneTitle}" (${data.scenePrompt}).`,
@@ -80,73 +92,78 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       .filter(Boolean)
       .join('\n');
 
-    try {
-      const resp = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey,
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  { text: prompt },
-                  { inlineData: { mimeType: sceneMime, data: sceneBase64 } },
-                  { inlineData: { mimeType: data.subjectMimeType, data: data.subjectImageBase64 } },
-                ],
+    const models = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
+    let lastError = '';
+
+    for (const model of models) {
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    { text: prompt },
+                    { inlineData: { mimeType: sceneMime, data: sceneBase64 } },
+                    { inlineData: { mimeType: subjectMime, data: data.subjectImageBase64 } },
+                  ],
+                },
+              ],
+              generationConfig: {
+                responseModalities: ['IMAGE', 'TEXT'],
               },
-            ],
-            generationConfig: {
-              responseModalities: ['IMAGE', 'TEXT'],
-            },
-          }),
-          signal: AbortSignal.timeout(45000),
-        },
-      );
+            }),
+            signal: AbortSignal.timeout(45000),
+          },
+        );
 
-      if (!resp.ok) {
-        return {
-          ok: false as const,
-          notConfigured: false,
-          message: `O modelo de imagem retornou erro (${resp.status}). Confira sua chave Gemini no Admin.`,
+        if (!resp.ok) {
+          const errText = await resp.text().catch(() => '');
+          let detail = errText.slice(0, 180);
+          try {
+            const parsed = JSON.parse(errText) as { error?: { message?: string } };
+            if (parsed.error?.message) detail = parsed.error.message;
+          } catch {
+            // keep raw slice
+          }
+          lastError = `${model} (${resp.status}): ${detail}`;
+          if (resp.status === 404 || resp.status === 400) continue;
+          break;
+        }
+
+        const payload = (await resp.json()) as {
+          candidates?: Array<{
+            content?: {
+              parts?: Array<{
+                text?: string;
+                inlineData?: { mimeType?: string; data?: string };
+              }>;
+            };
+          }>;
         };
-      }
 
-      const payload = (await resp.json()) as {
-        candidates?: Array<{
-          content?: {
-            parts?: Array<{
-              text?: string;
-              inlineData?: { mimeType?: string; data?: string };
-            }>;
+        const parts = payload.candidates?.[0]?.content?.parts ?? [];
+        const imagePart = parts.find((p) => p.inlineData?.data);
+        if (imagePart?.inlineData?.data) {
+          const outMime = imagePart.inlineData.mimeType || 'image/png';
+          return {
+            ok: true as const,
+            imageDataUrl: `data:${outMime};base64,${imagePart.inlineData.data}`,
           };
-        }>;
-      };
-
-      const parts = payload.candidates?.[0]?.content?.parts ?? [];
-      const imagePart = parts.find((p) => p.inlineData?.data);
-      if (!imagePart?.inlineData?.data) {
-        return {
-          ok: false as const,
-          notConfigured: false,
-          message: 'A IA não retornou uma imagem gerada nesta tentativa. Tente outra foto ou cenário.',
-        };
+        }
+        lastError = `${model}: o modelo não retornou imagem nesta tentativa.`;
+      } catch {
+        lastError = `${model}: tempo limite excedido.`;
       }
-
-      const outMime = imagePart.inlineData.mimeType || 'image/png';
-      return {
-        ok: true as const,
-        imageDataUrl: `data:${outMime};base64,${imagePart.inlineData.data}`,
-      };
-    } catch {
-      return {
-        ok: false as const,
-        notConfigured: false,
-        message: 'Tempo limite ao gerar a cena. Tente novamente.',
-      };
     }
+
+    return {
+      ok: false as const,
+      notConfigured: false,
+      message: `Erro ao gerar cena: ${lastError || 'tente novamente com outra foto.'}`,
+    };
   });
