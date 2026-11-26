@@ -138,9 +138,11 @@ export function AgentWorkspaceLayout({
                 <div className="aw-agent-copy">
                   <div className="aw-agent-head-row">
                     <strong>{agent.name}</strong>
-                    <span className={cn('aw-agent-status-pill', `is-${status}`)}>
-                      {status === 'working' ? 'Ativo' : statusLabel(status)}
-                    </span>
+                    {(status === 'working' || status === 'done') && (
+                      <span className={cn('aw-agent-status-pill', `is-${status}`)}>
+                        {status === 'working' ? 'Ativo' : 'Concluído'}
+                      </span>
+                    )}
                   </div>
                   <span>{agent.role}</span>
                   {status === 'working' && <small>{agent.activity}</small>}

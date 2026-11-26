@@ -808,7 +808,8 @@ function SpaceContent() {
                     </button>
                   </div>
                 </div>
-            {/* Quick agent shortcuts below composer */}
+            {/* Quick agent shortcuts below composer (only on home chat) */}
+                {view === 'home' && (
                 <div className="ms-quick-agents">
                   <div className="ms-quick-agents-row">
                     <Button variant="outline" size="sm" disabled className="ms-quick-agent-pill ms-whatsapp-soon">
@@ -835,6 +836,7 @@ function SpaceContent() {
                     </button>
                   </div>
                 </div>
+                )}
   
                 {disambiguation && (
                   <div className="ms-disambiguation">
