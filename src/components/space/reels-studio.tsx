@@ -484,11 +484,13 @@ export function ReelsStudio({
     return mediaUploadQueue.current;
   };
 
-  const uploadBatchMediaNow = async (files: FileList | null) => {
+  const uploadBatchMediaNow = async (files: File[]) => {
     if (!files || files.length === 0) return;
-    const validFiles = Array.from(files).filter(
-      (f) => ACCEPTED_MEDIA.includes(f.type) && f.size <= 500 * 1024 * 1024,
-    );
+    const isAllowedMedia = (f: File) =>
+      f.type.startsWith('video/') ||
+      f.type.startsWith('image/') ||
+      /\.(mp4|mov|webm|m4v|png|jpe?g|webp)$/i.test(f.name);
+    const validFiles = files.filter((f) => isAllowedMedia(f) && f.size <= 500 * 1024 * 1024);
     if (validFiles.length === 0) {
       setNotice({ type: 'error', text: 'Envie vídeos MP4/WebM/MOV ou imagens PNG/JPG/WebP de até 500 MB.' });
       return;
@@ -496,7 +498,7 @@ export function ReelsStudio({
 
     let currentDraft = draftRef.current;
     if (!currentDraft) {
-      currentDraft = await createProject(undefined, initialRequest || 'Lote de dualidade com legenda');
+      currentDraft = await createProject(undefined, initialRequest || 'Lote de vídeos com legenda');
     }
     if (!currentDraft) return;
 
@@ -504,20 +506,30 @@ export function ReelsStudio({
     setNotice(null);
     const uploadedRefs: ReelsMediaRef[] = [];
     const previewUrlPatch: Record<string, string> = {};
+    let lastUploadError = '';
 
     for (const file of validFiles) {
+      const contentType = file.type || (/\.(png|jpe?g|webp)$/i.test(file.name) ? 'image/jpeg' : 'video/mp4');
       const path = `${userId}/projects/${currentDraft.id}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-      const { error } = await supabase.storage.from(REELS_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
-      if (error) continue;
-      const kind = isVideo(file.type) ? 'video' : 'image';
-      await supabase.from('reels_assets').insert({ user_id: userId, project_id: currentDraft.id, kind, path, file_name: file.name, mime_type: file.type, size_bytes: file.size });
-      uploadedRefs.push({ path, name: file.name, mimeType: file.type });
+      const { error } = await supabase.storage.from(REELS_BUCKET).upload(path, file, { contentType, upsert: false });
+      if (error) {
+        lastUploadError = error.message;
+        continue;
+      }
+      const kind = isVideo(contentType) ? 'video' : 'image';
+      await supabase.from('reels_assets').insert({ user_id: userId, project_id: currentDraft.id, kind, path, file_name: file.name, mime_type: contentType, size_bytes: file.size });
+      uploadedRefs.push({ path, name: file.name, mimeType: contentType });
       previewUrlPatch[path] = URL.createObjectURL(file);
     }
 
     if (uploadedRefs.length === 0) {
       setSaving(false);
-      setNotice({ type: 'error', text: 'Não foi possível enviar os vídeos do lote agora.' });
+      setNotice({
+        type: 'error',
+        text: lastUploadError
+          ? `Não foi possível enviar os vídeos (${lastUploadError}).`
+          : 'Não foi possível enviar os vídeos do lote agora.',
+      });
       return;
     }
 
@@ -526,7 +538,6 @@ export function ReelsStudio({
     const nextGallery = [...existingGallery, ...uploadedRefs];
     const nextPrimary = currentDraft.media.primary ?? nextGallery[0];
     const currentBanner = currentDraft.design.banner ?? defaultBanner();
-    const nextLayout: ReelsLayout = currentDraft.design.layout === 'single' ? 'split-vertical' : currentDraft.design.layout;
 
     const nextProject: ReelsProject = {
       ...currentDraft,
@@ -542,7 +553,6 @@ export function ReelsStudio({
       },
       design: {
         ...currentDraft.design,
-        layout: nextLayout,
         showCaptions: true,
         banner: {
           ...currentBanner,
@@ -555,17 +565,17 @@ export function ReelsStudio({
 
     await persistProject(nextProject, {
       member: 'Editor de Vídeo',
-      task: `Carregou lote com ${uploadedRefs.length} mídia(s) para Dualidade`,
+      task: `Carregou lote com ${uploadedRefs.length} mídia(s)`,
       result: `${nextGallery.length} vídeos prontos no lote`,
     });
     setSaving(false);
     setNotice({
       type: 'success',
-      text: `${uploadedRefs.length} vídeo(s) adicionado(s) ao lote (${nextGallery.length} no total) com Dualidade e faixa central ativadas.`,
+      text: `${uploadedRefs.length} vídeo(s) carregado(s) no lote (${nextGallery.length} no total) com legenda e faixa moderna ativadas.`,
     });
   };
 
-  const uploadBatchMedia = (files: FileList | null) => {
+  const uploadBatchMedia = (files: File[]) => {
     mediaUploadQueue.current = mediaUploadQueue.current.then(() => uploadBatchMediaNow(files));
     return mediaUploadQueue.current;
   };

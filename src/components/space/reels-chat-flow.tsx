@@ -137,7 +137,7 @@ export function ReelsChatFlow({
   onStage: (stage: ReelsChatStage) => void;
   onCreate: () => void;
   onUploadMedia: (slot: "primary" | "secondary", file: File | undefined) => void;
-  onUploadBatchMedia?: (files: FileList | null) => void;
+  onUploadBatchMedia?: (files: File[]) => void;
   onSelectBatchMedia?: (index: number) => void;
   onRemoveBatchMedia?: (index: number) => void;
   onUploadBrand: (kind: "logo" | "signature", file: File | undefined) => void;
@@ -591,23 +591,25 @@ export function ReelsChatFlow({
                   <div className="reels-batch-box">
                     <div className="reels-batch-head">
                       <div>
-                        <strong style={{ fontSize: 12 }}>Lote para Dualidade com Legenda (ex.: 10 vídeos)</strong>
+                        <strong style={{ fontSize: 12 }}>Lote de vídeos (ex.: 10 vídeos) com Legenda e Faixa Moderna</strong>
                         <p style={{ fontSize: 11, margin: "2px 0 0", opacity: 0.8 }}>
-                          Suba vários vídeos de uma vez; o layout Dualidade, a faixa central moderna e a legenda já ficam ativados.
+                          Suba vários vídeos de uma vez — funciona para Vídeo Único ou Dualidade, já com legenda e faixa central pronta.
                         </p>
                       </div>
                       <label className="ds-btn ds-btn-secondary ds-btn-sm" style={{ cursor: "pointer" }}>
                         <Upload size={13} />
-                        <span>{project.media.gallery?.length ? "Adicionar mais vídeos" : "Subir até 10+ vídeos"}</span>
+                        <span>{saving ? "Enviando lote..." : project.media.gallery?.length ? "Adicionar mais vídeos" : "Subir até 10+ vídeos"}</span>
                         <input
                           type="file"
                           hidden
                           multiple
-                          accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+                          accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.png,.jpg,.jpeg,.webp"
                           onChange={(event) => {
-                            setAdjusting(false);
-                            onUploadBatchMedia(event.target.files);
+                            const selected = Array.from(event.target.files ?? []);
                             event.target.value = "";
+                            if (selected.length === 0) return;
+                            setAdjusting(false);
+                            onUploadBatchMedia(selected);
                           }}
                         />
                       </label>
