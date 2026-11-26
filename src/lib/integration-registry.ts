@@ -173,7 +173,7 @@ export const integrationRegistry: IntegrationDef[] = [
     ],
     envVars: ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID'],
     implemented: false,
-    notes: 'Estrutura preparada. Recredenciais da Meta for Developers.',
+    notes: 'Estrutura preparada. Requer credenciais da Meta for Developers.',
   },
   {
     id: 'smtp',
