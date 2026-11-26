@@ -17,6 +17,42 @@ export type ReelsStatus =
 
 export type ReelsLayout = 'single' | 'split-vertical' | 'split-horizontal' | 'picture-in-picture';
 export type SignaturePosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+export type ReelsAspectRatio = '9:16' | '4:5' | '1:1' | '16:9';
+export type ReelsBannerAnimation = 'none' | 'fade' | 'slide-up' | 'zoom';
+export type ReelsBannerAlign = 'left' | 'center' | 'right';
+
+export const ASPECT_RATIO_PRESETS: Array<{
+  id: ReelsAspectRatio;
+  label: string;
+  platform: string;
+  width: number;
+  height: number;
+}> = [
+  { id: '9:16', label: '9:16', platform: 'Reels, TikTok & Stories', width: 720, height: 1280 },
+  { id: '4:5', label: '4:5', platform: 'Feed vertical', width: 864, height: 1080 },
+  { id: '1:1', label: '1:1', platform: 'Feed quadrado', width: 1080, height: 1080 },
+  { id: '16:9', label: '16:9', platform: 'YouTube & Horizontal', width: 1280, height: 720 },
+];
+
+export type ReelsBannerConfig = {
+  enabled: boolean;
+  text: string;
+  fontFamily: string;
+  fontSize: number;
+  textColor: string;
+  backgroundColor: string;
+  backgroundOpacity: number;
+  height: number;
+  widthPercent: number;
+  verticalPosition: number;
+  align: ReelsBannerAlign;
+  borderRadius: number;
+  borderColor: string;
+  borderWidth: number;
+  animation: ReelsBannerAnimation;
+  startTime: number;
+  endTime: number;
+};
 
 export type ReelsBrief = {
   niche: string;
@@ -73,15 +109,26 @@ export type ReelsMediaRef = {
   path: string;
   name: string;
   mimeType: string;
+  duration?: number;
+  width?: number;
+  height?: number;
+  aspectRatio?: string;
 };
 
 export type ReelsMedia = {
   primary?: ReelsMediaRef;
   secondary?: ReelsMediaRef;
+  gallery?: ReelsMediaRef[];
 };
 
 export type ReelsDesign = {
   layout: ReelsLayout;
+  aspectRatio?: ReelsAspectRatio;
+  focusX?: number;
+  focusY?: number;
+  trimEnd?: number;
+  exportResolution?: '720p' | '1080p';
+  banner?: ReelsBannerConfig;
   hook: string;
   middleText: string;
   cta: string;
@@ -247,9 +294,38 @@ export const EMPTY_BRIEF: ReelsBrief = {
   language: 'Português (Brasil)', callToAction: '', deadline: '', videoCount: 1,
 };
 
+export function defaultBanner(brand?: ReelsBrandKit | null): ReelsBannerConfig {
+  return {
+    enabled: true,
+    text: 'VOCÊ PRECISA CONHECER ESSA NOVIDADE',
+    fontFamily: brand?.font_family ?? 'Sora',
+    fontSize: 22,
+    textColor: '#ffffff',
+    backgroundColor: '#09090b',
+    backgroundOpacity: 82,
+    height: 54,
+    widthPercent: 90,
+    verticalPosition: 50,
+    align: 'center',
+    borderRadius: 12,
+    borderColor: brand?.colors.primary ?? '#e53950',
+    borderWidth: 1,
+    animation: 'fade',
+    startTime: 0,
+    endTime: 0,
+  };
+}
+
 export function defaultDesign(brand?: ReelsBrandKit | null): ReelsDesign {
   return {
-    layout: 'single', hook: '', middleText: '', cta: brand?.default_cta ?? '', captionText: '',
+    layout: 'single',
+    aspectRatio: '9:16',
+    focusX: 50,
+    focusY: 50,
+    trimEnd: 0,
+    exportResolution: '720p',
+    banner: defaultBanner(brand),
+    hook: '', middleText: '', cta: brand?.default_cta ?? '', captionText: '',
     primaryColor: brand?.colors.primary ?? '#e53950', textColor: brand?.colors.text ?? '#ffffff',
     fontFamily: brand?.font_family ?? 'Sora', showCaptions: true,
     signatureEnabled: brand?.auto_apply ?? true,

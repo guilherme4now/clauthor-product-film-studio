@@ -11,6 +11,7 @@ import type { Json } from '@/integrations/supabase/types';
 import { ReelsPreview } from './reels-preview';
 import { ReelsChatFlow, type ReelsChatStage } from './reels-chat-flow';
 import { parseReelsRequest, projectForChatVariation } from '@/lib/reels/reels-chat';
+import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { generateReelsContent } from '@/lib/reels/reels-ai.functions';
 import { evaluateReelsQuality, QUALITY_LABELS, type ReelsQuality } from '@/lib/reels/reels-quality';
 import { renderReelsExport } from '@/lib/reels/reels-export';
@@ -78,12 +79,16 @@ export function ReelsStudio({
   onActivityChange,
   initialRequest = '',
   requestId = 0,
+  command,
+  onCommandResult,
 }: {
   userId: string;
   embedded?: boolean;
   onActivityChange?: (activity: ReelsWorkspaceActivity) => void;
   initialRequest?: string;
   requestId?: number;
+  command?: { id: number; text: string };
+  onCommandResult?: (reply: string) => void;
 }) {
   const generate = useServerFn(generateReelsContent);
   const [tab, setTab] = useState<Tab>('dashboard');
@@ -111,7 +116,11 @@ export function ReelsStudio({
   const [referenceForm, setReferenceForm] = useState({ url: '', profile_name: '', theme: '', hook: '', structure: '', notes: '', views_count: 0, likes_count: 0, comments_count: 0, rating: 0 });
   const [referenceFilter, setReferenceFilter] = useState('');
   const [chatStage, setChatStage] = useState<ReelsChatStage>('media');
+  const [undoStack, setUndoStack] = useState<ReelsDesign[]>([]);
+  const [redoStack, setRedoStack] = useState<ReelsDesign[]>([]);
+  const [referenceQuery, setReferenceQuery] = useState('');
   const startedRequestRef = useRef(0);
+  const handledCommandRef = useRef(0);
 
   const loadData = useCallback(async () => {
     setLoading(true); setNotice(null);
@@ -142,6 +151,47 @@ export function ReelsStudio({
   useEffect(() => { void loadData(); }, [loadData]);
   useEffect(() => { draftRef.current = draft; }, [draft]);
   useEffect(() => { brandRef.current = brand; }, [brand]);
+
+  useEffect(() => {
+    if (!embedded || !command?.id || !command.text || handledCommandRef.current === command.id) return;
+    handledCommandRef.current = command.id;
+    const current = draftRef.current;
+    const parsed = parseConversationalEdit(command.text, current);
+    if (!parsed) {
+      onCommandResult?.('Posso editar a faixa de texto, mudar formato (9:16, 4:5, 1:1, 16:9), cortar segundos, criar variações ou pesquisar referências. O que deseja ajustar?');
+      return;
+    }
+    if (parsed.kind === 'undo') {
+      const ok = undoDesign();
+      onCommandResult?.(ok ? parsed.summary : 'Não há alterações anteriores para desfazer.');
+      return;
+    }
+    if (parsed.kind === 'redo') {
+      const ok = redoDesign();
+      onCommandResult?.(ok ? parsed.summary : 'Não há alterações para refazer.');
+      return;
+    }
+    if (parsed.kind === 'search_references') {
+      setReferenceQuery(parsed.query);
+      onCommandResult?.(parsed.summary);
+      return;
+    }
+    if (parsed.kind === 'generate_variations') {
+      if (current) {
+        const nextBrief = { ...current.brief, videoCount: parsed.count };
+        setDraft({ ...current, brief: nextBrief });
+        draftRef.current = { ...current, brief: nextBrief };
+        void generateContent();
+      }
+      onCommandResult?.(parsed.summary);
+      return;
+    }
+    if (parsed.kind === 'edit_design' && current) {
+      updateDesign(parsed.designPatch);
+      if (chatStage === 'media' && current.media.primary) setChatStage('text');
+      onCommandResult?.(parsed.summary);
+    }
+  }, [command, embedded]);
 
   const restoredChatDraftRef = useRef<string | null>(null);
   useEffect(() => {
@@ -250,7 +300,85 @@ export function ReelsStudio({
 
   const updateDraft = (patch: Partial<ReelsProject>) => setDraft((current) => current ? { ...current, ...patch } : current);
   const updateBrief = (patch: Partial<ReelsBrief>) => setDraft((current) => current ? { ...current, brief: { ...current.brief, ...patch } } : current);
-  const updateDesign = (patch: Partial<ReelsDesign>) => setDraft((current) => current ? { ...current, design: { ...current.design, ...patch } } : current);
+  const updateDesign = (patch: Partial<ReelsDesign>) => setDraft((current) => {
+    if (!current) return current;
+    setUndoStack((stack) => [...stack.slice(-19), current.design]);
+    setRedoStack([]);
+    return { ...current, design: { ...current.design, ...patch } };
+  });
+
+  const undoDesign = () => {
+    const current = draftRef.current;
+    if (!current || undoStack.length === 0) return false;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack((stack) => stack.slice(0, -1));
+    setRedoStack((stack) => [...stack.slice(-19), current.design]);
+    setDraft({ ...current, design: previous });
+    return true;
+  };
+
+  const redoDesign = () => {
+    const current = draftRef.current;
+    if (!current || redoStack.length === 0) return false;
+    const nextDesign = redoStack[redoStack.length - 1];
+    setRedoStack((stack) => stack.slice(0, -1));
+    setUndoStack((stack) => [...stack.slice(-19), current.design]);
+    setDraft({ ...current, design: nextDesign });
+    return true;
+  };
+
+  const handleMediaMetadata = (meta: { duration: number; width: number; height: number }) => {
+    setDraft((current) => {
+      if (!current?.media.primary) return current;
+      const ratio =
+        meta.width && meta.height
+          ? Math.abs(meta.width / meta.height - 9 / 16) < 0.08
+            ? '9:16'
+            : Math.abs(meta.width / meta.height - 4 / 5) < 0.08
+              ? '4:5'
+              : Math.abs(meta.width / meta.height - 1) < 0.08
+                ? '1:1'
+                : '16:9'
+          : current.media.primary.aspectRatio;
+      const nextDuration = meta.duration > 0 ? Math.max(1, Math.min(180, Math.round(meta.duration))) : current.duration_seconds;
+      return {
+        ...current,
+        duration_seconds: nextDuration,
+        media: {
+          ...current.media,
+          primary: {
+            ...current.media.primary,
+            duration: meta.duration || current.media.primary.duration,
+            width: meta.width || current.media.primary.width,
+            height: meta.height || current.media.primary.height,
+            aspectRatio: ratio,
+          },
+        },
+      };
+    });
+  };
+
+  const handleQuickSaveReference = async (url: string, theme: string) => {
+    try { new URL(url); } catch { setNotice({ type: 'error', text: 'Cole uma URL válida.' }); return; }
+    const { data, error } = await supabase.from('reels_references').insert({
+      url,
+      profile_name: new URL(url).hostname.replace(/^www\./, ''),
+      theme: theme || 'Referência visual',
+      hook: '',
+      structure: '',
+      notes: 'Salva diretamente no chat para inspiração visual.',
+      views_count: 0,
+      likes_count: 0,
+      comments_count: 0,
+      rating: 0,
+      user_id: userId,
+      status: 'salva',
+    }).select().single();
+    if (!error && data) {
+      setReferences((current) => [data as unknown as ReelsReference, ...current]);
+      setNotice({ type: 'success', text: 'Referência visual salva para inspiração (sem download de mídia protegida).' });
+    }
+  };
 
   const chooseTemplate = (template: ReelsTemplate) => {
     if (!draft) return;
@@ -607,6 +735,18 @@ export function ReelsStudio({
       onApprove={approveChatProduction}
       onExport={() => { void exportProject(); }}
       onDismissNotice={() => setNotice(null)}
+      canUndo={undoStack.length > 0}
+      canRedo={redoStack.length > 0}
+      onUndo={undoDesign}
+      onRedo={redoDesign}
+      onUpdateDesign={updateDesign}
+      onUpdateDuration={(duration_seconds) => updateDraft({ duration_seconds })}
+      onUpdateTitle={(title) => updateDraft({ title })}
+      onMediaMetadata={handleMediaMetadata}
+      references={references}
+      referenceQuery={referenceQuery}
+      onReferenceQueryChange={setReferenceQuery}
+      onQuickSaveReference={handleQuickSaveReference}
     />
   );
 

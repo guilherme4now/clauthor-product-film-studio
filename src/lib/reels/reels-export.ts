@@ -1,12 +1,23 @@
-import type { ReelsBrandKit, ReelsDesign, ReelsMediaRef, ReelsProject } from './reels-types';
+import {
+  ASPECT_RATIO_PRESETS,
+  type ReelsAspectRatio,
+  type ReelsBrandKit,
+  type ReelsDesign,
+  type ReelsMediaRef,
+  type ReelsProject,
+} from './reels-types';
 
 type ResolvedMedia = ReelsMediaRef & { url: string };
 type Drawable = HTMLImageElement | HTMLVideoElement;
 
 export type ReelsExportResult = { blob: Blob; coverBlob: Blob; mimeType: string; extension: string };
 
-const WIDTH = 720;
-const HEIGHT = 1280;
+function exportDimensions(design: ReelsDesign): { width: number; height: number } {
+  const ratio: ReelsAspectRatio = design.aspectRatio ?? '9:16';
+  const preset = ASPECT_RATIO_PRESETS.find((p) => p.id === ratio) ?? ASPECT_RATIO_PRESETS[0];
+  const scale = design.exportResolution === '1080p' && ratio === '9:16' ? 1.5 : 1;
+  return { width: Math.round(preset.width * scale), height: Math.round(preset.height * scale) };
+}
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -32,19 +43,31 @@ function loadVideo(url: string): Promise<HTMLVideoElement> {
   });
 }
 
-function drawCover(context: CanvasRenderingContext2D, source: Drawable, x: number, y: number, width: number, height: number, opacity = 1) {
+function drawCover(
+  context: CanvasRenderingContext2D,
+  source: Drawable,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  opacity = 1,
+  focusX = 50,
+  focusY = 50,
+) {
   const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
   const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
   if (!sourceWidth || !sourceHeight) return;
   const scale = Math.max(width / sourceWidth, height / sourceHeight);
   const cropWidth = width / scale;
   const cropHeight = height / scale;
+  const sx = Math.max(0, Math.min(sourceWidth - cropWidth, (sourceWidth - cropWidth) * (focusX / 100)));
+  const sy = Math.max(0, Math.min(sourceHeight - cropHeight, (sourceHeight - cropHeight) * (focusY / 100)));
   context.save();
   context.globalAlpha = opacity;
   context.beginPath();
   context.rect(x, y, width, height);
   context.clip();
-  context.drawImage(source, (sourceWidth - cropWidth) / 2, (sourceHeight - cropHeight) / 2, cropWidth, cropHeight, x, y, width, height);
+  context.drawImage(source, sx, sy, cropWidth, cropHeight, x, y, width, height);
   context.restore();
 }
 
@@ -62,32 +85,88 @@ function wrapText(context: CanvasRenderingContext2D, text: string, maxWidth: num
   return lines.slice(0, 6);
 }
 
-function drawTextBlock(context: CanvasRenderingContext2D, text: string, y: number, design: ReelsDesign, size: number, align: CanvasTextAlign = 'center') {
+function drawTextBlock(context: CanvasRenderingContext2D, text: string, y: number, design: ReelsDesign, size: number, canvasWidth: number, align: CanvasTextAlign = 'center') {
   if (!text.trim()) return;
   context.save();
   context.font = `700 ${size}px ${design.fontFamily}, sans-serif`;
   context.textAlign = align;
   context.textBaseline = 'middle';
-  const maxWidth = WIDTH - 96;
+  const maxWidth = canvasWidth - 96;
   const lines = wrapText(context, text, maxWidth);
   const lineHeight = size * 1.18;
   const blockHeight = lines.length * lineHeight + 28;
   const textWidth = Math.min(maxWidth, Math.max(...lines.map((line) => context.measureText(line).width), 0));
-  const boxX = align === 'center' ? (WIDTH - textWidth) / 2 - 20 : 28;
+  const boxX = align === 'center' ? (canvasWidth - textWidth) / 2 - 20 : 28;
   context.fillStyle = 'rgba(0,0,0,.58)';
   context.beginPath();
   context.roundRect(boxX, y - 14, textWidth + 40, blockHeight, 18);
   context.fill();
   context.fillStyle = design.textColor;
-  lines.forEach((line, index) => context.fillText(line, align === 'center' ? WIDTH / 2 : 48, y + 14 + index * lineHeight));
+  lines.forEach((line, index) => context.fillText(line, align === 'center' ? canvasWidth / 2 : 48, y + 14 + index * lineHeight));
   context.restore();
 }
 
-function signaturePosition(design: ReelsDesign): { x: number; y: number; align: CanvasTextAlign } {
+function drawBanner(
+  context: CanvasRenderingContext2D,
+  design: ReelsDesign,
+  canvasWidth: number,
+  canvasHeight: number,
+  elapsed: number,
+) {
+  const banner = design.banner;
+  if (!banner?.enabled || !banner.text.trim()) return;
+  const inStart = elapsed >= (banner.startTime || 0);
+  const inEnd = !banner.endTime || banner.endTime <= 0 || elapsed <= banner.endTime;
+  if (!inStart || !inEnd) return;
+
+  const boxWidth = canvasWidth * (banner.widthPercent / 100);
+  const boxX = (canvasWidth - boxWidth) / 2;
+  const scaleFactor = canvasWidth / 360;
+  const fontSize = Math.max(18, Math.round(banner.fontSize * scaleFactor * 0.72));
+  const boxHeight = Math.max(48, Math.round(banner.height * scaleFactor * 0.72));
+  const centerY = (canvasHeight * banner.verticalPosition) / 100;
+  const boxY = Math.max(16, Math.min(canvasHeight - boxHeight - 16, centerY - boxHeight / 2));
+
+  context.save();
+  if (banner.animation === 'fade') {
+    const fadeProgress = Math.min(1, Math.max(0.15, (elapsed - (banner.startTime || 0)) / 0.35));
+    context.globalAlpha = fadeProgress;
+  }
+  context.save();
+  context.globalAlpha *= banner.backgroundOpacity / 100;
+  context.fillStyle = banner.backgroundColor;
+  context.beginPath();
+  context.roundRect(boxX, boxY, boxWidth, boxHeight, banner.borderRadius);
+  context.fill();
+  context.restore();
+
+  if (banner.borderWidth > 0) {
+    context.strokeStyle = banner.borderColor;
+    context.lineWidth = banner.borderWidth;
+    context.beginPath();
+    context.roundRect(boxX, boxY, boxWidth, boxHeight, banner.borderRadius);
+    context.stroke();
+  }
+
+  context.font = `700 ${fontSize}px ${banner.fontFamily}, sans-serif`;
+  context.fillStyle = banner.textColor;
+  context.textBaseline = 'middle';
+  context.textAlign = banner.align;
+  const textX =
+    banner.align === 'left'
+      ? boxX + 24
+      : banner.align === 'right'
+        ? boxX + boxWidth - 24
+        : canvasWidth / 2;
+  context.fillText(banner.text, textX, boxY + boxHeight / 2, boxWidth - 40);
+  context.restore();
+}
+
+function signaturePosition(design: ReelsDesign, canvasWidth: number, canvasHeight: number): { x: number; y: number; align: CanvasTextAlign } {
   const margin = design.signatureMargin;
   return {
-    x: design.signaturePosition.endsWith('right') ? WIDTH - margin : margin,
-    y: design.signaturePosition.startsWith('top') ? margin + 20 : HEIGHT - margin,
+    x: design.signaturePosition.endsWith('right') ? canvasWidth - margin : margin,
+    y: design.signaturePosition.startsWith('top') ? margin + 20 : canvasHeight - margin,
     align: design.signaturePosition.endsWith('right') ? 'right' : 'left',
   };
 }
@@ -100,30 +179,35 @@ function drawFrame(
   brand: ReelsBrandKit | null,
   signatureImage: HTMLImageElement | null,
   logoImage: HTMLImageElement | null,
+  elapsed = 0,
 ) {
   const context = canvas.getContext('2d');
   if (!context) return;
-  context.clearRect(0, 0, WIDTH, HEIGHT);
+  const canvasWidth = canvas.width;
+  const canvasHeight = canvas.height;
+  const focusX = design.focusX ?? 50;
+  const focusY = design.focusY ?? 50;
+  context.clearRect(0, 0, canvasWidth, canvasHeight);
   context.fillStyle = '#09090b';
-  context.fillRect(0, 0, WIDTH, HEIGHT);
+  context.fillRect(0, 0, canvasWidth, canvasHeight);
   if (design.layout === 'split-vertical' && secondary) {
-    drawCover(context, primary, 0, 0, WIDTH / 2, HEIGHT);
-    drawCover(context, secondary, WIDTH / 2, 0, WIDTH / 2, HEIGHT, design.secondaryOpacity / 100);
+    drawCover(context, primary, 0, 0, canvasWidth / 2, canvasHeight, 1, focusX, focusY);
+    drawCover(context, secondary, canvasWidth / 2, 0, canvasWidth / 2, canvasHeight, design.secondaryOpacity / 100, focusX, focusY);
   } else if (design.layout === 'split-horizontal' && secondary) {
-    drawCover(context, primary, 0, 0, WIDTH, HEIGHT / 2);
-    drawCover(context, secondary, 0, HEIGHT / 2, WIDTH, HEIGHT / 2, design.secondaryOpacity / 100);
+    drawCover(context, primary, 0, 0, canvasWidth, canvasHeight / 2, 1, focusX, focusY);
+    drawCover(context, secondary, 0, canvasHeight / 2, canvasWidth, canvasHeight / 2, design.secondaryOpacity / 100, focusX, focusY);
   } else {
-    drawCover(context, primary, 0, 0, WIDTH, HEIGHT);
+    drawCover(context, primary, 0, 0, canvasWidth, canvasHeight, 1, focusX, focusY);
     if (design.layout === 'picture-in-picture' && secondary) {
-      const width = WIDTH * design.secondarySize / 100;
+      const width = canvasWidth * design.secondarySize / 100;
       const height = width * 1.25;
-      const x = WIDTH - width - 38;
-      const y = HEIGHT * 0.38;
+      const x = canvasWidth - width - 38;
+      const y = canvasHeight * 0.38;
       context.save();
       context.beginPath();
       context.roundRect(x, y, width, height, design.borderRadius);
       context.clip();
-      drawCover(context, secondary, x, y, width, height, design.secondaryOpacity / 100);
+      drawCover(context, secondary, x, y, width, height, design.secondaryOpacity / 100, focusX, focusY);
       context.restore();
       context.strokeStyle = design.primaryColor;
       context.lineWidth = 4;
@@ -132,32 +216,33 @@ function drawFrame(
       context.stroke();
     }
   }
-  const gradient = context.createLinearGradient(0, 0, 0, HEIGHT);
+  const gradient = context.createLinearGradient(0, 0, 0, canvasHeight);
   gradient.addColorStop(0, 'rgba(0,0,0,.34)');
   gradient.addColorStop(0.45, 'rgba(0,0,0,0)');
   gradient.addColorStop(1, 'rgba(0,0,0,.55)');
   context.fillStyle = gradient;
-  context.fillRect(0, 0, WIDTH, HEIGHT);
-  drawTextBlock(context, design.hook, 70, design, 48);
-  if (design.showCaptions) drawTextBlock(context, design.captionText || design.middleText, HEIGHT * 0.7, design, 32);
-  drawTextBlock(context, design.cta, HEIGHT - 210, design, 34);
+  context.fillRect(0, 0, canvasWidth, canvasHeight);
+  drawBanner(context, design, canvasWidth, canvasHeight, elapsed);
+  drawTextBlock(context, design.hook, 70, design, 48, canvasWidth);
+  if (design.showCaptions) drawTextBlock(context, design.captionText || design.middleText, canvasHeight * 0.7, design, 32, canvasWidth);
+  drawTextBlock(context, design.cta, canvasHeight - 210, design, 34, canvasWidth);
 
   if (logoImage) {
-    const width = Math.min(150, WIDTH * 0.2);
+    const width = Math.min(150, canvasWidth * 0.2);
     const height = Math.min(84, logoImage.naturalHeight * (width / logoImage.naturalWidth));
     context.save();
     context.globalAlpha = Math.min(1, design.signatureOpacity / 100);
-    context.drawImage(logoImage, design.signaturePosition.endsWith('right') ? design.signatureMargin : WIDTH - design.signatureMargin - width, design.signaturePosition.startsWith('top') ? HEIGHT - design.signatureMargin - height : design.signatureMargin, width, height);
+    context.drawImage(logoImage, design.signaturePosition.endsWith('right') ? design.signatureMargin : canvasWidth - design.signatureMargin - width, design.signaturePosition.startsWith('top') ? canvasHeight - design.signatureMargin - height : design.signatureMargin, width, height);
     context.restore();
   }
 
   if (design.signatureEnabled && brand) {
-    const position = signaturePosition(design);
+    const position = signaturePosition(design, canvasWidth, canvasHeight);
     context.save();
     context.globalAlpha = design.signatureOpacity / 100;
     const label = brand.signature_text || brand.instagram_handle || brand.brand_name;
     if (signatureImage) {
-      const width = WIDTH * design.signatureSize / 100;
+      const width = canvasWidth * design.signatureSize / 100;
       const height = Math.min(120, signatureImage.naturalHeight * (width / signatureImage.naturalWidth));
       const x = position.align === 'right' ? position.x - width : position.x;
       context.drawImage(signatureImage, x, position.y - height, width, height);
@@ -200,10 +285,11 @@ export async function renderReelsExport(
     : null;
   const signatureImage = signatureUrl ? await loadImage(signatureUrl) : null;
   const logoImage = logoUrl ? await loadImage(logoUrl) : null;
+  const { width, height } = exportDimensions(project.design);
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
-  drawFrame(canvas, project.design, primary, secondary, brand, signatureImage, logoImage);
+  canvas.width = width;
+  canvas.height = height;
+  drawFrame(canvas, project.design, primary, secondary, brand, signatureImage, logoImage, 0);
   const coverBlob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Não foi possível criar a capa.')), 'image/png'));
   const stream = canvas.captureStream(30);
   const videos = [primary, secondary].filter((item): item is HTMLVideoElement => item instanceof HTMLVideoElement);
@@ -230,7 +316,7 @@ export async function renderReelsExport(
   await new Promise<void>((resolve) => {
     const tick = (now: number) => {
       const elapsed = (now - startedAt) / 1000;
-      drawFrame(canvas, project.design, primary, secondary, brand, signatureImage, logoImage);
+      drawFrame(canvas, project.design, primary, secondary, brand, signatureImage, logoImage, elapsed);
       onProgress(Math.min(99, Math.round(elapsed / duration * 100)));
       if (elapsed >= duration) resolve();
       else requestAnimationFrame(tick);

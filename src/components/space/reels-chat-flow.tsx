@@ -8,23 +8,35 @@ import {
   CheckCircle2,
   Clapperboard,
   Download,
+  ExternalLink,
   Image as ImageIcon,
   Layers3,
   LoaderCircle,
   Pencil,
+  Redo2,
+  Scissors,
+  Search,
   ShieldCheck,
   Sparkles,
+  Star,
+  Type,
+  Undo2,
   Upload,
   X,
 } from "lucide-react";
 import { ReelsPreview } from "./reels-preview";
+import { ReelsBannerEditor } from "./reels-banner-editor";
 import { REELS_CHAT_LAYOUTS } from "@/lib/reels/reels-chat";
 import { QUALITY_LABELS, type ReelsQuality } from "@/lib/reels/reels-quality";
 import {
+  ASPECT_RATIO_PRESETS,
+  defaultBanner,
   isVideo,
   type ReelsBrandKit,
+  type ReelsDesign,
   type ReelsLayout,
   type ReelsProject,
+  type ReelsReference,
 } from "@/lib/reels/reels-types";
 
 export type ReelsChatStage = "media" | "brand" | "template" | "text" | "review" | "done";
@@ -90,6 +102,18 @@ export function ReelsChatFlow({
   onApprove,
   onExport,
   onDismissNotice,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onUpdateDesign,
+  onUpdateDuration,
+  onUpdateTitle,
+  onMediaMetadata,
+  references = [],
+  referenceQuery = "",
+  onReferenceQueryChange,
+  onQuickSaveReference,
 }: {
   project: ReelsProject | null;
   brand: ReelsBrandKit;
@@ -116,6 +140,18 @@ export function ReelsChatFlow({
   onApprove: () => Promise<void>;
   onExport: () => void;
   onDismissNotice: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onUpdateDesign?: (patch: Partial<ReelsDesign>) => void;
+  onUpdateDuration?: (duration: number) => void;
+  onUpdateTitle?: (title: string) => void;
+  onMediaMetadata?: (meta: { duration: number; width: number; height: number }) => void;
+  references?: ReelsReference[];
+  referenceQuery?: string;
+  onReferenceQueryChange?: (q: string) => void;
+  onQuickSaveReference?: (url: string, theme: string) => Promise<void>;
 }) {
   const flowRef = useRef<HTMLDivElement>(null);
   // Keep the latest step (and its approval card) visible at the bottom of the conversation.
@@ -143,7 +179,25 @@ export function ReelsChatFlow({
   const needsSecondary = project?.design.layout !== "single";
   const mediaReady = Boolean(primary && (!needsSecondary || secondary));
   const [adjusting, setAdjusting] = useState(false);
+  const [bannerEditorOpen, setBannerEditorOpen] = useState(false);
+  const [refsOpen, setRefsOpen] = useState(false);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [refUrlInput, setRefUrlInput] = useState("");
+  const [refThemeInput, setRefThemeInput] = useState("");
+  const [favorites, setFavorites] = useState<number[]>([]);
   const approveBlocked = saving || quality?.classification === "precisa_alteracao";
+
+  useEffect(() => {
+    if (referenceQuery.trim()) setRefsOpen(true);
+  }, [referenceQuery]);
+
+  const activeBanner = { ...defaultBanner(brand), ...(project?.design.banner ?? {}) };
+  const activeRatio = project?.design.aspectRatio ?? "9:16";
+  const filteredReferences = references.filter((ref) => {
+    const q = referenceQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${ref.profile_name} ${ref.theme} ${ref.hook} ${ref.notes} ${ref.url}`.toLowerCase().includes(q);
+  });
 
   const preview = project ? (
     <ReelsPreview
@@ -153,6 +207,9 @@ export function ReelsChatFlow({
       secondaryUrl={secondary ? (mediaUrls[secondary.path] ?? "") : ""}
       logoUrl={logoUrl ?? null}
       signatureUrl={signatureUrl ?? null}
+      bannerSelected={bannerEditorOpen}
+      onSelectBanner={() => setBannerEditorOpen((v) => !v)}
+      onMediaMetadata={onMediaMetadata}
     />
   ) : null;
 
@@ -210,6 +267,197 @@ export function ReelsChatFlow({
               </button>
             ))}
           </div>
+
+          {/* Interactive Studio Toolbar inside Chat */}
+          <div className="reels-studio-toolbar" role="toolbar" aria-label="Controles rápidos do estúdio">
+            <div className="reels-studio-formats" aria-label="Proporção do vídeo">
+              {ASPECT_RATIO_PRESETS.map((fmt) => (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  className={`reels-studio-chip ${activeRatio === fmt.id ? "is-active" : ""}`}
+                  title={fmt.platform}
+                  onClick={() => onUpdateDesign?.({ aspectRatio: fmt.id })}
+                >
+                  {fmt.label}
+                </button>
+              ))}
+            </div>
+            <div className="reels-studio-actions">
+              <button
+                type="button"
+                className={`reels-studio-chip ${bannerEditorOpen ? "is-active" : ""}`}
+                onClick={() => setBannerEditorOpen((v) => !v)}
+              >
+                <Type size={13} /> Faixa de texto
+              </button>
+              <button
+                type="button"
+                className={`reels-studio-chip ${trimOpen ? "is-active" : ""}`}
+                onClick={() => setTrimOpen((v) => !v)}
+              >
+                <Scissors size={13} /> Corte & Foco
+              </button>
+              <button
+                type="button"
+                className={`reels-studio-chip ${refsOpen ? "is-active" : ""}`}
+                onClick={() => setRefsOpen((v) => !v)}
+              >
+                <Search size={13} /> Referências ({references.length})
+              </button>
+              <button
+                type="button"
+                className="reels-studio-icon-btn"
+                disabled={!canUndo}
+                onClick={() => onUndo?.()}
+                title="Desfazer última edição"
+                aria-label="Desfazer"
+              >
+                <Undo2 size={13} />
+              </button>
+              <button
+                type="button"
+                className="reels-studio-icon-btn"
+                disabled={!canRedo}
+                onClick={() => onRedo?.()}
+                title="Refazer edição"
+                aria-label="Refazer"
+              >
+                <Redo2 size={13} />
+              </button>
+            </div>
+          </div>
+
+          {primary && (primary.duration || primary.width || primary.aspectRatio) && (
+            <div className="reels-media-meta-strip">
+              <span><strong>Mídia:</strong> {primary.name}</span>
+              {primary.duration ? <span>{primary.duration.toFixed(1)}s</span> : null}
+              {primary.width && primary.height ? <span>{primary.width}×{primary.height}</span> : null}
+              {primary.aspectRatio ? <span>Original {primary.aspectRatio}</span> : null}
+            </div>
+          )}
+
+          {bannerEditorOpen && onUpdateDesign && (
+            <ReelsBannerEditor
+              banner={activeBanner}
+              onChange={(nextBanner) => onUpdateDesign({ banner: nextBanner })}
+              onClose={() => setBannerEditorOpen(false)}
+            />
+          )}
+
+          {trimOpen && onUpdateDesign && (
+            <div className="reels-trim-panel" role="region" aria-label="Corte e enquadramento inteligente">
+              <label>
+                <span>Início do corte ({project.design.trimStart}s)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(30, project.duration_seconds - 1)}
+                  value={project.design.trimStart}
+                  onChange={(e) => onUpdateDesign({ trimStart: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                <span>Fim do corte ({project.design.trimEnd ? `${project.design.trimEnd}s` : "auto"})</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(30, project.duration_seconds)}
+                  value={project.design.trimEnd ?? 0}
+                  onChange={(e) => onUpdateDesign({ trimEnd: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                <span>Foco horizontal ({project.design.focusX ?? 50}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={project.design.focusX ?? 50}
+                  onChange={(e) => onUpdateDesign({ focusX: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                <span>Foco vertical ({project.design.focusY ?? 50}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={project.design.focusY ?? 50}
+                  onChange={(e) => onUpdateDesign({ focusY: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+          )}
+
+          {refsOpen && (
+            <div className="reels-inline-refs" role="region" aria-label="Referências audiovisuais">
+              <div className="reels-inline-refs-head">
+                <div>
+                  <strong>Referências audiovisuais</strong>
+                  <span>Links e padrões visuais para inspiração. Respeita licenças e não baixa vídeos protegidos.</span>
+                </div>
+                <button type="button" className="reels-banner-icon-btn" onClick={() => setRefsOpen(false)} aria-label="Fechar referências">
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="reels-inline-refs-controls">
+                <input
+                  className="ds-input"
+                  value={referenceQuery}
+                  onChange={(e) => onReferenceQueryChange?.(e.target.value)}
+                  placeholder="Filtrar por tema, nicho, gancho ou perfil..."
+                />
+              </div>
+              {onQuickSaveReference && (
+                <div className="reels-inline-refs-add">
+                  <input
+                    className="ds-input"
+                    value={refUrlInput}
+                    onChange={(e) => setRefUrlInput(e.target.value)}
+                    placeholder="Cole um link de vídeo para analisar/salvar referência..."
+                  />
+                  <input
+                    className="ds-input"
+                    value={refThemeInput}
+                    onChange={(e) => setRefThemeInput(e.target.value)}
+                    placeholder="Tema (ex.: Perfume luxo)"
+                  />
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                    disabled={!refUrlInput.trim()}
+                    onClick={async () => {
+                      await onQuickSaveReference(refUrlInput.trim(), refThemeInput.trim());
+                      setRefUrlInput("");
+                      setRefThemeInput("");
+                    }}
+                  >
+                    Salvar link
+                  </button>
+                </div>
+              )}
+              <div className="reels-inline-refs-grid">
+                {filteredReferences.length ? (
+                  filteredReferences.slice(0, 6).map((ref) => (
+                    <div key={ref.id} className="reels-inline-ref-card">
+                      <div className="reels-inline-ref-top">
+                        <span className="ds-badge">{ref.profile_name || "Referência"}</span>
+                        <a href={ref.url} target="_blank" rel="noreferrer" title="Abrir referência original">
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                      <strong>{ref.theme || "Referência audiovisual"}</strong>
+                      {ref.hook && <p>Gancho: {ref.hook}</p>}
+                      <small>Apenas referência visual · {ref.status}</small>
+                    </div>
+                  ))
+                ) : (
+                  <p className="reels-inline-refs-empty">Nenhuma referência encontrada. Cole um link acima para salvar e analisar.</p>
+                )}
+              </div>
+            </div>
+          )}
 
           {currentStep > 0 && (
             <div className="reels-convo-history" aria-label="Etapas aprovadas">
@@ -458,6 +706,41 @@ export function ReelsChatFlow({
                   </button>
                 ))}
               </div>
+              {variations.length > 1 && (
+                <div className="reels-versions-gallery" aria-label="Galeria de versões geradas">
+                  {variations.map((variation, index) => {
+                    const isFav = favorites.includes(index);
+                    return (
+                      <div
+                        key={`gallery-${variation.name}-${index}`}
+                        className={`reels-version-card ${selectedIndex === index ? "is-selected" : ""}`}
+                      >
+                        <div className="reels-version-card-head">
+                          <span className="ds-badge">{activeRatio} · {project.duration_seconds}s</span>
+                          <button
+                            type="button"
+                            className={`reels-version-fav ${isFav ? "is-fav" : ""}`}
+                            onClick={() => setFavorites((prev) => prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index])}
+                            aria-label="Favoritar versão"
+                          >
+                            <Star size={12} fill={isFav ? "currentColor" : "none"} />
+                          </button>
+                        </div>
+                        <strong>{variation.name || `Versão ${index + 1}`}</strong>
+                        <p>{variation.hook}</p>
+                        <div className="reels-version-card-actions">
+                          <button type="button" className="reels-studio-chip" onClick={() => { onSelectVariation(index); onStage("text"); }}>
+                            <Pencil size={11} /> Editar
+                          </button>
+                          <button type="button" className="reels-studio-chip" onClick={() => onSelectVariation(index)}>
+                            Visualizar
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="reels-chat-editor-grid">
                 <div className="reels-chat-text-fields">
                   <label>
@@ -530,6 +813,41 @@ export function ReelsChatFlow({
                   </button>
                 ))}
               </div>
+              {variations.length > 1 && (
+                <div className="reels-versions-gallery" aria-label="Galeria de versões geradas">
+                  {variations.map((variation, index) => {
+                    const isFav = favorites.includes(index);
+                    return (
+                      <div
+                        key={`gallery-${variation.name}-${index}`}
+                        className={`reels-version-card ${selectedIndex === index ? "is-selected" : ""}`}
+                      >
+                        <div className="reels-version-card-head">
+                          <span className="ds-badge">{activeRatio} · {project.duration_seconds}s</span>
+                          <button
+                            type="button"
+                            className={`reels-version-fav ${isFav ? "is-fav" : ""}`}
+                            onClick={() => setFavorites((prev) => prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index])}
+                            aria-label="Favoritar versão"
+                          >
+                            <Star size={12} fill={isFav ? "currentColor" : "none"} />
+                          </button>
+                        </div>
+                        <strong>{variation.name || `Versão ${index + 1}`}</strong>
+                        <p>{variation.hook}</p>
+                        <div className="reels-version-card-actions">
+                          <button type="button" className="reels-studio-chip" onClick={() => { onSelectVariation(index); onStage("text"); }}>
+                            <Pencil size={11} /> Editar
+                          </button>
+                          <button type="button" className="reels-studio-chip" onClick={() => onSelectVariation(index)}>
+                            Visualizar
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="reels-chat-review-grid">
                 <div className="reels-chat-preview">{preview}</div>
                 <div className="reels-chat-quality">
@@ -581,18 +899,49 @@ export function ReelsChatFlow({
               </div>
               <div className="reels-chat-done-grid">
                 <div className="reels-chat-preview">{preview}</div>
-                <div>
+                <div className="reels-export-box">
                   <ShieldCheck size={24} />
-                  <strong>Identidade e textos aplicados.</strong>
-                  <p>O download usa formato vertical 9:16 e não publica nada sem você.</p>
-                  <button className="ds-btn ds-btn-primary" onClick={onExport} disabled={exporting}>
-                    {exporting ? (
-                      <LoaderCircle size={14} className="ms-spinner" />
-                    ) : (
-                      <Download size={14} />
-                    )}
-                    {exporting ? `Exportando ${exportProgress}%` : "Exportar este Reel"}
-                  </button>
+                  <strong>Identidade e textos aplicados ({activeRatio}).</strong>
+                  <p>Renderização real no navegador em MP4/WebM sem publicar nada automaticamente.</p>
+                  <label className="reels-export-field">
+                    <span>Nome do arquivo</span>
+                    <input
+                      className="ds-input"
+                      value={project.title}
+                      onChange={(e) => onUpdateTitle?.(e.target.value)}
+                    />
+                  </label>
+                  <div className="reels-export-res">
+                    <span>Resolução:</span>
+                    {(["720p", "1080p"] as const).map((res) => (
+                      <button
+                        key={res}
+                        type="button"
+                        className={`reels-studio-chip ${(project.design.exportResolution ?? "720p") === res ? "is-active" : ""}`}
+                        onClick={() => onUpdateDesign?.({ exportResolution: res })}
+                      >
+                        {res}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="reels-export-actions">
+                    <button className="ds-btn ds-btn-primary" onClick={onExport} disabled={exporting}>
+                      {exporting ? (
+                        <LoaderCircle size={14} className="ms-spinner" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                      {exporting ? `Renderizando ${exportProgress}%` : `Exportar ${activeRatio}`}
+                    </button>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-secondary"
+                      onClick={() => void onGenerate()}
+                      disabled={generating}
+                    >
+                      <Sparkles size={14} /> Nova variação
+                    </button>
+                  </div>
                 </div>
               </div>
             </section>

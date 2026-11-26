@@ -242,6 +242,24 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
         </div>
       )}
 
+      <div className="infl-preset-row" aria-label="Atalhos de direção criativa">
+        {[
+          { label: 'Review UGC autêntico', style: 'UGC natural e próximo', text: `Influencer segurando ${productName || 'o produto'} em ambiente cotidiano, mostrando os resultados reais e recomendando de forma espontânea.` },
+          { label: 'Comercial premium', style: 'Estúdio sofisticado', text: `Apresentação elegante de ${productName || 'o produto'} com iluminação suave, close nos detalhes e chamada final sofisticada.` },
+          { label: 'Unboxing dinâmico', style: 'Ritmo ágil e energético', text: `Abertura rápida revelando ${productName || 'o produto'}, destacando os 3 principais diferenciais nos primeiros segundos.` },
+          { label: 'Oferta direta', style: 'Comercial focado em conversão', text: `Gancho forte logo no início apresentando ${productName || 'o produto'} como solução imediata e convite claro para ação.` },
+        ].map((preset) => (
+          <button
+            key={preset.label}
+            type="button"
+            className="infl-preset-chip"
+            onClick={() => setBrief((current) => ({ ...current, description: preset.text, style: preset.style }))}
+          >
+            <Sparkles size={11} /> {preset.label}
+          </button>
+        ))}
+      </div>
+
       <TextAreaField
         label="Direção do vídeo"
         value={brief.description}

@@ -2,6 +2,7 @@
 import { invokeFunction } from '@/lib/backend/invoke';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
+import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { REELS_AGENTS } from '@/lib/reels/reels-types';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
@@ -156,6 +157,7 @@ function SpaceContent() {
   const [influencerStep, setInfluencerStep] = useState(0);
   const [reelsActivity, setReelsActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
+  const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -383,6 +385,13 @@ function SpaceContent() {
     const submittedText = text.trim();
     addConversationMessage('user', submittedText);
     setFreeText('');
+
+    // Conversational video editing directly inside active Reels Studio
+    if (view === 'reels' && parseConversationalEdit(submittedText, null)) {
+      setReelsCommand((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
     setRouting(true); setDisambiguation(null); setError('');
     try {
       const { data, error: invokeError } = await invokeFunction('route-request', { body: { text: submittedText } });
@@ -734,7 +743,15 @@ function SpaceContent() {
 
                   {view === 'reels' && auth.userId && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Produção de Reels dentro do chat">
-                      <ReelsStudio userId={auth.userId} embedded onActivityChange={setReelsActivity} initialRequest={reelsRequest.text} requestId={reelsRequest.id} />
+                      <ReelsStudio
+                      userId={auth.userId}
+                      embedded
+                      onActivityChange={setReelsActivity}
+                      initialRequest={reelsRequest.text}
+                      requestId={reelsRequest.id}
+                      command={reelsCommand}
+                      onCommandResult={(reply) => addConversationMessage('assistant', reply)}
+                    />
                     </section>
                   )}
 
