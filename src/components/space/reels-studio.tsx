@@ -13,6 +13,9 @@ import { ReelsChatFlow, type ReelsChatStage } from './reels-chat-flow';
 import { parseReelsRequest, projectForChatVariation } from '@/lib/reels/reels-chat';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { generateReelsContent } from '@/lib/reels/reels-ai.functions';
+import { searchAudiovisualReferences } from '@/lib/reels/reels-references.functions';
+import type { WebReferenceResult } from '@/lib/reels/reels-references.server';
+import { requestCloudRender } from '@/lib/reels/reels-render.functions';
 import { evaluateReelsQuality, QUALITY_LABELS, type ReelsQuality } from '@/lib/reels/reels-quality';
 import { renderReelsExport } from '@/lib/reels/reels-export';
 import {
@@ -90,6 +93,8 @@ export function ReelsStudio({
   command?: { id: number; text: string };
   onCommandResult?: (reply: string) => void;
 }) {
+  const searchWebRefs = useServerFn(searchAudiovisualReferences);
+  const triggerCloudRender = useServerFn(requestCloudRender);
   const generate = useServerFn(generateReelsContent);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [editorStep, setEditorStep] = useState<EditorStep>('brief');
@@ -119,6 +124,9 @@ export function ReelsStudio({
   const [undoStack, setUndoStack] = useState<ReelsDesign[]>([]);
   const [redoStack, setRedoStack] = useState<ReelsDesign[]>([]);
   const [referenceQuery, setReferenceQuery] = useState('');
+  const [webReferences, setWebReferences] = useState<WebReferenceResult[]>([]);
+  const [webRefSearching, setWebRefSearching] = useState(false);
+  const [webRefNote, setWebRefNote] = useState('');
   const startedRequestRef = useRef(0);
   const handledCommandRef = useRef(0);
 
@@ -173,6 +181,7 @@ export function ReelsStudio({
     }
     if (parsed.kind === 'search_references') {
       setReferenceQuery(parsed.query);
+      void handleWebReferenceSearch(parsed.query);
       onCommandResult?.(parsed.summary);
       return;
     }
@@ -356,6 +365,21 @@ export function ReelsStudio({
         },
       };
     });
+  };
+
+  const handleWebReferenceSearch = async (query: string) => {
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    setWebRefSearching(true);
+    try {
+      const response = await searchWebRefs({ data: { query: trimmed } });
+      setWebReferences(response.results);
+      setWebRefNote(response.note);
+    } catch {
+      setWebRefNote('Não foi possível consultar referências externas agora.');
+    } finally {
+      setWebRefSearching(false);
+    }
   };
 
   const handleQuickSaveReference = async (url: string, theme: string) => {
@@ -617,6 +641,24 @@ export function ReelsStudio({
       if (!savedPrimary) throw new Error('Envie a mídia principal antes de exportar.');
       const secondary = saved.media.secondary;
       const secondaryUrl = secondary ? mediaUrls[secondary.path] : null;
+      const cloud = await triggerCloudRender({
+        data: {
+          projectId: saved.id,
+          title: saved.title,
+          durationSeconds: saved.duration_seconds,
+          aspectRatio: saved.design.aspectRatio ?? '9:16',
+          resolution: saved.design.exportResolution ?? '720p',
+          primaryUrl,
+          secondaryUrl: secondaryUrl ?? null,
+          design: saved.design as unknown as Record<string, unknown>,
+        },
+      }).catch(() => ({ mode: 'browser' as const, reason: '' }));
+      if (cloud.mode === 'cloud' && cloud.downloadUrl) {
+        setExportProgress(100);
+        window.open(cloud.downloadUrl, '_blank', 'noopener,noreferrer');
+        setNotice({ type: 'success', text: 'Renderização em nuvem concluída! Download iniciado.' });
+        return;
+      }
       const result = await renderReelsExport(saved, { ...savedPrimary, url: primaryUrl }, secondary && secondaryUrl ? { ...secondary, url: secondaryUrl } : null, brand, signatureUrl ?? null, setExportProgress, logoUrl ?? null);
       const base = `${userId}/exports/${saved.id}/v${saved.version}-${Date.now()}`;
       const exportPath = `${base}.${result.extension}`;
@@ -747,6 +789,10 @@ export function ReelsStudio({
       referenceQuery={referenceQuery}
       onReferenceQueryChange={setReferenceQuery}
       onQuickSaveReference={handleQuickSaveReference}
+      webReferences={webReferences}
+      webRefSearching={webRefSearching}
+      webRefNote={webRefNote}
+      onSearchWebReferences={(q) => { void handleWebReferenceSearch(q); }}
     />
   );
 

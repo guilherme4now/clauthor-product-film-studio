@@ -38,6 +38,7 @@ import {
   type ReelsProject,
   type ReelsReference,
 } from "@/lib/reels/reels-types";
+import type { WebReferenceResult } from "@/lib/reels/reels-references.server";
 
 export type ReelsChatStage = "media" | "brand" | "template" | "text" | "review" | "done";
 type Notice = { type: "success" | "error"; text: string } | null;
@@ -114,6 +115,10 @@ export function ReelsChatFlow({
   referenceQuery = "",
   onReferenceQueryChange,
   onQuickSaveReference,
+  webReferences = [],
+  webRefSearching = false,
+  webRefNote = "",
+  onSearchWebReferences,
 }: {
   project: ReelsProject | null;
   brand: ReelsBrandKit;
@@ -152,6 +157,10 @@ export function ReelsChatFlow({
   referenceQuery?: string;
   onReferenceQueryChange?: (q: string) => void;
   onQuickSaveReference?: (url: string, theme: string) => Promise<void>;
+  webReferences?: WebReferenceResult[];
+  webRefSearching?: boolean;
+  webRefNote?: string;
+  onSearchWebReferences?: (q: string) => void;
 }) {
   const flowRef = useRef<HTMLDivElement>(null);
   // Keep the latest step (and its approval card) visible at the bottom of the conversation.
@@ -401,14 +410,59 @@ export function ReelsChatFlow({
                   <X size={14} />
                 </button>
               </div>
-              <div className="reels-inline-refs-controls">
+              <div className="reels-inline-refs-controls" style={{ display: "flex", gap: 8 }}>
                 <input
                   className="ds-input"
                   value={referenceQuery}
                   onChange={(e) => onReferenceQueryChange?.(e.target.value)}
-                  placeholder="Filtrar por tema, nicho, gancho ou perfil..."
+                  onKeyDown={(e) => { if (e.key === "Enter" && referenceQuery.trim()) { e.preventDefault(); onSearchWebReferences?.(referenceQuery); } }}
+                  placeholder="Pesquisar referências (ex.: perfumes premium, transições criativas)..."
                 />
+                {onSearchWebReferences && (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-primary ds-btn-sm"
+                    disabled={webRefSearching || !referenceQuery.trim()}
+                    onClick={() => onSearchWebReferences(referenceQuery)}
+                  >
+                    {webRefSearching ? <LoaderCircle size={13} className="ms-spinner" /> : <Search size={13} />}
+                    Buscar na web
+                  </button>
+                )}
               </div>
+              {webRefNote && <small style={{ color: "var(--text-3)", fontSize: 11 }}>{webRefNote}</small>}
+              {webReferences.length > 0 && (
+                <div className="reels-inline-refs-grid">
+                  {webReferences.map((item) => (
+                    <div key={item.id} className="reels-inline-ref-card">
+                      {item.thumbnailUrl && (
+                        <img
+                          src={item.thumbnailUrl}
+                          alt={item.title}
+                          style={{ width: "100%", height: 96, objectFit: "cover", borderRadius: 8 }}
+                        />
+                      )}
+                      <div className="reels-inline-ref-top">
+                        <span className="ds-badge">{item.source} · {item.author}</span>
+                        <a href={item.url} target="_blank" rel="noreferrer" title="Visualizar referência">
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                      <strong>{item.title}</strong>
+                      <small>{item.licenseLabel}</small>
+                      {onQuickSaveReference && (
+                        <button
+                          type="button"
+                          className="reels-studio-chip"
+                          onClick={() => void onQuickSaveReference(item.url, item.title)}
+                        >
+                          Salvar referência
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               {onQuickSaveReference && (
                 <div className="reels-inline-refs-add">
                   <input
