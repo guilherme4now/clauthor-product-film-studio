@@ -1,14 +1,19 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   FileText,
+  Film,
+  Flame,
   Megaphone,
   MessageCircle,
+  Radar,
   RefreshCw,
   Scale,
   ShieldCheck,
+  Sparkles,
   TrendingUp,
   Video,
   Clapperboard,
+  Zap,
 } from 'lucide-react';
 import ptBRTeams from '@/locales/teams/pt-BR.json';
 
@@ -78,6 +83,11 @@ const TEAM_VISUALS: TeamVisual[] = [
   { id: 'squad-redes-sociais', accent: '#e11d48', icon: Megaphone, price: 137, tokenBudget: 10_000_000, comingSoon: true },
   { id: 'squad-influencer-ia', accent: '#ea580c', icon: Clapperboard, price: 49, usesWizard: true, landingPath: '/time-de-influencer-ia' },
   { id: 'squad-reels-ia', accent: '#e53950', icon: Clapperboard, usesReelsStudio: true },
+  { id: 'squad-war-room-ads', accent: '#f97316', icon: Flame, price: 197, tokenBudget: 14_000_000, usesReelsStudio: true },
+  { id: 'squad-product-film', accent: '#eab308', icon: Film, price: 247, tokenBudget: 16_000_000, comingSoon: true },
+  { id: 'squad-clone-ugc', accent: '#ec4899', icon: Sparkles, price: 179, tokenBudget: 12_000_000, comingSoon: true },
+  { id: 'squad-trend-remixer', accent: '#06b6d4', icon: Radar, price: 147, tokenBudget: 10_000_000, comingSoon: true },
+  { id: 'squad-whatsapp-video', accent: '#10b981', icon: Zap, price: 167, tokenBudget: 12_000_000, comingSoon: true },
 ];
 
 export function buildTeamTemplates(copy: Record<string, TeamCopy>): TeamTemplate[] {

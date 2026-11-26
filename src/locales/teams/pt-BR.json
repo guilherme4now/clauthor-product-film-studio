@@ -229,5 +229,75 @@
     "quickPrompts": ["Criar um Reel com minha identidade", "Transformar referências em ideia original", "Montar um antes e depois"],
     "chatPlaceholder": "Descreva o Reel que você quer produzir...",
     "welcomeMessage": "Olá! Sou o Líder de Produção. Vou coordenar seu Reel do briefing à exportação."
+  },
+  "squad-war-room-ads": {
+    "name": "Time de War Room de Anúncios",
+    "description": "Suba 1 vídeo ou foto do produto e gere múltiplos ângulos psicológicos, faixas de oferta e formatos (9:16, 4:5, 1:1) prontos para testar.",
+    "agents": [
+      { "name": "Psicólogo de Consumo", "role": "Gatilhos e desejos" },
+      { "name": "Caçador de Objeções", "role": "Quebra de resistência" },
+      { "name": "Roteirista de Hooks", "role": "Aberturas de alto CTR" },
+      { "name": "Designer de Faixas", "role": "Chamadas visuais e formatos" },
+      { "name": "Auditor de Ads", "role": "Compliance Meta e TikTok" }
+    ],
+    "briefingExample": "Quero 5 variações de anúncio para meu produto testando dor, desejo, prova social e urgência em 9:16 e 4:5.",
+    "howItWorks": "O time cria múltiplos ângulos de anúncio a partir de uma única mídia, aplica faixas de chamada e exporta versões prontas para teste A/B no chat.",
+    "examples": ["5 variações de anúncio para Reels Ads", "Comparativo de ganchos para tráfego pago", "Adaptação 9:16 e 4:5 para Meta Ads"],
+    "executionSteps": ["Mídia recebida", "Ângulos psicológicos", "Ganchos e faixas", "Variações", "Exportação"]
+  },
+  "squad-product-film": {
+    "name": "Time de Product Film Cinematográfico",
+    "description": "Transforme fotos simples do seu produto em filmes publicitários com estética de estúdio, iluminação dramática e movimento de câmera.",
+    "agents": [
+      { "name": "Diretor de Fotografia IA", "role": "Luz, enquadramento e estética" },
+      { "name": "Coreógrafo de Câmera", "role": "Movimentos slow-mo e macro" },
+      { "name": "Sound Designer", "role": "Trilha e impacto sonoro" },
+      { "name": "Colorista", "role": "Look cinematográfico" }
+    ],
+    "briefingExample": "Transforme a foto deste perfume em um comercial de 15s com estética premium e iluminação de estúdio.",
+    "howItWorks": "Preserva a identidade visual do produto real e compõe cenas publicitárias de alto impacto.",
+    "examples": ["Comercial de perfume com luz de estúdio", "Macro cinematográfico de cosmético", "Teaser de lançamento premium"],
+    "executionSteps": ["Produto", "Direção de cena", "Iluminação", "Renderização"]
+  },
+  "squad-clone-ugc": {
+    "name": "Time de Clone & UGC Studio",
+    "description": "Produza dezenas de criativos UGC naturais e consistentes com a personalidade da sua marca sem depender de diárias de gravação.",
+    "agents": [
+      { "name": "Diretor de UGC", "role": "Naturalidade e ritmo" },
+      { "name": "Roteirista Viral", "role": "Hooks de 2 segundos" },
+      { "name": "Editor de Cortes", "role": "Dinâmica e retenção" },
+      { "name": "Revisor de Autenticidade", "role": "Tom humano e aderência" }
+    ],
+    "briefingExample": "Crie 4 roteiros UGC estilo review autêntico com foco em prova social e uso real.",
+    "howItWorks": "Combina roteiros espontâneos, direção visual e variações rápidas para manter criativos frescos toda semana.",
+    "examples": ["Review autêntico no estilo TikTok", "Unboxing rápido de 15 segundos", "Depoimento natural de cliente"],
+    "executionSteps": ["Perfil", "Hooks", "Roteiro UGC", "Variações"]
+  },
+  "squad-trend-remixer": {
+    "name": "Time Caçador de Tendências",
+    "description": "Decodifica formatos que estão explodindo no seu nicho e adapta a estrutura vencedora para o seu produto no mesmo dia.",
+    "agents": [
+      { "name": "Radar de Trends", "role": "Monitoramento de formatos" },
+      { "name": "Engenheiro de Retenção", "role": "Estrutura dos primeiros 3s" },
+      { "name": "Adaptador de Nicho", "role": "Tradução para seu produto" },
+      { "name": "Editor Express", "role": "Montagem rápida" }
+    ],
+    "briefingExample": "Pegue a tendência atual de transição rápida e adapte para a minha loja de acessórios.",
+    "howItWorks": "Analisa padrões de retenção sem copiar terceiros e gera versões originais prontas para publicar.",
+    "examples": ["Remix de trend de transição", "Estrutura viral adaptada ao nicho", "Reels rápido de oportunidade"],
+    "executionSteps": ["Radar", "Decodificação", "Adaptação", "Entrega"]
+  },
+  "squad-whatsapp-video": {
+    "name": "Time de Vendedor Audiovisual",
+    "description": "Gera respostas personalizadas em texto, áudio e micro-vídeo para destravar vendas 1-a-1 no WhatsApp com sua aprovação.",
+    "agents": [
+      { "name": "Qualificador de Lead", "role": "Diagnóstico da objeção" },
+      { "name": "Produtor Multimídia", "role": "Resposta visual sob medida" },
+      { "name": "Auditor de Tom", "role": "Consistência da marca" }
+    ],
+    "briefingExample": "O cliente achou caro no WhatsApp; prepare um micro-vídeo explicando os diferenciais e o custo-benefício.",
+    "howItWorks": "Prepara respostas multimídia personalizadas para você aprovar antes do envio no WhatsApp.",
+    "examples": ["Quebra de objeção de preço", "Demonstração rápida 1-a-1", "Follow-up consultivo em vídeo"],
+    "executionSteps": ["Contexto", "Objeção", "Produção", "Aprovação"]
   }
 }

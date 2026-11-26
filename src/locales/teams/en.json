@@ -229,5 +229,75 @@
     "quickPrompts": ["Create a Reel with my identity", "Turn references into an original idea", "Build a before and after"],
     "chatPlaceholder": "Describe the Reel you want to produce...",
     "welcomeMessage": "Hi! I'm the Production Lead. I'll coordinate your Reel from briefing to export."
+  },
+  "squad-war-room-ads": {
+    "name": "Time de War Room de Anúncios",
+    "description": "Upload 1 product video or photo and generate multiple psychological ad angles, offer banners, and formats (9:16, 4:5, 1:1) ready to test.",
+    "agents": [
+      { "name": "Consumer Psychologist", "role": "Triggers and desires" },
+      { "name": "Objection Hunter", "role": "Resistance handling" },
+      { "name": "Hook Scriptwriter", "role": "High-CTR openings" },
+      { "name": "Banner Designer", "role": "Visual callouts and ratios" },
+      { "name": "Ad Compliance Auditor", "role": "Meta & TikTok readiness" }
+    ],
+    "briefingExample": "Create 5 ad variations testing pain, desire, social proof, and urgency in 9:16 and 4:5.",
+    "howItWorks": "Builds multiple ad angles from one asset, applies editable offer banners, and exports A/B-ready creatives in chat.",
+    "examples": ["5 Reels Ads variations", "Hook comparison for paid traffic", "9:16 & 4:5 Meta Ads pack"],
+    "executionSteps": ["Media", "Angles", "Hooks & banners", "Variations", "Export"]
+  },
+  "squad-product-film": {
+    "name": "Time de Product Film Cinematográfico",
+    "description": "Turn simple product photos into studio-lit commercial films with dramatic lighting and camera motion.",
+    "agents": [
+      { "name": "AI Director of Photography", "role": "Lighting and framing" },
+      { "name": "Camera Choreographer", "role": "Slow-mo and macro shots" },
+      { "name": "Sound Designer", "role": "Score and SFX" },
+      { "name": "Colorist", "role": "Cinematic look" }
+    ],
+    "briefingExample": "Turn this perfume photo into a 15s luxury studio commercial.",
+    "howItWorks": "Preserves real product fidelity while composing high-impact commercial scenes.",
+    "examples": ["Luxury perfume commercial", "Macro skincare film", "Premium launch teaser"],
+    "executionSteps": ["Product", "Direction", "Lighting", "Render"]
+  },
+  "squad-clone-ugc": {
+    "name": "Time de Clone & UGC Studio",
+    "description": "Produce dozens of natural, on-brand UGC creatives weekly without studio shoots.",
+    "agents": [
+      { "name": "UGC Director", "role": "Natural pacing" },
+      { "name": "Viral Hook Writer", "role": "2-second openings" },
+      { "name": "Cut Editor", "role": "Retention rhythm" },
+      { "name": "Authenticity Reviewer", "role": "Human tone check" }
+    ],
+    "briefingExample": "Create 4 authentic UGC review scripts focused on real-world results.",
+    "howItWorks": "Combines spontaneous scripts, visual direction, and rapid variations.",
+    "examples": ["TikTok-style product review", "15s fast unboxing", "Natural testimonial"],
+    "executionSteps": ["Profile", "Hooks", "UGC script", "Variations"]
+  },
+  "squad-trend-remixer": {
+    "name": "Time Caçador de Tendências",
+    "description": "Decodes breakout short-form structures and adapts winning formats to your product the same day.",
+    "agents": [
+      { "name": "Trend Radar", "role": "Format monitoring" },
+      { "name": "Retention Engineer", "role": "First 3s structure" },
+      { "name": "Niche Adapter", "role": "Product translation" },
+      { "name": "Express Editor", "role": "Rapid assembly" }
+    ],
+    "briefingExample": "Adapt today's fast-transition format for my accessories brand.",
+    "howItWorks": "Analyzes retention patterns without copying third-party videos.",
+    "examples": ["Transition trend remix", "Adapted viral structure", "Same-day trend Reel"],
+    "executionSteps": ["Radar", "Decode", "Adapt", "Deliver"]
+  },
+  "squad-whatsapp-video": {
+    "name": "Time de Vendedor Audiovisual",
+    "description": "Creates personalized text, audio, and micro-video replies to close 1-on-1 WhatsApp deals with your approval.",
+    "agents": [
+      { "name": "Lead Qualifier", "role": "Objection diagnosis" },
+      { "name": "Multimedia Producer", "role": "Tailored visual reply" },
+      { "name": "Brand Tone Auditor", "role": "Voice consistency" }
+    ],
+    "briefingExample": "The lead hesitated on price; prepare a short video explaining the value.",
+    "howItWorks": "Prepares tailored multimedia responses for human approval before sending.",
+    "examples": ["Price objection reply", "1-on-1 quick demo", "Consultative video follow-up"],
+    "executionSteps": ["Context", "Objection", "Produce", "Approval"]
   }
 }

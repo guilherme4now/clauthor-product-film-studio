@@ -229,5 +229,75 @@
     "quickPrompts": ["Crear un Reel con mi identidad", "Convertir referencias en una idea original", "Montar un antes y después"],
     "chatPlaceholder": "Describe el Reel que quieres producir...",
     "welcomeMessage": "¡Hola! Soy el Líder de Producción. Coordinaré tu Reel desde el briefing hasta la exportación."
+  },
+  "squad-war-room-ads": {
+    "name": "Time de War Room de Anúncios",
+    "description": "Sube 1 video o foto del producto y genera múltiples ángulos psicológicos, franjas de oferta y formatos (9:16, 4:5, 1:1) listos para probar.",
+    "agents": [
+      { "name": "Psicólogo de Consumo", "role": "Disparadores y deseos" },
+      { "name": "Cazador de Objeciones", "role": "Manejo de objeciones" },
+      { "name": "Guionista de Hooks", "role": "Aperturas de alto CTR" },
+      { "name": "Diseñador de Franjas", "role": "Llamados visuales y formatos" },
+      { "name": "Auditor de Ads", "role": "Cumplimiento Meta y TikTok" }
+    ],
+    "briefingExample": "Quiero 5 variaciones de anuncio probando dolor, deseo, prueba social y urgencia en 9:16 y 4:5.",
+    "howItWorks": "Crea múltiples ángulos desde un solo archivo, aplica franjas editables y exporta creativos listos para test A/B.",
+    "examples": ["5 variaciones para Reels Ads", "Comparativa de hooks", "Pack 9:16 y 4:5 para Meta Ads"],
+    "executionSteps": ["Medios", "Ángulos", "Hooks y franjas", "Variaciones", "Exportación"]
+  },
+  "squad-product-film": {
+    "name": "Time de Product Film Cinematográfico",
+    "description": "Convierte fotos simples de tu producto en comerciales con iluminación de estudio y movimiento cinematográfico.",
+    "agents": [
+      { "name": "Director de Fotografía IA", "role": "Luz y encuadre" },
+      { "name": "Coreógrafo de Cámara", "role": "Slow-mo y macro" },
+      { "name": "Diseñador Sonoro", "role": "Música y efectos" },
+      { "name": "Colorista", "role": "Acabado cinematográfico" }
+    ],
+    "briefingExample": "Convierte esta foto de perfume en un comercial premium de 15s.",
+    "howItWorks": "Preserva la fidelidad del producto real mientras compone escenas publicitarias de alto impacto.",
+    "examples": ["Comercial de perfume", "Macro cosmético", "Teaser de lanzamiento"],
+    "executionSteps": ["Producto", "Dirección", "Iluminación", "Render"]
+  },
+  "squad-clone-ugc": {
+    "name": "Time de Clone & UGC Studio",
+    "description": "Produce decenas de creativos UGC naturales cada semana sin rodajes presenciales.",
+    "agents": [
+      { "name": "Director de UGC", "role": "Ritmo natural" },
+      { "name": "Guionista Viral", "role": "Hooks de 2 segundos" },
+      { "name": "Editor de Cortes", "role": "Retención dinámica" },
+      { "name": "Revisor de Autenticidad", "role": "Tono humano" }
+    ],
+    "briefingExample": "Crea 4 guiones UGC estilo reseña auténtica.",
+    "howItWorks": "Combina guiones espontáneos, dirección visual y variaciones rápidas.",
+    "examples": ["Reseña estilo TikTok", "Unboxing rápido 15s", "Testimonio natural"],
+    "executionSteps": ["Perfil", "Hooks", "Guion UGC", "Variaciones"]
+  },
+  "squad-trend-remixer": {
+    "name": "Time Caçador de Tendências",
+    "description": "Decodifica formatos virales del nicho y adapta la estructura ganadora a tu producto el mismo día.",
+    "agents": [
+      { "name": "Radar de Trends", "role": "Monitoreo de formatos" },
+      { "name": "Ingeniero de Retención", "role": "Primeros 3 segundos" },
+      { "name": "Adaptador de Nicho", "role": "Traducción al producto" },
+      { "name": "Editor Express", "role": "Montaje rápido" }
+    ],
+    "briefingExample": "Adapta la tendencia actual de transición rápida a mi tienda.",
+    "howItWorks": "Analiza patrones de retención sin copiar videos de terceros.",
+    "examples": ["Remix de transición", "Estructura viral adaptada", "Reel de tendencia"],
+    "executionSteps": ["Radar", "Decodificación", "Adaptación", "Entrega"]
+  },
+  "squad-whatsapp-video": {
+    "name": "Time de Vendedor Audiovisual",
+    "description": "Genera respuestas personalizadas en texto, audio y micro-video para cerrar ventas 1-a-1 en WhatsApp con tu aprobación.",
+    "agents": [
+      { "name": "Calificador de Leads", "role": "Diagnóstico de objeción" },
+      { "name": "Productor Multimedia", "role": "Respuesta visual a medida" },
+      { "name": "Auditor de Tono", "role": "Consistencia de marca" }
+    ],
+    "briefingExample": "El cliente dudó por el precio; prepara un micro-video explicando el valor.",
+    "howItWorks": "Prepara respuestas multimedia personalizadas para aprobar antes del envío.",
+    "examples": ["Manejo de objeción de precio", "Demo rápida 1-a-1", "Seguimiento en video"],
+    "executionSteps": ["Contexto", "Objeción", "Producción", "Aprobación"]
   }
 }
