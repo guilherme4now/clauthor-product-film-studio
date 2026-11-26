@@ -818,9 +818,59 @@ export function ReelsStudio({
       await logActivities([{ projectId: saved.id, member: 'Editor de Vídeo', task: 'Exportou o Reel em 9:16', result: `720 × 1280 · ${saved.duration_seconds}s · ${result.extension.toUpperCase()}` }]);
       downloadBlob(result.blob, `${safeFileName(saved.title)}.${result.extension}`);
       setNotice({ type: 'success', text: 'Reel exportado e salvo no projeto. O download já começou.' });
-    } catch (error) {
-      setNotice({ type: 'error', text: error instanceof Error && error.message !== 'Upload failed' ? error.message : 'Não foi possível concluir a exportação. Tente novamente.' });
+    } catch {
+      setNotice({ type: 'error', text: 'Não foi possível exportar este arquivo. Tente com um vídeo MP4 ou WebM.' });
     } finally { setExporting(false); }
+  };
+
+  const exportBatchProjects = async () => {
+    if (!draft || draft.status !== 'aprovado') return;
+    const gallery = draft.media.gallery ?? [];
+    if (gallery.length < 2) {
+      await exportProject();
+      return;
+    }
+    setExporting(true);
+    setExportProgress(0);
+    setNotice(null);
+    let exportedCount = 0;
+    try {
+      const secondary = draft.media.secondary;
+      const secondaryUrl = secondary ? mediaUrls[secondary.path] : null;
+      for (let i = 0; i < gallery.length; i += 1) {
+        const item = gallery[i];
+        const itemUrl = mediaUrls[item.path];
+        if (!itemUrl) continue;
+        const itemProject: ReelsProject = {
+          ...draft,
+          title: `${draft.title}-${String(i + 1).padStart(2, '0')}`,
+          media: { ...draft.media, primary: item },
+        };
+        const result = await renderReelsExport(
+          itemProject,
+          { ...item, url: itemUrl },
+          secondary && secondaryUrl ? { ...secondary, url: secondaryUrl } : null,
+          brand,
+          signatureUrl ?? null,
+          (pct) => {
+            const overall = Math.round(((i + pct / 100) / gallery.length) * 100);
+            setExportProgress(overall);
+          },
+          logoUrl ?? null,
+        );
+        downloadBlob(result.blob, `${safeFileName(itemProject.title)}.${result.extension}`);
+        exportedCount += 1;
+      }
+      if (exportedCount > 0) {
+        setNotice({ type: 'success', text: `${exportedCount} vídeos do lote exportados e baixados em sequência!` });
+      } else {
+        setNotice({ type: 'error', text: 'As mídias do lote ainda estão carregando. Tente novamente em alguns segundos.' });
+      }
+    } catch {
+      setNotice({ type: 'error', text: `Exportação interrompida após ${exportedCount} vídeo(s).` });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const downloadPath = async (path: string, fileName: string) => {
@@ -921,6 +971,7 @@ export function ReelsStudio({
       onCaptionChange={(caption) => updateDraft({ caption })}
       onApprove={approveChatProduction}
       onExport={() => { void exportProject(); }}
+      onExportAllBatch={() => { void exportBatchProjects(); }}
       onDismissNotice={() => setNotice(null)}
       canUndo={undoStack.length > 0}
       canRedo={redoStack.length > 0}

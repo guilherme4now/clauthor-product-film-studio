@@ -85,7 +85,7 @@ const AGENT_CATEGORY_FILTERS: Array<{ id: AgentCategory; label: string }> = [
 const CREATIVE_TEAM_IDS = new Set([
   'squad-seasonal-studio', 'squad-influencer-ia', 'squad-reels-ia', 'squad-videos',
   'squad-videos-virais', 'squad-product-film', 'squad-podcast-clips', 'squad-clone-ugc',
-  'squad-trend-remixer', 'squad-whatsapp-video',
+  'squad-trend-remixer', 'squad-whatsapp-video', 'squad-carrossel-viral', 'squad-hooks-3s',
 ]);
 
 const LEGAL_TEAM_IDS = new Set(['squad-juridico', 'squad-reputacao']);

@@ -105,6 +105,7 @@ export function ReelsChatFlow({
   onCaptionChange,
   onApprove,
   onExport,
+  onExportAllBatch,
   onDismissNotice,
   canUndo = false,
   canRedo = false,
@@ -150,6 +151,7 @@ export function ReelsChatFlow({
   onCaptionChange: (caption: string) => void;
   onApprove: () => Promise<void>;
   onExport: () => void;
+  onExportAllBatch?: () => void;
   onDismissNotice: () => void;
   canUndo?: boolean;
   canRedo?: boolean;
@@ -1170,6 +1172,16 @@ export function ReelsChatFlow({
                       )}
                       {exporting ? `Renderizando ${exportProgress}%` : `Exportar ${activeRatio}`}
                     </button>
+                    {onExportAllBatch && project.media.gallery && project.media.gallery.length > 1 && (
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn-secondary"
+                        onClick={onExportAllBatch}
+                        disabled={exporting}
+                      >
+                        <Download size={14} /> Exportar todos os {project.media.gallery.length} vídeos
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="ds-btn ds-btn-secondary"

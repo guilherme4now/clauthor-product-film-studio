@@ -355,5 +355,70 @@
     "howItWorks": "Você escolhe o tema (produto, família, bebê ou pet), anexa 1 foto e clica no cenário pronto. O time compõe a cena preservando o design original.",
     "examples": ["Produto em campanha de Natal", "Ensaio temático de bebê", "Família ou pet em cenário editorial"],
     "executionSteps": ["Foto anexada", "Cenário escolhido", "Iluminação", "Entrega"]
+  },
+  "squad-spy-concorrentes": {
+    "name": "Time Espião de Concorrentes (Ads & Oferta Spy)",
+    "description": "Analisa anúncios, páginas de venda, ganchos e promessas dos seus concorrentes e monta um plano de contra-ataque superior em 1 clique.",
+    "agents": [
+      { "name": "Analista de Ads Spy", "role": "Decodifica criativos e ganchos" },
+      { "name": "Engenheiro de Funil", "role": "Mapeia página, upsell e oferta" },
+      { "name": "Estrategista de Contra-Ataque", "role": "Cria ângulos vencedores" }
+    ],
+    "briefingExample": "Analise a página e os anúncios do meu principal concorrente de cosméticos e crie 5 ângulos de anúncio superiores.",
+    "howItWorks": "Você informa o nicho, link ou oferta do concorrente e o time entrega brechas de mercado, novos ganchos e anúncios prontos para superá-lo.",
+    "examples": ["Contra-ataque em Meta Ads", "Comparativo de oferta e página", "Novos ângulos para produto saturado"],
+    "executionSteps": ["Mapeamento", "Brechas", "Contra-ataque", "Criativos"]
+  },
+  "squad-carrossel-viral": {
+    "name": "Time Carrossel Viral (Instagram & LinkedIn)",
+    "description": "Transforma qualquer ideia, áudio ou link em carrosséis salváveis de 8 a 10 slides com capa magnética e legenda de alto engajamento.",
+    "agents": [
+      { "name": "Curador de Capa", "role": "Título impossível de ignorar" },
+      { "name": "Arquiteto de Slides", "role": "Ritmo visual slide a slide" },
+      { "name": "Copywriter Social", "role": "Legenda e CTA de compartilhamento" }
+    ],
+    "briefingExample": "Crie um carrossel de 10 slides mostrando 5 erros que matam o alcance de lojas online.",
+    "howItWorks": "Recebe seu tema e gera o texto exato de cada slide, direção de design e legenda otimizada para salvamentos.",
+    "examples": ["Carrossel educativo 10 slides", "Estudo de caso em LinkedIn", "Post salvável de autoridade"],
+    "executionSteps": ["Capa", "Estrutura", "Slides", "Legenda"]
+  },
+  "squad-oferta-irresistivel": {
+    "name": "Time Oferta Irresistível & VSL (High-Ticket)",
+    "description": "Reestrutura promessa, bônus, garantia, ancoragem de preço e roteiro de VSL para multiplicar conversão sem baixar seu preço.",
+    "agents": [
+      { "name": "Arquiteto de Oferta", "role": "Empilhamento de valor e bônus" },
+      { "name": "Roteirista de VSL", "role": "Pitch de alta retenção" },
+      { "name": "Estrategista de Garantia", "role": "Risco zero para o comprador" }
+    ],
+    "briefingExample": "Reestruture a oferta do meu produto de R$ 297 com bônus e garantia forte para aumentar o checkout.",
+    "howItWorks": "Aplica engenharia de oferta direta no seu produto e entrega página, bônus e roteiro de vídeo de vendas prontos.",
+    "examples": ["Empilhamento de bônus", "Roteiro de VSL de 3 minutos", "Ancoragem de preço premium"],
+    "executionSteps": ["Diagnóstico", "Oferta", "VSL", "Revisão"]
+  },
+  "squad-closer-dm": {
+    "name": "Time Closer de DM & WhatsApp (Objeções)",
+    "description": "Cria respostas humanas e persuasivas para leads quentes no Direct e WhatsApp, contornando objeções e fechando no PIX ou cartão.",
+    "agents": [
+      { "name": "Qualificador SDR", "role": "Perguntas de diagnóstico rápido" },
+      { "name": "Especialista em Objeções", "role": "Contorno natural sem parecer robô" },
+      { "name": "Closer de Conversão", "role": "Fechamento com link e urgência" }
+    ],
+    "briefingExample": "Monte um fluxo de respostas para quem pergunta o preço no Direct e depois some dizendo que vai pensar.",
+    "howItWorks": "Entrega scripts prontos para cada objeção real do seu cliente no Instagram Direct e WhatsApp.",
+    "examples": ["Contorno de 'tá caro'", "Recuperação de lead que sumiu", "Fechamento em 4 mensagens"],
+    "executionSteps": ["Abertura", "Diagnóstico", "Objeções", "Fechamento"]
+  },
+  "squad-hooks-3s": {
+    "name": "Time Hooks de 3 Segundos & Retenção",
+    "description": "Especializado nos primeiros 3 segundos de vídeo: gera 10 aberturas visuais e faladas para explodir retenção em Reels e TikTok.",
+    "agents": [
+      { "name": "Hook Designer", "role": "Abertura visual que trava o scroll" },
+      { "name": "Copywriter de Impacto", "role": "Primeira frase de alta curiosidade" },
+      { "name": "Editor de Ritmo", "role": "Quebra de padrão nos 3s iniciais" }
+    ],
+    "briefingExample": "Crie 10 hooks de 3 segundos para meu vídeo de demonstração de perfume masculino.",
+    "howItWorks": "Você envia a ideia ou produto e o time entrega 10 variações de abertura prontas para gravar ou usar na faixa do Reel.",
+    "examples": ["10 hooks para tráfego pago", "Abertura polêmica/curiosa", "Hook visual sem áudio"],
+    "executionSteps": ["Análise", "10 Hooks", "Direção visual", "Entrega"]
   }
 }
