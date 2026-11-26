@@ -88,7 +88,7 @@ type CatalogAgent = { id: string; name: string; description: string };
 type TabKey = 'dashboard' | 'accounts' | 'agents' | 'times' | 'subs' | 'support' | 'payments' | 'tokens' | 'apis' | 'audit' | 'communication' | 'assistant' | 'monitoring' | 'sherlock';
 
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
-const PLAN_PRICE: Record<string, number> = { essential: 97, scale: 297, enterprise: 997 };
+const PLAN_PRICE: Record<string, number> = { essential: 120, scale: 397, enterprise: 997 };
 const SUB_LABEL: Record<string, string> = { active: 'Ativa', past_due: 'Pagamento atrasado', canceled: 'Cancelada', trialing: 'Em trial', none: 'Sem assinatura' };
 const EVENT_LABEL: Record<string, string> = {
   plan_changed: 'Plano alterado',

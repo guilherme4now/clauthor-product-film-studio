@@ -9,7 +9,7 @@ import { callGemini } from "./shared/gemini.server";
 import { loadAttachmentContext, parseAttachmentRefs, type AttachmentSummary } from "./shared/attachments.server";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
