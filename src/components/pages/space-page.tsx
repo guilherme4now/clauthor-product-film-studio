@@ -66,8 +66,35 @@ type TeamSubscription = { squad_id: string; status: string };
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 
 const VIEWS: View[] = ['home', 'studio', 'influencer', 'reels', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
-const CONVERSATION_VIEWS: View[] = ['home', 'influencer', 'reels', 'explore'];
-const readView = (raw: string | null): View => (VIEWS.includes(raw as View) ? (raw as View) : 'home');
+const CONVERSATION_VIEWS: View[] = ['home', 'influencer', 'reels'];
+const readView = (raw: string | null): View => {
+  if (raw === 'explore') return 'agents';
+  return VIEWS.includes(raw as View) ? (raw as View) : 'home';
+};
+
+type AgentCategory = 'all' | 'active' | 'creative' | 'marketing' | 'legal';
+
+const AGENT_CATEGORY_FILTERS: Array<{ id: AgentCategory; label: string }> = [
+  { id: 'all', label: 'Todos' },
+  { id: 'active', label: 'Meus Ativos' },
+  { id: 'creative', label: 'Criação & Vídeo' },
+  { id: 'marketing', label: 'Vendas & Ads' },
+  { id: 'legal', label: 'Jurídico & Gestão' },
+];
+
+const CREATIVE_TEAM_IDS = new Set([
+  'squad-seasonal-studio', 'squad-influencer-ia', 'squad-reels-ia', 'squad-videos',
+  'squad-videos-virais', 'squad-product-film', 'squad-podcast-clips', 'squad-clone-ugc',
+  'squad-trend-remixer', 'squad-whatsapp-video',
+]);
+
+const LEGAL_TEAM_IDS = new Set(['squad-juridico', 'squad-reputacao']);
+
+function getTeamCategory(teamId: string): Exclude<AgentCategory, 'all' | 'active'> {
+  if (CREATIVE_TEAM_IDS.has(teamId)) return 'creative';
+  if (LEGAL_TEAM_IDS.has(teamId)) return 'legal';
+  return 'marketing';
+}
 
 const integrationIcons: Record<string, typeof Mail> = {
   whatsapp: MessageSquare, gmail: Mail, crm: LayoutGrid, pipedrive: LayoutGrid,
@@ -150,6 +177,7 @@ function SpaceContent() {
   const [connectingIntegration, setConnectingIntegration] = useState<Integration | null>(null);
   const [showWhatsappConnection, setShowWhatsappConnection] = useState(false);
   const [agentSearch, setAgentSearch] = useState('');
+  const [agentCategory, setAgentCategory] = useState<AgentCategory>('all');
   const [historySearch, setHistorySearch] = useState('');
   const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
   const [executionSince, setExecutionSince] = useState<{ teamId: string; since: string } | null>(null);
@@ -598,9 +626,7 @@ function SpaceContent() {
   };
 
   const openExplore = () => {
-    addConversationMessage('user', 'Quero explorar os times de agentes.');
-    addConversationMessage('assistant', 'Escolha um time nos cartões abaixo. A abertura acontece aqui mesmo na conversa.');
-    setView('explore');
+    setView('agents');
   };
 
   const openTeam = (team: TeamTemplate) => {
@@ -688,10 +714,10 @@ function SpaceContent() {
     briefing: selectedNeed?.title ?? 'Briefing',
     preview: 'Revisar antes de começar',
     execution: PHASE_TEXT[executionPhase],
-    explore: 'Explorar times de agentes',
+    explore: 'Times de IA',
     integrations: 'Integrações',
     account: 'Conta',
-    agents: 'Central de agentes',
+    agents: 'Times de IA',
     history: 'Histórico de conversas',
     activity: 'Acompanhamento',
   };
@@ -882,11 +908,11 @@ function SpaceContent() {
                       </div>
                     </button>
                   )}
-                  <button type="button" className="ms-mission-card" onClick={openExplore}>
+                  <button type="button" className="ms-mission-card" onClick={() => setView('agents')}>
                     <Compass size={16} />
                     <div>
-                      <strong>Explorar todos os times</strong>
-                      <span>War Room de Ads, Cortes, Brand DNA e mais</span>
+                      <strong>Ver todos os Times de IA</strong>
+                      <span>War Room de Ads, Jurídico, Brand DNA e mais</span>
                     </div>
                   </button>
                 </div>
@@ -961,8 +987,8 @@ function SpaceContent() {
                         </button>
                       );
                     })}
-                    <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={openExplore}>
-                      <Compass size={14} /><span>Explorar times de agentes</span>
+                    <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={() => setView('agents')}>
+                      <Compass size={14} /><span>Todos os Times de IA</span>
                     </button>
                   </div>
                 </div>
@@ -976,12 +1002,28 @@ function SpaceContent() {
             </AgentWorkspaceLayout>
           )}
 
-          {/* ── Agents view ── */}
+          {/* ── Unified Times de IA view (Agentes + Explorar) ── */}
           {view === 'agents' && (
             <div className="ms-agents-view">
-              <div className="ms-agents-search">
-                <Search size={15} />
-                <input type="text" placeholder="Buscar agentes por nome ou especialidade..." value={agentSearch} onChange={(e) => setAgentSearch(e.target.value)} />
+              <div className="ms-agents-toolbar">
+                <div className="ms-agents-search">
+                  <Search size={15} />
+                  <input type="text" placeholder="Buscar times ou especialidades..." value={agentSearch} onChange={(e) => setAgentSearch(e.target.value)} />
+                </div>
+                <div className="ms-agents-filters" role="tablist" aria-label="Filtrar times por categoria">
+                  {AGENT_CATEGORY_FILTERS.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={agentCategory === cat.id}
+                      className={cn('ms-agents-filter-pill', agentCategory === cat.id && 'is-active')}
+                      onClick={() => setAgentCategory(cat.id)}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="ms-agents-grid">
                 {allTeams.map((team) => {
@@ -989,6 +1031,9 @@ function SpaceContent() {
                   const isSubscribed = subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio);
                   const soon = Boolean(team.comingSoon);
                   const Icon = team.icon;
+                  const teamCat = getTeamCategory(team.id);
+                  if (agentCategory === 'active' && !isSubscribed) return null;
+                  if (agentCategory !== 'all' && agentCategory !== 'active' && teamCat !== agentCategory) return null;
                   const searchLower = agentSearch.toLowerCase();
                   const matchesSearch = !agentSearch ||
                     team.name.toLowerCase().includes(searchLower) ||
@@ -1101,7 +1146,7 @@ function SpaceContent() {
 
           {/* ── Briefing view ── */}
           {view === 'briefing' && !selectedNeed && (
-            <div className="ds-empty"><p>Escolha um time de agentes para começar o briefing.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('explore')}>Explorar times</button></div>
+            <div className="ds-empty"><p>Escolha um time de agentes para começar o briefing.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('agents')}>Ver Times de IA</button></div>
           )}
           {view === 'briefing' && selectedNeed && (
             <BriefingWorkspace

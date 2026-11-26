@@ -371,7 +371,12 @@
 .ms-recent-icon, .ms-history-icon, .ms-agent-card-icon, .ms-int-icon, .ms-need-card-icon { display:grid; place-items:center; flex-shrink:0; width:36px; height:36px; border-radius:11px; background:var(--surface-2); color:var(--agent-accent,var(--accent,var(--signal))); border:1px solid var(--border); }
 .ms-recent-empty { padding:28px; border:1px dashed var(--border-2); border-radius:12px; text-align:center; color:var(--text-3); font-size:11px; }
 .ms-agents-view, .ms-history-view, .ms-explore, .ms-integrations { display:grid; gap:20px; }
-.ms-agents-search, .ms-history-search { display:flex; align-items:center; gap:10px; color:var(--text-3); max-width:440px; }
+.ms-agents-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.ms-agents-search, .ms-history-search { display:flex; align-items:center; gap:10px; color:var(--text-3); max-width:440px; flex:1; min-width:220px; }
+.ms-agents-filters { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.ms-agents-filter-pill { padding:6px 12px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text-3); font-size:11px; font-weight:500; cursor:pointer; transition:all .15s ease; }
+.ms-agents-filter-pill:hover { color:var(--text); border-color:var(--border-2); }
+.ms-agents-filter-pill.is-active { color:var(--text); background:var(--surface-2); border-color:var(--signal); box-shadow:0 0 0 1px color-mix(in srgb,var(--signal) 30%,transparent); }
 .ms-agents-grid, .ms-explore-grid, .ms-int-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .ms-agent-card, .ms-explore-card, .ms-int-card { min-width:0; padding:20px; border:1px solid var(--border); border-radius:15px; background:var(--surface); box-shadow:var(--shadow-card); }
 .ms-agent-card { display:flex; flex-direction:column; }
