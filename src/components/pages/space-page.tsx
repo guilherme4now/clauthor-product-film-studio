@@ -18,8 +18,8 @@ import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowRight, ArrowUp, Check, CheckCircle2, ChevronRight,
   Clapperboard, Clock, Compass,
-  CreditCard, FileText, Home, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
-  Mail, MessageSquare, Paperclip, RefreshCw, Search, Settings, ShieldCheck, Sparkles,
+  CreditCard, FileText, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
+  Mail, MessageSquare, Paperclip, RefreshCw, Scale, Search, Settings, ShieldCheck, Sparkles,
   UserRound, Video, X, Zap,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -706,6 +706,7 @@ function SpaceContent() {
     }));
   const lastUserMessage = [...conversationMessages].reverse().find((message) => message.role === 'user')?.text ?? '';
 
+  const legalTeam = allTeams.find((t) => t.id === 'squad-juridico');
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
     studio: 'Álbum & Estúdio',
@@ -884,21 +885,12 @@ function SpaceContent() {
                 </div>
                 <div className="ms-mission-grid" aria-label="Missões com um clique">
                   <button type="button" className="ms-mission-card" onClick={() => setView('studio')}>
-                    <Sparkles size={16} />
+                    <Images size={16} />
                     <div>
-                      <strong>Colocar foto em cenário</strong>
-                      <span>Produto, família, bebê ou pet em 1 clique</span>
+                      <strong>Álbum &amp; Cenários 1-Clique</strong>
+                      <span>Produto, família, bebê ou pet em cenários prontos</span>
                     </div>
                   </button>
-                  {reelsTeam && (
-                    <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
-                      <Clapperboard size={16} />
-                      <div>
-                        <strong>Produzir Reels com IA</strong>
-                        <span>Faixa editável, 4 formatos e exportação</span>
-                      </div>
-                    </button>
-                  )}
                   {influencerTeam && (
                     <button type="button" className="ms-mission-card" onClick={() => openTeam(influencerTeam)}>
                       <Video size={16} />
@@ -908,13 +900,24 @@ function SpaceContent() {
                       </div>
                     </button>
                   )}
-                  <button type="button" className="ms-mission-card" onClick={() => setView('agents')}>
-                    <Compass size={16} />
-                    <div>
-                      <strong>Ver todos os Times de IA</strong>
-                      <span>War Room de Ads, Jurídico, Brand DNA e mais</span>
-                    </div>
-                  </button>
+                  {legalTeam && (
+                    <button type="button" className="ms-mission-card" onClick={() => openTeam(legalTeam)}>
+                      <Scale size={16} />
+                      <div>
+                        <strong>Time Jurídico (Contratos)</strong>
+                        <span>Analise contratos, cláusulas e riscos com IA</span>
+                      </div>
+                    </button>
+                  )}
+                  {reelsTeam && (
+                    <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
+                      <Clapperboard size={16} />
+                      <div>
+                        <strong>Produzir Reels com IA</strong>
+                        <span>Faixa editável, 4 formatos e exportação</span>
+                      </div>
+                    </button>
+                  )}
                 </div>
               </div>}
               {/* Prominent chat input */}
@@ -968,18 +971,23 @@ function SpaceContent() {
                 {view === 'home' && (
                 <div className="ms-quick-agents">
                   <div className="ms-quick-agents-row">
-                    <Button variant="outline" size="sm" disabled className="ms-quick-agent-pill ms-whatsapp-soon">
-                      <MessageSquare size={14} /><span>WhatsApp</span><span className="ds-badge">Em breve</span>
-                    </Button>
-                    {reelsTeam && <button className="ms-quick-agent-pill" onClick={() => openTeam(reelsTeam)} style={{ ['--qa-accent' as string]: '#e53950' }}>
-                      <Clapperboard size={14} /><span>Produção de Reels IA</span>
-                    </button>}
+                    <button className="ms-quick-agent-pill" onClick={() => setView('studio')} style={{ ['--qa-accent' as string]: '#e11d48' }}>
+                      <Images size={14} /><span>Álbum Sazonal</span>
+                    </button>
                     {influencerTeam && (
                       <button className="ms-quick-agent-pill" onClick={() => openTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
                         <Video size={14} /><span>Influencer IA</span>
                       </button>
                     )}
-                    {needs.filter((n) => subscribedTeamIds.has(n.squadId)).map((need) => {
+                    {legalTeam && (
+                      <button className="ms-quick-agent-pill" onClick={() => openTeam(legalTeam)} style={{ ['--qa-accent' as string]: '#dc2626' }}>
+                        <Scale size={14} /><span>Time Jurídico</span>
+                      </button>
+                    )}
+                    {reelsTeam && <button className="ms-quick-agent-pill" onClick={() => openTeam(reelsTeam)} style={{ ['--qa-accent' as string]: '#e53950' }}>
+                      <Clapperboard size={14} /><span>Produção de Reels IA</span>
+                    </button>}
+                    {needs.filter((n) => subscribedTeamIds.has(n.squadId) && n.squadId !== 'squad-juridico').map((need) => {
                       const Icon = need.icon;
                       return (
                         <button key={need.id} className="ms-quick-agent-pill" onClick={() => selectNeed(need)} style={{ ['--qa-accent' as string]: need.accent }}>
@@ -1280,9 +1288,16 @@ function SpaceContent() {
             </ChatWorkspace>
           )}
 
-          {/* ── Time de Criação Sazonal & Cenários (logged-in user) ── */}
+          {/* ── Time de Criação Sazonal & Cenários (aberto direto do chat) ── */}
           {view === 'studio' && (
-            <SeasonalStudioPanel onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : undefined} />
+            <div style={{ display: 'grid', gap: 14 }}>
+              <div>
+                <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setView('home')}>
+                  ← Voltar para o chat
+                </button>
+              </div>
+              <SeasonalStudioPanel onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : undefined} />
+            </div>
           )}
 
           {/* ── Integrations view ── */}

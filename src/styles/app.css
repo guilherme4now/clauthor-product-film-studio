@@ -90,7 +90,18 @@
 .app-sidebar.collapsed { width:64px; }
 .app-sidebar.collapsed .app-sidebar-brand { padding:18px; }
 .app-sidebar.collapsed .app-sidebar-logo-mark { display:block; }
-.app-sidebar.collapsed .app-sidebar-logo-full, .app-sidebar.collapsed .app-sidebar-item > span, .app-sidebar.collapsed .app-sidebar-section-label, .app-sidebar.collapsed .brand-text { display:none; }
+.app-sidebar.collapsed .app-sidebar-logo-full, .app-sidebar.collapsed .app-sidebar-item > span, .app-sidebar.collapsed .app-sidebar-section-label, .app-sidebar.collapsed .brand-text, .app-sidebar.collapsed .app-sidebar-news { display:none; }
+.app-sidebar-news { padding:10px 12px 12px; display:grid; gap:8px; }
+.app-sidebar-news-card { display:grid; gap:5px; padding:11px 12px; border:1px solid color-mix(in srgb,var(--signal) 28%,var(--border)); border-radius:12px; background:linear-gradient(145deg,color-mix(in srgb,var(--signal) 10%,var(--surface)) 0%,var(--surface) 100%); text-decoration:none; transition:border-color .18s ease, transform .18s ease; }
+.app-sidebar-news-card:hover { border-color:var(--signal); transform:translateY(-1px); }
+.app-sidebar-news-top { display:flex; align-items:center; justify-content:space-between; }
+.app-sidebar-news-badge { display:inline-flex; align-items:center; padding:2px 6px; border-radius:999px; background:var(--signal); color:#fff; font-size:9px; font-weight:700; letter-spacing:.08em; }
+.app-sidebar-news-arrow { color:var(--text-3); }
+.app-sidebar-news-title { font-size:11.5px; font-weight:600; color:var(--text); line-height:1.3; }
+.app-sidebar-news-desc { font-size:10.5px; color:var(--text-3); line-height:1.45; margin:0; }
+.app-sidebar-news-dots { display:flex; align-items:center; justify-content:center; gap:5px; }
+.app-sidebar-news-dot { width:5px; height:5px; padding:0; border:0; border-radius:999px; background:var(--border-2); cursor:pointer; transition:all .2s ease; }
+.app-sidebar-news-dot.is-active { width:14px; background:var(--signal); }
 .app-sidebar.collapsed .app-sidebar-nav { padding:10px 7px; }
 .app-sidebar.collapsed .app-sidebar-item { justify-content:center; padding:11px; }
 .app-main { min-width:0; margin-left:240px; }

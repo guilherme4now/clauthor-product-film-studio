@@ -35,6 +35,7 @@ import {
   Compass,
   Images,
   MessageCircle,
+  ArrowUpRight,
 } from 'lucide-react';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
@@ -69,12 +70,36 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
-  { label: 'Criação Sazonal', href: '/space?view=studio', icon: Images },
   { label: 'Times de IA', href: '/space?view=agents', icon: CircleUserRound },
   { label: 'Histórico', href: '/space?view=history', icon: History },
-  { label: 'Acompanhamento', href: '/space?view=activity', icon: Radio },
-  { label: 'Integrações', href: '/space?view=integrations', icon: Plug },
   { label: 'Conta', href: '/space?view=account', icon: User },
+];
+
+const SIDEBAR_NEWS = [
+  {
+    tag: 'NEW',
+    title: 'Álbum Sazonal 1-Clique',
+    desc: 'Coloque produto, família ou pets em cenários direto no chat.',
+    href: '/space?view=studio',
+  },
+  {
+    tag: 'NEW',
+    title: 'Seedance 2.5 + Influencer IA',
+    desc: 'Vídeos ultra-realistas com o seu produto em mãos.',
+    href: '/space?view=home',
+  },
+  {
+    tag: 'NEW',
+    title: 'Time Jurídico Elite',
+    desc: 'Analise contratos e riscos direto na conversa.',
+    href: '/space?view=agents',
+  },
+  {
+    tag: 'NEW',
+    title: 'Tokens no Stripe',
+    desc: 'Recarregue de 1M a 10M de tokens em segundos.',
+    href: '/space?view=account',
+  },
 ];
 
 function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label: string; href?: string }[] {
@@ -126,6 +151,7 @@ export function AppShell({
   const [userName, setUserName] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
   const [logoError, setLogoError] = useState(false);
+  const [newsIndex, setNewsIndex] = useState(0);
   const profileLoaded = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
@@ -141,6 +167,14 @@ export function AppShell({
   useEffect(() => {
     localStorage.setItem('sidebar-collapsed', String(collapsed));
   }, [collapsed]);
+
+  useEffect(() => {
+    if (variant !== 'user') return;
+    const timer = window.setInterval(() => {
+      setNewsIndex((prev) => (prev + 1) % SIDEBAR_NEWS.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [variant]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -316,6 +350,31 @@ export function AppShell({
             </>
           )}
         </nav>
+
+        {variant === 'user' && (
+          <div className="app-sidebar-news" aria-label="Novidades da plataforma">
+            <Link href={SIDEBAR_NEWS[newsIndex].href} className="app-sidebar-news-card" onClick={closeMobile}>
+              <div className="app-sidebar-news-top">
+                <span className="app-sidebar-news-badge">{SIDEBAR_NEWS[newsIndex].tag}</span>
+                <ArrowUpRight size={13} className="app-sidebar-news-arrow" />
+              </div>
+              <strong className="app-sidebar-news-title">{SIDEBAR_NEWS[newsIndex].title}</strong>
+              <p className="app-sidebar-news-desc">{SIDEBAR_NEWS[newsIndex].desc}</p>
+            </Link>
+            <div className="app-sidebar-news-dots" role="tablist" aria-label="Alternar novidade">
+              {SIDEBAR_NEWS.map((item, idx) => (
+                <button
+                  key={item.title}
+                  type="button"
+                  aria-label={item.title}
+                  aria-selected={idx === newsIndex}
+                  className={`app-sidebar-news-dot ${idx === newsIndex ? 'is-active' : ''}`}
+                  onClick={() => setNewsIndex(idx)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="app-sidebar-footer">
           <button className="app-sidebar-collapse-btn" onClick={toggleCollapse} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
