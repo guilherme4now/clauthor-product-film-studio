@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createServiceClient, env, type AnyClient } from "../clients.server";
-import { fetchOwnerPhone, loadEvolutionConfig, ownerFromPayload, sendImage, sendText, sentMessageId, type EvolutionConfig } from "./shared/evolution.server";
+import { callEvolution, fetchOwnerPhone, loadEvolutionConfig, ownerFromPayload, sendImage, sendText, sentMessageId, type EvolutionConfig } from "./shared/evolution.server";
 import { runWhatsAppBrain } from "./shared/whatsapp-brain.server";
 import { sendWhatsAppWelcomeOnce } from "./shared/whatsapp-welcome.server";
 import { AGENT_MARKER, decideReply, type ReplyMode } from "@/lib/whatsapp/reply-rules";
@@ -31,15 +31,62 @@ function ok(body: Record<string, unknown> = { ok: true }) {
   return Response.json(body, { status: 200 });
 }
 
-function messageText(message: any): { text: string; type: string } {
+function messageText(message: any): { text: string; type: string; isAudio?: boolean; audioMime?: string; base64?: string } {
   if (!message || typeof message !== "object") return { text: "", type: "unknown" };
   if (typeof message.conversation === "string") return { text: message.conversation, type: "text" };
   if (typeof message.extendedTextMessage?.text === "string") return { text: message.extendedTextMessage.text, type: "text" };
   if (typeof message.imageMessage?.caption === "string") return { text: message.imageMessage.caption, type: "image" };
   if (typeof message.videoMessage?.caption === "string") return { text: message.videoMessage.caption, type: "video" };
+  if (message.audioMessage) {
+    return {
+      text: "",
+      type: "audio",
+      isAudio: true,
+      audioMime: typeof message.audioMessage.mimetype === "string" ? message.audioMessage.mimetype : "audio/ogg",
+      base64: typeof message.base64 === "string" ? message.base64 : undefined,
+    };
+  }
   const inner = message.ephemeralMessage?.message ?? message.viewOnceMessage?.message ?? message.editedMessage?.message;
   if (inner) return messageText(inner);
   return { text: "", type: Object.keys(message)[0] ?? "unknown" };
+}
+
+async function transcribeAudio(cfg: EvolutionConfig | null, instanceName: string, key: any, initialBase64?: string, initialMime = "audio/ogg"): Promise<string> {
+  const apiKey = env("LOVABLE_API_KEY")?.trim();
+  if (!apiKey) return "";
+  try {
+    let base64 = initialBase64;
+    let mimetype = initialMime;
+    if (!base64 && cfg) {
+      const res = await callEvolution(cfg, `/chat/getBase64FromMediaMessage/${encodeURIComponent(instanceName)}`, {
+        body: { message: { key }, convertToMp4: false },
+        timeoutMs: 20000,
+      });
+      if (res.ok && typeof res.data?.base64 === "string") {
+        base64 = res.data.base64;
+        if (typeof res.data?.mimetype === "string") mimetype = res.data.mimetype;
+      }
+    }
+    if (!base64) return "";
+    const clean = base64.includes(",") ? base64.split(",")[1] : base64;
+    const bytes = Uint8Array.from(atob(clean), (c) => c.charCodeAt(0));
+    const ext = mimetype.includes("mp4") ? "mp4" : mimetype.includes("mpeg") || mimetype.includes("mp3") ? "mp3" : "ogg";
+    const form = new FormData();
+    form.append("file", new Blob([bytes], { type: mimetype.split(";")[0] || "audio/ogg" }), `audio.${ext}`);
+    form.append("model", "openai/gpt-4o-mini-transcribe");
+    form.append("language", "pt");
+    const resp = await fetch("https://ai.gateway.lovable.dev/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: form,
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    return typeof data?.text === "string" ? data.text.trim() : "";
+  } catch {
+    return "";
+  }
 }
 
 async function processMessage(admin: AnyClient, cfg: EvolutionConfig | null, conn: Connection, item: any) {
@@ -47,7 +94,12 @@ async function processMessage(admin: AnyClient, cfg: EvolutionConfig | null, con
   const messageId = typeof key.id === "string" ? key.id : null;
   const remoteJid = typeof key.remoteJid === "string" ? key.remoteJid : null;
   if (!messageId || !remoteJid) return "skipped";
-  const { text, type } = messageText(item.message);
+  const parsed = messageText(item.message);
+  let text = parsed.text;
+  const type = parsed.type;
+  if (parsed.isAudio && !text && key.fromMe !== true) {
+    text = await transcribeAudio(cfg, conn.instance_name, key, parsed.base64, parsed.audioMime);
+  }
 
   let ownerPhone = conn.phone_number;
   if (!ownerPhone && cfg) {
