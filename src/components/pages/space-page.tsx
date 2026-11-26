@@ -682,6 +682,17 @@ function SpaceContent() {
                       </div>
                     </div>
                   )}
+                  {disambiguation && (
+                    <div className="ms-disambiguation" role="group" aria-label="Opções sugeridas">
+                      <div className="ms-disambiguation-btns">
+                        {DISAMBIGUATION_OPTIONS.map((opt) => (
+                          <button key={opt.needId} className="ms-disambiguation-btn" onClick={() => { const n = getNeedById(opt.needId); if (n) selectNeed(n); }}>
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {view === 'explore' && (
                     <section className="ms-conversation-card ms-conversation-explore" aria-label="Times disponíveis dentro do chat">
@@ -838,18 +849,6 @@ function SpaceContent() {
                 </div>
                 )}
   
-                {disambiguation && (
-                  <div className="ms-disambiguation">
-                    <p>Entendi parcialmente. Você quer criar conteúdo, analisar um documento, preparar uma campanha ou fazer outra coisa?</p>
-                    <div className="ms-disambiguation-btns">
-                      {DISAMBIGUATION_OPTIONS.map((opt) => (
-                        <button key={opt.needId} className="ms-disambiguation-btn" onClick={() => { const n = getNeedById(opt.needId); if (n) selectNeed(n); }}>
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
                 {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
                 {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
               </div>
