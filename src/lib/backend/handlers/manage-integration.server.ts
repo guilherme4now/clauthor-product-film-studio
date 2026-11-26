@@ -135,6 +135,52 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
 
+      if (integrationId === "higgsfield_video") {
+        const { data: row } = await adminClient
+          .from("api_keys_config")
+          .select("config_data")
+          .eq("id", "higgsfield_video")
+          .maybeSingle();
+        const cfg = (row?.config_data as Record<string, unknown> | null) ?? {};
+        const apiKey = String(cfg.api_key ?? env("HIGGSFIELD_API_KEY") ?? "").trim();
+        const apiSecret = String(cfg.api_secret ?? env("HIGGSFIELD_API_SECRET") ?? "").trim();
+        const baseUrl = (String(cfg.api_base_url ?? "https://platform.higgsfield.ai").trim() || "https://platform.higgsfield.ai").replace(/\/+$/, "");
+
+        if (!apiKey) {
+          const msg = "Salve a API Key do Higgsfield AI antes de testar.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+
+        try {
+          const headers: Record<string, string> = {
+            Authorization: apiSecret ? `Key ${apiKey}:${apiSecret}` : `Bearer ${apiKey}`,
+            "hf-api-key": apiKey,
+          };
+          if (apiSecret) headers["hf-secret"] = apiSecret;
+
+          const resp = await fetch(`${baseUrl}/requests/healthcheck/status`, {
+            headers,
+            signal: AbortSignal.timeout(10000),
+          });
+          if (resp.status === 401 || resp.status === 403) {
+            const msg = `Higgsfield AI recusou as credenciais (${resp.status}). Confira API Key e API Secret.`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+
+          const modelLabel = String(cfg.default_model ?? "seedance-2.5");
+          const msg = `Higgsfield AI configurado e pronto para gerar vídeos (modelo ativo: ${modelLabel}).`;
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+          return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch {
+          const msg = "Não foi possível alcançar a API do Higgsfield AI. Verifique a Base URL.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "error", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
+
       const envVarMap: Record<string, string[]> = {
         google_gemini: ["GEMINI_API_KEY"],
         openai: ["OPENAI_API_KEY"],

@@ -1,5 +1,6 @@
 import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, generateVideo, getVideo, type VeoInlineMedia } from '@lovable.dev/ai-gateway';
 import { createServiceClient, type AnyClient } from "../clients.server";
+import { checkHiggsfieldJob, loadHiggsfieldConfig, startHiggsfieldJob } from "./shared/higgsfield.server";
 import { userResponseFor } from "./shared/supabase-http.server";
 
 const corsHeaders = {
@@ -222,7 +223,10 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   const format = String((campaign.brief as Record<string, unknown> | null)?.['format'] ?? "vertical");
 
   try {
-    const operation = await startVeoJob(prompt, durationSeconds, format, productImage);
+    const hfConfig = await loadHiggsfieldConfig(admin);
+    const operation = hfConfig
+      ? await startHiggsfieldJob(hfConfig, prompt, durationSeconds, format, productImage)
+      : await startVeoJob(prompt, durationSeconds, format, productImage);
     const { data: savedOperation, error: saveOperationError } = await admin.from("video_generations")
       .update({ provider_operation: operation, updated_at: new Date().toISOString() })
       .eq("id", genRecord.id)
@@ -267,29 +271,59 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
   }
   if (!gen.provider_operation) return json({ generationId, status: "processing" });
 
-  let operation: GatewayVideoJob;
-  try {
-    operation = await fetchVeoJob(gen.provider_operation);
-  } catch {
-    // A transient provider/API outage is not evidence that generation failed.
-    // Keep the reservation and let the client retry status polling.
-    return json({ generationId, status: "processing" });
-  }
-  if (operation.status === "failed") {
-    const message = operation.error?.message ?? "A IA não retornou um vídeo.";
-    await failGeneration(admin, gen as GenerationRow, message);
-    return json({ generationId, status: "failed", error: message });
-  }
-  if (operation.status !== "completed") return json({ generationId, status: "processing" });
-
   let bytes: Uint8Array;
-  try {
-    const download = await downloadVideo(gen.provider_operation);
-    bytes = new Uint8Array(await (await download.blob()).arrayBuffer());
-  } catch (error) {
-    const message = videoGatewayError(error, "Não foi possível baixar o vídeo gerado.").message;
-    await failGeneration(admin, gen as GenerationRow, message);
-    return json({ generationId, status: "failed", error: message });
+  if (gen.provider_operation.startsWith("hf:")) {
+    const hfConfig = await loadHiggsfieldConfig(admin);
+    if (!hfConfig) {
+      const msg = "Configuração Higgsfield AI ausente para concluir a geração.";
+      await failGeneration(admin, gen as GenerationRow, msg);
+      return json({ generationId, status: "failed", error: msg });
+    }
+    let hfStatus;
+    try {
+      hfStatus = await checkHiggsfieldJob(hfConfig, gen.provider_operation);
+    } catch {
+      return json({ generationId, status: "processing" });
+    }
+    if (!hfStatus.done) return json({ generationId, status: "processing" });
+    if (hfStatus.error || !hfStatus.videoUrl) {
+      const msg = hfStatus.error ?? "Higgsfield não retornou um vídeo.";
+      await failGeneration(admin, gen as GenerationRow, msg);
+      return json({ generationId, status: "failed", error: msg });
+    }
+    try {
+      const videoResp = await fetch(hfStatus.videoUrl, { signal: AbortSignal.timeout(45000) });
+      if (!videoResp.ok) throw new Error(`HTTP ${videoResp.status}`);
+      bytes = new Uint8Array(await videoResp.arrayBuffer());
+    } catch (error) {
+      const msg = error instanceof Error ? `Falha ao baixar vídeo do Higgsfield: ${error.message}` : "Falha ao baixar vídeo do Higgsfield.";
+      await failGeneration(admin, gen as GenerationRow, msg);
+      return json({ generationId, status: "failed", error: msg });
+    }
+  } else {
+    let operation: GatewayVideoJob;
+    try {
+      operation = await fetchVeoJob(gen.provider_operation);
+    } catch {
+      // A transient provider/API outage is not evidence that generation failed.
+      // Keep the reservation and let the client retry status polling.
+      return json({ generationId, status: "processing" });
+    }
+    if (operation.status === "failed") {
+      const message = operation.error?.message ?? "A IA não retornou um vídeo.";
+      await failGeneration(admin, gen as GenerationRow, message);
+      return json({ generationId, status: "failed", error: message });
+    }
+    if (operation.status !== "completed") return json({ generationId, status: "processing" });
+
+    try {
+      const download = await downloadVideo(gen.provider_operation);
+      bytes = new Uint8Array(await (await download.blob()).arrayBuffer());
+    } catch (error) {
+      const message = videoGatewayError(error, "Não foi possível baixar o vídeo gerado.").message;
+      await failGeneration(admin, gen as GenerationRow, message);
+      return json({ generationId, status: "failed", error: message });
+    }
   }
   const path = `${userId}/${gen.id}.mp4`;
   const { error: uploadError } = await admin.storage
