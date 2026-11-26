@@ -1,7 +1,18 @@
 
+import { useEffect, useState } from 'react';
+import { BookmarkCheck, Plus, Trash2, UserCheck } from 'lucide-react';
 import type { InfluencerAnswers } from '@/lib/influencer-draft';
 import { InfluencerImageField } from './influencer-image-field';
 import { TextAreaField, TextField } from './influencer-fields';
+
+type SavedInfluencer = {
+  id: string;
+  label: string;
+  profile: InfluencerAnswers;
+  referencePath: string | null;
+};
+
+const SAVED_INFLUENCERS_KEY = 'clauthor_saved_influencers_v1';
 
 interface Props {
   value: InfluencerAnswers;
@@ -11,11 +22,104 @@ interface Props {
 }
 
 export function InfluencerProfileStep({ value, referencePath, onChange, onReferenceChange }: Props) {
+  const [savedList, setSavedList] = useState<SavedInfluencer[]>([]);
+  const [savedNotice, setSavedNotice] = useState('');
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_INFLUENCERS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SavedInfluencer[];
+        if (Array.isArray(parsed)) setSavedList(parsed);
+      }
+    } catch {
+      // Ignore invalid localStorage payload
+    }
+  }, []);
+
+  const persistSaved = (next: SavedInfluencer[]) => {
+    setSavedList(next);
+    try {
+      localStorage.setItem(SAVED_INFLUENCERS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleSaveCurrentInfluencer = () => {
+    const label = value.name.trim() || `Influencer ${savedList.length + 1}`;
+    const entry: SavedInfluencer = {
+      id: `${Date.now()}`,
+      label,
+      profile: { ...value },
+      referencePath,
+    };
+    const next = [entry, ...savedList.filter((item) => item.label.toLowerCase() !== label.toLowerCase())].slice(0, 10);
+    persistSaved(next);
+    setSavedNotice(`"${label}" salva! Você pode reutilizar o mesmo rosto e estilo em todos os próximos vídeos.`);
+    setTimeout(() => setSavedNotice(''), 3500);
+  };
+
+  const handleApplySaved = (item: SavedInfluencer) => {
+    onChange({ ...item.profile, aiNoticeAccepted: value.aiNoticeAccepted || item.profile.aiNoticeAccepted });
+    onReferenceChange(item.referencePath);
+    setSavedNotice(`Influencer "${item.label}" carregada com rosto e estilo fiéis.`);
+    setTimeout(() => setSavedNotice(''), 3000);
+  };
+
+  const handleRemoveSaved = (id: string) => {
+    persistSaved(savedList.filter((item) => item.id !== id));
+  };
+
   const set = <K extends keyof InfluencerAnswers>(key: K, fieldValue: InfluencerAnswers[K]) =>
     onChange({ ...value, [key]: fieldValue });
 
   return (
     <div className="infl-step">
+      <div className="infl-saved-box">
+        <div className="infl-saved-head">
+          <div>
+            <strong style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <UserCheck size={14} /> Minha Influencer Fixa (Rosto Fiel)
+            </strong>
+            <p style={{ fontSize: 11, margin: '2px 0 0', opacity: 0.78 }}>
+              Salve o perfil + foto de referência para manter sempre o mesmo rosto e estilo em novos vídeos.
+            </p>
+          </div>
+          <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={handleSaveCurrentInfluencer}>
+            <Plus size={13} /> Salvar influencer atual
+          </button>
+        </div>
+
+        {savedList.length > 0 && (
+          <div className="infl-saved-list">
+            {savedList.map((item) => (
+              <div key={item.id} className="infl-saved-chip">
+                <button
+                  type="button"
+                  style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  onClick={() => handleApplySaved(item)}
+                >
+                  <BookmarkCheck size={12} />
+                  <span>{item.label}</span>
+                  {item.referencePath && <small style={{ opacity: 0.7 }}>· com rosto salvo</small>}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remover ${item.label}`}
+                  style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', opacity: 0.65 }}
+                  onClick={() => handleRemoveSaved(item.id)}
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {savedNotice && <small style={{ color: '#6ee7b7', fontSize: 11.5 }}>{savedNotice}</small>}
+      </div>
+
       <p className="infl-step-intro">
         Escolha apenas o direcionamento principal. Os agentes completam nome, idade, aparência e estilo com base no produto e no público.
       </p>

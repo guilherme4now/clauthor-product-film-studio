@@ -1,4 +1,5 @@
 
+import { ArrowDown, CheckCircle2 } from 'lucide-react';
 import type { ProductAnswers } from '@/lib/influencer-draft';
 import { InfluencerImageField } from './influencer-image-field';
 import { TextAreaField, TextField } from './influencer-fields';
@@ -59,6 +60,17 @@ export function InfluencerProductStep({ value, imagePath, onChange, onImageChang
           <h3>Mostre o produto para o time</h3>
           <p>Envie uma foto nítida da embalagem. Ela será a referência visual para preservar seu produto no vídeo.</p>
         </div>
+        {!imagePath ? (
+          <div className="infl-upload-coachmark" role="note">
+            <span>Suba a imagem do produto aqui</span>
+            <ArrowDown size={14} className="infl-upload-coachmark-arrow" />
+          </div>
+        ) : (
+          <div className="infl-upload-ready-pill">
+            <CheckCircle2 size={13} />
+            <span>Foto carregada! Agora preencha nome, descrição e marque Confirmo abaixo.</span>
+          </div>
+        )}
         <div className="infl-product-upload-primary">{imageField}</div>
         <div className="infl-product-required-fields">{requiredFields}</div>
         <details className="infl-advanced infl-product-details">

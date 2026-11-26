@@ -63,6 +63,7 @@ export async function startHiggsfieldJob(
   durationSeconds: number,
   format: string,
   productImage: { base64: string; mimeType: string } | null,
+  influencerFaceImage?: { base64: string; mimeType: string } | null,
 ): Promise<string> {
   const modelPath = MODEL_PATH_MAP[cfg.defaultModel] ?? MODEL_PATH_MAP["seedance-2.5"];
   const endpoint = `${cfg.baseUrl}/${modelPath}`;
@@ -70,7 +71,9 @@ export async function startHiggsfieldJob(
   const clampedDuration = durationSeconds >= 10 ? 10 : 5;
 
   const payload: Record<string, unknown> = {
-    prompt,
+    prompt: influencerFaceImage
+      ? `${prompt} Preserve the presenter's exact facial features, skin tone, hair, and identity consistently from the character reference image.`
+      : prompt,
     duration: clampedDuration,
     aspect_ratio: aspectRatio,
     resolution: "1080p",
@@ -78,6 +81,9 @@ export async function startHiggsfieldJob(
 
   if (productImage?.base64) {
     payload.image_url = `data:${productImage.mimeType};base64,${productImage.base64}`;
+  }
+  if (influencerFaceImage?.base64) {
+    payload.character_reference_url = `data:${influencerFaceImage.mimeType};base64,${influencerFaceImage.base64}`;
   }
 
   const resp = await fetch(endpoint, {

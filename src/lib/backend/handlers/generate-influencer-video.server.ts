@@ -163,6 +163,9 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   }
   const productImage = await readReferenceImage(admin, userId, draft.product_image_path);
   if (!productImage) return json({ error: "Não foi possível ler a foto do produto. Envie-a novamente." }, 400);
+  const influencerFaceImage = draft.reference_image_path
+    ? await readReferenceImage(admin, userId, draft.reference_image_path)
+    : null;
 
   const { data: pricingRow, error: pricingError } = await admin
     .from("credit_pricing")
@@ -225,7 +228,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   try {
     const hfConfig = await loadHiggsfieldConfig(admin);
     const operation = hfConfig
-      ? await startHiggsfieldJob(hfConfig, prompt, durationSeconds, format, productImage)
+      ? await startHiggsfieldJob(hfConfig, prompt, durationSeconds, format, productImage, influencerFaceImage)
       : await startVeoJob(prompt, durationSeconds, format, productImage);
     const { data: savedOperation, error: saveOperationError } = await admin.from("video_generations")
       .update({ provider_operation: operation, updated_at: new Date().toISOString() })

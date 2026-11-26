@@ -284,7 +284,11 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
               <button className="btn-ghost" onClick={handleSaveDraft} disabled={busy}>
                 <Save size={15} /> Salvar rascunho
               </button>
-              <button className="btn-primary" onClick={handleNext} disabled={busy}>
+              <button
+                className={`btn-primary ${step === 1 && draft.productImagePath && draft.product.name.trim() && draft.product.description.trim() && draft.product.confirmed ? 'is-ready-led' : ''}`}
+                onClick={handleNext}
+                disabled={busy}
+              >
                 {step === 1 ? 'Continuar' : 'Revisar com o time'} <ArrowRight size={15} />
               </button>
             </div>
