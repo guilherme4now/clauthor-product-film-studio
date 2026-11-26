@@ -41,21 +41,20 @@ function buildPrompt(plan: Record<string, unknown> | null, brief: Record<string,
   const roteiro = plan?.['roteiro'] as Record<string, unknown> | undefined;
   const scenes = (roteiro?.['cenas'] as Record<string, string>[]) ?? [];
   const sceneText = scenes
-    .map((scene) => `${scene['acao'] ?? ""}${scene['fala'] ? ` Says only this in natural Brazilian Portuguese: "${scene['fala']}"` : " No dialogue"}. Expression: ${scene['expressao'] ?? ""}.`)
+    .map((scene) => `${scene['acao'] ?? ""}${scene['fala'] ? ` Speaks naturally to camera in Brazilian Portuguese: "${scene['fala']}"` : ""}. Expression: ${scene['expressao'] ?? "warm, natural, engaging"}.`)
     .join(" ");
   const prompt = [
-    `Create a photorealistic ${durationSeconds}-second ${brief?.['format'] === "horizontal" ? "horizontal" : "vertical"} social video with natural human movement and one clear product interaction.`,
-    "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: begin on the supplied product image and keep that exact same physical product. Preserve its packaging shape, proportions, colors, label and printed branding; never redesign, rename, replace or morph it.",
-    "The same adult enters the shot naturally, picks up the exact product and interacts with it in one continuous movement.",
-    "Keep the same adult person's identity, face, skin texture, hair, wardrobe and body throughout. Realistic hands and anatomy, subtle blinking, natural facial expression and fluid gestures; no waxy or mannequin appearance.",
-    "Use a single continuous cinematic take with a slow camera push-in and visible product handling; avoid a static portrait, abrupt cuts and identity changes.",
-    "Do not generate subtitles, captions, titles, usernames, watermarks or any on-screen text. The only readable text allowed is the original text already printed on the referenced product packaging.",
-    criadora ? `Character: ${criadora['nome']}, ${criadora['aparencia']}. Personality: ${criadora['personalidade']}.` : "",
+    `Create an ultra-realistic, authentic ${durationSeconds}-second ${brief?.['format'] === "horizontal" ? "horizontal 16:9" : "vertical 9:16"} handheld UGC / creator vlog video.`,
+    "STYLE: Authentic smartphone creator vlog / 'yap' talking-to-camera product recommendation. Natural eye contact with the lens, subtle organic handheld camera micro-movement, candid indoor/lifestyle daylight, realistic skin pores, natural hair movement, genuine enthusiasm and lip-synced Brazilian Portuguese speech.",
+    "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: begin with or naturally bring into frame the exact physical product from the supplied reference image. Preserve its exact packaging shape, proportions, colors, label and printed branding; never redesign, rename, replace or morph it.",
+    "Keep the same adult creator's identity, face, voice, wardrobe and natural hand anatomy throughout. Realistic fingers gripping the product, natural blinking, expressive eyebrows and conversational hand gestures; zero waxy skin, zero robotic posture.",
+    "Do not generate subtitles, captions, titles, usernames, watermarks or floating UI text. The only readable text allowed is the original label printed on the referenced product packaging.",
+    criadora ? `Creator persona: ${criadora['nome']}, ${criadora['aparencia']}. Vibe: ${criadora['personalidade']}.` : "",
     brief?.['description'] ? `Creative direction: ${String(brief['description'])}.` : "",
-    `Hook: ${String(roteiro?.['gancho'] ?? "")}`,
+    roteiro?.['gancho'] ? `Opening hook action: ${String(roteiro['gancho'])}` : "",
     sceneText,
-    brief?.['style'] ? `Visual style: ${String(brief['style'])}.` : "",
-    "Natural lighting, realistic depth of field, professional product-commercial cinematography and clear Portuguese speech when dialogue is present.",
+    brief?.['style'] ? `Visual mood: ${String(brief['style'])}.` : "",
+    "Natural depth of field, crisp studio/window key light, clear conversational Brazilian Portuguese audio and authentic product sales energy.",
   ].filter(Boolean).join(" ");
   return prompt.slice(0, 3500);
 }
@@ -68,12 +67,20 @@ type GatewayVideoJob = {
 
 function videoGatewayError(error: unknown, fallback: string): Error {
   if (error instanceof RateLimitError) return new Error("Muitos vídeos sendo gerados ao mesmo tempo. Espere um pouco e tente de novo.");
-  if (error instanceof PaymentRequiredError) return new Error("A geração de vídeo está pausada no momento. Tente mais tarde.");
+  if (error instanceof PaymentRequiredError) return new Error("Créditos do gateway de vídeo esgotados no servidor. Verifique a conta.");
   if (error instanceof GatewayError) {
-    console.error("generate-influencer-video gateway error", error.code, error.httpStatus, error.ids);
-    return new Error(fallback);
+    console.error("generate-influencer-video gateway error", error.code, error.httpStatus, error.ids, error.message);
+    return new Error(error.message ? `${fallback} (${error.message.slice(0, 140)})` : fallback);
   }
   return error instanceof Error ? error : new Error(fallback);
+}
+
+function inferImageMime(path: string, blobType?: string): string {
+  if (blobType && blobType.startsWith("image/")) return blobType;
+  const ext = path.split(".").pop()?.toLowerCase();
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  return "image/jpeg";
 }
 
 async function readReferenceImage(admin: Admin, userId: string, path: string | null): Promise<VeoInlineMedia | null> {
@@ -82,7 +89,7 @@ async function readReferenceImage(admin: Admin, userId: string, path: string | n
   if (error || !data) return null;
   return {
     bytesBase64Encoded: Buffer.from(await data.arrayBuffer()).toString("base64"),
-    mimeType: data.type || "image/jpeg",
+    mimeType: inferImageMime(path, data.type),
   };
 }
 
@@ -99,7 +106,6 @@ async function startVeoJob(prompt: string, durationSeconds: number, format: stri
         sampleCount: 1,
         generateAudio: true,
         enhancePrompt: true,
-        compressionQuality: "lossless",
         negativePrompt: "subtitles, captions, on-screen text, misspelled text, watermarks, changed packaging, changed logo, deformed hands, extra fingers, face morphing, identity changes, waxy skin, mannequin, static portrait, jitter, abrupt cuts",
       },
     });
