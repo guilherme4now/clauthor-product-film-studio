@@ -102,18 +102,68 @@ const TEAM_VISUALS: TeamVisual[] = [
   { id: 'squad-cfo-lucro', accent: '#eab308', icon: ShieldCheck, price: 217, tokenBudget: 14_000_000 },
 ];
 
-export const EXECUTIVE_BOARD: TeamAgent[] = [
-  { name: 'Clauthor (CEO)', role: 'CEO · Direção Criativa & Visão Suprema' },
-  { name: 'CMO', role: 'Chief Marketing Officer · Oferta & Conversão' },
-  { name: 'CDO', role: 'Chief Design Officer · Estética & Experiência' },
-  { name: 'CFO', role: 'Chief Financial Officer · ROI, Margem & Lucro' },
-  { name: 'CTO', role: 'Chief Technology Officer · Automação & Escala' },
-  { name: 'CIO', role: 'Chief Information Officer · Dados, Segurança & Inteligência' },
-];
+export type ExecutiveRoleKey = 'CEO' | 'CMO' | 'CDO' | 'CFO' | 'CTO' | 'CIO';
 
-function mergeWithExecutiveBoard(specialists: TeamAgent[] = []): TeamAgent[] {
+export const EXECUTIVE_ROLES: Record<ExecutiveRoleKey, TeamAgent> = {
+  CEO: { name: 'Clauthor (CEO)', role: 'CEO · Direção Estratégica & Visão Suprema' },
+  CMO: { name: 'CMO', role: 'Chief Marketing Officer · Oferta, Tráfego & Conversão' },
+  CDO: { name: 'CDO', role: 'Chief Design Officer · Estética, Vídeo & Direção Criativa' },
+  CFO: { name: 'CFO', role: 'Chief Financial Officer · ROI, Margem & Lucro' },
+  CTO: { name: 'CTO', role: 'Chief Technology Officer · Automação, IA & Escala Técnica' },
+  CIO: { name: 'CIO', role: 'Chief Information Officer · Dados, Segurança, Compliance & Inteligência' },
+};
+
+export const EXECUTIVE_BOARD: TeamAgent[] = Object.values(EXECUTIVE_ROLES);
+
+const SQUAD_EXECUTIVE_LEAD: Record<string, Exclude<ExecutiveRoleKey, 'CEO'>> = {
+  // CDO · Criação, Vídeo, Design & Marca
+  'squad-videos': 'CDO',
+  'squad-videos-virais': 'CDO',
+  'squad-influencer-ia': 'CDO',
+  'squad-reels-ia': 'CDO',
+  'squad-podcast-clips': 'CDO',
+  'squad-brand-guardian': 'CDO',
+  'squad-seasonal-studio': 'CDO',
+  'squad-product-film': 'CDO',
+  'squad-carrossel-viral': 'CDO',
+  'squad-hooks-3s': 'CDO',
+
+  // CMO · Marketing, Ads, Conteúdo & Vendas
+  'squad-conteudo': 'CMO',
+  'squad-marketing': 'CMO',
+  'squad-social-seller': 'CMO',
+  'squad-reacende': 'CMO',
+  'squad-copywriting': 'CMO',
+  'squad-redes-sociais': 'CMO',
+  'squad-war-room-ads': 'CMO',
+  'squad-launch-architect': 'CMO',
+  'squad-oferta-irresistivel': 'CMO',
+  'squad-closer-dm': 'CMO',
+
+  // CFO · Financeiro, Margem & Lucro
+  'squad-cfo-lucro': 'CFO',
+
+  // CTO · Tecnologia, Automação & Engenharia
+  'squad-clone-ugc': 'CTO',
+  'squad-whatsapp-video': 'CTO',
+  'squad-seo-organico': 'CTO',
+
+  // CIO · Dados, Inteligência, Segurança & Compliance
+  'squad-juridico': 'CIO',
+  'squad-reputacao': 'CIO',
+  'squad-trend-remixer': 'CIO',
+  'squad-spy-concorrentes': 'CIO',
+  'squad-atendimento-vip': 'CIO',
+};
+
+export function getExecutivesForSquad(squadId: string): TeamAgent[] {
+  const leadKey = SQUAD_EXECUTIVE_LEAD[squadId];
+  return leadKey ? [EXECUTIVE_ROLES.CEO, EXECUTIVE_ROLES[leadKey]] : [EXECUTIVE_ROLES.CEO];
+}
+
+function mergeWithExecutiveBoard(squadId: string, specialists: TeamAgent[] = []): TeamAgent[] {
   const existingNames = new Set(specialists.map((a) => a.name.toLowerCase()));
-  const board = EXECUTIVE_BOARD.filter((exec) => !existingNames.has(exec.name.toLowerCase()));
+  const board = getExecutivesForSquad(squadId).filter((exec) => !existingNames.has(exec.name.toLowerCase()));
   return [...board, ...specialists];
 }
 
@@ -123,7 +173,7 @@ export function buildTeamTemplates(copy: Record<string, TeamCopy>): TeamTemplate
     return {
       ...visual,
       ...teamCopy,
-      agents: mergeWithExecutiveBoard(teamCopy?.agents),
+      agents: mergeWithExecutiveBoard(visual.id, teamCopy?.agents),
     };
   });
 }
