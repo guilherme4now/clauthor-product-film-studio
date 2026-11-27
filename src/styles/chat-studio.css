@@ -1495,51 +1495,83 @@
 /* User Panel: Token Store (Stripe) */
 .ms-token-packs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 980px) {
+  .ms-token-packs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .ms-token-packs-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .ms-token-pack-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 16px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-2) 60%, var(--bg));
+  background: var(--bg);
+  transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.ms-token-pack-card:hover {
+  border-color: var(--border-2);
+  transform: translateY(-2px);
+}
+
+.ms-token-pack-card.is-featured {
+  border-color: var(--signal);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--signal) 12%, var(--surface)) 0%, var(--bg) 75%);
+  box-shadow: 0 10px 28px -14px color-mix(in srgb, var(--signal) 45%, transparent);
 }
 
 .ms-token-pack-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .ms-token-pack-head strong {
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text);
 }
 
 .ms-token-pack-badge {
   font-size: 10px;
   font-weight: 600;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--signal) 16%, transparent);
+  background: color-mix(in srgb, var(--signal) 14%, transparent);
   color: var(--signal);
   white-space: nowrap;
+}
+
+.ms-token-pack-badge.is-featured {
+  background: var(--signal);
+  color: #fff;
 }
 
 .ms-token-pack-price {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .ms-token-pack-price b {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 700;
+  letter-spacing: -0.03em;
   color: var(--text);
 }
 

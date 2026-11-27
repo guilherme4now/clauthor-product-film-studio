@@ -132,7 +132,14 @@ function AdminContent() {
     last_test_message: string | null; last_sync_at: string | null; environment: string | null;
     error_message: string | null;
   }>>([]);
-  const [selectedUser, setSelectedUser] = useState<AdminRow | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const selectedUser = useMemo(
+    () => (selectedUserId ? rows.find((r) => r.id === selectedUserId) ?? null : null),
+    [rows, selectedUserId],
+  );
+  const setSelectedUser = useCallback((user: AdminRow | null) => {
+    setSelectedUserId(user ? user.id : null);
+  }, []);
   const [configIntegration, setConfigIntegration] = useState<IntegrationDef | null>(null);
   const [configValues, setConfigValues] = useState<Record<string, string>>({});
   const [configEnv, setConfigEnv] = useState<string>('');
@@ -164,20 +171,31 @@ function AdminContent() {
       return;
     }
     setRows((data as AdminRow[]) ?? []);
-    const { data: eventData } = await supabase.rpc('get_admin_audit_events');
-    setEvents((eventData as AuditEvent[]) ?? []);
-    const { data: agentData } = await supabase.from('agent_instructions').select('id, slug, name, description, is_active, license, created_at').order('created_at', { ascending: false });
-    const { data: ticketData, error: ticketError } = await supabase.rpc('get_admin_support_tickets');
+    const [
+      { data: eventData },
+      { data: agentData },
+      { data: ticketData, error: ticketError },
+      { data: teamData },
+      { data: catalogData },
+      { data: subsData },
+      { data: apiData },
+    ] = await Promise.all([
+      supabase.rpc('get_admin_audit_events'),
+      supabase.from('agent_instructions').select('id, slug, name, description, is_active, license, created_at').order('created_at', { ascending: false }),
+      supabase.rpc('get_admin_support_tickets'),
+      supabase.from('squad_settings').select('id, squad_id, squad_name, is_active, sort_order').order('sort_order', { ascending: true }),
+      supabase.from('agent_catalog').select('id, name, description').eq('is_active', true).order('name'),
+      supabase.from('user_squad_subscriptions').select('user_id, squad_id, squad_name, status, plan'),
+      supabase.from('api_keys_config').select('id, display_name, description, provider, is_configured, category, config_data, has_secret, last_tested_at, last_test_status, last_test_message, last_sync_at, environment, error_message'),
+    ]);
     if (ticketError) {
       setError('Não foi possível carregar os chamados de suporte.');
     }
+    setEvents((eventData as AuditEvent[]) ?? []);
     setAgents((agentData as AgentRow[]) ?? []);
     setSupportTickets((ticketData as SupportTicket[]) ?? []);
-    const { data: teamData } = await supabase.from('squad_settings').select('id, squad_id, squad_name, is_active, sort_order').order('sort_order', { ascending: true });
     setTeamSettings((teamData as TeamSetting[]) ?? []);
-    const { data: catalogData } = await supabase.from('agent_catalog').select('id, name, description').eq('is_active', true).order('name');
     setCatalogAgents((catalogData as CatalogAgent[]) ?? []);
-    const { data: subsData } = await supabase.from('user_squad_subscriptions').select('user_id, squad_id, squad_name, status, plan');
     if (subsData) {
       const map: Record<string, Array<{ squad_id: string; squad_name: string; status: string; plan: string }>> = {};
       (subsData as Array<{ user_id: string; squad_id: string; squad_name: string; status: string; plan: string }>).forEach((s) => {
@@ -186,7 +204,6 @@ function AdminContent() {
       });
       setUserSubs(map);
     }
-    const { data: apiData } = await supabase.from('api_keys_config').select('id, display_name, description, provider, is_configured, category, config_data, has_secret, last_tested_at, last_test_status, last_test_message, last_sync_at, environment, error_message');
     setApiKeys((apiData as typeof apiKeys) ?? []);
     setLoading(false);
   }, [router]);
@@ -329,7 +346,8 @@ function AdminContent() {
   const stats = useMemo(() => {
     const count = (predicate: (r: (typeof rows)[number]) => boolean) => rows.reduce((n, r) => (predicate(r) ? n + 1 : n), 0);
     const ticketCount = (predicate: (t: (typeof supportTickets)[number]) => boolean) => supportTickets.reduce((n, t) => (predicate(t) ? n + 1 : n), 0);
-    const mrr = rows.reduce((sum, r) => sum + (PLAN_PRICE[r.plan] || 0), 0);
+    const payingRows = rows.filter((r) => r.role !== 'admin' && r.subscription_status !== 'canceled' && r.subscription_status !== 'past_due');
+    const mrr = payingRows.reduce((sum, r) => sum + (PLAN_PRICE[r.plan] || 0), 0);
     const canceledSubs = count((r) => r.subscription_status === 'canceled');
     const now = new Date();
     const sameMonth = (d: Date) => d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
@@ -522,7 +540,7 @@ function AdminContent() {
             <div className="ds-stat">
               <div className="ds-stat-header">
                 <div>
-                  <div className="ds-stat-label">Novos esta mês</div>
+                  <div className="ds-stat-label">Novos este mês</div>
                   <div className="ds-stat-value">{newThisMonth}</div>
                 </div>
                 <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-2) / 0.1)', color: 'hsl(var(--scheme-chart-2))' }}>
@@ -651,7 +669,7 @@ function AdminContent() {
           <div className="ds-card ds-card-pad-lg">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <h3 style={{ fontSize: 15, fontWeight: 600 }}>Contas recentes</h3>
-              <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setView('accounts')}>
+              <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => { setView('accounts'); router.replace('/admin?tab=accounts'); }}>
                 Ver todas <ChevronRight size={14} />
               </button>
             </div>
@@ -1201,7 +1219,7 @@ function AdminContent() {
                         setConfigValues(db?.config_data ?? (def.id === 'evolution_whatsapp' ? {
                           api_url: 'https://clauthor.com',
                           instance: 'clauthor',
-                          webhook_url: 'https://clauthor.com/webhook/evolution',
+                          webhook_url: 'https://clauthor.com/api/public/evolution/webhook',
                         } : {}));
                         setConfigEnv(db?.environment ?? '');
                         setConfigHasSecret(db?.has_secret ?? false);

@@ -1361,71 +1361,130 @@ function SpaceContent() {
           {/* ── Account view ── */}
           {view === 'account' && (
             <div className="ms-account">
-              <div className="ms-account-section">
-                <span className="ms-account-label">Perfil</span>
-                <div className="ms-account-row"><strong>{profile.full_name}</strong></div>
-                <div className="ms-account-row"><span>Empresa</span><strong>{profile.company_name}</strong></div>
-                <div className="ms-account-row"><span>Segmento</span><strong>{profile.company_segment || '—'}</strong></div>
-                <div style={{ marginTop: 10 }}>
-                  <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setView('integrations')}>
-                    <Link2 size={13} /> Gerenciar Integrações &amp; WhatsApp
-                  </button>
+              {/* Top KPI strip: Plano, Saldo de Tokens e Créditos de Vídeo */}
+              <div className="ms-account-kpi-grid">
+                <div className="ms-account-kpi">
+                  <span className="ms-account-label">Saldo de tokens</span>
+                  <strong className="ms-account-kpi-value" title={TOKEN_TOOLTIP}>
+                    {tokensToWordsFull(Math.max(0, profile.tokens_limit - profile.tokens_used))}
+                  </strong>
+                  <span className="ms-account-kpi-sub">
+                    {tokensToWordsFull(profile.tokens_used)} usados de {tokensToWordsFull(profile.tokens_limit)} ({tokenPercent}%)
+                  </span>
+                  <div className="ms-account-progress">
+                    <i
+                      className={cn(tokenPercent >= 80 && 'is-warn', tokenPercent >= 95 && 'is-crit')}
+                      style={{ width: `${Math.min(100, tokenPercent)}%` }}
+                    />
+                  </div>
+                  {tokenPercent >= 80 && (
+                    <div className="ms-account-warn">
+                      <AlertCircle size={11} /> {tokenPercent >= 95 ? 'Quase esgotado — recarregue abaixo' : 'Tokens acabando — garanta seu pacote'}
+                    </div>
+                  )}
+                </div>
+
+                <div className="ms-account-kpi">
+                  <span className="ms-account-label">Créditos de vídeo</span>
+                  <strong className="ms-account-kpi-value">{profile.credits}</strong>
+                  <span className="ms-account-kpi-sub">
+                    Influencer IA: 5s = 1 crédito · 10s = 2 · 30s = 6
+                  </span>
+                </div>
+
+                <div className="ms-account-kpi">
+                  <span className="ms-account-label">Plano atual</span>
+                  <strong className="ms-account-kpi-value">{PLAN_LABEL[profile.plan] ?? profile.plan}</strong>
+                  <span className="ms-account-kpi-sub">
+                    {profile.company_name || profile.full_name}
+                  </span>
                 </div>
               </div>
-              <div className="ms-account-section">
-                <span className="ms-account-label">Assinatura</span>
-                <div className="ms-account-row"><span>Plano</span><strong>{PLAN_LABEL[profile.plan] ?? profile.plan}</strong></div>
-                <div className="ms-account-row"><span>Palavras processadas</span><strong title={TOKEN_TOOLTIP}>{tokensToWordsFull(profile.tokens_used)} / {tokensToWordsFull(profile.tokens_limit)}</strong></div>
-                <div className="ms-account-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
-                {tokenPercent >= 80 && <div className="ms-account-warn"><AlertCircle size={11} /> {tokenPercent >= 95 ? 'Quase esgotado' : 'Palavras acabando'}</div>}
-              </div>
-              <div className="ms-account-section">
-                <span className="ms-account-label">Comprar pacotes de tokens (Stripe)</span>
-                <p style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 10 }}>
-                  Adicione tokens extras diretamente na sua conta com pagamento seguro via Stripe.
-                </p>
+
+              {/* Highlighted Token Store (Primary Conversion Section) */}
+              <section className="ms-account-section ms-account-tokens-hero" aria-label="Comprar pacotes de tokens">
+                <div className="ms-account-tokens-header">
+                  <div>
+                    <span className="ms-account-tokens-kicker"><Zap size={12} /> RECARGA INSTANTÂNEA · STRIPE</span>
+                    <h2>Comprar pacotes de tokens</h2>
+                    <p>
+                      Adicione tokens extras diretamente na sua conta sem mudar de plano. Crédito liberado automaticamente após a confirmação.
+                    </p>
+                  </div>
+                  <div className="ms-account-tokens-trust">
+                    <ShieldCheck size={14} /> Pagamento seguro via Stripe
+                  </div>
+                </div>
+
                 {checkoutFeedback && (
-                  <div className={checkoutFeedback.type === 'success' ? 'auth-success' : 'ms-chat-error'} style={{ marginBottom: 12 }}>
+                  <div className={checkoutFeedback.type === 'success' ? 'auth-success' : 'ms-chat-error'} style={{ marginBottom: 14 }}>
                     {checkoutFeedback.text}
                   </div>
                 )}
+
                 <div className="ms-token-packs-grid">
-                  {TOKEN_PACKS.map((pack) => (
-                    <div key={pack.id} className="ms-token-pack-card">
-                      <div className="ms-token-pack-head">
-                        <strong>{pack.label}</strong>
-                        {pack.badge && <span className="ms-token-pack-badge">{pack.badge}</span>}
+                  {TOKEN_PACKS.map((pack) => {
+                    const isFeatured = pack.id === 'pack-5m';
+                    return (
+                      <div key={pack.id} className={cn('ms-token-pack-card', isFeatured && 'is-featured')}>
+                        <div className="ms-token-pack-head">
+                          <strong>{pack.label}</strong>
+                          {pack.badge && (
+                            <span className={cn('ms-token-pack-badge', isFeatured && 'is-featured')}>{pack.badge}</span>
+                          )}
+                        </div>
+                        <div className="ms-token-pack-price">
+                          <b>R$ {pack.priceBrl}</b>
+                          <span>R$ {pack.pricePerMillionBrl} por 1M tokens</span>
+                        </div>
+                        <button
+                          type="button"
+                          className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
+                          disabled={buyingPackId !== null}
+                          onClick={() => void handleBuyTokenPack(pack.id)}
+                        >
+                          {buyingPackId === pack.id ? (
+                            <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</>
+                          ) : (
+                            <><CreditCard size={13} /> Comprar agora</>
+                          )}
+                        </button>
                       </div>
-                      <div className="ms-token-pack-price">
-                        <b>R$ {pack.priceBrl}</b>
-                        <span>R$ {pack.pricePerMillionBrl} / 1M tokens</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="ds-btn ds-btn-primary ds-btn-sm"
-                        disabled={buyingPackId !== null}
-                        onClick={() => void handleBuyTokenPack(pack.id)}
-                      >
-                        {buyingPackId === pack.id ? (
-                          <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</>
-                        ) : (
-                          <><CreditCard size={13} /> Comprar com Stripe</>
-                        )}
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
-              </div>
-              <div className="ms-account-section">
-                <span className="ms-account-label">Créditos de vídeo</span>
-                <div className="ms-account-row"><span>Saldo atual</span><strong>{profile.credits} crédito(s)</strong></div>
-                <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 6 }}>Vídeos do Time de Influencer IA usam créditos. 5s = 1 crédito, 10s = 2 créditos, 30s = 6 créditos.</p>
-              </div>
-              <div className="ms-account-section">
-                <span className="ms-account-label">Ações</span>
-                {profile.role === 'admin' && <button className="ms-account-btn" onClick={() => navigate('/admin')}><Settings size={13} /> Painel admin</button>}
-                <button className="ms-account-btn" onClick={() => setShowSupport(true)}><LifeBuoy size={13} /> Suporte</button>
-                <button className="ms-account-btn ms-account-btn-danger" onClick={signOut}><UserRound size={13} /> Sair</button>
+              </section>
+
+              {/* Secondary 2-column row: Perfil + Ações */}
+              <div className="ms-account-bottom-grid">
+                <div className="ms-account-section">
+                  <span className="ms-account-label">Perfil</span>
+                  <div className="ms-account-row"><span>Nome</span><strong>{profile.full_name}</strong></div>
+                  <div className="ms-account-row"><span>Empresa</span><strong>{profile.company_name}</strong></div>
+                  <div className="ms-account-row"><span>Segmento</span><strong>{profile.company_segment || '—'}</strong></div>
+                  <div style={{ marginTop: 14 }}>
+                    <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setView('integrations')}>
+                      <Link2 size={13} /> Gerenciar Integrações &amp; WhatsApp
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ms-account-section ms-account-actions-card">
+                  <span className="ms-account-label">Ações da conta</span>
+                  <div className="ms-account-actions-list">
+                    {profile.role === 'admin' && (
+                      <button className="ms-account-btn" onClick={() => navigate('/admin')}>
+                        <Settings size={13} /> Painel admin
+                      </button>
+                    )}
+                    <button className="ms-account-btn" onClick={() => setShowSupport(true)}>
+                      <LifeBuoy size={13} /> Suporte
+                    </button>
+                    <button className="ms-account-btn ms-account-btn-danger" onClick={signOut}>
+                      <UserRound size={13} /> Sair
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
