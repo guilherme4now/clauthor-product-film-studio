@@ -2,7 +2,36 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
+import { productSquads } from '@/lib/product-squads-data';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
+
+function sanitizeReturnOrigin(rawOrigin: string): string {
+  const fallback = 'https://clauthor.com';
+  try {
+    const parsed = new URL(rawOrigin);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return fallback;
+    const host = parsed.hostname.toLowerCase();
+    const isTrusted =
+      host === 'clauthor.com' ||
+      host === 'www.clauthor.com' ||
+      host.endsWith('.lovable.app') ||
+      host.endsWith('.lovableproject.com') ||
+      host === 'localhost' ||
+      host === '127.0.0.1';
+    if (!isTrusted) return fallback;
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return fallback;
+  }
+}
+
+function getAuthenticatedUser(context: { userId: string; claims?: Record<string, unknown> }): {
+  id: string;
+  email?: string;
+} {
+  const email = typeof context.claims?.email === 'string' ? context.claims.email : undefined;
+  return { id: context.userId, email };
+}
 
 async function loadStripeSecretKey(): Promise<string | null> {
   const envKey = process.env.STRIPE_SECRET_KEY?.trim();
@@ -41,8 +70,8 @@ export const createTokenCheckoutSession = createServerFn({ method: 'POST' })
       };
     }
 
-    const user = context.user;
-    const origin = data.returnOrigin.replace(/\/+$/, '');
+    const user = getAuthenticatedUser(context);
+    const origin = sanitizeReturnOrigin(data.returnOrigin);
     const params = new URLSearchParams({
       mode: 'payment',
       'line_items[0][price_data][currency]': 'brl',
@@ -93,6 +122,7 @@ export const verifyStripeCheckoutAndCredit = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => verifySchema.parse(input))
   .handler(async ({ data, context }) => {
+    const user = getAuthenticatedUser(context);
     const secretKey = await loadStripeSecretKey();
     if (!secretKey) {
       return { ok: false as const, message: 'Stripe não configurado.' };
@@ -119,7 +149,7 @@ export const verifyStripeCheckoutAndCredit = createServerFn({ method: 'POST' })
       return { ok: false as const, message: 'Pagamento ainda não confirmado pelo Stripe.' };
     }
 
-    if (session.metadata?.user_id !== context.user.id) {
+    if (session.metadata?.user_id !== user.id) {
       return { ok: false as const, message: 'Sessão de pagamento não pertence a esta conta.' };
     }
 
@@ -143,22 +173,22 @@ export const verifyStripeCheckoutAndCredit = createServerFn({ method: 'POST' })
     const { data: profile } = await admin
       .from('company_profiles')
       .select('tokens_limit')
-      .eq('id', context.user.id)
+      .eq('id', user.id)
       .single();
 
     const nextLimit = Number(profile?.tokens_limit ?? 0) + tokensToAdd;
     const { error: updateErr } = await admin
       .from('company_profiles')
       .update({ tokens_limit: nextLimit })
-      .eq('id', context.user.id);
+      .eq('id', user.id);
 
     if (updateErr) {
       return { ok: false as const, message: 'Pagamento confirmado, mas falha ao creditar tokens. Contate o suporte.' };
     }
 
     await admin.from('admin_audit_events').insert({
-      profile_id: context.user.id,
-      actor_id: context.user.id,
+      profile_id: user.id,
+      actor_id: user.id,
       event: 'stripe_token_purchase',
       detail: session.id,
     });
@@ -189,8 +219,8 @@ export const createVideoCreditsCheckoutSession = createServerFn({ method: 'POST'
       };
     }
 
-    const user = context.user;
-    const origin = data.returnOrigin.replace(/\/+$/, '');
+    const user = getAuthenticatedUser(context);
+    const origin = sanitizeReturnOrigin(data.returnOrigin);
     const params = new URLSearchParams({
       mode: 'payment',
       'line_items[0][price_data][currency]': 'brl',
@@ -238,6 +268,7 @@ export const verifyVideoCreditsCheckoutAndCredit = createServerFn({ method: 'POS
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => verifySchema.parse(input))
   .handler(async ({ data, context }) => {
+    const user = getAuthenticatedUser(context);
     const secretKey = await loadStripeSecretKey();
     if (!secretKey) {
       return { ok: false as const, message: 'Stripe não configurado.' };
@@ -264,7 +295,7 @@ export const verifyVideoCreditsCheckoutAndCredit = createServerFn({ method: 'POS
       return { ok: false as const, message: 'Pagamento ainda não confirmado pelo Stripe.' };
     }
 
-    if (session.metadata?.user_id !== context.user.id || session.metadata?.kind !== 'video_credits') {
+    if (session.metadata?.user_id !== user.id || session.metadata?.kind !== 'video_credits') {
       return { ok: false as const, message: 'Sessão de pagamento inválida para esta conta.' };
     }
 
@@ -288,22 +319,22 @@ export const verifyVideoCreditsCheckoutAndCredit = createServerFn({ method: 'POS
     const { data: profile } = await admin
       .from('company_profiles')
       .select('credits')
-      .eq('id', context.user.id)
+      .eq('id', user.id)
       .single();
 
     const nextCredits = Number(profile?.credits ?? 0) + creditsToAdd;
     const { error: updateErr } = await admin
       .from('company_profiles')
       .update({ credits: nextCredits })
-      .eq('id', context.user.id);
+      .eq('id', user.id);
 
     if (updateErr) {
       return { ok: false as const, message: 'Pagamento confirmado, mas falha ao creditar vídeos. Contate o suporte.' };
     }
 
     await admin.from('admin_audit_events').insert({
-      profile_id: context.user.id,
-      actor_id: context.user.id,
+      profile_id: user.id,
+      actor_id: user.id,
       event: 'stripe_video_credits_purchase',
       detail: session.id,
     });
@@ -320,11 +351,12 @@ export const grantUserTokens = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => grantSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const callerUser = getAuthenticatedUser(context);
     const admin = createServiceClient();
     const { data: caller } = await admin
       .from('company_profiles')
       .select('role')
-      .eq('id', context.user.id)
+      .eq('id', callerUser.id)
       .maybeSingle();
 
     if (caller?.role !== 'admin') {
@@ -353,7 +385,7 @@ export const grantUserTokens = createServerFn({ method: 'POST' })
 
     await admin.from('admin_audit_events').insert({
       profile_id: data.targetUserId,
-      actor_id: context.user.id,
+      actor_id: callerUser.id,
       event: 'admin_token_grant',
       detail: `+${data.tokensAmount.toLocaleString('pt-BR')} tokens distribuídos pelo admin`,
     });
@@ -361,11 +393,10 @@ export const grantUserTokens = createServerFn({ method: 'POST' })
     return { ok: true as const, newLimit: nextLimit };
   });
 
-
 const teamCheckoutSchema = z.object({
   squadId: z.string().min(2).max(100),
-  squadName: z.string().min(2).max(120),
-  priceBrl: z.number().min(1).max(50_000),
+  squadName: z.string().min(2).max(120).optional(),
+  priceBrl: z.number().min(1).max(50_000).optional(),
   returnOrigin: z.string().url(),
 });
 
@@ -373,6 +404,16 @@ export const createTeamUpgradeCheckoutSession = createServerFn({ method: 'POST' 
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => teamCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    // Authoritative server-side price lookup — never trust client-supplied prices
+    const team = productSquads.find((t) => t.id === data.squadId);
+    if (!team || team.comingSoon || !team.price || team.price <= 0) {
+      return {
+        ok: false as const,
+        notConfigured: false,
+        message: 'Time indisponível para contratação neste momento.',
+      };
+    }
+
     const secretKey = await loadStripeSecretKey();
     if (!secretKey) {
       return {
@@ -382,22 +423,25 @@ export const createTeamUpgradeCheckoutSession = createServerFn({ method: 'POST' 
       };
     }
 
-    const user = context.user;
-    const origin = data.returnOrigin.replace(/\/+$/, '');
+    const user = getAuthenticatedUser(context);
+    const origin = sanitizeReturnOrigin(data.returnOrigin);
+    const authoritativeName = team.name || data.squadName || team.id;
+    const authoritativePriceBrl = team.price;
+
     const params = new URLSearchParams({
       mode: 'subscription',
       'line_items[0][price_data][currency]': 'brl',
-      'line_items[0][price_data][product_data][name]': `Clauthor · ${data.squadName}`,
+      'line_items[0][price_data][product_data][name]': `Clauthor · ${authoritativeName}`,
       'line_items[0][price_data][product_data][description]': 'Assinatura mensal do time de agentes de IA',
-      'line_items[0][price_data][unit_amount]': String(Math.round(data.priceBrl * 100)),
+      'line_items[0][price_data][unit_amount]': String(Math.round(authoritativePriceBrl * 100)),
       'line_items[0][price_data][recurring][interval]': 'month',
       'line_items[0][quantity]': '1',
       success_url: `${origin}/space?view=agents&checkout=team_success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/space?view=agents&checkout=cancel`,
       client_reference_id: user.id,
       'metadata[user_id]': user.id,
-      'metadata[squad_id]': data.squadId,
-      'metadata[squad_name]': data.squadName,
+      'metadata[squad_id]': team.id,
+      'metadata[squad_name]': authoritativeName,
       'metadata[kind]': 'team_upgrade',
     });
     if (user.email) params.set('customer_email', user.email);
@@ -432,6 +476,7 @@ export const verifyTeamUpgradeAndActivate = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => verifySchema.parse(input))
   .handler(async ({ data, context }) => {
+    const user = getAuthenticatedUser(context);
     const secretKey = await loadStripeSecretKey();
     if (!secretKey) return { ok: false as const, message: 'Stripe não configurado.' };
 
@@ -453,7 +498,7 @@ export const verifyTeamUpgradeAndActivate = createServerFn({ method: 'POST' })
     if (session.payment_status !== 'paid') {
       return { ok: false as const, message: 'Pagamento ainda não confirmado pelo Stripe.' };
     }
-    if (session.metadata?.user_id !== context.user.id || !session.metadata?.squad_id) {
+    if (session.metadata?.user_id !== user.id || !session.metadata?.squad_id) {
       return { ok: false as const, message: 'Sessão de upgrade inválida para esta conta.' };
     }
 
@@ -471,7 +516,7 @@ export const verifyTeamUpgradeAndActivate = createServerFn({ method: 'POST' })
     if (!existingEvent) {
       await admin.from('user_squad_subscriptions').upsert(
         {
-          user_id: context.user.id,
+          user_id: user.id,
           squad_id: squadId,
           squad_name: squadName,
           status: 'active',
@@ -481,8 +526,8 @@ export const verifyTeamUpgradeAndActivate = createServerFn({ method: 'POST' })
       );
 
       await admin.from('admin_audit_events').insert({
-        profile_id: context.user.id,
-        actor_id: context.user.id,
+        profile_id: user.id,
+        actor_id: user.id,
         event: 'stripe_team_upgrade',
         detail: session.id,
       });

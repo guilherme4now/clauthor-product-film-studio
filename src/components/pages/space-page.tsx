@@ -1067,6 +1067,11 @@ function SpaceContent() {
           {/* ── Unified Times de IA view (Agentes + Explorar) ── */}
           {view === 'agents' && (
             <div className="ms-agents-view">
+              {checkoutFeedback && (
+                <div className={checkoutFeedback.type === 'success' ? 'auth-success' : 'ms-chat-error'} style={{ marginBottom: 14 }}>
+                  {checkoutFeedback.text}
+                </div>
+              )}
               <div className="ms-agents-toolbar">
                 <div className="ms-agents-search">
                   <Search size={15} aria-hidden="true" />
