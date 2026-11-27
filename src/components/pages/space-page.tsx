@@ -8,8 +8,7 @@ import {
   verifyStripeCheckoutAndCredit,
   verifyTeamUpgradeAndActivate,
 } from '@/lib/billing/stripe-tokens.functions';
-import { SeasonalStudioPanel } from '@/components/studio/seasonal-studio-panel';
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
+import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { REELS_AGENTS } from '@/lib/reels/reels-types';
@@ -36,12 +35,22 @@ import { ChatWorkspace } from '@/components/space/chat-workspace';
 import { PreviewWorkspace } from '@/components/space/preview-workspace';
 import { AgentLivePanel } from '@/components/space/agent-live-panel';
 import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-panel';
-import { InfluencerWizard } from '@/components/landing/influencer-wizard';
 import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
-import { ActivityDashboard } from '@/components/space/activity-dashboard';
-import { ReelsStudio } from '@/components/space/reels-studio';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
+
+const SeasonalStudioPanel = lazy(() =>
+  import('@/components/studio/seasonal-studio-panel').then((m) => ({ default: m.SeasonalStudioPanel }))
+);
+const InfluencerWizard = lazy(() =>
+  import('@/components/landing/influencer-wizard').then((m) => ({ default: m.InfluencerWizard }))
+);
+const ActivityDashboard = lazy(() =>
+  import('@/components/space/activity-dashboard').then((m) => ({ default: m.ActivityDashboard }))
+);
+const ReelsStudio = lazy(() =>
+  import('@/components/space/reels-studio').then((m) => ({ default: m.ReelsStudio }))
+);
 
 type View = 'home' | 'studio' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
 
@@ -849,29 +858,33 @@ function SpaceContent() {
 
                   {view === 'reels' && auth.userId && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Produção de Reels dentro do chat">
-                      <ReelsStudio
-                      userId={auth.userId}
-                      embedded
-                      onActivityChange={setReelsActivity}
-                      initialRequest={reelsRequest.text}
-                      requestId={reelsRequest.id}
-                      command={reelsCommand}
-                      onCommandResult={(reply) => addConversationMessage('assistant', reply)}
-                    />
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando estúdio de Reels…</p></div>}>
+                        <ReelsStudio
+                          userId={auth.userId}
+                          embedded
+                          onActivityChange={setReelsActivity}
+                          initialRequest={reelsRequest.text}
+                          requestId={reelsRequest.id}
+                          command={reelsCommand}
+                          onCommandResult={(reply) => addConversationMessage('assistant', reply)}
+                        />
+                      </Suspense>
                     </section>
                   )}
 
                   {view === 'influencer' && influencerTeam && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Influencer IA dentro do chat">
-                      <InfluencerWizard
-                        team={influencerTeam}
-                        variant="workspace"
-                        embedded
-                        onClose={() => setView('home')}
-                        onWorkspaceActivityChange={setInfluencerActivity}
-                        onStepChange={setInfluencerStep}
-                        onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
-                      />
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Influencer IA…</p></div>}>
+                        <InfluencerWizard
+                          team={influencerTeam}
+                          variant="workspace"
+                          embedded
+                          onClose={() => setView('home')}
+                          onWorkspaceActivityChange={setInfluencerActivity}
+                          onStepChange={setInfluencerStep}
+                          onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
+                        />
+                      </Suspense>
                     </section>
                   )}
                 </div>
@@ -1015,8 +1028,8 @@ function SpaceContent() {
             <div className="ms-agents-view">
               <div className="ms-agents-toolbar">
                 <div className="ms-agents-search">
-                  <Search size={15} />
-                  <input type="text" placeholder="Buscar times ou especialidades..." value={agentSearch} onChange={(e) => setAgentSearch(e.target.value)} />
+                  <Search size={15} aria-hidden="true" />
+                  <input type="text" aria-label="Buscar times ou especialidades" placeholder="Buscar times ou especialidades..." value={agentSearch} onChange={(e) => setAgentSearch(e.target.value)} />
                 </div>
                 <div className="ms-agents-filters" role="tablist" aria-label="Filtrar times por categoria">
                   {AGENT_CATEGORY_FILTERS.map((cat) => (
@@ -1060,10 +1073,10 @@ function SpaceContent() {
                       </div>
                       <p className="ms-agent-card-desc">{need?.description ?? team.description}</p>
                       <div className="ms-agent-card-roster">
-                        {team.agents.slice(0, 4).map((a) => (
+                        {team.agents.slice(0, 6).map((a) => (
                           <span key={a.name} className="ms-agent-card-chip" title={a.role}>{a.name}</span>
                         ))}
-                        {team.agents.length > 4 && <span className="ms-agent-card-chip">+{team.agents.length - 4}</span>}
+                        {team.agents.length > 6 && <span className="ms-agent-card-chip">+{team.agents.length - 6}</span>}
                       </div>
                       <div className="ms-agent-card-footer">
                         <span className="ms-agent-card-meta">{team.usesReelsStudio ? `${team.agents.length} agentes · Disponível para teste` : soon ? `${team.agents.length} agentes · Em breve` : `${team.agents.length} agentes · R$ ${team.price}/mês`}</span>
@@ -1092,8 +1105,8 @@ function SpaceContent() {
           {view === 'history' && (
             <div className="ms-history-view">
               <div className="ms-history-search">
-                <Search size={15} />
-                <input type="text" placeholder="Buscar conversas..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />
+                <Search size={15} aria-hidden="true" />
+                <input type="text" aria-label="Buscar conversas" placeholder="Buscar conversas..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />
               </div>
               {runs.length === 0 ? (
                 <div className="ms-recent-empty" style={{ padding: '40px 16px' }}>
@@ -1143,13 +1156,15 @@ function SpaceContent() {
 
           {/* ── Real WhatsApp conversations, generated videos and current credits ── */}
           {view === 'activity' && auth.userId && (
-            <ActivityDashboard
-              userId={auth.userId}
-              initialCredits={profile.credits}
-              onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
-              onOpenInfluencer={() => influencerTeam && openTeam(influencerTeam)}
-              onConnectWhatsApp={() => setShowWhatsappConnection(true)}
-            />
+            <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando acompanhamento…</p></div>}>
+              <ActivityDashboard
+                userId={auth.userId}
+                initialCredits={profile.credits}
+                onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
+                onOpenInfluencer={() => influencerTeam && openTeam(influencerTeam)}
+                onConnectWhatsApp={() => setShowWhatsappConnection(true)}
+              />
+            </Suspense>
           )}
 
           {/* ── Briefing view ── */}
@@ -1296,7 +1311,9 @@ function SpaceContent() {
                   ← Voltar para o chat
                 </button>
               </div>
-              <SeasonalStudioPanel onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : undefined} />
+              <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando estúdio sazonal…</p></div>}>
+                <SeasonalStudioPanel onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : undefined} />
+              </Suspense>
             </div>
           )}
 
