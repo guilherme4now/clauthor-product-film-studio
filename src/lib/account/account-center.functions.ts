@@ -1,0 +1,931 @@
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { createServiceClient } from '@/lib/backend/clients.server';
+
+export type AccountPreferences = {
+  email_notifications: boolean;
+  in_app_notifications: boolean;
+  billing_alerts: boolean;
+  renewal_notices: boolean;
+  payment_failed_alerts: boolean;
+  product_updates: boolean;
+  marketing_emails: boolean;
+  cookie_analytics: boolean;
+};
+
+export const DEFAULT_ACCOUNT_PREFERENCES: AccountPreferences = {
+  email_notifications: true,
+  in_app_notifications: true,
+  billing_alerts: true,
+  renewal_notices: true,
+  payment_failed_alerts: true,
+  product_updates: true,
+  marketing_emails: false,
+  cookie_analytics: true,
+};
+
+export type AccountExtendedDetails = {
+  avatar_url: string;
+  display_name: string;
+  phone: string;
+  tax_id: string;
+  birth_date: string;
+  address_line: string;
+  city: string;
+  state: string;
+  postal_code: string;
+  country: string;
+  language: string;
+  timezone: string;
+  billing_name: string;
+  billing_tax_id: string;
+  billing_address: string;
+  referral_code: string;
+  preferences: AccountPreferences;
+};
+
+export type StripePaymentItem = {
+  id: string;
+  description: string;
+  planName: string;
+  createdAt: string;
+  amountCents: number;
+  currency: string;
+  method: string;
+  status: 'paid' | 'pending' | 'failed' | 'refunded' | 'canceled';
+  receiptUrl: string | null;
+};
+
+export type StripeInvoiceItem = {
+  id: string;
+  number: string;
+  createdAt: string;
+  amountCents: number;
+  currency: string;
+  status: string;
+  invoicePdf: string | null;
+  hostedInvoiceUrl: string | null;
+  description: string;
+};
+
+export type StripePaymentMethodItem = {
+  id: string;
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+  isDefault: boolean;
+};
+
+export type AccountPlanOption = {
+  id: 'essential' | 'scale' | 'enterprise';
+  name: string;
+  description: string;
+  monthlyPriceBrl: number;
+  annualPriceBrl: number;
+  tokensLimit: number;
+  creditsIncluded: number;
+  features: string[];
+  highlighted?: boolean;
+};
+
+export const SAAS_PLANS: AccountPlanOption[] = [
+  {
+    id: 'essential',
+    name: 'Essencial',
+    description: 'Para criadores e pequenas operações que querem produzir com agentes de IA todos os dias.',
+    monthlyPriceBrl: 120,
+    annualPriceBrl: 96,
+    tokensLimit: 2_000_000,
+    creditsIncluded: 5,
+    features: [
+      '2 milhões de tokens mensais',
+      'Acesso ao Estúdio de Reels IA e Dualidade 50/50',
+      'Álbum Sazonal 1-Clique',
+      'Suporte por chamado',
+    ],
+  },
+  {
+    id: 'scale',
+    name: 'Escala',
+    description: 'Para agências e marcas em crescimento que rodam campanhas, anúncios e vídeos em volume.',
+    monthlyPriceBrl: 397,
+    annualPriceBrl: 317,
+    tokensLimit: 10_000_000,
+    creditsIncluded: 20,
+    highlighted: true,
+    features: [
+      '10 milhões de tokens mensais',
+      'Todos os times ativos + War Room de Anúncios',
+      '20 créditos mensais para Influencer IA',
+      'Integração WhatsApp & suporte prioritário',
+    ],
+  },
+  {
+    id: 'enterprise',
+    name: 'Enterprise',
+    description: 'Para operações de alta escala com governança, SLA dedicado e alto volume de produção.',
+    monthlyPriceBrl: 997,
+    annualPriceBrl: 797,
+    tokensLimit: 30_000_000,
+    creditsIncluded: 60,
+    features: [
+      '30 milhões de tokens mensais',
+      'Times personalizados e governança C-Suite completa',
+      '60 créditos mensais para Influencer IA',
+      'Atendimento dedicado e auditoria avançada',
+    ],
+  },
+];
+
+function sanitizeReturnOrigin(rawOrigin: string): string {
+  const fallback = 'https://clauthor.com';
+  try {
+    const parsed = new URL(rawOrigin);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return fallback;
+    const host = parsed.hostname.toLowerCase();
+    const isTrusted =
+      host === 'clauthor.com' ||
+      host === 'www.clauthor.com' ||
+      host.endsWith('.lovable.app') ||
+      host.endsWith('.lovableproject.com') ||
+      host === 'localhost' ||
+      host === '127.0.0.1';
+    return isTrusted ? `${parsed.protocol}//${parsed.host}` : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function loadStripeSecretKey(): Promise<string | null> {
+  const envKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (envKey) return envKey;
+  const admin = createServiceClient();
+  const { data } = await admin
+    .from('api_keys_config')
+    .select('config_data')
+    .eq('id', 'stripe')
+    .maybeSingle();
+  const cfg = (data?.config_data ?? {}) as Record<string, unknown>;
+  const dbKey = typeof cfg.secret_key === 'string' ? cfg.secret_key.trim() : '';
+  return dbKey || null;
+}
+
+async function stripeGet<T>(secretKey: string, path: string): Promise<T | null> {
+  try {
+    const resp = await fetch(`https://api.stripe.com/v1${path}`, {
+      headers: { Authorization: `Bearer ${secretKey}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) return null;
+    return (await resp.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+function buildReferralCode(userId: string): string {
+  return `CL-${userId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+}
+
+export const getAccountCenterOverview = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const userId = context.userId;
+    const admin = createServiceClient();
+
+    const [
+      authUserRes,
+      profileRes,
+      squadSubsRes,
+      subEventsRes,
+      auditLogsRes,
+      runsRes,
+      videosRes,
+      ticketsRes,
+      legalRes,
+      detailsRes,
+      stripeKey,
+    ] = await Promise.all([
+      admin.auth.admin.getUserById(userId),
+      admin
+        .from('company_profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle(),
+      admin
+        .from('user_squad_subscriptions')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false }),
+      admin
+        .from('subscription_events')
+        .select('id, event, detail, created_at')
+        .eq('profile_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(50),
+      admin
+        .from('audit_logs')
+        .select('id, event_type, metadata, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(40),
+      admin
+        .from('agent_runs')
+        .select('id, agent_slug, status, tokens_used, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(200),
+      admin
+        .from('video_generations')
+        .select('id, status, credits_charged, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(100),
+      admin
+        .from('support_tickets')
+        .select('id, subject, message, status, priority, response, responded_at, created_at, updated_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(30),
+      admin
+        .from('legal_acceptances')
+        .select('id, document_type, document_version, accepted_at')
+        .eq('user_id', userId)
+        .order('accepted_at', { ascending: false })
+        .limit(20),
+      admin
+        .from('user_account_details' as never)
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle()
+        .then((r) => r, () => ({ data: null, error: null })),
+      loadStripeSecretKey(),
+    ]);
+
+    const authUser = authUserRes.data?.user;
+    const profile = profileRes.data;
+    const meta = ((authUser?.user_metadata ?? {}) as Record<string, unknown>);
+    const metaExtended = ((meta.account_details ?? {}) as Partial<AccountExtendedDetails>);
+    const dbDetails = (detailsRes?.data ?? null) as Partial<AccountExtendedDetails> | null;
+
+    const mergedPrefs: AccountPreferences = {
+      ...DEFAULT_ACCOUNT_PREFERENCES,
+      ...(metaExtended.preferences ?? {}),
+      ...(dbDetails?.preferences ?? {}),
+    };
+
+    const details: AccountExtendedDetails = {
+      avatar_url: dbDetails?.avatar_url ?? metaExtended.avatar_url ?? '',
+      display_name: dbDetails?.display_name ?? metaExtended.display_name ?? profile?.full_name ?? '',
+      phone: dbDetails?.phone ?? metaExtended.phone ?? '',
+      tax_id: dbDetails?.tax_id ?? metaExtended.tax_id ?? '',
+      birth_date: dbDetails?.birth_date ?? metaExtended.birth_date ?? '',
+      address_line: dbDetails?.address_line ?? metaExtended.address_line ?? '',
+      city: dbDetails?.city ?? metaExtended.city ?? '',
+      state: dbDetails?.state ?? metaExtended.state ?? '',
+      postal_code: dbDetails?.postal_code ?? metaExtended.postal_code ?? '',
+      country: dbDetails?.country ?? metaExtended.country ?? 'Brasil',
+      language: dbDetails?.language ?? metaExtended.language ?? 'pt-BR',
+      timezone: dbDetails?.timezone ?? metaExtended.timezone ?? 'America/Sao_Paulo',
+      billing_name: dbDetails?.billing_name ?? metaExtended.billing_name ?? profile?.company_name ?? profile?.full_name ?? '',
+      billing_tax_id: dbDetails?.billing_tax_id ?? metaExtended.billing_tax_id ?? '',
+      billing_address: dbDetails?.billing_address ?? metaExtended.billing_address ?? '',
+      referral_code: dbDetails?.referral_code ?? metaExtended.referral_code ?? buildReferralCode(userId),
+      preferences: mergedPrefs,
+    };
+
+    // Real Stripe Financial Sync (if Stripe is configured)
+    let stripeConfigured = Boolean(stripeKey);
+    let stripeCustomerId: string | null = profile?.payment_customer_id ?? null;
+    let payments: StripePaymentItem[] = [];
+    let invoices: StripeInvoiceItem[] = [];
+    let paymentMethods: StripePaymentMethodItem[] = [];
+    let nextBillingDate: string | null = null;
+    let nextBillingAmountCents: number | null = null;
+    let billingInterval: 'month' | 'year' = 'month';
+    let cancelAtPeriodEnd = false;
+
+    if (stripeKey) {
+      if (!stripeCustomerId && authUser?.email) {
+        const customers = await stripeGet<{ data?: Array<{ id: string }> }>(
+          stripeKey,
+          `/customers?email=${encodeURIComponent(authUser.email)}&limit=1`,
+        );
+        stripeCustomerId = customers?.data?.[0]?.id ?? null;
+      }
+
+      if (stripeCustomerId) {
+        const [chargesRes, invoicesRes, pmRes, subsRes, customerRes] = await Promise.all([
+          stripeGet<{
+            data?: Array<{
+              id: string;
+              amount: number;
+              currency: string;
+              status: string;
+              refunded?: boolean;
+              description?: string | null;
+              created: number;
+              receipt_url?: string | null;
+              payment_method_details?: { type?: string; card?: { brand?: string; last4?: string } };
+            }>;
+          }>(stripeKey, `/charges?customer=${encodeURIComponent(stripeCustomerId)}&limit=50`),
+          stripeGet<{
+            data?: Array<{
+              id: string;
+              number?: string | null;
+              created: number;
+              amount_paid: number;
+              amount_due: number;
+              currency: string;
+              status?: string | null;
+              invoice_pdf?: string | null;
+              hosted_invoice_url?: string | null;
+              lines?: { data?: Array<{ description?: string | null }> };
+            }>;
+          }>(stripeKey, `/invoices?customer=${encodeURIComponent(stripeCustomerId)}&limit=30`),
+          stripeGet<{
+            data?: Array<{
+              id: string;
+              card?: { brand?: string; last4?: string; exp_month?: number; exp_year?: number };
+            }>;
+          }>(stripeKey, `/payment_methods?customer=${encodeURIComponent(stripeCustomerId)}&type=card`),
+          stripeGet<{
+            data?: Array<{
+              status: string;
+              current_period_end?: number;
+              cancel_at_period_end?: boolean;
+              items?: {
+                data?: Array<{
+                  price?: { unit_amount?: number | null; recurring?: { interval?: string } };
+                }>;
+              };
+            }>;
+          }>(stripeKey, `/subscriptions?customer=${encodeURIComponent(stripeCustomerId)}&limit=5`),
+          stripeGet<{ invoice_settings?: { default_payment_method?: string | null } }>(
+            stripeKey,
+            `/customers/${encodeURIComponent(stripeCustomerId)}`,
+          ),
+        ]);
+
+        const defaultPmId = customerRes?.invoice_settings?.default_payment_method ?? null;
+
+        payments = (chargesRes?.data ?? []).map((c) => {
+          const card = c.payment_method_details?.card;
+          const type = c.payment_method_details?.type;
+          const method = card
+            ? `${(card.brand ?? 'Cartão').toUpperCase()} •••• ${card.last4 ?? '****'}`
+            : type === 'pix'
+              ? 'PIX'
+              : (type ?? 'Stripe').toUpperCase();
+          const status: StripePaymentItem['status'] = c.refunded
+            ? 'refunded'
+            : c.status === 'succeeded'
+              ? 'paid'
+              : c.status === 'pending'
+                ? 'pending'
+                : 'failed';
+          return {
+            id: c.id,
+            description: c.description || 'Pagamento Clauthor',
+            planName: profile?.plan ?? 'essential',
+            createdAt: new Date(c.created * 1000).toISOString(),
+            amountCents: c.amount,
+            currency: (c.currency ?? 'brl').toUpperCase(),
+            method,
+            status,
+            receiptUrl: c.receipt_url ?? null,
+          };
+        });
+
+        invoices = (invoicesRes?.data ?? []).map((inv) => ({
+          id: inv.id,
+          number: inv.number ?? inv.id.slice(-8).toUpperCase(),
+          createdAt: new Date(inv.created * 1000).toISOString(),
+          amountCents: inv.amount_paid || inv.amount_due || 0,
+          currency: (inv.currency ?? 'brl').toUpperCase(),
+          status: inv.status ?? 'open',
+          invoicePdf: inv.invoice_pdf ?? null,
+          hostedInvoiceUrl: inv.hosted_invoice_url ?? null,
+          description: inv.lines?.data?.[0]?.description ?? 'Fatura Clauthor',
+        }));
+
+        paymentMethods = (pmRes?.data ?? [])
+          .filter((pm) => pm.card)
+          .map((pm) => ({
+            id: pm.id,
+            brand: (pm.card?.brand ?? 'card').toUpperCase(),
+            last4: pm.card?.last4 ?? '****',
+            expMonth: pm.card?.exp_month ?? 0,
+            expYear: pm.card?.exp_year ?? 0,
+            isDefault: pm.id === defaultPmId,
+          }));
+
+        const activeSub = (subsRes?.data ?? []).find((s) => s.status === 'active' || s.status === 'trialing');
+        if (activeSub) {
+          if (activeSub.current_period_end) {
+            nextBillingDate = new Date(activeSub.current_period_end * 1000).toISOString();
+          }
+          const firstItem = activeSub.items?.data?.[0];
+          nextBillingAmountCents = firstItem?.price?.unit_amount ?? null;
+          billingInterval = firstItem?.price?.recurring?.interval === 'year' ? 'year' : 'month';
+          cancelAtPeriodEnd = Boolean(activeSub.cancel_at_period_end);
+        }
+      }
+    }
+
+    // Build real usage history (daily last 14 days + monthly last 6 months) from agent_runs
+    const runs = runsRes.data ?? [];
+    const now = new Date();
+    const dailyUsage: Array<{ label: string; tokens: number; runs: number }> = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      const dayRuns = runs.filter((r) => r.created_at.slice(0, 10) === key);
+      dailyUsage.push({
+        label: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`,
+        tokens: dayRuns.reduce((sum, r) => sum + (r.tokens_used ?? 0), 0),
+        runs: dayRuns.length,
+      });
+    }
+
+    const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const monthlyUsage: Array<{ label: string; tokens: number; runs: number }> = [];
+    for (let i = 5; i >= 0; i--) {
+      const target = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const prefix = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
+      const mRuns = runs.filter((r) => r.created_at.startsWith(prefix));
+      monthlyUsage.push({
+        label: `${monthNames[target.getMonth()]}/${String(target.getFullYear()).slice(-2)}`,
+        tokens: mRuns.reduce((sum, r) => sum + (r.tokens_used ?? 0), 0),
+        runs: mRuns.length,
+      });
+    }
+
+    // Build unified real account timeline
+    const timeline: Array<{ id: string; title: string; detail: string; category: 'account' | 'billing' | 'security' | 'usage'; createdAt: string }> = [];
+    if (authUser?.created_at) {
+      timeline.push({
+        id: 'account-created',
+        title: 'Conta criada',
+        detail: `Cadastro realizado com ${authUser.email ?? 'e-mail verificado'}.`,
+        category: 'account',
+        createdAt: authUser.created_at,
+      });
+    }
+    if (authUser?.last_sign_in_at) {
+      timeline.push({
+        id: 'last-sign-in',
+        title: 'Último acesso registrado',
+        detail: 'Sessão autenticada com sucesso.',
+        category: 'security',
+        createdAt: authUser.last_sign_in_at,
+      });
+    }
+    for (const ev of subEventsRes.data ?? []) {
+      const labelMap: Record<string, string> = {
+        plan_changed: 'Plano alterado',
+        stripe_token_purchase: 'Compra de pacote de tokens',
+        stripe_video_credits_purchase: 'Compra de créditos de vídeo',
+        stripe_team_upgrade: 'Assinatura de time ativada',
+        admin_token_grant: 'Tokens creditados',
+        profile_updated: 'Dados da conta atualizados',
+        lgpd_deletion_requested: 'Solicitação de exclusão LGPD',
+      };
+      timeline.push({
+        id: `sub-${ev.id}`,
+        title: labelMap[ev.event] ?? ev.event,
+        detail: ev.detail ?? 'Evento registrado na conta.',
+        category: ev.event.includes('stripe') || ev.event.includes('plan') || ev.event.includes('token') ? 'billing' : 'account',
+        createdAt: ev.created_at,
+      });
+    }
+    for (const log of (auditLogsRes.data ?? []).slice(0, 15)) {
+      timeline.push({
+        id: `audit-${log.id}`,
+        title: log.event_type,
+        detail: 'Ação registrada na plataforma.',
+        category: 'usage',
+        createdAt: log.created_at,
+      });
+    }
+    timeline.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const paidPayments = payments.filter((p) => p.status === 'paid');
+    const pendingPayments = payments.filter((p) => p.status === 'pending');
+    const failedPayments = payments.filter((p) => p.status === 'failed');
+    const totalInvestedCents = paidPayments.reduce((sum, p) => sum + p.amountCents, 0);
+
+    const factors = (authUser?.factors ?? []) as Array<{ id: string; factor_type: string; status: string }>;
+    const mfaEnabled = factors.some((f) => f.status === 'verified');
+
+    return {
+      user: {
+        id: userId,
+        email: authUser?.email ?? '',
+        createdAt: authUser?.created_at ?? profile?.created_at ?? new Date().toISOString(),
+        lastSignInAt: authUser?.last_sign_in_at ?? null,
+        mfaEnabled,
+      },
+      profile: {
+        full_name: profile?.full_name ?? '',
+        company_name: profile?.company_name ?? '',
+        company_segment: profile?.company_segment ?? '',
+        company_size: profile?.company_size ?? '',
+        company_website: profile?.company_website ?? '',
+        role: profile?.role ?? 'member',
+        plan: (profile?.plan ?? 'essential') as 'essential' | 'scale' | 'enterprise',
+        subscription_status: profile?.subscription_status ?? 'active',
+        tokens_used: profile?.tokens_used ?? 0,
+        tokens_limit: profile?.tokens_limit ?? 0,
+        credits: profile?.credits ?? 0,
+        cycle_started_at: profile?.cycle_started_at ?? profile?.created_at ?? null,
+        payment_provider: profile?.payment_provider ?? (stripeConfigured ? 'stripe' : null),
+      },
+      details,
+      financial: {
+        stripeConfigured,
+        hasStripeCustomer: Boolean(stripeCustomerId),
+        totalInvestedCents,
+        approvedCount: paidPayments.length,
+        pendingCount: pendingPayments.length,
+        failedCount: failedPayments.length,
+        nextBillingDate,
+        nextBillingAmountCents,
+        billingInterval,
+        cancelAtPeriodEnd,
+        lastPayment: payments[0] ?? null,
+        payments,
+        invoices,
+        paymentMethods,
+      },
+      squadSubscriptions: squadSubsRes.data ?? [],
+      usage: {
+        daily: dailyUsage,
+        monthly: monthlyUsage,
+        totalRuns: runs.length,
+        totalVideos: (videosRes.data ?? []).length,
+        videosCreditsSpent: (videosRes.data ?? []).reduce((sum, v) => sum + Number((v as { credits_charged?: number }).credits_charged ?? 0), 0),
+      },
+      tickets: ticketsRes.data ?? [],
+      legalAcceptances: legalRes.data ?? [],
+      timeline: timeline.slice(0, 40),
+    };
+  });
+
+const updateProfileSchema = z.object({
+  full_name: z.string().trim().min(2).max(120),
+  company_name: z.string().trim().max(140).optional().default(''),
+  company_segment: z.string().trim().max(120).optional().default(''),
+  company_size: z.string().trim().max(60).optional().default(''),
+  company_website: z.string().trim().max(200).optional().default(''),
+  avatar_url: z.string().trim().max(500).optional().default(''),
+  display_name: z.string().trim().max(100).optional().default(''),
+  phone: z.string().trim().max(40).optional().default(''),
+  tax_id: z.string().trim().max(32).optional().default(''),
+  birth_date: z.string().trim().max(20).optional().default(''),
+  address_line: z.string().trim().max(200).optional().default(''),
+  city: z.string().trim().max(100).optional().default(''),
+  state: z.string().trim().max(60).optional().default(''),
+  postal_code: z.string().trim().max(24).optional().default(''),
+  country: z.string().trim().max(80).optional().default('Brasil'),
+  language: z.string().trim().max(20).optional().default('pt-BR'),
+  timezone: z.string().trim().max(60).optional().default('America/Sao_Paulo'),
+  billing_name: z.string().trim().max(140).optional().default(''),
+  billing_tax_id: z.string().trim().max(32).optional().default(''),
+  billing_address: z.string().trim().max(240).optional().default(''),
+  preferences: z
+    .object({
+      email_notifications: z.boolean(),
+      in_app_notifications: z.boolean(),
+      billing_alerts: z.boolean(),
+      renewal_notices: z.boolean(),
+      payment_failed_alerts: z.boolean(),
+      product_updates: z.boolean(),
+      marketing_emails: z.boolean(),
+      cookie_analytics: z.boolean(),
+    })
+    .optional(),
+});
+
+export const updateAccountProfile = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => updateProfileSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const userId = context.userId;
+    const admin = createServiceClient();
+
+    const { error: profileErr } = await admin
+      .from('company_profiles')
+      .update({
+        full_name: data.full_name,
+        company_name: data.company_name,
+        company_segment: data.company_segment,
+        company_size: data.company_size,
+        company_website: data.company_website || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', userId);
+
+    if (profileErr) {
+      return { ok: false as const, message: 'Não foi possível salvar os dados principais do perfil.' };
+    }
+
+    const detailsPayload = {
+      user_id: userId,
+      avatar_url: data.avatar_url,
+      display_name: data.display_name || data.full_name,
+      phone: data.phone,
+      tax_id: data.tax_id,
+      birth_date: data.birth_date,
+      address_line: data.address_line,
+      city: data.city,
+      state: data.state,
+      postal_code: data.postal_code,
+      country: data.country,
+      language: data.language,
+      timezone: data.timezone,
+      billing_name: data.billing_name,
+      billing_tax_id: data.billing_tax_id,
+      billing_address: data.billing_address,
+      referral_code: buildReferralCode(userId),
+      preferences: data.preferences ?? DEFAULT_ACCOUNT_PREFERENCES,
+      updated_at: new Date().toISOString(),
+    };
+
+    // Save to dedicated table (if migrated) AND mirror into auth user_metadata for zero-downtime persistence
+    await admin
+      .from('user_account_details' as never)
+      .upsert(detailsPayload as never, { onConflict: 'user_id' })
+      .then(() => undefined, () => undefined);
+
+    const { data: existingAuth } = await admin.auth.admin.getUserById(userId);
+    const prevMeta = (existingAuth?.user?.user_metadata ?? {}) as Record<string, unknown>;
+    await admin.auth.admin.updateUserById(userId, {
+      user_metadata: {
+        ...prevMeta,
+        account_details: detailsPayload,
+      },
+    });
+
+    await admin.from('subscription_events').insert({
+      profile_id: userId,
+      actor_id: userId,
+      event: 'profile_updated',
+      detail: 'Perfil e preferências atualizados pelo usuário.',
+    });
+
+    return { ok: true as const };
+  });
+
+const billingPortalSchema = z.object({
+  returnOrigin: z.string().url(),
+});
+
+export const createStripeBillingPortalSession = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => billingPortalSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const userId = context.userId;
+    const secretKey = await loadStripeSecretKey();
+    if (!secretKey) {
+      return { ok: false as const, message: 'Stripe ainda não está configurado no Admin (aba APIs).' };
+    }
+
+    const admin = createServiceClient();
+    const [{ data: profile }, { data: authData }] = await Promise.all([
+      admin.from('company_profiles').select('payment_customer_id, full_name').eq('id', userId).maybeSingle(),
+      admin.auth.admin.getUserById(userId),
+    ]);
+
+    let customerId = profile?.payment_customer_id ?? null;
+    const email = authData?.user?.email;
+
+    if (!customerId && email) {
+      const existing = await stripeGet<{ data?: Array<{ id: string }> }>(
+        secretKey,
+        `/customers?email=${encodeURIComponent(email)}&limit=1`,
+      );
+      customerId = existing?.data?.[0]?.id ?? null;
+
+      if (!customerId) {
+        const createResp = await fetch('https://api.stripe.com/v1/customers', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${secretKey}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: new URLSearchParams({
+            email,
+            name: profile?.full_name ?? email,
+            'metadata[user_id]': userId,
+          }).toString(),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (createResp.ok) {
+          const created = (await createResp.json()) as { id?: string };
+          customerId = created.id ?? null;
+        }
+      }
+
+      if (customerId) {
+        await admin
+          .from('company_profiles')
+          .update({ payment_customer_id: customerId, payment_provider: 'stripe' })
+          .eq('id', userId);
+      }
+    }
+
+    if (!customerId) {
+      return { ok: false as const, message: 'Não foi possível localizar ou criar seu cadastro financeiro no Stripe.' };
+    }
+
+    const origin = sanitizeReturnOrigin(data.returnOrigin);
+    const resp = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        customer: customerId,
+        return_url: `${origin}/space?view=account`,
+      }).toString(),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!resp.ok) {
+      return {
+        ok: false as const,
+        message: 'Ative o Customer Portal no painel do Stripe (Settings → Billing → Customer portal) para gerenciar cartões e assinaturas.',
+      };
+    }
+
+    const portal = (await resp.json()) as { url?: string };
+    if (!portal.url) {
+      return { ok: false as const, message: 'Resposta inválida do Portal Stripe.' };
+    }
+    return { ok: true as const, url: portal.url };
+  });
+
+const planCheckoutSchema = z.object({
+  planId: z.enum(['essential', 'scale', 'enterprise']),
+  interval: z.enum(['month', 'year']),
+  returnOrigin: z.string().url(),
+});
+
+export const createPlanUpgradeCheckoutSession = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => planCheckoutSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const plan = SAAS_PLANS.find((p) => p.id === data.planId);
+    if (!plan) return { ok: false as const, message: 'Plano inválido.' };
+
+    const secretKey = await loadStripeSecretKey();
+    if (!secretKey) {
+      return { ok: false as const, message: 'Stripe ainda não está configurado no Admin (aba APIs).' };
+    }
+
+    const userId = context.userId;
+    const email = typeof context.claims?.email === 'string' ? context.claims.email : undefined;
+    const origin = sanitizeReturnOrigin(data.returnOrigin);
+    const unitAmount = data.interval === 'year' ? plan.annualPriceBrl * 12 * 100 : plan.monthlyPriceBrl * 100;
+
+    const params = new URLSearchParams({
+      mode: 'subscription',
+      'line_items[0][price_data][currency]': 'brl',
+      'line_items[0][price_data][product_data][name]': `Clauthor · Plano ${plan.name} (${data.interval === 'year' ? 'Anual' : 'Mensal'})`,
+      'line_items[0][price_data][product_data][description]': plan.description,
+      'line_items[0][price_data][unit_amount]': String(unitAmount),
+      'line_items[0][price_data][recurring][interval]': data.interval,
+      'line_items[0][quantity]': '1',
+      success_url: `${origin}/space?view=account&checkout=plan_success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/space?view=account&checkout=cancel`,
+      client_reference_id: userId,
+      'metadata[user_id]': userId,
+      'metadata[plan_id]': plan.id,
+      'metadata[kind]': 'plan_upgrade',
+    });
+    if (email) params.set('customer_email', email);
+
+    const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!resp.ok) {
+      return { ok: false as const, message: 'Não foi possível iniciar a assinatura do plano no Stripe.' };
+    }
+    const session = (await resp.json()) as { url?: string };
+    if (!session.url) return { ok: false as const, message: 'Resposta inválida do Stripe.' };
+    return { ok: true as const, checkoutUrl: session.url };
+  });
+
+export const exportPersonalDataLgpd = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const userId = context.userId;
+    const admin = createServiceClient();
+
+    const [authRes, profileRes, subsRes, runsRes, ticketsRes, legalRes, eventsRes] = await Promise.all([
+      admin.auth.admin.getUserById(userId),
+      admin.from('company_profiles').select('*').eq('id', userId).maybeSingle(),
+      admin.from('user_squad_subscriptions').select('*').eq('user_id', userId),
+      admin.from('agent_runs').select('id, agent_slug, status, tokens_used, created_at').eq('user_id', userId).limit(500),
+      admin.from('support_tickets').select('*').eq('user_id', userId),
+      admin.from('legal_acceptances').select('*').eq('user_id', userId),
+      admin.from('subscription_events').select('*').eq('profile_id', userId),
+    ]);
+
+    return {
+      ok: true as const,
+      exportedAt: new Date().toISOString(),
+      data: {
+        account: {
+          id: userId,
+          email: authRes.data?.user?.email ?? null,
+          created_at: authRes.data?.user?.created_at ?? null,
+          last_sign_in_at: authRes.data?.user?.last_sign_in_at ?? null,
+          account_details: authRes.data?.user?.user_metadata?.account_details ?? null,
+        },
+        profile: profileRes.data ?? null,
+        subscriptions: subsRes.data ?? [],
+        usage_runs: runsRes.data ?? [],
+        support_tickets: ticketsRes.data ?? [],
+        legal_acceptances: legalRes.data ?? [],
+        timeline_events: eventsRes.data ?? [],
+      },
+    };
+  });
+
+const deletionSchema = z.object({
+  confirmation: z.literal('EXCLUIR MINHA CONTA'),
+  reason: z.string().trim().max(500).optional().default(''),
+});
+
+export const requestAccountDeletionLgpd = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => deletionSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const userId = context.userId;
+    const admin = createServiceClient();
+
+    await Promise.all([
+      admin.from('support_tickets').insert({
+        user_id: userId,
+        subject: '[LGPD] Solicitação de exclusão de conta',
+        message: `O usuário confirmou a solicitação de exclusão definitiva da conta.${data.reason ? `\nMotivo: ${data.reason}` : ''}`,
+        priority: 'high',
+        status: 'open',
+      }),
+      admin.from('subscription_events').insert({
+        profile_id: userId,
+        actor_id: userId,
+        event: 'lgpd_deletion_requested',
+        detail: 'Solicitação de exclusão de conta registrada conforme LGPD.',
+      }),
+    ]);
+
+    return {
+      ok: true as const,
+      message: 'Solicitação LGPD registrada com prioridade alta. Nossa equipe concluirá a exclusão e confirmará por e-mail em até 48h úteis.',
+    };
+  });
+
+const supportTicketSchema = z.object({
+  category: z.string().trim().min(2).max(60),
+  subject: z.string().trim().min(3).max(160),
+  message: z.string().trim().min(10).max(3000),
+  priority: z.enum(['low', 'normal', 'high']).default('normal'),
+});
+
+export const createAccountSupportTicket = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => supportTicketSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const userId = context.userId;
+    const admin = createServiceClient();
+
+    const { data: inserted, error } = await admin
+      .from('support_tickets')
+      .insert({
+        user_id: userId,
+        subject: `[${data.category}] ${data.subject}`,
+        message: data.message,
+        priority: data.priority,
+        status: 'open',
+      })
+      .select('id, subject, message, status, priority, response, responded_at, created_at, updated_at')
+      .single();
+
+    if (error || !inserted) {
+      return { ok: false as const, message: 'Não foi possível abrir o chamado agora.' };
+    }
+    return { ok: true as const, ticket: inserted };
+  });

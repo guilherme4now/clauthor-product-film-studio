@@ -67,6 +67,7 @@ type StripeCheckoutSession = {
   metadata?: {
     user_id?: string;
     pack_id?: string;
+    plan_id?: string;
     tokens?: string;
     credits?: string;
     squad_id?: string;
@@ -176,6 +177,34 @@ export async function handler(req: Request): Promise<Response> {
           detail: session.id,
         });
       }
+      return Response.json({ received: true }, { status: 200 });
+    }
+
+    // 2.5. SaaS Plan Upgrade Subscription
+    if (kind === "plan_upgrade" && session.metadata.plan_id) {
+      const planId = session.metadata.plan_id;
+      const planLimits: Record<string, number> = {
+        essential: 2_000_000,
+        scale: 10_000_000,
+        enterprise: 30_000_000,
+      };
+      const nextLimit = planLimits[planId] ?? 2_000_000;
+      await admin
+        .from("company_profiles")
+        .update({
+          plan: planId,
+          tokens_limit: nextLimit,
+          subscription_status: "active",
+          payment_provider: "stripe",
+          ...(session.customer ? { payment_customer_id: session.customer } : {}),
+        })
+        .eq("id", userId);
+      await admin.from("subscription_events").insert({
+        profile_id: userId,
+        actor_id: userId,
+        event: "plan_changed",
+        detail: `Plano atualizado para ${planId} via Stripe (${session.id}).`,
+      });
       return Response.json({ received: true }, { status: 200 });
     }
 
