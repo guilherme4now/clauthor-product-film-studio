@@ -1,12 +1,14 @@
 
 import { invokeFunction } from '@/lib/backend/invoke';
 import { useServerFn } from '@tanstack/react-start';
-import { TOKEN_PACKS, type TokenPack } from '@/lib/billing/token-packs';
+import { TOKEN_PACKS, VIDEO_CREDIT_PACKS, type TokenPack, type VideoCreditPack } from '@/lib/billing/token-packs';
 import {
   createTeamUpgradeCheckoutSession,
   createTokenCheckoutSession,
+  createVideoCreditsCheckoutSession,
   verifyStripeCheckoutAndCredit,
   verifyTeamUpgradeAndActivate,
+  verifyVideoCreditsCheckoutAndCredit,
 } from '@/lib/billing/stripe-tokens.functions';
 import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
@@ -199,9 +201,12 @@ function SpaceContent() {
   const [supportError, setSupportError] = useState('');
   const [ticketSuccess, setTicketSuccess] = useState(false);
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [buyingCreditPackId, setBuyingCreditPackId] = useState<string | null>(null);
   const [checkoutFeedback, setCheckoutFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const startTokenCheckout = useServerFn(createTokenCheckoutSession);
   const verifyTokenCheckout = useServerFn(verifyStripeCheckoutAndCredit);
+  const startVideoCreditsCheckout = useServerFn(createVideoCreditsCheckoutSession);
+  const verifyVideoCreditsCheckout = useServerFn(verifyVideoCreditsCheckoutAndCredit);
   const startTeamCheckout = useServerFn(createTeamUpgradeCheckoutSession);
   const verifyTeamCheckout = useServerFn(verifyTeamUpgradeAndActivate);
   const [upgradingTeam, setUpgradingTeam] = useState(false);
@@ -393,6 +398,23 @@ function SpaceContent() {
       });
       return;
     }
+    if (checkout === 'credits_success' && sessionId && checkoutHandledRef.current !== sessionId) {
+      checkoutHandledRef.current = sessionId;
+      void verifyVideoCreditsCheckout({ data: { sessionId } }).then((res) => {
+        if (res.ok) {
+          setCheckoutFeedback({
+            type: 'success',
+            text: res.alreadyCredited
+              ? 'Compra já confirmada e créditos de vídeo adicionados na sua conta.'
+              : `Pagamento confirmado! +${res.creditsAdded} crédito(s) de vídeo adicionados ao seu saldo.`,
+          });
+          void loadWorkspace();
+        } else {
+          setCheckoutFeedback({ type: 'error', text: res.message });
+        }
+      });
+      return;
+    }
     if (checkout === 'success' && sessionId && checkoutHandledRef.current !== sessionId) {
       checkoutHandledRef.current = sessionId;
       void verifyTokenCheckout({ data: { sessionId } }).then((res) => {
@@ -409,7 +431,26 @@ function SpaceContent() {
         }
       });
     }
-  }, [auth.state, searchParams, verifyTokenCheckout, loadWorkspace]);
+  }, [auth.state, searchParams, verifyTokenCheckout, verifyVideoCreditsCheckout, loadWorkspace]);
+
+  const handleBuyVideoCreditPack = async (packId: VideoCreditPack['id']) => {
+    setBuyingCreditPackId(packId);
+    setCheckoutFeedback(null);
+    try {
+      const res = await startVideoCreditsCheckout({
+        data: { packId, returnOrigin: window.location.origin },
+      });
+      if (res.ok) {
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+      setCheckoutFeedback({ type: 'error', text: res.message });
+    } catch {
+      setCheckoutFeedback({ type: 'error', text: 'Não foi possível iniciar o checkout de créditos no Stripe.' });
+    } finally {
+      setBuyingCreditPackId(null);
+    }
+  };
 
   const handleBuyTokenPack = async (packId: TokenPack['id']) => {
     setBuyingPackId(packId);
@@ -1447,6 +1488,50 @@ function SpaceContent() {
                             <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</>
                           ) : (
                             <><CreditCard size={13} /> Comprar agora</>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Video Credits Store (Influencer IA) */}
+              <section className="ms-account-section" aria-label="Comprar créditos de vídeo">
+                <div className="ms-account-tokens-header">
+                  <div>
+                    <span className="ms-account-label">Créditos de vídeo · Influencer IA</span>
+                    <h2>Recarregar créditos de vídeo</h2>
+                    <p>
+                      Use créditos para gerar vídeos realistas com apresentadora IA. 5s = 1 crédito, 10s = 2 créditos, 30s = 6 créditos.
+                    </p>
+                  </div>
+                </div>
+                <div className="ms-token-packs-grid">
+                  {VIDEO_CREDIT_PACKS.map((pack) => {
+                    const isFeatured = pack.id === 'credits-30';
+                    return (
+                      <div key={pack.id} className={cn('ms-token-pack-card', isFeatured && 'is-featured')}>
+                        <div className="ms-token-pack-head">
+                          <strong>{pack.label}</strong>
+                          {pack.badge && (
+                            <span className={cn('ms-token-pack-badge', isFeatured && 'is-featured')}>{pack.badge}</span>
+                          )}
+                        </div>
+                        <div className="ms-token-pack-price">
+                          <b>R$ {pack.priceBrl}</b>
+                          <span>R$ {pack.pricePerCreditBrl} por crédito</span>
+                        </div>
+                        <button
+                          type="button"
+                          className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
+                          disabled={buyingCreditPackId !== null || buyingPackId !== null}
+                          onClick={() => void handleBuyVideoCreditPack(pack.id)}
+                        >
+                          {buyingCreditPackId === pack.id ? (
+                            <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</>
+                          ) : (
+                            <><Video size={13} /> Comprar créditos</>
                           )}
                         </button>
                       </div>

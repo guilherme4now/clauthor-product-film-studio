@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
-import { TOKEN_PACKS } from './token-packs';
+import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
 
 async function loadStripeSecretKey(): Promise<string | null> {
   const envKey = process.env.STRIPE_SECRET_KEY?.trim();
@@ -164,6 +164,151 @@ export const verifyStripeCheckoutAndCredit = createServerFn({ method: 'POST' })
     });
 
     return { ok: true as const, alreadyCredited: false, tokensAdded: tokensToAdd, newLimit: nextLimit };
+  });
+
+const videoCreditsCheckoutSchema = z.object({
+  packId: z.enum(['credits-5', 'credits-15', 'credits-30', 'credits-60']),
+  returnOrigin: z.string().url(),
+});
+
+export const createVideoCreditsCheckoutSession = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => videoCreditsCheckoutSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const pack = VIDEO_CREDIT_PACKS.find((p) => p.id === data.packId);
+    if (!pack) {
+      return { ok: false as const, notConfigured: false, message: 'Pacote de créditos inválido.' };
+    }
+
+    const secretKey = await loadStripeSecretKey();
+    if (!secretKey) {
+      return {
+        ok: false as const,
+        notConfigured: true,
+        message: 'Stripe ainda não foi configurado no Admin (aba APIs). Configure a Secret Key para habilitar o checkout.',
+      };
+    }
+
+    const user = context.user;
+    const origin = data.returnOrigin.replace(/\/+$/, '');
+    const params = new URLSearchParams({
+      mode: 'payment',
+      'line_items[0][price_data][currency]': 'brl',
+      'line_items[0][price_data][product_data][name]': `Clauthor · ${pack.label}`,
+      'line_items[0][price_data][product_data][description]': `${pack.credits} créditos para gerar vídeos com Influencer IA`,
+      'line_items[0][price_data][unit_amount]': String(pack.priceBrl * 100),
+      'line_items[0][quantity]': '1',
+      success_url: `${origin}/space?view=account&checkout=credits_success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/space?view=account&checkout=cancel`,
+      client_reference_id: user.id,
+      'metadata[user_id]': user.id,
+      'metadata[pack_id]': pack.id,
+      'metadata[credits]': String(pack.credits),
+      'metadata[kind]': 'video_credits',
+    });
+    if (user.email) params.set('customer_email', user.email);
+
+    const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!resp.ok) {
+      return {
+        ok: false as const,
+        notConfigured: false,
+        message: 'Não foi possível iniciar o checkout no Stripe. Confira a chave configurada no Admin.',
+      };
+    }
+
+    const session = (await resp.json()) as { url?: string };
+    if (!session.url) {
+      return { ok: false as const, notConfigured: false, message: 'Resposta inválida do Stripe.' };
+    }
+
+    return { ok: true as const, checkoutUrl: session.url };
+  });
+
+export const verifyVideoCreditsCheckoutAndCredit = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => verifySchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const secretKey = await loadStripeSecretKey();
+    if (!secretKey) {
+      return { ok: false as const, message: 'Stripe não configurado.' };
+    }
+
+    const resp = await fetch(
+      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(data.sessionId)}`,
+      {
+        headers: { Authorization: `Bearer ${secretKey}` },
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (!resp.ok) {
+      return { ok: false as const, message: 'Não foi possível validar o pagamento no Stripe.' };
+    }
+
+    const session = (await resp.json()) as {
+      id: string;
+      payment_status?: string;
+      metadata?: { user_id?: string; pack_id?: string; credits?: string; kind?: string };
+    };
+
+    if (session.payment_status !== 'paid') {
+      return { ok: false as const, message: 'Pagamento ainda não confirmado pelo Stripe.' };
+    }
+
+    if (session.metadata?.user_id !== context.user.id || session.metadata?.kind !== 'video_credits') {
+      return { ok: false as const, message: 'Sessão de pagamento inválida para esta conta.' };
+    }
+
+    const creditsToAdd = Number(session.metadata?.credits ?? 0);
+    if (!Number.isFinite(creditsToAdd) || creditsToAdd <= 0) {
+      return { ok: false as const, message: 'Quantidade de créditos inválida.' };
+    }
+
+    const admin = createServiceClient();
+    const { data: existingEvent } = await admin
+      .from('admin_audit_events')
+      .select('id')
+      .eq('event', 'stripe_video_credits_purchase')
+      .eq('detail', session.id)
+      .maybeSingle();
+
+    if (existingEvent) {
+      return { ok: true as const, alreadyCredited: true, creditsAdded: 0 };
+    }
+
+    const { data: profile } = await admin
+      .from('company_profiles')
+      .select('credits')
+      .eq('id', context.user.id)
+      .single();
+
+    const nextCredits = Number(profile?.credits ?? 0) + creditsToAdd;
+    const { error: updateErr } = await admin
+      .from('company_profiles')
+      .update({ credits: nextCredits })
+      .eq('id', context.user.id);
+
+    if (updateErr) {
+      return { ok: false as const, message: 'Pagamento confirmado, mas falha ao creditar vídeos. Contate o suporte.' };
+    }
+
+    await admin.from('admin_audit_events').insert({
+      profile_id: context.user.id,
+      actor_id: context.user.id,
+      event: 'stripe_video_credits_purchase',
+      detail: session.id,
+    });
+
+    return { ok: true as const, alreadyCredited: false, creditsAdded: creditsToAdd, newCredits: nextCredits };
   });
 
 const grantSchema = z.object({

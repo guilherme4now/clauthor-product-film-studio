@@ -391,16 +391,26 @@ function AdminContent() {
     { name: 'Disponíveis', value: Math.max(0, totalTokensLimit - totalTokensUsed), fill: 'hsl(var(--scheme-muted-foreground) / 0.3)' },
   ];
 
-  // Synthetic monthly revenue trend (based on current MRR) — labeled as projection in the chart subtitle
+  // Real cumulative monthly history across the last 6 months computed from actual account created_at dates
   const revenueTrend = useMemo(() => {
-    const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-    const currentMonth = new Date().getMonth();
-    return months.map((m, i) => ({
-      month: m,
-      mrr: Math.round(mrr * (0.55 + (i / 12) * 0.45 + (i === currentMonth ? 0 : -0.05))),
-      users: Math.round(rows.length * (0.4 + (i / 12) * 0.6)),
-    }));
-  }, [mrr, rows.length]);
+    const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const now = new Date();
+    const points: Array<{ month: string; mrr: number; users: number }> = [];
+    for (let offset = 5; offset >= 0; offset--) {
+      const target = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      const endOfMonth = new Date(target.getFullYear(), target.getMonth() + 1, 0, 23, 59, 59, 999);
+      const upToMonth = rows.filter((r) => new Date(r.created_at) <= endOfMonth);
+      const payingUpToMonth = upToMonth.filter(
+        (r) => r.role !== 'admin' && r.subscription_status !== 'canceled' && r.subscription_status !== 'past_due',
+      );
+      points.push({
+        month: `${monthNames[target.getMonth()]}/${String(target.getFullYear()).slice(-2)}`,
+        mrr: payingUpToMonth.reduce((sum, r) => sum + (PLAN_PRICE[r.plan] || 0), 0),
+        users: upToMonth.length,
+      });
+    }
+    return points;
+  }, [rows]);
 
   if (loading) return (
     <div className="ds-empty" style={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
@@ -567,7 +577,7 @@ function AdminContent() {
           <div className="ds-grid-2">
             <div className="ds-card ds-card-pad-lg">
               <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Receita recorrente (MRR)</h3>
-              <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 20 }}>Projeção a partir do MRR atual — histórico mensal não é registrado</p>
+              <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 20 }}>Evolução real acumulada nos últimos 6 meses (contas pagantes ativas)</p>
               <ResponsiveContainer width="100%" height={220}>
                 <AreaChart data={revenueTrend}>
                   <defs>
@@ -592,8 +602,8 @@ function AdminContent() {
             </div>
 
             <div className="ds-card ds-card-pad-lg">
-              <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Usuários ativos</h3>
-              <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 20 }}>Projeção a partir do total atual — histórico mensal não é registrado</p>
+              <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Usuários cadastrados</h3>
+              <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 20 }}>Crescimento real acumulado nos últimos 6 meses</p>
               <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={revenueTrend}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--scheme-border))" />

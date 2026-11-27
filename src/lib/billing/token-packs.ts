@@ -40,3 +40,46 @@ export const TOKEN_PACKS: TokenPack[] = [
     badge: 'Melhor custo · -24%',
   },
 ];
+
+export type VideoCreditPack = {
+  id: 'credits-5' | 'credits-15' | 'credits-30' | 'credits-60';
+  label: string;
+  credits: number;
+  priceBrl: number;
+  pricePerCreditBrl: string;
+  badge?: string;
+};
+
+export const VIDEO_CREDIT_PACKS: VideoCreditPack[] = [
+  {
+    id: 'credits-5',
+    label: '5 Créditos de Vídeo',
+    credits: 5,
+    priceBrl: 49,
+    pricePerCreditBrl: '9,80',
+  },
+  {
+    id: 'credits-15',
+    label: '15 Créditos de Vídeo',
+    credits: 15,
+    priceBrl: 129,
+    pricePerCreditBrl: '8,60',
+    badge: '-12%',
+  },
+  {
+    id: 'credits-30',
+    label: '30 Créditos de Vídeo',
+    credits: 30,
+    priceBrl: 229,
+    pricePerCreditBrl: '7,63',
+    badge: 'Mais popular · -22%',
+  },
+  {
+    id: 'credits-60',
+    label: '60 Créditos de Vídeo',
+    credits: 60,
+    priceBrl: 399,
+    pricePerCreditBrl: '6,65',
+    badge: 'Melhor custo · -32%',
+  },
+];
