@@ -206,14 +206,20 @@ export async function handler(req: Request): Promise<Response> {
     }
 
     const [profile] = await selectRows<{
-      role: string;
       tokens_used: number;
       tokens_limit: number;
       tokens_reserved: number;
-    }>(db, "company_profiles", `id=eq.${userId}&select=role,tokens_used,tokens_limit,tokens_reserved`);
+    }>(db, "company_profiles", `id=eq.${userId}&select=tokens_used,tokens_limit,tokens_reserved`);
     if (!profile) return json({ error: "Perfil nao encontrado." }, 404);
 
-    if (profile.role !== "admin") {
+    const adminRoles = await selectRows<{ role: string }>(
+      db,
+      "user_roles",
+      `user_id=eq.${userId}&role=eq.admin&select=role&limit=1`,
+    );
+    const isAdmin = adminRoles.length > 0;
+
+    if (!isAdmin) {
       const subscriptions = await selectRows<{ status: string; current_period_end: string | null }>(
         db,
         "user_squad_subscriptions",

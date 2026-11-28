@@ -1,8 +1,24 @@
 import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
+function isSafeExternalHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (!host || host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
+    if (host === "::1" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) return false;
+    if (/^127\./.test(host) || /^10\./.test(host) || /^0\./.test(host)) return false;
+    if (/^169\.254\./.test(host) || /^192\.168\./.test(host)) return false;
+    if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function handler(req: Request): Promise<Response> {
   const corsHeaders = {
-    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Origin": env("ALLOWED_ORIGIN") || "*",
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
   };
@@ -44,13 +60,12 @@ export async function handler(req: Request): Promise<Response> {
       });
     }
 
-    const { data: profile } = await adminClient
-      .from("company_profiles")
-      .select("role")
-      .eq("id", userData.user.id)
-      .maybeSingle();
+    const { data: isAdmin, error: roleErr } = await userClient.rpc("has_role", {
+      _user_id: userData.user.id,
+      _role: "admin",
+    });
 
-    if (profile?.role !== "admin") {
+    if (roleErr || isAdmin !== true) {
       return new Response(JSON.stringify({ error: "Acesso restrito a administradores." }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -89,8 +104,8 @@ export async function handler(req: Request): Promise<Response> {
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
           return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
-        if (!/^https:\/\//i.test(apiUrl) || !/^https:\/\//i.test(webhookUrl)) {
-          const msg = "EVOLUTION_API_URL e EVOLUTION_WEBHOOK_URL devem usar HTTPS.";
+        if (!isSafeExternalHttpsUrl(apiUrl) || !isSafeExternalHttpsUrl(webhookUrl)) {
+          const msg = "EVOLUTION_API_URL e EVOLUTION_WEBHOOK_URL devem ser URLs HTTPS públicas válidas.";
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
           return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
@@ -145,6 +160,12 @@ export async function handler(req: Request): Promise<Response> {
         const apiKey = String(cfg.api_key ?? env("HIGGSFIELD_API_KEY") ?? "").trim();
         const apiSecret = String(cfg.api_secret ?? env("HIGGSFIELD_API_SECRET") ?? "").trim();
         const baseUrl = (String(cfg.api_base_url ?? "https://platform.higgsfield.ai").trim() || "https://platform.higgsfield.ai").replace(/\/+$/, "");
+
+        if (!isSafeExternalHttpsUrl(baseUrl)) {
+          const msg = "A Base URL do Higgsfield AI deve ser uma URL HTTPS pública válida.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
 
         if (!apiKey) {
           const msg = "Salve a API Key do Higgsfield AI antes de testar.";

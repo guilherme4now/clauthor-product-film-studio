@@ -38,23 +38,23 @@
     "welcomeMessage": "Hi! I'm the Researcher. Tell me what you want to write and the team will structure everything."
   },
   "squad-marketing": {
-    "name": "Marketing Team",
-    "description": "Create campaigns, offers, calls to action, ads and strategies to sell more.",
+    "name": "Full-Stack 360° Marketing Team",
+    "description": "Complete agency in 1 click: strategy, creative direction & ad design, high-converting copy, paid traffic, funnel and launch-ready campaigns.",
     "agents": [
-      { "name": "Strategist", "role": "Plan and goals" },
-      { "name": "Audience Analyst", "role": "Profile and segmentation" },
-      { "name": "Copywriter", "role": "Sales copy" },
-      { "name": "Offer Specialist", "role": "Proposal and discount" },
-      { "name": "Reviewer", "role": "Final quality" }
+      { "name": "CMO Strategist", "role": "Positioning, funnel and goals" },
+      { "name": "Creative & Design Director", "role": "Visual brief, layouts, palette and ad creatives" },
+      { "name": "Conversion Copywriter", "role": "Ads, landing pages, emails and scripts" },
+      { "name": "Paid Traffic & Offer Specialist", "role": "Meta/Google Ads, irresistible offer and CAC" },
+      { "name": "Performance Reviewer", "role": "Consistency, compliance and ready-to-launch QA" }
     ],
-    "briefingExample": "Create a Black Friday campaign for my clothing store, with an offer, Instagram ads and a launch email.",
-    "howItWorks": "The Strategist defines the plan, the Audience Analyst identifies the audience, the Copywriter writes the texts, the Offer Specialist structures the proposal and the Reviewer ensures consistency.",
-    "examples": ["Complete Black Friday campaign", "Product launch ad", "Funnel strategy for Instagram", "Win-back offer for customers"],
-    "executionSteps": ["Briefing received", "Strategy", "Offer", "Campaign", "Review", "Result ready"],
-    "formatOptions": ["Full campaign", "Ads", "Email", "Funnel plan"],
-    "quickPrompts": ["Complete Black Friday campaign", "Product launch ad", "Funnel strategy for Instagram", "Win-back offer for customers"],
-    "chatPlaceholder": "Describe the campaign or strategy you want to build...",
-    "welcomeMessage": "Hi! I'm the Strategist. Describe your marketing goal and the team will build the campaign."
+    "briefingExample": "Build a complete 360° campaign for my product: irresistible offer, creative design direction (feed/stories/reels), 5 Meta/Google ads, landing page copy and launch email sequence.",
+    "howItWorks": "The CMO Strategist maps the funnel, the Creative & Design Director builds the visual direction and ad layouts, the Copywriter writes all sales copy, the Paid Traffic Specialist structures the offer and ads, and the Reviewer ensures launch-ready quality.",
+    "examples": ["Full 360° campaign (design + copy + ads)", "Complete Meta/Google ad creatives pack", "Product launch with landing page and emails", "Customer win-back and scaling funnel"],
+    "executionSteps": ["Briefing received", "CMO Strategy", "Design & Creatives", "Copy & Offer", "Traffic & QA", "360° Campaign ready"],
+    "formatOptions": ["Full 360° campaign", "Ad Design + Creatives", "Copy + Landing Page", "Paid Traffic & Funnel Plan"],
+    "quickPrompts": ["Full 360° campaign with design + copy + ads", "Create 5 ad creatives with visual direction + copy", "Build offer, landing page and Instagram funnel", "Launch campaign with emails and paid traffic"],
+    "chatPlaceholder": "Describe your product, audience and goal — the team delivers strategy, design, copy and ads...",
+    "welcomeMessage": "Hi! I'm the CMO Strategist of the Full-Stack 360° Marketing Team. Tell me your product and goal and we'll deliver strategy, creative design direction, conversion copy and your full ad plan."
   },
   "squad-juridico": {
     "name": "Legal Team",

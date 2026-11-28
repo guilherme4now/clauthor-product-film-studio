@@ -38,23 +38,23 @@
     "welcomeMessage": "¡Hola! Soy el Investigador. Cuéntame de qué quieres escribir y el equipo lo estructura todo."
   },
   "squad-marketing": {
-    "name": "Equipo de Marketing",
-    "description": "Crea campañas, ofertas, llamadas a la acción, anuncios y estrategias para vender más.",
+    "name": "Equipo de Marketing Full-Stack 360°",
+    "description": "Agencia completa en 1 clic: estrategia, dirección creativa y diseño de anuncios, copy de alta conversión, tráfico pago, embudo y campañas listas para lanzar.",
     "agents": [
-      { "name": "Estratega", "role": "Plan y objetivos" },
-      { "name": "Analista de Público", "role": "Perfil y segmentación" },
-      { "name": "Copywriter", "role": "Textos de venta" },
-      { "name": "Especialista en Ofertas", "role": "Propuesta y descuento" },
-      { "name": "Revisor", "role": "Calidad final" }
+      { "name": "Estratega CMO", "role": "Posicionamiento, embudo y metas" },
+      { "name": "Director Creativo y Diseño", "role": "Brief visual, layouts, paleta y creatividades" },
+      { "name": "Copywriter de Conversión", "role": "Anuncios, landing pages, correos y guiones" },
+      { "name": "Especialista en Tráfico y Oferta", "role": "Meta/Google Ads, oferta irresistible y CAC" },
+      { "name": "Revisor de Rendimiento", "role": "Coherencia, cumplimiento y listo para publicar" }
     ],
-    "briefingExample": "Crea una campaña de Black Friday para mi tienda de ropa, con oferta, anuncios para Instagram y un correo de lanzamiento.",
-    "howItWorks": "El Estratega define el plan, el Analista identifica el público, el Copywriter escribe los textos, el Especialista en Ofertas estructura la propuesta y el Revisor garantiza la coherencia.",
-    "examples": ["Campaña completa de Black Friday", "Anuncio de lanzamiento de producto", "Estrategia de embudo para Instagram", "Oferta para recuperar clientes"],
-    "executionSteps": ["Briefing recibido", "Estrategia", "Oferta", "Campaña", "Revisión", "Resultado listo"],
-    "formatOptions": ["Campaña completa", "Anuncios", "Correo", "Plan de embudo"],
-    "quickPrompts": ["Campaña completa de Black Friday", "Anuncio de lanzamiento de producto", "Estrategia de embudo para Instagram", "Oferta para recuperar clientes"],
-    "chatPlaceholder": "Describe la campaña o estrategia que quieres montar...",
-    "welcomeMessage": "¡Hola! Soy el Estratega. Describe tu objetivo de marketing y el equipo monta la campaña."
+    "briefingExample": "Crea una campaña completa 360° para mi producto: oferta irresistible, dirección de diseño de creatividades (feed/stories/reels), 5 anuncios para Meta/Google Ads, landing page y secuencia de correos.",
+    "howItWorks": "El Estratega CMO define el embudo, el Director Creativo diseña la dirección visual y los layouts, el Copywriter escribe todos los textos de venta, el Especialista en Tráfico estructura la oferta y los anuncios, y el Revisor garantiza la calidad final.",
+    "examples": ["Campaña 360° completa (diseño + copy + tráfico)", "Pack de creatividades y anuncios Meta/Google", "Lanzamiento con landing page y correos", "Embudo de recuperación y escala de ventas"],
+    "executionSteps": ["Briefing recibido", "Estrategia CMO", "Diseño y Creatividades", "Copy y Oferta", "Tráfico y Revisión", "Campaña 360° lista"],
+    "formatOptions": ["Campaña 360° completa", "Diseño + Creatividades", "Copy + Landing Page", "Plan de Tráfico y Embudo"],
+    "quickPrompts": ["Campaña 360° con diseño + copy + anuncios", "Crea 5 creatividades con dirección visual + copy", "Estructura oferta, landing page y embudo en Instagram", "Campaña de lanzamiento con correos y tráfico pago"],
+    "chatPlaceholder": "Describe tu producto, público y meta — el equipo entrega estrategia, diseño, copy y anuncios...",
+    "welcomeMessage": "¡Hola! Soy el Estratega CMO del Equipo de Marketing Full-Stack 360°. Cuéntame tu producto y objetivo y entregamos estrategia, dirección de diseño, copy de conversión y plan de anuncios completo."
   },
   "squad-juridico": {
     "name": "Equipo Jurídico",

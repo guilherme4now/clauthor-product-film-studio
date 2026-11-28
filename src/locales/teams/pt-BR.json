@@ -38,23 +38,23 @@
     "welcomeMessage": "Olá! Sou o Pesquisador. Me diga sobre o que você quer escrever e o time estrutura tudo."
   },
   "squad-marketing": {
-    "name": "Time de Marketing",
-    "description": "Crie campanhas, ofertas, chamadas, anúncios e estratégias para vender mais.",
+    "name": "Time de Marketing Full-Stack 360°",
+    "description": "Agência completa em 1 clique: estratégia, direção criativa e design de criativos, copy de alta conversão, tráfego pago, funil e anúncios prontos para rodar.",
     "agents": [
-      { "name": "Estrategista", "role": "Plano e objetivos" },
-      { "name": "Analista de Público", "role": "Perfil e segmentação" },
-      { "name": "Copywriter", "role": "Textos de venda" },
-      { "name": "Especialista em Oferta", "role": "Proposta e desconto" },
-      { "name": "Revisor", "role": "Qualidade final" }
+      { "name": "Estrategista CMO", "role": "Posicionamento, funil e metas" },
+      { "name": "Diretor Criativo & Design", "role": "Briefing visual, layout, paleta e criativos" },
+      { "name": "Copywriter de Conversão", "role": "Anúncios, landing pages, e-mails e roteiros" },
+      { "name": "Especialista em Tráfego & Oferta", "role": "Meta/Google Ads, oferta irresistível e CAC" },
+      { "name": "Revisor de Performance", "role": "Coerência, compliance e pronto para publicar" }
     ],
-    "briefingExample": "Crie uma campanha de Black Friday para minha loja de roupas, com oferta, anúncios para Instagram e e-mail de lançamento.",
-    "howItWorks": "O Estrategista define o plano, o Analista identifica o público, o Copywriter escreve os textos, o Especialista em Oferta estrutura a proposta e o Revisor garante a coerência.",
-    "examples": ["Campanha de Black Friday completa", "Anúncio de lançamento de produto", "Estratégia de funil para Instagram", "Oferta de recuperação de clientes"],
-    "executionSteps": ["Briefing recebido", "Estratégia", "Oferta", "Campanha", "Revisão", "Resultado pronto"],
-    "formatOptions": ["Campanha completa", "Anúncios", "E-mail", "Plano de funil"],
-    "quickPrompts": ["Campanha de Black Friday completa", "Anúncio de lançamento de produto", "Estratégia de funil para Instagram", "Oferta de recuperação de clientes"],
-    "chatPlaceholder": "Descreva a campanha ou estratégia que você quer montar...",
-    "welcomeMessage": "Olá! Sou o Estrategista. Descreva seu objetivo de marketing e o time monta a campanha."
+    "briefingExample": "Monte uma campanha completa 360° para meu produto: oferta irresistível, direção de design dos criativos (feed/stories/reels), 5 anúncios para Meta/Google Ads, página de vendas e sequência de e-mails.",
+    "howItWorks": "O Estrategista CMO traça o plano e o funil, o Diretor Criativo cria a direção visual e os layouts dos criativos, o Copywriter escreve todos os textos de venda, o Especialista em Tráfego & Oferta estrutura os anúncios e o Revisor valida tudo pronto para rodar.",
+    "examples": ["Campanha 360° com design + copy + tráfego", "Pacote completo de criativos e anúncios Meta/Google", "Lançamento completo com landing page e e-mails", "Funil de recuperação e escala de vendas"],
+    "executionSteps": ["Briefing recebido", "Estratégia CMO", "Design & Criativos", "Copy & Oferta", "Tráfego & Revisão", "Campanha 360° pronta"],
+    "formatOptions": ["Campanha 360° completa", "Design + Criativos de Anúncio", "Copy + Landing Page", "Plano de Tráfego e Funil"],
+    "quickPrompts": ["Campanha 360° com design + copy + anúncios", "Crie 5 criativos com direção visual + textos de anúncio", "Estruture oferta, landing page e funil no Instagram", "Campanha de lançamento com e-mails e tráfego pago"],
+    "chatPlaceholder": "Descreva seu produto, público e meta — o time entrega estratégia, design, copy e anúncios...",
+    "welcomeMessage": "Olá! Sou o Estrategista CMO do Time de Marketing Full-Stack 360°. Me conte seu produto e objetivo que entregamos estratégia, direção de design dos criativos, copy de venda e plano de anúncios completos."
   },
   "squad-juridico": {
     "name": "Time Jurídico",

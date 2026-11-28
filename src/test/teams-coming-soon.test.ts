@@ -3,23 +3,37 @@ import { buildTeamTemplates, productSquads, type TeamCopy } from '@/lib/product-
 import enTeams from '@/locales/teams/en.json';
 import esTeams from '@/locales/teams/es.json';
 
-const AVAILABLE_TEAM_IDS = ['squad-influencer-ia', 'squad-reels-ia'];
+const AVAILABLE_TEAM_IDS = [
+  'squad-marketing',
+  'squad-juridico',
+  'squad-influencer-ia',
+  'squad-reels-ia',
+  'squad-war-room-ads',
+  'squad-seasonal-studio',
+  'squad-spy-concorrentes',
+  'squad-carrossel-viral',
+  'squad-oferta-irresistivel',
+  'squad-closer-dm',
+  'squad-hooks-3s',
+  'squad-atendimento-vip',
+  'squad-seo-organico',
+  'squad-cfo-lucro',
+];
 
 function availableIds(teams: { id: string; comingSoon?: boolean }[]) {
   return teams.filter((team) => !team.comingSoon).map((team) => team.id).sort();
 }
 
 describe('team availability', () => {
-  it('keeps only Reels IA and Influencer IA selectable', () => {
+  it('keeps the active squads selectable', () => {
     expect(availableIds(productSquads)).toEqual([...AVAILABLE_TEAM_IDS].sort());
   });
 
-  it('marks the ten teams without configured agents as coming soon', () => {
+  it('marks teams without configured agents as coming soon', () => {
     const soon = productSquads.filter((team) => team.comingSoon).map((team) => team.id);
-    expect(soon).toHaveLength(10);
-    expect(soon).toContain('squad-juridico');
-    expect(soon).toContain('squad-marketing');
+    expect(soon).toHaveLength(15);
     expect(soon).toContain('squad-conteudo');
+    expect(soon).not.toContain('squad-marketing');
     expect(soon).not.toContain('squad-reels-ia');
     expect(soon).not.toContain('squad-influencer-ia');
   });

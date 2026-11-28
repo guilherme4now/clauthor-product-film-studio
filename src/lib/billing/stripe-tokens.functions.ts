@@ -353,13 +353,14 @@ export const grantUserTokens = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const callerUser = getAuthenticatedUser(context);
     const admin = createServiceClient();
-    const { data: caller } = await admin
-      .from('company_profiles')
+    const { data: adminRole } = await admin
+      .from('user_roles')
       .select('role')
-      .eq('id', callerUser.id)
+      .eq('user_id', callerUser.id)
+      .eq('role', 'admin')
       .maybeSingle();
 
-    if (caller?.role !== 'admin') {
+    if (!adminRole) {
       throw new Error('Not authorized');
     }
 

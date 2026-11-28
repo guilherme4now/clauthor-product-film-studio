@@ -73,7 +73,7 @@ type TeamVisual = {
 const TEAM_VISUALS: TeamVisual[] = [
   { id: 'squad-videos', accent: '#e53e3e', icon: Video, price: 120, tokenBudget: 10_000_000, comingSoon: true },
   { id: 'squad-conteudo', accent: '#dc2626', icon: FileText, price: 97, tokenBudget: 8_000_000, comingSoon: true },
-  { id: 'squad-marketing', accent: '#ef4444', icon: Megaphone, price: 187, tokenBudget: 12_000_000, comingSoon: true },
+  { id: 'squad-marketing', accent: '#ef4444', icon: Megaphone, price: 187, tokenBudget: 12_000_000 },
   { id: 'squad-juridico', accent: '#dc2626', icon: Scale, price: 247, tokenBudget: 15_000_000 },
   { id: 'squad-reputacao', accent: '#e53e3e', icon: ShieldCheck, price: 147, tokenBudget: 8_000_000, comingSoon: true },
   { id: 'squad-social-seller', accent: '#e11d48', icon: MessageCircle, price: 127, tokenBudget: 8_000_000, comingSoon: true },

@@ -2,7 +2,7 @@ import { createServiceClient, createUserClient, env, type AnyClient } from "../c
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": env("ALLOWED_ORIGIN") || "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, X-Client-Info, Apikey, Content-Type",
 };
@@ -36,15 +36,16 @@ export async function handler(req: Request): Promise<Response> {
   const authCheck: Check = { status: "ok", latencyMs: Date.now() - authStartedAt };
 
   const admin = createServiceClient();
-  const profileResult = await admin
-    .from("company_profiles")
+  const roleResult = await admin
+    .from("user_roles")
     .select("role")
-    .eq("id", user.id)
+    .eq("user_id", user.id)
+    .eq("role", "admin")
     .maybeSingle();
-  if (profileResult.error) {
+  if (roleResult.error) {
     return json({ error: "Não foi possível verificar a conta administradora.", checks: { auth: authCheck, edge: { status: "ok", latencyMs: 0 }, database: { status: "down", latencyMs: 0 }, storage: { status: "down", latencyMs: 0 } } }, 503);
   }
-  if (profileResult.data?.role !== "admin") return json({ error: "Acesso restrito a administradores." }, 403);
+  if (!roleResult.data) return json({ error: "Acesso restrito a administradores." }, 403);
 
   const databaseStartedAt = Date.now();
   const storageStartedAt = Date.now();
