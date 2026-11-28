@@ -952,248 +952,21 @@ function SpaceContent() {
                 </div>
               )}
 
-              {view === 'home' && conversationMessages.length === 0 && (() => {
-                const applyTemplatePrompt = (promptText: string) => {
-                  setFreeText(promptText);
-                  window.setTimeout(() => composerInputRef.current?.focus(), 20);
-                };
-                const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
-                  { id: 'all', label: 'Destaques' },
-                  { id: 'videos', label: 'Vídeos' },
-                  { id: 'criacao', label: 'Criação' },
-                  { id: 'financas', label: 'Finanças' },
-                ];
-                return (
-                  <div className="ms-welcome-panel">
-                    <div>
-                      <span className="ms-welcome-kicker"><Sparkles size={13} /> MODELOS PRONTOS · 1 CLIQUE</span>
-                      <h2>
-                        {templateArea === 'videos'
-                          ? 'Estúdio de Vídeos & Reels com IA'
-                          : templateArea === 'criacao'
-                            ? 'Estúdio de Criação, Design & Marketing'
-                            : templateArea === 'financas'
-                              ? 'Finanças, Lucro & CFO Estratégico'
-                              : 'O que vamos criar com 1 clique hoje?'}
-                      </h2>
-                      <p>Escolha um modelo pronto de referência abaixo ou descreva o que precisa — o time certo assume e executa.</p>
-                    </div>
+              {view === 'home' && conversationMessages.length === 0 && (
+                <div className="ms-welcome-header">
+                  <h2>
+                    {templateArea === 'videos'
+                      ? 'Estúdio de Vídeos & Reels'
+                      : templateArea === 'criacao'
+                        ? 'Criação, Design & Marketing'
+                        : templateArea === 'financas'
+                          ? 'Finanças & CFO Estratégico'
+                          : 'O que vamos construir hoje?'}
+                  </h2>
+                  <p>Descreva seu objetivo ou escolha um modelo pronto abaixo.</p>
+                </div>
+              )}
 
-                    <div className="ms-template-tabs" role="tablist" aria-label="Áreas de modelos prontos">
-                      {areaTabs.map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={templateArea === tab.id}
-                          className={cn('ms-template-tab', templateArea === tab.id && 'is-active')}
-                          onClick={() => setTemplateArea(tab.id)}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="ms-mission-grid" aria-label="Modelos prontos com um clique">
-                      {templateArea === 'all' && (
-                        <>
-                          {reelsTeam && (
-                            <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
-                              <Clapperboard size={17} />
-                              <div>
-                                <em className="ms-mission-tag">VÍDEOS · 9:16</em>
-                                <strong>Vídeo Hypado (Reels IA)</strong>
-                                <span>Roteiro viral, cortes dinâmicos e exportação pronta</span>
-                              </div>
-                            </button>
-                          )}
-                          <button type="button" className="ms-mission-card" onClick={() => setView('studio')}>
-                            <Images size={17} />
-                            <div>
-                              <em className="ms-mission-tag">CRIAÇÃO · 1-CLIQUE</em>
-                              <strong>Estúdio Sazonal &amp; Cenários</strong>
-                              <span>Produto, família ou pet em cenários comerciais</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Monte uma campanha completa 360° para meu produto: estratégia, direção de design dos criativos, 5 anúncios Meta/Google e copy de alta conversão.')}
-                          >
-                            <Megaphone size={17} />
-                            <div>
-                              <em className="ms-mission-tag">MARKETING · 360°</em>
-                              <strong>Campanha Completa (Design + Copy)</strong>
-                              <span>Direção visual, criativos, oferta e textos de venda</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Atue como CFO do Lucro: analise minha precificação, margem líquida, ponto de equilíbrio e quanto posso investir em tráfego pago com segurança.')}
-                          >
-                            <BarChart3 size={17} />
-                            <div>
-                              <em className="ms-mission-tag">FINANÇAS · CFO</em>
-                              <strong>Raio-X de Lucro &amp; Margem</strong>
-                              <span>Precificação, ponto de equilíbrio, CAC e ROAS</span>
-                            </div>
-                          </button>
-                        </>
-                      )}
-
-                      {templateArea === 'videos' && (
-                        <>
-                          {reelsTeam && (
-                            <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
-                              <Clapperboard size={17} />
-                              <div>
-                                <em className="ms-mission-tag">ESTÚDIO · 9:16</em>
-                                <strong>Reels Studio IA (4 Formatos)</strong>
-                                <span>Produza e edite vídeos verticais com sua marca</span>
-                              </div>
-                            </button>
-                          )}
-                          {influencerTeam && (
-                            <button type="button" className="ms-mission-card" onClick={() => openTeam(influencerTeam)}>
-                              <Video size={17} />
-                              <div>
-                                <em className="ms-mission-tag">VEO · AVATAR</em>
-                                <strong>Vídeo com Influencer IA</strong>
-                                <span>Apresentadora virtual ultra-realista com seu produto</span>
-                              </div>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Crie um roteiro de vídeo hypado 9:16 (estilo TikTok/Reels UGC) com gancho de 3 segundos impossível de ignorar, cortes rápidos, prova visual e CTA de venda.')}
-                          >
-                            <Flame size={17} />
-                            <div>
-                              <em className="ms-mission-tag">MODELO · VIRAL</em>
-                              <strong>Vídeo Hypado (Hook 3 Segundos)</strong>
-                              <span>Modelo UGC dinâmico focado em retenção máxima</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Crie 3 roteiros de vídeo-anúncio de alta conversão para Meta e TikTok Ads (estrutura Dor → Prova → Oferta Irresistível) com direção de cena.')}
-                          >
-                            <Zap size={17} />
-                            <div>
-                              <em className="ms-mission-tag">MODELO · ADS</em>
-                              <strong>Anúncio em Vídeo de Alta Conversão</strong>
-                              <span>3 variações de criativo em vídeo prontas para rodar</span>
-                            </div>
-                          </button>
-                        </>
-                      )}
-
-                      {templateArea === 'criacao' && (
-                        <>
-                          <button type="button" className="ms-mission-card" onClick={() => setView('studio')}>
-                            <Images size={17} />
-                            <div>
-                              <em className="ms-mission-tag">ESTÚDIO · FOTOS</em>
-                              <strong>Estúdio Sazonal &amp; Cenários 1-Clique</strong>
-                              <span>Troque o fundo da foto com comparação Antes vs Depois</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Monte uma campanha completa 360° com direção criativa e design (paleta, tipografia, layout de 5 criativos), copy de anúncios e landing page.')}
-                          >
-                            <Megaphone size={17} />
-                            <div>
-                              <em className="ms-mission-tag">AGÊNCIA · 360°</em>
-                              <strong>Campanha 360° (Design + Copy + Ads)</strong>
-                              <span>Time de Marketing Full-Stack entrega tudo pronto</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Crie um carrossel viral minimalista de 7 slides para Instagram com capa magnética, direção visual slide a slide e legenda pronta com CTA para salvar.')}
-                          >
-                            <Sparkles size={17} />
-                            <div>
-                              <em className="ms-mission-tag">MODELO · SOCIAL</em>
-                              <strong>Carrossel Viral Editorial (7 Slides)</strong>
-                              <span>Estrutura visual limpa que gera salvamentos e leads</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Crie um kit completo de posicionamento e identidade visual para minha marca: paleta minimalista, tom de voz, promessa única e bio otimizada.')}
-                          >
-                            <LayoutGrid size={17} />
-                            <div>
-                              <em className="ms-mission-tag">MODELO · MARCA</em>
-                              <strong>Direção Visual &amp; Posicionamento</strong>
-                              <span>Estética premium, paleta e mensagem de autoridade</span>
-                            </div>
-                          </button>
-                        </>
-                      )}
-
-                      {templateArea === 'financas' && (
-                        <>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Atue como meu CFO: faça um raio-X de lucro e margem do meu negócio, calcule ponto de equilíbrio e aponte onde aumentar a margem líquida imediatamente.')}
-                          >
-                            <BarChart3 size={17} />
-                            <div>
-                              <em className="ms-mission-tag">CFO · LUCRO</em>
-                              <strong>Raio-X de Lucro &amp; Precificação</strong>
-                              <span>Margem líquida, markup real e ponto de equilíbrio</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Calcule meu orçamento ideal de escala em tráfego pago: simule cenários conservador, realista e agressivo com CAC, ticket médio, LTV e ROAS mínimo.')}
-                          >
-                            <TrendingUp size={17} />
-                            <div>
-                              <em className="ms-mission-tag">CFO · ESCALA</em>
-                              <strong>Simulador de Escala, CAC &amp; ROAS</strong>
-                              <span>Projeção financeira antes de investir em anúncios</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Monte um plano prático de 30 dias para blindar meu fluxo de caixa, cortar custos invisíveis e criar reserva de caixa sem frear o crescimento.')}
-                          >
-                            <CreditCard size={17} />
-                            <div>
-                              <em className="ms-mission-tag">CFO · CAIXA</em>
-                              <strong>Blindagem de Caixa &amp; Corte de Custos</strong>
-                              <span>Plano de 30 dias para proteger margem e liquidez</span>
-                            </div>
-                          </button>
-                          {legalTeam && (
-                            <button type="button" className="ms-mission-card" onClick={() => openTeam(legalTeam)}>
-                              <Scale size={17} />
-                              <div>
-                                <em className="ms-mission-tag">JURÍDICO · RISCO</em>
-                                <strong>Revisão de Contratos &amp; Cláusulas</strong>
-                                <span>Proteja o caixa identificando multas e riscos</span>
-                              </div>
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
               {/* Prominent chat input */}
               <div className="ms-chat-hero">
                 <div
@@ -1233,7 +1006,7 @@ function SpaceContent() {
                         {homeUploading ? <LoaderCircle size={14} className="ms-spinner" /> : <Paperclip size={14} />}<span>Anexar</span>
                         <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
                       </label>
-                      <button type="button" className="ms-chat-tool" onClick={() => setFreeText('Quero criar uma imagem para minhas redes sociais. Pode me ajudar com o briefing?')}><Sparkles size={14} /> <span>Criar imagem</span></button>
+                      <button type="button" className="ms-chat-tool" onClick={() => setFreeText('Quero criar uma imagem comercial para minhas redes sociais. Pode me ajudar com o briefing?')}><Images size={14} /> <span>Criar imagem</span></button>
                       <span className="ms-chat-hero-hint">Enter para enviar · Shift+Enter para nova linha</span>
                     </div>
                     <button className="ms-chat-hero-send" onClick={() => routeFreeText(freeText)} disabled={routing || homeUploading || !freeText.trim()}>
@@ -1241,44 +1014,239 @@ function SpaceContent() {
                     </button>
                   </div>
                 </div>
-            {/* Quick agent shortcuts below composer (only on home chat) */}
-                {view === 'home' && (
-                <div className="ms-quick-agents">
-                  <div className="ms-quick-agents-row">
-                    <button className="ms-quick-agent-pill" onClick={() => setView('studio')} style={{ ['--qa-accent' as string]: '#e11d48' }}>
-                      <Images size={14} /><span>Álbum Sazonal</span>
-                    </button>
-                    {influencerTeam && (
-                      <button className="ms-quick-agent-pill" onClick={() => openTeam(influencerTeam)} style={{ ['--qa-accent' as string]: '#ea580c' }}>
-                        <Video size={14} /><span>Influencer IA</span>
-                      </button>
-                    )}
-                    {legalTeam && (
-                      <button className="ms-quick-agent-pill" onClick={() => openTeam(legalTeam)} style={{ ['--qa-accent' as string]: '#dc2626' }}>
-                        <Scale size={14} /><span>Time Jurídico</span>
-                      </button>
-                    )}
-                    {reelsTeam && <button className="ms-quick-agent-pill" onClick={() => openTeam(reelsTeam)} style={{ ['--qa-accent' as string]: '#e53950' }}>
-                      <Clapperboard size={14} /><span>Produção de Reels IA</span>
-                    </button>}
-                    {needs.filter((n) => subscribedTeamIds.has(n.squadId) && n.squadId !== 'squad-juridico').map((need) => {
-                      const Icon = need.icon;
-                      return (
-                        <button key={need.id} className="ms-quick-agent-pill" onClick={() => selectNeed(need)} style={{ ['--qa-accent' as string]: need.accent }}>
-                          <Icon size={14} /><span>{need.title}</span>
-                        </button>
-                      );
-                    })}
-                    <button className="ms-quick-agent-pill ms-quick-agent-pill-explore" onClick={() => setView('agents')}>
-                      <Compass size={14} /><span>Todos os Times de IA</span>
-                    </button>
-                  </div>
-                </div>
-                )}
-  
+
                 {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
                 {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
               </div>
+
+              {view === 'home' && conversationMessages.length === 0 && (() => {
+                const applyTemplatePrompt = (promptText: string) => {
+                  setFreeText(promptText);
+                  window.setTimeout(() => composerInputRef.current?.focus(), 20);
+                };
+                const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
+                  { id: 'all', label: 'Destaques' },
+                  { id: 'videos', label: 'Vídeos' },
+                  { id: 'criacao', label: 'Criação' },
+                  { id: 'financas', label: 'Finanças' },
+                ];
+                return (
+                  <div className="ms-welcome-templates">
+                    <div className="ms-template-tabs" role="tablist" aria-label="Áreas de modelos prontos">
+                      {areaTabs.map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={templateArea === tab.id}
+                          className={cn('ms-template-tab', templateArea === tab.id && 'is-active')}
+                          onClick={() => setTemplateArea(tab.id)}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="ms-mission-grid" aria-label="Modelos prontos com um clique">
+                      {templateArea === 'all' && (
+                        <>
+                          {reelsTeam && (
+                            <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
+                              <span className="ms-mission-icon"><Clapperboard size={16} /></span>
+                              <div>
+                                <em className="ms-mission-tag">VÍDEOS · 9:16</em>
+                                <strong>Vídeo Hypado (Reels IA)</strong>
+                                <span>Roteiro viral, cortes dinâmicos e exportação</span>
+                              </div>
+                            </button>
+                          )}
+                          <button type="button" className="ms-mission-card" onClick={() => setView('studio')}>
+                            <span className="ms-mission-icon"><Images size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">CRIAÇÃO · 1-CLIQUE</em>
+                              <strong>Estúdio Sazonal &amp; Cenários</strong>
+                              <span>Produto, família ou pet em cenários prontos</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Monte uma campanha completa 360° para meu produto: estratégia, direção de design dos criativos, 5 anúncios Meta/Google e copy de alta conversão.')}
+                          >
+                            <span className="ms-mission-icon"><Megaphone size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">MARKETING · 360°</em>
+                              <strong>Campanha Completa (Design + Copy)</strong>
+                              <span>Direção visual, criativos, oferta e textos</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Atue como CFO do Lucro: analise minha precificação, margem líquida, ponto de equilíbrio e quanto posso investir em tráfego pago com segurança.')}
+                          >
+                            <span className="ms-mission-icon"><BarChart3 size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">FINANÇAS · CFO</em>
+                              <strong>Raio-X de Lucro &amp; Margem</strong>
+                              <span>Precificação, ponto de equilíbrio, CAC e ROAS</span>
+                            </div>
+                          </button>
+                        </>
+                      )}
+
+                      {templateArea === 'videos' && (
+                        <>
+                          {reelsTeam && (
+                            <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
+                              <span className="ms-mission-icon"><Clapperboard size={16} /></span>
+                              <div>
+                                <em className="ms-mission-tag">ESTÚDIO · 9:16</em>
+                                <strong>Reels Studio IA (4 Formatos)</strong>
+                                <span>Produza e edite vídeos verticais com sua marca</span>
+                              </div>
+                            </button>
+                          )}
+                          {influencerTeam && (
+                            <button type="button" className="ms-mission-card" onClick={() => openTeam(influencerTeam)}>
+                              <span className="ms-mission-icon"><Video size={16} /></span>
+                              <div>
+                                <em className="ms-mission-tag">VEO · AVATAR</em>
+                                <strong>Vídeo com Influencer IA</strong>
+                                <span>Apresentadora virtual ultra-realista com seu produto</span>
+                              </div>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Crie um roteiro de vídeo hypado 9:16 (estilo TikTok/Reels UGC) com gancho de 3 segundos impossível de ignorar, cortes rápidos, prova visual e CTA de venda.')}
+                          >
+                            <span className="ms-mission-icon"><Flame size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">MODELO · VIRAL</em>
+                              <strong>Vídeo Hypado (Hook 3 Segundos)</strong>
+                              <span>Modelo UGC dinâmico focado em retenção máxima</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Crie 3 roteiros de vídeo-anúncio de alta conversão para Meta e TikTok Ads (estrutura Dor → Prova → Oferta Irresistível) com direção de cena.')}
+                          >
+                            <span className="ms-mission-icon"><Zap size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">MODELO · ADS</em>
+                              <strong>Anúncio em Vídeo de Alta Conversão</strong>
+                              <span>3 variações de criativo prontas para rodar</span>
+                            </div>
+                          </button>
+                        </>
+                      )}
+
+                      {templateArea === 'criacao' && (
+                        <>
+                          <button type="button" className="ms-mission-card" onClick={() => setView('studio')}>
+                            <span className="ms-mission-icon"><Images size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">ESTÚDIO · FOTOS</em>
+                              <strong>Estúdio Sazonal &amp; Cenários 1-Clique</strong>
+                              <span>Troque o fundo com comparação Antes vs Depois</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Monte uma campanha completa 360° com direção criativa e design (paleta, tipografia, layout de 5 criativos), copy de anúncios e landing page.')}
+                          >
+                            <span className="ms-mission-icon"><Megaphone size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">AGÊNCIA · 360°</em>
+                              <strong>Campanha 360° (Design + Copy + Ads)</strong>
+                              <span>Time de Marketing Full-Stack entrega tudo pronto</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Crie um carrossel viral minimalista de 7 slides para Instagram com capa magnética, direção visual slide a slide e legenda pronta com CTA para salvar.')}
+                          >
+                            <span className="ms-mission-icon"><LayoutGrid size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">MODELO · SOCIAL</em>
+                              <strong>Carrossel Viral Editorial (7 Slides)</strong>
+                              <span>Estrutura visual limpa para salvamentos e leads</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Crie um kit completo de posicionamento e identidade visual para minha marca: paleta minimalista, tom de voz, promessa única e bio otimizada.')}
+                          >
+                            <span className="ms-mission-icon"><Compass size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">MODELO · MARCA</em>
+                              <strong>Direção Visual &amp; Posicionamento</strong>
+                              <span>Estética premium, paleta e mensagem de autoridade</span>
+                            </div>
+                          </button>
+                        </>
+                      )}
+
+                      {templateArea === 'financas' && (
+                        <>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Atue como meu CFO: faça um raio-X de lucro e margem do meu negócio, calcule ponto de equilíbrio e aponte onde aumentar a margem líquida imediatamente.')}
+                          >
+                            <span className="ms-mission-icon"><BarChart3 size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">CFO · LUCRO</em>
+                              <strong>Raio-X de Lucro &amp; Precificação</strong>
+                              <span>Margem líquida, markup real e ponto de equilíbrio</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Calcule meu orçamento ideal de escala em tráfego pago: simule cenários conservador, realista e agressivo com CAC, ticket médio, LTV e ROAS mínimo.')}
+                          >
+                            <span className="ms-mission-icon"><TrendingUp size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">CFO · ESCALA</em>
+                              <strong>Simulador de Escala, CAC &amp; ROAS</strong>
+                              <span>Projeção financeira antes de investir em anúncios</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="ms-mission-card"
+                            onClick={() => applyTemplatePrompt('Monte um plano prático de 30 dias para blindar meu fluxo de caixa, cortar custos invisíveis e criar reserva de caixa sem frear o crescimento.')}
+                          >
+                            <span className="ms-mission-icon"><CreditCard size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">CFO · CAIXA</em>
+                              <strong>Blindagem de Caixa &amp; Corte de Custos</strong>
+                              <span>Plano de 30 dias para proteger margem e liquidez</span>
+                            </div>
+                          </button>
+                          {legalTeam && (
+                            <button type="button" className="ms-mission-card" onClick={() => openTeam(legalTeam)}>
+                              <span className="ms-mission-icon"><Scale size={16} /></span>
+                              <div>
+                                <em className="ms-mission-tag">JURÍDICO · RISCO</em>
+                                <strong>Revisão de Contratos &amp; Cláusulas</strong>
+                                <span>Proteja o caixa identificando multas e riscos</span>
+                              </div>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
             </div>
             </AgentWorkspaceLayout>

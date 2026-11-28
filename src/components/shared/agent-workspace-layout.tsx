@@ -1,17 +1,20 @@
 import { useState, type ReactNode } from 'react';
 import {
+  Aperture,
   BarChart3,
   Check,
   CheckCircle2,
+  Compass,
   Cpu,
   Crown,
+  Layers,
   LoaderCircle,
   Megaphone,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
@@ -40,45 +43,12 @@ const DEFAULT_ROSTER: AgentSceneAgent[] = workflowFlow.map((id) => {
   };
 });
 
-const CSUITE_EXECUTIVES = [
-  { code: 'CEO', title: 'CEO · Estratégia', tip: 'Coordena o time, define prioridades e valida a estratégia geral.' },
-  { code: 'CMO', title: 'CMO · Growth', tip: 'Cria campanhas, posicionamento, copy persuasiva e funil de vendas.' },
-  { code: 'CFO', title: 'CFO · Finanças', tip: 'Analisa ROI, precificação, margens e eficiência de orçamento.' },
-  { code: 'CTO', title: 'CTO · Tech & IA', tip: 'Orquestra automações, integrações WhatsApp e agentes de IA.' },
-  { code: 'ART', title: 'Dir. Arte · Visual', tip: 'Dirige estética, roteiros visuais, Reels e cenas de produto.' },
-] as const;
-
-function MinimalistAgentFace({ code, active, done }: { code: string; active: boolean; done: boolean }) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      {/* Signature minimalist crown / antenna accent per executive */}
-      {code === 'CEO' && <path d="M8.5 4.2 12 2.2l3.5 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />}
-      {code === 'CTO' && <path d="M12 2v2.4M8 3.2h8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />}
-      {code === 'ART' && <circle cx="12" cy="2.6" r="1.2" fill="currentColor" />}
-      <rect
-        x="3.5"
-        y="4.8"
-        width="17"
-        height="15.2"
-        rx="6.8"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        className={active ? 'opacity-100' : 'opacity-80'}
-      />
-      <circle cx="9.2" cy="11.6" r={active ? '1.65' : '1.3'} fill="currentColor" className={active ? 'animate-pulse' : ''} />
-      <circle cx="14.8" cy="11.6" r={active ? '1.65' : '1.3'} fill="currentColor" className={active ? 'animate-pulse' : ''} />
-      {done ? (
-        <path d="M9 15.6c1 .9 2 .9 3 .9s2 0 3-.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      ) : active ? (
-        <path d="M9.5 15.6h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      ) : (
-        <path d="M10 15.6c.7.5 1.3.7 2 .7s1.3-.2 2-.7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      )}
-    </svg>
-  );
-}
-
-function getAgentMeta(agent: AgentSceneAgent): { badge: string; cleanName: string; shortRole: string; kind: 'ceo' | 'cdo' | 'cmo' | 'cfo' | 'cto' | 'cio' | 'copy' | 'analyst' | 'review' } {
+function getAgentMeta(agent: AgentSceneAgent): {
+  badge: string;
+  cleanName: string;
+  shortRole: string;
+  kind: 'ceo' | 'cdo' | 'cmo' | 'cfo' | 'cto' | 'cio' | 'copy' | 'plan' | 'context' | 'reply' | 'review';
+} {
   const combined = `${agent.name} ${agent.role}`.toLowerCase();
   const cleanName = agent.name.replace(/\s*\((CEO|CDO|CMO|CFO|CTO|CIO)\)\s*/gi, '').trim();
   const shortRole = agent.role.replace(/^(CEO|CDO|CMO|CFO|CTO|CIO)\s*[·•-]\s*/i, '').trim();
@@ -88,9 +58,13 @@ function getAgentMeta(agent: AgentSceneAgent): { badge: string; cleanName: strin
   if (/\bcmo\b|marca|marketing|tráfego|oferta/.test(combined)) return { badge: /\bcmo\b/.test(combined) ? 'CMO' : 'GROWTH', cleanName, shortRole, kind: 'cmo' };
   if (/\bcfo\b|finanç|lucro|analista/.test(combined)) return { badge: /\bcfo\b/.test(combined) ? 'CFO' : 'DADOS', cleanName, shortRole, kind: 'cfo' };
   if (/\bcto\b|tech|automaç/.test(combined)) return { badge: 'CTO', cleanName, shortRole, kind: 'cto' };
-  if (/\bcio\b|jurídic|compliance|revisor/.test(combined)) return { badge: /\bcio\b/.test(combined) ? 'CIO' : 'QA', cleanName, shortRole, kind: 'review' };
+  if (/\bcio\b|jurídic|compliance/.test(combined)) return { badge: 'CIO', cleanName, shortRole, kind: 'cio' };
   if (/copy|roteir/.test(combined)) return { badge: 'COPY', cleanName, shortRole, kind: 'copy' };
-  return { badge: 'AGENTE', cleanName, shortRole, kind: 'analyst' };
+  if (/planej|estratég/.test(combined)) return { badge: 'PLANO', cleanName, shortRole, kind: 'plan' };
+  if (/contexto|pesquis|extraç/.test(combined)) return { badge: 'CONTEXTO', cleanName, shortRole, kind: 'context' };
+  if (/respost|atend|conversa/.test(combined)) return { badge: 'RESPOSTA', cleanName, shortRole, kind: 'reply' };
+  if (/revis|qualidade|qa/.test(combined)) return { badge: 'REVISÃO', cleanName, shortRole, kind: 'review' };
+  return { badge: 'ESPECIALISTA', cleanName, shortRole, kind: 'plan' };
 }
 
 function MinimalistRoleIcon({ kind, active }: { kind: ReturnType<typeof getAgentMeta>['kind']; active: boolean }) {
@@ -100,16 +74,21 @@ function MinimalistRoleIcon({ kind, active }: { kind: ReturnType<typeof getAgent
     case 'ceo':
       return <Crown size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} aria-hidden="true" />;
     case 'cdo':
-      return <Sparkles size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} aria-hidden="true" />;
+      return <Aperture size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} aria-hidden="true" />;
     case 'cmo':
       return <Megaphone size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
     case 'cfo':
-    case 'analyst':
       return <BarChart3 size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
     case 'cto':
       return <Cpu size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
     case 'copy':
       return <PenTool size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case 'plan':
+      return <Compass size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case 'context':
+      return <Layers size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case 'reply':
+      return <MessageSquare size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
     case 'cio':
     case 'review':
       return <ShieldCheck size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
@@ -311,45 +290,6 @@ export function AgentWorkspaceLayout({
             </div>
           </header>
         )}
-
-        {/* Minimalist Animated C-Suite Executive Corner Dock directly ABOVE the chat */}
-        <div
-          className="flex items-center justify-between gap-2 overflow-x-auto border-b border-white/8 bg-white/[0.02] px-4 py-2"
-          aria-label="Diretoria de agentes C-Suite"
-        >
-          <span className="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-[10px] font-medium text-zinc-400">
-            <span className={cn('h-1.5 w-1.5 rounded-full', state === 'working' ? 'bg-[#ff1a3a] animate-pulse' : 'bg-emerald-400')} />
-            {state === 'working' ? 'C-Suite colaborando agora…' : 'Diretoria C-Suite pronta'}
-          </span>
-          <div className="ml-auto flex items-center gap-1.5">
-            {CSUITE_EXECUTIVES.map((exec, idx) => {
-              const isActive = state === 'working' && idx === currentIndex % CSUITE_EXECUTIVES.length;
-              const isDone = state === 'done' || (state === 'working' && idx < currentIndex % CSUITE_EXECUTIVES.length);
-              return (
-                <div
-                  key={exec.code}
-                  title={`${exec.title} — ${exec.tip}`}
-                  className={cn(
-                    'group relative inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-200 hover:-translate-y-0.5',
-                    isActive
-                      ? 'border-[#ff1a3a]/70 bg-[#ff1a3a]/15 text-white shadow-[0_0_16px_rgba(255,26,58,0.28)]'
-                      : isDone
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                      : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/25 hover:text-white',
-                  )}
-                >
-                  <span className={cn('relative flex items-center justify-center', isActive && 'text-[#ff4d67]')}>
-                    <MinimalistAgentFace code={exec.code} active={isActive} done={isDone} />
-                    {isActive && (
-                      <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#ff1a3a] animate-ping" />
-                    )}
-                  </span>
-                  <span className="font-semibold tracking-tight">{exec.code}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
 
         {children}
       </div>

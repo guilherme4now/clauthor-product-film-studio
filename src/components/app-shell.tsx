@@ -70,9 +70,6 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
-  { label: 'Vídeos', href: '/space?view=home&area=videos', icon: Clapperboard, badge: 'NEW' },
-  { label: 'Criação', href: '/space?view=home&area=criacao', icon: Sparkles },
-  { label: 'Finanças', href: '/space?view=home&area=financas', icon: BarChart3 },
   { label: 'Times de IA', href: '/space?view=agents', icon: CircleUserRound },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: User },
