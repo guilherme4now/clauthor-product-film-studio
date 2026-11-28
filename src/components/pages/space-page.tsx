@@ -39,6 +39,7 @@ import { AgentLivePanel } from '@/components/space/agent-live-panel';
 import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-panel';
 import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
+import { ClauthorGuideOrb } from '@/components/space/clauthor-guide-orb';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 
 const SeasonalStudioPanel = lazy(() =>
@@ -1548,6 +1549,12 @@ function SpaceContent() {
           </div>
         </div>
       )}
+      <ClauthorGuideOrb
+        currentView={view}
+        companyName={profile.company_name ?? ''}
+        lastPrompt={lastUserMessage || freeText}
+        onSelectView={(next) => setView(next)}
+      />
     </div>
   );
 }

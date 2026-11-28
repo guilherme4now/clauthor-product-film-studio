@@ -618,7 +618,7 @@ export function AccountCenter({
         </div>
 
         <nav className="ac-nav-list">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.slice(0, 2).map((group) => (
             <div key={group.title} className="space-y-1 pt-2 first:pt-0">
               <span className="hidden lg:block px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
                 {group.title}
@@ -629,6 +629,7 @@ export function AccountCenter({
                   <button
                     key={item.id}
                     type="button"
+                    title={`Abrir ${item.label}`}
                     className={cn('ac-nav-item', tab === item.id && 'is-active')}
                     onClick={() => {
                       setTab(item.id);
@@ -642,6 +643,38 @@ export function AccountCenter({
               })}
             </div>
           ))}
+          <details className="pt-2" open={['profile', 'security', 'preferences', 'privacy', 'timeline', 'support'].includes(tab)}>
+            <summary className="cursor-pointer list-none px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground">
+              Mais opções (Segurança, Perfil, LGPD &amp; Suporte) ▾
+            </summary>
+            <div className="space-y-1 pt-1">
+              {NAV_GROUPS.slice(2).map((group) => (
+                <div key={group.title} className="space-y-1 pt-1">
+                  <span className="hidden lg:block px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
+                    {group.title}
+                  </span>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={`Abrir ${item.label}`}
+                        className={cn('ac-nav-item', tab === item.id && 'is-active')}
+                        onClick={() => {
+                          setTab(item.id);
+                          setNotice(null);
+                        }}
+                      >
+                        <Icon size={15} />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </details>
         </nav>
 
         <div className="ac-nav-footer">

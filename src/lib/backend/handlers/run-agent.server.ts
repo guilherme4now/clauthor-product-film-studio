@@ -1,4 +1,5 @@
 import { geminiFetch } from "./shared/gateway-fetch.server";
+import { trySmartCheapChat } from "./shared/smart-ai-router.server";
 import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
 // Edge Function: run-agent
@@ -247,24 +248,41 @@ export async function handler(req: Request): Promise<Response> {
       });
     }
 
-    const aiResult = await callGeminiWithRetry(aiApiKey, GEMINI_MODEL, systemPrompt, contents, reservedTokens, 0.7);
+    // FinOps Smart Router: try ultra-cheap configured providers (DeepSeek / Groq / OpenRouter) for routine chat first,
+    // seamlessly falling back to Lovable AI Gateway (Gemini) with zero downtime.
+    const cheapResult = await trySmartCheapChat({
+      systemPrompt,
+      history: conversationHistory,
+      message,
+      maxTokens: reservedTokens,
+    });
 
-    if (!aiResult.ok) {
-      console.error("AI provider error:", aiResult.status, aiResult.text);
-      await serviceFetch(`${supabaseUrl}/rest/v1/rpc/release_agent_tokens`, {
-        method: "POST",
-        headers: serviceHeaders,
-        body: JSON.stringify({ p_user_id: userId, p_reserved: reservedTokens }),
-      });
-      return new Response(JSON.stringify({ error: "O modelo de IA retornou um erro. Tente novamente." }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    let outputText = "";
+    let tokensUsed = 0;
+
+    if (cheapResult) {
+      outputText = cheapResult.text;
+      tokensUsed = cheapResult.tokensUsed;
+    } else {
+      const aiResult = await callGeminiWithRetry(aiApiKey, GEMINI_MODEL, systemPrompt, contents, reservedTokens, 0.7);
+
+      if (!aiResult.ok) {
+        console.error("AI provider error:", aiResult.status, aiResult.text);
+        await serviceFetch(`${supabaseUrl}/rest/v1/rpc/release_agent_tokens`, {
+          method: "POST",
+          headers: serviceHeaders,
+          body: JSON.stringify({ p_user_id: userId, p_reserved: reservedTokens }),
+        });
+        return new Response(JSON.stringify({ error: "O modelo de IA retornou um erro. Tente novamente." }), {
+          status: 502,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const aiData = aiResult.data!;
+      outputText = extractGeminiText(aiData);
+      tokensUsed = extractGeminiTokens(aiData);
     }
-
-    const aiData = aiResult.data!;
-    const outputText = extractGeminiText(aiData);
-    const tokensUsed = extractGeminiTokens(aiData);
     const billableTokens = Math.min(tokensUsed, reservedTokens);
 
     // Record the run and increment token usage

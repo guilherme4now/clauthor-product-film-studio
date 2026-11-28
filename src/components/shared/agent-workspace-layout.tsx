@@ -26,6 +26,40 @@ const DEFAULT_ROSTER: AgentSceneAgent[] = workflowFlow.map((id) => {
   };
 });
 
+const CSUITE_EXECUTIVES = [
+  { code: 'CEO', title: 'CEO · Estratégia', tip: 'Coordena o time, define prioridades e valida a estratégia geral.' },
+  { code: 'CMO', title: 'CMO · Growth', tip: 'Cria campanhas, posicionamento, copy persuasiva e funil de vendas.' },
+  { code: 'CFO', title: 'CFO · Finanças', tip: 'Analisa ROI, precificação, margens e eficiência de orçamento.' },
+  { code: 'CTO', title: 'CTO · Tech & IA', tip: 'Orquestra automações, integrações WhatsApp e agentes de IA.' },
+  { code: 'ART', title: 'Dir. Arte · Visual', tip: 'Dirige estética, roteiros visuais, Reels e cenas de produto.' },
+] as const;
+
+function MinimalistAgentFace({ active, done }: { active: boolean; done: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect
+        x="3"
+        y="4"
+        width="18"
+        height="16"
+        rx="7"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        className={active ? 'opacity-100' : 'opacity-75'}
+      />
+      <circle cx="9.2" cy="11.2" r={active ? '1.6' : '1.3'} fill="currentColor" className={active ? 'animate-pulse' : ''} />
+      <circle cx="14.8" cy="11.2" r={active ? '1.6' : '1.3'} fill="currentColor" className={active ? 'animate-pulse' : ''} />
+      {done ? (
+        <path d="M9 15.2c1 .9 2 .9 3 .9s2 0 3-.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      ) : active ? (
+        <path d="M9.5 15.2h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      ) : (
+        <path d="M10 15.3c.7.5 1.3.7 2 .7s1.3-.2 2-.7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
 function AgentStatusIcon({ status }: { status: 'ready' | 'queued' | 'working' | 'done' }) {
   if (status === 'working') return <LoaderCircle size={12} className="aw-spin" aria-hidden="true" />;
   if (status === 'done') return <Check size={12} aria-hidden="true" />;
@@ -154,9 +188,9 @@ export function AgentWorkspaceLayout({
             );
           })}
         </div>
-        <div className="aw-orchestrator-note">
+        <div className="aw-orchestrator-note" title="Diretoria C-Suite ativa coordenando as entregas">
           <Radio size={13} aria-hidden="true" />
-          <span>Coordenador ativo distribuindo tarefas em tempo real.</span>
+          <span>C-Suite ativa (CEO · CMO · CFO · CTO) orquestrando entregas.</span>
         </div>
       </aside>
 
@@ -203,6 +237,46 @@ export function AgentWorkspaceLayout({
             </div>
           </header>
         )}
+
+        {/* Minimalist Animated C-Suite Executive Bar directly ABOVE the chat */}
+        <div
+          className="flex items-center justify-between gap-2 overflow-x-auto border-b border-white/8 bg-white/[0.02] px-4 py-2"
+          aria-label="Diretoria de agentes C-Suite"
+        >
+          <div className="flex items-center gap-2">
+            {CSUITE_EXECUTIVES.map((exec, idx) => {
+              const isActive = state === 'working' && idx === currentIndex % CSUITE_EXECUTIVES.length;
+              const isDone = state === 'done' || (state === 'working' && idx < currentIndex % CSUITE_EXECUTIVES.length);
+              return (
+                <div
+                  key={exec.code}
+                  title={`${exec.title} — ${exec.tip}`}
+                  className={cn(
+                    'group relative inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-200',
+                    isActive
+                      ? 'border-[#ff1a3a]/70 bg-[#ff1a3a]/15 text-white shadow-[0_0_16px_rgba(255,26,58,0.28)]'
+                      : isDone
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                      : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/25 hover:text-white',
+                  )}
+                >
+                  <span className={cn('relative flex items-center justify-center', isActive && 'text-[#ff4d67]')}>
+                    <MinimalistAgentFace active={isActive} done={isDone} />
+                    {isActive && (
+                      <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#ff1a3a] animate-ping" />
+                    )}
+                  </span>
+                  <span className="font-semibold tracking-tight">{exec.code}</span>
+                </div>
+              );
+            })}
+          </div>
+          <span className="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-[10px] font-medium text-zinc-400">
+            <span className={cn('h-1.5 w-1.5 rounded-full', state === 'working' ? 'bg-[#ff1a3a] animate-pulse' : 'bg-emerald-400')} />
+            {state === 'working' ? 'C-Suite colaborando agora…' : 'Passe o mouse nos executivos para ver o papel'}
+          </span>
+        </div>
+
         {children}
       </div>
 
