@@ -1,5 +1,19 @@
 import { useState, type ReactNode } from 'react';
-import { Check, CheckCircle2, LoaderCircle, PanelLeftClose, PanelLeftOpen, Radio, X } from 'lucide-react';
+import {
+  BarChart3,
+  Check,
+  CheckCircle2,
+  Cpu,
+  Crown,
+  LoaderCircle,
+  Megaphone,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PenTool,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents as defaultAgents, workflowFlow } from '@/lib/orchestration-data';
 import { cn } from '@/lib/utils';
@@ -62,6 +76,44 @@ function MinimalistAgentFace({ code, active, done }: { code: string; active: boo
       )}
     </svg>
   );
+}
+
+function getAgentMeta(agent: AgentSceneAgent): { badge: string; cleanName: string; shortRole: string; kind: 'ceo' | 'cdo' | 'cmo' | 'cfo' | 'cto' | 'cio' | 'copy' | 'analyst' | 'review' } {
+  const combined = `${agent.name} ${agent.role}`.toLowerCase();
+  const cleanName = agent.name.replace(/\s*\((CEO|CDO|CMO|CFO|CTO|CIO)\)\s*/gi, '').trim();
+  const shortRole = agent.role.replace(/^(CEO|CDO|CMO|CFO|CTO|CIO)\s*[·•-]\s*/i, '').trim();
+
+  if (/\bceo\b/.test(combined)) return { badge: 'CEO', cleanName: cleanName || 'Clauthor', shortRole, kind: 'ceo' };
+  if (/\bcdo\b|design|estética|criadora|visual/.test(combined)) return { badge: /\bcdo\b/.test(combined) ? 'CDO' : 'DESIGN', cleanName, shortRole, kind: 'cdo' };
+  if (/\bcmo\b|marca|marketing|tráfego|oferta/.test(combined)) return { badge: /\bcmo\b/.test(combined) ? 'CMO' : 'GROWTH', cleanName, shortRole, kind: 'cmo' };
+  if (/\bcfo\b|finanç|lucro|analista/.test(combined)) return { badge: /\bcfo\b/.test(combined) ? 'CFO' : 'DADOS', cleanName, shortRole, kind: 'cfo' };
+  if (/\bcto\b|tech|automaç/.test(combined)) return { badge: 'CTO', cleanName, shortRole, kind: 'cto' };
+  if (/\bcio\b|jurídic|compliance|revisor/.test(combined)) return { badge: /\bcio\b/.test(combined) ? 'CIO' : 'QA', cleanName, shortRole, kind: 'review' };
+  if (/copy|roteir/.test(combined)) return { badge: 'COPY', cleanName, shortRole, kind: 'copy' };
+  return { badge: 'AGENTE', cleanName, shortRole, kind: 'analyst' };
+}
+
+function MinimalistRoleIcon({ kind, active }: { kind: ReturnType<typeof getAgentMeta>['kind']; active: boolean }) {
+  const size = 14;
+  const strokeWidth = 1.75;
+  switch (kind) {
+    case 'ceo':
+      return <Crown size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} aria-hidden="true" />;
+    case 'cdo':
+      return <Sparkles size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} aria-hidden="true" />;
+    case 'cmo':
+      return <Megaphone size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case 'cfo':
+    case 'analyst':
+      return <BarChart3 size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case 'cto':
+      return <Cpu size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case 'copy':
+      return <PenTool size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case 'cio':
+    case 'review':
+      return <ShieldCheck size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+  }
 }
 
 function AgentStatusIcon({ status }: { status: 'ready' | 'queued' | 'working' | 'done' }) {
@@ -152,7 +204,7 @@ export function AgentWorkspaceLayout({
       <aside className="aw-agents" aria-label="Agentes do time">
         <div className="aw-panel-heading">
           <div className="aw-panel-heading-title">
-            <span className="aw-eyebrow">SEU TIME</span>
+            <span className="aw-eyebrow">C-SUITE · SEU TIME</span>
             <h3>Agentes</h3>
           </div>
           <div className="aw-panel-heading-actions">
@@ -167,22 +219,44 @@ export function AgentWorkspaceLayout({
             </button>
           </div>
         </div>
+
+        {/* Ultra-minimalist C-Suite ribbon ABOVE the agent roster */}
+        <div className="aw-csuite-ribbon" title="Diretoria C-Suite ativa orquestrando as entregas">
+          <span className={cn('aw-csuite-pulse', state === 'working' && 'is-working')} aria-hidden="true" />
+          <div className="aw-csuite-codes">
+            <span>CEO</span>
+            <span>CDO</span>
+            <span>CMO</span>
+            <span>CFO</span>
+            <span>CTO</span>
+          </div>
+        </div>
+
         <div className="aw-agent-list">
           {roster.map((agent, index) => {
             const status = getStatus(index);
+            const meta = getAgentMeta(agent);
+            const isExec = ['CEO', 'CDO', 'CMO', 'CFO', 'CTO', 'CIO'].includes(meta.badge);
             return (
-              <div key={agent.id} className={cn('aw-agent', `is-${status}`)}>
-                <AgentGlyph color={agent.color ?? 'var(--signal)'} active={status === 'working'} size="sm" />
+              <div
+                key={agent.id}
+                className={cn('aw-agent', `is-${status}`, isExec && 'is-executive')}
+                title={`${agent.name} — ${agent.role}`}
+              >
+                <span className={cn('aw-role-icon', isExec && 'is-exec', status === 'working' && 'is-working')}>
+                  <MinimalistRoleIcon kind={meta.kind} active={status === 'working'} />
+                </span>
                 <div className="aw-agent-copy">
-                  <div className="aw-agent-head-row">
-                    <strong>{agent.name}</strong>
+                  <div className="aw-agent-kicker-row">
+                    <span className={cn('aw-agent-kicker', isExec && 'is-exec')}>{meta.badge}</span>
                     {(status === 'working' || status === 'done') && (
                       <span className={cn('aw-agent-status-pill', `is-${status}`)}>
-                        {status === 'working' ? 'Ativo' : 'Concluído'}
+                        {status === 'working' ? 'Ativo' : 'Pronto'}
                       </span>
                     )}
                   </div>
-                  <span>{agent.role}</span>
+                  <strong>{meta.cleanName}</strong>
+                  <span>{meta.shortRole}</span>
                   {status === 'working' && <small>{agent.activity}</small>}
                 </div>
                 <span className={cn('aw-agent-state', `is-${status}`)} title={statusLabel(status)}>
@@ -191,10 +265,6 @@ export function AgentWorkspaceLayout({
               </div>
             );
           })}
-        </div>
-        <div className="aw-orchestrator-note" title="Diretoria C-Suite ativa coordenando as entregas">
-          <Radio size={13} aria-hidden="true" />
-          <span>C-Suite ativa (CEO · CMO · CFO · CTO) orquestrando entregas.</span>
         </div>
       </aside>
 

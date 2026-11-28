@@ -106,33 +106,114 @@
   cursor: pointer;
 }
 
+.ms-home-workspace.is-live-popover .aw-csuite-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin: 6px 0 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+
+.ms-home-workspace.is-live-popover .aw-csuite-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+  flex-shrink: 0;
+}
+
+.ms-home-workspace.is-live-popover .aw-csuite-pulse.is-working {
+  background: #ff1a3a;
+  box-shadow: 0 0 10px rgba(255, 26, 58, 0.8);
+}
+
+.ms-home-workspace.is-live-popover .aw-csuite-codes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+
+.ms-home-workspace.is-live-popover .aw-csuite-codes span {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  transition: color 150ms ease;
+}
+
+.ms-home-workspace.is-live-popover .aw-csuite-codes span:first-child {
+  color: var(--text);
+}
+
 .ms-home-workspace.is-live-popover .aw-agent-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 2px;
+  padding-bottom: 12px;
 }
 
 .ms-home-workspace.is-live-popover .aw-agent {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  height: auto;
+  min-height: 0;
+  flex-shrink: 0;
+  padding: 9px 10px;
   border-radius: 12px;
-  border: 1px solid transparent;
-  background: transparent;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  border: 1px solid color-mix(in srgb, var(--border) 42%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 22%, transparent);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent.is-executive {
+  border-color: color-mix(in srgb, var(--border-2) 70%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 44%, transparent);
 }
 
 .ms-home-workspace.is-live-popover .aw-agent:hover {
-  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  border-color: var(--border-2);
+  transform: translateX(2px);
 }
 
 .ms-home-workspace.is-live-popover .aw-agent.is-working {
   background: color-mix(in srgb, var(--surface-2) 92%, transparent);
-  border-color: var(--border-2);
-  box-shadow: inset 2px 0 0 var(--text);
+  border-color: rgba(255, 26, 58, 0.45);
+  box-shadow: 0 0 0 1px rgba(255, 26, 58, 0.14), inset 2px 0 0 #ff1a3a;
+}
+
+.ms-home-workspace.is-live-popover .aw-role-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.ms-home-workspace.is-live-popover .aw-role-icon.is-exec {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--surface-2) 95%, transparent), color-mix(in srgb, var(--bg) 90%, transparent));
+}
+
+.ms-home-workspace.is-live-popover .aw-role-icon.is-working {
+  color: #ff4d67;
+  border-color: rgba(255, 26, 58, 0.55);
+  background: rgba(255, 26, 58, 0.12);
 }
 
 .ms-home-workspace.is-live-popover .aw-agent-copy {
@@ -142,34 +223,52 @@
   gap: 2px;
 }
 
-.ms-home-workspace.is-live-popover .aw-agent-head-row {
+.ms-home-workspace.is-live-popover .aw-agent-kicker-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
 }
 
+.ms-home-workspace.is-live-popover .aw-agent-kicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  line-height: 1;
+}
+
+.ms-home-workspace.is-live-popover .aw-agent-kicker.is-exec {
+  color: #ff4d67;
+}
+
 .ms-home-workspace.is-live-popover .aw-agent-copy strong {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text);
-  line-height: 1.3;
-  white-space: normal;
-  overflow-wrap: break-word;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ms-home-workspace.is-live-popover .aw-agent-copy > span {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-3);
-  line-height: 1.35;
-  white-space: normal;
-  overflow-wrap: break-word;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ms-home-workspace.is-live-popover .aw-agent-copy > small {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-2);
-  line-height: 1.35;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ms-home-workspace.is-live-popover .aw-agent-status-pill {
