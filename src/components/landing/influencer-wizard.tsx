@@ -289,7 +289,15 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                 onClick={handleNext}
                 disabled={busy}
               >
-                {step === 1 ? 'Continuar' : 'Revisar com o time'} <ArrowRight size={15} />
+                {busy ? (
+                  <>
+                    <LoaderCircle size={15} className="ms-spinner" /> Salvando…
+                  </>
+                ) : (
+                  <>
+                    {step === 1 ? 'Continuar' : 'Revisar com o time'} <ArrowRight size={15} />
+                  </>
+                )}
               </button>
             </div>
           </div>

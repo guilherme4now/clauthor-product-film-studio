@@ -148,10 +148,17 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
       setErrorMsg('Envie uma imagem PNG, JPG ou WebP.');
       return;
     }
+    if (file.size > 8 * 1024 * 1024) {
+      setErrorMsg('A imagem excede 8 MB. Envie uma foto menor para gerar mais rápido.');
+      return;
+    }
     setErrorMsg('');
     setUploadedName(file.name);
     setUploadedMime(file.type);
     const reader = new FileReader();
+    reader.onerror = () => {
+      setErrorMsg('Não foi possível ler o arquivo selecionado. Tente outra foto.');
+    };
     reader.onload = () => {
       const dataUrl = String(reader.result ?? '');
       const base64 = dataUrl.split(',')[1] ?? '';
@@ -182,7 +189,10 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
         type="file"
         hidden
         accept="image/png,image/jpeg,image/webp"
-        onChange={(e) => handleFileChange(e.target.files?.[0])}
+        onChange={(e) => {
+          handleFileChange(e.target.files?.[0]);
+          e.target.value = '';
+        }}
       />
 
       {/* Header + Live Subagent Strip */}

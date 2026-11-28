@@ -60,8 +60,11 @@ function projectPayload(project: ReelsProject) {
 function safeFileName(name: string): string {
   return name.normalize('NFD').replace(/[^a-zA-Z0-9._-]/g, '-').toLowerCase();
 }
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
 }
 function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
