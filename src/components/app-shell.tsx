@@ -70,6 +70,9 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
+  { label: 'Vídeos', href: '/space?view=home&area=videos', icon: Clapperboard, badge: 'NEW' },
+  { label: 'Criação', href: '/space?view=home&area=criacao', icon: Sparkles },
+  { label: 'Finanças', href: '/space?view=home&area=financas', icon: BarChart3 },
   { label: 'Times de IA', href: '/space?view=agents', icon: CircleUserRound },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: User },
@@ -261,11 +264,16 @@ export function AppShell({
       const params = new URLSearchParams(query);
       const tab = params.get('tab');
       const view = params.get('view');
+      const area = params.get('area');
       if (basePath === pathname) {
+        if (area) {
+          return (searchParams.get('view') ?? 'home') === (view ?? 'home') && searchParams.get('area') === area;
+        }
         const queryKey = tab ? 'tab' : view ? 'view' : null;
         const queryVal = tab ?? view;
         if (!queryKey) return true;
         const currentVal = searchParams.get(queryKey);
+        if (queryKey === 'view' && queryVal === 'home' && searchParams.get('area')) return false;
         return currentVal === queryVal || (!currentVal && queryVal === 'home');
       }
       return false;
