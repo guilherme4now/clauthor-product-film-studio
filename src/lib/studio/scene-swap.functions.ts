@@ -43,6 +43,35 @@ function normalizeImageMime(rawMime: string, urlOrName: string): string {
   return 'image/jpeg';
 }
 
+function isTrustedSceneUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'clauthor.com' ||
+      host === 'www.clauthor.com' ||
+      host.endsWith('.lovable.app') ||
+      host.endsWith('.lovableproject.com') ||
+      host.endsWith('.supabase.co') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => sceneSwapSchema.parse(input))
@@ -60,6 +89,14 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       ? data.sceneImageUrl
       : `${data.originUrl.replace(/\/+$/, '')}${data.sceneImageUrl.startsWith('/') ? '' : '/'}${data.sceneImageUrl}`;
 
+    if (!isTrustedSceneUrl(resolvedSceneUrl)) {
+      return {
+        ok: false as const,
+        notConfigured: false,
+        message: 'URL de cenário não autorizada.',
+      };
+    }
+
     let sceneBase64 = '';
     let sceneMime = 'image/webp';
     try {
@@ -69,8 +106,11 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
       }
       sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
-      const buf = Buffer.from(await sceneResp.arrayBuffer());
-      sceneBase64 = buf.toString('base64');
+      const ab = await sceneResp.arrayBuffer();
+      if (ab.byteLength > 10 * 1024 * 1024) {
+        throw new Error('Imagem do cenário excede 10 MB.');
+      }
+      sceneBase64 = arrayBufferToBase64(ab);
     } catch (err) {
       return {
         ok: false as const,

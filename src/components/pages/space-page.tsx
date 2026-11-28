@@ -389,6 +389,15 @@ function SpaceContent() {
       setCheckoutFeedback({ type: 'error', text: 'Compra cancelada. Nenhum valor foi cobrado.' });
       return;
     }
+    if (checkout === 'plan_success' && sessionId && checkoutHandledRef.current !== sessionId) {
+      checkoutHandledRef.current = sessionId;
+      setCheckoutFeedback({
+        type: 'success',
+        text: 'Assinatura confirmada! Seu novo plano, limite de tokens e créditos de vídeo estão sendo ativados.',
+      });
+      void loadWorkspace();
+      return;
+    }
     if (checkout === 'team_success' && sessionId && checkoutHandledRef.current !== sessionId) {
       checkoutHandledRef.current = sessionId;
       void verifyTeamCheckout({ data: { sessionId } }).then((res) => {

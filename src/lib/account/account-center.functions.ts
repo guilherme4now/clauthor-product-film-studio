@@ -806,6 +806,9 @@ export const createPlanUpgradeCheckoutSession = createServerFn({ method: 'POST' 
       'metadata[user_id]': userId,
       'metadata[plan_id]': plan.id,
       'metadata[kind]': 'plan_upgrade',
+      'subscription_data[metadata][user_id]': userId,
+      'subscription_data[metadata][plan_id]': plan.id,
+      'subscription_data[metadata][kind]': 'plan_upgrade',
     });
     if (email) params.set('customer_email', email);
 

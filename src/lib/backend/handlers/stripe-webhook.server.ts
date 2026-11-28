@@ -180,31 +180,53 @@ export async function handler(req: Request): Promise<Response> {
       return Response.json({ received: true }, { status: 200 });
     }
 
-    // 2.5. SaaS Plan Upgrade Subscription
+    // 2.5. SaaS Plan Upgrade Subscription (idempotent + credits included + preserves extra purchased tokens)
     if (kind === "plan_upgrade" && session.metadata.plan_id) {
       const planId = session.metadata.plan_id;
-      const planLimits: Record<string, number> = {
-        essential: 2_000_000,
-        scale: 10_000_000,
-        enterprise: 30_000_000,
+      const planLimits: Record<string, { tokens: number; credits: number }> = {
+        essential: { tokens: 2_000_000, credits: 5 },
+        scale: { tokens: 10_000_000, credits: 20 },
+        enterprise: { tokens: 30_000_000, credits: 60 },
       };
-      const nextLimit = planLimits[planId] ?? 2_000_000;
-      await admin
-        .from("company_profiles")
-        .update({
-          plan: planId,
-          tokens_limit: nextLimit,
-          subscription_status: "active",
-          payment_provider: "stripe",
-          ...(session.customer ? { payment_customer_id: session.customer } : {}),
-        })
-        .eq("id", userId);
-      await admin.from("subscription_events").insert({
-        profile_id: userId,
-        actor_id: userId,
-        event: "plan_changed",
-        detail: `Plano atualizado para ${planId} via Stripe (${session.id}).`,
-      });
+      const planSpec = planLimits[planId] ?? { tokens: 2_000_000, credits: 5 };
+      const { data: existing } = await admin
+        .from("admin_audit_events")
+        .select("id")
+        .eq("event", "stripe_plan_upgrade")
+        .eq("detail", session.id)
+        .maybeSingle();
+      if (!existing) {
+        const { data: profile } = await admin
+          .from("company_profiles")
+          .select("tokens_limit, credits")
+          .eq("id", userId)
+          .single();
+        const nextLimit = Math.max(Number(profile?.tokens_limit ?? 0), planSpec.tokens);
+        const nextCredits = Number(profile?.credits ?? 0) + planSpec.credits;
+        await admin
+          .from("company_profiles")
+          .update({
+            plan: planId,
+            tokens_limit: nextLimit,
+            credits: nextCredits,
+            subscription_status: "active",
+            payment_provider: "stripe",
+            ...(session.customer ? { payment_customer_id: session.customer } : {}),
+          })
+          .eq("id", userId);
+        await admin.from("admin_audit_events").insert({
+          profile_id: userId,
+          actor_id: userId,
+          event: "stripe_plan_upgrade",
+          detail: session.id,
+        });
+        await admin.from("subscription_events").insert({
+          profile_id: userId,
+          actor_id: userId,
+          event: "plan_changed",
+          detail: `Plano atualizado para ${planId} via Stripe (+${planSpec.credits} créditos de vídeo · ${session.id}).`,
+        });
+      }
       return Response.json({ received: true }, { status: 200 });
     }
 
@@ -237,11 +259,20 @@ export async function handler(req: Request): Promise<Response> {
     return Response.json({ received: true }, { status: 200 });
   }
 
-  if (event.type === "customer.subscription.deleted" || event.type === "invoice.payment_failed") {
+  if (
+    event.type === "customer.subscription.deleted" ||
+    event.type === "invoice.payment_failed" ||
+    event.type === "invoice.paid"
+  ) {
     const obj = (event.data?.object ?? {}) as Record<string, unknown>;
     const customerId = typeof obj.customer === "string" ? obj.customer : null;
     if (customerId) {
-      const nextStatus = event.type === "customer.subscription.deleted" ? "canceled" : "past_due";
+      const nextStatus =
+        event.type === "customer.subscription.deleted"
+          ? "canceled"
+          : event.type === "invoice.payment_failed"
+          ? "past_due"
+          : "active";
       await admin
         .from("company_profiles")
         .update({ subscription_status: nextStatus })
