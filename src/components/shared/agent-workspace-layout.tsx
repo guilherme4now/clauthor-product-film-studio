@@ -34,27 +34,31 @@ const CSUITE_EXECUTIVES = [
   { code: 'ART', title: 'Dir. Arte · Visual', tip: 'Dirige estética, roteiros visuais, Reels e cenas de produto.' },
 ] as const;
 
-function MinimalistAgentFace({ active, done }: { active: boolean; done: boolean }) {
+function MinimalistAgentFace({ code, active, done }: { code: string; active: boolean; done: boolean }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      {/* Signature minimalist crown / antenna accent per executive */}
+      {code === 'CEO' && <path d="M8.5 4.2 12 2.2l3.5 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />}
+      {code === 'CTO' && <path d="M12 2v2.4M8 3.2h8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />}
+      {code === 'ART' && <circle cx="12" cy="2.6" r="1.2" fill="currentColor" />}
       <rect
-        x="3"
-        y="4"
-        width="18"
-        height="16"
-        rx="7"
+        x="3.5"
+        y="4.8"
+        width="17"
+        height="15.2"
+        rx="6.8"
         stroke="currentColor"
-        strokeWidth="1.7"
-        className={active ? 'opacity-100' : 'opacity-75'}
+        strokeWidth="1.65"
+        className={active ? 'opacity-100' : 'opacity-80'}
       />
-      <circle cx="9.2" cy="11.2" r={active ? '1.6' : '1.3'} fill="currentColor" className={active ? 'animate-pulse' : ''} />
-      <circle cx="14.8" cy="11.2" r={active ? '1.6' : '1.3'} fill="currentColor" className={active ? 'animate-pulse' : ''} />
+      <circle cx="9.2" cy="11.6" r={active ? '1.65' : '1.3'} fill="currentColor" className={active ? 'animate-pulse' : ''} />
+      <circle cx="14.8" cy="11.6" r={active ? '1.65' : '1.3'} fill="currentColor" className={active ? 'animate-pulse' : ''} />
       {done ? (
-        <path d="M9 15.2c1 .9 2 .9 3 .9s2 0 3-.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M9 15.6c1 .9 2 .9 3 .9s2 0 3-.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
       ) : active ? (
-        <path d="M9.5 15.2h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        <path d="M9.5 15.6h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
       ) : (
-        <path d="M10 15.3c.7.5 1.3.7 2 .7s1.3-.2 2-.7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M10 15.6c.7.5 1.3.7 2 .7s1.3-.2 2-.7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
       )}
     </svg>
   );
@@ -238,12 +242,16 @@ export function AgentWorkspaceLayout({
           </header>
         )}
 
-        {/* Minimalist Animated C-Suite Executive Bar directly ABOVE the chat */}
+        {/* Minimalist Animated C-Suite Executive Corner Dock directly ABOVE the chat */}
         <div
           className="flex items-center justify-between gap-2 overflow-x-auto border-b border-white/8 bg-white/[0.02] px-4 py-2"
           aria-label="Diretoria de agentes C-Suite"
         >
-          <div className="flex items-center gap-2">
+          <span className="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-[10px] font-medium text-zinc-400">
+            <span className={cn('h-1.5 w-1.5 rounded-full', state === 'working' ? 'bg-[#ff1a3a] animate-pulse' : 'bg-emerald-400')} />
+            {state === 'working' ? 'C-Suite colaborando agora…' : 'Diretoria C-Suite pronta'}
+          </span>
+          <div className="ml-auto flex items-center gap-1.5">
             {CSUITE_EXECUTIVES.map((exec, idx) => {
               const isActive = state === 'working' && idx === currentIndex % CSUITE_EXECUTIVES.length;
               const isDone = state === 'done' || (state === 'working' && idx < currentIndex % CSUITE_EXECUTIVES.length);
@@ -252,7 +260,7 @@ export function AgentWorkspaceLayout({
                   key={exec.code}
                   title={`${exec.title} — ${exec.tip}`}
                   className={cn(
-                    'group relative inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-200',
+                    'group relative inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-200 hover:-translate-y-0.5',
                     isActive
                       ? 'border-[#ff1a3a]/70 bg-[#ff1a3a]/15 text-white shadow-[0_0_16px_rgba(255,26,58,0.28)]'
                       : isDone
@@ -261,7 +269,7 @@ export function AgentWorkspaceLayout({
                   )}
                 >
                   <span className={cn('relative flex items-center justify-center', isActive && 'text-[#ff4d67]')}>
-                    <MinimalistAgentFace active={isActive} done={isDone} />
+                    <MinimalistAgentFace code={exec.code} active={isActive} done={isDone} />
                     {isActive && (
                       <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#ff1a3a] animate-ping" />
                     )}
@@ -271,10 +279,6 @@ export function AgentWorkspaceLayout({
               );
             })}
           </div>
-          <span className="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-[10px] font-medium text-zinc-400">
-            <span className={cn('h-1.5 w-1.5 rounded-full', state === 'working' ? 'bg-[#ff1a3a] animate-pulse' : 'bg-emerald-400')} />
-            {state === 'working' ? 'C-Suite colaborando agora…' : 'Passe o mouse nos executivos para ver o papel'}
-          </span>
         </div>
 
         {children}

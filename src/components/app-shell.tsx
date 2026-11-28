@@ -78,27 +78,27 @@ const userNav: NavItem[] = [
 const SIDEBAR_NEWS = [
   {
     tag: 'NEW',
-    title: 'Álbum Sazonal 1-Clique',
-    desc: 'Coloque produto, família ou pets em cenários direto no chat.',
+    title: 'Reels Studio 9:16 IA',
+    desc: 'Gere até 20 roteiros e exporte vídeos verticais com sua marca.',
+    href: '/space?view=reels',
+  },
+  {
+    tag: 'NEW',
+    title: 'Influencer IA com Veo',
+    desc: 'Vídeos ultra-realistas apresentando o seu produto real.',
+    href: '/space?view=influencer',
+  },
+  {
+    tag: 'NEW',
+    title: 'Estúdio Sazonal 1-Clique',
+    desc: 'Coloque produto, família ou pets em cenários comerciais.',
     href: '/space?view=studio',
   },
   {
     tag: 'NEW',
-    title: 'Seedance 2.5 + Influencer IA',
-    desc: 'Vídeos ultra-realistas com o seu produto em mãos.',
+    title: 'Diretoria C-Suite ao vivo',
+    desc: 'CEO, CMO, CFO e CTO colaborando em tempo real no seu chat.',
     href: '/space?view=home',
-  },
-  {
-    tag: 'NEW',
-    title: 'Time Jurídico Elite',
-    desc: 'Analise contratos e riscos direto na conversa.',
-    href: '/space?view=agents',
-  },
-  {
-    tag: 'NEW',
-    title: 'Tokens no Stripe',
-    desc: 'Recarregue de 1M a 10M de tokens em segundos.',
-    href: '/space?view=account',
   },
 ];
 
@@ -373,6 +373,13 @@ export function AppShell({
                 />
               ))}
             </div>
+            <Link
+              href="/space?view=account"
+              onClick={closeMobile}
+              className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ff1a3a] to-[#d41230] px-3 py-2 text-[11px] font-bold text-white shadow-[0_6px_20px_rgba(255,26,58,0.28)] transition hover:brightness-110"
+            >
+              <Sparkles size={12} /> Fazer Upgrade · Ver planos
+            </Link>
           </div>
         )}
 
