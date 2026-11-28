@@ -4,11 +4,13 @@ import {
   Baby,
   Check,
   CheckCircle2,
+  Copy,
   Dog,
   Download,
   LoaderCircle,
   Package,
   RefreshCw,
+  SlidersHorizontal,
   Sparkles,
   Upload,
   Users,
@@ -51,6 +53,75 @@ const TEAM_MEMBERS = [
   { name: 'Revisor Visual', role: 'Acabamento final' },
 ];
 
+function buildReadyCaption(sceneTitle: string, category: SubjectCategory): string {
+  const hookByCat: Record<SubjectCategory, string> = {
+    produto: `✨ Novidade que chama atenção só de olhar: ${sceneTitle}.`,
+    familia: `💛 Momentos que merecem ficar para sempre — ${sceneTitle}.`,
+    bebe: `🤍 Um registro cheio de carinho e delicadeza: ${sceneTitle}.`,
+    pet: `🐾 Quem resiste a essa fofura em ${sceneTitle}?`,
+  };
+  const tagsByCat: Record<SubjectCategory, string> = {
+    produto: '#lancamento #campanha #qualidade #clauthor',
+    familia: '#familia #memorias #ensaio #clauthor',
+    bebe: '#bebe #maternidade #ensaioinfantil #clauthor',
+    pet: '#petlover #cachorro #pets #clauthor',
+  };
+  return `${hookByCat[category]}\n\nChame no direct ou no WhatsApp para saber mais! 🚀\n\n${tagsByCat[category]}`;
+}
+
+function BeforeAfterSlider({
+  beforeSrc,
+  afterSrc,
+  alt,
+  beforeLabel,
+}: {
+  beforeSrc: string;
+  afterSrc: string;
+  alt: string;
+  beforeLabel: string;
+}) {
+  const [pos, setPos] = useState(50);
+  return (
+    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-white/10 bg-black select-none">
+      {/* After image (full width) */}
+      <img src={afterSrc} alt={alt} className="h-full w-full object-cover" />
+      {/* Before image clipped by slider position */}
+      <div
+        className="absolute inset-0 overflow-hidden"
+        style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
+      >
+        <img src={beforeSrc} alt={`Antes — ${alt}`} className="h-full w-full object-cover" />
+      </div>
+      {/* Vertical Signal Crimson Divider */}
+      <div
+        className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#ff1a3a] shadow-[0_0_12px_rgba(255,26,58,0.8)]"
+        style={{ left: `${pos}%` }}
+      >
+        <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-full border-2 border-white bg-[#ff1a3a] text-white shadow-lg">
+          <SlidersHorizontal size={13} />
+        </span>
+      </div>
+      {/* Labels */}
+      <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+        {beforeLabel}
+      </span>
+      <span className="pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-[#ff1a3a]/90 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+        Depois · Clauthor IA
+      </span>
+      {/* Accessible native range overlay */}
+      <input
+        type="range"
+        min={5}
+        max={95}
+        value={pos}
+        onChange={(e) => setPos(Number(e.target.value))}
+        aria-label="Arrastar comparador Antes e Depois"
+        className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
+      />
+    </div>
+  );
+}
+
 export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void }) {
   const runSceneSwap = useServerFn(generateSceneSwap);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -67,8 +138,9 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
   const [activeAgentIdx, setActiveAgentIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [generatedResults, setGeneratedResults] = useState<
-    Array<{ id: string; scene: SceneCard; imageUrl: string }>
+    Array<{ id: string; scene: SceneCard; imageUrl: string; beforePreview: string; category: SubjectCategory }>
   >([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!generatingScene) {
@@ -132,7 +204,13 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
         return;
       }
       setGeneratedResults((prev) => [
-        { id: `${scene.id}-${Date.now()}`, scene, imageUrl: res.imageDataUrl },
+        {
+          id: `${scene.id}-${Date.now()}`,
+          scene,
+          imageUrl: res.imageDataUrl,
+          beforePreview: uploadedPreview || scene.src,
+          category: subject,
+        },
         ...prev,
       ]);
     } catch {
@@ -314,25 +392,21 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
 
       {errorMsg && <div className="ms-chat-error">{errorMsg}</div>}
 
-      {/* Before/After Generated Results */}
+      {/* Interactive Before/After Slider Generated Results */}
       {generatedResults.length > 0 && (
         <section className="seas-results">
           <div className="seas-results-head">
-            <h3>Suas criações prontas ({generatedResults.length})</h3>
+            <h3>Suas criações prontas ({generatedResults.length}) · Arraste para comparar Antes vs Depois</h3>
           </div>
           <div className="seas-results-grid">
             {generatedResults.map((res) => (
               <div key={res.id} className="seas-result-card">
-                <div className="seas-compare-grid">
-                  <div className="seas-compare-pane">
-                    <span>Cenário base</span>
-                    <img src={res.scene.src} alt={res.scene.title} />
-                  </div>
-                  <div className="seas-compare-pane is-result">
-                    <span>Sua criação</span>
-                    <img src={res.imageUrl} alt={res.scene.title} />
-                  </div>
-                </div>
+                <BeforeAfterSlider
+                  beforeSrc={res.beforePreview || res.scene.src}
+                  afterSrc={res.imageUrl}
+                  alt={res.scene.title}
+                  beforeLabel={res.beforePreview && res.beforePreview !== res.scene.src ? 'Antes · Sua foto' : 'Cenário base'}
+                />
                 <div className="seas-result-foot">
                   <strong>{res.scene.title}</strong>
                   <div className="seas-result-actions">
@@ -343,6 +417,18 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
                     >
                       <Download size={13} /> Baixar PNG
                     </a>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-secondary ds-btn-sm"
+                      onClick={() => {
+                        const caption = buildReadyCaption(res.scene.title, res.category);
+                        navigator.clipboard?.writeText(caption).catch(() => {});
+                        setCopiedId(res.id);
+                        setTimeout(() => setCopiedId((cur) => (cur === res.id ? null : cur)), 2500);
+                      }}
+                    >
+                      {copiedId === res.id ? <><Check size={12} /> Legenda copiada!</> : <><Copy size={12} /> Copiar legenda</>}
+                    </button>
                     <button
                       type="button"
                       className="ds-btn ds-btn-secondary ds-btn-sm"
