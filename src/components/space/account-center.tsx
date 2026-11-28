@@ -82,20 +82,43 @@ type AccountTab =
 
 type OverviewData = Awaited<ReturnType<typeof getAccountCenterOverview>>;
 
-const NAV_ITEMS: Array<{ id: AccountTab; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
-  { id: 'tokens', label: 'Tokens & Créditos', icon: Zap },
-  { id: 'profile', label: 'Meu Perfil', icon: UserRound },
-  { id: 'subscription', label: 'Minha Assinatura', icon: Crown },
-  { id: 'billing', label: 'Financeiro', icon: CreditCard },
-  { id: 'invoices', label: 'Faturas & Fiscal', icon: Receipt },
-  { id: 'usage', label: 'Meu Consumo', icon: Activity },
-  { id: 'security', label: 'Segurança', icon: Shield },
-  { id: 'preferences', label: 'Notificações', icon: Bell },
-  { id: 'benefits', label: 'Benefícios', icon: Gift },
-  { id: 'timeline', label: 'Linha do Tempo', icon: Clock },
-  { id: 'privacy', label: 'Privacidade (LGPD)', icon: Lock },
-  { id: 'support', label: 'Suporte', icon: LifeBuoy },
+const NAV_GROUPS: Array<{
+  title: string;
+  items: Array<{ id: AccountTab; label: string; icon: typeof LayoutDashboard }>;
+}> = [
+  {
+    title: 'Principal',
+    items: [
+      { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
+      { id: 'tokens', label: 'Tokens & Créditos', icon: Zap },
+      { id: 'usage', label: 'Meu Consumo', icon: Activity },
+    ],
+  },
+  {
+    title: 'Plano & Financeiro',
+    items: [
+      { id: 'subscription', label: 'Minha Assinatura', icon: Crown },
+      { id: 'billing', label: 'Financeiro', icon: CreditCard },
+      { id: 'invoices', label: 'Faturas & Fiscal', icon: Receipt },
+      { id: 'benefits', label: 'Benefícios', icon: Gift },
+    ],
+  },
+  {
+    title: 'Conta & Segurança',
+    items: [
+      { id: 'profile', label: 'Meu Perfil', icon: UserRound },
+      { id: 'security', label: 'Segurança', icon: Shield },
+      { id: 'preferences', label: 'Notificações', icon: Bell },
+      { id: 'privacy', label: 'Privacidade (LGPD)', icon: Lock },
+    ],
+  },
+  {
+    title: 'Histórico & Ajuda',
+    items: [
+      { id: 'timeline', label: 'Linha do Tempo', icon: Clock },
+      { id: 'support', label: 'Suporte', icon: LifeBuoy },
+    ],
+  },
 ];
 
 const PLAN_LABEL: Record<string, string> = {
@@ -588,27 +611,37 @@ export function AccountCenter({
           <div className="ac-nav-profile-copy">
             <strong>{data.details.display_name || data.profile.full_name || 'Minha Conta'}</strong>
             <span>{data.user.email}</span>
+            <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+              <Crown size={10} /> {PLAN_LABEL[data.profile.plan] ?? currentPlan.name} · {subStatus.label}
+            </span>
           </div>
         </div>
 
         <nav className="ac-nav-list">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={cn('ac-nav-item', tab === item.id && 'is-active')}
-                onClick={() => {
-                  setTab(item.id);
-                  setNotice(null);
-                }}
-              >
-                <Icon size={15} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title} className="space-y-1 pt-2 first:pt-0">
+              <span className="hidden lg:block px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+                {group.title}
+              </span>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={cn('ac-nav-item', tab === item.id && 'is-active')}
+                    onClick={() => {
+                      setTab(item.id);
+                      setNotice(null);
+                    }}
+                  >
+                    <Icon size={15} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="ac-nav-footer">

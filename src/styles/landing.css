@@ -211,9 +211,21 @@ html:not(.light) :is(.nav-brand, .infl-brand, .year-end-brand) img { filter: inv
 .time-card-btn, .time-card-btn-primary { flex: 1; padding: 9px; font-size: 10px; min-height: 36px; white-space: nowrap; }
 .time-card-btn-icon { display: inline-flex; }
 /* Pricing. */
-.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 44px; }
-.plan-card { position: relative; display: flex; flex-direction: column; padding: 30px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); }
+.pricing-toggle-wrap { display: flex; justify-content: center; margin-top: 28px; }
+.pricing-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--surface); }
+.pricing-toggle-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; transition: background 180ms ease, color 180ms ease; }
+.pricing-toggle-btn.is-active { background: var(--surface-2); color: var(--text); box-shadow: 0 2px 10px hsl(0 0% 0% / 0.25); }
+.pricing-save-pill { padding: 2px 8px; border-radius: 999px; background: hsl(142 64% 46% / 0.16); color: var(--success); font-size: 10px; font-weight: 700; }
+.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 32px; }
+.plan-card { position: relative; display: flex; flex-direction: column; padding: 30px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); transition: transform 220ms cubic-bezier(.22,1,.36,1), border-color 220ms ease, box-shadow 220ms ease; }
+.plan-card:hover { transform: translateY(-4px); border-color: var(--border-2); }
 .plan-card.featured { border-color: var(--signal); box-shadow: var(--shadow-glow); }
+.plan-card.featured:hover { border-color: var(--signal); }
+.plan-strike { margin-left: 6px; color: var(--text-3); font-size: 13px; text-decoration: line-through; }
+.plan-annual-hint { margin: -6px 0 10px; font-size: 11px; color: var(--success); font-weight: 500; }
+.pricing-trust-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin-top: 28px; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text-2); }
+.pricing-trust-strip span { display: inline-flex; align-items: center; gap: 6px; }
+.pricing-trust-strip svg { color: var(--success); }
 .plan-badge { position: absolute; left: 24px; top: -12px; background: var(--signal); color: hsl(var(--scheme-primary-foreground)); padding: 5px 10px; border-radius: 6px; font-size: 10px; font-weight: 700; }
 .plan-card h3 { font: 600 18px var(--font-sora), sans-serif; }
 .plan-card .desc { min-height: 45px; font-size: 12px; color: var(--text-2); line-height: 1.7; margin: 10px 0 22px; }
