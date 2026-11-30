@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { ReelsPreview } from "./reels-preview";
 import { BANNER_STYLE_PRESETS, ReelsBannerEditor } from "./reels-banner-editor";
+import { ReelsAutopilotPanel, type AutopilotQueueItem } from "./reels-autopilot-panel";
 import { REELS_CHAT_LAYOUTS } from "@/lib/reels/reels-chat";
 import { QUALITY_LABELS, type ReelsQuality } from "@/lib/reels/reels-quality";
 import {
@@ -253,6 +254,7 @@ export function ReelsChatFlow({
   const needsTertiary = project?.design.layout === "split-triple";
   const mediaReady = Boolean(primary && (!needsSecondary || secondary) && (!needsTertiary || tertiary));
   const [adjusting, setAdjusting] = useState(false);
+  const [studioMode, setStudioMode] = useState<"manual" | "autopilot">("manual");
   const [bannerEditorOpen, setBannerEditorOpen] = useState(false);
   const [refsOpen, setRefsOpen] = useState(false);
   const [trimOpen, setTrimOpen] = useState(false);
@@ -294,14 +296,61 @@ export function ReelsChatFlow({
         <span className="reels-chat-agent-icon">
           <Clapperboard size={16} />
         </span>
-        <div>
+        <div style={{ flex: 1 }}>
           <span>TIME DE PRODUÇÃO DE REELS IA</span>
           <p>
             {initialRequest ||
-              "Conte sua ideia no chat. Eu organizo a série e você só revisa e aprova."}
+              "Produza manualmente com 5 layouts ou ative o Piloto Automático para gerar o mês inteiro do seu segmento."}
           </p>
         </div>
+        <div className="rap-mode-switch" role="tablist" aria-label="Modo do Estúdio de Reels">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioMode === "manual"}
+            className={`rap-mode-btn${studioMode === "manual" ? " is-active" : ""}`}
+            onClick={() => setStudioMode("manual")}
+          >
+            Estúdio Manual
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioMode === "autopilot"}
+            className={`rap-mode-btn${studioMode === "autopilot" ? " is-active" : ""}`}
+            onClick={() => setStudioMode("autopilot")}
+          >
+            <Zap size={12} /> Piloto Automático
+          </button>
+        </div>
       </div>
+
+      {studioMode === "autopilot" ? (
+        <ReelsAutopilotPanel
+          webReferences={webReferences}
+          webRefSearching={webRefSearching}
+          onSearchWebReferences={onSearchWebReferences}
+          onOpenInEditor={(item: AutopilotQueueItem) => {
+            if (!project) onCreate();
+            onLayout(item.layout);
+            onUpdateTitle?.(item.title);
+            onCaptionChange(item.caption);
+            onUpdateDesign?.({
+              layout: item.layout,
+              hook: item.hook,
+              showCaptions: true,
+              banner: {
+                ...activeBanner,
+                enabled: true,
+                verticalPosition: 50,
+                text: item.bannerText,
+              },
+            });
+            setStudioMode("manual");
+          }}
+        />
+      ) : (
+        <>
 
       {notice && (
         <div className={`reels-notice ${notice.type}`} role="status">
@@ -1403,6 +1452,8 @@ export function ReelsChatFlow({
               </div>
             </section>
           )}
+        </>
+      )}
         </>
       )}
     </div>
