@@ -17,12 +17,12 @@ import {
   Scissors,
   Search,
   ShieldCheck,
-  Sparkles,
   Star,
   Type,
   Undo2,
   Upload,
   X,
+  Zap,
 } from "lucide-react";
 import { ReelsPreview } from "./reels-preview";
 import { BANNER_STYLE_PRESETS, ReelsBannerEditor } from "./reels-banner-editor";
@@ -50,6 +50,61 @@ const STEPS: Array<{ id: ReelsChatStage; label: string }> = [
   { id: "template", label: "Modelo" },
   { id: "text", label: "Textos" },
 ];
+
+const REELS_VIBE_PRESETS = [
+  {
+    id: "clauthor-signal",
+    label: "Clauthor Red",
+    swatch: "#e11d48",
+    bannerPatch: {
+      enabled: true,
+      backgroundColor: "#e11d48",
+      textColor: "#ffffff",
+      borderColor: "#fda4af",
+      borderRadius: 999,
+      verticalPosition: 50,
+    },
+  },
+  {
+    id: "minimal-dark",
+    label: "Minimal Dark",
+    swatch: "#18181b",
+    bannerPatch: {
+      enabled: true,
+      backgroundColor: "#09090b",
+      textColor: "#fafafa",
+      borderColor: "#3f3f46",
+      borderRadius: 14,
+      verticalPosition: 50,
+    },
+  },
+  {
+    id: "editorial-white",
+    label: "Editorial Clean",
+    swatch: "#f4f4f5",
+    bannerPatch: {
+      enabled: true,
+      backgroundColor: "#ffffff",
+      textColor: "#09090b",
+      borderColor: "#e4e4e7",
+      borderRadius: 12,
+      verticalPosition: 48,
+    },
+  },
+  {
+    id: "cinema-gold",
+    label: "Luxury Gold",
+    swatch: "#eab308",
+    bannerPatch: {
+      enabled: true,
+      backgroundColor: "#18181b",
+      textColor: "#fde047",
+      borderColor: "#eab308",
+      borderRadius: 10,
+      verticalPosition: 52,
+    },
+  },
+] as const;
 
 function FilePreview({
   path,
@@ -256,15 +311,51 @@ export function ReelsChatFlow({
       )}
 
       {!project ? (
-        <section className="reels-chat-empty">
-          <Sparkles size={18} />
-          <h3>
-            {initialRequest ? "Pedido entendido. Vamos montar essa série." : "O que vamos criar?"}
-          </h3>
-          <p>Envie suas mídias, logo e assinatura por etapas. Sem abrir outra tela.</p>
-          <button className="ds-btn ds-btn-primary" onClick={onCreate} disabled={saving}>
+        <section className="reels-chat-empty reels-launchpad">
+          <div className="reels-launchpad-head">
+            <span className="reels-launchpad-kicker">REELS STUDIO · 9:16</span>
+            <h3>
+              {initialRequest ? "Pedido entendido. Vamos montar essa série." : "Crie Reels virais em 1 clique"}
+            </h3>
+            <p>Escolha um formato pronto abaixo ou comece subindo seus vídeos — com edição ao vivo e exportação imediata.</p>
+          </div>
+          <div className="reels-launchpad-grid">
+            <button type="button" className="reels-launchpad-card" onClick={onCreate} disabled={saving}>
+              <span className="reels-launchpad-icon"><Clapperboard size={16} /></span>
+              <div>
+                <em>9:16 · TELA CHEIA</em>
+                <strong>Reels Viral com Faixa</strong>
+                <span>1 vídeo vertical com gancho de 3s e legenda moderna</span>
+              </div>
+            </button>
+            <button type="button" className="reels-launchpad-card" onClick={onCreate} disabled={saving}>
+              <span className="reels-launchpad-icon"><Layers3 size={16} /></span>
+              <div>
+                <em>50/50 · DUALIDADE</em>
+                <strong>Antes &amp; Depois Dividido</strong>
+                <span>2 vídeos na mesma tela com faixa central de impacto</span>
+              </div>
+            </button>
+            <button type="button" className="reels-launchpad-card" onClick={onCreate} disabled={saving}>
+              <span className="reels-launchpad-icon"><Upload size={16} /></span>
+              <div>
+                <em>ESCALA · LOTE</em>
+                <strong>Produção em Lote (10+ Vídeos)</strong>
+                <span>Suba vários clipes e gere variações em sequência</span>
+              </div>
+            </button>
+            <button type="button" className="reels-launchpad-card" onClick={onCreate} disabled={saving}>
+              <span className="reels-launchpad-icon"><Zap size={16} /></span>
+              <div>
+                <em>TRÁFEGO · ADS</em>
+                <strong>Anúncio de Alta Conversão</strong>
+                <span>Estrutura Hook 3s → Prova Visual → CTA pronto</span>
+              </div>
+            </button>
+          </div>
+          <button className="ds-btn ds-btn-primary reels-launchpad-cta" onClick={onCreate} disabled={saving}>
             {saving ? <LoaderCircle size={14} className="ms-spinner" /> : <ArrowRight size={14} />}{" "}
-            Começar pelas mídias
+            Começar agora pelas mídias
           </button>
         </section>
       ) : (
@@ -344,6 +435,40 @@ export function ReelsChatFlow({
               </button>
             </div>
           </div>
+
+          {/* 1-Click Viral Visual Style Presets */}
+          {onUpdateDesign && (
+            <div className="reels-vibe-bar" role="group" aria-label="Estilos visuais em 1 clique">
+              <span className="reels-vibe-label">Estilo 1-Clique</span>
+              <div className="reels-vibe-pills">
+                {REELS_VIBE_PRESETS.map((preset) => {
+                  const isActive =
+                    activeBanner.enabled &&
+                    activeBanner.backgroundColor.toLowerCase() === preset.bannerPatch.backgroundColor.toLowerCase();
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`reels-vibe-pill${isActive ? " is-active" : ""}`}
+                      onClick={() =>
+                        onUpdateDesign({
+                          showCaptions: true,
+                          banner: {
+                            ...activeBanner,
+                            ...preset.bannerPatch,
+                            text: activeBanner.text || project.design.hook || "SEU GANCHO AQUI",
+                          },
+                        })
+                      }
+                    >
+                      <span className="reels-vibe-swatch" style={{ background: preset.swatch }} aria-hidden="true" />
+                      <span>{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {primary && (primary.duration || primary.width || primary.aspectRatio) && (
             <div className="reels-media-meta-strip">
@@ -522,12 +647,18 @@ export function ReelsChatFlow({
           )}
 
           {currentStep > 0 && (
-            <div className="reels-convo-history" aria-label="Etapas aprovadas">
+            <div className="reels-convo-history is-compact" aria-label="Etapas concluídas">
               {STEPS.slice(0, currentStep).map((step) => (
-                <div key={step.id} className="reels-convo-approved">
-                  <span><Check size={11} /> {step.label}</span>
-                  <p>Aprovado! Pode seguir.</p>
-                </div>
+                <button
+                  key={step.id}
+                  type="button"
+                  className="reels-convo-approved-chip"
+                  onClick={() => onStage(step.id)}
+                  disabled={stage === "done" || generating}
+                >
+                  <Check size={11} />
+                  <span>{step.label}</span>
+                </button>
               ))}
             </div>
           )}
@@ -836,7 +967,7 @@ export function ReelsChatFlow({
                   {generating ? (
                     <LoaderCircle size={14} className="ms-spinner" />
                   ) : (
-                    <Sparkles size={14} />
+                    <Zap size={14} />
                   )}
                   {generating
                     ? `Criando ${count} ${count === 1 ? "roteiro" : "roteiros"}...`
@@ -925,7 +1056,7 @@ export function ReelsChatFlow({
                     <div className="reels-modern-banner-card">
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                         <strong style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                          <Sparkles size={13} /> Faixa Central da Dualidade (Design Moderno)
+                          <Zap size={13} /> Faixa Central da Dualidade (Design Moderno)
                         </strong>
                         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, cursor: "pointer" }}>
                           <input
@@ -1188,7 +1319,7 @@ export function ReelsChatFlow({
                       onClick={() => void onGenerate()}
                       disabled={generating}
                     >
-                      <Sparkles size={14} /> Nova variação
+                      <Zap size={14} /> Nova variação
                     </button>
                   </div>
                 </div>
