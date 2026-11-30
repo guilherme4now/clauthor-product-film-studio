@@ -7,11 +7,14 @@ import {
   Copy,
   Dog,
   Download,
+  Image as ImageIcon,
+  Layers,
   LoaderCircle,
+  Megaphone,
   Package,
+  Quote,
   RefreshCw,
   SlidersHorizontal,
-  Sparkles,
   Upload,
   Users,
   Wand2,
@@ -19,6 +22,7 @@ import {
 } from 'lucide-react';
 import { GALLERY_ITEMS } from '@/lib/studio-content';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
+import { CreativePostStudio, type CreativeMode } from './creative-post-studio';
 
 type SubjectCategory = 'produto' | 'familia' | 'bebe' | 'pet';
 
@@ -128,6 +132,7 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
   const pendingSceneRef = useRef<SceneCard | null>(null);
 
   const [subject, setSubject] = useState<SubjectCategory>('produto');
+  const [studioTab, setStudioTab] = useState<'scenes' | CreativeMode>('scenes');
   const [seasonFilter, setSeasonFilter] = useState<(typeof SEASON_FILTERS)[number]>('Todos');
   const [uploadedPreview, setUploadedPreview] = useState<string>('');
   const [uploadedBase64, setUploadedBase64] = useState<string>('');
@@ -273,36 +278,79 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
         }}
       />
 
-      {/* Header + Live Subagent Strip */}
+      {/* Header + All-in-One 1-Click Studio Tabs */}
       <div className="seas-header">
         <div>
-          <span className="seas-eyebrow"><Sparkles size={12} /> TIME DE CRIAÇÃO SAZONAL & CENÁRIOS · 1 CLIQUE</span>
-          <h2>Escolha qualquer cenário pronto. Os subagentes fazem o resto.</h2>
+          <span className="seas-eyebrow"><Layers size={12} /> ESTÚDIO DE CRIAÇÃO ALL-IN-ONE · 1 CLIQUE</span>
+          <h2>Cenários, Carrosséis, Frases e Artes Publicitárias em 1 clique.</h2>
           <p>
-            Clique em um cenário — se ainda não anexou sua foto, nós pedimos na hora e o time já entrega a cena pronta preservando luz, design e estrutura.
+            Tudo em um só lugar: troque cenários de fotos reais ou gere carrosséis 5 slides, frases de impacto e criativos publicitários prontos em PNG 1080×1350.
           </p>
         </div>
-        <div className="seas-team-strip">
-          {TEAM_MEMBERS.map((member, index) => {
-            const isWorking = Boolean(generatingScene) && index === activeAgentIdx;
-            const isDone = Boolean(generatingScene) && index < activeAgentIdx;
-            return (
-              <div
-                key={member.name}
-                className={`seas-agent-pill ${isWorking ? 'is-working' : isDone ? 'is-done' : ''}`}
-              >
-                <span className="seas-agent-dot">
-                  {isDone ? <Check size={10} /> : null}
-                </span>
-                <div>
-                  <strong>{member.name}</strong>
-                  <small>{isWorking ? 'Executando agora…' : member.role}</small>
-                </div>
-              </div>
-            );
-          })}
+        <div className="cps-studio-tabs" role="tablist" aria-label="Modos do Estúdio de Criação">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'scenes'}
+            className={`cps-studio-tab${studioTab === 'scenes' ? ' is-active' : ''}`}
+            onClick={() => setStudioTab('scenes')}
+          >
+            <ImageIcon size={14} /> Cenários 1-Clique
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'carousel'}
+            className={`cps-studio-tab${studioTab === 'carousel' ? ' is-active' : ''}`}
+            onClick={() => setStudioTab('carousel')}
+          >
+            <Layers size={14} /> Carrossel 5 Slides
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'quote'}
+            className={`cps-studio-tab${studioTab === 'quote' ? ' is-active' : ''}`}
+            onClick={() => setStudioTab('quote')}
+          >
+            <Quote size={14} /> Frases &amp; Autoridade
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'ad'}
+            className={`cps-studio-tab${studioTab === 'ad' ? ' is-active' : ''}`}
+            onClick={() => setStudioTab('ad')}
+          >
+            <Megaphone size={14} /> Arte Publicitária
+          </button>
         </div>
       </div>
+
+      {studioTab !== 'scenes' ? (
+        <CreativePostStudio mode={studioTab} />
+      ) : (
+        <>
+          <div className="seas-team-strip" style={{ marginBottom: 14 }}>
+            {TEAM_MEMBERS.map((member, index) => {
+              const isWorking = Boolean(generatingScene) && index === activeAgentIdx;
+              const isDone = Boolean(generatingScene) && index < activeAgentIdx;
+              return (
+                <div
+                  key={member.name}
+                  className={`seas-agent-pill ${isWorking ? 'is-working' : isDone ? 'is-done' : ''}`}
+                >
+                  <span className="seas-agent-dot">
+                    {isDone ? <Check size={10} /> : null}
+                  </span>
+                  <div>
+                    <strong>{member.name}</strong>
+                    <small>{isWorking ? 'Executando agora…' : member.role}</small>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
 
       {/* Step 1 + Step 2: Subject Selector & 1-File Upload */}
       <div className="seas-setup-grid">
@@ -509,6 +557,8 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
           })}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }
