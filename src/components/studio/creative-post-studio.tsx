@@ -13,6 +13,7 @@ import {
   Upload,
   Zap,
 } from 'lucide-react';
+import { BRAND_KIT_EVENT, loadGlobalBrandKit, saveCreativeItem } from '@/lib/brand-kit-store';
 
 export type CreativeMode = 'carousel' | 'quote' | 'ad';
 
@@ -340,13 +341,7 @@ function triggerDownload(blob: Blob, filename: string) {
 
 export function CreativePostStudio({ mode }: { mode: CreativeMode }) {
   const [themeId, setThemeId] = useState<ThemeId>('minimal-dark');
-  const [handle, setHandle] = useState<string>(() => {
-    try {
-      return localStorage.getItem('clauthor_brand_handle') || '@suamarca';
-    } catch {
-      return '@suamarca';
-    }
-  });
+  const [handle, setHandle] = useState<string>(() => loadGlobalBrandKit().handle || '@suamarca');
   const [topicInput, setTopicInput] = useState('');
   const [slides, setSlides] = useState<CarouselSlide[]>(CAROUSEL_PRESETS[0].slides);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
@@ -360,8 +355,18 @@ export function CreativePostStudio({ mode }: { mode: CreativeMode }) {
   const [adTitle, setAdTitle] = useState('Transforme sua rotina com design e resultado real');
   const [adSubtitle, setAdSubtitle] = useState('Condição especial por tempo limitado com envio imediato.');
   const [adPrice, setAdPrice] = useState('R$ 149,90');
-  const [adCta, setAdCta] = useState('Garantir agora');
+  const [adCta, setAdCta] = useState(() => loadGlobalBrandKit().defaultCta || 'Garantir agora');
   const [adImageUrl, setAdImageUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncBrand = () => {
+      const kit = loadGlobalBrandKit();
+      if (kit.handle) setHandle(kit.handle);
+      if (kit.defaultCta) setAdCta(kit.defaultCta);
+    };
+    window.addEventListener(BRAND_KIT_EVENT, syncBrand);
+    return () => window.removeEventListener(BRAND_KIT_EVENT, syncBrand);
+  }, []);
 
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -432,6 +437,12 @@ export function CreativePostStudio({ mode }: { mode: CreativeMode }) {
             ? 'frase-autoridade-4x5.png'
             : 'criativo-publicitario-4x5.png';
       triggerDownload(blob, name);
+      saveCreativeItem({
+        kind: mode,
+        title: mode === 'carousel' ? currentSlide.headline : mode === 'quote' ? customQuote.slice(0, 64) : adTitle,
+        subtitle: mode === 'carousel' ? `Carrossel · Slide ${activeSlideIdx + 1}/${slides.length}` : mode === 'quote' ? customAuthor : `${adBadge} · ${adPrice}`,
+        caption: mode === 'carousel' ? `${currentSlide.headline}\n${currentSlide.body}` : mode === 'quote' ? `“${customQuote}” — ${customAuthor}` : `${adTitle} · ${adSubtitle}`,
+      });
     } finally {
       setExporting(false);
     }

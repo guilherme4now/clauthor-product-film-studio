@@ -40,6 +40,7 @@ import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-
 import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ClauthorGuideOrb } from '@/components/space/clauthor-guide-orb';
+import { CreativesLibraryPanel } from '@/components/space/creatives-library-panel';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 
 const SeasonalStudioPanel = lazy(() =>
@@ -1335,9 +1336,15 @@ function SpaceContent() {
             </div>
           )}
 
-          {/* ── History view ── */}
+          {/* ── History + Unified Creatives Library & Global Brand Kit view ── */}
           {view === 'history' && (
             <div className="ms-history-view">
+              <CreativesLibraryPanel
+                userId={auth.userId}
+                onOpenStudio={() => setView('studio')}
+                onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
+                onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }}
+              />
               <div className="ms-history-search">
                 <Search size={15} aria-hidden="true" />
                 <input type="text" aria-label="Buscar conversas" placeholder="Buscar conversas..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />

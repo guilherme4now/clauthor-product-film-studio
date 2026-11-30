@@ -23,6 +23,7 @@ import {
 import { GALLERY_ITEMS } from '@/lib/studio-content';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
 import { CreativePostStudio, type CreativeMode } from './creative-post-studio';
+import { saveCreativeItem } from '@/lib/brand-kit-store';
 
 type SubjectCategory = 'produto' | 'familia' | 'bebe' | 'pet';
 
@@ -218,6 +219,12 @@ export function SeasonalStudioPanel({ onOpenReels }: { onOpenReels?: () => void 
         },
         ...prev,
       ]);
+      saveCreativeItem({
+        kind: 'scene',
+        title: scene.title,
+        subtitle: `Cenário 1-Clique · ${scene.seasonTag}`,
+        caption: buildReadyCaption(scene.title, subject),
+      });
     } catch {
       setErrorMsg('Não foi possível gerar a cena agora. Tente novamente.');
     } finally {
