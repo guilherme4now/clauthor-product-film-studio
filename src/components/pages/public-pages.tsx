@@ -9,7 +9,6 @@ import { CallToAction } from '@/components/landing/call-to-action';
 import { Footer } from '@/components/landing/footer';
 import { Testimonials } from '@/components/landing/testimonials';
 import { FAQ } from '@/components/landing/faq';
-import { WhatsAppAgentCta } from '@/components/landing/whatsapp-agent-cta';
 import { LegalDocument } from '@/components/landing/legal-document';
 import { AuthPanel } from '@/components/auth/auth-panel';
 import { getMessages } from '@/lib/i18n/messages';
@@ -22,7 +21,6 @@ export function HomePage() {
     <div className="public-site">
       <Navbar />
       <Hero />
-      <WhatsAppAgentCta />
       <div className="proof-bar">
         {proof.map((item) => (
           <div key={item.title} className="proof-item">
