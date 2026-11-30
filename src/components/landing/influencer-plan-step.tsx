@@ -30,6 +30,8 @@ interface Props {
   chatMode?: boolean;
   onActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
   onCreditsChange?: (credits: number) => void;
+  autoLaunchBrief?: CampaignBrief | null;
+  onAutoLaunchConsumed?: () => void;
 }
 
 type View = 'loading' | 'form' | 'working' | 'result' | 'generate' | 'error';
@@ -47,7 +49,19 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFinish, hasProductImage, chatMode = false, onActivityChange, onCreditsChange }: Props) {
+export function InfluencerPlanStep({
+  draftId,
+  productName,
+  accent,
+  onBack,
+  onFinish,
+  hasProductImage,
+  chatMode = false,
+  onActivityChange,
+  onCreditsChange,
+  autoLaunchBrief = null,
+  onAutoLaunchConsumed,
+}: Props) {
   const [view, setView] = useState<View>('loading');
   const [brief, setBrief] = useState<CampaignBrief>(EMPTY_BRIEF);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -85,6 +99,29 @@ export function InfluencerPlanStep({ draftId, productName, accent, onBack, onFin
 
   useEffect(() => {
     let active = true;
+    if (autoLaunchBrief && draftId) {
+      setBrief(autoLaunchBrief);
+      onAutoLaunchConsumed?.();
+      setView('working');
+      setMessage('');
+      requestCampaignPlan(draftId, { ...autoLaunchBrief, description: autoLaunchBrief.description.trim() })
+        .then((result) => {
+          if (!active) return;
+          setCampaign(result.campaign);
+          setDemoMode(result.demoMode);
+          setDemoMessage(result.demoMessage ?? '');
+          setView('result');
+        })
+        .catch((err) => {
+          if (!active) return;
+          setMessage(errorText(err));
+          setView('form');
+        });
+      return () => {
+        active = false;
+      };
+    }
+
     loadLatestCampaign(draftId)
       .then(async (latest) => {
         if (!active) return;

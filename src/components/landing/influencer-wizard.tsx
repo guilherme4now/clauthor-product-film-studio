@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle, Save, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Clapperboard, LoaderCircle, Save, Sliders, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 import { supabase } from '@/lib/supabase';
 import {
@@ -14,12 +14,120 @@ import {
   type ProductAnswers,
 } from '@/lib/influencer-draft';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
+import { VIDEO_DURATIONS, type CampaignBrief } from '@/lib/influencer-campaign';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { TimeAuthModal } from './time-auth-modal';
 import { InfluencerProductStep } from './influencer-product-step';
 import { InfluencerProfileStep } from './influencer-profile-step';
 import { InfluencerPlanStep } from './influencer-plan-step';
+import { InfluencerImageField } from './influencer-image-field';
 import { VideoProgressPanel } from './influencer-video-progress';
+
+type AvatarPreset = {
+  id: string;
+  name: string;
+  tag: string;
+  summary: string;
+  profile: Partial<InfluencerAnswers>;
+};
+
+const AVATAR_PRESETS: AvatarPreset[] = [
+  {
+    id: 'luna-ugc',
+    name: 'Luna',
+    tag: 'UGC VIRAL',
+    summary: '26 anos · natural, fala direta e gancho rápido para Reels/TikTok',
+    profile: {
+      gender: 'woman',
+      name: 'Luna',
+      age: '26',
+      appearance: 'estilo natural, iluminação suave de estúdio em casa, expressão carismática',
+      clothing: 'camiseta neutra minimalista e acessórios discretos',
+      personality: 'direta, espontânea, confiante e próxima',
+      languageAccent: 'Português do Brasil natural',
+      speechStyle: 'frases curtas, ritmo dinâmico e gancho forte nos primeiros 3 segundos',
+    },
+  },
+  {
+    id: 'sofia-luxury',
+    name: 'Sofia',
+    tag: 'LUXO EDITORIAL',
+    summary: '31 anos · estética clean premium para marcas sofisticadas',
+    profile: {
+      gender: 'woman',
+      name: 'Sofia',
+      age: '31',
+      appearance: 'estética editorial clean, postura elegante, luz cinematográfica suave',
+      clothing: 'alfaiataria minimalista em tons neutros',
+      personality: 'sofisticada, segura e persuasiva',
+      languageAccent: 'Português do Brasil articulado',
+      speechStyle: 'calma, autoridade de marca e foco em valor percebido',
+    },
+  },
+  {
+    id: 'lucas-tech',
+    name: 'Lucas',
+    tag: 'REVIEW & TECH',
+    summary: '29 anos · demonstração prática com alta autoridade e prova',
+    profile: {
+      gender: 'man',
+      name: 'Lucas',
+      age: '29',
+      appearance: 'visual moderno minimalista, fundo de estúdio clean desfocado',
+      clothing: 'camiseta preta minimalista ou overshirt neutra',
+      personality: 'analítico, autêntico e convincente',
+      languageAccent: 'Português do Brasil natural',
+      speechStyle: 'objetivo, demonstração clara do produto em mãos e CTA firme',
+    },
+  },
+  {
+    id: 'maya-beauty',
+    name: 'Maya',
+    tag: 'BELEZA & LIFESTYLE',
+    summary: '24 anos · close-up impecável no produto com alta retenção',
+    profile: {
+      gender: 'woman',
+      name: 'Maya',
+      age: '24',
+      appearance: 'pele iluminada natural, sorriso leve, enquadramento próximo ao produto',
+      clothing: 'look leve em tons claros minimalistas',
+      personality: 'acolhedora, envolvente e moderna',
+      languageAccent: 'Português do Brasil leve',
+      speechStyle: 'storytelling pessoal de descoberta do produto com CTA natural',
+    },
+  },
+];
+
+const COMMERCIAL_STYLES = [
+  {
+    id: 'ugc-viral',
+    label: 'UGC Viral (Hook 3s)',
+    style: 'UGC viral vertical 9:16 com gancho forte nos 3 primeiros segundos e cortes dinâmicos',
+    template: (name: string, highlight: string) =>
+      `Criar um comercial UGC viral em 9:16 apresentando ${name}${highlight ? ` destacando ${highlight}` : ''}, com gancho forte nos primeiros 3 segundos, demonstração real do produto em mãos e chamada clara para ação.`,
+  },
+  {
+    id: 'tv-premium',
+    label: 'Comercial Premium',
+    style: 'Comercial cinematográfico minimalista de alta produção com foco no produto real',
+    template: (name: string, highlight: string) =>
+      `Criar um comercial premium cinematográfico apresentando ${name}${highlight ? ` com foco em ${highlight}` : ''}, estética minimalista, iluminação de estúdio e encerramento memorável.`,
+  },
+  {
+    id: 'review-real',
+    label: 'Review Autêntico',
+    style: 'Review autêntico em primeira pessoa demonstrando o produto na prática',
+    template: (name: string, highlight: string) =>
+      `Criar um vídeo de review autêntico apresentando ${name}${highlight ? ` explicando ${highlight}` : ''}, mostrando embalagem real, uso prático e motivo claro para comprar agora.`,
+  },
+  {
+    id: 'ads-offer',
+    label: 'Anúncio de Venda (Ads)',
+    style: 'Vídeo-anúncio direto para Meta e TikTok Ads focado em conversão (Dor, Prova e Oferta)',
+    template: (name: string, highlight: string) =>
+      `Criar um vídeo-anúncio de alta conversão para ${name}${highlight ? ` com destaque para ${highlight}` : ''}, estrutura Dor → Demonstração Real → Oferta e CTA direto.`,
+  },
+] as const;
 
 interface Props {
   team: TeamTemplate;
@@ -46,6 +154,11 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [mode, setMode] = useState<'express' | 'custom'>('express');
+  const [selectedAvatarId, setSelectedAvatarId] = useState<string>(AVATAR_PRESETS[0].id);
+  const [useOwnFace, setUseOwnFace] = useState(false);
+  const [selectedStyleId, setSelectedStyleId] = useState<string>(COMMERCIAL_STYLES[0].id);
+  const [autoLaunchBrief, setAutoLaunchBrief] = useState<CampaignBrief | null>(null);
   const [activity, setActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -167,10 +280,61 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     if (saved) setErrors([]);
   };
 
+  const handleExpressLaunch = async () => {
+    const problems: string[] = [];
+    if (!draft.productImagePath) problems.push('Suba a foto real do produto para o avatar apresentar no vídeo.');
+    if (!draft.product.name.trim()) problems.push('Informe o nome do produto.');
+    if (useOwnFace && draft.referenceImagePath && !draft.influencer.realPersonAuthorized) {
+      problems.push('Confirme que você tem autorização para usar a foto do rosto enviado.');
+    }
+    setErrors(problems);
+    if (problems.length > 0) {
+      focusMissingField();
+      return;
+    }
+
+    const avatarPreset = AVATAR_PRESETS.find((a) => a.id === selectedAvatarId) ?? AVATAR_PRESETS[0];
+    const stylePreset = COMMERCIAL_STYLES.find((s) => s.id === selectedStyleId) ?? COMMERCIAL_STYLES[0];
+    const productName = draft.product.name.trim();
+    const productDesc =
+      draft.product.description.trim() ||
+      `${productName} apresentado em formato ${stylePreset.label} preservando fielmente a embalagem real.`;
+
+    const nextDraft: InfluencerDraft = {
+      ...draft,
+      currentStep: 3,
+      product: {
+        ...draft.product,
+        name: productName,
+        description: productDesc,
+        confirmed: true,
+      },
+      influencer: {
+        ...draft.influencer,
+        ...(useOwnFace ? {} : avatarPreset.profile),
+        aiNoticeAccepted: true,
+        realPersonAuthorized: useOwnFace ? draft.influencer.realPersonAuthorized : false,
+      },
+      referenceImagePath: useOwnFace ? draft.referenceImagePath : null,
+    };
+
+    const saved = await persist(nextDraft);
+    if (saved) {
+      setErrors([]);
+      setAutoLaunchBrief({
+        description: stylePreset.template(productName, draft.product.description.trim()),
+        format: 'vertical',
+        durationSeconds: VIDEO_DURATIONS[0],
+        style: stylePreset.style,
+      });
+    }
+  };
+
   const handleBack = () => {
     setErrors([]);
     setMessage('');
-    setDraft((d) => ({ ...d, currentStep: step === 3 ? 2 : 1 }));
+    setAutoLaunchBrief(null);
+    setDraft((d) => ({ ...d, currentStep: step === 3 ? (mode === 'express' ? 1 : 2) : 1 }));
   };
 
   const handleDelete = async () => {
@@ -232,9 +396,186 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
     return (
       <div ref={bodyRef}>
-        {renderStepper()}
+        {step < 3 && (
+          <div className="infl-mode-switch" role="tablist" aria-label="Modo de criação">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'express'}
+              className={`infl-mode-tab${mode === 'express' ? ' is-active' : ''}`}
+              onClick={() => { setMode('express'); setErrors([]); }}
+            >
+              <Zap size={13} /> 1-Clique Express
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'custom'}
+              className={`infl-mode-tab${mode === 'custom' ? ' is-active' : ''}`}
+              onClick={() => { setMode('custom'); setErrors([]); }}
+            >
+              <Sliders size={13} /> Avançado (3 etapas)
+            </button>
+          </div>
+        )}
+
+        {mode === 'custom' && renderStepper()}
         {renderErrors()}
-        {step === 1 ? (
+
+        {step === 3 ? (
+          <InfluencerPlanStep
+            draftId={draft.id ?? ''}
+            productName={draft.product.name}
+            accent={team.accent}
+            onBack={handleBack}
+            onFinish={onClose}
+            hasProductImage={Boolean(draft.productImagePath)}
+            chatMode={isWorkspace}
+            onActivityChange={handleActivityChange}
+            onCreditsChange={onCreditsChange}
+            autoLaunchBrief={autoLaunchBrief}
+            onAutoLaunchConsumed={() => setAutoLaunchBrief(null)}
+          />
+        ) : mode === 'express' ? (
+          <div className="infl-express">
+            <div className="infl-express-section">
+              <div className="infl-express-head">
+                <div>
+                  <span className="infl-express-kicker">1 · SEU AVATAR</span>
+                  <h4>Escolha o avatar ou use seu rosto</h4>
+                </div>
+                <button
+                  type="button"
+                  className={`infl-ownface-toggle${useOwnFace ? ' is-active' : ''}`}
+                  onClick={() => setUseOwnFace((v) => !v)}
+                >
+                  <Camera size={13} /> {useOwnFace ? 'Usando meu rosto' : 'Usar meu rosto'}
+                </button>
+              </div>
+
+              {!useOwnFace ? (
+                <div className="infl-avatar-grid" role="radiogroup" aria-label="Avatares prontos">
+                  {AVATAR_PRESETS.map((avatar) => {
+                    const active = selectedAvatarId === avatar.id;
+                    return (
+                      <button
+                        key={avatar.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`infl-avatar-card${active ? ' is-active' : ''}`}
+                        onClick={() => setSelectedAvatarId(avatar.id)}
+                      >
+                        <div className="infl-avatar-card-top">
+                          <span className="infl-avatar-tag">{avatar.tag}</span>
+                          {active && <span className="infl-avatar-check"><Check size={11} /></span>}
+                        </div>
+                        <strong>{avatar.name}</strong>
+                        <span>{avatar.summary}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="infl-ownface-box">
+                  <InfluencerImageField
+                    kind="reference"
+                    label="Foto do seu rosto (Avatar Próprio)"
+                    hint="Envie uma foto nítida de frente · PNG, JPG ou WebP"
+                    path={draft.referenceImagePath}
+                    onChange={(path) => {
+                      setDraft((d) => ({ ...d, referenceImagePath: path }));
+                      if (!path) updateInfluencer({ ...draft.influencer, realPersonAuthorized: false });
+                    }}
+                  />
+                  {draft.referenceImagePath && (
+                    <label className="infl-check">
+                      <input
+                        type="checkbox"
+                        checked={draft.influencer.realPersonAuthorized}
+                        onChange={(e) => updateInfluencer({ ...draft.influencer, realPersonAuthorized: e.target.checked })}
+                      />
+                      <span>Confirmo que tenho autorização para usar este rosto no comercial gerado por IA.</span>
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="infl-express-section">
+              <span className="infl-express-kicker">2 · ESTILO DO COMERCIAL</span>
+              <div className="infl-style-pills" role="radiogroup" aria-label="Estilo do comercial">
+                {COMMERCIAL_STYLES.map((style) => (
+                  <button
+                    key={style.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedStyleId === style.id}
+                    className={`infl-style-pill${selectedStyleId === style.id ? ' is-active' : ''}`}
+                    onClick={() => setSelectedStyleId(style.id)}
+                  >
+                    <Clapperboard size={13} />
+                    <span>{style.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="infl-express-section">
+              <span className="infl-express-kicker">3 · SEU PRODUTO REAL</span>
+              <InfluencerImageField
+                kind="product"
+                label="Foto real do produto"
+                hint="A embalagem real será preservada no vídeo · PNG, JPG ou WebP"
+                path={draft.productImagePath}
+                onChange={(path) => setDraft((d) => ({ ...d, productImagePath: path }))}
+                required
+              />
+              <div className="infl-express-inputs">
+                <label className="time-exec-label">
+                  <span>Nome do produto</span>
+                  <input
+                    type="text"
+                    value={draft.product.name}
+                    onChange={(e) => updateProduct({ ...draft.product, name: e.target.value })}
+                    placeholder="Ex.: Sérum Vitamina C Glow 30ml"
+                  />
+                </label>
+                <label className="time-exec-label">
+                  <span>Diferencial ou oferta <small style={{ opacity: 0.6 }}>(opcional)</small></span>
+                  <input
+                    type="text"
+                    value={draft.product.description}
+                    onChange={(e) => updateProduct({ ...draft.product, description: e.target.value })}
+                    placeholder="Ex.: Hidrata em 24h · Frete grátis hoje"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="infl-express-footer">
+              <small className="infl-express-note">
+                <UserCheck size={13} /> Vídeo gerado por IA em 9:16 preservando a embalagem real. Você aprova antes de renderizar.
+              </small>
+              <button
+                type="button"
+                className="btn-primary infl-express-cta"
+                onClick={handleExpressLaunch}
+                disabled={busy}
+              >
+                {busy ? (
+                  <>
+                    <LoaderCircle size={16} className="ms-spinner" /> Criando avatar e roteiro…
+                  </>
+                ) : (
+                  <>
+                    <Zap size={16} /> Criar Avatar + Comercial Agora <ArrowRight size={15} />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        ) : step === 1 ? (
           <InfluencerProductStep
             value={draft.product}
             imagePath={draft.productImagePath}
@@ -250,30 +591,18 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             }}
             emphasizeUpload={embedded}
           />
-        ) : step === 2 ? (
+        ) : (
           <InfluencerProfileStep
             value={draft.influencer}
             referencePath={draft.referenceImagePath}
             onChange={updateInfluencer}
             onReferenceChange={(path) => setDraft((d) => ({ ...d, referenceImagePath: path }))}
           />
-        ) : (
-          <InfluencerPlanStep
-            draftId={draft.id ?? ''}
-            productName={draft.product.name}
-            accent={team.accent}
-            onBack={handleBack}
-            onFinish={onClose}
-            hasProductImage={Boolean(draft.productImagePath)}
-            chatMode={isWorkspace}
-            onActivityChange={handleActivityChange}
-            onCreditsChange={onCreditsChange}
-          />
         )}
 
         {message && <p className="infl-message" role="status">{message}</p>}
 
-        {step < 3 && (
+        {step < 3 && mode === 'custom' && (
           <div className="infl-actions">
             {step > 1 ? (
               <button className="btn-ghost" onClick={handleBack} disabled={busy}>
