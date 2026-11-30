@@ -166,7 +166,13 @@ export function ReelsAutopilotPanel({
   onSearchWebReferences?: (query: string) => void;
   onOpenInEditor: (item: AutopilotQueueItem) => void;
 }) {
-  const [niche, setNiche] = useState('Contabilidade');
+  const [niche, setNiche] = useState(() => {
+    try {
+      return localStorage.getItem('clauthor_default_niche_v1') || 'Contabilidade';
+    } catch {
+      return 'Contabilidade';
+    }
+  });
   const [referenceProfiles, setReferenceProfiles] = useState('');
   const [videoLimit, setVideoLimit] = useState<number>(10);
   const [layoutMode, setLayoutMode] = useState<'mixed' | 'split-horizontal' | 'single' | 'split-triple'>('split-horizontal');

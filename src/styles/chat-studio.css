@@ -3820,6 +3820,94 @@
   }
 }
 
+/* Quick 20-Second Brand Onboarding Modal */
+.qbo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(5, 5, 8, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.qbo-card {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  border-radius: 20px;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  box-shadow: 0 28px 80px -24px rgba(0, 0, 0, 0.75);
+}
+
+.qbo-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.qbo-close:hover {
+  color: var(--text);
+  border-color: var(--border-2);
+}
+
+.qbo-card h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+
+.qbo-card > p {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.qbo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qbo-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.qbo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qbo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
 .infl-field-highlight {
   outline: 2px solid var(--signal) !important;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal) 22%, transparent) !important;

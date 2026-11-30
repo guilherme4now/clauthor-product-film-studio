@@ -41,6 +41,7 @@ import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ClauthorGuideOrb } from '@/components/space/clauthor-guide-orb';
 import { CreativesLibraryPanel } from '@/components/space/creatives-library-panel';
+import { QuickBrandOnboarding } from '@/components/space/quick-brand-onboarding';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 
 const SeasonalStudioPanel = lazy(() =>
@@ -1737,6 +1738,7 @@ function SpaceContent() {
         lastPrompt={lastUserMessage || freeText}
         onSelectView={(next) => setView(next)}
       />
+      <QuickBrandOnboarding userId={auth.userId} />
     </div>
   );
 }
