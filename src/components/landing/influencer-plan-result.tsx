@@ -59,7 +59,29 @@ export function InfluencerPlanResult({ plan, brief, accent, demoMode, demoMessag
     <div className="infl-step">
       <div className="infl-plan-banner" style={{ color: accent }}>
         <CheckCircle2 size={18} />
-        <span>Seu roteiro está pronto. Revise antes de aprovar.</span>
+        <span>Seu roteiro está pronto. Revise ou gere o vídeo agora em 1 clique.</span>
+      </div>
+
+      <div className="infl-plan-top-cta">
+        <div>
+          <strong>Pronto para renderizar em vídeo real</strong>
+          <span>
+            {creditLoading
+              ? 'Verificando créditos…'
+              : creditCost !== null && creditsAvailable !== null
+                ? `Custo: ${creditCost} crédito(s) · Você tem ${creditsAvailable}`
+                : 'Revise o roteiro abaixo antes de renderizar.'}
+          </span>
+        </div>
+        <div className="infl-plan-top-cta-btns">
+          <button type="button" className="btn-ghost" onClick={onAdjust}>
+            <RefreshCw size={14} /> Ajustar
+          </button>
+          <button type="button" className="btn-primary" onClick={onGenerate} disabled={!canGenerate}>
+            {creditLoading ? <LoaderCircle size={14} className="ms-spinner" /> : <Film size={14} />}
+            Gerar vídeo agora
+          </button>
+        </div>
       </div>
 
       {demoMode && (

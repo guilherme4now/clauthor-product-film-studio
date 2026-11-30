@@ -467,10 +467,17 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                         onClick={() => setSelectedAvatarId(avatar.id)}
                       >
                         <div className="infl-avatar-card-top">
-                          <span className="infl-avatar-tag">{avatar.tag}</span>
+                          <div className="infl-avatar-id">
+                            <span className={`infl-avatar-monogram${active ? ' is-active' : ''}`} aria-hidden="true">
+                              {avatar.name.slice(0, 1)}
+                            </span>
+                            <div>
+                              <span className="infl-avatar-tag">{avatar.tag}</span>
+                              <strong>{avatar.name}</strong>
+                            </div>
+                          </div>
                           {active && <span className="infl-avatar-check"><Check size={11} /></span>}
                         </div>
-                        <strong>{avatar.name}</strong>
                         <span>{avatar.summary}</span>
                       </button>
                     );
@@ -538,6 +545,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                     type="text"
                     value={draft.product.name}
                     onChange={(e) => updateProduct({ ...draft.product, name: e.target.value })}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleExpressLaunch(); } }}
                     placeholder="Ex.: Sérum Vitamina C Glow 30ml"
                   />
                 </label>
@@ -547,19 +555,47 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                     type="text"
                     value={draft.product.description}
                     onChange={(e) => updateProduct({ ...draft.product, description: e.target.value })}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleExpressLaunch(); } }}
                     placeholder="Ex.: Hidrata em 24h · Frete grátis hoje"
                   />
                 </label>
               </div>
+              {!draft.product.name.trim() && (
+                <div className="infl-example-chips" aria-label="Exemplos rápidos">
+                  <span>Testar rápido:</span>
+                  {[
+                    { name: 'Sérum Vitamina C Glow 30ml', desc: 'Ilumina e hidrata em 7 dias · Frete grátis' },
+                    { name: 'Perfume Noir Essence 100ml', desc: 'Fixação de 12h · Edição limitada' },
+                    { name: 'Tênis Runner Cloud Pro', desc: 'Ultraleve com amortecimento responsivo' },
+                  ].map((ex) => (
+                    <button
+                      key={ex.name}
+                      type="button"
+                      className="infl-example-chip"
+                      onClick={() => updateProduct({ ...draft.product, name: ex.name, description: ex.desc })}
+                    >
+                      {ex.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="infl-express-footer">
-              <small className="infl-express-note">
-                <UserCheck size={13} /> Vídeo gerado por IA em 9:16 preservando a embalagem real. Você aprova antes de renderizar.
-              </small>
+              <div className="infl-readiness-strip" aria-live="polite">
+                <span className={draft.productImagePath ? 'is-done' : ''}>
+                  <CheckCircle2 size={13} /> Foto do produto
+                </span>
+                <span className={draft.product.name.trim() ? 'is-done' : ''}>
+                  <CheckCircle2 size={13} /> Nome do produto
+                </span>
+                <span className="is-done">
+                  <UserCheck size={13} /> {useOwnFace ? 'Avatar próprio' : (AVATAR_PRESETS.find((a) => a.id === selectedAvatarId)?.name ?? 'Avatar')}
+                </span>
+              </div>
               <button
                 type="button"
-                className="btn-primary infl-express-cta"
+                className={`btn-primary infl-express-cta${draft.productImagePath && draft.product.name.trim() ? ' is-ready-led' : ''}`}
                 onClick={handleExpressLaunch}
                 disabled={busy}
               >
@@ -662,27 +698,16 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     const chat = (
       <section className={`infl-chat-shell${embedded ? ' is-embedded' : ''}`} style={{ ['--time-accent' as string]: team.accent }}>
         <header className="infl-chat-header">
-          <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar ao início</button>
-          <div><span>CONVERSA DE CRIAÇÃO</span><strong>{team.name}</strong></div>
+          <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>
+          <div>
+            <span>INFLUENCER IA STUDIO · 9:16</span>
+            <strong>{draft.product.name ? `${team.name} — ${draft.product.name}` : team.name}</strong>
+          </div>
         </header>
-        <div className="infl-chat-thread" aria-live="polite">
-          <div className="infl-chat-message is-agent">
-            <span>Coordenador do time</span>
-            <p>Vamos criar tudo nesta conversa. Comece enviando a foto real do produto que a influencer vai apresentar.</p>
-            <small>Acompanhe cada etapa aqui · sem legendas artificiais · 8s para preservar a referência e criar movimento natural</small>
-          </div>
-          {draft.product.name && (
-            <div className="infl-chat-message is-user">
-              <span>Você</span>
-              <p>Quero criar um vídeo para <strong>{draft.product.name}</strong>.</p>
-            </div>
-          )}
-          <div className="infl-chat-message is-agent infl-chat-workcard">
-            <span>{step === 1 ? 'Analista de Produto' : step === 2 ? 'Criadora da Influencer' : 'Time de criação'}</span>
-            {phase === 'gate' ? (
-              <div className="infl-state"><p>Entre na sua conta para criar a influencer e salvar seu rascunho.</p></div>
-            ) : renderBody()}
-          </div>
+        <div className="infl-studio-canvas" aria-live="polite">
+          {phase === 'gate' ? (
+            <div className="infl-state"><p>Entre na sua conta para criar seu avatar e comercial.</p></div>
+          ) : renderBody()}
         </div>
         {phase === 'gate' && <TimeAuthModal onClose={onClose} onAuthenticated={() => void loadEditor()} />}
       </section>
