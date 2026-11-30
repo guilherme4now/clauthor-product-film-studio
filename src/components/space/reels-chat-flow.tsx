@@ -718,11 +718,7 @@ export function ReelsChatFlow({
           {stage === "media" && (
             <section className="reels-convo" aria-label="Etapa de mídias">
               <div className="reels-convo-msg">
-                <span className="reels-convo-author">Time de Reels</span>
-                <p>
-                  <strong>1. Escolha o formato da tela</strong> (1 Tela, Dualidade 50/50, Lado a Lado, <strong>3 Telas</strong> ou PiP) e suba seus vídeos ou fotos para o Reels 9:16.
-                </p>
-
+                <span className="reels-convo-author">Passo 1 · Formato da tela</span>
                 {onUpdateDesign && (
                   <div className="reels-dual-mode-bar" role="group" aria-label="Formato da tela do Reels">
                     <button
@@ -775,56 +771,32 @@ export function ReelsChatFlow({
                   </div>
                 )}
 
-                {onUpdateDesign && (
-                  <div className="reels-quick-sig-bar" role="region" aria-label="Assinatura rápida do Reels">
-                    <label className="reels-quick-sig-toggle">
-                      <input
-                        type="checkbox"
-                        checked={project.design.signatureEnabled}
-                        onChange={(e) => onUpdateDesign({ signatureEnabled: e.target.checked })}
-                      />
-                      <span>Assinatura no Reels</span>
-                    </label>
-                    <input
-                      type="text"
-                      className="reels-quick-sig-input"
-                      value={brand.signature_text || brand.instagram_handle || ""}
-                      onChange={(e) => onBrandChange({ signature_text: e.target.value })}
-                      placeholder="@suamarca (Safe Zone)"
-                    />
-                    <div className="reels-quick-sig-pos">
-                      {([
-                        { id: "top-left", label: "Topo Esq" },
-                        { id: "top-right", label: "Topo Dir" },
-                        { id: "bottom-left", label: "Base Esq" },
-                      ] as const).map((pos) => (
-                        <button
-                          key={pos.id}
-                          type="button"
-                          className={`reels-studio-chip ${project.design.signaturePosition === pos.id ? "is-active" : ""}`}
-                          onClick={() => onUpdateDesign({ signatureEnabled: true, signaturePosition: pos.id })}
-                        >
-                          {pos.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <span className="reels-convo-author" style={{ marginTop: 14, display: "block" }}>
+                  Passo 2 · Envie {needsTertiary ? "seus 3 vídeos ou fotos" : needsSecondary ? "seus 2 vídeos ou fotos" : "seu vídeo ou lote de vídeos"}
+                </span>
 
                 {onUploadBatchMedia && (
                   <div className="reels-batch-box">
                     <div className="reels-batch-head">
                       <div>
                         <strong style={{ fontSize: 12 }}>
-                          Passo 1 · Seus Vídeos ({project.media.gallery?.length ? `${project.media.gallery.length} carregado(s)` : primary ? "1 carregado" : "envie 1 ou 10+ vídeos"})
+                          {project.media.gallery?.length
+                            ? `${project.media.gallery.length} mídia(s) carregada(s)`
+                            : primary
+                              ? "1 mídia carregada"
+                              : "Suba 1 ou vários vídeos de uma vez"}
                         </strong>
-                        <p style={{ fontSize: 11, margin: "2px 0 0", opacity: 0.8 }}>
-                          Selecione vários vídeos de uma vez. Clique em qualquer miniatura abaixo para visualizar e editar.
+                        <p style={{ fontSize: 11, margin: "2px 0 0", opacity: 0.78 }}>
+                          {needsTertiary
+                            ? "Ao subir 3 mídias de uma vez, as 3 telas já são preenchidas automaticamente."
+                            : needsSecondary
+                              ? "Ao subir 2 mídias de uma vez, a tela dividida já é montada automaticamente."
+                              : "Clique em qualquer miniatura abaixo para visualizar e editar."}
                         </p>
                       </div>
                       <label className="ds-btn ds-btn-primary ds-btn-sm" style={{ cursor: "pointer" }}>
                         <Upload size={13} />
-                        <span>{saving ? "Enviando..." : project.media.gallery?.length ? "+ Adicionar mais vídeos" : "Subir até 10+ vídeos"}</span>
+                        <span>{saving ? "Enviando..." : project.media.gallery?.length ? "+ Adicionar mídias" : "Subir vídeos ou fotos"}</span>
                         <input
                           type="file"
                           hidden
@@ -881,70 +853,123 @@ export function ReelsChatFlow({
                   </div>
                 )}
 
-                <div className="reels-convo-uploads" style={{ marginTop: 10 }}>
-                  {!onUploadBatchMedia && (
-                    <label className={`reels-convo-file ${primary ? "has-file" : ""}`}>
-                      {primary ? (
-                        <FilePreview path={primary.path} name={primary.name} mimeType={primary.mimeType} url={mediaUrls[primary.path]} />
-                      ) : (
-                        <span className="reels-convo-file-icon"><Upload size={14} /></span>
-                      )}
-                      <span className="reels-convo-file-text">
-                        <strong>{primary ? primary.name : "Vídeo ou imagem principal"}</strong>
-                        <small>{primary ? "Trocar arquivo" : "Topo / Tela cheia"}</small>
-                      </span>
-                      <input type="file" hidden accept="video/*,image/*" onChange={(event) => { setAdjusting(false); onUploadMedia("primary", event.target.files?.[0]); }} />
-                    </label>
-                  )}
-                  <label className={`reels-convo-file ${secondary ? "has-file" : ""}`}>
-                    {secondary ? (
-                      <FilePreview
-                        path={secondary.path}
-                        name={secondary.name}
-                        mimeType={secondary.mimeType}
-                        url={mediaUrls[secondary.path]}
-                      />
-                    ) : (
-                      <span className="reels-convo-file-icon"><Layers3 size={14} /></span>
+                {(!onUploadBatchMedia || needsSecondary) && (
+                  <div className="reels-convo-uploads" style={{ marginTop: 10 }}>
+                    {!onUploadBatchMedia && (
+                      <label className={`reels-convo-file ${primary ? "has-file" : ""}`}>
+                        {primary ? (
+                          <FilePreview path={primary.path} name={primary.name} mimeType={primary.mimeType} url={mediaUrls[primary.path]} />
+                        ) : (
+                          <span className="reels-convo-file-icon"><Upload size={14} /></span>
+                        )}
+                        <span className="reels-convo-file-text">
+                          <strong>{primary ? primary.name : "Mídia 1 (Principal)"}</strong>
+                          <small>{primary ? "Trocar arquivo" : "Topo / Tela cheia"}</small>
+                        </span>
+                        <input type="file" hidden accept="video/*,image/*" onChange={(event) => { setAdjusting(false); onUploadMedia("primary", event.target.files?.[0]); }} />
+                      </label>
                     )}
-                    <span className="reels-convo-file-text">
-                      <strong>{secondary ? secondary.name : "Passo 2 · 2ª Mídia da Dualidade (opcional)"}</strong>
-                      <small>
-                        {secondary ? "Trocar arquivo da outra metade" : needsSecondary ? "Obrigatória para Dualidade 50/50" : "Só preencha se quiser dividir 50/50"}
-                      </small>
-                    </span>
-                    <input
-                      type="file"
-                      hidden
-                      accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.png,.jpg,.jpeg,.webp"
-                      onChange={(event) => { setAdjusting(false); onUploadMedia("secondary", event.target.files?.[0]); }}
-                    />
-                  </label>
-                  {needsTertiary && (
-                    <label className={`reels-convo-file ${tertiary ? "has-file" : ""}`}>
-                      {tertiary ? (
-                        <FilePreview
-                          path={tertiary.path}
-                          name={tertiary.name}
-                          mimeType={tertiary.mimeType}
-                          url={mediaUrls[tertiary.path]}
+                    {needsSecondary && (
+                      <label className={`reels-convo-file ${secondary ? "has-file" : ""}`}>
+                        {secondary ? (
+                          <FilePreview
+                            path={secondary.path}
+                            name={secondary.name}
+                            mimeType={secondary.mimeType}
+                            url={mediaUrls[secondary.path]}
+                          />
+                        ) : (
+                          <span className="reels-convo-file-icon"><Layers3 size={14} /></span>
+                        )}
+                        <span className="reels-convo-file-text">
+                          <strong>
+                            {secondary
+                              ? secondary.name
+                              : project.design.layout === "split-triple"
+                                ? "2ª Mídia (Tela do meio)"
+                                : project.design.layout === "split-vertical"
+                                  ? "2ª Mídia (Lado direito)"
+                                  : project.design.layout === "picture-in-picture"
+                                    ? "2ª Mídia (Janela flutuante)"
+                                    : "2ª Mídia (Metade de baixo)"}
+                          </strong>
+                          <small>{secondary ? "Trocar arquivo" : "Clique para enviar"}</small>
+                        </span>
+                        <input
+                          type="file"
+                          hidden
+                          accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.png,.jpg,.jpeg,.webp"
+                          onChange={(event) => { setAdjusting(false); onUploadMedia("secondary", event.target.files?.[0]); }}
                         />
-                      ) : (
-                        <span className="reels-convo-file-icon"><Layers3 size={14} /></span>
-                      )}
-                      <span className="reels-convo-file-text">
-                        <strong>{tertiary ? tertiary.name : "Passo 3 · 3ª Mídia (Tela de baixo)"}</strong>
-                        <small>{tertiary ? "Trocar 3º vídeo/foto" : "Obrigatória para 3 Telas (Triple Split)"}</small>
-                      </span>
+                      </label>
+                    )}
+                    {needsTertiary && (
+                      <label className={`reels-convo-file ${tertiary ? "has-file" : ""}`}>
+                        {tertiary ? (
+                          <FilePreview
+                            path={tertiary.path}
+                            name={tertiary.name}
+                            mimeType={tertiary.mimeType}
+                            url={mediaUrls[tertiary.path]}
+                          />
+                        ) : (
+                          <span className="reels-convo-file-icon"><Layers3 size={14} /></span>
+                        )}
+                        <span className="reels-convo-file-text">
+                          <strong>{tertiary ? tertiary.name : "3ª Mídia (Tela de baixo)"}</strong>
+                          <small>{tertiary ? "Trocar arquivo" : "Clique para enviar"}</small>
+                        </span>
+                        <input
+                          type="file"
+                          hidden
+                          accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.png,.jpg,.jpeg,.webp"
+                          onChange={(event) => { setAdjusting(false); onUploadMedia("tertiary", event.target.files?.[0]); }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                {onUpdateDesign && (
+                  <>
+                    <span className="reels-convo-author" style={{ marginTop: 14, display: "block" }}>
+                      Passo 3 · Assinatura da marca (opcional)
+                    </span>
+                    <div className="reels-quick-sig-bar" role="region" aria-label="Assinatura rápida do Reels">
+                      <label className="reels-quick-sig-toggle">
+                        <input
+                          type="checkbox"
+                          checked={project.design.signatureEnabled}
+                          onChange={(e) => onUpdateDesign({ signatureEnabled: e.target.checked })}
+                        />
+                        <span>Exibir</span>
+                      </label>
                       <input
-                        type="file"
-                        hidden
-                        accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.png,.jpg,.jpeg,.webp"
-                        onChange={(event) => { setAdjusting(false); onUploadMedia("tertiary", event.target.files?.[0]); }}
+                        type="text"
+                        className="reels-quick-sig-input"
+                        value={brand.signature_text || brand.instagram_handle || ""}
+                        onChange={(e) => onBrandChange({ signature_text: e.target.value })}
+                        placeholder="@suamarca"
                       />
-                    </label>
-                  )}
-                </div>
+                      <div className="reels-quick-sig-pos">
+                        {([
+                          { id: "top-left", label: "Topo Esq" },
+                          { id: "top-right", label: "Topo Dir" },
+                          { id: "bottom-left", label: "Base Esq" },
+                        ] as const).map((pos) => (
+                          <button
+                            key={pos.id}
+                            type="button"
+                            className={`reels-studio-chip ${project.design.signaturePosition === pos.id ? "is-active" : ""}`}
+                            onClick={() => onUpdateDesign({ signatureEnabled: true, signaturePosition: pos.id })}
+                          >
+                            {pos.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               {mediaReady && !adjusting && (
