@@ -169,6 +169,14 @@ function SpaceContent() {
     return 'all';
   };
   const [templateArea, setTemplateArea] = useState<'all' | 'videos' | 'criacao' | 'financas'>(() => readArea(searchParams.get('area')));
+  const [segmentModalOpen, setSegmentModalOpen] = useState(false);
+  const [activeNiche, setActiveNiche] = useState<string>(() => {
+    try {
+      return localStorage.getItem('clauthor_default_niche_v1') || '';
+    } catch {
+      return '';
+    }
+  });
 
   const setView = (v: View) => {
     setViewState(v);
@@ -956,6 +964,16 @@ function SpaceContent() {
 
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
+                  <button
+                    type="button"
+                    className="qbo-niche-trigger"
+                    onClick={() => setSegmentModalOpen(true)}
+                    title="Clique para definir ou trocar o segmento da empresa"
+                  >
+                    <span className="qbo-niche-dot" aria-hidden="true" />
+                    <span>{activeNiche ? `Segmento: ${activeNiche}` : 'Definir segmento da empresa'}</span>
+                    <em>Trocar</em>
+                  </button>
                   <h2>
                     {templateArea === 'videos'
                       ? 'Estúdio de Vídeos & Reels'
@@ -1738,7 +1756,12 @@ function SpaceContent() {
         lastPrompt={lastUserMessage || freeText}
         onSelectView={(next) => setView(next)}
       />
-      <QuickBrandOnboarding userId={auth.userId} />
+      <QuickBrandOnboarding
+        userId={auth.userId}
+        externalOpen={segmentModalOpen}
+        onExternalClose={() => setSegmentModalOpen(false)}
+        onSaved={(savedNiche) => setActiveNiche(savedNiche)}
+      />
     </div>
   );
 }

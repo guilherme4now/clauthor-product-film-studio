@@ -4,6 +4,7 @@ import type { Json } from '@/integrations/supabase/types';
 export type GlobalBrandKit = {
   brandName: string;
   handle: string;
+  niche?: string;
   primaryColor: string;
   defaultCta: string;
   logoDataUrl: string | null;
@@ -29,6 +30,7 @@ export const CREATIVES_EVENT = 'clauthor:creatives-updated';
 export const DEFAULT_GLOBAL_BRAND_KIT: GlobalBrandKit = {
   brandName: '',
   handle: '@suamarca',
+  niche: '',
   primaryColor: '#ff1a3a',
   defaultCta: 'Garantir agora',
   logoDataUrl: null,
