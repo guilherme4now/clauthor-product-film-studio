@@ -76,6 +76,7 @@ export function ReelsPreview({
   brand,
   primaryUrl,
   secondaryUrl,
+  tertiaryUrl,
   signatureUrl,
   logoUrl,
   interactive = true,
@@ -87,6 +88,7 @@ export function ReelsPreview({
   brand: ReelsBrandKit | null;
   primaryUrl?: string;
   secondaryUrl?: string;
+  tertiaryUrl?: string;
   signatureUrl?: string | null;
   logoUrl?: string | null;
   interactive?: boolean;
@@ -206,6 +208,16 @@ export function ReelsPreview({
             <Media
               media={project.media.secondary}
               url={secondaryUrl}
+              className="reels-media"
+              objectPosition={objectPosition}
+            />
+          </div>
+        )}
+        {design.layout === 'split-triple' && (
+          <div className="reels-preview-tertiary" style={{ opacity: design.secondaryOpacity / 100 }}>
+            <Media
+              media={project.media.tertiary}
+              url={tertiaryUrl}
               className="reels-media"
               objectPosition={objectPosition}
             />

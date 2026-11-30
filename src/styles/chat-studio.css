@@ -2883,6 +2883,72 @@
   gap: 8px;
 }
 
+/* Reels Studio: 3-Screen Triple Split Preview + 1-Click Safe-Zone Signature Bar */
+.reels-preview-frame.layout-split-triple .reels-preview-primary {
+  position: absolute;
+  inset: 0 0 66.6667% 0;
+  border-bottom: 2px solid rgba(9, 9, 11, 0.85);
+}
+
+.reels-preview-frame.layout-split-triple .reels-preview-secondary {
+  position: absolute;
+  inset: 33.3333% 0 33.3333% 0;
+  border-bottom: 2px solid rgba(9, 9, 11, 0.85);
+}
+
+.reels-preview-frame.layout-split-triple .reels-preview-tertiary {
+  position: absolute;
+  inset: 66.6667% 0 0 0;
+  overflow: hidden;
+}
+
+.reels-preview-tertiary .reels-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.reels-quick-sig-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 40%, transparent);
+}
+
+.reels-quick-sig-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.reels-quick-sig-input {
+  flex: 1 1 140px;
+  min-width: 130px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.reels-quick-sig-pos {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .infl-field-highlight {
   outline: 2px solid var(--signal) !important;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal) 22%, transparent) !important;

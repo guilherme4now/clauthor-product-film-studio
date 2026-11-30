@@ -180,6 +180,7 @@ function drawFrame(
   signatureImage: HTMLImageElement | null,
   logoImage: HTMLImageElement | null,
   elapsed = 0,
+  tertiary: Drawable | null = null,
 ) {
   const context = canvas.getContext('2d');
   if (!context) return;
@@ -190,7 +191,12 @@ function drawFrame(
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   context.fillStyle = '#09090b';
   context.fillRect(0, 0, canvasWidth, canvasHeight);
-  if (design.layout === 'split-vertical' && secondary) {
+  if (design.layout === 'split-triple') {
+    const sliceHeight = canvasHeight / 3;
+    drawCover(context, primary, 0, 0, canvasWidth, sliceHeight, 1, focusX, focusY);
+    if (secondary) drawCover(context, secondary, 0, sliceHeight, canvasWidth, sliceHeight, design.secondaryOpacity / 100, focusX, focusY);
+    if (tertiary) drawCover(context, tertiary, 0, sliceHeight * 2, canvasWidth, sliceHeight, design.secondaryOpacity / 100, focusX, focusY);
+  } else if (design.layout === 'split-vertical' && secondary) {
     drawCover(context, primary, 0, 0, canvasWidth / 2, canvasHeight, 1, focusX, focusY);
     drawCover(context, secondary, canvasWidth / 2, 0, canvasWidth / 2, canvasHeight, design.secondaryOpacity / 100, focusX, focusY);
   } else if (design.layout === 'split-horizontal' && secondary) {
@@ -277,11 +283,15 @@ export async function renderReelsExport(
   signatureUrl: string | null,
   onProgress: (percent: number) => void,
   logoUrl: string | null = null,
+  tertiaryMedia: ResolvedMedia | null = null,
 ): Promise<ReelsExportResult> {
   if (typeof MediaRecorder === 'undefined') throw new Error('Este navegador não permite exportar o Reel. Tente pelo Chrome atualizado.');
   const primary = primaryMedia.mimeType.startsWith('video/') ? await loadVideo(primaryMedia.url) : await loadImage(primaryMedia.url);
   const secondary = secondaryMedia
     ? secondaryMedia.mimeType.startsWith('video/') ? await loadVideo(secondaryMedia.url) : await loadImage(secondaryMedia.url)
+    : null;
+  const tertiary = tertiaryMedia
+    ? tertiaryMedia.mimeType.startsWith('video/') ? await loadVideo(tertiaryMedia.url) : await loadImage(tertiaryMedia.url)
     : null;
   const signatureImage = signatureUrl ? await loadImage(signatureUrl) : null;
   const logoImage = logoUrl ? await loadImage(logoUrl) : null;
@@ -289,10 +299,10 @@ export async function renderReelsExport(
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  drawFrame(canvas, project.design, primary, secondary, brand, signatureImage, logoImage, 0);
+  drawFrame(canvas, project.design, primary, secondary, brand, signatureImage, logoImage, 0, tertiary);
   const coverBlob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Não foi possível criar a capa.')), 'image/png'));
   const stream = canvas.captureStream(30);
-  const videos = [primary, secondary].filter((item): item is HTMLVideoElement => item instanceof HTMLVideoElement);
+  const videos = [primary, secondary, tertiary].filter((item): item is HTMLVideoElement => item instanceof HTMLVideoElement);
   for (const video of videos) {
     const capturable = video as HTMLVideoElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
     const mediaStream = capturable.captureStream?.() ?? capturable.mozCaptureStream?.();
@@ -316,7 +326,7 @@ export async function renderReelsExport(
   await new Promise<void>((resolve) => {
     const tick = (now: number) => {
       const elapsed = (now - startedAt) / 1000;
-      drawFrame(canvas, project.design, primary, secondary, brand, signatureImage, logoImage, elapsed);
+      drawFrame(canvas, project.design, primary, secondary, brand, signatureImage, logoImage, elapsed, tertiary);
       onProgress(Math.min(99, Math.round(elapsed / duration * 100)));
       if (elapsed >= duration) resolve();
       else requestAnimationFrame(tick);

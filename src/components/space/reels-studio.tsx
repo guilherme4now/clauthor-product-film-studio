@@ -226,12 +226,13 @@ export function ReelsStudio({
 
   const primaryPath = draft?.media.primary?.path ?? '';
   const secondaryPath = draft?.media.secondary?.path ?? '';
+  const tertiaryPath = draft?.media.tertiary?.path ?? '';
   const galleryPathsKey = (draft?.media.gallery ?? []).map((g) => g.path).join('|');
   const logoPath = brand.logo_path ?? '';
   const signaturePath = brand.signature_path ?? '';
   useEffect(() => {
     const galleryPaths = galleryPathsKey ? galleryPathsKey.split('|') : [];
-    const paths = Array.from(new Set([primaryPath, secondaryPath, ...galleryPaths, logoPath, signaturePath].filter(Boolean)));
+    const paths = Array.from(new Set([primaryPath, secondaryPath, tertiaryPath, ...galleryPaths, logoPath, signaturePath].filter(Boolean)));
     if (!paths.length) { setMediaUrls({}); return; }
     let active = true;
     void Promise.all(paths.map(async (path) => {
@@ -241,7 +242,7 @@ export function ReelsStudio({
       if (active) setMediaUrls((prev) => ({ ...prev, ...Object.fromEntries(entries.filter((entry) => entry[1])) }));
     });
     return () => { active = false; };
-  }, [primaryPath, secondaryPath, galleryPathsKey, logoPath, signaturePath]);
+  }, [primaryPath, secondaryPath, tertiaryPath, galleryPathsKey, logoPath, signaturePath]);
 
   const selectedTemplate = templates.find((template) => template.id === draft?.template_id) ?? null;
   const signatureUrl = brand.signature_path ? mediaUrls[brand.signature_path] : null;
@@ -470,7 +471,7 @@ export function ReelsStudio({
     updateDesign({ cta: copy.cta });
   };
 
-  const uploadMediaNow = async (slot: 'primary' | 'secondary', file: File | undefined) => {
+  const uploadMediaNow = async (slot: 'primary' | 'secondary' | 'tertiary', file: File | undefined) => {
     const currentDraft = draftRef.current ?? draft;
     if (!file || !currentDraft) return;
     if (!ACCEPTED_MEDIA.includes(file.type)) { setNotice({ type: 'error', text: 'Use MP4, WebM, MOV, PNG, JPG ou WebP.' }); return; }
@@ -486,7 +487,7 @@ export function ReelsStudio({
     setSaving(false);
   };
 
-  const uploadMedia = (slot: 'primary' | 'secondary', file: File | undefined) => {
+  const uploadMedia = (slot: 'primary' | 'secondary' | 'tertiary', file: File | undefined) => {
     mediaUploadQueue.current = mediaUploadQueue.current.then(() => uploadMediaNow(slot, file));
     return mediaUploadQueue.current;
   };
@@ -544,6 +545,8 @@ export function ReelsStudio({
     const existingGallery = currentDraft.media.gallery ?? (currentDraft.media.primary ? [currentDraft.media.primary] : []);
     const nextGallery = [...existingGallery, ...uploadedRefs];
     const nextPrimary = currentDraft.media.primary ?? nextGallery[0];
+    const nextSecondary = currentDraft.media.secondary ?? nextGallery[1];
+    const nextTertiary = currentDraft.media.tertiary ?? nextGallery[2];
     const currentBanner = currentDraft.design.banner ?? defaultBanner();
 
     const nextProject: ReelsProject = {
@@ -556,6 +559,8 @@ export function ReelsStudio({
       media: {
         ...currentDraft.media,
         primary: nextPrimary,
+        secondary: nextSecondary,
+        tertiary: nextTertiary,
         gallery: nextGallery,
       },
       design: {
@@ -786,6 +791,8 @@ export function ReelsStudio({
       if (!savedPrimary) throw new Error('Envie a mídia principal antes de exportar.');
       const secondary = saved.media.secondary;
       const secondaryUrl = secondary ? mediaUrls[secondary.path] : null;
+      const tertiary = saved.media.tertiary;
+      const tertiaryUrl = tertiary ? mediaUrls[tertiary.path] : null;
       const cloud = await triggerCloudRender({
         data: {
           projectId: saved.id,
@@ -804,7 +811,16 @@ export function ReelsStudio({
         setNotice({ type: 'success', text: 'Renderização em nuvem concluída! Download iniciado.' });
         return;
       }
-      const result = await renderReelsExport(saved, { ...savedPrimary, url: primaryUrl }, secondary && secondaryUrl ? { ...secondary, url: secondaryUrl } : null, brand, signatureUrl ?? null, setExportProgress, logoUrl ?? null);
+      const result = await renderReelsExport(
+        saved,
+        { ...savedPrimary, url: primaryUrl },
+        secondary && secondaryUrl ? { ...secondary, url: secondaryUrl } : null,
+        brand,
+        signatureUrl ?? null,
+        setExportProgress,
+        logoUrl ?? null,
+        tertiary && tertiaryUrl ? { ...tertiary, url: tertiaryUrl } : null,
+      );
       const base = `${userId}/exports/${saved.id}/v${saved.version}-${Date.now()}`;
       const exportPath = `${base}.${result.extension}`;
       const coverPath = `${base}-cover.png`;

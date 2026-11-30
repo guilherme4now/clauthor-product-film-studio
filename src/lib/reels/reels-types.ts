@@ -15,7 +15,7 @@ export type ReelsStatus =
   | 'publicado'
   | 'arquivado';
 
-export type ReelsLayout = 'single' | 'split-vertical' | 'split-horizontal' | 'picture-in-picture';
+export type ReelsLayout = 'single' | 'split-vertical' | 'split-horizontal' | 'split-triple' | 'picture-in-picture';
 export type SignaturePosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 export type ReelsAspectRatio = '9:16' | '4:5' | '1:1' | '16:9';
 export type ReelsBannerAnimation = 'none' | 'fade' | 'slide-up' | 'zoom';
@@ -118,6 +118,7 @@ export type ReelsMediaRef = {
 export type ReelsMedia = {
   primary?: ReelsMediaRef;
   secondary?: ReelsMediaRef;
+  tertiary?: ReelsMediaRef;
   gallery?: ReelsMediaRef[];
 };
 
@@ -283,10 +284,11 @@ export const REELS_STATUSES: Array<{ id: ReelsStatus; label: string }> = [
 ];
 
 export const REELS_LAYOUTS: Array<{ id: ReelsLayout; label: string }> = [
-  { id: 'split-vertical', label: 'Tela dividida vertical' },
-  { id: 'split-horizontal', label: 'Tela dividida horizontal' },
-  { id: 'picture-in-picture', label: 'Vídeo principal + imagem no canto' },
-  { id: 'single', label: 'Mídia única' },
+  { id: 'single', label: 'Tela cheia (9:16)' },
+  { id: 'split-horizontal', label: 'Dualidade 50/50 (Cima + Baixo)' },
+  { id: 'split-vertical', label: 'Dividida Lado a Lado' },
+  { id: 'split-triple', label: '3 Telas (Triple Split 9:16)' },
+  { id: 'picture-in-picture', label: 'PiP (Principal + Reação)' },
 ];
 
 export const EMPTY_BRIEF: ReelsBrief = {
@@ -329,8 +331,8 @@ export function defaultDesign(brand?: ReelsBrandKit | null): ReelsDesign {
     primaryColor: brand?.colors.primary ?? '#e53950', textColor: brand?.colors.text ?? '#ffffff',
     fontFamily: brand?.font_family ?? 'Sora', showCaptions: true,
     signatureEnabled: brand?.auto_apply ?? true,
-    signaturePosition: brand?.signature_position ?? 'bottom-right',
-    signatureSize: brand?.signature_size ?? 18, signatureOpacity: brand?.signature_opacity ?? 85,
+    signaturePosition: brand?.signature_position ?? 'top-right',
+    signatureSize: brand?.signature_size ?? 18, signatureOpacity: brand?.signature_opacity ?? 80,
     signatureMargin: brand?.signature_margin ?? 24, trimStart: 0,
     secondarySize: 34, secondaryOpacity: 100, borderRadius: 18,
   };
@@ -340,8 +342,8 @@ export function emptyBrandKit(userId: string): ReelsBrandKit {
   return {
     user_id: userId, brand_name: '', instagram_handle: '', slogan: '', default_cta: '',
     colors: { primary: '#e53950', secondary: '#111111', text: '#ffffff' }, font_family: 'Sora',
-    logo_path: null, signature_path: null, signature_text: '', signature_position: 'bottom-right',
-    signature_size: 18, signature_opacity: 85, signature_margin: 24, auto_apply: true,
+    logo_path: null, signature_path: null, signature_text: '', signature_position: 'top-right',
+    signature_size: 18, signature_opacity: 80, signature_margin: 24, auto_apply: true,
   };
 }
 

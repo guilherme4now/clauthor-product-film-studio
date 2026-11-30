@@ -192,7 +192,7 @@ export function ReelsChatFlow({
   quality: ReelsQuality | null;
   onStage: (stage: ReelsChatStage) => void;
   onCreate: () => void;
-  onUploadMedia: (slot: "primary" | "secondary", file: File | undefined) => void;
+  onUploadMedia: (slot: "primary" | "secondary" | "tertiary", file: File | undefined) => void;
   onUploadBatchMedia?: (files: File[]) => void;
   onSelectBatchMedia?: (index: number) => void;
   onRemoveBatchMedia?: (index: number) => void;
@@ -239,6 +239,7 @@ export function ReelsChatFlow({
   );
   const primary = project?.media.primary;
   const secondary = project?.media.secondary;
+  const tertiary = project?.media.tertiary;
   const logoUrl = brand.logo_path ? mediaUrls[brand.logo_path] : undefined;
   const signatureUrl = brand.signature_path ? mediaUrls[brand.signature_path] : undefined;
   const currentStep =
@@ -249,7 +250,8 @@ export function ReelsChatFlow({
           STEPS.findIndex((step) => step.id === stage),
         );
   const needsSecondary = project?.design.layout !== "single";
-  const mediaReady = Boolean(primary && (!needsSecondary || secondary));
+  const needsTertiary = project?.design.layout === "split-triple";
+  const mediaReady = Boolean(primary && (!needsSecondary || secondary) && (!needsTertiary || tertiary));
   const [adjusting, setAdjusting] = useState(false);
   const [bannerEditorOpen, setBannerEditorOpen] = useState(false);
   const [refsOpen, setRefsOpen] = useState(false);
@@ -277,6 +279,7 @@ export function ReelsChatFlow({
       brand={brand}
       primaryUrl={primary ? (mediaUrls[primary.path] ?? "") : ""}
       secondaryUrl={secondary ? (mediaUrls[secondary.path] ?? "") : ""}
+      tertiaryUrl={tertiary ? (mediaUrls[tertiary.path] ?? "") : ""}
       logoUrl={logoUrl ?? null}
       signatureUrl={signatureUrl ?? null}
       bannerSelected={bannerEditorOpen}
@@ -668,17 +671,17 @@ export function ReelsChatFlow({
               <div className="reels-convo-msg">
                 <span className="reels-convo-author">Time de Reels</span>
                 <p>
-                  <strong>1. Suba seus vídeos (1 ou até 10+ vídeos)</strong> e escolha se quer tela inteira ou <strong>Dualidade 50/50 (metade/metade com texto no meio)</strong>.
+                  <strong>1. Escolha o formato da tela</strong> (1 Tela, Dualidade 50/50, Lado a Lado, <strong>3 Telas</strong> ou PiP) e suba seus vídeos ou fotos para o Reels 9:16.
                 </p>
 
                 {onUpdateDesign && (
-                  <div className="reels-dual-mode-bar" role="group" aria-label="Modo de exibição do lote">
+                  <div className="reels-dual-mode-bar" role="group" aria-label="Formato da tela do Reels">
                     <button
                       type="button"
                       className={`reels-banner-preset-pill ${project.design.layout === "single" ? "is-active" : ""}`}
                       onClick={() => onLayout("single")}
                     >
-                      Vídeo Único (Tela cheia)
+                      Tela Cheia (9:16)
                     </button>
                     <button
                       type="button"
@@ -697,15 +700,65 @@ export function ReelsChatFlow({
                         })
                       }
                     >
-                      Dualidade 50/50 (Cima + Baixo com texto no meio)
+                      Dualidade 50/50
                     </button>
                     <button
                       type="button"
                       className={`reels-banner-preset-pill ${project.design.layout === "split-vertical" ? "is-active" : ""}`}
                       onClick={() => onLayout("split-vertical")}
                     >
-                      Dualidade 50/50 (Esq + Dir)
+                      Lado a Lado
                     </button>
+                    <button
+                      type="button"
+                      className={`reels-banner-preset-pill ${project.design.layout === "split-triple" ? "is-active" : ""}`}
+                      onClick={() => onLayout("split-triple")}
+                    >
+                      3 Telas (Triple)
+                    </button>
+                    <button
+                      type="button"
+                      className={`reels-banner-preset-pill ${project.design.layout === "picture-in-picture" ? "is-active" : ""}`}
+                      onClick={() => onLayout("picture-in-picture")}
+                    >
+                      PiP / Reação
+                    </button>
+                  </div>
+                )}
+
+                {onUpdateDesign && (
+                  <div className="reels-quick-sig-bar" role="region" aria-label="Assinatura rápida do Reels">
+                    <label className="reels-quick-sig-toggle">
+                      <input
+                        type="checkbox"
+                        checked={project.design.signatureEnabled}
+                        onChange={(e) => onUpdateDesign({ signatureEnabled: e.target.checked })}
+                      />
+                      <span>Assinatura no Reels</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="reels-quick-sig-input"
+                      value={brand.signature_text || brand.instagram_handle || ""}
+                      onChange={(e) => onBrandChange({ signature_text: e.target.value })}
+                      placeholder="@suamarca (Safe Zone)"
+                    />
+                    <div className="reels-quick-sig-pos">
+                      {([
+                        { id: "top-left", label: "Topo Esq" },
+                        { id: "top-right", label: "Topo Dir" },
+                        { id: "bottom-left", label: "Base Esq" },
+                      ] as const).map((pos) => (
+                        <button
+                          key={pos.id}
+                          type="button"
+                          className={`reels-studio-chip ${project.design.signaturePosition === pos.id ? "is-active" : ""}`}
+                          onClick={() => onUpdateDesign({ signatureEnabled: true, signaturePosition: pos.id })}
+                        >
+                          {pos.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -818,6 +871,30 @@ export function ReelsChatFlow({
                       onChange={(event) => { setAdjusting(false); onUploadMedia("secondary", event.target.files?.[0]); }}
                     />
                   </label>
+                  {needsTertiary && (
+                    <label className={`reels-convo-file ${tertiary ? "has-file" : ""}`}>
+                      {tertiary ? (
+                        <FilePreview
+                          path={tertiary.path}
+                          name={tertiary.name}
+                          mimeType={tertiary.mimeType}
+                          url={mediaUrls[tertiary.path]}
+                        />
+                      ) : (
+                        <span className="reels-convo-file-icon"><Layers3 size={14} /></span>
+                      )}
+                      <span className="reels-convo-file-text">
+                        <strong>{tertiary ? tertiary.name : "Passo 3 · 3ª Mídia (Tela de baixo)"}</strong>
+                        <small>{tertiary ? "Trocar 3º vídeo/foto" : "Obrigatória para 3 Telas (Triple Split)"}</small>
+                      </span>
+                      <input
+                        type="file"
+                        hidden
+                        accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.png,.jpg,.jpeg,.webp"
+                        onChange={(event) => { setAdjusting(false); onUploadMedia("tertiary", event.target.files?.[0]); }}
+                      />
+                    </label>
+                  )}
                 </div>
               </div>
 
