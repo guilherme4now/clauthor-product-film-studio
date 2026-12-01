@@ -89,6 +89,10 @@ async function readReferenceImage(admin: Admin, userId: string, path: string | n
   if (!path || !path.startsWith(`${userId}/`)) return null;
   const { data, error } = await admin.storage.from("squad-attachments").download(path);
   if (error || !data) return null;
+  const mime = inferImageMime(path, data.type);
+  if (mime !== "image/jpeg" && mime !== "image/png") {
+    throw new Error("A foto enviada está em um formato que o vídeo não aceita (ex.: WebP). Troque a foto do produto e tente de novo — ela será convertida automaticamente.");
+  }
   return {
     bytesBase64Encoded: Buffer.from(await data.arrayBuffer()).toString("base64"),
     mimeType: inferImageMime(path, data.type),

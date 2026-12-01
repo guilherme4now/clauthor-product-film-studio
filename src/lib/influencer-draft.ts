@@ -2,7 +2,7 @@ import type { Json } from '@/integrations/supabase/types';
 import { supabase } from '@/lib/supabase';
 
 const IMAGE_BUCKET = 'squad-attachments';
-const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const SIGNED_URL_SECONDS = 3600;
 
@@ -180,9 +180,30 @@ export async function deleteDraft(draft: InfluencerDraft): Promise<void> {
   }
 }
 
-export async function uploadInfluencerImage(file: File, kind: 'product' | 'reference'): Promise<string> {
-  if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) throw new Error('Use uma imagem PNG, JPG ou WebP.');
-  if (file.size > MAX_IMAGE_SIZE) throw new Error('A imagem deve ter no máximo 10MB.');
+/** The video model only accepts JPEG or PNG, so any other image (WebP, HEIC…) is re-encoded as JPEG. */
+async function toJpegOrPng(file: File): Promise<File> {
+  if (file.type === 'image/jpeg' || file.type === 'image/png') return file;
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) throw new Error('Não consegui ler essa imagem. Envie uma foto em JPG ou PNG.');
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Não consegui converter a imagem. Envie uma foto em JPG ou PNG.');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  if (!blob) throw new Error('Não consegui converter a imagem. Envie uma foto em JPG ou PNG.');
+  const base = file.name.replace(/\.[^.]+$/, '') || 'imagem';
+  return new File([blob], `${base}.jpg`, { type: 'image/jpeg' });
+}
+
+export async function uploadInfluencerImage(original: File, kind: 'product' | 'reference'): Promise<string> {
+  if (!original.type.startsWith('image/')) throw new Error('Use uma imagem PNG, JPG ou WebP.');
+  if (original.size > MAX_IMAGE_SIZE) throw new Error('A imagem deve ter no máximo 10MB.');
+  const file = await toJpegOrPng(original);
 
   const userId = await currentUserId();
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
