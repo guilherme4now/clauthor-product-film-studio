@@ -4161,3 +4161,26 @@
   color: var(--text);
   border-color: var(--signal);
 }
+
+/* Avatar meta: tag above name */
+.infl-avatar-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.infl-avatar-meta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Inline avatar editor */
+.infl-avatar-editor { margin-top: 10px; border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; background: color-mix(in srgb, var(--surface-2) 40%, transparent); }
+.infl-avatar-editor-bar { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-2); }
+.infl-avatar-editor-bar strong { color: var(--text); }
+.infl-avatar-editor-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.infl-link-btn { background: none; border: 0; color: var(--text-3); font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.infl-link-btn:hover { color: var(--text); }
+.infl-avatar-form { display: grid; grid-template-columns: 2fr 1fr 1.4fr; gap: 10px; margin-top: 12px; }
+.infl-avatar-form label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-3); min-width: 0; }
+.infl-avatar-form .is-wide { grid-column: 1 / -1; }
+.infl-avatar-form input, .infl-avatar-form select, .infl-avatar-form textarea { width: 100%; font: inherit; font-size: 13px; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; resize: vertical; }
+.infl-avatar-form input:focus, .infl-avatar-form select:focus, .infl-avatar-form textarea:focus { outline: 2px solid color-mix(in srgb, var(--text) 25%, transparent); outline-offset: 0; border-color: transparent; }
+@media (max-width: 720px) {
+  .infl-avatar-form { grid-template-columns: 1fr 1fr; }
+  .infl-avatar-form label:first-child { grid-column: 1 / -1; }
+  .infl-avatar-editor-bar { grid-template-columns: 1fr; }
+  .infl-avatar-editor-actions { justify-content: flex-start; }
+}

@@ -73,7 +73,7 @@ function parseBrief(raw: unknown): Brief | null {
   if (typeof description !== "string" || description.trim().length < 10 || description.length > 1000) return null;
   if (typeof format !== "string" || !(format in FORMAT_RATIOS)) return null;
   if (typeof durationSeconds !== "number" || !ALLOWED_DURATIONS.includes(durationSeconds)) return null;
-  if (typeof style !== "string" || style.length > 60) return null;
+  if (typeof style !== "string" || style.length > 200) return null;
   return { description: description.trim(), format, durationSeconds, style: style.trim() };
 }
 

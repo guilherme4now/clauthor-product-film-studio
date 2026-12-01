@@ -351,7 +351,7 @@ export function InfluencerPlanStep({
         onChange={(value) => update('style', value)}
         placeholder="Ex.: Clean e minimalista"
         optional
-        maxLength={60}
+        maxLength={200}
       />
       <div className="infl-chips">
         {STYLE_SUGGESTIONS.map((suggestion) => (

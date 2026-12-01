@@ -157,6 +157,14 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
   const [mode, setMode] = useState<'express' | 'custom'>('express');
   const [selectedAvatarId, setSelectedAvatarId] = useState<string>(AVATAR_PRESETS[0].id);
   const [useOwnFace, setUseOwnFace] = useState(false);
+  const [avatarEdits, setAvatarEdits] = useState<Record<string, Partial<InfluencerAnswers>>>({});
+  const [editingAvatar, setEditingAvatar] = useState(false);
+  const avatarProfile = (id: string): Partial<InfluencerAnswers> => {
+    const base = AVATAR_PRESETS.find((a) => a.id === id) ?? AVATAR_PRESETS[0];
+    return { ...base.profile, ...(avatarEdits[id] ?? {}) };
+  };
+  const editAvatar = (patch: Partial<InfluencerAnswers>) =>
+    setAvatarEdits((prev) => ({ ...prev, [selectedAvatarId]: { ...(prev[selectedAvatarId] ?? {}), ...patch } }));
   const [selectedStyleId, setSelectedStyleId] = useState<string>(COMMERCIAL_STYLES[0].id);
   const [autoLaunchBrief, setAutoLaunchBrief] = useState<CampaignBrief | null>(null);
   const [activity, setActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
@@ -311,7 +319,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
       },
       influencer: {
         ...draft.influencer,
-        ...(useOwnFace ? {} : avatarPreset.profile),
+        ...(useOwnFace ? {} : avatarProfile(avatarPreset.id)),
         aiNoticeAccepted: true,
         realPersonAuthorized: useOwnFace ? draft.influencer.realPersonAuthorized : false,
       },
@@ -457,6 +465,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                 <div className="infl-avatar-grid" role="radiogroup" aria-label="Avatares prontos">
                   {AVATAR_PRESETS.map((avatar) => {
                     const active = selectedAvatarId === avatar.id;
+                    const p = avatarProfile(avatar.id);
+                    const edited = Boolean(avatarEdits[avatar.id]);
                     return (
                       <button
                         key={avatar.id}
@@ -469,19 +479,56 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                         <div className="infl-avatar-card-top">
                           <div className="infl-avatar-id">
                             <span className={`infl-avatar-monogram${active ? ' is-active' : ''}`} aria-hidden="true">
-                              {avatar.name.slice(0, 1)}
+                              {(p.name || avatar.name).slice(0, 1).toUpperCase()}
                             </span>
-                            <div>
-                              <span className="infl-avatar-tag">{avatar.tag}</span>
-                              <strong>{avatar.name}</strong>
+                            <div className="infl-avatar-meta">
+                              <span className="infl-avatar-tag">{edited ? 'PERSONALIZADO' : avatar.tag}</span>
+                              <strong>{p.name || avatar.name}</strong>
                             </div>
                           </div>
                           {active && <span className="infl-avatar-check"><Check size={11} /></span>}
                         </div>
-                        <span>{avatar.summary}</span>
+                        <span>{edited ? `${p.age || '—'} anos · ${p.personality || ''}` : avatar.summary}</span>
                       </button>
                     );
                   })}
+                </div>
+              ) : null}
+              {!useOwnFace ? (
+                <div className={`infl-avatar-editor${editingAvatar ? ' is-open' : ''}`}>
+                  <div className="infl-avatar-editor-bar">
+                    <span>Quer mudar algo em <strong>{avatarProfile(selectedAvatarId).name}</strong>?</span>
+                    <div className="infl-avatar-editor-actions">
+                      {avatarEdits[selectedAvatarId] && (
+                        <button type="button" className="infl-link-btn" onClick={() => setAvatarEdits((prev) => { const n = { ...prev }; delete n[selectedAvatarId]; return n; })}>
+                          Restaurar original
+                        </button>
+                      )}
+                      <button type="button" className="infl-ownface-toggle" aria-expanded={editingAvatar} onClick={() => setEditingAvatar((v) => !v)}>
+                        <Sliders size={13} /> {editingAvatar ? 'Fechar edição' : 'Editar avatar'}
+                      </button>
+                    </div>
+                  </div>
+                  {editingAvatar && (() => {
+                    const p = avatarProfile(selectedAvatarId);
+                    return (
+                      <div className="infl-avatar-form">
+                        <label>Nome<input value={p.name ?? ''} maxLength={40} onChange={(e) => editAvatar({ name: e.target.value })} /></label>
+                        <label>Idade<input inputMode="numeric" value={p.age ?? ''} maxLength={3} onChange={(e) => editAvatar({ age: e.target.value.replace(/\D/g, '') })} /></label>
+                        <label>Gênero
+                          <select value={p.gender ?? 'auto'} onChange={(e) => editAvatar({ gender: e.target.value as InfluencerAnswers['gender'] })}>
+                            <option value="woman">Mulher</option>
+                            <option value="man">Homem</option>
+                            <option value="auto">Deixar a IA escolher</option>
+                          </select>
+                        </label>
+                        <label className="is-wide">Aparência<textarea rows={2} value={p.appearance ?? ''} onChange={(e) => editAvatar({ appearance: e.target.value })} /></label>
+                        <label className="is-wide">Roupa<input value={p.clothing ?? ''} onChange={(e) => editAvatar({ clothing: e.target.value })} /></label>
+                        <label className="is-wide">Personalidade<input value={p.personality ?? ''} onChange={(e) => editAvatar({ personality: e.target.value })} /></label>
+                        <label className="is-wide">Jeito de falar<input value={p.speechStyle ?? ''} onChange={(e) => editAvatar({ speechStyle: e.target.value })} /></label>
+                      </div>
+                    );
+                  })()}
                 </div>
               ) : (
                 <div className="infl-ownface-box">
@@ -590,7 +637,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                   <CheckCircle2 size={13} /> Nome do produto
                 </span>
                 <span className="is-done">
-                  <UserCheck size={13} /> {useOwnFace ? 'Avatar próprio' : (AVATAR_PRESETS.find((a) => a.id === selectedAvatarId)?.name ?? 'Avatar')}
+                  <UserCheck size={13} /> {useOwnFace ? 'Avatar próprio' : (avatarProfile(selectedAvatarId).name || 'Avatar')}
                 </span>
               </div>
               <button
