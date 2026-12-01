@@ -95,6 +95,12 @@ async function readReferenceImage(admin: Admin, userId: string, path: string | n
   };
 }
 
+/** Higgsfield expects `{ base64, mimeType }`; the AI Gateway hands us `{ bytesBase64Encoded, mimeType }`. */
+function toHiggsfieldImage(img: VeoInlineMedia | null): { base64: string; mimeType: string } | null {
+  if (!img) return null;
+  return { base64: img.bytesBase64Encoded, mimeType: img.mimeType ?? "image/jpeg" };
+}
+
 async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia): Promise<string> {
   try {
     const job = await generateVideo({
@@ -228,7 +234,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   try {
     const hfConfig = await loadHiggsfieldConfig(admin);
     const operation = hfConfig
-      ? await startHiggsfieldJob(hfConfig, prompt, durationSeconds, format, productImage, influencerFaceImage)
+      ? await startHiggsfieldJob(hfConfig, prompt, durationSeconds, format, toHiggsfieldImage(productImage), toHiggsfieldImage(influencerFaceImage))
       : await startVeoJob(prompt, durationSeconds, format, productImage);
     const { data: savedOperation, error: saveOperationError } = await admin.from("video_generations")
       .update({ provider_operation: operation, updated_at: new Date().toISOString() })

@@ -28,7 +28,7 @@ export interface ConfigField {
   type: FieldType;
   required: boolean;
   placeholder?: string;
-  options?: string[];
+  options?: Array<string | { value: string; label: string }>;
   helpText?: string;
   isSecret: boolean;
   docsUrl?: string;
@@ -103,6 +103,7 @@ export const integrationRegistry: IntegrationDef[] = [
         label: 'Modelo Padrão',
         type: 'select',
         required: true,
+        isSecret: false,
         options: [
           { value: 'seedance-2.5', label: 'Seedance 2.5 (Realismo + Lip-Sync / Vlog)' },
           { value: 'kling-2.5', label: 'Kling 2.5 (Movimento Cinematográfico)' },
@@ -111,7 +112,7 @@ export const integrationRegistry: IntegrationDef[] = [
         ],
         helpText: 'Modelo usado automaticamente pelo Time de Influencer IA quando a chave estiver ativa.',
       },
-      { key: 'api_base_url', label: 'API Base URL', type: 'url', required: false, placeholder: 'https://platform.higgsfield.ai', helpText: 'Opcional. Padrão: https://platform.higgsfield.ai' },
+      { key: 'api_base_url', label: 'API Base URL', type: 'url', required: false, isSecret: false, placeholder: 'https://platform.higgsfield.ai', helpText: 'Opcional. Padrão: https://platform.higgsfield.ai' },
     ],
     envVars: ['HIGGSFIELD_API_KEY', 'HIGGSFIELD_API_SECRET'],
     edgeFunction: 'generate-influencer-video',

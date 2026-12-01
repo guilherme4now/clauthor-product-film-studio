@@ -1312,7 +1312,11 @@ function AdminContent() {
                   {field.type === 'select' ? (
                     <select className="ds-select" value={configValues[field.key] ?? ''} onChange={(e) => setConfigValues((c) => ({ ...c, [field.key]: e.target.value }))}>
                       <option value="">{field.placeholder ?? 'Selecione...'}</option>
-                      {field.options?.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                      {field.options?.map((opt) => {
+                        const value = typeof opt === 'string' ? opt : opt.value;
+                        const label = typeof opt === 'string' ? opt : opt.label;
+                        return <option key={value} value={value}>{label}</option>;
+                      })}
                     </select>
                   ) : field.type === 'textarea' ? (
                     <textarea className="ds-textarea" value={configValues[field.key] ?? ''} placeholder={field.placeholder}

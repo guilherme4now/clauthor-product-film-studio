@@ -1359,7 +1359,7 @@ function SpaceContent() {
           {view === 'history' && (
             <div className="ms-history-view">
               <CreativesLibraryPanel
-                userId={auth.userId}
+                userId={auth.userId ?? undefined}
                 onOpenStudio={() => setView('studio')}
                 onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
                 onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }}
@@ -1757,7 +1757,7 @@ function SpaceContent() {
         onSelectView={(next) => setView(next)}
       />
       <QuickBrandOnboarding
-        userId={auth.userId}
+        userId={auth.userId ?? undefined}
         externalOpen={segmentModalOpen}
         onExternalClose={() => setSegmentModalOpen(false)}
         onSaved={(savedNiche) => setActiveNiche(savedNiche)}
