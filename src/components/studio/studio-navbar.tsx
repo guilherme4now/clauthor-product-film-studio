@@ -1,12 +1,12 @@
 import Image from '@/lib/next-compat/image';
 import Link from '@/lib/next-compat/link';
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Menu, X } from 'lucide-react';
-import { ORDER_HREF } from '@/lib/studio-content';
+import { Menu, X } from 'lucide-react';
 
 const NAV_LINKS = [
-  { label: 'Galeria', href: '#galeria' },
+  { label: 'Cenários de Natal', href: '#galeria' },
   { label: 'Como funciona', href: '#como-funciona' },
+  { label: 'Simulador', href: '#criar' },
   { label: 'Planos', href: '#pacotes' },
   { label: 'FAQ', href: '#faq' },
 ];
@@ -32,7 +32,7 @@ export function StudioNavbar() {
     >
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
         <div className="flex items-center gap-3">
-          <a href="#topo" className="group flex items-center gap-2.5" aria-label="Clauthor Estúdio">
+          <a href="#topo" className="group flex items-center gap-2.5" aria-label="Clauthor Estúdio · Álbum de Natal">
             <Image
               src="/Logo_clauthor_em_preto_com_ponto_vermelho.png"
               alt="Clauthor"
@@ -44,7 +44,7 @@ export function StudioNavbar() {
           </a>
           <span className="hidden h-3.5 w-px bg-white/15 sm:inline-block" aria-hidden="true" />
           <span className="hidden text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400 sm:inline-block">
-            Estúdio
+            Álbum de Natal
           </span>
         </div>
 
@@ -63,18 +63,11 @@ export function StudioNavbar() {
 
         <div className="flex items-center gap-2.5">
           <Link
-            href="/space"
-            className="hidden items-center gap-1 rounded-full px-3.5 py-2 text-[13px] font-medium text-zinc-300 transition-colors hover:text-white sm:inline-flex"
-          >
-            Entrar no chat
-            <ArrowUpRight className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
-          </Link>
-          <a
-            href={ORDER_HREF}
+            href="/space?view=studio&album=natal"
             className="hidden items-center justify-center rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-[#070708] transition-all duration-200 hover:-translate-y-px hover:bg-zinc-200 sm:inline-flex"
           >
-            Criar álbum
-          </a>
+            Criar álbum de Natal
+          </Link>
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
@@ -102,23 +95,14 @@ export function StudioNavbar() {
                 </a>
               </li>
             ))}
-            <li>
-              <Link
-                href="/space"
-                onClick={() => setOpen(false)}
-                className="block rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-300 transition-colors hover:bg-white/[0.05] hover:text-white"
-              >
-                Entrar no chat
-              </Link>
-            </li>
           </ul>
-          <a
-            href={ORDER_HREF}
+          <Link
+            href="/space?view=studio&album=natal"
             onClick={() => setOpen(false)}
             className="mt-4 flex w-full items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#070708]"
           >
-            Criar álbum
-          </a>
+            Criar álbum de Natal
+          </Link>
         </div>
       ) : null}
     </header>

@@ -75,14 +75,14 @@ export function StudioGallery() {
           <div className="max-w-2xl">
             <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-400">
               <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
-              Álbuns prontos
+              Cenários de Natal prontos
             </p>
             <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.75rem]">
-              Escolha o cenário. Substitua em um clique.
+              Escolha o cenário de Natal. Substitua com 1 clique.
             </h2>
           </div>
           <p className="max-w-md text-[15px] leading-relaxed text-zinc-400">
-            Seu gato, seu cachorro, seu produto ou sua marca em direção de arte editorial — preservando textura,
+            Produtos, retratos ou seu gato e cachorro nos cenários natalinos abaixo — preservando rótulo, textura,
             iluminação e identidade real.
           </p>
         </div>

@@ -76,50 +76,38 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
       { id: 'commerce', icon: Briefcase, title: 'Estratégia comercial', description: 'Prospecção, pitch e follow-up' },
     ],
     workflowSteps: [
-      'CEO: “Objetivo definido. Plano estratégico montado.”',
-      'CMO: “Copy, roteiro e legendas prontos.”',
-      'Dir. de Arte: “Cenas do produto e Reels gerados.”',
-      'CFO: “Margem e entrega revisadas. Pronto para aprovar.”',
+      'Diretor Geral: “Objetivo definido. Plano estratégico montado.”',
+      'Analista de Marketing: “Copy, roteiro e legendas prontos.”',
+      'Diretor Criativo: “Cenas do produto e Reels gerados.”',
+      'Analista Financeiro: “Margem e entrega revisadas. Pronto para aprovar.”',
     ],
     statusCycle: [
       'Esperando o seu clique',
-      'Diretoria C-Suite colaborando',
+      'Time criativo colaborando',
       'Plano criado',
       'Criando textos, cenas e vídeos',
       'Revisando a entrega',
     ],
     variants: [
       {
-        eyebrow: 'CLAUTHOR · DIRETORIA C-SUITE + ESTÚDIO DE FILMES DE PRODUTO IA',
-        title: ['Escolha o desafio.', 'Os agentes criam tudo.'],
-        description: 'Um clique ativa CEO, CMO, CFO, CTO e Diretor de Arte para criar campanhas, fotos de produto em estúdio, Reels 9:16 e vídeos com Influencer IA.',
-        cta: 'Resolver com um clique',
-      },
-      {
         eyebrow: 'SEM BRIEFING LONGO. SEM REUNIÃO.',
         title: ['Você dá o clique.', 'A equipe entrega pronto.'],
-        description: 'Os agentes dividem o trabalho, preservam a foto real do seu produto e mostram o resultado em minutos. Você só aprova.',
-        cta: 'Ver os agentes trabalhando',
-      },
-      {
-        eyebrow: 'DA IDEIA À ENTREGA EM MINUTOS',
-        title: ['Uma diretoria de IA e estúdio', 'que trabalha por você.'],
-        description: 'Campanhas, Reels verticais, fotos comerciais em estúdio, vídeos com Influencer IA e atendimento no WhatsApp em um só lugar.',
-        cta: 'Começar agora',
+        description: 'Os especialistas dividem o trabalho, preservam a foto real do seu produto e mostram o resultado em minutos. Você só aprova.',
+        cta: 'Ver o time trabalhando',
       },
     ],
     roster: [
-      { id: 'ceo', name: 'CEO', role: 'Estratégia', activity: 'Organizando o desafio' },
-      { id: 'cmo', name: 'CMO', role: 'Growth & Copy', activity: 'Desenhando campanha e textos' },
-      { id: 'art', name: 'Dir. Arte', role: 'Estúdio & Vídeo', activity: 'Criando cenas e Reels' },
-      { id: 'cfo', name: 'CFO', role: 'ROI & Revisão', activity: 'Validando a entrega final' },
-      { id: 'cto', name: 'CTO', role: 'Automação IA', activity: 'Preparando publicação' },
+      { id: 'ceo', name: 'Diretor Geral', role: 'Estratégia', activity: 'Organizando o desafio' },
+      { id: 'cmo', name: 'Analista de Marketing', role: 'Oferta & Copy', activity: 'Desenhando campanha e textos' },
+      { id: 'art', name: 'Diretor Criativo', role: 'Estúdio & Vídeo', activity: 'Criando cenas e Reels' },
+      { id: 'cfo', name: 'Analista Financeiro', role: 'Margem & Revisão', activity: 'Validando a entrega final' },
+      { id: 'cto', name: 'Especialista em IA', role: 'Automação', activity: 'Preparando publicação' },
     ],
     demoConversation: (title) => [
-      { agent: 'CEO', text: `Pedido recebido: ${title.toLowerCase()}. Acionando a diretoria C-Suite.` },
-      { agent: 'CMO', text: 'Defini público, gancho comercial e copy principal. Dir. de Arte, pode criar.' },
-      { agent: 'Dir. Arte', text: 'Cenas comerciais com seu produto real e Reels 9:16 prontos. CFO, valida?' },
-      { agent: 'CFO', text: 'Revisado com foco em conversão e ROI. Entrega pronta para você aprovar.' },
+      { agent: 'Diretor Geral', text: `Pedido recebido: ${title.toLowerCase()}. Acionando o time.` },
+      { agent: 'Analista de Marketing', text: 'Defini público, gancho comercial e copy principal. Direção Criativa, pode criar.' },
+      { agent: 'Diretor Criativo', text: 'Cenas comerciais com seu produto real e Reels 9:16 prontos. Financeiro, valida?' },
+      { agent: 'Analista Financeiro', text: 'Revisado com foco em conversão e margem. Entrega pronta para você aprovar.' },
     ],
     ui: {
       seeAllSolutions: 'Ver todas as soluções',
@@ -129,13 +117,13 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
       live: 'Ao vivo',
       close: 'Fechar',
       challengeInProgress: 'DESAFIO EM ANDAMENTO',
-      demoSubtitle: 'Os agentes C-Suite conversam, criam e revisam. Você acompanha tudo por aqui.',
-      agentsTalking: 'Agentes conversando…',
+      demoSubtitle: 'Direção, marketing, criação e revisão trabalham juntos. Você acompanha tudo por aqui.',
+      agentsTalking: 'Time trabalhando…',
       deliveryReady: 'Entrega pronta. Crie sua conta em segundos para receber a sua de verdade.',
       receiveDelivery: 'Receber minha entrega',
       pickAnother: 'Escolher outro desafio',
       modalTitle: 'Qual desafio você quer resolver?',
-      modalSub: 'Clique em um e veja os agentes do Clauthor criando tudo na hora.',
+      modalSub: 'Clique em um e veja o time do Clauthor criando tudo na hora.',
       solve: 'Resolver',
     },
   },
@@ -300,7 +288,6 @@ type Phase = 'idle' | 'selecting' | 'processing' | 'done';
 export function Hero() {
   const { locale } = useI18n();
   const bundle = HERO_I18N[locale] ?? HERO_I18N['pt-BR'];
-  const [variantIndex, setVariantIndex] = useState(0);
   const [selectedSolution, setSelectedSolution] = useState<number | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [currentStep, setCurrentStep] = useState(0);
@@ -310,7 +297,7 @@ export function Hero() {
   const [demoSolutionId, setDemoSolutionId] = useState<string | null>(null);
   const [demoStep, setDemoStep] = useState(0);
 
-  const variant = bundle.variants[variantIndex] ?? bundle.variants[0];
+  const variant = bundle.variants[0];
   const demoSolution = demoSolutionId ? bundle.solutions.find((s) => s.id === demoSolutionId) ?? null : null;
 
   const resetCycle = useCallback(() => {
@@ -336,13 +323,6 @@ export function Hero() {
     const timers = timeline.map(({ delay, fn }) => setTimeout(fn, delay));
     return () => timers.forEach(clearTimeout);
   }, [cycleTick, resetCycle]);
-
-  useEffect(() => {
-    const vTimer = setInterval(() => {
-      setVariantIndex((i) => (i + 1) % bundle.variants.length);
-    }, 8000);
-    return () => clearInterval(vTimer);
-  }, [bundle.variants.length]);
 
   const handleCtaClick = () => setShowModal(true);
 
@@ -372,6 +352,8 @@ export function Hero() {
     window.location.href = demoSolution ? `${url}?desafio=${encodeURIComponent(demoSolution.id)}` : url;
   };
 
+  const workflowActive = phase === 'processing' || phase === 'done';
+
   return (
     <>
       <section className="hero-solutions">
@@ -382,25 +364,15 @@ export function Hero() {
         </div>
 
         <div className="hero-solutions-layout">
-          {/* Left: copy + CTA */}
+          {/* Left: steady copy + CTA (zero vertical shifting) */}
           <div className="hero-solutions-copy">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={`${locale}-${variantIndex}`}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
-              >
-                <p className="hero-eyebrow">{variant.eyebrow}</p>
-                <h1 className="hero-solutions-title">
-                  {variant.title[0]}
-                  <br />
-                  <span className="hero-em">{variant.title[1]}</span>
-                </h1>
-                <p className="hero-sub">{variant.description}</p>
-              </motion.div>
-            </AnimatePresence>
+            <p className="hero-eyebrow">{variant.eyebrow}</p>
+            <h1 className="hero-solutions-title">
+              {variant.title[0]}
+              <br />
+              <span className="hero-em">{variant.title[1]}</span>
+            </h1>
+            <p className="hero-sub">{variant.description}</p>
 
             <div className="hero-ctas">
               <button type="button" className="btn-primary hero-solutions-cta" onClick={handleCtaClick}>
@@ -412,7 +384,7 @@ export function Hero() {
             <p className="hero-solutions-disclaimer">{bundle.ui.disclaimer}</p>
           </div>
 
-          {/* Right: team artwork above the compact animated solution panel */}
+          {/* Right: team artwork above the compact fixed-height simulation panel */}
           <div className="hero-solutions-visual-stack">
             <div className="hero-solutions-team-visual public-dark-section" aria-hidden="true">
               <img src={solutionsTeamImage.url} alt="" />
@@ -430,11 +402,9 @@ export function Hero() {
                   const isSelected = selectedSolution === i;
                   const isDimmed = selectedSolution !== null && !isSelected && phase !== 'idle';
                   return (
-                    <motion.div
+                    <div
                       key={sol.id}
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: isDimmed ? 0.45 : 1, x: 0 }}
-                      transition={{ duration: 0.4, delay: i * 0.1, ease: 'easeOut' }}
+                      style={{ opacity: isDimmed ? 0.45 : 1, transition: 'opacity 0.25s ease' }}
                       className={`hero-solutions-card ${isSelected ? 'is-selected' : ''} ${phase === 'processing' && isSelected ? 'is-processing' : ''} ${phase === 'done' && isSelected ? 'is-done' : ''}`}
                     >
                       <div className="hero-solutions-card-icon">
@@ -448,14 +418,9 @@ export function Hero() {
                         <span className="hero-solutions-card-status">{bundle.ui.ready}</span>
                       )}
                       {isSelected && phase === 'selecting' && (
-                        <motion.span
-                          className="hero-solutions-card-cursor"
-                          initial={{ scale: 0 }}
-                          animate={{ scale: [0, 1.2, 1] }}
-                          transition={{ duration: 0.3 }}
-                        >
+                        <span className="hero-solutions-card-cursor">
                           <ArrowRight size={12} />
-                        </motion.span>
+                        </span>
                       )}
                       {isSelected && phase === 'processing' && (
                         <Loader2 size={14} className="hero-solutions-spinner" />
@@ -463,46 +428,43 @@ export function Hero() {
                       {isSelected && phase === 'done' && (
                         <Check size={14} className="hero-solutions-check" />
                       )}
-                    </motion.div>
+                    </div>
                   );
                 })}
               </div>
 
-              <AnimatePresence>
-                {(phase === 'processing' || phase === 'done') && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.35 }}
-                    className="hero-solutions-workflow"
-                  >
-                    <div className="hero-solutions-workflow-status">
-                      {bundle.statusCycle[statusIndex]}
-                    </div>
-                    <div className="hero-solutions-workflow-steps">
-                      {bundle.workflowSteps.map((step, i) => (
-                        <div
-                          key={step}
-                          className={`hero-solutions-workflow-step ${i < currentStep ? 'is-done' : ''} ${i === currentStep ? 'is-active' : ''} ${i > currentStep ? 'is-pending' : ''}`}
-                        >
-                          <span className="hero-solutions-workflow-dot">
-                            {i < currentStep ? <Check size={10} /> : i === currentStep ? <Loader2 size={10} className="hero-solutions-spinner" /> : i + 1}
-                          </span>
-                          <span>{step}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="hero-solutions-workflow-bar">
-                      <motion.i
-                        initial={{ width: '0%' }}
-                        animate={{ width: `${((currentStep + 1) / bundle.workflowSteps.length) * 100}%` }}
-                        transition={{ duration: 0.6, ease: 'easeInOut' }}
-                      />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {/* Reserved fixed-height workflow slot — zero layout shift */}
+              <div className={`hero-solutions-workflow ${workflowActive ? 'is-visible' : 'is-standby'}`}>
+                <div className="hero-solutions-workflow-status">
+                  {workflowActive ? bundle.statusCycle[statusIndex] : bundle.statusCycle[0]}
+                </div>
+                <div className="hero-solutions-workflow-steps">
+                  {bundle.workflowSteps.map((step, i) => {
+                    const stepDone = workflowActive && (phase === 'done' || i < currentStep);
+                    const stepActive = workflowActive && phase !== 'done' && i === currentStep;
+                    return (
+                      <div
+                        key={step}
+                        className={`hero-solutions-workflow-step ${stepDone ? 'is-done' : ''} ${stepActive ? 'is-active' : ''} ${!stepDone && !stepActive ? 'is-pending' : ''}`}
+                      >
+                        <span className="hero-solutions-workflow-dot">
+                          {stepDone ? <Check size={10} /> : stepActive ? <Loader2 size={10} className="hero-solutions-spinner" /> : i + 1}
+                        </span>
+                        <span>{step}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="hero-solutions-workflow-bar">
+                  <i
+                    style={{
+                      width: workflowActive
+                        ? `${((phase === 'done' ? bundle.workflowSteps.length : currentStep + 1) / bundle.workflowSteps.length) * 100}%`
+                        : '0%',
+                    }}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>
