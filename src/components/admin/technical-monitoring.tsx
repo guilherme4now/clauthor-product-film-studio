@@ -40,6 +40,7 @@ const SOURCE_LABELS: Record<string, string> = {
 export function TechnicalMonitoring() {
   const [events, setEvents] = useState<SystemEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [severityFilter, setSeverityFilter] = useState<string>('all');
   const [resolvedFilter, setResolvedFilter] = useState<string>('unresolved');
@@ -54,16 +55,22 @@ export function TechnicalMonitoring() {
   const [healthCheckedAt, setHealthCheckedAt] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setRefreshing(true);
     setError('');
     let query = supabase.from('system_events').select('*').order('created_at', { ascending: false }).limit(100);
     if (severityFilter !== 'all') query = query.eq('severity', severityFilter);
     if (resolvedFilter === 'unresolved') query = query.eq('resolved', false);
     if (resolvedFilter === 'resolved') query = query.eq('resolved', true);
     const { data, error: queryErr } = await query;
-    if (queryErr) { setError('Não foi possível carregar os eventos.'); setLoading(false); return; }
+    if (queryErr) {
+      setError('Não foi possível carregar os eventos.');
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     setEvents((data as SystemEvent[]) ?? []);
     setLoading(false);
+    setRefreshing(false);
   }, [severityFilter, resolvedFilter]);
 
   useEffect(() => { load(); }, [load]);
@@ -172,7 +179,7 @@ export function TechnicalMonitoring() {
           {[
             { key: 'database', label: 'Banco de dados (Supabase)' },
             { key: 'auth', label: 'Autenticação' },
-            { key: 'edge', label: 'Edge Functions' },
+            { key: 'edge', label: 'Backend / Funções' },
             { key: 'storage', label: 'Armazenamento' },
           ].map((svc) => {
             const status = healthChecks[svc.key];
@@ -209,7 +216,9 @@ export function TechnicalMonitoring() {
           <option value="unresolved">Não resolvidos</option>
           <option value="resolved">Resolvidos</option>
         </select>
-          <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={refreshAll}><RefreshCw size={12} /> Atualizar tudo</button>
+          <button className="ds-btn ds-btn-ghost ds-btn-sm" disabled={refreshing} onClick={refreshAll}>
+            <RefreshCw size={12} className={refreshing ? 'ds-spinner' : undefined} /> {refreshing ? 'Atualizando...' : 'Atualizar tudo'}
+          </button>
       </div>
 
       {/* Events list */}

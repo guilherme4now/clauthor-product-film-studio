@@ -160,7 +160,7 @@ export const verifyStripeCheckoutAndCredit = createServerFn({ method: 'POST' })
 
     const admin = createServiceClient();
     const { data: existingEvent } = await admin
-      .from('admin_audit_events')
+      .from('subscription_events')
       .select('id')
       .eq('event', 'stripe_token_purchase')
       .eq('detail', session.id)
@@ -186,7 +186,7 @@ export const verifyStripeCheckoutAndCredit = createServerFn({ method: 'POST' })
       return { ok: false as const, message: 'Pagamento confirmado, mas falha ao creditar tokens. Contate o suporte.' };
     }
 
-    await admin.from('admin_audit_events').insert({
+    await admin.from('subscription_events').insert({
       profile_id: user.id,
       actor_id: user.id,
       event: 'stripe_token_purchase',
@@ -306,7 +306,7 @@ export const verifyVideoCreditsCheckoutAndCredit = createServerFn({ method: 'POS
 
     const admin = createServiceClient();
     const { data: existingEvent } = await admin
-      .from('admin_audit_events')
+      .from('subscription_events')
       .select('id')
       .eq('event', 'stripe_video_credits_purchase')
       .eq('detail', session.id)
@@ -332,7 +332,7 @@ export const verifyVideoCreditsCheckoutAndCredit = createServerFn({ method: 'POS
       return { ok: false as const, message: 'Pagamento confirmado, mas falha ao creditar vídeos. Contate o suporte.' };
     }
 
-    await admin.from('admin_audit_events').insert({
+    await admin.from('subscription_events').insert({
       profile_id: user.id,
       actor_id: user.id,
       event: 'stripe_video_credits_purchase',
@@ -384,7 +384,7 @@ export const grantUserTokens = createServerFn({ method: 'POST' })
       return { ok: false as const, message: 'Não foi possível distribuir os tokens.' };
     }
 
-    await admin.from('admin_audit_events').insert({
+    await admin.from('subscription_events').insert({
       profile_id: data.targetUserId,
       actor_id: callerUser.id,
       event: 'admin_token_grant',
@@ -508,7 +508,7 @@ export const verifyTeamUpgradeAndActivate = createServerFn({ method: 'POST' })
     const squadName = session.metadata.squad_name || squadId;
 
     const { data: existingEvent } = await admin
-      .from('admin_audit_events')
+      .from('subscription_events')
       .select('id')
       .eq('event', 'stripe_team_upgrade')
       .eq('detail', session.id)
@@ -526,7 +526,7 @@ export const verifyTeamUpgradeAndActivate = createServerFn({ method: 'POST' })
         { onConflict: 'user_id,squad_id' },
       );
 
-      await admin.from('admin_audit_events').insert({
+      await admin.from('subscription_events').insert({
         profile_id: user.id,
         actor_id: user.id,
         event: 'stripe_team_upgrade',

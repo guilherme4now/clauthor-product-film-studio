@@ -125,7 +125,7 @@ export async function handler(req: Request): Promise<Response> {
       const creditsToAdd = Number(session.metadata.credits ?? 0);
       if (Number.isFinite(creditsToAdd) && creditsToAdd > 0) {
         const { data: existing } = await admin
-          .from("admin_audit_events")
+          .from("subscription_events")
           .select("id")
           .eq("event", "stripe_video_credits_purchase")
           .eq("detail", session.id)
@@ -138,7 +138,7 @@ export async function handler(req: Request): Promise<Response> {
             .single();
           const nextCredits = Number(profile?.credits ?? 0) + creditsToAdd;
           await admin.from("company_profiles").update({ credits: nextCredits }).eq("id", userId);
-          await admin.from("admin_audit_events").insert({
+          await admin.from("subscription_events").insert({
             profile_id: userId,
             actor_id: userId,
             event: "stripe_video_credits_purchase",
@@ -154,7 +154,7 @@ export async function handler(req: Request): Promise<Response> {
       const squadId = session.metadata.squad_id;
       const squadName = session.metadata.squad_name || squadId;
       const { data: existing } = await admin
-        .from("admin_audit_events")
+        .from("subscription_events")
         .select("id")
         .eq("event", "stripe_team_upgrade")
         .eq("detail", session.id)
@@ -170,7 +170,7 @@ export async function handler(req: Request): Promise<Response> {
           },
           { onConflict: "user_id,squad_id" },
         );
-        await admin.from("admin_audit_events").insert({
+        await admin.from("subscription_events").insert({
           profile_id: userId,
           actor_id: userId,
           event: "stripe_team_upgrade",
@@ -190,7 +190,7 @@ export async function handler(req: Request): Promise<Response> {
       };
       const planSpec = planLimits[planId] ?? { tokens: 2_000_000, credits: 5 };
       const { data: existing } = await admin
-        .from("admin_audit_events")
+        .from("subscription_events")
         .select("id")
         .eq("event", "stripe_plan_upgrade")
         .eq("detail", session.id)
@@ -214,7 +214,7 @@ export async function handler(req: Request): Promise<Response> {
             ...(session.customer ? { payment_customer_id: session.customer } : {}),
           })
           .eq("id", userId);
-        await admin.from("admin_audit_events").insert({
+        await admin.from("subscription_events").insert({
           profile_id: userId,
           actor_id: userId,
           event: "stripe_plan_upgrade",
@@ -234,7 +234,7 @@ export async function handler(req: Request): Promise<Response> {
     const tokensToAdd = Number(session.metadata.tokens ?? 0);
     if (Number.isFinite(tokensToAdd) && tokensToAdd > 0) {
       const { data: existing } = await admin
-        .from("admin_audit_events")
+        .from("subscription_events")
         .select("id")
         .eq("event", "stripe_token_purchase")
         .eq("detail", session.id)
@@ -247,7 +247,7 @@ export async function handler(req: Request): Promise<Response> {
           .single();
         const nextLimit = Number(profile?.tokens_limit ?? 0) + tokensToAdd;
         await admin.from("company_profiles").update({ tokens_limit: nextLimit }).eq("id", userId);
-        await admin.from("admin_audit_events").insert({
+        await admin.from("subscription_events").insert({
           profile_id: userId,
           actor_id: userId,
           event: "stripe_token_purchase",

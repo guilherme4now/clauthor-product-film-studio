@@ -1,8 +1,9 @@
 
-import { invokeFunction } from '@/lib/backend/invoke';
+import { useServerFn } from '@tanstack/react-start';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Send, Sparkles, LoaderCircle, MessageSquare, Plus, Trash2, Bot } from 'lucide-react';
+import { Send, Sparkles, LoaderCircle, MessageSquare, Plus, Trash2, Bot, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { askAdminAssistant } from '@/lib/admin/admin-assistant.functions';
 
 type ChatSession = {
   id: string;
@@ -22,11 +23,11 @@ type ChatMessage = {
 };
 
 const QUICK_QUESTIONS = [
-  'Quantos usuários estão próximos do vencimento?',
-  'Quais usuários apresentam maior risco de cancelamento?',
-  'Quanto faturamos neste mês?',
-  'Quais foram os principais problemas técnicos registrados hoje?',
-  'Quais campanhas tiveram melhor resultado?',
+  'Quais contas apresentam maior risco de cancelamento ou estão inativas?',
+  'Qual é o resumo atual de receita (MRR), planos e assinaturas?',
+  'Quais chamados de suporte estão abertos no momento?',
+  'Quais foram os principais problemas técnicos não resolvidos?',
+  'Qual o panorama de consumo e reserva de tokens?',
 ];
 
 export function AdminAssistant({ adminId }: { adminId: string }) {
@@ -38,22 +39,37 @@ export function AdminAssistant({ adminId }: { adminId: string }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const dispatchAsk = useServerFn(askAdminAssistant);
 
   const loadSessions = useCallback(async () => {
-    const { data, error: queryErr } = await supabase.from('admin_chat_sessions').select('*').order('updated_at', { ascending: false });
-    if (queryErr) { setError('Não foi possível carregar as conversas.'); return; }
-    setSessions((data as ChatSession[]) ?? []);
-    if ((data as ChatSession[])?.length > 0 && !activeSession) {
-      setActiveSession((data as ChatSession[])[0].id);
+    setError('');
+    const { data, error: queryErr } = await supabase
+      .from('admin_chat_sessions')
+      .select('*')
+      .order('updated_at', { ascending: false });
+    if (queryErr) {
+      setError('Não foi possível carregar as conversas.');
+      setLoading(false);
+      return;
     }
+    const list = (data as ChatSession[]) ?? [];
+    setSessions(list);
+    setActiveSession((current) => current ?? list[0]?.id ?? null);
     setLoading(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
 
   const loadMessages = useCallback(async (sessionId: string) => {
-    const { data } = await supabase.from('admin_chat_messages').select('*').eq('session_id', sessionId).order('created_at', { ascending: true });
+    const { data, error: msgErr } = await supabase
+      .from('admin_chat_messages')
+      .select('*')
+      .eq('session_id', sessionId)
+      .order('created_at', { ascending: true });
+    if (msgErr) {
+      setError('Não foi possível carregar as mensagens desta conversa.');
+      return;
+    }
     setMessages((data as ChatMessage[]) ?? []);
   }, []);
 
@@ -66,59 +82,106 @@ export function AdminAssistant({ adminId }: { adminId: string }) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const createSession = async () => {
+  const createSession = async (initialTitle = 'Nova conversa'): Promise<string | null> => {
     setError('');
-    const { data, error: insErr } = await supabase.from('admin_chat_sessions').insert({ admin_id: adminId, title: 'Nova conversa' }).select().single();
-    if (insErr) { setError('Não foi possível criar a conversa.'); return; }
+    if (!adminId) {
+      setError('Sessão administrativa indisponível. Recarregue a página.');
+      return null;
+    }
+    const { data, error: insErr } = await supabase
+      .from('admin_chat_sessions')
+      .insert({ admin_id: adminId, title: initialTitle })
+      .select()
+      .single();
+    if (insErr || !data) {
+      setError('Não foi possível criar a conversa.');
+      return null;
+    }
     const newSession = data as ChatSession;
-    setSessions((s) => [newSession, ...s]);
+    setSessions((prev) => [newSession, ...prev]);
     setActiveSession(newSession.id);
+    return newSession.id;
   };
 
   const deleteSession = async (id: string) => {
     setError('');
     const { error: delErr } = await supabase.from('admin_chat_sessions').delete().eq('id', id);
-    if (delErr) { setError('Não foi possível excluir a conversa.'); return; }
-    setSessions((s) => s.filter((sess) => sess.id !== id));
-    if (activeSession === id) {
-      setActiveSession(sessions.find((s) => s.id !== id)?.id ?? null);
+    if (delErr) {
+      setError('Não foi possível excluir a conversa.');
+      return;
     }
+    setSessions((prev) => {
+      const remaining = prev.filter((sess) => sess.id !== id);
+      if (activeSession === id) {
+        setActiveSession(remaining[0]?.id ?? null);
+      }
+      return remaining;
+    });
   };
 
-  const sendMessage = async (text: string) => {
-    if (!text.trim() || !activeSession) return;
+  const sendMessage = async (rawText: string) => {
+    const text = rawText.trim();
+    if (!text || sending) return;
     setSending(true);
     setError('');
-    const userMsg = { session_id: activeSession, role: 'user' as const, content: text };
+
+    let targetSessionId = activeSession;
+    if (!targetSessionId) {
+      targetSessionId = await createSession(text.slice(0, 60));
+      if (!targetSessionId) {
+        setSending(false);
+        return;
+      }
+    }
+
+    const userMsg = { session_id: targetSessionId, role: 'user' as const, content: text };
     const { error: insErr } = await supabase.from('admin_chat_messages').insert(userMsg);
-    if (insErr) { setError('Não foi possível enviar a mensagem.'); setSending(false); return; }
+    if (insErr) {
+      setError('Não foi possível enviar a mensagem.');
+      setSending(false);
+      return;
+    }
     setInput('');
-    loadMessages(activeSession);
+    await loadMessages(targetSessionId);
 
-    // Call the AI assistant edge function
-    const { data: aiResp, error: invokeErr } = await invokeFunction('gpt-action', {
-      body: { action: 'admin_assistant', message: text, sessionId: activeSession },
-    });
+    try {
+      const aiResp = await dispatchAsk({
+        data: { message: text, sessionId: targetSessionId },
+      });
 
-    if (invokeErr || aiResp?.error) {
-      // Save error message as assistant response
-      const errorMsg = invokeErr?.message ?? aiResp?.error ?? 'Não foi possível obter resposta da IA.';
+      if (!aiResp.ok) {
+        setError(aiResp.error);
+        await supabase.from('admin_chat_messages').insert({
+          session_id: targetSessionId,
+          role: 'assistant',
+          content: `Desculpe, não consegui concluir a consulta: ${aiResp.error}`,
+          tokens_used: 0,
+        });
+      } else {
+        await supabase.from('admin_chat_messages').insert({
+          session_id: targetSessionId,
+          role: 'assistant',
+          content: aiResp.response,
+          tokens_used: aiResp.tokensUsed ?? 0,
+        });
+        if (aiResp.updatedTitle) {
+          setSessions((prev) =>
+            prev.map((s) => (s.id === targetSessionId ? { ...s, title: aiResp.updatedTitle! } : s)),
+          );
+        }
+      }
+    } catch {
+      const fallbackMsg = 'Não foi possível conectar ao assistente de IA agora.';
+      setError(fallbackMsg);
       await supabase.from('admin_chat_messages').insert({
-        session_id: activeSession,
+        session_id: targetSessionId,
         role: 'assistant',
-        content: `Desculpe, ocorreu um erro: ${errorMsg}`,
+        content: `Desculpe, ocorreu um erro: ${fallbackMsg}`,
         tokens_used: 0,
       });
-    } else if (aiResp?.response) {
-      await supabase.from('admin_chat_messages').insert({
-        session_id: activeSession,
-        role: 'assistant',
-        content: aiResp.response,
-        tokens_used: aiResp.tokens_used ?? 0,
-        metadata: aiResp.metadata ?? null,
-      });
     }
-    loadMessages(activeSession);
+
+    await loadMessages(targetSessionId);
     setSending(false);
   };
 
@@ -130,109 +193,127 @@ export function AdminAssistant({ adminId }: { adminId: string }) {
   );
 
   return (
-    <div style={{ display: 'flex', gap: 16, minHeight: 500 }}>
-      {/* Sessions sidebar */}
-      <div style={{ width: 220, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={createSession}>
-          <Plus size={14} /> Nova conversa
-        </button>
-        {sessions.map((sess) => (
-          <div key={sess.id} style={{
-            display: 'flex', alignItems: 'center', gap: 8,
-            padding: '10px 12px', borderRadius: 8, cursor: 'pointer',
-            background: activeSession === sess.id ? 'hsl(var(--scheme-muted) / 0.5)' : 'transparent',
-            border: '1px solid', borderColor: activeSession === sess.id ? 'hsl(var(--scheme-border))' : 'transparent',
-            transition: 'all .15s ease',
-          }} onClick={() => setActiveSession(sess.id)}>
-            <MessageSquare size={14} style={{ color: 'hsl(var(--scheme-muted-foreground))', flexShrink: 0 }} />
-            <span style={{ fontSize: 12, fontWeight: 500, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sess.title}</span>
-            <button onClick={(e) => { e.stopPropagation(); deleteSession(sess.id); }} style={{ color: 'hsl(var(--scheme-muted-foreground))', flexShrink: 0 }}>
-              <Trash2 size={12} />
-            </button>
-          </div>
-        ))}
-        {sessions.length === 0 && (
-          <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', padding: 12 }}>Nenhuma conversa ainda.</p>
-        )}
-      </div>
-
-      {/* Chat area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', border: '1px solid hsl(var(--scheme-border))', borderRadius: 12, overflow: 'hidden', minHeight: 400 }}>
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 18px', borderBottom: '1px solid hsl(var(--scheme-border))' }}>
-          <div style={{ width: 32, height: 32, borderRadius: 8, background: 'hsl(var(--scheme-chart-1) / 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Bot size={16} style={{ color: 'hsl(var(--scheme-chart-1))' }} />
-          </div>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>Assistente inteligente</div>
-            <div style={{ fontSize: 11, color: 'hsl(var(--scheme-muted-foreground))' }}>Pergunte sobre usuários, receita, suporte e campanhas</div>
-          </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {error && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '10px 14px', borderRadius: 8,
+            background: 'hsl(var(--scheme-destructive) / 0.08)',
+            border: '1px solid hsl(var(--scheme-destructive) / 0.2)',
+            color: 'hsl(var(--scheme-destructive))', fontSize: 13,
+          }}
+        >
+          <span>{error}</span>
+          <button type="button" onClick={() => setError('')} aria-label="Fechar erro"><X size={14} /></button>
         </div>
+      )}
 
-        {/* Messages */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {messages.length === 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center', justifyContent: 'center', flex: 1 }}>
-              <Sparkles size={28} style={{ color: 'hsl(var(--scheme-chart-1))' }} />
-              <p style={{ fontSize: 14, fontWeight: 600 }}>Faça uma pergunta</p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 400, width: '100%' }}>
-                {QUICK_QUESTIONS.map((q) => (
-                  <button key={q} className="ds-btn ds-btn-ghost ds-btn-sm" style={{ justifyContent: 'flex-start', textAlign: 'left', fontSize: 12 }} onClick={() => sendMessage(q)}>
-                    {q}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {messages.map((msg) => (
-            <div key={msg.id} style={{ display: 'flex', gap: 10, flexDirection: msg.role === 'user' ? 'row-reverse' : 'row' }}>
-              <div style={{
-                width: 28, height: 28, borderRadius: 6, flexShrink: 0,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700,
-                background: msg.role === 'user' ? 'hsl(var(--scheme-chart-2) / 0.15)' : 'hsl(var(--scheme-chart-1) / 0.1)',
-                color: msg.role === 'user' ? 'hsl(var(--scheme-chart-2))' : 'hsl(var(--scheme-chart-1))',
-              }}>
-                {msg.role === 'user' ? 'VC' : <Bot size={14} />}
-              </div>
-              <div style={{
-                maxWidth: '75%', padding: '10px 14px', borderRadius: 12,
-                background: msg.role === 'user' ? 'hsl(var(--scheme-chart-2) / 0.08)' : 'hsl(var(--scheme-muted) / 0.4)',
-                fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap',
-              }}>
-                {msg.content}
-                {msg.tokens_used > 0 && (
-                  <div style={{ fontSize: 10, color: 'hsl(var(--scheme-muted-foreground))', marginTop: 6 }}>{msg.tokens_used} tokens</div>
-                )}
-              </div>
+      <div style={{ display: 'flex', gap: 16, minHeight: 500 }}>
+        {/* Sessions sidebar */}
+        <div style={{ width: 220, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => void createSession()}>
+            <Plus size={14} /> Nova conversa
+          </button>
+          {sessions.map((sess) => (
+            <div key={sess.id} style={{
+              display: 'flex', alignItems: 'center', gap: 8,
+              padding: '10px 12px', borderRadius: 8, cursor: 'pointer',
+              background: activeSession === sess.id ? 'hsl(var(--scheme-muted) / 0.5)' : 'transparent',
+              border: '1px solid', borderColor: activeSession === sess.id ? 'hsl(var(--scheme-border))' : 'transparent',
+              transition: 'all .15s ease',
+            }} onClick={() => setActiveSession(sess.id)}>
+              <MessageSquare size={14} style={{ color: 'hsl(var(--scheme-muted-foreground))', flexShrink: 0 }} />
+              <span style={{ fontSize: 12, fontWeight: 500, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sess.title}</span>
+              <button type="button" onClick={(e) => { e.stopPropagation(); void deleteSession(sess.id); }} style={{ color: 'hsl(var(--scheme-muted-foreground))', flexShrink: 0 }} aria-label="Excluir conversa">
+                <Trash2 size={12} />
+              </button>
             </div>
           ))}
-          {sending && (
-            <div style={{ display: 'flex', gap: 10 }}>
-              <div style={{ width: 28, height: 28, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'hsl(var(--scheme-chart-1) / 0.1)' }}>
-                <LoaderCircle size={14} className="ds-spinner" style={{ color: 'hsl(var(--scheme-chart-1))' }} />
-              </div>
-              <div style={{ padding: '10px 14px', borderRadius: 12, background: 'hsl(var(--scheme-muted) / 0.4)', fontSize: 13 }}>
-                <span className="ds-spinner" style={{ display: 'inline-block' }}>Processando...</span>
-              </div>
-            </div>
+          {sessions.length === 0 && (
+            <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', padding: 12 }}>Nenhuma conversa ainda.</p>
           )}
-          <div ref={messagesEndRef} />
         </div>
 
-        {/* Input */}
-        <div style={{ display: 'flex', gap: 8, padding: 12, borderTop: '1px solid hsl(var(--scheme-border))' }}>
-          <input
-            className="ds-input"
-            style={{ flex: 1 }}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); } }}
-            placeholder="Pergunte algo sobre a plataforma..."
-            disabled={sending || !activeSession}
-          />
-          <button className="ds-btn ds-btn-primary" disabled={sending || !input.trim() || !activeSession} onClick={() => sendMessage(input)}>
-            {sending ? <LoaderCircle size={14} className="ds-spinner" /> : <Send size={14} />}
-          </button>
+        {/* Chat area */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', border: '1px solid hsl(var(--scheme-border))', borderRadius: 12, overflow: 'hidden', minHeight: 400 }}>
+          {/* Header */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 18px', borderBottom: '1px solid hsl(var(--scheme-border))' }}>
+            <div style={{ width: 32, height: 32, borderRadius: 8, background: 'hsl(var(--scheme-chart-1) / 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Bot size={16} style={{ color: 'hsl(var(--scheme-chart-1))' }} />
+            </div>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>Assistente inteligente</div>
+              <div style={{ fontSize: 11, color: 'hsl(var(--scheme-muted-foreground))' }}>Pergunte sobre usuários, receita, suporte, tokens e monitoramento</div>
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div style={{ flex: 1, overflowY: 'auto', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {messages.length === 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center', justifyContent: 'center', flex: 1 }}>
+                <Sparkles size={28} style={{ color: 'hsl(var(--scheme-chart-1))' }} />
+                <p style={{ fontSize: 14, fontWeight: 600 }}>Faça uma pergunta</p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 420, width: '100%' }}>
+                  {QUICK_QUESTIONS.map((q) => (
+                    <button key={q} type="button" className="ds-btn ds-btn-ghost ds-btn-sm" style={{ justifyContent: 'flex-start', textAlign: 'left', fontSize: 12 }} disabled={sending} onClick={() => void sendMessage(q)}>
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {messages.map((msg) => (
+              <div key={msg.id} style={{ display: 'flex', gap: 10, flexDirection: msg.role === 'user' ? 'row-reverse' : 'row' }}>
+                <div style={{
+                  width: 28, height: 28, borderRadius: 6, flexShrink: 0,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700,
+                  background: msg.role === 'user' ? 'hsl(var(--scheme-chart-2) / 0.15)' : 'hsl(var(--scheme-chart-1) / 0.1)',
+                  color: msg.role === 'user' ? 'hsl(var(--scheme-chart-2))' : 'hsl(var(--scheme-chart-1))',
+                }}>
+                  {msg.role === 'user' ? 'VC' : <Bot size={14} />}
+                </div>
+                <div style={{
+                  maxWidth: '75%', padding: '10px 14px', borderRadius: 12,
+                  background: msg.role === 'user' ? 'hsl(var(--scheme-chart-2) / 0.08)' : 'hsl(var(--scheme-muted) / 0.4)',
+                  fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap',
+                }}>
+                  {msg.content}
+                  {msg.tokens_used > 0 && (
+                    <div style={{ fontSize: 10, color: 'hsl(var(--scheme-muted-foreground))', marginTop: 6 }}>{msg.tokens_used} tokens</div>
+                  )}
+                </div>
+              </div>
+            ))}
+            {sending && (
+              <div style={{ display: 'flex', gap: 10 }}>
+                <div style={{ width: 28, height: 28, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'hsl(var(--scheme-chart-1) / 0.1)' }}>
+                  <LoaderCircle size={14} className="ds-spinner" style={{ color: 'hsl(var(--scheme-chart-1))' }} />
+                </div>
+                <div style={{ padding: '10px 14px', borderRadius: 12, background: 'hsl(var(--scheme-muted) / 0.4)', fontSize: 13, color: 'hsl(var(--scheme-muted-foreground))' }}>
+                  Analisando dados da plataforma...
+                </div>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Input */}
+          <div style={{ display: 'flex', gap: 8, padding: 12, borderTop: '1px solid hsl(var(--scheme-border))' }}>
+            <input
+              className="ds-input"
+              style={{ flex: 1 }}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendMessage(input); } }}
+              placeholder="Pergunte algo sobre a plataforma..."
+              disabled={sending}
+            />
+            <button type="button" className="ds-btn ds-btn-primary" disabled={sending || !input.trim()} onClick={() => void sendMessage(input)}>
+              {sending ? <LoaderCircle size={14} className="ds-spinner" /> : <Send size={14} />}
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -86,7 +86,7 @@ export const integrationRegistry: IntegrationDef[] = [
     envVars: ['GEMINI_API_KEY'],
     edgeFunction: 'run-squad',
     implemented: true,
-    notes: 'A chave é configurada como secret no Supabase e usada apenas no backend.',
+    notes: 'Os agentes usam automaticamente o Lovable AI Gateway no servidor (LOVABLE_API_KEY); opcionalmente pode validar uma chave direta.',
   },
   {
     id: 'higgsfield_video',
@@ -134,8 +134,8 @@ export const integrationRegistry: IntegrationDef[] = [
       { key: 'currency', label: 'Moeda padrão', type: 'text', required: false, isSecret: false, placeholder: 'BRL' },
     ],
     envVars: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'],
-    implemented: false,
-    notes: 'Estrutura preparada. Requer credenciais do Stripe e Edge Function para processar webhooks.',
+    implemented: true,
+    notes: 'Checkout de tokens, créditos de vídeo e upgrades de times já integrados. Configure a Secret Key e o Webhook Secret.',
   },
   {
     id: 'asaas',
@@ -180,7 +180,7 @@ export const integrationRegistry: IntegrationDef[] = [
       { key: 'api_url', label: 'EVOLUTION_API_URL', type: 'url', required: true, placeholder: 'https://clauthor.com', helpText: 'URL base do servidor Evolution API, sem / no final.', isSecret: false },
       { key: 'instance', label: 'EVOLUTION_INSTANCE', type: 'text', required: true, placeholder: 'clauthor', isSecret: false },
       { key: 'api_key', label: 'EVOLUTION_API_KEY', type: 'password', required: true, placeholder: 'TOKEN_DA_INSTANCIA_CLAUTHOR', helpText: 'Token da instância. Fica restrito ao backend.', isSecret: true },
-      { key: 'webhook_url', label: 'EVOLUTION_WEBHOOK_URL', type: 'url', required: true, placeholder: 'https://clauthor.com/webhook/evolution', helpText: 'Endpoint público que receberá os eventos do WhatsApp.', isSecret: false },
+      { key: 'webhook_url', label: 'EVOLUTION_WEBHOOK_URL', type: 'url', required: true, placeholder: 'https://clauthor.com/api/public/evolution/webhook?secret=SEU_SEGREDO', helpText: 'Endpoint público com o segredo compartilhado na URL para receber eventos do WhatsApp.', isSecret: false },
     ],
     envVars: ['EVOLUTION_API_URL', 'EVOLUTION_INSTANCE', 'EVOLUTION_API_KEY', 'EVOLUTION_WEBHOOK_URL'],
     edgeFunction: 'manage-integration',

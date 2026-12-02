@@ -1,4 +1,5 @@
 
+import { useServerFn } from '@tanstack/react-start';
 import { invokeFunction } from '@/lib/backend/invoke';
 import { useRouter, useSearchParams } from '@/lib/next-compat/navigation';
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
@@ -6,23 +7,33 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import {
-  ArrowRight, Crown, CreditCard, Key, LogOut, MessageSquare, Power, Search, Send,
-  ShieldCheck, Sparkles, Users, X, Zap, TrendingUp, TrendingDown, DollarSign,
-  UserCircle, Coins, Ticket, BarChart3, Mail, Plug, Settings as SettingsIcon, ChevronRight,
-  Check, LoaderCircle, Activity,
+  ArrowRight, Crown, CreditCard, Power, Search, Send,
+  ShieldCheck, Users, X, Zap, TrendingUp, DollarSign,
+  UserCircle, Coins, Ticket, Plug, Settings as SettingsIcon, ChevronRight,
+  Check, LoaderCircle, Activity, AlertTriangle, Bot, Clapperboard, Film,
+  Gauge, MessageCircle, RefreshCw, Sparkles,
 } from 'lucide-react';
 import { productSquads } from '@/lib/product-squads-data';
 import { tokensToWords } from '@/lib/token-display';
 import { supabase } from '@/lib/supabase';
 import { AppShell } from '@/components/app-shell';
 import { useAuthGuard } from '@/lib/auth-guard';
-import { integrationRegistry, CATEGORY_LABELS, STATUS_LABELS, maskSecret, type IntegrationDef, type IntegrationCategory, type IntegrationStatus } from '@/lib/integration-registry';
+import { integrationRegistry, CATEGORY_LABELS, STATUS_LABELS, maskSecret, type IntegrationDef, type IntegrationStatus } from '@/lib/integration-registry';
 import { CommunicationCenter } from '@/components/admin/communication-center';
 import { AdminAssistant } from '@/components/admin/admin-assistant';
 import { TechnicalMonitoring } from '@/components/admin/technical-monitoring';
 import { TokenReservePanel } from '@/components/admin/token-reserve-panel';
+import { TokenUsageChart } from '@/components/admin/token-usage-chart';
 import { SherlockPocPanel } from '@/components/admin/sherlock-poc-panel';
-import { BrainCircuit, Radio, Megaphone } from 'lucide-react';
+import { getAdminKpiSummary } from '@/lib/admin/admin-dashboard.functions';
+import type { AdminKpiSummary } from '@/lib/admin/admin-dashboard.server';
+import {
+  computeAdminStats,
+  computeRevenueTrend,
+  resolveAdminTab,
+  resolveTicketReplyStatus,
+  type AdminTabKey,
+} from '@/lib/admin/admin-metrics';
 
 type AdminRow = {
   id: string;
@@ -85,33 +96,38 @@ type SupportTicket = {
 
 type CatalogAgent = { id: string; name: string; description: string };
 
-type TabKey = 'dashboard' | 'accounts' | 'agents' | 'times' | 'subs' | 'support' | 'payments' | 'tokens' | 'apis' | 'audit' | 'communication' | 'assistant' | 'monitoring' | 'sherlock';
-
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
-const PLAN_PRICE: Record<string, number> = { essential: 120, scale: 397, enterprise: 997 };
 const SUB_LABEL: Record<string, string> = { active: 'Ativa', past_due: 'Pagamento atrasado', canceled: 'Cancelada', trialing: 'Em trial', none: 'Sem assinatura' };
 const EVENT_LABEL: Record<string, string> = {
   plan_changed: 'Plano alterado',
   admin_promoted: 'Promovido a admin',
   admin_demoted: 'Admin revogado',
+  admin_token_grant: 'Tokens distribuídos',
+  token_reserve_updated: 'Reserva global atualizada',
+  stripe_token_purchase: 'Compra de tokens (Stripe)',
+  stripe_video_credits_purchase: 'Créditos de vídeo (Stripe)',
+  stripe_team_upgrade: 'Upgrade de time (Stripe)',
+  stripe_plan_upgrade: 'Upgrade de plano (Stripe)',
 };
-
-const VALID_TABS: TabKey[] = ['dashboard', 'accounts', 'agents', 'times', 'subs', 'support', 'payments', 'tokens', 'apis', 'audit', 'communication', 'assistant', 'monitoring', 'sherlock'];
 
 function AdminContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tabParam = searchParams.get('tab') as TabKey | null;
+  const tabParam = searchParams.get('tab');
   const auth = useAuthGuard('admin');
+  const dispatchKpiSummary = useServerFn(getAdminKpiSummary);
 
   const [rows, setRows] = useState<AdminRow[]>([]);
   const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [kpiSummary, setKpiSummary] = useState<AdminKpiSummary | null>(null);
+  const [refreshingKpis, setRefreshingKpis] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [actingId, setActingId] = useState('');
   const [search, setSearch] = useState('');
-  const [view, setView] = useState<TabKey>(tabParam && VALID_TABS.includes(tabParam) ? tabParam : 'dashboard');
+  const [view, setView] = useState<AdminTabKey>(() => resolveAdminTab(tabParam));
   const [agents, setAgents] = useState<AgentRow[]>([]);
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -122,6 +138,7 @@ function AdminContent() {
   const [newTeamAgents, setNewTeamAgents] = useState<string[]>([]);
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [paymentProvider, setPaymentProvider] = useState<Record<string, string>>({});
+  const [paymentStatus, setPaymentStatus] = useState<Record<string, string>>({});
   const [actingPayment, setActingPayment] = useState('');
   const [userSubs, setUserSubs] = useState<Record<string, Array<{ squad_id: string; squad_name: string; status: string; plan: string }>>>({});
   const [actingSub, setActingSub] = useState('');
@@ -143,7 +160,6 @@ function AdminContent() {
   const [configIntegration, setConfigIntegration] = useState<IntegrationDef | null>(null);
   const [configValues, setConfigValues] = useState<Record<string, string>>({});
   const [configEnv, setConfigEnv] = useState<string>('');
-  const [configHasSecret, setConfigHasSecret] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [testingIntegration, setTestingIntegration] = useState<string | null>(null);
   const [intSearch, setIntSearch] = useState('');
@@ -151,11 +167,14 @@ function AdminContent() {
   const [intStatusFilter, setIntStatusFilter] = useState<string>('all');
   const [selfId, setSelfId] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setRefreshingKpis(true);
     setError('');
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData.session) {
+      setLoading(false);
+      setRefreshingKpis(false);
       router.replace('/login');
       return;
     }
@@ -168,17 +187,20 @@ function AdminContent() {
         setError('Não foi possível carregar o painel agora.');
       }
       setLoading(false);
+      setRefreshingKpis(false);
       return;
     }
+    setAuthorized(true);
     setRows((data as AdminRow[]) ?? []);
     const [
-      { data: eventData },
-      { data: agentData },
+      { data: eventData, error: eventError },
+      { data: agentData, error: agentError },
       { data: ticketData, error: ticketError },
-      { data: teamData },
-      { data: catalogData },
-      { data: subsData },
-      { data: apiData },
+      { data: teamData, error: teamError },
+      { data: catalogData, error: catalogError },
+      { data: subsData, error: subsError },
+      { data: apiData, error: apiError },
+      kpiResult,
     ] = await Promise.all([
       supabase.rpc('get_admin_audit_events'),
       supabase.from('agent_instructions').select('id, slug, name, description, is_active, license, created_at').order('created_at', { ascending: false }),
@@ -187,62 +209,82 @@ function AdminContent() {
       supabase.from('agent_catalog').select('id, name, description').eq('is_active', true).order('name'),
       supabase.from('user_squad_subscriptions').select('user_id, squad_id, squad_name, status, plan'),
       supabase.from('api_keys_config').select('id, display_name, description, provider, is_configured, category, config_data, has_secret, last_tested_at, last_test_status, last_test_message, last_sync_at, environment, error_message'),
+      dispatchKpiSummary().catch(() => ({ ok: false as const, error: 'KPIs indisponíveis' })),
     ]);
-    if (ticketError) {
-      setError('Não foi possível carregar os chamados de suporte.');
+
+    const failedSections = [
+      eventError && 'auditoria',
+      agentError && 'agentes',
+      ticketError && 'suporte',
+      teamError && 'times',
+      catalogError && 'catálogo de agentes',
+      subsError && 'assinaturas de times',
+      apiError && 'integrações',
+    ].filter(Boolean) as string[];
+
+    if (failedSections.length > 0) {
+      setError(`Algumas seções não puderam ser carregadas: ${failedSections.join(', ')}.`);
     }
-    setEvents((eventData as AuditEvent[]) ?? []);
-    setAgents((agentData as AgentRow[]) ?? []);
-    setSupportTickets((ticketData as SupportTicket[]) ?? []);
-    setTeamSettings((teamData as TeamSetting[]) ?? []);
-    setCatalogAgents((catalogData as CatalogAgent[]) ?? []);
-    if (subsData) {
+
+    if (!eventError) setEvents((eventData as AuditEvent[]) ?? []);
+    if (!agentError) setAgents((agentData as AgentRow[]) ?? []);
+    if (!ticketError) setSupportTickets((ticketData as SupportTicket[]) ?? []);
+    if (!teamError) setTeamSettings((teamData as TeamSetting[]) ?? []);
+    if (!catalogError) setCatalogAgents((catalogData as CatalogAgent[]) ?? []);
+    if (!subsError) {
       const map: Record<string, Array<{ squad_id: string; squad_name: string; status: string; plan: string }>> = {};
-      (subsData as Array<{ user_id: string; squad_id: string; squad_name: string; status: string; plan: string }>).forEach((s) => {
+      ((subsData ?? []) as Array<{ user_id: string; squad_id: string; squad_name: string; status: string; plan: string }>).forEach((s) => {
         if (!map[s.user_id]) map[s.user_id] = [];
         map[s.user_id].push({ squad_id: s.squad_id, squad_name: s.squad_name, status: s.status, plan: s.plan });
       });
       setUserSubs(map);
     }
-    setApiKeys((apiData as typeof apiKeys) ?? []);
+    if (!apiError) setApiKeys((apiData as typeof apiKeys) ?? []);
+    if (kpiResult.ok) setKpiSummary(kpiResult.data);
     setLoading(false);
-  }, [router]);
+    setRefreshingKpis(false);
+  }, [dispatchKpiSummary, router]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   useEffect(() => {
-    if (tabParam && VALID_TABS.includes(tabParam)) setView(tabParam);
+    setView(resolveAdminTab(tabParam));
   }, [tabParam]);
 
   const changePlan = async (profileId: string, plan: 'essential' | 'scale' | 'enterprise') => {
     setActingId(profileId);
     setError('');
+    setNotice('');
     const { error: rpcError } = await supabase.rpc('set_account_plan', { p_profile: profileId, p_plan: plan });
     setActingId('');
     if (rpcError) {
       setError(rpcError.message.includes('Not authorized') ? 'Você não tem permissão para isso.' : 'Não foi possível alterar o plano.');
       return;
     }
-    load();
+    setNotice(`Plano atualizado para ${PLAN_LABEL[plan]}.`);
+    void load(true);
   };
 
   const promote = async (profileId: string) => {
     setActingId(profileId);
     setError('');
+    setNotice('');
     const { error: rpcError } = await supabase.rpc('promote_to_admin', { p_profile: profileId });
     setActingId('');
     if (rpcError) {
       setError(rpcError.message.includes('Not authorized') ? 'Você não tem permissão para isso.' : 'Não foi possível promover a conta.');
       return;
     }
-    load();
+    setNotice('Conta promovida a administrador.');
+    void load(true);
   };
 
   const demote = async (profileId: string) => {
     setActingId(profileId);
     setError('');
+    setNotice('');
     const { error: rpcError } = await supabase.rpc('demote_from_admin', { p_profile: profileId });
     setActingId('');
     if (rpcError) {
@@ -255,32 +297,36 @@ function AdminContent() {
       }
       return;
     }
-    load();
+    setNotice('Permissão de admin revogada.');
+    void load(true);
   };
 
   const toggleAgent = async (slug: string, active: boolean) => {
     setError('');
+    setNotice('');
     const { error: rpcError } = await supabase.rpc('toggle_agent_active', { p_slug: slug, p_active: active });
     if (rpcError) {
       setError('Não foi possível alterar o agente.');
       return;
     }
-    load();
+    void load(true);
   };
 
   const toggleTeam = async (teamId: string, active: boolean) => {
     setError('');
+    setNotice('');
     const { error: rpcError } = await supabase.rpc('toggle_squad_active', { p_squad_id: teamId, p_active: active });
     if (rpcError) {
       setError(rpcError.message.includes('Not authorized') ? 'Você não tem permissão para isso.' : 'Não foi possível alterar o time de agentes.');
       return;
     }
-    load();
+    void load(true);
   };
 
   const createTeam = async () => {
     setCreatingTeam(true);
     setError('');
+    setNotice('');
     const { error: rpcError } = await supabase.rpc('create_custom_squad', {
       p_name: newTeam.name,
       p_description: newTeam.description,
@@ -294,37 +340,41 @@ function AdminContent() {
     }
     setNewTeam({ name: '', description: '', objective: '' });
     setNewTeamAgents([]);
-    load();
+    setNotice('Time personalizado criado com sucesso.');
+    void load(true);
   };
 
   const grantTeam = async (profileId: string, teamId: string, price: number) => {
     setActingSub(`${profileId}:${teamId}`);
     setError('');
+    setNotice('');
     const { error: grantError } = await supabase.rpc('grant_squad', {
       p_profile: profileId, p_squad_id: teamId, p_plan: 'essential', p_price_cents: price * 100,
     });
     setActingSub('');
     if (grantError) { setError(grantError.message.includes('Not authorized') ? 'Você não tem permissão para isso.' : 'Não foi possível conceder acesso ao time de agentes.'); return; }
-    load();
+    void load(true);
   };
 
   const revokeTeam = async (profileId: string, teamId: string) => {
     setActingSub(`${profileId}:${teamId}`);
     setError('');
+    setNotice('');
     const { error: revokeError } = await supabase.rpc('revoke_squad', { p_profile: profileId, p_squad_id: teamId });
     setActingSub('');
     if (revokeError) { setError(revokeError.message.includes('Not authorized') ? 'Você não tem permissão para isso.' : 'Não foi possível revogar o time de agentes.'); return; }
-    load();
+    void load(true);
   };
 
-  const respondToTicket = async (ticketId: string) => {
-    const response = replyDrafts[ticketId]?.trim();
+  const respondToTicket = async (ticket: SupportTicket) => {
+    const response = replyDrafts[ticket.id]?.trim();
     if (!response) return;
-    const status = ticketStatuses[ticketId] ?? 'in_progress';
-    setActingId(`ticket:${ticketId}`);
+    const status = resolveTicketReplyStatus(ticket, ticketStatuses);
+    setActingId(`ticket:${ticket.id}`);
     setError('');
+    setNotice('');
     const { error: rpcError } = await supabase.rpc('respond_support_ticket', {
-      p_ticket: ticketId,
+      p_ticket: ticket.id,
       p_response: response,
       p_status: status,
     });
@@ -333,49 +383,25 @@ function AdminContent() {
       setError('Não foi possível responder ao chamado.');
       return;
     }
-    setReplyDrafts((current) => ({ ...current, [ticketId]: '' }));
-    load();
+    setReplyDrafts((current) => ({ ...current, [ticket.id]: '' }));
+    setNotice('Resposta enviada ao chamado.');
+    void load(true);
   };
 
   const filteredRows = useMemo(() => {
     if (!search.trim()) return rows;
     const q = search.toLowerCase();
-    return rows.filter((r) => r.full_name.toLowerCase().includes(q) || r.company_name.toLowerCase().includes(q) || r.company_segment.toLowerCase().includes(q));
+    return rows.filter((r) =>
+      (r.full_name ?? '').toLowerCase().includes(q)
+      || (r.company_name ?? '').toLowerCase().includes(q)
+      || (r.company_segment ?? '').toLowerCase().includes(q),
+    );
   }, [rows, search]);
 
-  const stats = useMemo(() => {
-    const count = (predicate: (r: (typeof rows)[number]) => boolean) => rows.reduce((n, r) => (predicate(r) ? n + 1 : n), 0);
-    const ticketCount = (predicate: (t: (typeof supportTickets)[number]) => boolean) => supportTickets.reduce((n, t) => (predicate(t) ? n + 1 : n), 0);
-    const payingRows = rows.filter((r) => r.role !== 'admin' && r.subscription_status !== 'canceled' && r.subscription_status !== 'past_due');
-    const mrr = payingRows.reduce((sum, r) => sum + (PLAN_PRICE[r.plan] || 0), 0);
-    const canceledSubs = count((r) => r.subscription_status === 'canceled');
-    const now = new Date();
-    const sameMonth = (d: Date) => d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-    return {
-      adminCount: count((r) => r.role === 'admin'),
-      enterpriseCount: count((r) => r.plan === 'enterprise'),
-      scaleCount: count((r) => r.plan === 'scale'),
-      essentialCount: count((r) => r.plan === 'essential'),
-      totalTokensUsed: rows.reduce((sum, r) => sum + r.tokens_used, 0),
-      totalTokensLimit: rows.reduce((sum, r) => sum + r.tokens_limit, 0),
-      mrr,
-      arr: mrr * 12,
-      arpu: rows.length > 0 ? Math.round(mrr / rows.length) : 0,
-      churnRate: rows.length > 0 ? ((canceledSubs / rows.length) * 100).toFixed(1) : '0',
-      openTickets: ticketCount((t) => t.status === 'open' || t.status === 'in_progress'),
-      resolvedTickets: ticketCount((t) => t.status === 'resolved' || t.status === 'closed'),
-      activeSubs: count((r) => r.subscription_status === 'active' || (r.subscription_status === 'none' && r.plan !== 'essential')),
-      canceledSubs,
-      pastDueSubs: count((r) => r.subscription_status === 'past_due'),
-      newThisMonth: count((r) => sameMonth(new Date(r.created_at))),
-      newThisWeek: count((r) => (now.getTime() - new Date(r.created_at).getTime()) / (1000 * 60 * 60 * 24) <= 7),
-      activeUsers: count((r) => r.tokens_used > 0),
-      inactiveUsers: count((r) => r.tokens_used === 0),
-    };
-  }, [rows, supportTickets]);
+  const stats = useMemo(() => computeAdminStats(rows, supportTickets), [rows, supportTickets]);
   const {
-    adminCount, enterpriseCount, scaleCount, essentialCount, totalTokensUsed, totalTokensLimit, mrr, arr, arpu,
-    churnRate, openTickets, resolvedTickets, activeSubs, canceledSubs, pastDueSubs, newThisMonth, newThisWeek,
+    enterpriseCount, scaleCount, essentialCount, totalTokensUsed, totalTokensLimit, mrr, arr, arpu,
+    churnRate, openTickets, activeSubs, canceledSubs, pastDueSubs, newThisMonth, newThisWeek,
     activeUsers, inactiveUsers,
   } = stats;
 
@@ -392,37 +418,12 @@ function AdminContent() {
   ];
 
   // Real cumulative monthly history across the last 6 months computed from actual account created_at dates
-  const revenueTrend = useMemo(() => {
-    const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-    const now = new Date();
-    const points: Array<{ month: string; mrr: number; users: number }> = [];
-    for (let offset = 5; offset >= 0; offset--) {
-      const target = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-      const endOfMonth = new Date(target.getFullYear(), target.getMonth() + 1, 0, 23, 59, 59, 999);
-      const upToMonth = rows.filter((r) => new Date(r.created_at) <= endOfMonth);
-      const payingUpToMonth = upToMonth.filter(
-        (r) => r.role !== 'admin' && r.subscription_status !== 'canceled' && r.subscription_status !== 'past_due',
-      );
-      points.push({
-        month: `${monthNames[target.getMonth()]}/${String(target.getFullYear()).slice(-2)}`,
-        mrr: payingUpToMonth.reduce((sum, r) => sum + (PLAN_PRICE[r.plan] || 0), 0),
-        users: upToMonth.length,
-      });
-    }
-    return points;
-  }, [rows]);
+  const revenueTrend = useMemo(() => computeRevenueTrend(rows), [rows]);
 
-  if (loading) return (
+  if (loading || auth.state === 'loading') return (
     <div className="ds-empty" style={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
       <div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} />
       <p>Carregando painel administrativo</p>
-    </div>
-  );
-
-  if (auth.state === 'loading') return (
-    <div className="ds-empty" style={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-      <div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} />
-      <p>Verificando permissões</p>
     </div>
   );
 
@@ -462,10 +463,20 @@ function AdminContent() {
 
   return (
     <div className="app-content-wide">
-      <div className="ds-section-header">
+      <div className="ds-section-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <div className="ds-section-title">Painel administrativo</div>
-          <div className="ds-section-sub">Gerencie planos, tokens, suporte e configurações da plataforma.</div>
+          <div className="ds-section-sub">Gerencie planos, tokens, suporte, KPIs em tempo real e configurações da plataforma.</div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {kpiSummary?.generatedAt && (
+            <span style={{ fontSize: 11, color: 'hsl(var(--scheme-muted-foreground))' }}>
+              Atualizado às {new Date(kpiSummary.generatedAt).toLocaleTimeString('pt-BR')}
+            </span>
+          )}
+          <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={refreshingKpis} onClick={() => void load(true)}>
+            <RefreshCw size={13} className={refreshingKpis ? 'ds-spinner' : undefined} /> {refreshingKpis ? 'Atualizando...' : 'Atualizar KPIs'}
+          </button>
         </div>
       </div>
 
@@ -478,231 +489,451 @@ function AdminContent() {
           color: 'hsl(var(--scheme-destructive))', fontSize: 13,
         }}>
           <span>{error}</span>
-          <button onClick={() => setError('')}><X size={15} /></button>
+          <button type="button" onClick={() => setError('')}><X size={15} /></button>
+        </div>
+      )}
+
+      {notice && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '12px 16px', marginBottom: 16, borderRadius: 10,
+          background: 'hsl(142 45% 45% / 0.08)',
+          border: '1px solid hsl(142 45% 45% / 0.25)',
+          color: 'hsl(142 45% 45%)', fontSize: 13,
+        }}>
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice('')}><X size={15} /></button>
         </div>
       )}
 
       {/* ── Dashboard ── */}
-      {view === 'dashboard' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Executive summary row */}
-          <div className="admin-exec-row">
-            <div className="admin-exec-card admin-exec-primary">
-              <div className="admin-exec-icon"><DollarSign size={18} /></div>
-              <div className="admin-exec-body">
-                <div className="admin-exec-label">Receita recorrente</div>
-                <div className="admin-exec-value">R$ {mrr.toLocaleString('pt-BR')}<span className="admin-exec-unit">/mês</span></div>
-                <div className="admin-exec-delta"><TrendingUp size={11} /> ARR R$ {arr.toLocaleString('pt-BR')}/ano</div>
-              </div>
-            </div>
-            <div className="admin-exec-card">
-              <div className="admin-exec-icon" style={{ background: 'hsl(var(--scheme-chart-2) / 0.1)', color: 'hsl(var(--scheme-chart-2))' }}><Users size={18} /></div>
-              <div className="admin-exec-body">
-                <div className="admin-exec-label">Usuários</div>
-                <div className="admin-exec-value">{rows.length}</div>
-                <div className="admin-exec-delta"><TrendingUp size={11} /> {newThisMonth} novos este mês</div>
-              </div>
-            </div>
-            <div className="admin-exec-card">
-              <div className="admin-exec-icon" style={{ background: 'hsl(var(--scheme-chart-3) / 0.1)', color: 'hsl(var(--scheme-chart-3))' }}><Coins size={18} /></div>
-              <div className="admin-exec-body">
-                <div className="admin-exec-label">Palavras processadas</div>
-                <div className="admin-exec-value">{tokensToWords(totalTokensUsed)}</div>
-                <div className="admin-exec-delta">de {(totalTokensLimit / 1000).toFixed(1)}k disponíveis</div>
-              </div>
-            </div>
-            <div className="admin-exec-card">
-              <div className="admin-exec-icon" style={{ background: 'hsl(142 45% 45% / 0.1)', color: 'hsl(142 45% 45%)' }}><CreditCard size={18} /></div>
-              <div className="admin-exec-body">
-                <div className="admin-exec-label">Assinaturas ativas</div>
-                <div className="admin-exec-value">{activeSubs}</div>
-                <div className="admin-exec-delta" style={{ color: pastDueSubs > 0 ? 'hsl(var(--scheme-destructive))' : undefined }}>{pastDueSubs} atrasados · {canceledSubs} cancelados</div>
-              </div>
-            </div>
-          </div>
+      {view === 'dashboard' && (() => {
+        const totalMrr = kpiSummary?.finance.totalMrr ?? mrr;
+        const planMrr = kpiSummary?.finance.planMrr ?? mrr;
+        const squadsMrr = kpiSummary?.finance.squadsMrr ?? 0;
+        const totalArr = kpiSummary?.finance.arr ?? arr;
+        const displayArpu = kpiSummary?.finance.arpu ?? arpu;
+        const displayActiveSubs = kpiSummary?.finance.payingAccounts ?? activeSubs;
+        const activeTeamSubs = kpiSummary?.finance.activeTeamSubs ?? 0;
+        const conversionRate = kpiSummary?.finance.conversionRate ?? 0;
+        const trialAccounts = kpiSummary?.finance.trialAccounts ?? 0;
+        const displayChurnRate = kpiSummary?.finance.churnRate ?? churnRate;
+        const totalUsersCount = kpiSummary?.users.total ?? rows.length;
+        const newToday = kpiSummary?.users.newToday ?? 0;
+        const newLast7d = kpiSummary?.users.newLast7d ?? newThisWeek;
+        const newLast30d = kpiSummary?.users.newLast30d ?? newThisMonth;
+        const onboardingRate = kpiSummary?.users.onboardingRate ?? 0;
+        const onboardingCompleted = kpiSummary?.users.onboardingCompleted ?? 0;
+        const reserveTotal = kpiSummary?.tokens.reserveTotal ?? 0;
+        const reserveAvailable = kpiSummary?.tokens.reserveAvailable ?? 0;
+        const reserveUsedPct = kpiSummary?.tokens.reserveUsedPct ?? 0;
+        const tokensLast30d = kpiSummary?.tokens.tokensLast30d ?? 0;
+        const prod = kpiSummary?.production;
+        const health = kpiSummary?.supportAndHealth;
 
-          {/* Secondary stats */}
-          <div className="ds-grid-4">
-            <div className="ds-stat">
-              <div className="ds-stat-header">
-                <div>
-                  <div className="ds-stat-label">Ticket médio (ARPU)</div>
-                  <div className="ds-stat-value">R$ {arpu.toLocaleString('pt-BR')}</div>
-                </div>
-                <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-1) / 0.1)', color: 'hsl(var(--scheme-chart-1))' }}>
-                  <TrendingUp size={18} />
-                </div>
-              </div>
-              <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>receita média por usuário</span>
-            </div>
-            <div className="ds-stat">
-              <div className="ds-stat-header">
-                <div>
-                  <div className="ds-stat-label">Suporte</div>
-                  <div className="ds-stat-value">{openTickets}</div>
-                </div>
-                <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-4) / 0.1)', color: 'hsl(var(--scheme-chart-4))' }}>
-                  <Ticket size={18} />
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            {/* Bloco 1: KPIs Executivos */}
+            <div className="admin-exec-row">
+              <div className="admin-exec-card admin-exec-primary">
+                <div className="admin-exec-icon"><DollarSign size={18} /></div>
+                <div className="admin-exec-body">
+                  <div className="admin-exec-label">MRR Total (Planos + Times)</div>
+                  <div className="admin-exec-value">R$ {totalMrr.toLocaleString('pt-BR')}<span className="admin-exec-unit">/mês</span></div>
+                  <div className="admin-exec-delta">
+                    <TrendingUp size={11} /> ARR R$ {totalArr.toLocaleString('pt-BR')} · Planos R$ {planMrr.toLocaleString('pt-BR')} · Times R$ {squadsMrr.toLocaleString('pt-BR')}
+                  </div>
                 </div>
               </div>
-              <span className="ds-stat-delta up"><TrendingUp size={12} /> {resolvedTickets} resolvidos</span>
-            </div>
-            <div className="ds-stat">
-              <div className="ds-stat-header">
-                <div>
-                  <div className="ds-stat-label">Novos este mês</div>
-                  <div className="ds-stat-value">{newThisMonth}</div>
-                </div>
-                <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-2) / 0.1)', color: 'hsl(var(--scheme-chart-2))' }}>
-                  <UserCircle size={18} />
+              <div className="admin-exec-card">
+                <div className="admin-exec-icon" style={{ background: 'hsl(var(--scheme-chart-2) / 0.1)', color: 'hsl(var(--scheme-chart-2))' }}><Users size={18} /></div>
+                <div className="admin-exec-body">
+                  <div className="admin-exec-label">Contas cadastradas</div>
+                  <div className="admin-exec-value">{totalUsersCount.toLocaleString('pt-BR')}</div>
+                  <div className="admin-exec-delta">
+                    <TrendingUp size={11} /> +{newToday} hoje · +{newLast7d} (7d) · +{newLast30d} (30d)
+                  </div>
                 </div>
               </div>
-              <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>{newThisWeek} nos últimos 7 dias</span>
-            </div>
-            <div className="ds-stat">
-              <div className="ds-stat-header">
-                <div>
-                  <div className="ds-stat-label">Usuários ativos</div>
-                  <div className="ds-stat-value">{activeUsers}</div>
-                </div>
-                <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-1) / 0.1)', color: 'hsl(var(--scheme-chart-1))' }}>
-                  <Activity size={18} />
+              <div className="admin-exec-card">
+                <div className="admin-exec-icon" style={{ background: 'hsl(var(--scheme-chart-3) / 0.1)', color: 'hsl(var(--scheme-chart-3))' }}><Sparkles size={18} /></div>
+                <div className="admin-exec-body">
+                  <div className="admin-exec-label">Operações de IA</div>
+                  <div className="admin-exec-value">{(prod?.totalAiOperations ?? 0).toLocaleString('pt-BR')}</div>
+                  <div className="admin-exec-delta">
+                    {(prod?.agentRunsTotal ?? 0).toLocaleString('pt-BR')} agentes · {(prod?.squadRunsTotal ?? 0).toLocaleString('pt-BR')} times · {(prod?.videosTotal ?? 0).toLocaleString('pt-BR')} vídeos
+                  </div>
                 </div>
               </div>
-              <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>{inactiveUsers} inativos · {churnRate}% churn</span>
-            </div>
-          </div>
-
-          {/* Charts row */}
-          <div className="ds-grid-2">
-            <div className="ds-card ds-card-pad-lg">
-              <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Receita recorrente (MRR)</h3>
-              <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 20 }}>Evolução real acumulada nos últimos 6 meses (contas pagantes ativas)</p>
-              <ResponsiveContainer width="100%" height={220}>
-                <AreaChart data={revenueTrend}>
-                  <defs>
-                    <linearGradient id="mrrGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--scheme-chart-1))" stopOpacity={0.3} />
-                      <stop offset="100%" stopColor="hsl(var(--scheme-chart-1))" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--scheme-border))" />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} tickFormatter={(v) => `R$${v}`} />
-                  <Tooltip
-                    contentStyle={{
-                      background: 'hsl(var(--scheme-popover))',
-                      border: '1px solid hsl(var(--scheme-border))',
-                      borderRadius: 8, fontSize: 12,
-                    }}
-                  />
-                  <Area type="monotone" dataKey="mrr" stroke="hsl(var(--scheme-chart-1))" strokeWidth={2} fill="url(#mrrGradient)" />
-                </AreaChart>
-              </ResponsiveContainer>
+              <div className="admin-exec-card" style={{ cursor: 'pointer' }} onClick={() => { setView('tokens'); router.replace('/admin?tab=tokens'); }}>
+                <div className="admin-exec-icon" style={{ background: 'hsl(142 45% 45% / 0.1)', color: 'hsl(142 45% 45%)' }}><Gauge size={18} /></div>
+                <div className="admin-exec-body">
+                  <div className="admin-exec-label">Reserva global de tokens</div>
+                  <div className="admin-exec-value">{reserveTotal > 0 ? reserveAvailable.toLocaleString('pt-BR') : tokensToWords(totalTokensUsed)}</div>
+                  <div className="admin-exec-delta">
+                    {reserveTotal > 0
+                      ? `${reserveUsedPct}% usados de ${reserveTotal.toLocaleString('pt-BR')} · 30d: ${tokensLast30d.toLocaleString('pt-BR')}`
+                      : `palavras processadas · clique para configurar reserva`}
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="ds-card ds-card-pad-lg">
-              <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Usuários cadastrados</h3>
-              <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 20 }}>Crescimento real acumulado nos últimos 6 meses</p>
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={revenueTrend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--scheme-border))" />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{
-                      background: 'hsl(var(--scheme-popover))',
-                      border: '1px solid hsl(var(--scheme-border))',
-                      borderRadius: 8, fontSize: 12,
-                    }}
-                  />
-                  <Bar dataKey="users" fill="hsl(var(--scheme-chart-2))" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+            {/* Bloco 2: KPIs Financeiros & Crescimento */}
+            <div className="ds-grid-4">
+              <div className="ds-stat">
+                <div className="ds-stat-header">
+                  <div>
+                    <div className="ds-stat-label">Assinaturas ativas</div>
+                    <div className="ds-stat-value">{displayActiveSubs}</div>
+                  </div>
+                  <div className="ds-stat-icon" style={{ background: 'hsl(142 45% 45% / 0.1)', color: 'hsl(142 45% 45%)' }}>
+                    <CreditCard size={18} />
+                  </div>
+                </div>
+                <span style={{ fontSize: 12, color: pastDueSubs > 0 ? 'hsl(var(--scheme-destructive))' : 'hsl(var(--scheme-muted-foreground))' }}>
+                  {activeTeamSubs} times · {trialAccounts} trial · {pastDueSubs} atrasados · {canceledSubs} cancelados
+                </span>
+              </div>
+              <div className="ds-stat">
+                <div className="ds-stat-header">
+                  <div>
+                    <div className="ds-stat-label">Ticket médio (ARPU)</div>
+                    <div className="ds-stat-value">R$ {displayArpu.toLocaleString('pt-BR')}</div>
+                  </div>
+                  <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-1) / 0.1)', color: 'hsl(var(--scheme-chart-1))' }}>
+                    <TrendingUp size={18} />
+                  </div>
+                </div>
+                <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>
+                  conversão {conversionRate}% · churn {displayChurnRate}%
+                </span>
+              </div>
+              <div className="ds-stat">
+                <div className="ds-stat-header">
+                  <div>
+                    <div className="ds-stat-label">Onboarding concluído</div>
+                    <div className="ds-stat-value">{onboardingRate}%</div>
+                  </div>
+                  <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-2) / 0.1)', color: 'hsl(var(--scheme-chart-2))' }}>
+                    <UserCircle size={18} />
+                  </div>
+                </div>
+                <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>
+                  {onboardingCompleted} de {totalUsersCount} contas ativadas
+                </span>
+              </div>
+              <div className="ds-stat">
+                <div className="ds-stat-header">
+                  <div>
+                    <div className="ds-stat-label">Usuários ativos (uso IA)</div>
+                    <div className="ds-stat-value">{activeUsers}</div>
+                  </div>
+                  <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-3) / 0.1)', color: 'hsl(var(--scheme-chart-3))' }}>
+                    <Activity size={18} />
+                  </div>
+                </div>
+                <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>
+                  {inactiveUsers} sem consumo · {tokensToWords(totalTokensUsed)} palavras
+                </span>
+              </div>
             </div>
-          </div>
 
-          {/* Distribution charts */}
-          <div className="ds-grid-2">
-            <div className="ds-card ds-card-pad-lg">
-              <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 20 }}>Distribuição de planos</h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-                <ResponsiveContainer width={160} height={160}>
-                  <PieChart>
-                    <Pie data={planDistribution} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={2}>
-                      {planDistribution.map((entry, i) => (
-                        <Cell key={i} fill={entry.fill} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={{ background: 'hsl(var(--scheme-popover))', border: '1px solid hsl(var(--scheme-border))', borderRadius: 8, fontSize: 12 }} />
-                  </PieChart>
+            {/* Bloco 3: KPIs de Produção IA, Canais & Saúde */}
+            <div className="ds-grid-4">
+              <div className="ds-stat">
+                <div className="ds-stat-header">
+                  <div>
+                    <div className="ds-stat-label">Agentes & Times IA</div>
+                    <div className="ds-stat-value">{((prod?.agentRunsTotal ?? 0) + (prod?.squadRunsTotal ?? 0)).toLocaleString('pt-BR')}</div>
+                  </div>
+                  <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-1) / 0.1)', color: 'hsl(var(--scheme-chart-1))' }}>
+                    <Bot size={18} />
+                  </div>
+                </div>
+                <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>
+                  30d: {(prod?.agentRuns30d ?? 0) + (prod?.squadRuns30d ?? 0)} · sucesso {prod?.agentSuccessRate ?? 0}% / {prod?.squadSuccessRate ?? 0}%
+                </span>
+              </div>
+              <div className="ds-stat">
+                <div className="ds-stat-header">
+                  <div>
+                    <div className="ds-stat-label">Vídeos & Influencer IA</div>
+                    <div className="ds-stat-value">{(prod?.videosCompleted ?? 0).toLocaleString('pt-BR')} / {(prod?.videosTotal ?? 0).toLocaleString('pt-BR')}</div>
+                  </div>
+                  <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-3) / 0.1)', color: 'hsl(var(--scheme-chart-3))' }}>
+                    <Film size={18} />
+                  </div>
+                </div>
+                <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>
+                  {prod?.influencerCampaignsTotal ?? 0} campanhas · {(prod?.videoCreditsInCirculation ?? 0).toLocaleString('pt-BR')} créd. ativos
+                </span>
+              </div>
+              <div className="ds-stat">
+                <div className="ds-stat-header">
+                  <div>
+                    <div className="ds-stat-label">Reels & WhatsApp IA</div>
+                    <div className="ds-stat-value">{(prod?.reelsProjectsTotal ?? 0).toLocaleString('pt-BR')} / {(prod?.whatsappConnected ?? 0).toLocaleString('pt-BR')}</div>
+                  </div>
+                  <div className="ds-stat-icon" style={{ background: 'hsl(142 45% 45% / 0.1)', color: 'hsl(142 45% 45%)' }}>
+                    <MessageCircle size={18} />
+                  </div>
+                </div>
+                <span style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>
+                  {prod?.reelsProjectsTotal ?? 0} reels · {prod?.whatsappConnected ?? 0} instâncias · {(prod?.whatsappMessages30d ?? 0).toLocaleString('pt-BR')} msgs (30d)
+                </span>
+              </div>
+              <div className="ds-stat" style={{ cursor: 'pointer' }} onClick={() => { setView((health?.unresolvedErrors ?? 0) > 0 ? 'monitoring' : 'support'); router.replace(`/admin?tab=${(health?.unresolvedErrors ?? 0) > 0 ? 'monitoring' : 'support'}`); }}>
+                <div className="ds-stat-header">
+                  <div>
+                    <div className="ds-stat-label">Suporte & Saúde</div>
+                    <div className="ds-stat-value">{openTickets} / {health?.unresolvedErrors ?? 0}</div>
+                  </div>
+                  <div className="ds-stat-icon" style={{ background: (health?.unresolvedErrors ?? 0) > 0 ? 'hsl(var(--scheme-destructive) / 0.1)' : 'hsl(var(--scheme-chart-4) / 0.1)', color: (health?.unresolvedErrors ?? 0) > 0 ? 'hsl(var(--scheme-destructive))' : 'hsl(var(--scheme-chart-4))' }}>
+                    {(health?.unresolvedErrors ?? 0) > 0 ? <AlertTriangle size={18} /> : <Ticket size={18} />}
+                  </div>
+                </div>
+                <span style={{ fontSize: 12, color: (health?.unresolvedErrors ?? 0) > 0 ? 'hsl(var(--scheme-destructive))' : 'hsl(var(--scheme-muted-foreground))' }}>
+                  {openTickets} chamados ({health?.highPriorityTickets ?? 0} alta) · {health?.unresolvedErrors ?? 0} erros · {health?.unresolvedWarnings ?? 0} avisos
+                </span>
+              </div>
+            </div>
+
+            {/* Bloco 4: Gráficos de Receita e Crescimento */}
+            <div className="ds-grid-2">
+              <div className="ds-card ds-card-pad-lg">
+                <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Receita recorrente (MRR de planos)</h3>
+                <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 20 }}>Evolução real acumulada nos últimos 6 meses (contas pagantes ativas)</p>
+                <ResponsiveContainer width="100%" height={220}>
+                  <AreaChart data={revenueTrend}>
+                    <defs>
+                      <linearGradient id="mrrGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="hsl(var(--scheme-chart-1))" stopOpacity={0.3} />
+                        <stop offset="100%" stopColor="hsl(var(--scheme-chart-1))" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--scheme-border))" />
+                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} tickFormatter={(v) => `R$${v}`} />
+                    <Tooltip
+                      contentStyle={{
+                        background: 'hsl(var(--scheme-popover))',
+                        border: '1px solid hsl(var(--scheme-border))',
+                        borderRadius: 8, fontSize: 12,
+                      }}
+                    />
+                    <Area type="monotone" dataKey="mrr" stroke="hsl(var(--scheme-chart-1))" strokeWidth={2} fill="url(#mrrGradient)" />
+                  </AreaChart>
                 </ResponsiveContainer>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {planDistribution.map((p) => (
-                    <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                      <span style={{ width: 10, height: 10, borderRadius: 3, background: p.fill }} />
-                      <span style={{ fontWeight: 500 }}>{p.name}</span>
-                      <span style={{ color: 'hsl(var(--scheme-muted-foreground))', marginLeft: 'auto' }}>{p.value}</span>
+              </div>
+
+              <div className="ds-card ds-card-pad-lg">
+                <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Usuários cadastrados</h3>
+                <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 20 }}>Crescimento real acumulado nos últimos 6 meses</p>
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={revenueTrend}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--scheme-border))" />
+                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{
+                        background: 'hsl(var(--scheme-popover))',
+                        border: '1px solid hsl(var(--scheme-border))',
+                        borderRadius: 8, fontSize: 12,
+                      }}
+                    />
+                    <Bar dataKey="users" fill="hsl(var(--scheme-chart-2))" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Bloco 5: Consumo Diário de Tokens (30d) & Atividade por Canal */}
+            <div className="ds-grid-2">
+              <TokenUsageChart initialData={kpiSummary?.dailyUsage30d} />
+
+              <div className="ds-card ds-card-pad-lg" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div>
+                  <div className="ds-section-title" style={{ fontSize: 15 }}>Volume por módulo da plataforma</div>
+                  <div style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>Distribuição real de uso entre agentes, times, vídeo, reels e WhatsApp</div>
+                </div>
+                <div style={{ width: '100%', height: 240 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={kpiSummary?.channelActivity ?? []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--scheme-border))" />
+                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--scheme-muted-foreground))' }} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        contentStyle={{
+                          background: 'hsl(var(--scheme-popover))',
+                          border: '1px solid hsl(var(--scheme-border))',
+                          borderRadius: 8, fontSize: 12,
+                        }}
+                      />
+                      <Bar dataKey="count" name="Volume" fill="hsl(var(--scheme-chart-3))" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            {/* Bloco 6: Distribuição de Planos & Tokens */}
+            <div className="ds-grid-2">
+              <div className="ds-card ds-card-pad-lg">
+                <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 20 }}>Distribuição de planos</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+                  <ResponsiveContainer width={160} height={160}>
+                    <PieChart>
+                      <Pie data={planDistribution} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={2}>
+                        {planDistribution.map((entry, i) => (
+                          <Cell key={i} fill={entry.fill} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={{ background: 'hsl(var(--scheme-popover))', border: '1px solid hsl(var(--scheme-border))', borderRadius: 8, fontSize: 12 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                    {planDistribution.map((p) => (
+                      <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                        <span style={{ width: 10, height: 10, borderRadius: 3, background: p.fill }} />
+                        <span style={{ fontWeight: 500 }}>{p.name}</span>
+                        <span style={{ color: 'hsl(var(--scheme-muted-foreground))', marginLeft: 'auto' }}>{p.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="ds-card ds-card-pad-lg">
+                <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 20 }}>Uso de tokens (contas)</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+                  <ResponsiveContainer width={160} height={160}>
+                    <PieChart>
+                      <Pie data={tokenUsageData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={2}>
+                        {tokenUsageData.map((entry, i) => (
+                          <Cell key={i} fill={entry.fill} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={{ background: 'hsl(var(--scheme-popover))', border: '1px solid hsl(var(--scheme-border))', borderRadius: 8, fontSize: 12 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                    {tokenUsageData.map((t) => (
+                      <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                        <span style={{ width: 10, height: 10, borderRadius: 3, background: t.fill }} />
+                        <span style={{ fontWeight: 500 }}>{t.name}</span>
+                        <span style={{ color: 'hsl(var(--scheme-muted-foreground))', marginLeft: 'auto' }}>{t.value.toLocaleString('pt-BR')}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bloco 7: Rankings reais (Top Contas por Consumo & Top Agentes / Times) */}
+            <div className="ds-grid-2">
+              <div className="ds-card ds-card-pad-lg">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                  <h3 style={{ fontSize: 15, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Coins size={15} /> Top 5 contas por consumo
+                  </h3>
+                  <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => { setView('tokens'); router.replace('/admin?tab=tokens'); }}>
+                    Ver reserva <ChevronRight size={14} />
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {(kpiSummary?.topAccounts ?? []).map((acc) => (
+                    <div key={acc.id} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, gap: 8 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <strong>{acc.fullName}</strong>{' '}
+                          <span style={{ fontSize: 11, color: 'hsl(var(--scheme-muted-foreground))' }}>· {acc.companyName}</span>
+                        </div>
+                        <span style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                          {acc.tokensUsed.toLocaleString('pt-BR')} <small style={{ color: 'hsl(var(--scheme-muted-foreground))' }}>({acc.usagePct}%)</small>
+                        </span>
+                      </div>
+                      <div className="ds-progress">
+                        <div className={`ds-progress-bar ${acc.usagePct > 80 ? 'warning' : ''}`} style={{ width: `${acc.usagePct}%` }} />
+                      </div>
                     </div>
                   ))}
+                  {(!kpiSummary || kpiSummary.topAccounts.length === 0) && (
+                    <p style={{ fontSize: 13, color: 'hsl(var(--scheme-muted-foreground))' }}>Sem dados de consumo ainda.</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="ds-card ds-card-pad-lg">
+                <h3 style={{ fontSize: 15, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                  <Clapperboard size={15} /> Top agentes & times ativos
+                </h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div>
+                    <div className="ds-stat-label" style={{ marginBottom: 8 }}>Agentes mais executados</div>
+                    {(kpiSummary?.topAgents ?? []).length > 0 ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {kpiSummary!.topAgents.map((a) => (
+                          <div key={a.slug} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                            <code style={{ background: 'hsl(var(--scheme-muted))', padding: '2px 6px', borderRadius: 4 }}>{a.slug}</code>
+                            <span style={{ color: 'hsl(var(--scheme-muted-foreground))' }}>
+                              <strong>{a.runs}</strong> exec. · {a.tokens.toLocaleString('pt-BR')} tokens
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>Nenhuma execução de agente registrada.</p>
+                    )}
+                  </div>
+                  <div style={{ borderTop: '1px solid hsl(var(--scheme-border))', paddingTop: 12 }}>
+                    <div className="ds-stat-label" style={{ marginBottom: 8 }}>Times mais assinados</div>
+                    {(kpiSummary?.topTeams ?? []).length > 0 ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {kpiSummary!.topTeams.map((t) => (
+                          <div key={t.squadId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                            <strong>{t.squadName}</strong>
+                            <span className="ds-badge ds-badge-info">{t.subscribers} ativas</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p style={{ fontSize: 12, color: 'hsl(var(--scheme-muted-foreground))' }}>Nenhuma assinatura ativa de time ainda.</p>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
 
+            {/* Bloco 8: Contas recentes */}
             <div className="ds-card ds-card-pad-lg">
-              <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 20 }}>Uso de tokens</h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-                <ResponsiveContainer width={160} height={160}>
-                  <PieChart>
-                    <Pie data={tokenUsageData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={2}>
-                      {tokenUsageData.map((entry, i) => (
-                        <Cell key={i} fill={entry.fill} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={{ background: 'hsl(var(--scheme-popover))', border: '1px solid hsl(var(--scheme-border))', borderRadius: 8, fontSize: 12 }} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {tokenUsageData.map((t) => (
-                    <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                      <span style={{ width: 10, height: 10, borderRadius: 3, background: t.fill }} />
-                      <span style={{ fontWeight: 500 }}>{t.name}</span>
-                      <span style={{ color: 'hsl(var(--scheme-muted-foreground))', marginLeft: 'auto' }}>{t.value.toLocaleString('pt-BR')}</span>
-                    </div>
-                  ))}
-                </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+                <h3 style={{ fontSize: 15, fontWeight: 600 }}>Contas recentes</h3>
+                <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => { setView('accounts'); router.replace('/admin?tab=accounts'); }}>
+                  Ver todas <ChevronRight size={14} />
+                </button>
+              </div>
+              <div className="ds-table-wrap" style={{ border: 'none' }}>
+                <table className="ds-table">
+                  <thead>
+                    <tr><th>Conta</th><th>Empresa</th><th>Plano</th><th>Tokens</th></tr>
+                  </thead>
+                  <tbody>
+                    {rows.slice(0, 5).map((row) => (
+                      <tr key={row.id} onClick={() => setSelectedUser(row)} style={{ cursor: 'pointer' }}>
+                        <td><strong>{row.full_name}</strong><small>{new Date(row.created_at).toLocaleDateString('pt-BR')}</small></td>
+                        <td>{row.company_name}<small>{row.company_segment}</small></td>
+                        <td><span className="ds-badge ds-badge-info">{PLAN_LABEL[row.plan]}</span></td>
+                        <td>{row.tokens_used.toLocaleString('pt-BR')}<small>de {row.tokens_limit.toLocaleString('pt-BR')}</small></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
-
-          {/* Recent accounts */}
-          <div className="ds-card ds-card-pad-lg">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <h3 style={{ fontSize: 15, fontWeight: 600 }}>Contas recentes</h3>
-              <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => { setView('accounts'); router.replace('/admin?tab=accounts'); }}>
-                Ver todas <ChevronRight size={14} />
-              </button>
-            </div>
-            <div className="ds-table-wrap" style={{ border: 'none' }}>
-              <table className="ds-table">
-                <thead>
-                  <tr><th>Conta</th><th>Empresa</th><th>Plano</th><th>Tokens</th></tr>
-                </thead>
-                <tbody>
-                  {rows.slice(0, 5).map((row) => (
-                    <tr key={row.id} onClick={() => setSelectedUser(row)} style={{ cursor: 'pointer' }}>
-                      <td><strong>{row.full_name}</strong><small>{new Date(row.created_at).toLocaleDateString('pt-BR')}</small></td>
-                      <td>{row.company_name}<small>{row.company_segment}</small></td>
-                      <td><span className="ds-badge ds-badge-info">{PLAN_LABEL[row.plan]}</span></td>
-                      <td>{row.tokens_used.toLocaleString('pt-BR')}<small>de {row.tokens_limit.toLocaleString('pt-BR')}</small></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ── Accounts ── */}
       {view === 'accounts' && (
@@ -1013,7 +1244,7 @@ function AdminContent() {
       {view === 'support' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {supportTickets.map((ticket) => {
-            const status = ticketStatuses[ticket.id] ?? (ticket.status === 'open' ? 'in_progress' : ticket.status);
+            const status = resolveTicketReplyStatus(ticket, ticketStatuses);
             return (
               <div key={ticket.id} className="ds-card ds-card-pad-lg">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
@@ -1057,7 +1288,7 @@ function AdminContent() {
                     </select>
                     <button
                       className="ds-btn ds-btn-primary ds-btn-sm"
-                      onClick={() => respondToTicket(ticket.id)}
+                      onClick={() => void respondToTicket(ticket)}
                       disabled={actingId === `ticket:${ticket.id}` || !replyDrafts[ticket.id]?.trim()}
                     >
                       <Send size={12} /> {actingId === `ticket:${ticket.id}` ? 'Enviando...' : 'Responder'}
@@ -1079,52 +1310,87 @@ function AdminContent() {
       {/* ── Payments ── */}
       {view === 'payments' && (
         <div>
-          <p style={{ fontSize: 13, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 16 }}>
-            Configure o gateway de pagamento para cada conta.
+          <p style={{ fontSize: 13, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 12 }}>
+            Configure o gateway de pagamento e o status da assinatura para cada conta.
           </p>
+          <div style={{ position: 'relative', marginBottom: 16, maxWidth: 400 }}>
+            <Search size={15} style={{ position: 'absolute', left: 12, top: 11, color: 'hsl(var(--scheme-muted-foreground))' }} />
+            <input
+              className="ds-input"
+              style={{ paddingLeft: 38 }}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar conta por nome, empresa ou segmento..."
+            />
+            {search && (
+              <button type="button" onClick={() => setSearch('')} style={{ position: 'absolute', right: 10, top: 10 }}>
+                <X size={14} />
+              </button>
+            )}
+          </div>
           <div className="ds-table-wrap">
             <table className="ds-table">
               <thead><tr><th>Conta</th><th>Empresa</th><th>Plano</th><th>Gateway</th><th>Status</th><th>Ação</th></tr></thead>
               <tbody>
-                {filteredRows.map((row) => (
-                  <tr key={row.id}>
-                    <td><strong>{row.full_name}</strong></td>
-                    <td>{row.company_name}</td>
-                    <td><span className="ds-badge">{PLAN_LABEL[row.plan]}</span></td>
-                    <td>
-                      <select
-                        className="ds-select"
-                        value={paymentProvider[row.id] ?? row.payment_provider ?? ''}
-                        onChange={(e) => setPaymentProvider((prev) => ({ ...prev, [row.id]: e.target.value }))}
-                      >
-                        <option value="">Nenhum</option>
-                        <option value="asaas">Asaas</option>
-                        <option value="mercado_pago">Mercado Pago</option>
-                        <option value="stripe">Stripe</option>
-                      </select>
-                    </td>
-                    <td><span className="ds-badge">{SUB_LABEL[row.subscription_status] ?? 'Sem assinatura'}</span></td>
-                    <td>
-                      <button
-                        className="ds-btn ds-btn-primary ds-btn-sm"
-                        disabled={actingPayment === row.id || !(paymentProvider[row.id] ?? row.payment_provider)}
-                        onClick={async () => {
-                          const provider = paymentProvider[row.id] ?? row.payment_provider;
-                          if (!provider) return;
-                          setActingPayment(row.id);
-                          const { error: rpcErr } = await supabase.rpc('set_payment_provider', {
-                            p_profile: row.id, p_provider: provider, p_subscription_status: 'active',
-                          });
-                          setActingPayment('');
-                          if (rpcErr) { setError('Não foi possível configurar o gateway.'); return; }
-                          load();
-                        }}
-                      >
-                        <CreditCard size={12} /> {actingPayment === row.id ? 'Salvando...' : 'Salvar'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {filteredRows.map((row) => {
+                  const currentProvider = paymentProvider[row.id] ?? row.payment_provider ?? '';
+                  const currentStatus = paymentStatus[row.id] ?? row.subscription_status ?? 'none';
+                  const hasChanges =
+                    currentProvider !== (row.payment_provider ?? '') ||
+                    currentStatus !== (row.subscription_status ?? 'none');
+                  return (
+                    <tr key={row.id}>
+                      <td><strong>{row.full_name}</strong></td>
+                      <td>{row.company_name}</td>
+                      <td><span className="ds-badge">{PLAN_LABEL[row.plan]}</span></td>
+                      <td>
+                        <select
+                          className="ds-select"
+                          value={currentProvider}
+                          onChange={(e) => setPaymentProvider((prev) => ({ ...prev, [row.id]: e.target.value }))}
+                        >
+                          <option value="">Nenhum</option>
+                          <option value="asaas">Asaas</option>
+                          <option value="mercado_pago">Mercado Pago</option>
+                          <option value="stripe">Stripe</option>
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          className="ds-select"
+                          value={currentStatus}
+                          onChange={(e) => setPaymentStatus((prev) => ({ ...prev, [row.id]: e.target.value }))}
+                        >
+                          {Object.entries(SUB_LABEL).map(([key, label]) => (
+                            <option key={key} value={key}>{label}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <button
+                          className="ds-btn ds-btn-primary ds-btn-sm"
+                          disabled={actingPayment === row.id || !hasChanges}
+                          onClick={async () => {
+                            setActingPayment(row.id);
+                            setError('');
+                            setNotice('');
+                            const { error: rpcErr } = await supabase.rpc('set_payment_provider', {
+                              p_profile: row.id,
+                              p_provider: currentProvider,
+                              p_subscription_status: currentStatus,
+                            });
+                            setActingPayment('');
+                            if (rpcErr) { setError('Não foi possível configurar o pagamento.'); return; }
+                            setNotice(`Configuração de pagamento de ${row.full_name} atualizada.`);
+                            void load(true);
+                          }}
+                        >
+                          <CreditCard size={12} /> {actingPayment === row.id ? 'Salvando...' : 'Salvar'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
                 {filteredRows.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: 'hsl(var(--scheme-muted-foreground))' }}>Nenhuma conta.</td></tr>}
               </tbody>
             </table>
@@ -1229,10 +1495,9 @@ function AdminContent() {
                         setConfigValues(db?.config_data ?? (def.id === 'evolution_whatsapp' ? {
                           api_url: 'https://clauthor.com',
                           instance: 'clauthor',
-                          webhook_url: 'https://clauthor.com/api/public/evolution/webhook',
+                          webhook_url: 'https://clauthor.com/api/public/evolution/webhook?secret=',
                         } : {}));
-                        setConfigEnv(db?.environment ?? '');
-                        setConfigHasSecret(db?.has_secret ?? false);
+                        setConfigEnv(db?.environment ?? db?.config_data?.environment ?? '');
                       }}>
                         <SettingsIcon size={12} /> Configurar
                       </button>
@@ -1241,21 +1506,30 @@ function AdminContent() {
                         disabled={testingIntegration === def.id}
                         onClick={async () => {
                           setTestingIntegration(def.id);
+                          setError('');
+                          setNotice('');
                           const { data, error: invokeError } = await invokeFunction('manage-integration', { body: { action: 'test', integrationId: def.id } });
                           setTestingIntegration(null);
-                          if (invokeError) { setError('Não foi possível testar a conexão.'); return; }
+                          if (invokeError) { setError(invokeError.message || 'Não foi possível testar a conexão.'); return; }
                           if (data?.error) { setError(data.error); return; }
-                          if (!data?.success && data?.message) { setError(data.message); }
-                          load();
+                          if (data?.success) {
+                            setNotice(data.message ?? `${def.name}: conexão validada com sucesso.`);
+                          } else if (data?.message) {
+                            setError(data.message);
+                          }
+                          void load(true);
                         }}
                       >
                         {testingIntegration === def.id ? <LoaderCircle size={12} className="ds-spinner" /> : <Zap size={12} />} Testar
                       </button>
                       {db?.is_configured && (
                         <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={async () => {
+                          setError('');
+                          setNotice('');
                           const { error: invokeError } = await invokeFunction('manage-integration', { body: { action: 'clear', integrationId: def.id } });
                           if (invokeError) { setError('Não foi possível remover a configuração.'); return; }
-                          load();
+                          setNotice(`Configuração de ${def.name} removida.`);
+                          void load(true);
                         }} style={{ color: 'hsl(var(--scheme-destructive))' }}>
                           <X size={12} /> Remover
                         </button>
@@ -1310,7 +1584,15 @@ function AdminContent() {
                   </label>
                   {field.helpText && <div style={{ fontSize: 11, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 4 }}>{field.helpText}</div>}
                   {field.type === 'select' ? (
-                    <select className="ds-select" value={configValues[field.key] ?? ''} onChange={(e) => setConfigValues((c) => ({ ...c, [field.key]: e.target.value }))}>
+                    <select
+                      className="ds-select"
+                      value={configValues[field.key] ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setConfigValues((c) => ({ ...c, [field.key]: val }));
+                        if (field.key === 'environment') setConfigEnv(val);
+                      }}
+                    >
                       <option value="">{field.placeholder ?? 'Selecione...'}</option>
                       {field.options?.map((opt) => {
                         const value = typeof opt === 'string' ? opt : opt.value;
@@ -1324,7 +1606,7 @@ function AdminContent() {
                   ) : (
                     <input className="ds-input" type={field.type === 'password' ? 'password' : 'text'}
                       value={configValues[field.key] ?? ''} placeholder={field.placeholder}
-                      onChange={(e) => { setConfigValues((c) => ({ ...c, [field.key]: e.target.value })); if (field.isSecret) setConfigHasSecret(true); }} />
+                      onChange={(e) => setConfigValues((c) => ({ ...c, [field.key]: e.target.value }))} />
                   )}
                   {field.isSecret && (
                     <div style={{ fontSize: 10, color: 'hsl(var(--scheme-muted-foreground))', marginTop: 3 }}>
@@ -1342,14 +1624,28 @@ function AdminContent() {
                 <button className="ds-btn ds-btn-primary" disabled={savingConfig} onClick={async () => {
                   if (!configIntegration) return;
                   setSavingConfig(true);
+                  setError('');
+                  setNotice('');
+                  const secretFields = configIntegration.fields.filter((f) => f.isSecret);
+                  const computedHasSecret =
+                    secretFields.length === 0
+                      ? true
+                      : secretFields.some((f) => Boolean(configValues[f.key]?.trim()));
                   const { data, error: invokeError } = await invokeFunction('manage-integration', {
-                    body: { action: 'save', integrationId: configIntegration.id, configData: configValues, environment: configEnv, hasSecret: configHasSecret },
+                    body: {
+                      action: 'save',
+                      integrationId: configIntegration.id,
+                      configData: configValues,
+                      environment: configValues['environment'] || configEnv || null,
+                      hasSecret: computedHasSecret,
+                    },
                   });
                   setSavingConfig(false);
                   if (invokeError) { setError('Não foi possível salvar a configuração.'); return; }
                   if (data?.error) { setError(data.error); return; }
+                  setNotice(`Configuração de ${configIntegration.name} salva com sucesso.`);
                   setConfigIntegration(null);
-                  load();
+                  void load(true);
                 }}>
                   {savingConfig ? <LoaderCircle size={14} className="ds-spinner" /> : <Check size={14} />} Salvar configuração
                 </button>

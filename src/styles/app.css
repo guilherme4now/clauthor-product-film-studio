@@ -573,7 +573,7 @@
 .ms-hire-trial { color:var(--success); font-size:10px; }
 
 /* Administrative executive summaries */
-.admin-exec-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-bottom:24px; }
+.admin-exec-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:24px; }
 .admin-exec-card { display:flex; gap:14px; min-width:0; padding:22px; border:1px solid var(--border); border-radius:16px; background:var(--surface); box-shadow:var(--shadow-card); }
 .admin-exec-primary { border-color:color-mix(in srgb,var(--signal) 25%,var(--border)); background:linear-gradient(135deg,var(--signal-soft),var(--surface) 75%); }
 .admin-exec-icon { display:grid; place-items:center; flex-shrink:0; width:36px; height:36px; border-radius:10px; background:var(--surface-2); color:var(--signal); }

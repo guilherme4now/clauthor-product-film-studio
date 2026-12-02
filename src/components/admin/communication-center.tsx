@@ -5,6 +5,7 @@ import {
   Users, Clock, AlertCircle, BarChart3, FileText, Copy,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { computeCampaignSegmentCounts } from '@/lib/admin/admin-metrics';
 
 type MessageTemplate = {
   id: string;
@@ -122,22 +123,28 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
   const [showAutomationForm, setShowAutomationForm] = useState(false);
   const [actingId, setActingId] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
-    const { data: tplData, error: tplErr } = await supabase.from('message_templates').select('*').order('created_at', { ascending: true });
-    if (tplErr) { setError('Não foi possível carregar os modelos.'); setLoading(false); return; }
-    setTemplates((tplData as MessageTemplate[]) ?? []);
-    const { data: campData, error: campErr } = await supabase.from('campaigns').select('*').order('created_at', { ascending: false });
-    if (campErr) { setError('Não foi possível carregar as campanhas.'); setLoading(false); return; }
-    setCampaigns((campData as Campaign[]) ?? []);
-    const { data: autoData, error: autoErr } = await supabase.from('automations').select('*').order('created_at', { ascending: false });
-    if (autoErr) { setError('Não foi possível carregar as automações.'); setLoading(false); return; }
-    setAutomations((autoData as Automation[]) ?? []);
+    const [
+      { data: tplData, error: tplErr },
+      { data: campData, error: campErr },
+      { data: autoData, error: autoErr },
+    ] = await Promise.all([
+      supabase.from('message_templates').select('*').order('created_at', { ascending: true }),
+      supabase.from('campaigns').select('*').order('created_at', { ascending: false }),
+      supabase.from('automations').select('*').order('created_at', { ascending: false }),
+    ]);
+    if (tplErr || campErr || autoErr) {
+      setError('Não foi possível carregar todos os dados de comunicação.');
+    }
+    if (tplData) setTemplates(tplData as MessageTemplate[]);
+    if (campData) setCampaigns(campData as Campaign[]);
+    if (autoData) setAutomations(autoData as Automation[]);
     setLoading(false);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const saveTemplate = async (tpl: Partial<MessageTemplate>) => {
     setActingId('tpl-save');
@@ -160,21 +167,21 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
     if (result.error) { setError('Não foi possível salvar o modelo.'); return; }
     setShowTemplateForm(false);
     setEditingTemplate(null);
-    load();
+    void load(true);
   };
 
   const toggleTemplate = async (id: string, active: boolean) => {
     setError('');
     const { error: updErr } = await supabase.from('message_templates').update({ is_active: active }).eq('id', id);
     if (updErr) { setError('Não foi possível alterar o modelo.'); return; }
-    load();
+    void load(true);
   };
 
   const deleteTemplate = async (id: string) => {
     setError('');
     const { error: delErr } = await supabase.from('message_templates').delete().eq('id', id);
     if (delErr) { setError('Não foi possível excluir o modelo.'); return; }
-    load();
+    void load(true);
   };
 
   const createCampaign = async (camp: {
@@ -188,8 +195,8 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
     const payload = {
       name: camp.name,
       template_id: camp.template_id || null,
-      custom_subject: camp.custom_subject || null,
-      custom_body: camp.custom_body || null,
+      custom_subject: camp.custom_subject?.trim() || null,
+      custom_body: camp.custom_body?.trim() || null,
       type: camp.type,
       segment_filter: segmentFilter,
       trigger_type: camp.trigger_type || 'manual',
@@ -200,23 +207,30 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
     setActingId('');
     if (insErr) { setError('Não foi possível criar a campanha.'); return; }
     setShowCampaignForm(false);
-    load();
+    void load(true);
   };
 
-  const launchCampaign = async (id: string) => {
-    setActingId(`camp-launch:${id}`);
+  const deleteCampaign = async (id: string) => {
+    setActingId(`camp-del:${id}`);
     setError('');
-    const { error: updErr } = await supabase.from('campaigns').update({ status: 'sending', started_at: new Date().toISOString() }).eq('id', id);
+    const { error: delErr } = await supabase.from('campaigns').delete().eq('id', id);
     setActingId('');
-    if (updErr) { setError('Não foi possível iniciar a campanha.'); return; }
-    load();
+    if (delErr) { setError('Não foi possível excluir a campanha.'); return; }
+    void load(true);
   };
 
   const toggleAutomation = async (id: string, active: boolean) => {
     setError('');
     const { error: updErr } = await supabase.from('automations').update({ is_active: active }).eq('id', id);
     if (updErr) { setError('Não foi possível alterar a automação.'); return; }
-    load();
+    void load(true);
+  };
+
+  const deleteAutomation = async (id: string) => {
+    setError('');
+    const { error: delErr } = await supabase.from('automations').delete().eq('id', id);
+    if (delErr) { setError('Não foi possível excluir a automação.'); return; }
+    void load(true);
   };
 
   const createAutomation = async (auto: {
@@ -241,7 +255,7 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
     setActingId('');
     if (insErr) { setError('Não foi possível criar a automação.'); return; }
     setShowAutomationForm(false);
-    load();
+    void load(true);
   };
 
   const subTabs = [
@@ -379,11 +393,23 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
                         ) : <small style={{ color: 'hsl(var(--scheme-muted-foreground))' }}>—</small>}
                       </td>
                       <td>
-                        {camp.status === 'draft' && (
-                          <button className="ds-btn ds-btn-primary ds-btn-sm" disabled={actingId === `camp-launch:${camp.id}`} onClick={() => launchCampaign(camp.id)}>
-                            <Send size={12} /> {actingId === `camp-launch:${camp.id}` ? 'Iniciando...' : 'Iniciar'}
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {camp.status === 'draft' && (
+                            <span className="ds-badge" title="Configure um provedor de disparo de e-mail no backend para enviar automaticamente">
+                              Aguardando SMTP
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className="ds-btn ds-btn-ghost ds-btn-sm"
+                            style={{ color: 'hsl(var(--scheme-destructive))' }}
+                            disabled={actingId === `camp-del:${camp.id}`}
+                            onClick={() => void deleteCampaign(camp.id)}
+                            aria-label="Excluir campanha"
+                          >
+                            <Trash2 size={12} />
                           </button>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -429,8 +455,17 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: 6, marginTop: 'auto' }}>
-                  <button className={`ds-btn ds-btn-sm ${auto.is_active ? 'ds-btn-ghost' : 'ds-btn-secondary'}`} onClick={() => toggleAutomation(auto.id, !auto.is_active)}>
+                  <button className={`ds-btn ds-btn-sm ${auto.is_active ? 'ds-btn-ghost' : 'ds-btn-secondary'}`} onClick={() => void toggleAutomation(auto.id, !auto.is_active)}>
                     <Power size={12} /> {auto.is_active ? 'Desativar' : 'Ativar'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                    style={{ color: 'hsl(var(--scheme-destructive))' }}
+                    onClick={() => void deleteAutomation(auto.id)}
+                    aria-label="Excluir automação"
+                  >
+                    <Trash2 size={12} />
                   </button>
                 </div>
               </div>
@@ -446,15 +481,68 @@ export function CommunicationCenter({ adminRows }: { adminRows: AdminRow[] }) {
       )}
 
       {/* ── History ── */}
-      {subTab === 'history' && (
-        <div className="ds-card ds-card-pad-lg">
-          <BarChart3 size={28} style={{ color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 8 }} />
-          <p style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Histórico de envios</p>
-          <p style={{ fontSize: 13, color: 'hsl(var(--scheme-muted-foreground))' }}>
-            O histórico de envios, entregas, falhas e conversões aparecerá aqui quando as campanhas forem executadas.
-          </p>
-        </div>
-      )}
+      {subTab === 'history' && (() => {
+        const executedCampaigns = campaigns.filter((c) => c.status !== 'draft' || c.total_sent > 0);
+        const executedAutomations = automations.filter((a) => a.total_executions > 0);
+        const hasHistory = executedCampaigns.length > 0 || executedAutomations.length > 0;
+        if (!hasHistory) {
+          return (
+            <div className="ds-card ds-card-pad-lg">
+              <BarChart3 size={28} style={{ color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 8 }} />
+              <p style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Histórico de envios</p>
+              <p style={{ fontSize: 13, color: 'hsl(var(--scheme-muted-foreground))' }}>
+                Nenhum envio ou automação foi executado ainda. Quando o disparador de e-mails estiver ativo e campanhas rodarem, os resultados aparecerão aqui.
+              </p>
+            </div>
+          );
+        }
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {executedCampaigns.length > 0 && (
+              <div className="ds-table-wrap">
+                <table className="ds-table">
+                  <thead>
+                    <tr><th>Campanha</th><th>Status</th><th>Enviados</th><th>Entregues</th><th>Abertos</th><th>Falhas</th><th>Iniciada em</th></tr>
+                  </thead>
+                  <tbody>
+                    {executedCampaigns.map((c) => (
+                      <tr key={c.id}>
+                        <td><strong>{c.name}</strong></td>
+                        <td><span className="ds-badge">{c.status}</span></td>
+                        <td>{c.total_sent}</td>
+                        <td>{c.total_delivered}</td>
+                        <td>{c.total_opened}</td>
+                        <td>{c.total_failed}</td>
+                        <td><small>{c.started_at ? new Date(c.started_at).toLocaleString('pt-BR') : '—'}</small></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {executedAutomations.length > 0 && (
+              <div className="ds-table-wrap">
+                <table className="ds-table">
+                  <thead>
+                    <tr><th>Automação</th><th>Execuções</th><th>Sucessos</th><th>Falhas</th><th>Última execução</th></tr>
+                  </thead>
+                  <tbody>
+                    {executedAutomations.map((a) => (
+                      <tr key={a.id}>
+                        <td><strong>{a.name}</strong></td>
+                        <td>{a.total_executions}</td>
+                        <td>{a.total_successes}</td>
+                        <td>{a.total_failures}</td>
+                        <td><small>{a.last_executed_at ? new Date(a.last_executed_at).toLocaleString('pt-BR') : '—'}</small></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ── Template Form Modal ── */}
       {showTemplateForm && (
@@ -536,7 +624,7 @@ function TemplateFormModal({
             <label style={{ fontSize: 11, fontWeight: 600, color: 'hsl(var(--scheme-muted-foreground))', marginBottom: 6, display: 'block' }}>Variáveis disponíveis (clique para inserir)</label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {AVAILABLE_VARIABLES.map((v) => (
-                <button key={v} className="ds-btn ds-btn-ghost ds-btn-sm" style={{ fontSize: 10, padding: '4px 8px' }} onClick={() => insertVariable(v)}>
+                <button key={v} type="button" className="ds-btn ds-btn-ghost ds-btn-sm" style={{ fontSize: 10, padding: '4px 8px' }} onClick={() => insertVariable(v)}>
                   <Copy size={10} /> {v}
                 </button>
               ))}
@@ -559,26 +647,26 @@ function CampaignFormModal({
 }: {
   templates: MessageTemplate[];
   adminRows: AdminRow[];
-  onSave: (camp: { name: string; template_id: string | null; type: string; segment_filter: string; trigger_type: string; trigger_value: string }) => void;
+  onSave: (camp: {
+    name: string; template_id: string | null; type: string;
+    segment_filter: string; trigger_type: string; trigger_value: string;
+    custom_subject?: string; custom_body?: string;
+  }) => void;
   onCancel: () => void;
   saving: boolean;
 }) {
   const [name, setName] = useState('');
   const [templateId, setTemplateId] = useState('');
+  const [customSubject, setCustomSubject] = useState('');
+  const [customBody, setCustomBody] = useState('');
   const [type, setType] = useState('custom');
   const [segment, setSegment] = useState('all');
   const [triggerType, setTriggerType] = useState('manual');
   const [triggerValue, setTriggerValue] = useState('');
 
-  const segmentCounts: Record<string, number> = {
-    all: adminRows.length,
-    active: adminRows.filter((r) => r.subscription_status === 'active').length,
-    past_due: adminRows.filter((r) => r.subscription_status === 'past_due').length,
-    canceled: adminRows.filter((r) => r.subscription_status === 'canceled').length,
-    essential: adminRows.filter((r) => r.plan === 'essential').length,
-    scale: adminRows.filter((r) => r.plan === 'scale').length,
-    enterprise: adminRows.filter((r) => r.plan === 'enterprise').length,
-  };
+  const segmentCounts = computeCampaignSegmentCounts(adminRows);
+  const needsCustomContent = !templateId;
+  const canSubmit = !saving && Boolean(name.trim()) && (!needsCustomContent || (Boolean(customSubject.trim()) && Boolean(customBody.trim())));
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'hsl(0 0% 0% / 0.6)', backdropFilter: 'blur(8px)' }} onClick={onCancel}>
@@ -599,6 +687,18 @@ function CampaignFormModal({
               {templates.filter((t) => t.is_active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </div>
+          {needsCustomContent && (
+            <>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: 'block' }}>Assunto personalizado</label>
+                <input className="ds-input" value={customSubject} onChange={(e) => setCustomSubject(e.target.value)} placeholder="Ex.: Novidade na sua conta Clauthor" />
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: 'block' }}>Mensagem personalizada</label>
+                <textarea className="ds-textarea" value={customBody} onChange={(e) => setCustomBody(e.target.value)} rows={4} placeholder="Escreva o conteúdo do e-mail..." />
+              </div>
+            </>
+          )}
           <div>
             <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: 'block' }}>Tipo</label>
             <select className="ds-select" value={type} onChange={(e) => setType(e.target.value)}>
@@ -632,7 +732,19 @@ function CampaignFormModal({
             </span>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="ds-btn ds-btn-primary" disabled={saving || !name.trim()} onClick={() => onSave({ name, template_id: templateId || null, type, segment_filter: segment, trigger_type: triggerType, trigger_value: triggerValue })}>
+            <button
+              className="ds-btn ds-btn-primary"
+              disabled={!canSubmit}
+              onClick={() => onSave({
+                name,
+                template_id: templateId || null,
+                type,
+                segment_filter: segment,
+                trigger_type: triggerType,
+                trigger_value: triggerValue,
+                ...(needsCustomContent ? { custom_subject: customSubject, custom_body: customBody } : {}),
+              })}
+            >
               {saving ? <LoaderCircle size={14} className="ds-spinner" /> : <Check size={14} />} Criar campanha
             </button>
             <button className="ds-btn ds-btn-ghost" onClick={onCancel}>Cancelar</button>

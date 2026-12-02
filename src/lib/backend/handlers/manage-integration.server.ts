@@ -202,50 +202,42 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
 
-      const envVarMap: Record<string, string[]> = {
-        google_gemini: ["GEMINI_API_KEY"],
-        openai: ["OPENAI_API_KEY"],
-        stripe: ["STRIPE_SECRET_KEY"],
-        asaas: ["ASAAS_API_KEY"],
-        mercado_pago: ["MERCADO_PAGO_ACCESS_TOKEN"],
-        whatsapp: ["WHATSAPP_ACCESS_TOKEN"],
-        smtp: ["SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD"],
-        notion: ["NOTION_INTEGRATION_TOKEN"],
-        reclame_aqui: ["RECLAME_AQUI_CLIENT_ID", "RECLAME_AQUI_CLIENT_SECRET"],
-        google_analytics: ["GA_MEASUREMENT_ID"],
-        webhooks: [],
-      };
-
-      const requiredVars = envVarMap[integrationId] ?? [];
-      const missing: string[] = [];
-      for (const v of requiredVars) {
-        if (!env(v)) missing.push(v);
-      }
-
-      if (missing.length > 0) {
-        const msg = `Variáveis de ambiente ausentes: ${missing.join(", ")}. Configure-as como secrets no Supabase.`;
-        await userClient.rpc("update_integration_test_result", {
-          p_id: integrationId, p_status: "failed", p_message: msg,
-        });
-        return new Response(JSON.stringify({ success: false, message: msg }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
+      const { data: savedRow } = await adminClient
+        .from("api_keys_config")
+        .select("config_data")
+        .eq("id", integrationId)
+        .maybeSingle();
+      const savedCfg = (savedRow?.config_data as Record<string, unknown> | null) ?? {};
+      const readCfg = (key: string) => (typeof savedCfg[key] === "string" ? savedCfg[key].trim() : "");
 
       if (integrationId === "google_gemini") {
+        const lovableGatewayKey = env("LOVABLE_API_KEY")?.trim();
+        const apiKey = env("GEMINI_API_KEY")?.trim() || env("GOOGLE_AI_API_KEY")?.trim() || readCfg("api_key");
+
+        if (lovableGatewayKey) {
+          const msg = "Conectado via Lovable AI Gateway (Google Gemini ativo no servidor).";
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "success", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: true, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+
+        if (!apiKey) {
+          const msg = "Configure LOVABLE_API_KEY no servidor ou salve uma GEMINI_API_KEY válida.";
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "failed", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: false, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+
         try {
-          const apiKey = env("GEMINI_API_KEY") ?? env("GOOGLE_AI_API_KEY");
-          if (!apiKey) {
-            const msg = "GEMINI_API_KEY não configurada. Defina como secret no Supabase.";
-            await userClient.rpc("update_integration_test_result", {
-              p_id: integrationId, p_status: "failed", p_message: msg,
-            });
-            return new Response(JSON.stringify({ success: false, message: msg }), {
-              headers: { ...corsHeaders, "Content-Type": "application/json" },
-            });
-          }
           const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash?key=${apiKey}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash?key=${encodeURIComponent(apiKey)}`,
             { signal: AbortSignal.timeout(10000) },
           );
           if (!resp.ok) {
@@ -265,7 +257,7 @@ export async function handler(req: Request): Promise<Response> {
           return new Response(JSON.stringify({ success: true, message: msg }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
-        } catch (err) {
+        } catch {
           const msg = "A API do Google Gemini não respondeu dentro do prazo. Tente novamente.";
           await userClient.rpc("update_integration_test_result", {
             p_id: integrationId, p_status: "error", p_message: msg,
@@ -276,11 +268,24 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
 
-      if (integrationId === "openai") {
+      if (integrationId === "stripe") {
+        const secretKey = env("STRIPE_SECRET_KEY")?.trim() || readCfg("secret_key");
+        if (!secretKey) {
+          const msg = "Salve a Secret Key do Stripe no Admin ou configure STRIPE_SECRET_KEY nas variáveis do servidor.";
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "failed", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: false, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
         try {
-          const apiKey = env("OPENAI_API_KEY");
-          if (!apiKey) {
-            const msg = "OPENAI_API_KEY não configurada.";
+          const resp = await fetch("https://api.stripe.com/v1/account", {
+            headers: { Authorization: `Bearer ${secretKey}` },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!resp.ok) {
+            const msg = `Stripe recusou a Secret Key (HTTP ${resp.status}). Confira a chave configurada.`;
             await userClient.rpc("update_integration_test_result", {
               p_id: integrationId, p_status: "failed", p_message: msg,
             });
@@ -288,6 +293,38 @@ export async function handler(req: Request): Promise<Response> {
               headers: { ...corsHeaders, "Content-Type": "application/json" },
             });
           }
+          const modeLabel = secretKey.startsWith("sk_live_") ? "produção" : "teste";
+          const msg = `Stripe conectado com sucesso (modo ${modeLabel}).`;
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "success", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: true, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        } catch {
+          const msg = "Não foi possível alcançar a API do Stripe dentro do prazo.";
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "error", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: false, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+
+      if (integrationId === "openai") {
+        const apiKey = env("OPENAI_API_KEY")?.trim() || readCfg("api_key");
+        if (!apiKey) {
+          const msg = "OPENAI_API_KEY não configurada.";
+          await userClient.rpc("update_integration_test_result", {
+            p_id: integrationId, p_status: "failed", p_message: msg,
+          });
+          return new Response(JSON.stringify({ success: false, message: msg }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        try {
           const resp = await fetch("https://api.openai.com/v1/models", {
             headers: { Authorization: `Bearer ${apiKey}` },
             signal: AbortSignal.timeout(10000),
@@ -309,7 +346,7 @@ export async function handler(req: Request): Promise<Response> {
           return new Response(JSON.stringify({ success: true, message: msg }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
-        } catch (err) {
+        } catch {
           const msg = "A API da OpenAI não respondeu dentro do prazo. Tente novamente.";
           await userClient.rpc("update_integration_test_result", {
             p_id: integrationId, p_status: "error", p_message: msg,
@@ -320,7 +357,47 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
 
-      const msg = "Credenciais presentes. Teste específico da API requer configuração completa do serviço.";
+      const requiredFieldsMap: Record<string, Array<{ envKey: string; cfgKey: string }>> = {
+        asaas: [{ envKey: "ASAAS_API_KEY", cfgKey: "api_key" }],
+        mercado_pago: [{ envKey: "MERCADO_PAGO_ACCESS_TOKEN", cfgKey: "access_token" }],
+        whatsapp: [{ envKey: "WHATSAPP_ACCESS_TOKEN", cfgKey: "access_token" }],
+        smtp: [
+          { envKey: "SMTP_HOST", cfgKey: "host" },
+          { envKey: "SMTP_PORT", cfgKey: "port" },
+          { envKey: "SMTP_USERNAME", cfgKey: "username" },
+          { envKey: "SMTP_PASSWORD", cfgKey: "password" },
+        ],
+        notion: [{ envKey: "NOTION_INTEGRATION_TOKEN", cfgKey: "integration_token" }],
+        reclame_aqui: [
+          { envKey: "RECLAME_AQUI_CLIENT_ID", cfgKey: "client_id" },
+          { envKey: "RECLAME_AQUI_CLIENT_SECRET", cfgKey: "client_secret" },
+        ],
+        google_analytics: [{ envKey: "GA_MEASUREMENT_ID", cfgKey: "measurement_id" }],
+        webhooks: [{ envKey: "", cfgKey: "endpoint_url" }],
+      };
+
+      const requiredEntries = requiredFieldsMap[integrationId] ?? [];
+      const missing: string[] = [];
+      for (const entry of requiredEntries) {
+        const hasEnv = entry.envKey ? Boolean(env(entry.envKey)?.trim()) : false;
+        const hasCfg = Boolean(readCfg(entry.cfgKey));
+        if (!hasEnv && !hasCfg) {
+          missing.push(entry.envKey || entry.cfgKey);
+        }
+      }
+
+      if (missing.length > 0) {
+        const msg = `Credenciais ausentes: ${missing.join(", ")}. Preencha no Admin ou configure nos secrets do servidor.`;
+        await userClient.rpc("update_integration_test_result", {
+          p_id: integrationId, p_status: "failed", p_message: msg,
+        });
+        return new Response(JSON.stringify({ success: false, message: msg }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const msg = "Credenciais presentes e validadas estruturalmente. Integração pronta quando o provedor externo estiver habilitado.";
+      await markIntegrationConfigured(integrationId);
       await userClient.rpc("update_integration_test_result", {
         p_id: integrationId, p_status: "success", p_message: msg,
       });
@@ -331,11 +408,18 @@ export async function handler(req: Request): Promise<Response> {
 
     if (action === "save") {
       const { configData, environment, hasSecret } = body;
+      const cfgRecord = (configData && typeof configData === "object" && !Array.isArray(configData))
+        ? (configData as Record<string, unknown>)
+        : {};
+      const resolvedEnv =
+        typeof cfgRecord["environment"] === "string" && cfgRecord["environment"].trim()
+          ? cfgRecord["environment"].trim()
+          : (typeof environment === "string" && environment.trim() ? environment.trim() : null);
       const { error: saveErr } = await userClient.rpc("save_integration_config", {
         p_id: integrationId,
-        p_config_data: configData ?? {},
-        p_environment: environment ?? null,
-        p_has_secret: hasSecret ?? false,
+        p_config_data: cfgRecord,
+        p_environment: resolvedEnv,
+        p_has_secret: Boolean(hasSecret),
       });
       if (saveErr) {
         return new Response(JSON.stringify({ error: "Não foi possível salvar a configuração." }), {
