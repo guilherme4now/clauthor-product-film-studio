@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
+import { GatewayError, PaymentRequiredError, RateLimitError, generateImage } from '@lovable.dev/ai-gateway';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { createServiceClient } from '@/lib/backend/clients.server';
+import { getStudioFormatSpec } from '@/lib/studio/format-export';
 
 const sceneSwapSchema = z.object({
   sceneImageUrl: z.string().min(1),
@@ -10,27 +11,16 @@ const sceneSwapSchema = z.object({
   subjectCategory: z.enum(['produto', 'familia', 'bebe', 'pet']),
   subjectImageBase64: z.string().min(20),
   subjectMimeType: z.string().min(3).max(60),
+  outputFormat: z.enum(['reels', 'stories', 'feed-4-5', 'feed-1-1']).optional(),
   customNote: z.string().max(300).optional(),
   originUrl: z.string().url(),
 });
 
-async function loadGeminiKey(): Promise<string | null> {
-  const envKey = process.env.GEMINI_API_KEY?.trim();
-  if (envKey) return envKey;
-  const admin = createServiceClient();
-  const { data } = await admin
-    .from('api_keys_config')
-    .select('config_data')
-    .eq('id', 'google_gemini')
-    .maybeSingle();
-  const cfg = (data?.config_data ?? {}) as Record<string, unknown>;
-  const dbKey = typeof cfg.api_key === 'string' ? cfg.api_key.trim() : '';
-  return dbKey || null;
-}
-
 const CATEGORY_DIRECTIVE: Record<'produto' | 'familia' | 'bebe' | 'pet', string> = {
-  produto: 'Replace ONLY the featured product in Image 1 with the exact product from Image 2, preserving its label, shape, colors and proportions.',
-  familia: 'Place the exact people/family from Image 2 naturally into the scene of Image 1, preserving facial identity, expressions, lighting and composition.',
+  produto:
+    'Replace ONLY the featured product in Image 1 with the EXACT product from Image 2, preserving its label, typography, logo, shape, colors, cap/packaging and proportions faithfully.',
+  familia:
+    'Place the exact people/family from Image 2 naturally into the scene of Image 1, preserving facial identity, expressions, lighting and composition.',
   bebe: 'Place the exact baby from Image 2 gently and naturally into the scene of Image 1, preserving facial features, lighting and soft studio aesthetics.',
   pet: 'Place the exact dog/pet from Image 2 naturally into the scene of Image 1, preserving fur markings, proportions, lighting and shadows.',
 };
@@ -72,19 +62,12 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
+const IMAGE_MODELS = ['google/gemini-3-pro-image', 'google/gemini-2.5-flash-image'] as const;
+
 export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => sceneSwapSchema.parse(input))
   .handler(async ({ data }) => {
-    const apiKey = await loadGeminiKey();
-    if (!apiKey) {
-      return {
-        ok: false as const,
-        notConfigured: true,
-        message: 'Configure a chave do Google Gemini em Admin → APIs para ativar a geração de imagens com troca de cenário.',
-      };
-    }
-
     const resolvedSceneUrl = data.sceneImageUrl.startsWith('http')
       ? data.sceneImageUrl
       : `${data.originUrl.replace(/\/+$/, '')}${data.sceneImageUrl.startsWith('/') ? '' : '/'}${data.sceneImageUrl}`;
@@ -97,20 +80,19 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       };
     }
 
-    let sceneBase64 = '';
-    let sceneMime = 'image/webp';
+    let sceneDataUrl = '';
     try {
-      const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(10000) });
+      const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(12000) });
       const rawContentType = sceneResp.headers.get('content-type') || '';
       if (!sceneResp.ok || !rawContentType.toLowerCase().startsWith('image/')) {
         throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
       }
-      sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
+      const sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
       const ab = await sceneResp.arrayBuffer();
       if (ab.byteLength > 10 * 1024 * 1024) {
         throw new Error('Imagem do cenário excede 10 MB.');
       }
-      sceneBase64 = arrayBufferToBase64(ab);
+      sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
     } catch (err) {
       return {
         ok: false as const,
@@ -120,90 +102,82 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     }
 
     const subjectMime = normalizeImageMime(data.subjectMimeType, 'subject');
+    const subjectDataUrl = data.subjectImageBase64.startsWith('data:image/')
+      ? data.subjectImageBase64
+      : `data:${subjectMime};base64,${data.subjectImageBase64}`;
+
+    const formatSpec = getStudioFormatSpec(data.outputFormat ?? 'feed-4-5');
+
     const prompt = [
-      `You are the Clauthor Seasonal Creation Team (Art Director + Studio Lighting + Visual Preservation).`,
-      `Image 1 is the target campaign scene: "${data.sceneTitle}" (${data.scenePrompt}).`,
-      `Image 2 is the user's real subject photo.`,
-      `Keep the exact background, design structure, props, lighting, color grading and framing of Image 1.`,
+      'You are the Clauthor Seasonal Creation Team (Art Director + Studio Lighting + Visual Preservation).',
+      `Image 1 is the target campaign reference scene: "${data.sceneTitle}" (${data.scenePrompt}).`,
+      'Image 2 is the customer’s real uploaded photo.',
+      'Keep the art direction, festive atmosphere, props, lighting, shadows, reflections and commercial elegance of Image 1.',
       CATEGORY_DIRECTIVE[data.subjectCategory],
-      data.customNote?.trim() ? `Extra user instruction: ${data.customNote.trim()}` : '',
-      `Output a photorealistic, high-end commercial campaign image.`,
+      `Target delivery format: ${formatSpec.label} (${formatSpec.width}x${formatSpec.height}). ${formatSpec.promptDirective}`,
+      data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
+      'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a photorealistic luxury campaign artwork.',
     ]
       .filter(Boolean)
       .join('\n');
 
-    const models = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
     let lastError = '';
 
-    for (const model of models) {
+    for (const model of IMAGE_MODELS) {
       try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: 'user',
-                  parts: [
-                    { text: prompt },
-                    { inlineData: { mimeType: sceneMime, data: sceneBase64 } },
-                    { inlineData: { mimeType: subjectMime, data: data.subjectImageBase64 } },
-                  ],
-                },
+        const res = await generateImage({
+          model,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: prompt },
+                { type: 'image_url', image_url: { url: sceneDataUrl } },
+                { type: 'image_url', image_url: { url: subjectDataUrl } },
               ],
-              generationConfig: {
-                responseModalities: ['IMAGE', 'TEXT'],
-              },
-            }),
-            signal: AbortSignal.timeout(45000),
-          },
-        );
+            },
+          ],
+          modalities: ['image', 'text'],
+        });
 
-        if (!resp.ok) {
-          const errText = await resp.text().catch(() => '');
-          let detail = errText.slice(0, 180);
-          try {
-            const parsed = JSON.parse(errText) as { error?: { message?: string } };
-            if (parsed.error?.message) detail = parsed.error.message;
-          } catch {
-            // keep raw slice
-          }
-          lastError = `${model} (${resp.status}): ${detail}`;
-          if (resp.status === 404 || resp.status === 400) continue;
-          break;
-        }
-
-        const payload = (await resp.json()) as {
-          candidates?: Array<{
-            content?: {
-              parts?: Array<{
-                text?: string;
-                inlineData?: { mimeType?: string; data?: string };
-              }>;
-            };
-          }>;
-        };
-
-        const parts = payload.candidates?.[0]?.content?.parts ?? [];
-        const imagePart = parts.find((p) => p.inlineData?.data);
-        if (imagePart?.inlineData?.data) {
-          const outMime = imagePart.inlineData.mimeType || 'image/png';
+        const first = res.data?.[0];
+        const imageDataUrl = first?.b64_json ? `data:image/png;base64,${first.b64_json}` : first?.url;
+        if (imageDataUrl) {
           return {
             ok: true as const,
-            imageDataUrl: `data:${outMime};base64,${imagePart.inlineData.data}`,
+            imageDataUrl,
+            format: formatSpec.id,
           };
         }
         lastError = `${model}: o modelo não retornou imagem nesta tentativa.`;
-      } catch {
-        lastError = `${model}: tempo limite excedido.`;
+      } catch (error) {
+        if (error instanceof RateLimitError) {
+          return {
+            ok: false as const,
+            notConfigured: false,
+            message: 'Muitas imagens ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
+          };
+        }
+        if (error instanceof PaymentRequiredError) {
+          return {
+            ok: false as const,
+            notConfigured: false,
+            message: 'A geração de imagens está temporariamente pausada no gateway.',
+          };
+        }
+        if (error instanceof GatewayError) {
+          console.error('[scene-swap]', model, error.code, error.httpStatus, error.ids);
+          lastError = `${model}: ${error.message}`;
+        } else {
+          console.error('[scene-swap]', model, error);
+          lastError = error instanceof Error ? error.message : 'erro inesperado';
+        }
       }
     }
 
     return {
       ok: false as const,
       notConfigured: false,
-      message: `Erro ao gerar cena: ${lastError || 'tente novamente com outra foto.'}`,
+      message: `Não foi possível gerar esta cena agora (${lastError || 'tente novamente'}).`,
     };
   });

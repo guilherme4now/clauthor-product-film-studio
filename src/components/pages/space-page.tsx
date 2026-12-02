@@ -43,6 +43,7 @@ import { ClauthorGuideOrb } from '@/components/space/clauthor-guide-orb';
 import { CreativesLibraryPanel } from '@/components/space/creatives-library-panel';
 import { QuickBrandOnboarding } from '@/components/space/quick-brand-onboarding';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
+import { SEASONAL_STUDIO_AGENTS, type StudioWorkspaceActivity } from '@/lib/studio/format-export';
 
 const SeasonalStudioPanel = lazy(() =>
   import('@/components/studio/seasonal-studio-panel').then((m) => ({ default: m.SeasonalStudioPanel }))
@@ -83,7 +84,7 @@ type TeamSubscription = { squad_id: string; status: string };
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 
 const VIEWS: View[] = ['home', 'studio', 'influencer', 'reels', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
-const CONVERSATION_VIEWS: View[] = ['home', 'influencer', 'reels'];
+const CONVERSATION_VIEWS: View[] = ['home', 'studio', 'influencer', 'reels'];
 const readView = (raw: string | null): View => {
   if (raw === 'explore') return 'agents';
   return VIEWS.includes(raw as View) ? (raw as View) : 'home';
@@ -238,6 +239,8 @@ function SpaceContent() {
   const [reelsActivity, setReelsActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
+  const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
+  const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -512,21 +515,21 @@ function SpaceContent() {
 
   useEffect(() => {
     if (!liveExecutionId) return;
-    let interval: ReturnType<typeof setInterval> | undefined;
+    let active = true;
     const poll = async () => {
       const { data } = await supabase
         .from('squad_tasks')
         .select('agent_name, status, description, output_data')
         .eq('execution_id', liveExecutionId)
         .order('step_order', { ascending: true });
-      if (!data) return;
+      if (!data || !active) return;
       setLiveTasks(data as typeof liveTasks);
       const allSettled = data.length > 0 && data.every((t) => t.status === 'completed' || t.status === 'failed');
-      if (allSettled && interval) clearInterval(interval);
+      if (allSettled) clearInterval(interval);
     };
-    poll();
-    interval = setInterval(poll, 1500);
-    return () => { if (interval) clearInterval(interval); };
+    const interval = setInterval(poll, 1500);
+    void poll();
+    return () => { active = false; clearInterval(interval); };
   }, [liveExecutionId]);
 
   useEffect(() => {
@@ -575,6 +578,23 @@ function SpaceContent() {
       return;
     }
 
+    // Conversational commands inside active Pacote de Natal / Estúdio
+    if (view === 'studio') {
+      setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
+    // Instant in-chat open when user asks for Pacote de Natal or Álbum de produto
+    if (/\b(pacote de natal|álbum de natal|album de natal|cenário de natal|cenarios de natal|estúdio sazonal|estudio sazonal)\b/i.test(submittedText)) {
+      addConversationMessage(
+        'assistant',
+        'Abri o Pacote de Natal & Álbum de Produto aqui na conversa! Escolha o formato (Reels, Stories ou Feed), envie a foto do seu produto e dispare todos os prompts de uma vez.',
+      );
+      setView('studio');
+      setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
     setRouting(true); setDisambiguation(null); setError('');
     try {
       const { data, error: invokeError } = await invokeFunction('route-request', { body: { text: submittedText } });
@@ -594,9 +614,16 @@ function SpaceContent() {
       }
       const routedTeam = allTeams.find((s) => s.id === teamId);
       if (routedTeam?.comingSoon) {
-        addConversationMessage('assistant', `${routedTeam.name} ainda está em breve. Você pode usar Reels IA ou Influencer IA agora.`);
+        addConversationMessage('assistant', `${routedTeam.name} ainda está em breve. Você pode usar Reels IA, Pacote de Natal ou Influencer IA agora.`);
         setView('explore');
         return;
+      }
+      if (teamId === 'squad-seasonal-studio') {
+        addConversationMessage(
+          'assistant',
+          'Abri o Pacote de Natal & Álbum de Produto aqui na conversa! Escolha Reels, Stories ou Feed, envie a foto do produto e dispare todos os cenários.',
+        );
+        setView('studio'); return;
       }
       if (routedTeam?.usesReelsStudio) {
         setReelsRequest((current) => ({ id: current.id + 1, text: submittedText }));
@@ -720,6 +747,10 @@ function SpaceContent() {
       setView('reels'); return;
     }
     if (team.id === 'squad-seasonal-studio') {
+      addConversationMessage(
+        'assistant',
+        'O Pacote de Natal & Álbum de Produto está aberto aqui na conversa. Escolha Reels, Stories ou Feed, envie a foto do produto e dispare todos os prompts de uma vez.',
+      );
       setView('studio');
       return;
     }
@@ -775,22 +806,32 @@ function SpaceContent() {
   const connectedCount = Object.values(integrationState).filter((s) => s === 'connected').length;
   const isConversationView = CONVERSATION_VIEWS.includes(view);
   const conversationTeam = view === 'reels' ? reelsTeam : view === 'influencer' ? influencerTeam : null;
-  const conversationActivity = view === 'reels' ? reelsActivity : view === 'influencer' ? influencerActivity : { state: routing ? 'working' as const : 'idle' as const, activeStep: 0, request: '' };
-  const conversationRoster = view === 'reels'
-    ? REELS_AGENTS.map((agent) => ({ ...agent, color: reelsTeam?.accent ?? '#e53950' }))
-    : conversationTeam?.agents.map((agent, index) => ({
-      id: `${conversationTeam.id}-${index}`,
-      name: agent.name,
-      role: agent.role,
-      activity: conversationTeam.executionSteps[index] ?? agent.role,
-      color: conversationTeam.accent,
-    }));
+  const conversationActivity =
+    view === 'reels'
+      ? reelsActivity
+      : view === 'studio'
+        ? studioActivity
+        : view === 'influencer'
+          ? influencerActivity
+          : { state: routing ? 'working' as const : 'idle' as const, activeStep: 0, request: '' };
+  const conversationRoster =
+    view === 'reels'
+      ? REELS_AGENTS.map((agent) => ({ ...agent, color: reelsTeam?.accent ?? '#e53950' }))
+      : view === 'studio'
+        ? SEASONAL_STUDIO_AGENTS
+        : conversationTeam?.agents.map((agent, index) => ({
+            id: `${conversationTeam.id}-${index}`,
+            name: agent.name,
+            role: agent.role,
+            activity: conversationTeam.executionSteps[index] ?? agent.role,
+            color: conversationTeam.accent,
+          }));
   const lastUserMessage = [...conversationMessages].reverse().find((message) => message.role === 'user')?.text ?? '';
 
   const legalTeam = allTeams.find((t) => t.id === 'squad-juridico');
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
-    studio: 'Álbum & Estúdio',
+    studio: 'Pacote de Natal & Álbum',
     influencer: 'Time de Influencer IA',
     reels: 'Time de Produção de Reels IA',
     briefing: selectedNeed?.title ?? 'Briefing',
@@ -805,7 +846,7 @@ function SpaceContent() {
   };
 
   const workspaceChips = (
-    <>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} data-tour="workspace-chips">
       <div className="ms-credit-chip" title="Créditos para gerar vídeos">
         <Sparkles size={12} /><span>{profile.credits} créditos</span>
       </div>
@@ -815,7 +856,7 @@ function SpaceContent() {
         <span className="ms-token-chip-pct">{tokenPercent}%</span>
         <div className="ms-token-chip-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
       </div>
-    </>
+    </div>
   );
 
   return (
@@ -838,7 +879,17 @@ function SpaceContent() {
               roster={conversationRoster}
               className="ms-home-workspace"
               liveMode="popover"
-              teamName={view === 'reels' ? 'Produção de Reels IA' : view === 'influencer' ? 'Influencer IA' : view === 'explore' ? 'Times de Agentes' : 'Clauthor Studio'}
+              teamName={
+                view === 'reels'
+                  ? 'Produção de Reels IA'
+                  : view === 'studio'
+                    ? 'Pacote de Natal & Álbum'
+                    : view === 'influencer'
+                      ? 'Influencer IA'
+                      : view === 'explore'
+                        ? 'Times de Agentes'
+                        : 'Clauthor Studio'
+              }
               headerActions={workspaceChips}
               liveContent={view === 'influencer' && influencerActivity.video ? (
                 <div className="infl-workspace-live">
@@ -928,6 +979,20 @@ function SpaceContent() {
                     </section>
                   )}
 
+                  {view === 'studio' && (
+                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Pacote de Natal e Álbum dentro do chat">
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Pacote de Natal &amp; Estúdio…</p></div>}>
+                        <SeasonalStudioPanel
+                          embedded
+                          onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
+                          onActivityChange={setStudioActivity}
+                          externalCommand={studioCommand}
+                          onCommandReply={(reply) => addConversationMessage('assistant', reply)}
+                        />
+                      </Suspense>
+                    </section>
+                  )}
+
                   {view === 'reels' && auth.userId && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Produção de Reels dentro do chat">
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando estúdio de Reels…</p></div>}>
@@ -988,7 +1053,7 @@ function SpaceContent() {
               )}
 
               {/* Prominent chat input */}
-              <div className="ms-chat-hero">
+              <div className="ms-chat-hero" data-tour="composer">
                 <div
                   className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
                   onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
@@ -1014,7 +1079,11 @@ function SpaceContent() {
                     className="ms-chat-hero-input"
                     value={freeText}
                     onChange={(e) => setFreeText(e.target.value)}
-                    placeholder="Escreva, cole ou arraste imagens, vídeos e documentos…"
+                    placeholder={
+                      view === 'studio'
+                        ? 'Peça no chat: "formato stories", "formato feed", "disparar todos os prompts"…'
+                        : 'Escreva, cole ou arraste imagens, vídeos e documentos…'
+                    }
                     rows={1}
                     disabled={routing}
                     autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
@@ -1044,6 +1113,14 @@ function SpaceContent() {
                   setFreeText(promptText);
                   window.setTimeout(() => composerInputRef.current?.focus(), 20);
                 };
+                const openStudioInChat = () => {
+                  addConversationMessage('user', 'Quero criar o Pacote de Natal & Álbum com meu produto.');
+                  addConversationMessage(
+                    'assistant',
+                    'Abri o Pacote de Natal & Álbum aqui no chat! Escolha o formato (Reels, Stories ou Feed), envie a foto do produto e dispare todos os cenários de uma vez.',
+                  );
+                  setView('studio');
+                };
                 const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
                   { id: 'all', label: 'Destaques' },
                   { id: 'videos', label: 'Vídeos' },
@@ -1051,7 +1128,7 @@ function SpaceContent() {
                   { id: 'financas', label: 'Finanças' },
                 ];
                 return (
-                  <div className="ms-welcome-templates">
+                  <div className="ms-welcome-templates" data-tour="templates">
                     <div className="ms-template-tabs" role="tablist" aria-label="Áreas de modelos prontos">
                       {areaTabs.map((tab) => (
                         <button
@@ -1075,17 +1152,17 @@ function SpaceContent() {
                               <span className="ms-mission-icon"><Clapperboard size={16} /></span>
                               <div>
                                 <em className="ms-mission-tag">VÍDEOS · 9:16</em>
-                                <strong>Vídeo Hypado (Reels IA)</strong>
-                                <span>Roteiro viral, cortes dinâmicos e exportação</span>
+                                <strong>Reels Studio &amp; Dualidade</strong>
+                                <span>Dualidade 50/50, prévia ao vivo e exportação</span>
                               </div>
                             </button>
                           )}
-                          <button type="button" className="ms-mission-card" onClick={() => setView('studio')}>
+                          <button type="button" className="ms-mission-card" onClick={openStudioInChat}>
                             <span className="ms-mission-icon"><Images size={16} /></span>
                             <div>
-                              <em className="ms-mission-tag">CRIAÇÃO · 1-CLIQUE</em>
-                              <strong>Estúdio Sazonal &amp; Cenários</strong>
-                              <span>Produto, família ou pet em cenários prontos</span>
+                              <em className="ms-mission-tag">NATAL · NO CHAT</em>
+                              <strong>Pacote de Natal &amp; Álbum</strong>
+                              <span>1 produto dispara todas as artes (Reels, Feed, Stories)</span>
                             </div>
                           </button>
                           <button
@@ -1166,12 +1243,12 @@ function SpaceContent() {
 
                       {templateArea === 'criacao' && (
                         <>
-                          <button type="button" className="ms-mission-card" onClick={() => setView('studio')}>
+                          <button type="button" className="ms-mission-card" onClick={openStudioInChat}>
                             <span className="ms-mission-icon"><Images size={16} /></span>
                             <div>
-                              <em className="ms-mission-tag">ESTÚDIO · FOTOS</em>
-                              <strong>Estúdio Sazonal &amp; Cenários 1-Clique</strong>
-                              <span>Troque o fundo com comparação Antes vs Depois</span>
+                              <em className="ms-mission-tag">NATAL · NO CHAT</em>
+                              <strong>Pacote de Natal &amp; Álbum de Produto</strong>
+                              <span>1 foto dispara todos os cenários em Reels, Stories e Feed</span>
                             </div>
                           </button>
                           <button
@@ -1563,20 +1640,6 @@ function SpaceContent() {
             </ChatWorkspace>
           )}
 
-          {/* ── Time de Criação Sazonal & Cenários (aberto direto do chat) ── */}
-          {view === 'studio' && (
-            <div style={{ display: 'grid', gap: 14 }}>
-              <div>
-                <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setView('home')}>
-                  ← Voltar para o chat
-                </button>
-              </div>
-              <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando estúdio sazonal…</p></div>}>
-                <SeasonalStudioPanel onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : undefined} />
-              </Suspense>
-            </div>
-          )}
-
           {/* ── Integrations view ── */}
           {view === 'integrations' && (
             <div className="ms-integrations">
@@ -1754,7 +1817,15 @@ function SpaceContent() {
         currentView={view}
         companyName={profile.company_name ?? ''}
         lastPrompt={lastUserMessage || freeText}
+        hasNiche={Boolean(activeNiche)}
+        hasSentMessage={conversationMessages.some((m) => m.role === 'user')}
         onSelectView={(next) => setView(next)}
+        onTrySamplePrompt={(prompt) => {
+          setView('home');
+          setFreeText(prompt);
+          window.setTimeout(() => composerInputRef.current?.focus(), 60);
+        }}
+        onOpenSegment={() => setSegmentModalOpen(true)}
       />
       <QuickBrandOnboarding
         userId={auth.userId ?? undefined}

@@ -274,16 +274,39 @@ export function ReelsStudio({
     } finally { setSaving(false); }
   };
 
-  const createProject = useCallback(async (preferredTemplate?: ReelsTemplate, request = '') => {
+  const createProject = useCallback(async (
+    preferredTemplate?: ReelsTemplate,
+    request = '',
+    preset?: {
+      layout?: ReelsLayout;
+      dualityStyle?: ReelsDesign['dualityStyle'];
+      dualityTopLabel?: string;
+      dualityBottomLabel?: string;
+      bannerText?: string;
+    },
+  ) => {
     setSaving(true); setNotice(null);
     const template = preferredTemplate ?? templates.find((item) => item.is_active) ?? null;
     const parsedRequest = parseReelsRequest(request);
     const design = defaultDesign(brand);
     if (template) design.layout = templateLayout(template);
     if (embedded && request) design.layout = parsedRequest.layout;
+    if (preset?.layout) design.layout = preset.layout;
+    if (preset?.dualityStyle) design.dualityStyle = preset.dualityStyle;
+    if (preset?.dualityTopLabel !== undefined) design.dualityTopLabel = preset.dualityTopLabel;
+    if (preset?.dualityBottomLabel !== undefined) design.dualityBottomLabel = preset.dualityBottomLabel;
+    if (preset?.bannerText) {
+      design.banner = {
+        ...defaultBanner(brand),
+        enabled: true,
+        verticalPosition: 50,
+        text: preset.bannerText,
+      };
+    }
+    const effectiveLayout = design.layout;
     const brief = embedded && request ? {
       ...EMPTY_BRIEF,
-      niche: parsedRequest.layout === 'single' ? 'Conteúdo para Instagram' : 'Reels de dualidade',
+      niche: effectiveLayout === 'single' ? 'Conteúdo para Instagram' : 'Reels de dualidade',
       product: request,
       objective: request,
       audience: 'Pessoas que acompanham este conteúdo no Instagram',
@@ -304,6 +327,27 @@ export function ReelsStudio({
     await logActivities([{ projectId: project.id, member: 'Líder de Produção', task: 'Criou um novo plano de produção', result: project.title }]);
     return project;
   }, [brand, embedded, logActivities, projects.length, templates, userId]);
+
+  const swapDualMedia = () => {
+    const current = draftRef.current;
+    if (!current) return;
+    if (!current.media.primary && !current.media.secondary) return;
+    const next: ReelsProject = {
+      ...current,
+      media: {
+        ...current.media,
+        primary: current.media.secondary,
+        secondary: current.media.primary,
+      },
+    };
+    setDraft(next);
+    draftRef.current = next;
+    void persistProject(next, {
+      member: 'Editor de Dualidade',
+      task: 'Inverteu as duas telas da dualidade',
+      result: 'Ordem atualizada',
+    });
+  };
 
   useEffect(() => {
     if (!embedded || !initialRequest || loading || startedRequestRef.current === requestId) return;
@@ -568,12 +612,9 @@ export function ReelsStudio({
         showCaptions: true,
         banner: {
           ...currentBanner,
-          enabled: true,
+          enabled: currentBanner.enabled,
           verticalPosition: 50,
-          backgroundColor: currentBanner.backgroundColor === '#09090b' ? '#e11d48' : currentBanner.backgroundColor,
-          borderRadius: currentBanner.backgroundColor === '#09090b' ? 999 : currentBanner.borderRadius,
-          borderColor: currentBanner.backgroundColor === '#09090b' ? '#fda4af' : currentBanner.borderColor,
-          text: currentBanner.text || 'ESCREVA AQUI NO MEIO',
+          text: currentBanner.text || '',
         },
       },
     };
@@ -975,7 +1016,8 @@ export function ReelsStudio({
       exportProgress={exportProgress}
       quality={quality}
       onStage={setChatStage}
-      onCreate={() => { void createProject(undefined, initialRequest); }}
+      onCreate={(preset) => { void createProject(undefined, preset?.requestText ?? initialRequest, preset); }}
+      onSwapMedia={swapDualMedia}
       onUploadMedia={(slot, file) => { void uploadMedia(slot, file); }}
       onUploadBatchMedia={(files) => { void uploadBatchMedia(files); }}
       onSelectBatchMedia={selectBatchMedia}

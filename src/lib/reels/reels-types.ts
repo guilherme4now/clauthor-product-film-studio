@@ -20,6 +20,117 @@ export type SignaturePosition = 'top-left' | 'top-right' | 'bottom-left' | 'bott
 export type ReelsAspectRatio = '9:16' | '4:5' | '1:1' | '16:9';
 export type ReelsBannerAnimation = 'none' | 'fade' | 'slide-up' | 'zoom';
 export type ReelsBannerAlign = 'left' | 'center' | 'right';
+export type ReelsDualityStyle = 'editorial' | 'glass' | 'minimal' | 'crimson';
+
+export const DUALITY_STYLE_PRESETS: Array<{
+  id: ReelsDualityStyle;
+  label: string;
+  description: string;
+  swatch: string;
+  gap: number;
+  bannerPatch: Partial<ReelsBannerConfig>;
+}> = [
+  {
+    id: 'editorial',
+    label: 'Editorial Matte',
+    description: 'Divisória limpa + faixa escura sofisticada',
+    swatch: '#18181b',
+    gap: 4,
+    bannerPatch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#0c0c0f',
+      backgroundOpacity: 92,
+      textColor: '#fafafa',
+      borderColor: '#3f3f46',
+      borderWidth: 1,
+      borderRadius: 12,
+      widthPercent: 84,
+      height: 52,
+      fontSize: 19,
+      fontFamily: 'Sora',
+      align: 'center',
+      animation: 'fade',
+    },
+  },
+  {
+    id: 'glass',
+    label: 'Glass Frosted',
+    description: 'Vidro translúcido sobre o corte 50/50',
+    swatch: '#e4e4e7',
+    gap: 2,
+    bannerPatch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#18181b',
+      backgroundOpacity: 62,
+      textColor: '#ffffff',
+      borderColor: '#ffffff',
+      borderWidth: 1,
+      borderRadius: 999,
+      widthPercent: 80,
+      height: 48,
+      fontSize: 18,
+      fontFamily: 'Sora',
+      align: 'center',
+      animation: 'fade',
+    },
+  },
+  {
+    id: 'minimal',
+    label: 'Clean Editorial',
+    description: 'Tarja branca limpa de alto contraste',
+    swatch: '#ffffff',
+    gap: 3,
+    bannerPatch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#ffffff',
+      backgroundOpacity: 96,
+      textColor: '#09090b',
+      borderColor: '#e4e4e7',
+      borderWidth: 1,
+      borderRadius: 10,
+      widthPercent: 82,
+      height: 48,
+      fontSize: 18,
+      fontFamily: 'Inter',
+      align: 'center',
+      animation: 'slide-up',
+    },
+  },
+  {
+    id: 'crimson',
+    label: 'Studio Crimson',
+    description: 'Acento vermelho Clauthor com leitura nítida',
+    swatch: '#e11d48',
+    gap: 4,
+    bannerPatch: {
+      enabled: true,
+      verticalPosition: 50,
+      backgroundColor: '#e11d48',
+      backgroundOpacity: 94,
+      textColor: '#ffffff',
+      borderColor: '#ffffff',
+      borderWidth: 0,
+      borderRadius: 10,
+      widthPercent: 82,
+      height: 50,
+      fontSize: 19,
+      fontFamily: 'Sora',
+      align: 'center',
+      animation: 'zoom',
+    },
+  },
+];
+
+export const DUALITY_TAG_PRESETS: Array<{ id: string; label: string; top: string; bottom: string }> = [
+  { id: 'none', label: 'Sem tags', top: '', bottom: '' },
+  { id: 'before-after', label: 'Antes / Depois', top: 'ANTES', bottom: 'DEPOIS' },
+  { id: 'wrong-right', label: 'Erro / Certo', top: 'COMO FAZEM', bottom: 'JEITO CERTO' },
+  { id: 'without-with', label: 'Sem / Com', top: 'SEM MÉTODO', bottom: 'COM MÉTODO' },
+  { id: 'bts-final', label: 'Bastidores / Final', top: 'BASTIDORES', bottom: 'RESULTADO' },
+];
 
 export const ASPECT_RATIO_PRESETS: Array<{
   id: ReelsAspectRatio;
@@ -125,6 +236,10 @@ export type ReelsMedia = {
 export type ReelsDesign = {
   layout: ReelsLayout;
   aspectRatio?: ReelsAspectRatio;
+  dualityStyle?: ReelsDualityStyle;
+  dualityTopLabel?: string;
+  dualityBottomLabel?: string;
+  dualityGap?: number;
   focusX?: number;
   focusY?: number;
   trimEnd?: number;
@@ -298,19 +413,19 @@ export const EMPTY_BRIEF: ReelsBrief = {
 
 export function defaultBanner(brand?: ReelsBrandKit | null): ReelsBannerConfig {
   return {
-    enabled: true,
-    text: 'VOCÊ PRECISA VER ISSO',
+    enabled: false,
+    text: '',
     fontFamily: brand?.font_family ?? 'Sora',
-    fontSize: 22,
-    textColor: '#ffffff',
-    backgroundColor: brand?.colors.primary ?? '#e11d48',
-    backgroundOpacity: 92,
-    height: 56,
-    widthPercent: 86,
+    fontSize: 19,
+    textColor: '#fafafa',
+    backgroundColor: '#0c0c0f',
+    backgroundOpacity: 90,
+    height: 50,
+    widthPercent: 84,
     verticalPosition: 50,
     align: 'center',
-    borderRadius: 999,
-    borderColor: '#fda4af',
+    borderRadius: 12,
+    borderColor: '#3f3f46',
     borderWidth: 1,
     animation: 'fade',
     startTime: 0,
@@ -322,6 +437,10 @@ export function defaultDesign(brand?: ReelsBrandKit | null): ReelsDesign {
   return {
     layout: 'single',
     aspectRatio: '9:16',
+    dualityStyle: 'editorial',
+    dualityTopLabel: '',
+    dualityBottomLabel: '',
+    dualityGap: 4,
     focusX: 50,
     focusY: 50,
     trimEnd: 0,

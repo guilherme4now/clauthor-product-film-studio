@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Image as ImageIcon, Pause, Pencil, Play, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Image as ImageIcon, Pause, Pencil, Play, ShieldCheck } from 'lucide-react';
 import {
   ASPECT_RATIO_PRESETS,
   isVideo,
@@ -11,7 +11,7 @@ import {
 
 function hexToRgba(hex: string, opacityPercent: number): string {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return `rgba(9, 9, 11, ${opacityPercent / 100})`;
+  if (clean.length !== 6) return `rgba(12, 12, 15, ${opacityPercent / 100})`;
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
@@ -23,6 +23,8 @@ function Media({
   url,
   className,
   objectPosition,
+  placeholderTitle,
+  placeholderSub,
   videoRef,
   onTimeUpdate,
   onLoadedMetadata,
@@ -32,6 +34,8 @@ function Media({
   url?: string;
   className: string;
   objectPosition: string;
+  placeholderTitle?: string;
+  placeholderSub?: string;
   videoRef?: React.RefObject<HTMLVideoElement | null>;
   onTimeUpdate?: (time: number) => void;
   onLoadedMetadata?: (meta: { duration: number; width: number; height: number }) => void;
@@ -40,8 +44,11 @@ function Media({
   if (!media || !url) {
     return (
       <div className={`reels-media-empty ${className}`}>
-        <ImageIcon size={22} />
-        <span>Envie uma mídia</span>
+        <span className="reels-media-empty-icon">
+          <ImageIcon size={16} />
+        </span>
+        <strong>{placeholderTitle || 'Mídia 1'}</strong>
+        <span>{placeholderSub || 'Envie foto ou vídeo'}</span>
       </div>
     );
   }
@@ -101,11 +108,17 @@ export function ReelsPreview({
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [mediaDuration, setMediaDuration] = useState(project.duration_seconds || 15);
+  const [showSafeGuides, setShowSafeGuides] = useState(false);
 
   const ratio: ReelsAspectRatio = design.aspectRatio ?? '9:16';
   const preset = ASPECT_RATIO_PRESETS.find((p) => p.id === ratio) ?? ASPECT_RATIO_PRESETS[0];
   const objectPosition = `${design.focusX ?? 50}% ${design.focusY ?? 50}%`;
   const isPrimaryVideo = isVideo(project.media.primary?.mimeType);
+  const isHorizontalSplit = design.layout === 'split-horizontal';
+  const isVerticalSplit = design.layout === 'split-vertical';
+  const isDuality = isHorizontalSplit || isVerticalSplit;
+  const dualityStyle = design.dualityStyle ?? 'editorial';
+  const dualityGap = design.dualityGap ?? 4;
 
   useEffect(() => {
     setPlaying(false);
@@ -143,162 +156,209 @@ export function ReelsPreview({
 
   const signatureLabel = brand?.signature_text || brand?.instagram_handle || brand?.brand_name;
   const signatureStyle: CSSProperties = {
-    fontSize: `${Math.max(10, design.signatureSize * 0.72)}px`,
+    fontSize: `${Math.max(10, design.signatureSize * 0.68)}px`,
     opacity: design.signatureOpacity / 100,
     ...Object.fromEntries([
-      [design.signaturePosition.startsWith('top') ? 'top' : 'bottom', `${design.signatureMargin / 3.6}px`],
-      [design.signaturePosition.endsWith('right') ? 'right' : 'left', `${design.signatureMargin / 3.6}px`],
+      [design.signaturePosition.startsWith('top') ? 'top' : 'bottom', `${Math.max(10, design.signatureMargin / 3.2)}px`],
+      [design.signaturePosition.endsWith('right') ? 'right' : 'left', `${Math.max(10, design.signatureMargin / 3.2)}px`],
     ]),
   };
 
   const aspectCss = ratio.replace(':', ' / ');
+  const topTag = design.dualityTopLabel?.trim() ?? '';
+  const bottomTag = design.dualityBottomLabel?.trim() ?? '';
 
   return (
     <div className="reels-preview-wrap">
-      <div
-        className={`reels-preview-frame layout-${design.layout} ratio-${ratio.replace(':', '-')}`}
-        style={
-          {
-            '--reels-accent': design.primaryColor,
-            '--reels-text': design.textColor,
-            fontFamily: design.fontFamily,
-            aspectRatio: aspectCss,
-          } as CSSProperties
-        }
-      >
-        <div className="reels-preview-ratio">
-          <Play size={10} fill="currentColor" /> {ratio}
-        </div>
-        <div className="reels-preview-primary">
-          <Media
-            media={project.media.primary}
-            url={primaryUrl}
-            className="reels-media"
-            objectPosition={objectPosition}
-            videoRef={videoRef}
-            onTimeUpdate={(t) => {
-              setCurrentTime(t);
-              const trimEnd = design.trimEnd && design.trimEnd > 0 ? design.trimEnd : 0;
-              if (trimEnd > 0 && t >= trimEnd && videoRef.current) {
-                videoRef.current.pause();
-                videoRef.current.currentTime = design.trimStart || 0;
+      <div className={`reels-phone-bezel ratio-${ratio.replace(':', '-')}`}>
+        {ratio === '9:16' && <span className="reels-phone-island" aria-hidden="true" />}
+
+        <div
+          className={`reels-preview-frame layout-${design.layout} duality-${dualityStyle} ratio-${ratio.replace(':', '-')}`}
+          style={
+            {
+              '--reels-accent': design.primaryColor,
+              '--reels-text': design.textColor,
+              '--duality-gap': `${dualityGap}px`,
+              fontFamily: design.fontFamily,
+              aspectRatio: aspectCss,
+            } as CSSProperties
+          }
+        >
+          <div className="reels-preview-ratio">
+            <Play size={9} fill="currentColor" /> {ratio}
+          </div>
+
+          <div className="reels-preview-primary">
+            <Media
+              media={project.media.primary}
+              url={primaryUrl}
+              className="reels-media"
+              objectPosition={objectPosition}
+              placeholderTitle={
+                isHorizontalSplit ? 'Tela Superior' : isVerticalSplit ? 'Tela Esquerda' : 'Mídia Principal'
               }
-            }}
-            onLoadedMetadata={(meta) => {
-              if (meta.duration > 0) setMediaDuration(meta.duration);
-              onMediaMetadata?.(meta);
-            }}
-            onPlayStateChange={setPlaying}
-          />
+              placeholderSub={isDuality ? 'Vídeo ou foto 1' : 'Suba seu vídeo 9:16'}
+              videoRef={videoRef}
+              onTimeUpdate={(t) => {
+                setCurrentTime(t);
+                const trimEnd = design.trimEnd && design.trimEnd > 0 ? design.trimEnd : 0;
+                if (trimEnd > 0 && t >= trimEnd && videoRef.current) {
+                  videoRef.current.pause();
+                  videoRef.current.currentTime = design.trimStart || 0;
+                }
+              }}
+              onLoadedMetadata={(meta) => {
+                if (meta.duration > 0) setMediaDuration(meta.duration);
+                onMediaMetadata?.(meta);
+              }}
+              onPlayStateChange={setPlaying}
+            />
+            {isDuality && topTag && (
+              <span className={`reels-duality-tag is-pane-a is-style-${dualityStyle}`}>{topTag}</span>
+            )}
+          </div>
+
+          {design.layout !== 'single' && (
+            <div
+              className="reels-preview-secondary"
+              style={
+                design.layout === 'picture-in-picture'
+                  ? {
+                      width: `${design.secondarySize}%`,
+                      opacity: design.secondaryOpacity / 100,
+                      borderRadius: `${design.borderRadius / 3.2}px`,
+                      borderColor: design.primaryColor,
+                    }
+                  : { opacity: design.secondaryOpacity / 100 }
+              }
+            >
+              <Media
+                media={project.media.secondary}
+                url={secondaryUrl}
+                className="reels-media"
+                objectPosition={objectPosition}
+                placeholderTitle={
+                  isHorizontalSplit
+                    ? 'Tela Inferior'
+                    : isVerticalSplit
+                      ? 'Tela Direita'
+                      : design.layout === 'split-triple'
+                        ? 'Tela do Meio'
+                        : 'Janela PiP'
+                }
+                placeholderSub="Vídeo ou foto 2"
+              />
+              {isDuality && bottomTag && (
+                <span className={`reels-duality-tag is-pane-b is-style-${dualityStyle}`}>{bottomTag}</span>
+              )}
+            </div>
+          )}
+
+          {design.layout === 'split-triple' && (
+            <div className="reels-preview-tertiary" style={{ opacity: design.secondaryOpacity / 100 }}>
+              <Media
+                media={project.media.tertiary}
+                url={tertiaryUrl}
+                className="reels-media"
+                objectPosition={objectPosition}
+                placeholderTitle="Tela Inferior"
+                placeholderSub="Vídeo ou foto 3"
+              />
+            </div>
+          )}
+
+          {/* Crisp architectural seam divider for Duality */}
+          {isDuality && (
+            <div
+              className={`reels-duality-seam ${isVerticalSplit ? 'is-vertical' : 'is-horizontal'} is-style-${dualityStyle}`}
+              aria-hidden="true"
+            />
+          )}
+
+          <div className="reels-preview-shade" />
+
+          {/* Interactive Editable Center / Horizontal Banner */}
+          {bannerVisible && banner && (
+            <button
+              type="button"
+              onClick={() => interactive && onSelectBanner?.()}
+              className={`reels-banner-overlay is-style-${dualityStyle} is-anim-${banner.animation} ${bannerSelected ? 'is-selected' : ''}`}
+              style={{
+                top: `${banner.verticalPosition}%`,
+                width: `${banner.widthPercent}%`,
+                minHeight: `${Math.round(banner.height * 0.62)}px`,
+                backgroundColor: hexToRgba(banner.backgroundColor, banner.backgroundOpacity),
+                color: banner.textColor,
+                fontFamily: banner.fontFamily,
+                fontSize: `${Math.max(11, Math.round(banner.fontSize * 0.62))}px`,
+                textAlign: banner.align,
+                justifyContent:
+                  banner.align === 'left'
+                    ? 'flex-start'
+                    : banner.align === 'right'
+                      ? 'flex-end'
+                      : 'center',
+                borderRadius: `${Math.round(banner.borderRadius * 0.72)}px`,
+                border:
+                  banner.borderWidth > 0
+                    ? `${banner.borderWidth}px solid ${hexToRgba(banner.borderColor, dualityStyle === 'glass' ? 35 : 85)}`
+                    : '0',
+              }}
+              title={interactive ? 'Clique para editar esta faixa de texto' : undefined}
+            >
+              <span>{banner.text}</span>
+              {interactive && (
+                <span className="reels-banner-edit-badge" aria-hidden="true">
+                  <Pencil size={9} />
+                </span>
+              )}
+            </button>
+          )}
+
+          {design.hook && (
+            <div
+              className={`reels-overlay-text reels-hook ${isDuality ? 'is-duality-clean' : ''}`}
+              style={{ color: design.textColor }}
+            >
+              {design.hook}
+            </div>
+          )}
+          {design.showCaptions && (design.captionText || design.middleText) && (
+            <div
+              className={`reels-overlay-text reels-caption ${isDuality ? 'is-duality-clean' : ''}`}
+              style={{ color: design.textColor }}
+            >
+              {design.captionText || design.middleText}
+            </div>
+          )}
+          {design.cta && (
+            <div
+              className="reels-overlay-text reels-cta"
+              style={{ color: design.textColor, borderColor: design.primaryColor }}
+            >
+              {design.cta}
+            </div>
+          )}
+          {design.signatureEnabled && logoUrl && (
+            <div
+              className={`reels-logo ${design.signaturePosition}`}
+              style={{ opacity: design.signatureOpacity / 100 }}
+            >
+              <img src={logoUrl} alt="Logo da marca" />
+            </div>
+          )}
+          {design.signatureEnabled && (signatureUrl || signatureLabel) && (
+            <div className={`reels-signature ${design.signaturePosition}`} style={signatureStyle}>
+              {signatureUrl ? (
+                <img src={signatureUrl} alt="Assinatura da marca" />
+              ) : (
+                <span style={{ color: design.textColor }}>{signatureLabel}</span>
+              )}
+            </div>
+          )}
+          {showSafeGuides && <div className="reels-safe-area is-visible" aria-hidden="true" />}
         </div>
-        {design.layout !== 'single' && (
-          <div
-            className="reels-preview-secondary"
-            style={
-              design.layout === 'picture-in-picture'
-                ? {
-                    width: `${design.secondarySize}%`,
-                    opacity: design.secondaryOpacity / 100,
-                    borderRadius: `${design.borderRadius / 3.6}px`,
-                    borderColor: design.primaryColor,
-                  }
-                : { opacity: design.secondaryOpacity / 100 }
-            }
-          >
-            <Media
-              media={project.media.secondary}
-              url={secondaryUrl}
-              className="reels-media"
-              objectPosition={objectPosition}
-            />
-          </div>
-        )}
-        {design.layout === 'split-triple' && (
-          <div className="reels-preview-tertiary" style={{ opacity: design.secondaryOpacity / 100 }}>
-            <Media
-              media={project.media.tertiary}
-              url={tertiaryUrl}
-              className="reels-media"
-              objectPosition={objectPosition}
-            />
-          </div>
-        )}
-        <div className="reels-preview-shade" />
-
-        {/* Interactive Editable Horizontal Banner */}
-        {bannerVisible && banner && (
-          <button
-            type="button"
-            onClick={() => interactive && onSelectBanner?.()}
-            className={`reels-banner-overlay is-anim-${banner.animation} ${bannerSelected ? 'is-selected' : ''}`}
-            style={{
-              top: `${banner.verticalPosition}%`,
-              width: `${banner.widthPercent}%`,
-              minHeight: `${Math.round(banner.height * 0.65)}px`,
-              backgroundColor: hexToRgba(banner.backgroundColor, banner.backgroundOpacity),
-              color: banner.textColor,
-              fontFamily: banner.fontFamily,
-              fontSize: `${Math.max(11, Math.round(banner.fontSize * 0.62))}px`,
-              textAlign: banner.align,
-              justifyContent:
-                banner.align === 'left'
-                  ? 'flex-start'
-                  : banner.align === 'right'
-                    ? 'flex-end'
-                    : 'center',
-              borderRadius: `${Math.round(banner.borderRadius * 0.7)}px`,
-              border:
-                banner.borderWidth > 0
-                  ? `${banner.borderWidth}px solid ${banner.borderColor}`
-                  : '0',
-            }}
-            title={interactive ? 'Clique para editar esta faixa de texto' : undefined}
-          >
-            <span>{banner.text}</span>
-            {interactive && (
-              <span className="reels-banner-edit-badge" aria-hidden="true">
-                <Pencil size={10} />
-              </span>
-            )}
-          </button>
-        )}
-
-        {design.hook && (
-          <div className="reels-overlay-text reels-hook" style={{ color: design.textColor }}>
-            {design.hook}
-          </div>
-        )}
-        {design.showCaptions && (design.captionText || design.middleText) && (
-          <div className="reels-overlay-text reels-caption" style={{ color: design.textColor }}>
-            {design.captionText || design.middleText}
-          </div>
-        )}
-        {design.cta && (
-          <div
-            className="reels-overlay-text reels-cta"
-            style={{ color: design.textColor, borderColor: design.primaryColor }}
-          >
-            {design.cta}
-          </div>
-        )}
-        {design.signatureEnabled && logoUrl && (
-          <div
-            className={`reels-logo ${design.signaturePosition}`}
-            style={{ opacity: design.signatureOpacity / 100 }}
-          >
-            <img src={logoUrl} alt="Logo da marca" />
-          </div>
-        )}
-        {design.signatureEnabled && (signatureUrl || signatureLabel) && (
-          <div className={`reels-signature ${design.signaturePosition}`} style={signatureStyle}>
-            {signatureUrl ? (
-              <img src={signatureUrl} alt="Assinatura da marca" />
-            ) : (
-              <span style={{ color: design.textColor }}>{signatureLabel}</span>
-            )}
-          </div>
-        )}
-        <div className="reels-safe-area" aria-hidden="true" />
       </div>
 
       {/* Compact Video Playback & Scrub Bar when video is loaded */}
@@ -310,7 +370,7 @@ export function ReelsPreview({
             onClick={togglePlay}
             aria-label={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
           >
-            {playing ? <Pause size={13} /> : <Play size={13} fill="currentColor" />}
+            {playing ? <Pause size={12} /> : <Play size={12} fill="currentColor" />}
           </button>
           <input
             type="range"
@@ -329,7 +389,20 @@ export function ReelsPreview({
       )}
 
       <div className="reels-preview-caption">
-        <ShieldCheck size={12} /> Área segura · {ratio} ({preset.width} × {preset.height})
+        <span>
+          <ShieldCheck size={11} /> {ratio} · {preset.width}×{preset.height}
+        </span>
+        {interactive && (
+          <button
+            type="button"
+            className="reels-safe-toggle"
+            onClick={() => setShowSafeGuides((v) => !v)}
+            title="Mostrar ou ocultar área segura do Instagram"
+          >
+            {showSafeGuides ? <EyeOff size={11} /> : <Eye size={11} />}
+            {showSafeGuides ? 'Ocultar guia' : 'Área segura'}
+          </button>
+        )}
       </div>
     </div>
   );

@@ -11,9 +11,17 @@ export const albumImageRequestSchema = z.object({
   style: z.string().max(60).optional(),
   instruction: z.string().max(600).optional(),
   sceneHint: z.string().max(400).optional(),
+  outputFormat: z.enum(['reels', 'stories', 'feed-4-5', 'feed-1-1']).optional(),
 });
 export type AlbumImageRequest = z.infer<typeof albumImageRequestSchema>;
 export type AlbumImageResult = { ok: true; image: string } | { ok: false; error: string };
+
+const FORMAT_PROMPT_LABEL: Record<'reels' | 'stories' | 'feed-4-5' | 'feed-1-1', string> = {
+  reels: 'vertical 9:16 (Reels 1080x1920, enquadramento cinematográfico com área segura)',
+  stories: 'vertical 9:16 (Stories 1080x1920, espaço limpo no topo e base para stickers)',
+  'feed-4-5': 'vertical 4:5 (Feed 1080x1350)',
+  'feed-1-1': 'quadrada 1:1 (Feed/Catálogo 1080x1080)',
+};
 
 const SCENES = [
   'hero shot do produto sobre uma superfície elegante, luz de estúdio suave',
@@ -29,8 +37,9 @@ const SCENES = [
 /** Prompt for one album scene; always keeps the uploaded product identical. */
 export function buildAlbumScenePrompt(req: AlbumImageRequest): string {
   const scene = req.sceneHint?.trim() || SCENES[req.sceneIndex % SCENES.length];
+  const formatLine = FORMAT_PROMPT_LABEL[req.outputFormat ?? 'feed-4-5'];
   return [
-    'Crie uma foto publicitária profissional, vertical 4:5, usando EXATAMENTE o produto da imagem enviada.',
+    `Crie uma foto publicitária profissional, ${formatLine}, usando EXATAMENTE o produto da imagem enviada.`,
     'Preserve fielmente forma, cores, rótulo, logotipo e proporções do produto. Não invente outro produto nem altere textos da embalagem.',
     `Cena ${req.sceneIndex + 1} de ${req.sceneCount}: ${scene}.`,
     req.theme ? `Tema visual: ${req.theme}.` : '',

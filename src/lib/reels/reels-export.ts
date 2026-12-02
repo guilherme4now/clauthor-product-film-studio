@@ -171,6 +171,35 @@ function signaturePosition(design: ReelsDesign, canvasWidth: number, canvasHeigh
   };
 }
 
+function drawDualityCornerTag(
+  context: CanvasRenderingContext2D,
+  label: string,
+  x: number,
+  y: number,
+  style: ReelsDesign['dualityStyle'] = 'editorial',
+) {
+  if (!label.trim()) return;
+  context.save();
+  context.font = '700 20px Sora, sans-serif';
+  const text = label.trim().toUpperCase();
+  const metrics = context.measureText(text);
+  const padX = 16;
+  const boxW = metrics.width + padX * 2;
+  const boxH = 38;
+  context.fillStyle = style === 'minimal' ? 'rgba(255,255,255,0.92)' : style === 'crimson' ? 'rgba(225,29,72,0.9)' : 'rgba(12,12,15,0.72)';
+  context.beginPath();
+  context.roundRect(x, y, boxW, boxH, 999);
+  context.fill();
+  context.strokeStyle = style === 'minimal' ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.22)';
+  context.lineWidth = 1.5;
+  context.stroke();
+  context.fillStyle = style === 'minimal' ? '#09090b' : '#ffffff';
+  context.textAlign = 'left';
+  context.textBaseline = 'middle';
+  context.fillText(text, x + padX, y + boxH / 2 + 1);
+  context.restore();
+}
+
 function drawFrame(
   canvas: HTMLCanvasElement,
   design: ReelsDesign,
@@ -188,20 +217,36 @@ function drawFrame(
   const canvasHeight = canvas.height;
   const focusX = design.focusX ?? 50;
   const focusY = design.focusY ?? 50;
+  const dualityGap = Math.max(0, (design.dualityGap ?? 4) * (canvasWidth / 360));
+  const dualityStyle = design.dualityStyle ?? 'editorial';
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   context.fillStyle = '#09090b';
   context.fillRect(0, 0, canvasWidth, canvasHeight);
   if (design.layout === 'split-triple') {
-    const sliceHeight = canvasHeight / 3;
+    const sliceHeight = (canvasHeight - dualityGap * 2) / 3;
     drawCover(context, primary, 0, 0, canvasWidth, sliceHeight, 1, focusX, focusY);
-    if (secondary) drawCover(context, secondary, 0, sliceHeight, canvasWidth, sliceHeight, design.secondaryOpacity / 100, focusX, focusY);
-    if (tertiary) drawCover(context, tertiary, 0, sliceHeight * 2, canvasWidth, sliceHeight, design.secondaryOpacity / 100, focusX, focusY);
+    if (secondary) drawCover(context, secondary, 0, sliceHeight + dualityGap, canvasWidth, sliceHeight, design.secondaryOpacity / 100, focusX, focusY);
+    if (tertiary) drawCover(context, tertiary, 0, (sliceHeight + dualityGap) * 2, canvasWidth, sliceHeight, design.secondaryOpacity / 100, focusX, focusY);
   } else if (design.layout === 'split-vertical' && secondary) {
-    drawCover(context, primary, 0, 0, canvasWidth / 2, canvasHeight, 1, focusX, focusY);
-    drawCover(context, secondary, canvasWidth / 2, 0, canvasWidth / 2, canvasHeight, design.secondaryOpacity / 100, focusX, focusY);
+    const halfW = (canvasWidth - dualityGap) / 2;
+    drawCover(context, primary, 0, 0, halfW, canvasHeight, 1, focusX, focusY);
+    drawCover(context, secondary, halfW + dualityGap, 0, halfW, canvasHeight, design.secondaryOpacity / 100, focusX, focusY);
+    if (dualityGap > 0) {
+      context.fillStyle = dualityStyle === 'crimson' ? '#e11d48' : dualityStyle === 'minimal' ? 'rgba(255,255,255,0.6)' : '#09090b';
+      context.fillRect(halfW, 0, dualityGap, canvasHeight);
+    }
+    drawDualityCornerTag(context, design.dualityTopLabel ?? '', 28, 110, dualityStyle);
+    drawDualityCornerTag(context, design.dualityBottomLabel ?? '', halfW + dualityGap + 24, 110, dualityStyle);
   } else if (design.layout === 'split-horizontal' && secondary) {
-    drawCover(context, primary, 0, 0, canvasWidth, canvasHeight / 2, 1, focusX, focusY);
-    drawCover(context, secondary, 0, canvasHeight / 2, canvasWidth, canvasHeight / 2, design.secondaryOpacity / 100, focusX, focusY);
+    const halfH = (canvasHeight - dualityGap) / 2;
+    drawCover(context, primary, 0, 0, canvasWidth, halfH, 1, focusX, focusY);
+    drawCover(context, secondary, 0, halfH + dualityGap, canvasWidth, halfH, design.secondaryOpacity / 100, focusX, focusY);
+    if (dualityGap > 0) {
+      context.fillStyle = dualityStyle === 'crimson' ? '#e11d48' : dualityStyle === 'minimal' ? 'rgba(255,255,255,0.65)' : '#09090b';
+      context.fillRect(0, halfH, canvasWidth, dualityGap);
+    }
+    drawDualityCornerTag(context, design.dualityTopLabel ?? '', 34, 108, dualityStyle);
+    drawDualityCornerTag(context, design.dualityBottomLabel ?? '', 34, halfH + dualityGap + 28, dualityStyle);
   } else {
     drawCover(context, primary, 0, 0, canvasWidth, canvasHeight, 1, focusX, focusY);
     if (design.layout === 'picture-in-picture' && secondary) {
@@ -223,15 +268,15 @@ function drawFrame(
     }
   }
   const gradient = context.createLinearGradient(0, 0, 0, canvasHeight);
-  gradient.addColorStop(0, 'rgba(0,0,0,.34)');
+  gradient.addColorStop(0, 'rgba(0,0,0,.28)');
   gradient.addColorStop(0.45, 'rgba(0,0,0,0)');
-  gradient.addColorStop(1, 'rgba(0,0,0,.55)');
+  gradient.addColorStop(1, 'rgba(0,0,0,.48)');
   context.fillStyle = gradient;
   context.fillRect(0, 0, canvasWidth, canvasHeight);
   drawBanner(context, design, canvasWidth, canvasHeight, elapsed);
-  drawTextBlock(context, design.hook, 70, design, 48, canvasWidth);
-  if (design.showCaptions) drawTextBlock(context, design.captionText || design.middleText, canvasHeight * 0.7, design, 32, canvasWidth);
-  drawTextBlock(context, design.cta, canvasHeight - 210, design, 34, canvasWidth);
+  drawTextBlock(context, design.hook, 70, design, 44, canvasWidth);
+  if (design.showCaptions) drawTextBlock(context, design.captionText || design.middleText, canvasHeight * 0.72, design, 30, canvasWidth);
+  drawTextBlock(context, design.cta, canvasHeight - 196, design, 32, canvasWidth);
 
   if (logoImage) {
     const width = Math.min(150, canvasWidth * 0.2);

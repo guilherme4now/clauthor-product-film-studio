@@ -180,7 +180,7 @@ export function AgentWorkspaceLayout({
         />
       )}
 
-      <aside className="aw-agents" aria-label="Agentes do time">
+      <aside className="aw-agents" aria-label="Agentes do time" data-tour="agents-rail">
         <div className="aw-panel-heading">
           <div className="aw-panel-heading-title">
             <span className="aw-eyebrow">C-SUITE · SEU TIME</span>
