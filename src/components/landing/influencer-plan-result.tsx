@@ -59,7 +59,7 @@ export function InfluencerPlanResult({ plan, brief, accent, demoMode, demoMessag
     <div className="infl-step">
       <div className="infl-plan-banner" style={{ color: accent }}>
         <CheckCircle2 size={18} />
-        <span>Seu roteiro está pronto. Revise ou gere o vídeo agora em 1 clique.</span>
+        <span>Seu roteiro está pronto. Revise cada detalhe e aprove para gerar o vídeo.</span>
       </div>
 
       <div className="infl-plan-top-cta">

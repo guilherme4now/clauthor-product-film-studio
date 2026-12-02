@@ -78,7 +78,7 @@ export function StudioGallery() {
               Cenários de Natal prontos
             </p>
             <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.75rem]">
-              Escolha o cenário de Natal. Substitua com 1 clique.
+              Escolha o cenário de Natal. Substitua sua foto em minutos.
             </h2>
           </div>
           <p className="max-w-md text-[15px] leading-relaxed text-zinc-400">
