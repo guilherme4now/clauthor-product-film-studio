@@ -1640,6 +1640,21 @@ export function AccountCenter({
         {/* ── 13. SUPORTE E ATENDIMENTO ── */}
         {tab === 'support' && (
           <div className="ac-stack">
+            <div className="ms-account-section" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 14 }}>Tour guiado — Conheça o Chat do ClauThor</h3>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-2)' }}>
+                  Reveja as 7 etapas do Chat, seletor de times, Time Publicitário, anexos e Biblioteca.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="ds-btn ds-btn-secondary ds-btn-sm"
+                onClick={() => window.dispatchEvent(new Event('clauthor:open-tour'))}
+              >
+                <Sparkles size={13} /> Reabrir tour guiado
+              </button>
+            </div>
             <form className="ms-account-section" onSubmit={(e) => void handleCreateTicket(e)}>
               <div className="ac-section-head">
                 <div>

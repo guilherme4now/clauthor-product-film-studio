@@ -8,6 +8,7 @@ import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supab
 import { callGemini } from "./shared/gemini.server";
 import { loadAttachmentContext, parseAttachmentRefs, type AttachmentSummary } from "./shared/attachments.server";
 import { clauthorKnowledgeService } from "@/lib/knowledge/knowledge-service.server";
+import { isDemoTesterEmail } from "@/lib/auth/tester-access.server";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
@@ -175,7 +176,9 @@ export async function handler(req: Request): Promise<Response> {
     if (!userResponse.ok) {
       return json({ error: "Sua sessao expirou. Faca login novamente." }, 401);
     }
-    const userId: string = (await userResponse.json()).id;
+    const userPayload = (await userResponse.json()) as { id: string; email?: string };
+    const userId: string = userPayload.id;
+    const isDemoTester = isDemoTesterEmail(userPayload.email ?? null);
 
     const body = await req.json() as {
       squadId?: string;
@@ -202,7 +205,7 @@ export async function handler(req: Request): Promise<Response> {
 
     const [squadConfig] = await selectRows<SquadConfigRow>(db, "squad_configs", `id=eq.${encodeURIComponent(squadId)}&limit=1`);
     if (!squadConfig) return json({ error: "Squad nao encontrada." }, 404);
-    if (squadConfig.coming_soon) {
+    if (squadConfig.coming_soon && !isDemoTester) {
       return json({ error: "Esta squad ainda nao esta disponivel.", scopeNotice: squadConfig.scope_notice }, 503);
     }
 
@@ -220,11 +223,11 @@ export async function handler(req: Request): Promise<Response> {
     );
     const isAdmin = adminRoles.length > 0;
 
-    if (!isAdmin) {
+    if (!isAdmin && !isDemoTester) {
       const subscriptions = await selectRows<{ status: string; current_period_end: string | null }>(
         db,
         "user_squad_subscriptions",
-        `user_id=eq.${userId}&squad_id=eq.${encodeURIComponent(squadId)}&status=in.(\"active\",\"trialing\")&select=status,current_period_end&limit=1`,
+        `user_id=eq.${userId}&squad_id=eq.${encodeURIComponent(squadId)}&status=in.("active","trialing")&select=status,current_period_end&limit=1`,
       );
       const now = Date.now();
       const hasEntitlement = subscriptions.some((subscription) => {

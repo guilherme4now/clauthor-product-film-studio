@@ -47,13 +47,14 @@ describe('Pacote de Natal & formatos de entrega', () => {
   });
 });
 
-describe('Tour guiado interativo (Spotlight HUD)', () => {
-  it('cobre Home, Pacote de Natal no Chat, Reels Dualidade e Saldo', () => {
-    const views = new Set(INTERACTIVE_TOUR_STEPS.map((s) => s.targetView));
-    expect(views.has('home')).toBe(true);
-    expect(views.has('studio')).toBe(true);
-    expect(views.has('reels')).toBe(true);
+describe('Tour guiado interativo (Conheça o Chat do ClauThor)', () => {
+  it('cobre as 7 etapas essenciais dentro do Chat sem tirar o usuário da conversa', () => {
+    expect(INTERACTIVE_TOUR_STEPS).toHaveLength(7);
+    expect(INTERACTIVE_TOUR_STEPS.every((s) => s.targetView === 'home')).toBe(true);
     expect(INTERACTIVE_TOUR_STEPS.every((s) => s.selector.startsWith('[data-tour="'))).toBe(true);
+    expect(INTERACTIVE_TOUR_STEPS.some((s) => s.id === 'team-selector')).toBe(true);
+    expect(INTERACTIVE_TOUR_STEPS.some((s) => s.id === 'ad-team')).toBe(true);
+    expect(INTERACTIVE_TOUR_STEPS.some((s) => s.id === 'library-btn')).toBe(true);
   });
 
   it('posiciona o cartão HUD sem sair da viewport', () => {

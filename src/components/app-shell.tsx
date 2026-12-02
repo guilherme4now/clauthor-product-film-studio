@@ -68,7 +68,6 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
-  { label: 'Vídeo Publicitário', href: '/space?view=ad-video', icon: Film, badge: 'NEW' },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Times de IA', href: '/space?view=agents', icon: CircleUserRound },
   { label: 'Histórico', href: '/space?view=history', icon: History },
@@ -77,28 +76,22 @@ const userNav: NavItem[] = [
 
 const SIDEBAR_NEWS = [
   {
-    tag: 'NEW',
-    title: 'Vídeo Publicitário IA',
-    desc: '8 agentes criam conceito, storyboard e vídeo comercial com presets cinematográficos.',
-    href: '/space?view=ad-video',
+    tag: 'EM ALTA',
+    title: 'Time Publicitário no Chat',
+    desc: 'Crie anúncios, campanhas e vídeos publicitários direto na conversa.',
+    href: '/space?view=home&team=time-publicitario',
   },
   {
-    tag: 'NEW',
+    tag: 'NOVO',
     title: 'Biblioteca de Conhecimento',
-    desc: 'Suba produtos, marcas, PDFs e URLs — todos os agentes consultam com RAG.',
+    desc: 'Organize produtos, marcas e documentos para alimentar o ClauThor.',
     href: '/space?view=library',
   },
   {
-    tag: 'NEW',
+    tag: 'POPULAR',
     title: 'Reels Studio 9:16 IA',
-    desc: 'Gere até 20 roteiros e exporte vídeos verticais com sua marca.',
+    desc: 'Gere roteiros e exporte vídeos verticais com sua marca.',
     href: '/space?view=reels',
-  },
-  {
-    tag: 'NEW',
-    title: 'Estúdio Sazonal 1-Clique',
-    desc: 'Coloque produto, família ou pets em cenários comerciais.',
-    href: '/space?view=studio',
   },
 ];
 
@@ -123,15 +116,15 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
   }
   if (pathname === '/space') {
     const viewLabels: Record<string, string> = {
-      home: 'Início',
-      'ad-video': 'Vídeo Publicitário',
-      library: 'Biblioteca de Conhecimento',
+      home: 'Chat',
+      'ad-video': 'Time Publicitário',
+      library: 'Biblioteca',
       studio: 'Criação Sazonal',
       agents: 'Times de IA',
       history: 'Histórico',
       activity: 'Acompanhamento',
       influencer: 'Influencer IA',
-      reels: 'Time de Produção de Reels IA',
+      reels: 'Time de Conteúdo',
       explore: 'Times de IA',
       integrations: 'Integrações',
       account: 'Conta',
@@ -139,7 +132,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       preview: 'Revisão',
       execution: 'Execução',
     };
-    return [{ label: 'Espaço de trabalho' }, { label: viewLabels[view ?? 'home'] ?? 'Início' }];
+    return [{ label: 'ClauThor' }, { label: viewLabels[view ?? 'home'] ?? 'Chat' }];
   }
   return [];
 }

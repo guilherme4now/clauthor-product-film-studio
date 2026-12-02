@@ -112,6 +112,7 @@ export function AgentWorkspaceLayout({
   chatOnly = false,
   liveMode = 'panel',
   teamName = 'Time ativo',
+  headerLeft,
   headerActions,
 }: {
   children: ReactNode;
@@ -125,6 +126,7 @@ export function AgentWorkspaceLayout({
   /** 'popover' keeps the conversation as the only column; Live action opens from a pill. */
   liveMode?: 'panel' | 'popover';
   teamName?: string;
+  headerLeft?: ReactNode;
   headerActions?: ReactNode;
 }) {
   const [liveOpen, setLiveOpen] = useState(false);
@@ -271,21 +273,22 @@ export function AgentWorkspaceLayout({
                 <PanelLeftOpen size={15} />
                 <span>Agentes ({roster.length})</span>
               </button>
-              <div className="aw-header-identity">
-                <span className="aw-header-team">{teamName}</span>
-                <span className="aw-header-sep" aria-hidden="true">·</span>
-                <span className="aw-header-availability">
-                  <span className={cn('aw-availability-dot', `is-${state}`)} aria-hidden="true" />
-                  {availabilityText}
-                </span>
-              </div>
+              {headerLeft ?? (
+                <div className="aw-header-identity">
+                  <span className="aw-header-team">{teamName}</span>
+                  <span className="aw-header-sep" aria-hidden="true">·</span>
+                  <span className="aw-header-availability">
+                    <span className={cn('aw-availability-dot', `is-${state}`)} aria-hidden="true" />
+                    {availabilityText}
+                  </span>
+                </div>
+              )}
             </div>
             <div className="aw-header-right">
               {headerActions && <div className="aw-header-actions">{headerActions}</div>}
-              <span className={cn('aw-live-badge', `is-${state}`)}>{stateLabel}</span>
-              <button type="button" className="aw-live-pill" aria-expanded={liveOpen} onClick={() => setLiveOpen((v) => !v)}>
+              <button type="button" className="aw-live-pill" aria-expanded={liveOpen} onClick={() => setLiveOpen((v) => !v)} title="Acompanhar agentes ao vivo">
                 <span className={cn('aw-live-dot', state === 'working' && 'is-active')} />
-                Live action
+                {state === 'working' ? 'Ao vivo' : 'Atividade'}
               </button>
             </div>
           </header>

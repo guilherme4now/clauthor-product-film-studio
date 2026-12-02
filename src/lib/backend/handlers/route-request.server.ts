@@ -1,6 +1,7 @@
 import { geminiFetch } from "./shared/gateway-fetch.server";
 import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
+import { isDemoTesterEmail } from "@/lib/auth/tester-access.server";
 // Edge Function: route-request
 // Classifies a free-text user request into a squad using Google Gemini.
 // Returns structured JSON: { squad_id, confidence, reason }
@@ -113,6 +114,7 @@ export async function handler(req: Request): Promise<Response> {
     }
     const userData = await userResponse.json();
     const userId: string = userData.id;
+    const isDemoTester = isDemoTesterEmail(typeof userData.email === "string" ? userData.email : null);
 
     const body = await req.json();
     const { text } = body as { text: string };
@@ -135,12 +137,14 @@ export async function handler(req: Request): Promise<Response> {
       });
     }
 
-    // Load active squads from DB
+    // Load active squads from DB (demo_tester can also validate squads under development)
     const squadsResp = await serviceFetch(`${supabaseUrl}/rest/v1/squad_configs?select=id,name,description,coming_soon`, {
       headers: serviceHeaders,
     });
     const squadsData = await squadsResp.json();
-    const activeSquads = (squadsData ?? []).filter((s: { coming_soon: boolean }) => !s.coming_soon);
+    const activeSquads = isDemoTester
+      ? (squadsData ?? [])
+      : (squadsData ?? []).filter((s: { coming_soon: boolean }) => !s.coming_soon);
     const squadDescriptions = activeSquads
       .map((s: { id: string; name: string; description: string }) => `- ${s.id}: ${s.name} — ${s.description}`)
       .join("\n");
@@ -206,13 +210,16 @@ ${squadDescriptions}`;
       });
     }
 
-    // Check user subscription
-    const subResp = await serviceFetch(
-      `${supabaseUrl}/rest/v1/user_squad_subscriptions?user_id=eq.${userId}&squad_id=eq.${squadId}&status=in.("active","trialing")`,
-      { headers: serviceHeaders },
-    );
-    const subData = await subResp.json();
-    const hasSubscription = (subData ?? []).length > 0;
+    // Check user subscription (demo_tester receives full server-side test entitlement)
+    let hasSubscription = isDemoTester;
+    if (!hasSubscription) {
+      const subResp = await serviceFetch(
+        `${supabaseUrl}/rest/v1/user_squad_subscriptions?user_id=eq.${userId}&squad_id=eq.${squadId}&status=in.("active","trialing")`,
+        { headers: serviceHeaders },
+      );
+      const subData = await subResp.json();
+      hasSubscription = (subData ?? []).length > 0;
+    }
 
     // Log the routing decision
     await serviceFetch(`${supabaseUrl}/rest/v1/audit_logs`, {
@@ -221,7 +228,7 @@ ${squadDescriptions}`;
       body: JSON.stringify({
         user_id: userId,
         event_type: "request_routed",
-        metadata: { text_preview: text.substring(0, 200), squad_id: squadId, confidence, reason },
+        metadata: { text_preview: text.substring(0, 200), squad_id: squadId, confidence, reason, is_demo_tester: isDemoTester },
       }),
     });
 
@@ -242,6 +249,7 @@ ${squadDescriptions}`;
       confidence,
       reason,
       has_subscription: hasSubscription,
+      is_demo_tester: isDemoTester,
     }), {
       status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

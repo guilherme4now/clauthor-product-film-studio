@@ -250,6 +250,11 @@ export function AdVideoStudio({
   const [generateVoiceover, setGenerateVoiceover] = useState(true);
   const [pollingVideo, setPollingVideo] = useState(false);
 
+  // Progressive disclosure states for cleaner Chat experience
+  const [showCustomize, setShowCustomize] = useState(false);
+  const [showMoreTabs, setShowMoreTabs] = useState(false);
+  const [showBriefingDetails, setShowBriefingDetails] = useState(false);
+
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
     try {
@@ -680,45 +685,55 @@ export function AdVideoStudio({
 
   return (
     <div className={`adv-studio ${embedded ? 'is-embedded' : ''}`}>
-      {/* Header */}
-      <header className="adv-header">
+      {/* Compact Header */}
+      <header className="adv-header is-compact">
         <div>
-          <span className="adv-eyebrow">
-            <Film size={12} /> VÍDEO PUBLICITÁRIO · 8 AGENTES ESPECIALIZADOS + RAG
-          </span>
-          <h2>Crie um vídeo publicitário com IA</h2>
-          <p>Envie seu produto e deixe o ClauThor criar o conceito, o roteiro e a direção do anúncio.</p>
+          <h2>Time Publicitário</h2>
+          <p>Posso escolher automaticamente o melhor formato, estilo e direção criativa com base no seu produto e objetivo.</p>
         </div>
         <div className="adv-header-actions">
           {onOpenLibrary && (
-            <button type="button" className="adv-btn-ghost" onClick={onOpenLibrary}>
-              <BookOpen size={14} /> Biblioteca ({products.length} produtos · {brands.length} marcas)
+            <button type="button" className="adv-btn-ghost" onClick={onOpenLibrary} title="Abrir Biblioteca de Conhecimento">
+              <BookOpen size={14} /> Biblioteca
             </button>
           )}
+          <button
+            type="button"
+            className="adv-btn-ghost"
+            onClick={() => setShowMoreTabs((prev) => !prev)}
+            aria-expanded={showMoreTabs}
+          >
+            {showMoreTabs ? 'Menos opções' : 'Mais opções'}
+          </button>
         </div>
       </header>
 
-      {/* Navigation Tabs */}
-      <div className="adv-tabs" role="tablist" aria-label="Etapas do Vídeo Publicitário">
+      {/* Primary Tabs (History & Providers revealed on demand under Mais opções) */}
+      <div className="adv-tabs" role="tablist" aria-label="Etapas do Time Publicitário">
         <button type="button" role="tab" aria-selected={tab === 'create'} className={`adv-tab ${tab === 'create' ? 'is-active' : ''}`} onClick={() => setTab('create')}>
-          <Sparkles size={14} /> Criar Anúncio
+          <Sparkles size={13} /> Novo anúncio
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'briefing'}
-          className={`adv-tab ${tab === 'briefing' ? 'is-active' : ''}`}
-          onClick={() => setTab('briefing')}
-          disabled={!activeProject}
-        >
-          <Clapperboard size={14} /> Briefing &amp; Storyboard {activeProject ? `(v${activeProject.version})` : ''}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'history'} className={`adv-tab ${tab === 'history' ? 'is-active' : ''}`} onClick={() => setTab('history')}>
-          <History size={14} /> Histórico &amp; Versões ({projects.length})
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'providers'} className={`adv-tab ${tab === 'providers' ? 'is-active' : ''}`} onClick={() => setTab('providers')}>
-          <Server size={14} /> Provedores &amp; Agentes
-        </button>
+        {activeProject && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'briefing'}
+            className={`adv-tab ${tab === 'briefing' ? 'is-active' : ''}`}
+            onClick={() => setTab('briefing')}
+          >
+            <Clapperboard size={13} /> Briefing &amp; Storyboard (v{activeProject.version})
+          </button>
+        )}
+        {showMoreTabs && (
+          <>
+            <button type="button" role="tab" aria-selected={tab === 'history'} className={`adv-tab ${tab === 'history' ? 'is-active' : ''}`} onClick={() => setTab('history')}>
+              <History size={13} /> Histórico ({projects.length})
+            </button>
+            <button type="button" role="tab" aria-selected={tab === 'providers'} className={`adv-tab ${tab === 'providers' ? 'is-active' : ''}`} onClick={() => setTab('providers')}>
+              <Server size={13} /> Provedores
+            </button>
+          </>
+        )}
       </div>
 
       {/* Notices */}
@@ -737,8 +752,8 @@ export function AdVideoStudio({
         <div className="adv-busy-banner">
           <LoaderCircle size={16} className="ms-spinner" />
           <div>
-            <strong>Os 8 agentes do ClauThor estão trabalhando…</strong>
-            <span>{busyMessage || 'Processando solicitação com a Biblioteca de Conhecimento'}</span>
+            <strong>Time Publicitário em produção…</strong>
+            <span>{busyMessage || 'Analisando produto e consultando sua Biblioteca'}</span>
           </div>
         </div>
       )}
@@ -749,19 +764,19 @@ export function AdVideoStudio({
           {/* Prompt + Product + Brand + Upload */}
           <section className="adv-card">
             <div className="adv-card-head">
-              <h3>1. Produto, Marca e Pedido</h3>
+              <h3>Briefing rápido do anúncio</h3>
               <label className="adv-switch">
                 <input type="checkbox" checked={autoDecide} onChange={(e) => setAutoDecide(e.target.checked)} />
-                <span>Decidir tudo automaticamente</span>
+                <span>Decidir automaticamente</span>
               </label>
             </div>
 
             <textarea
               className="adv-prompt-input"
-              rows={3}
+              rows={2}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder='Ex: "Crie um vídeo publicitário cinematográfico para o meu produto, voltado para mulheres de 25 a 40 anos, com foco em conversão e publicação no Instagram."'
+              placeholder='Ex: "Crie um vídeo publicitário cinematográfico para o meu produto, voltado para mulheres de 25 a 40 anos, para Instagram."'
             />
 
             <div className="adv-input-row">
@@ -1023,11 +1038,16 @@ export function AdVideoStudio({
             </div>
 
             <div className="adv-primary-cta-bar">
-              <div className="adv-cta-hint">
-                <ShieldCheck size={14} />
-                <span>
-                  Antes de gerar o vídeo, os 8 agentes entregam um <strong>briefing + storyboard editável</strong> consultando sua Biblioteca.
-                </span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="adv-btn-ghost"
+                  onClick={() => setShowCustomize((prev) => !prev)}
+                  aria-expanded={showCustomize}
+                >
+                  {showCustomize ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  Personalizar estilo ({selectedPresetIds.length} ativo{selectedPresetIds.length === 1 ? '' : 's'})
+                </button>
               </div>
               <button
                 type="button"
@@ -1036,18 +1056,19 @@ export function AdVideoStudio({
                 onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}
               >
                 {busy ? <LoaderCircle size={15} className="ms-spinner" /> : <Wand2 size={15} />}
-                <span>Criar automaticamente</span>
+                <span>Criar briefing e storyboard</span>
               </button>
             </div>
           </section>
 
-          {/* Preset Gallery (15 Built-in + User Custom Presets) */}
+          {/* Preset Gallery (15 Built-in + User Custom Presets) revealed under Personalizar */}
+          {showCustomize && (
           <section className="adv-card">
             <div className="adv-card-head">
               <div>
-                <h3>2. Presets e Referências Visuais ({presets.length})</h3>
+                <h3>Presets e Referências Visuais ({presets.length})</h3>
                 <p className="adv-card-sub">
-                  Combine 1 ou mais presets para orientar ritmo, câmera, iluminação e atmosfera — sem limitar sua criação a um único vídeo.
+                  Combine 1 ou mais estilos ou crie o seu próprio preset.
                 </p>
               </div>
               <button type="button" className="adv-btn-ghost" onClick={() => setShowNewPreset((prev) => !prev)}>
@@ -1169,6 +1190,7 @@ export function AdVideoStudio({
               })}
             </div>
           </section>
+          )}
         </div>
       )}
 
@@ -1316,7 +1338,24 @@ export function AdVideoStudio({
             </section>
           )}
 
-          {/* Knowledge Library Diagnostic + Quality Control */}
+          {/* Compact Quality & Library Summary Bar (Full diagnostics revealed via Ver detalhes) */}
+          <div className="adv-details-strip">
+            <span>
+              <strong>Controle de qualidade:</strong> {editBriefing.quality.score}% ({editBriefing.quality.status}) ·{' '}
+              <strong>Fontes da Biblioteca:</strong> {activeProject.sourcesUsed.length}
+            </span>
+            <button
+              type="button"
+              className="adv-btn-ghost"
+              onClick={() => setShowBriefingDetails((prev) => !prev)}
+              aria-expanded={showBriefingDetails}
+            >
+              {showBriefingDetails ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              {showBriefingDetails ? 'Ocultar detalhes' : 'Ver detalhes'}
+            </button>
+          </div>
+
+          {(showBriefingDetails || editBriefing.quality.status === 'bloqueado') && (
           <div className="adv-diag-grid">
             <section className="adv-card">
               <div className="adv-card-head">
@@ -1382,6 +1421,7 @@ export function AdVideoStudio({
               </ul>
             </section>
           </div>
+          )}
 
           {/* Main Briefing Details + Live Safe-Area Frame */}
           <div className="adv-briefing-main">

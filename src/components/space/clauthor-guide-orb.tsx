@@ -220,19 +220,32 @@ export function ClauthorGuideOrb({
     });
   }, [currentView]);
 
-  // First-visit non-intrusive spotlight tour invitation
+  // Listen for external requests to reopen the tour (e.g. from Account Settings / Help)
+  useEffect(() => {
+    const onOpenTour = () => {
+      setInviteVisible(false);
+      setDrawerOpen(false);
+      onSelectView('home');
+      window.setTimeout(() => setTourActive(true), 60);
+    };
+    window.addEventListener('clauthor:open-tour', onOpenTour);
+    return () => window.removeEventListener('clauthor:open-tour', onOpenTour);
+  }, [onSelectView]);
+
+  // First-visit non-intrusive tour invitation inside Chat
   useEffect(() => {
     try {
       if (localStorage.getItem(TOUR_SEEN_KEY) === 'true') return;
-      const timer = window.setTimeout(() => setInviteVisible(true), 1600);
+      const timer = window.setTimeout(() => setInviteVisible(true), 1500);
       return () => window.clearTimeout(timer);
     } catch {
       return undefined;
     }
   }, []);
 
-  const markTourSeen = () => {
+  const markTourSeen = (persist = true) => {
     setInviteVisible(false);
+    if (!persist) return;
     try {
       localStorage.setItem(TOUR_SEEN_KEY, 'true');
     } catch {
@@ -243,7 +256,8 @@ export function ClauthorGuideOrb({
   const launchTour = () => {
     setInviteVisible(false);
     setDrawerOpen(false);
-    setTourActive(true);
+    onSelectView('home');
+    window.setTimeout(() => setTourActive(true), 50);
   };
 
   const missions: MissionItem[] = [
@@ -297,41 +311,41 @@ export function ClauthorGuideOrb({
     <>
       <ClauthorInteractiveTour
         active={tourActive}
-        onClose={() => {
+        onClose={(completed, dontShowAgain) => {
           setTourActive(false);
-          markTourSeen();
+          markTourSeen(Boolean(completed || dontShowAgain));
         }}
         onNavigateView={(target) => onSelectView(target)}
         onTrySamplePrompt={onTrySamplePrompt}
       />
 
       <div className="cguide-dock">
-        {/* First-Visit Spotlight Tour Invite Card (Replaces old static tooltip) */}
+        {/* First-Visit Tour Invite Card */}
         {!drawerOpen && !tourActive && inviteVisible && (
           <div className="cguide-invite" role="status" aria-live="polite">
             <div className="cguide-invite-top">
               <span className="cguide-invite-badge">
-                <Sparkles size={11} /> TOUR AO VIVO · 45s
+                <Sparkles size={11} /> TOUR RÁPIDO · 7 ETAPAS
               </span>
               <button
                 type="button"
                 className="cguide-close-mini"
-                onClick={markTourSeen}
+                onClick={() => markTourSeen(true)}
                 aria-label="Dispensar convite do tour"
               >
                 <X size={12} />
               </button>
             </div>
-            <strong>Quer ver o Clauthor funcionando passo a passo?</strong>
+            <strong>Conheça o Chat do ClauThor</strong>
             <p>
-              Nosso tour interativo ilumina cada ferramenta real na tela — Chat, Pacote de Natal e Reels Dualidade.
+              Veja em menos de 1 minuto como escolher times, usar o Time Publicitário e consultar sua Biblioteca.
             </p>
             <div className="cguide-invite-actions">
-              <button type="button" className="cguide-btn-ghost" onClick={markTourSeen}>
-                Explorar sozinho
+              <button type="button" className="cguide-btn-ghost" onClick={() => markTourSeen(true)}>
+                Agora não
               </button>
               <button type="button" className="cguide-btn-primary" onClick={launchTour}>
-                <Play size={11} fill="currentColor" /> Iniciar Tour Guiado
+                <Play size={11} fill="currentColor" /> Começar tour
               </button>
             </div>
           </div>
