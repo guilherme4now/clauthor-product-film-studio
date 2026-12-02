@@ -92,7 +92,7 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     variants: [
       {
         eyebrow: 'CLAUTHOR · ESTÚDIO CRIATIVO IA',
-        title: ['Com um clique,', 'seu estúdio entra em ação.'],
+        title: ['Com um clique,', 'seus agentes entram em ação.'],
         description: 'Escolha o álbum de Natal ou o time ideal, envie sua foto e acompanhe cada entrega com revisão e aprovação em minutos.',
         cta: 'Ver Álbum de Natal',
       },
@@ -157,7 +157,7 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     variants: [
       {
         eyebrow: 'CLAUTHOR · AI CREATIVE STUDIO',
-        title: ['With one click,', 'your studio gets to work.'],
+        title: ['With one click,', 'your agents get to work.'],
         description: 'Pick the Christmas album or the right creative team, upload your photo, and review every asset before approving.',
         cta: 'See Christmas Album',
       },
@@ -222,7 +222,7 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     variants: [
       {
         eyebrow: 'CLAUTHOR · ESTUDIO CREATIVO IA',
-        title: ['Con un clic,', 'tu estudio entra en acción.'],
+        title: ['Con un clic,', 'tus agentes entran en acción.'],
         description: 'Elige el álbum de Navidad o el equipo ideal, sube tu foto y revisa cada entrega con aprobación en minutos.',
         cta: 'Ver Álbum de Navidad',
       },

@@ -47,7 +47,7 @@
 }
 
 .ms-home-workspace.is-live-popover.is-sidebar-collapsed {
-  grid-template-columns: 0px minmax(0, 1fr);
+  grid-template-columns: 0px minmax(0, 1fr) !important;
 }
 
 .ms-home-workspace.is-live-popover > .aw-agents {
@@ -61,15 +61,17 @@
   border-radius: 0;
   background: transparent !important;
   overflow-y: auto;
-  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, padding 200ms ease;
 }
 
 .ms-home-workspace.is-live-popover.is-sidebar-collapsed > .aw-agents {
+  width: 0 !important;
+  min-width: 0 !important;
   opacity: 0;
   pointer-events: none;
   border-right-color: transparent;
   overflow: hidden;
-  padding-inline: 0;
+  padding: 0 !important;
 }
 
 .ms-home-workspace.is-live-popover .aw-panel-heading {
@@ -859,10 +861,10 @@
 
 /* 7. Responsive Breakpoints (Tablet & Mobile) */
 @media (max-width: 1080px) {
-  .ms-home-workspace.is-live-popover {
+  .ms-home-workspace.is-live-popover:not(.is-sidebar-collapsed) {
     grid-template-columns: 232px minmax(0, 1fr);
   }
-  .ms-home-workspace.is-live-popover > .aw-agents {
+  .ms-home-workspace.is-live-popover:not(.is-sidebar-collapsed) > .aw-agents {
     width: 232px;
   }
 }

@@ -1,10 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Search, Sparkles, X } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
+import {
+  IconContactSheet,
+  IconDirectorMark,
+  IconFrame,
+  IconPetMark,
+} from '@/components/studio/studio-icons';
 import {
   searchChatTeams,
   type ChatDiscoveryFilter,
   type ChatTeamItem,
 } from '@/lib/chat/chat-teams';
+
+function TeamTriggerIcon({ team }: { team?: ChatTeamItem }) {
+  if (!team) return <IconDirectorMark size={14} strokeWidth={1.55} />;
+  if (team.albumId === 'pets' || /pet/i.test(team.id) || /pet/i.test(team.name)) {
+    return <IconPetMark size={14} strokeWidth={1.55} />;
+  }
+  if (team.mode === 'studio') {
+    return <IconContactSheet size={13} strokeWidth={1.55} />;
+  }
+  if (team.mode === 'ad-team' || team.mode === 'reels' || team.mode === 'influencer') {
+    return <IconFrame size={14} strokeWidth={1.55} />;
+  }
+  return <IconDirectorMark size={14} strokeWidth={1.55} />;
+}
 
 const DISCOVERY_TABS: Array<{ id: ChatDiscoveryFilter; label: string }> = [
   { id: 'em_alta', label: 'Em alta' },
@@ -90,7 +110,7 @@ export function ChatTeamSelector({
         title="Selecionar time especializado ou deixar no modo automático"
         onClick={() => setOpen(!open)}
       >
-        <Sparkles size={13} strokeWidth={1.7} aria-hidden="true" />
+        <TeamTriggerIcon team={selectedTeam} />
         <span className="cts-trigger-name">{selectedTeam?.name ?? 'ClauThor Geral'}</span>
         <ChevronDown size={13} strokeWidth={1.7} className="cts-chevron" aria-hidden="true" />
       </button>

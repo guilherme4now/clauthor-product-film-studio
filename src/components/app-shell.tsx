@@ -434,12 +434,21 @@ export function AppShell({
         <header className="app-header">
           <div className="app-header-left">
             <button
-              className="app-sidebar-collapse-btn md:hidden"
-              style={{ width: 36, height: 36 }}
-              onClick={() => setMobileOpen(true)}
-              aria-label="Abrir menu lateral"
+              type="button"
+              className="app-sidebar-collapse-btn"
+              style={{ width: 34, height: 34 }}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+                  setMobileOpen((v) => !v);
+                } else {
+                  toggleCollapse();
+                }
+              }}
+              aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
             >
-              <PanelLeftOpen size={18} />
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
             </button>
             <div className="app-header-breadcrumb" aria-label="Você está em">
               {crumbs.map((crumb, i) => (
