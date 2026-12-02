@@ -97,6 +97,7 @@ export interface StorageProvider {
 }
 
 const TEXT_MODEL = 'google/gemini-3.8-flash';
+const FALLBACK_TEXT_MODEL = 'google/gemini-2.5-flash';
 const VISION_MODEL = 'google/gemini-2.5-flash';
 const EMBEDDING_MODEL = 'google/gemini-embedding-001';
 const VIDEO_MODEL = 'google/veo-3.1-fast';
@@ -111,13 +112,118 @@ function formatGatewayError(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-function extractJsonBlock(raw: string): string {
+function extractMessageText(content: unknown): string {
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && 'text' in part && typeof (part as { text?: unknown }).text === 'string') {
+          return (part as { text: string }).text;
+        }
+        return '';
+      })
+      .join('')
+      .trim();
+  }
+  return '';
+}
+
+function extractBalancedJsonObject(raw: string): string {
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced?.[1]) return fenced[1].trim();
-  const firstBrace = raw.indexOf('{');
-  const lastBrace = raw.lastIndexOf('}');
-  if (firstBrace >= 0 && lastBrace > firstBrace) return raw.slice(firstBrace, lastBrace + 1);
-  return raw.trim();
+  const candidate = fenced?.[1]?.trim() || raw.trim();
+  const start = candidate.indexOf('{');
+  if (start < 0) return candidate;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < candidate.length; i++) {
+    const ch = candidate[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        return candidate.slice(start, i + 1);
+      }
+    }
+  }
+
+  const lastBrace = candidate.lastIndexOf('}');
+  if (lastBrace > start) return candidate.slice(start, lastBrace + 1);
+  return candidate.slice(start);
+}
+
+/** Escapes unescaped literal newlines/tabs/control chars inside JSON string values and removes trailing commas. */
+function repairJsonText(input: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+      } else if (ch === '\\') {
+        out += ch;
+        escaped = true;
+      } else if (ch === '"') {
+        out += ch;
+        inString = false;
+      } else if (ch === '\n') {
+        out += '\\n';
+      } else if (ch === '\r') {
+        out += '\\r';
+      } else if (ch === '\t') {
+        out += '\\t';
+      } else if (ch.charCodeAt(0) < 0x20) {
+        out += ' ';
+      } else {
+        out += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') inString = true;
+    out += ch;
+  }
+
+  // Remove trailing commas before closing } or ]
+  return out.replace(/,\s*([}\]])/g, '$1');
+}
+
+export function parseLenientJson<T>(raw: string): { ok: true; data: T } | { ok: false; reason: string } {
+  if (!raw || !raw.trim()) return { ok: false, reason: 'empty_response' };
+  const extracted = extractBalancedJsonObject(raw);
+
+  try {
+    return { ok: true, data: JSON.parse(extracted) as T };
+  } catch {
+    // Attempt repair for common LLM JSON quirks (unescaped newlines, trailing commas)
+  }
+
+  try {
+    const repaired = repairJsonText(extracted);
+    return { ok: true, data: JSON.parse(repaired) as T };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : 'invalid_json' };
+  }
 }
 
 export const textAIProvider: TextAIProvider = {
@@ -132,8 +238,7 @@ export const textAIProvider: TextAIProvider = {
           { role: 'user', content: userPrompt },
         ],
       });
-      const content = response.choices?.[0]?.message?.content;
-      const text = typeof content === 'string' ? content.trim() : '';
+      const text = extractMessageText(response.choices?.[0]?.message?.content);
       if (!text) return { ok: false, error: 'A IA não retornou resposta para esta etapa.' };
       return { ok: true, text };
     } catch (error) {
@@ -147,20 +252,45 @@ export const textAIProvider: TextAIProvider = {
     maxTokens?: number;
     temperature?: number;
   }) {
-    const { systemPrompt, userPrompt, maxTokens = 3200, temperature = 0.35 } = input;
-    const res = await this.generateText({
-      systemPrompt: `${systemPrompt}\n\nIMPORTANTE: Responda EXCLUSIVAMENTE com um JSON válido, sem markdown extra e sem texto fora do objeto JSON.`,
-      userPrompt,
-      maxTokens,
-      temperature,
-    });
-    if (!res.ok) return res;
-    try {
-      const parsed = JSON.parse(extractJsonBlock(res.text)) as T;
-      return { ok: true as const, data: parsed, rawText: res.text };
-    } catch {
-      return { ok: false as const, error: 'A IA retornou uma estrutura inválida. Tente gerar novamente.' };
+    const { systemPrompt, userPrompt, maxTokens = 5600, temperature = 0.35 } = input;
+    const strictSystem = `${systemPrompt}\n\nIMPORTANTE: Responda EXCLUSIVAMENTE com um objeto JSON válido (RFC 8259), sem markdown, sem comentários e sem texto fora do JSON. Mantenha os campos concisos e objetivos.`;
+
+    const modelsToTry = [
+      { model: TEXT_MODEL, temp: temperature },
+      { model: FALLBACK_TEXT_MODEL, temp: Math.min(temperature, 0.25) },
+    ] as const;
+
+    let lastError = 'Não foi possível estruturar o roteiro agora. Tente novamente.';
+
+    for (const attempt of modelsToTry) {
+      try {
+        const response = await generateChatCompletion({
+          model: attempt.model,
+          temperature: attempt.temp,
+          max_tokens: maxTokens,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: strictSystem },
+            { role: 'user', content: userPrompt },
+          ],
+        });
+        const text = extractMessageText(response.choices?.[0]?.message?.content);
+        const parsed = parseLenientJson<T>(text);
+        if (parsed.ok) {
+          return { ok: true as const, data: parsed.data, rawText: text };
+        }
+        console.error('[textAIProvider.generateJson] parse failed', attempt.model, parsed.reason, text.slice(0, 260));
+        lastError = 'Não foi possível estruturar o roteiro nesta tentativa. Tente gerar novamente.';
+      } catch (error) {
+        console.error('[textAIProvider.generateJson] gateway error', attempt.model, error);
+        if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+          return { ok: false as const, error: formatGatewayError(error, 'Erro ao consultar o provedor de texto') };
+        }
+        lastError = formatGatewayError(error, 'Erro ao consultar o provedor de texto');
+      }
     }
+
+    return { ok: false as const, error: lastError };
   },
 };
 

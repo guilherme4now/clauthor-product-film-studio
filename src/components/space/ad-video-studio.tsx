@@ -104,6 +104,7 @@ export function AdVideoStudio({
   initialProductId = null,
   initialBrandId = null,
   externalPrompt,
+  externalImageBatch,
   onActivityChange,
   onAssistantReply,
   onOpenLibrary,
@@ -112,6 +113,7 @@ export function AdVideoStudio({
   initialProductId?: string | null;
   initialBrandId?: string | null;
   externalPrompt?: { id: number; text: string };
+  externalImageBatch?: { id: number; files: File[] };
   onActivityChange?: (activity: ActivityPayload) => void;
   onAssistantReply?: (text: string) => void;
   onOpenLibrary?: () => void;
@@ -125,6 +127,7 @@ export function AdVideoStudio({
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const lastExternalPromptId = useRef<number>(0);
+  const lastExternalImageBatchId = useRef<number>(0);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -198,11 +201,11 @@ export function AdVideoStudio({
     if (initialBrandId) setSelectedBrandId(initialBrandId);
   }, [initialProductId, initialBrandId]);
 
-  const handleProductImageFiles = async (files: FileList | null) => {
+  const handleProductImageFiles = useCallback(async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setErrorText('');
     const next: UploadedProductImage[] = [];
-    for (const file of Array.from(files).slice(0, 3 - productImages.length)) {
+    for (const file of Array.from(files).slice(0, 3)) {
       if (!file.type.startsWith('image/')) continue;
       if (file.size > 8 * 1024 * 1024) {
         setErrorText(`"${file.name}" excede 8 MB.`);
@@ -219,8 +222,22 @@ export function AdVideoStudio({
     }
     if (next.length > 0) {
       setProductImages((prev) => [...prev, ...next].slice(0, 3));
+      setStage('canvas');
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (
+      !externalImageBatch ||
+      externalImageBatch.id === 0 ||
+      externalImageBatch.id === lastExternalImageBatchId.current ||
+      externalImageBatch.files.length === 0
+    ) {
+      return;
+    }
+    lastExternalImageBatchId.current = externalImageBatch.id;
+    void handleProductImageFiles(externalImageBatch.files);
+  }, [externalImageBatch, handleProductImageFiles]);
 
   const triggerBriefingGeneration = useCallback(
     async (options?: {
@@ -520,11 +537,11 @@ export function AdVideoStudio({
         }}
       />
 
-      {/* Razor-minimal top bar */}
+      {/* Razor-minimal top bar (no redundant team title when embedded in chat) */}
       <header className="vc-topbar">
         <div className="vc-brand">
           <span className={`vc-dot ${busy || isRendering ? 'is-live' : ''}`} aria-hidden="true" />
-          <strong>Time Publicitário</strong>
+          <strong>{embedded ? 'Estúdio de Vídeo' : 'Time Publicitário'}</strong>
           <span className="vc-engine-tag">Veo 3.1</span>
         </div>
 
@@ -674,10 +691,20 @@ export function AdVideoStudio({
                       <Plus size={15} />
                     </button>
                   )}
+                  <div className="vc-media-info">
+                    <strong>{productImages.length === 1 ? productImages[0].name : `${productImages.length} ângulos carregados`}</strong>
+                    <span>
+                      <CheckCircle2 size={11} /> Rótulo e embalagem preservados
+                    </span>
+                  </div>
                 </div>
-                <span className="vc-preserved-tag">
-                  <CheckCircle2 size={12} /> Produto pronto
-                </span>
+                <button
+                  type="button"
+                  className="vc-pill-btn"
+                  onClick={() => imageInputRef.current?.click()}
+                >
+                  Trocar foto
+                </button>
               </div>
             )}
 
@@ -900,24 +927,19 @@ export function AdVideoStudio({
             </div>
           )}
 
-          {/* Whisper-quiet 1-click starters + chat hint */}
-          <div className="vc-footer-hint">
-            <div className="vc-starters">
-              {QUICK_DIRECTIONS.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  className="vc-starter-pill"
-                  onClick={() => void triggerBriefingGeneration({ overridePrompt: item.prompt, variationMode: 'new' })}
-                >
-                  <Film size={11} strokeWidth={1.7} />
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </div>
-            {embedded && (
-              <p className="vc-whisper">Ou escreva sua ideia no campo de mensagem abaixo.</p>
-            )}
+          {/* 1-click creative direction pills */}
+          <div className="vc-starters">
+            {QUICK_DIRECTIONS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                className="vc-starter-pill"
+                onClick={() => void triggerBriefingGeneration({ overridePrompt: item.prompt, variationMode: 'new' })}
+              >
+                <Film size={11} strokeWidth={1.7} />
+                <span>{item.label}</span>
+              </button>
+            ))}
           </div>
         </div>
       )}

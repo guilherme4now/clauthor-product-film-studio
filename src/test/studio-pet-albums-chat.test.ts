@@ -151,4 +151,24 @@ describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => 
   it('resolve a nova aba albums no Admin', () => {
     expect(resolveAdminTab('albums')).toBe('albums');
   });
+
+  it('recupera JSON da IA com cercas markdown, vírgulas extras e quebras de linha literais', async () => {
+    const { parseLenientJson } = await import('@/lib/ai/providers.server');
+
+    const fenced = 'Aqui está o JSON:\n```json\n{"adName": "Bleu Noir", "storyboard": [{"sceneNumber": 1,}],}\n```';
+    const r1 = parseLenientJson<{ adName: string; storyboard: Array<{ sceneNumber: number }> }>(fenced);
+    expect(r1.ok).toBe(true);
+    if (r1.ok) {
+      expect(r1.data.adName).toBe('Bleu Noir');
+      expect(r1.data.storyboard[0]?.sceneNumber).toBe(1);
+    }
+
+    const multilineString = '{"adName": "Perfume Luxo", "script": "Linha 1\nLinha 2"}';
+    const r2 = parseLenientJson<{ adName: string; script: string }>(multilineString);
+    expect(r2.ok).toBe(true);
+    if (r2.ok) {
+      expect(r2.data.script).toContain('Linha 1');
+      expect(r2.data.script).toContain('Linha 2');
+    }
+  });
 });

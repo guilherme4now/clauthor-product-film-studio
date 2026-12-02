@@ -185,7 +185,11 @@ export function AgentWorkspaceLayout({
       <aside className="aw-agents" aria-label="Agentes do time" data-tour="agents-rail">
         <div className="aw-panel-heading">
           <div className="aw-panel-heading-title">
-            <span className="aw-eyebrow">C-SUITE · SEU TIME</span>
+            <span className="aw-eyebrow">
+              {roster.some((a) => /\b(ceo|cdo|cmo|cfo|cto)\b/i.test(`${a.name} ${a.role}`))
+                ? 'C-SUITE · SEU TIME'
+                : teamName.toUpperCase()}
+            </span>
             <h3>Agentes</h3>
           </div>
           <div className="aw-panel-heading-actions">
@@ -201,17 +205,19 @@ export function AgentWorkspaceLayout({
           </div>
         </div>
 
-        {/* Ultra-minimalist C-Suite ribbon ABOVE the agent roster */}
-        <div className="aw-csuite-ribbon" title="Diretoria C-Suite ativa orquestrando as entregas">
-          <span className={cn('aw-csuite-pulse', state === 'working' && 'is-working')} aria-hidden="true" />
-          <div className="aw-csuite-codes">
-            <span>CEO</span>
-            <span>CDO</span>
-            <span>CMO</span>
-            <span>CFO</span>
-            <span>CTO</span>
+        {/* Ultra-minimalist C-Suite ribbon ONLY when C-Suite executives are in the active roster */}
+        {roster.some((a) => /\b(ceo|cdo|cmo|cfo|cto)\b/i.test(`${a.name} ${a.role}`)) && (
+          <div className="aw-csuite-ribbon" title="Diretoria C-Suite ativa orquestrando as entregas">
+            <span className={cn('aw-csuite-pulse', state === 'working' && 'is-working')} aria-hidden="true" />
+            <div className="aw-csuite-codes">
+              <span>CEO</span>
+              <span>CDO</span>
+              <span>CMO</span>
+              <span>CFO</span>
+              <span>CTO</span>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="aw-agent-list">
           {roster.map((agent, index) => {

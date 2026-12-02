@@ -311,6 +311,7 @@ function SpaceContent() {
   );
   const [adVideoActivity, setAdVideoActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const [adVideoPrompt, setAdVideoPrompt] = useState({ id: 0, text: '' });
+  const [adVideoImageBatch, setAdVideoImageBatch] = useState<{ id: number; files: File[] }>({ id: 0, files: [] });
   const [adPreselect, setAdPreselect] = useState<{ productId: string | null; brandId: string | null }>({ productId: null, brandId: null });
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
   const [workspaceAccess, setWorkspaceAccess] = useState<WorkspaceCapabilities | null>(null);
@@ -411,7 +412,17 @@ function SpaceContent() {
 
   const handleHomeFileUpload = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
-    for (const file of Array.from(files)) await uploadHomeFile(file);
+    const allFiles = Array.from(files);
+    if (view === 'ad-video') {
+      const imageFiles = allFiles.filter((file) => file.type.startsWith('image/'));
+      const otherFiles = allFiles.filter((file) => !file.type.startsWith('image/'));
+      if (imageFiles.length > 0) {
+        setAdVideoImageBatch((current) => ({ id: current.id + 1, files: imageFiles }));
+      }
+      for (const file of otherFiles) await uploadHomeFile(file);
+      return;
+    }
+    for (const file of allFiles) await uploadHomeFile(file);
   };
 
   const uploadHomeFile = async (file: File) => {
@@ -1312,6 +1323,7 @@ function SpaceContent() {
                           initialProductId={adPreselect.productId}
                           initialBrandId={adPreselect.brandId}
                           externalPrompt={adVideoPrompt}
+                          externalImageBatch={adVideoImageBatch}
                           onActivityChange={setAdVideoActivity}
                           onAssistantReply={(reply) => addConversationMessage('assistant', reply)}
                           onOpenLibrary={() => setView('library')}

@@ -411,8 +411,8 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     const aiResult = await textAIProvider.generateJson<Omit<AdBriefing, 'formatId' | 'durationSeconds' | 'productionModes' | 'referencesUsed' | 'quality'>>({
       systemPrompt,
       userPrompt,
-      maxTokens: 3800,
-      temperature: input.variationMode === 'another_idea' ? 0.72 : 0.45,
+      maxTokens: 6144,
+      temperature: input.variationMode === 'another_idea' ? 0.65 : 0.38,
     });
 
     if (!aiResult.ok) {
