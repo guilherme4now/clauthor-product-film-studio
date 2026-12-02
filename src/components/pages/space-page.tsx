@@ -17,9 +17,9 @@ import { REELS_AGENTS } from '@/lib/reels/reels-types';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
-  AlertCircle, ArrowRight, ArrowUp, BarChart3, Check, CheckCircle2, ChevronRight,
+  AlertCircle, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
   Clapperboard, Clock, Compass,
-  CreditCard, FileText, Flame, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
+  CreditCard, FileText, Film, Flame, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Paperclip, RefreshCw, Scale, Search, Settings, ShieldCheck, Sparkles,
   TrendingUp, UserRound, Video, X, Zap,
 } from 'lucide-react';
@@ -44,6 +44,7 @@ import { CreativesLibraryPanel } from '@/components/space/creatives-library-pane
 import { QuickBrandOnboarding } from '@/components/space/quick-brand-onboarding';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 import { SEASONAL_STUDIO_AGENTS, type StudioWorkspaceActivity } from '@/lib/studio/format-export';
+import { AD_STUDIO_AGENTS } from '@/lib/ad-studio/types';
 
 const SeasonalStudioPanel = lazy(() =>
   import('@/components/studio/seasonal-studio-panel').then((m) => ({ default: m.SeasonalStudioPanel }))
@@ -60,8 +61,29 @@ const ReelsStudio = lazy(() =>
 const AccountCenter = lazy(() =>
   import('@/components/space/account-center').then((m) => ({ default: m.AccountCenter }))
 );
+const AdVideoStudio = lazy(() =>
+  import('@/components/space/ad-video-studio').then((m) => ({ default: m.AdVideoStudio }))
+);
+const KnowledgeLibraryPanel = lazy(() =>
+  import('@/components/space/knowledge-library-panel').then((m) => ({ default: m.KnowledgeLibraryPanel }))
+);
 
-type View = 'home' | 'studio' | 'influencer' | 'reels' | 'briefing' | 'preview' | 'execution' | 'explore' | 'integrations' | 'account' | 'agents' | 'history' | 'activity';
+type View =
+  | 'home'
+  | 'ad-video'
+  | 'library'
+  | 'studio'
+  | 'influencer'
+  | 'reels'
+  | 'briefing'
+  | 'preview'
+  | 'execution'
+  | 'explore'
+  | 'integrations'
+  | 'account'
+  | 'agents'
+  | 'history'
+  | 'activity';
 
 type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
 type Profile = {
@@ -77,14 +99,31 @@ type RunTeamResponse = {
   totalTokensUsed?: number;
   scopeNotice?: string; limitationsNotice?: string;
   reviewRules?: string[]; approvalRequiredFor?: string[];
+  knowledgeSources?: Array<{ documentTitle: string; sectionLabel: string; snippet: string; relevanceScore: number; updatedAt: string }>;
 };
 type TeamSetting = { squad_id: string; is_active: boolean };
 type TeamSubscription = { squad_id: string; status: string };
 
 const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Escala', enterprise: 'Enterprise' };
 
-const VIEWS: View[] = ['home', 'studio', 'influencer', 'reels', 'briefing', 'preview', 'execution', 'explore', 'integrations', 'account', 'agents', 'history', 'activity'];
-const CONVERSATION_VIEWS: View[] = ['home', 'studio', 'influencer', 'reels'];
+const VIEWS: View[] = [
+  'home',
+  'ad-video',
+  'library',
+  'studio',
+  'influencer',
+  'reels',
+  'briefing',
+  'preview',
+  'execution',
+  'explore',
+  'integrations',
+  'account',
+  'agents',
+  'history',
+  'activity',
+];
+const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'influencer', 'reels'];
 const readView = (raw: string | null): View => {
   if (raw === 'explore') return 'agents';
   return VIEWS.includes(raw as View) ? (raw as View) : 'home';
@@ -241,6 +280,9 @@ function SpaceContent() {
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
+  const [adVideoActivity, setAdVideoActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
+  const [adVideoPrompt, setAdVideoPrompt] = useState({ id: 0, text: '' });
+  const [adPreselect, setAdPreselect] = useState<{ productId: string | null; brandId: string | null }>({ productId: null, brandId: null });
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -578,9 +620,26 @@ function SpaceContent() {
       return;
     }
 
+    // Conversational commands inside active Vídeo Publicitário
+    if (view === 'ad-video') {
+      setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
     // Conversational commands inside active Pacote de Natal / Estúdio
     if (view === 'studio') {
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
+    // Instant in-chat open when user asks for Vídeo Publicitário
+    if (/\b(vídeo publicitário|video publicitario|anúncio cinematográfico|anuncio cinematografico|comercial para o meu produto|criar um anúncio em vídeo|anuncio em video)\b/i.test(submittedText)) {
+      addConversationMessage(
+        'assistant',
+        'Abri o Estúdio de Vídeo Publicitário aqui na conversa! Os 8 agentes já estão montando seu conceito, roteiro, storyboard e controle de qualidade consultando sua Biblioteca.',
+      );
+      setView('ad-video');
+      setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
@@ -807,30 +866,36 @@ function SpaceContent() {
   const isConversationView = CONVERSATION_VIEWS.includes(view);
   const conversationTeam = view === 'reels' ? reelsTeam : view === 'influencer' ? influencerTeam : null;
   const conversationActivity =
-    view === 'reels'
-      ? reelsActivity
-      : view === 'studio'
-        ? studioActivity
-        : view === 'influencer'
-          ? influencerActivity
-          : { state: routing ? 'working' as const : 'idle' as const, activeStep: 0, request: '' };
+    view === 'ad-video'
+      ? adVideoActivity
+      : view === 'reels'
+        ? reelsActivity
+        : view === 'studio'
+          ? studioActivity
+          : view === 'influencer'
+            ? influencerActivity
+            : { state: routing ? 'working' as const : 'idle' as const, activeStep: 0, request: '' };
   const conversationRoster =
-    view === 'reels'
-      ? REELS_AGENTS.map((agent) => ({ ...agent, color: reelsTeam?.accent ?? '#e53950' }))
-      : view === 'studio'
-        ? SEASONAL_STUDIO_AGENTS
-        : conversationTeam?.agents.map((agent, index) => ({
-            id: `${conversationTeam.id}-${index}`,
-            name: agent.name,
-            role: agent.role,
-            activity: conversationTeam.executionSteps[index] ?? agent.role,
-            color: conversationTeam.accent,
-          }));
+    view === 'ad-video'
+      ? AD_STUDIO_AGENTS
+      : view === 'reels'
+        ? REELS_AGENTS.map((agent) => ({ ...agent, color: reelsTeam?.accent ?? '#e53950' }))
+        : view === 'studio'
+          ? SEASONAL_STUDIO_AGENTS
+          : conversationTeam?.agents.map((agent, index) => ({
+              id: `${conversationTeam.id}-${index}`,
+              name: agent.name,
+              role: agent.role,
+              activity: conversationTeam.executionSteps[index] ?? agent.role,
+              color: conversationTeam.accent,
+            }));
   const lastUserMessage = [...conversationMessages].reverse().find((message) => message.role === 'user')?.text ?? '';
 
   const legalTeam = allTeams.find((t) => t.id === 'squad-juridico');
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
+    'ad-video': 'Vídeo Publicitário IA',
+    library: 'Biblioteca de Conhecimento',
     studio: 'Pacote de Natal & Álbum',
     influencer: 'Time de Influencer IA',
     reels: 'Time de Produção de Reels IA',
@@ -880,15 +945,17 @@ function SpaceContent() {
               className="ms-home-workspace"
               liveMode="popover"
               teamName={
-                view === 'reels'
-                  ? 'Produção de Reels IA'
-                  : view === 'studio'
-                    ? 'Pacote de Natal & Álbum'
-                    : view === 'influencer'
-                      ? 'Influencer IA'
-                      : view === 'explore'
-                        ? 'Times de Agentes'
-                        : 'Clauthor Studio'
+                view === 'ad-video'
+                  ? 'Vídeo Publicitário IA'
+                  : view === 'reels'
+                    ? 'Produção de Reels IA'
+                    : view === 'studio'
+                      ? 'Pacote de Natal & Álbum'
+                      : view === 'influencer'
+                        ? 'Influencer IA'
+                        : view === 'explore'
+                          ? 'Times de Agentes'
+                          : 'Clauthor Studio'
               }
               headerActions={workspaceChips}
               liveContent={view === 'influencer' && influencerActivity.video ? (
@@ -976,6 +1043,22 @@ function SpaceContent() {
                           );
                         })}
                       </div>
+                    </section>
+                  )}
+
+                  {view === 'ad-video' && (
+                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Vídeo Publicitário com IA dentro do chat">
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio de Vídeo Publicitário…</p></div>}>
+                        <AdVideoStudio
+                          embedded
+                          initialProductId={adPreselect.productId}
+                          initialBrandId={adPreselect.brandId}
+                          externalPrompt={adVideoPrompt}
+                          onActivityChange={setAdVideoActivity}
+                          onAssistantReply={(reply) => addConversationMessage('assistant', reply)}
+                          onOpenLibrary={() => setView('library')}
+                        />
+                      </Suspense>
                     </section>
                   )}
 
@@ -1080,9 +1163,11 @@ function SpaceContent() {
                     value={freeText}
                     onChange={(e) => setFreeText(e.target.value)}
                     placeholder={
-                      view === 'studio'
-                        ? 'Peça no chat: "formato stories", "formato feed", "disparar todos os prompts"…'
-                        : 'Escreva, cole ou arraste imagens, vídeos e documentos…'
+                      view === 'ad-video'
+                        ? 'Descreva o vídeo publicitário: produto, público, objetivo e canal (ex: Instagram Reels)…'
+                        : view === 'studio'
+                          ? 'Peça no chat: "formato stories", "formato feed", "disparar todos os prompts"…'
+                          : 'Escreva, cole ou arraste imagens, vídeos e documentos…'
                     }
                     rows={1}
                     disabled={routing}
@@ -1095,7 +1180,8 @@ function SpaceContent() {
                         {homeUploading ? <LoaderCircle size={14} className="ms-spinner" /> : <Paperclip size={14} />}<span>Anexar</span>
                         <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
                       </label>
-                      <button type="button" className="ms-chat-tool" onClick={() => setFreeText('Quero criar uma imagem comercial para minhas redes sociais. Pode me ajudar com o briefing?')}><Images size={14} /> <span>Criar imagem</span></button>
+                      <button type="button" className="ms-chat-tool" onClick={() => setView('ad-video')}><Film size={14} /> <span>Vídeo Publicitário</span></button>
+                      <button type="button" className="ms-chat-tool" onClick={() => setView('library')}><BookOpen size={14} /> <span>Biblioteca</span></button>
                       <span className="ms-chat-hero-hint">Enter para enviar · Shift+Enter para nova linha</span>
                     </div>
                     <button className="ms-chat-hero-send" onClick={() => routeFreeText(freeText)} disabled={routing || homeUploading || !freeText.trim()}>
@@ -1120,6 +1206,14 @@ function SpaceContent() {
                     'Abri o Pacote de Natal & Álbum aqui no chat! Escolha o formato (Reels, Stories ou Feed), envie a foto do produto e dispare todos os cenários de uma vez.',
                   );
                   setView('studio');
+                };
+                const openAdVideoInChat = () => {
+                  addConversationMessage('user', 'Quero criar um vídeo publicitário profissional com IA para meu produto.');
+                  addConversationMessage(
+                    'assistant',
+                    'Abri o Vídeo Publicitário aqui na conversa! Envie seu produto ou escolha na Biblioteca, selecione presets e receba conceito, roteiro, storyboard e controle de qualidade antes de gerar.',
+                  );
+                  setView('ad-video');
                 };
                 const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
                   { id: 'all', label: 'Destaques' },
@@ -1147,6 +1241,22 @@ function SpaceContent() {
                     <div className="ms-mission-grid" aria-label="Modelos prontos com um clique">
                       {templateArea === 'all' && (
                         <>
+                          <button type="button" className="ms-mission-card" onClick={openAdVideoInChat}>
+                            <span className="ms-mission-icon"><Film size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">NOVO · 8 AGENTES</em>
+                              <strong>Vídeo Publicitário com IA</strong>
+                              <span>15 presets cinematográficos, storyboard, QA e Veo 3.1</span>
+                            </div>
+                          </button>
+                          <button type="button" className="ms-mission-card" onClick={() => setView('library')}>
+                            <span className="ms-mission-icon"><BookOpen size={16} /></span>
+                            <div>
+                              <em className="ms-mission-tag">RAG · CONHECIMENTO</em>
+                              <strong>Biblioteca de Conhecimento</strong>
+                              <span>Produtos, marcas, PDFs e URLs alimentando todos os agentes</span>
+                            </div>
+                          </button>
                           {reelsTeam && (
                             <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
                               <span className="ms-mission-icon"><Clapperboard size={16} /></span>
@@ -1163,30 +1273,6 @@ function SpaceContent() {
                               <em className="ms-mission-tag">NATAL · NO CHAT</em>
                               <strong>Pacote de Natal &amp; Álbum</strong>
                               <span>1 produto dispara todas as artes (Reels, Feed, Stories)</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Monte uma campanha completa 360° para meu produto: estratégia, direção de design dos criativos, 5 anúncios Meta/Google e copy de alta conversão.')}
-                          >
-                            <span className="ms-mission-icon"><Megaphone size={16} /></span>
-                            <div>
-                              <em className="ms-mission-tag">MARKETING · 360°</em>
-                              <strong>Campanha Completa (Design + Copy)</strong>
-                              <span>Direção visual, criativos, oferta e textos</span>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Atue como CFO do Lucro: analise minha precificação, margem líquida, ponto de equilíbrio e quanto posso investir em tráfego pago com segurança.')}
-                          >
-                            <span className="ms-mission-icon"><BarChart3 size={16} /></span>
-                            <div>
-                              <em className="ms-mission-tag">FINANÇAS · CFO</em>
-                              <strong>Raio-X de Lucro &amp; Margem</strong>
-                              <span>Precificação, ponto de equilíbrio, CAC e ROAS</span>
                             </div>
                           </button>
                         </>
@@ -1347,6 +1433,22 @@ function SpaceContent() {
 
             </div>
             </AgentWorkspaceLayout>
+          )}
+
+          {/* ── Biblioteca de Conhecimento (RAG, Produtos, Marcas & Documentos) ── */}
+          {view === 'library' && (
+            <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Biblioteca de Conhecimento…</p></div>}>
+              <KnowledgeLibraryPanel
+                onCreateAdWithProduct={(productId, brandId) => {
+                  setAdPreselect({ productId, brandId: brandId ?? null });
+                  addConversationMessage(
+                    'assistant',
+                    'Abri o Vídeo Publicitário já conectado ao produto selecionado na sua Biblioteca de Conhecimento!',
+                  );
+                  setView('ad-video');
+                }}
+              />
+            </Suspense>
           )}
 
           {/* ── Unified Times de IA view (Agentes + Explorar) ── */}
@@ -1629,6 +1731,23 @@ function SpaceContent() {
                 <div className="bw-msg bw-msg-wide">
                   <span className="bw-author">Resultado</span>
                   {activeTeam ? <StructuredResult text={executionResult.finalOutput} team={activeTeam} /> : <p className="bw-prewrap">{executionResult.finalOutput}</p>}
+                </div>
+              )}
+
+              {executionResult?.knowledgeSources && executionResult.knowledgeSources.length > 0 && (
+                <div className="bw-msg bw-msg-wide">
+                  <span className="bw-author">Fontes utilizadas nesta resposta (Biblioteca de Conhecimento)</span>
+                  <div className="adv-source-list" style={{ marginTop: 6 }}>
+                    {executionResult.knowledgeSources.map((src, idx) => (
+                      <div key={`${src.documentTitle}-${idx}`} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)' }}>
+                        <strong style={{ fontSize: 12 }}>{src.documentTitle}</strong>
+                        <span style={{ display: 'block', fontSize: 11, color: 'var(--text-3)' }}>
+                          {src.sectionLabel} · relevância {Math.round(src.relevanceScore * 100)}%
+                        </span>
+                        <p style={{ fontSize: 11.5, marginTop: 4, color: 'var(--text-2)' }}>{src.snippet}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

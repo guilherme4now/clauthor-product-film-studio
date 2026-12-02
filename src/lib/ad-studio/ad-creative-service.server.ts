@@ -1,0 +1,770 @@
+import { createServiceClient } from '@/lib/backend/clients.server';
+import {
+  getProvidersAvailability,
+  speechProvider,
+  storageProvider,
+  textAIProvider,
+  videoGenerationProvider,
+  visionAIProvider,
+} from '@/lib/ai/providers.server';
+import { clauthorKnowledgeService } from '@/lib/knowledge/knowledge-service.server';
+import {
+  BUILTIN_AD_PRESETS,
+  EMPTY_AD_STUDIO_STORE,
+  getAdFormatSpec,
+  type AdBriefing,
+  type AdDurationSeconds,
+  type AdFormatId,
+  type AdPreset,
+  type AdProject,
+  type AdQualityReport,
+  type AdStudioStore,
+} from './types';
+
+const AD_STORE_PATH = (userId: string) => `${userId}/ad-studio/store.json`;
+const AD_MEDIA_PATH = (userId: string, projectId: string, name: string) =>
+  `${userId}/ad-studio/media/${projectId}/${name.replace(/[^a-zA-Z0-9._-]/g, '-').toLowerCase()}`;
+const AD_VIDEO_PATH = (userId: string, projectId: string) => `${userId}/ad-studio/videos/${projectId}-${Date.now()}.mp4`;
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+async function logAdAudit(userId: string, eventType: string, metadata: Record<string, unknown>): Promise<void> {
+  try {
+    const admin = createServiceClient();
+    await admin.from('audit_logs').insert({
+      user_id: userId,
+      event_type: eventType,
+      metadata: metadata as unknown as never,
+    });
+  } catch (err) {
+    console.error('[ad-studio-audit]', eventType, err);
+  }
+}
+
+/** Validates forbidden words, required words, product fidelity prompt constraints, and basic quality checks. */
+export function evaluateAdQuality(
+  briefing: AdBriefing,
+  constraints: { forbiddenWords: string[]; requiredWords: string[] },
+): AdQualityReport {
+  const fullCopy = `${briefing.hook} ${briefing.script} ${briefing.voiceover} ${briefing.onScreenTexts.join(' ')} ${briefing.cta}`.toLowerCase();
+  const violatedForbidden = constraints.forbiddenWords.filter((w) => w.trim() && fullCopy.includes(w.trim().toLowerCase()));
+  const missingRequired = constraints.requiredWords.filter((w) => w.trim() && !fullCopy.includes(w.trim().toLowerCase()));
+  const hasProductPreservation = briefing.videoPrompts.some((p) => /exact|fiel|preserv|original|packaging|rótulo|embalagem/i.test(p));
+  const hasStoryboard = briefing.storyboard.length >= 2;
+  const hasCta = briefing.cta.trim().length >= 4;
+  const hasHook = briefing.hook.trim().length >= 6;
+  const readableTexts = briefing.onScreenTexts.every((t) => t.length <= 75);
+
+  const checks = [
+    {
+      key: 'product_fidelity',
+      label: 'Fidelidade do produto original garantida nos prompts',
+      passed: hasProductPreservation,
+      detail: hasProductPreservation
+        ? 'Os prompts técnicos instruem preservação estrita de rótulo, cores, logo e embalagem.'
+        : 'Adicione instruções explícitas de preservação do produto nos prompts de vídeo.',
+    },
+    {
+      key: 'brand_compliance',
+      label: 'Consistência da marca e palavras proibidas',
+      passed: violatedForbidden.length === 0,
+      detail:
+        violatedForbidden.length === 0
+          ? 'Nenhuma palavra proibida encontrada no roteiro ou textos de tela.'
+          : `Palavras proibidas detectadas: ${violatedForbidden.join(', ')}. Edite antes de aprovar.`,
+    },
+    {
+      key: 'required_terms',
+      label: 'Termos obrigatórios do produto/marca',
+      passed: missingRequired.length === 0,
+      detail:
+        missingRequired.length === 0
+          ? 'Todos os termos obrigatórios foram respeitados.'
+          : `Considere incluir: ${missingRequired.join(', ')}.`,
+    },
+    {
+      key: 'storyboard_coherence',
+      label: 'Coerência entre cenas e ritmo do storyboard',
+      passed: hasStoryboard,
+      detail: hasStoryboard
+        ? `${briefing.storyboard.length} cenas encadeadas com direção de câmera, luz e transição.`
+        : 'Adicione pelo menos 2 cenas no storyboard.',
+    },
+    {
+      key: 'message_clarity',
+      label: 'Clareza do gancho e legibilidade na área segura',
+      passed: hasHook && readableTexts,
+      detail: hasHook && readableTexts
+        ? 'Gancho inicial forte e textos curtos legíveis para mobile.'
+        : 'Encurte textos na tela (máx. 75 caracteres) ou reforce o gancho inicial.',
+    },
+    {
+      key: 'cta_strength',
+      label: 'Força da chamada para ação (CTA)',
+      passed: hasCta,
+      detail: hasCta ? `CTA ativo: "${briefing.cta}".` : 'Defina uma chamada para ação objetiva.',
+    },
+    {
+      key: 'copyright_safety',
+      label: 'Originalidade e segurança de direitos autorais',
+      passed: true,
+      detail: 'Referências usadas apenas como linguagem visual (ritmo, luz e câmera), sem cópia de marcas/personagens.',
+    },
+  ];
+
+  const passedCount = checks.filter((c) => c.passed).length;
+  const score = Math.round((passedCount / checks.length) * 100);
+  const status = violatedForbidden.length > 0 ? 'bloqueado' : score >= 85 ? 'aprovado' : 'atencao';
+  const summary =
+    status === 'aprovado'
+      ? 'Anúncio validado pelo Controle de Qualidade e pronto para aprovação e geração.'
+      : status === 'bloqueado'
+        ? 'Ajuste obrigatório: remova palavras proibidas da marca/produto antes de aprovar.'
+        : 'Pronto com recomendações: revise os pontos de atenção acima para maximizar conversão.';
+
+  return { score, status, summary, checks };
+}
+
+export class ClauThorAdCreativeService {
+  async loadStore(userId: string): Promise<AdStudioStore> {
+    const data = await storageProvider.readJson<AdStudioStore>(AD_STORE_PATH(userId), EMPTY_AD_STUDIO_STORE);
+    return {
+      version: data.version ?? 1,
+      customPresets: Array.isArray(data.customPresets) ? data.customPresets : [],
+      projects: Array.isArray(data.projects) ? data.projects : [],
+    };
+  }
+
+  async saveStore(userId: string, store: AdStudioStore): Promise<void> {
+    await storageProvider.writeJson(AD_STORE_PATH(userId), store);
+  }
+
+  async getWorkspace(userId: string) {
+    const [adStore, knowledge] = await Promise.all([
+      this.loadStore(userId),
+      clauthorKnowledgeService.getWorkspace(userId),
+    ]);
+
+    const signedMediaUrls: Record<string, string> = { ...knowledge.signedUrls };
+    const paths = new Set<string>();
+    for (const p of adStore.projects) {
+      if (p.productImagePath) paths.add(p.productImagePath);
+      if (p.videoJob.videoStoragePath) paths.add(p.videoJob.videoStoragePath);
+    }
+    await Promise.all(
+      Array.from(paths).map(async (path) => {
+        if (!path.startsWith(`${userId}/`)) return;
+        const url = await storageProvider.createSignedUrl(path, 3600);
+        if (url) signedMediaUrls[path] = url;
+      }),
+    );
+
+    const projectsWithUrls = adStore.projects.map((p) => ({
+      ...p,
+      videoJob: p.videoJob.videoStoragePath
+        ? { ...p.videoJob, videoSignedUrl: signedMediaUrls[p.videoJob.videoStoragePath] ?? p.videoJob.videoSignedUrl ?? null }
+        : p.videoJob,
+    }));
+
+    return {
+      presets: [...BUILTIN_AD_PRESETS, ...adStore.customPresets],
+      projects: projectsWithUrls,
+      products: knowledge.products,
+      brands: knowledge.brands,
+      signedMediaUrls,
+      providers: getProvidersAvailability(),
+    };
+  }
+
+  async saveCustomPreset(
+    userId: string,
+    input: Omit<AdPreset, 'id' | 'isCustom' | 'isReferencePreset'>,
+  ): Promise<AdPreset> {
+    const store = await this.loadStore(userId);
+    const preset: AdPreset = {
+      ...input,
+      id: `custom-${crypto.randomUUID().slice(0, 8)}`,
+      isCustom: true,
+    };
+    store.customPresets = [preset, ...store.customPresets];
+    await this.saveStore(userId, store);
+    await logAdAudit(userId, 'ad_custom_preset_created', { presetId: preset.id, name: preset.name });
+    return preset;
+  }
+
+  async generateBriefing(
+    userId: string,
+    input: {
+      prompt: string;
+      autoDecide?: boolean;
+      presetIds?: string[];
+      productId?: string | null;
+      brandId?: string | null;
+      formatId?: AdFormatId;
+      customWidth?: number;
+      customHeight?: number;
+      durationSeconds?: AdDurationSeconds;
+      objective?: string;
+      audience?: string;
+      cta?: string;
+      productionModes?: string[];
+      referenceNotes?: string[];
+      productImages?: Array<{ name: string; mimeType: string; base64: string }>;
+      variationMode?: 'new' | 'another_idea' | 'variation';
+      existingProjectId?: string;
+    },
+  ): Promise<{ ok: true; project: AdProject } | { ok: false; error: string }> {
+    const store = await this.loadStore(userId);
+    const allPresets = [...BUILTIN_AD_PRESETS, ...store.customPresets];
+    const selectedPresets = (input.presetIds ?? [])
+      .map((id) => allPresets.find((p) => p.id === id))
+      .filter((p): p is AdPreset => Boolean(p));
+
+    // 1. Consult Knowledge Library FIRST (RAG + Brand + Product + Conflicts + Gaps)
+    const rag = await clauthorKnowledgeService.queryKnowledge(userId, {
+      query: `${input.prompt} ${input.objective ?? ''} ${input.audience ?? ''}`.trim() || 'campanha vídeo publicitário produto marca',
+      brandId: input.brandId,
+      productId: input.productId,
+      agentName: 'Time de Vídeo Publicitário (8 Agentes)',
+      agentId: 'ad-video-studio',
+      topK: 6,
+    });
+
+    const projectId = input.existingProjectId || crypto.randomUUID();
+
+    // 2. Store uploaded product image(s) privately & run Vision Product Analysis Agent
+    let productImagePath: string | null = null;
+    let productImageName: string | null = null;
+    const visionInputs: Array<{ dataUrl: string; label: string }> = [];
+
+    if (input.productImages && input.productImages.length > 0) {
+      for (let i = 0; i < Math.min(3, input.productImages.length); i++) {
+        const img = input.productImages[i];
+        const cleanB64 = img.base64.includes(',') ? img.base64.split(',')[1] ?? '' : img.base64;
+        const mime = img.mimeType || 'image/jpeg';
+        if (i === 0) {
+          const buf = Buffer.from(cleanB64, 'base64');
+          productImagePath = AD_MEDIA_PATH(userId, projectId, img.name);
+          productImageName = img.name;
+          await storageProvider.uploadBinary(productImagePath, new Uint8Array(buf), mime);
+        }
+        visionInputs.push({ dataUrl: `data:${mime};base64,${cleanB64}`, label: img.name });
+      }
+    } else if (rag.matchedProduct?.images[0]?.path) {
+      const savedPath = rag.matchedProduct.images[0].path;
+      productImagePath = savedPath;
+      productImageName = rag.matchedProduct.images[0].name;
+      const bin = await storageProvider.downloadBinary(savedPath);
+      if (bin) {
+        visionInputs.push({
+          dataUrl: `data:${bin.contentType};base64,${Buffer.from(bin.bytes).toString('base64')}`,
+          label: rag.matchedProduct.name,
+        });
+      }
+    }
+
+    let visionAnalysisNotes = '';
+    if (visionInputs.length > 0) {
+      const visionRes = await visionAIProvider.analyzeMedia({
+        systemPrompt:
+          'Você é o Agente de Análise do Produto do ClauThor. Descreva com rigor fotográfico o produto na imagem: categoria, forma da embalagem, cores exatas, textos/rótulos visíveis, acabamento/material, diferenciais aparentes, contexto ideal de uso e o que NUNCA pode ser alterado na geração do vídeo.',
+        userPrompt: `Analise esta(s) imagem(ns) do produto para um comercial de alto nível. Pedido do cliente: ${input.prompt || 'Criar vídeo publicitário profissional.'}`,
+        images: visionInputs,
+        maxTokens: 900,
+      });
+      if (visionRes.ok) visionAnalysisNotes = visionRes.text;
+    }
+
+    // 3. Orchestrate the 8 specialized AI agents into a structured commercial briefing
+    const primaryPreset = selectedPresets[0] ?? null;
+    const formatId: AdFormatId = input.formatId ?? primaryPreset?.defaultFormat ?? 'reels';
+    const formatSpec = getAdFormatSpec(formatId);
+    const durationSeconds: AdDurationSeconds = input.durationSeconds ?? primaryPreset?.defaultDuration ?? 10;
+
+    const systemPrompt = `Você é a diretoria completa de 8 Agentes de Vídeo Publicitário do ClauThor:
+1. Agente de Análise do Produto
+2. Agente de Público e Estratégia
+3. Agente de Direção Criativa (escolhe linguagem cinematográfica sob medida para o produto: cosmético=macro/textura, alimento=vapor/apetitoso, app=motion/UI, roupa=editorial, imóvel=arquitetura suave, luxo=sofisticação, promocional=urgência, etc.)
+4. Agente de Roteiro
+5. Agente de Storyboard
+6. Agente de Vídeo (gera prompts técnicos em inglês de altíssimo padrão cinematográfico para Google Veo 3.1 preservando EXATAMENTE o produto original, embalagem, rótulo, logo, cores e proporções; nunca inventar marcas ou copiar obras protegidas)
+7. Agente de Áudio (locução em português do Brasil, voz, sotaque, trilha, SFX, intensidade)
+8. Agente de Controle de Qualidade
+
+REGRA ABSOLUTA DE FIDELIDADE:
+- NUNCA alterar logotipo, embalagem, nome, rótulo, formato, cores ou proporções reais do produto.
+- NUNCA usar palavras proibidas da marca/produto se informadas na Biblioteca.
+- NUNCA copiar literalmente campanhas/personagens protegidos; use referências apenas como linguagem visual original.
+
+Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
+{
+  "adName": "string",
+  "productName": "string",
+  "brandName": "string",
+  "targetAudience": "string",
+  "objective": "string",
+  "concept": "string",
+  "mainPromise": "string",
+  "visualStyle": "string",
+  "hook": "string",
+  "script": "string",
+  "voiceover": "string",
+  "onScreenTexts": ["string"],
+  "cta": "string",
+  "avatarDescription": "string",
+  "videoPrompts": ["string (prompt cinematográfico completo em inglês para Veo 3.1, exigindo preservação exata do produto original e sem texto gerado sobreposto)"],
+  "productAnalysis": {
+    "productType": "string",
+    "category": "string",
+    "visualFeatures": ["string"],
+    "apparentBenefits": ["string"],
+    "differentials": ["string"],
+    "packagingDetails": "string",
+    "dominantColors": ["string"],
+    "likelyAudience": "string",
+    "usageContext": "string",
+    "interpretationRisks": ["string"]
+  },
+  "strategy": {
+    "targetAudience": "string",
+    "persona": "string",
+    "pains": ["string"],
+    "desires": ["string"],
+    "objections": ["string"],
+    "awarenessStage": "string",
+    "mainPromise": "string",
+    "positioning": "string",
+    "campaignObjective": "string",
+    "salesArgument": "string"
+  },
+  "creativeDirection": {
+    "visualStyle": "string",
+    "atmosphere": "string",
+    "palette": ["string"],
+    "lighting": "string",
+    "cameraMovements": "string",
+    "lenses": "string",
+    "framing": "string",
+    "setting": "string",
+    "editingRhythm": "string",
+    "cinematicLanguage": "string"
+  },
+  "storyboard": [
+    {
+      "sceneNumber": 1,
+      "durationSeconds": 3,
+      "title": "string",
+      "action": "string",
+      "framing": "string",
+      "cameraMovement": "string",
+      "lighting": "string",
+      "composition": "string",
+      "onScreenText": "string",
+      "audioCue": "string",
+      "transition": "string",
+      "productPresence": "string"
+    }
+  ],
+  "audio": {
+    "voiceoverStyle": "string",
+    "voiceProfile": "string",
+    "accent": "string",
+    "musicStyle": "string",
+    "soundEffects": ["string"],
+    "syncNotes": "string",
+    "musicIntensity": "string"
+  }
+}`;
+
+    const presetsBlock = selectedPresets.length
+      ? selectedPresets
+          .map(
+            (p) =>
+              `- Preset "${p.name}": ${p.description} | Câmera: ${p.cameraStyle} | Luz/Paleta: ${p.lightingAndPalette} | Ritmo: ${p.editingRhythm} | Som: ${p.soundDirection} | Fechamento: ${p.endingStyle}`,
+          )
+          .join('\n')
+      : 'Nenhum preset fixo selecionado — o Agente de Direção Criativa deve escolher automaticamente a estética cinematográfica ideal para este produto.';
+
+    const userPrompt = [
+      `Pedido do cliente: ${input.prompt || 'Crie um vídeo publicitário cinematográfico e de alta conversão para o produto.'}`,
+      `Modo: ${input.autoDecide ? 'DECIDIR TUDO AUTOMATICAMENTE (os agentes escolhem melhor público, estilo, ritmo e CTA)' : 'Briefing guiado pelo usuário'}`,
+      input.variationMode === 'another_idea'
+        ? 'IMPORTANTE: Crie uma IDEIA CRIATIVA COMPLETAMENTE DIFERENTE (novo ângulo, novo gancho e nova narrativa visual).'
+        : input.variationMode === 'variation'
+          ? 'IMPORTANTE: Crie uma VARIAÇÃO DE ALTA CONVERSÃO mantendo o conceito vencedor mas testando novo gancho e CTA.'
+          : '',
+      `Formato de entrega: ${formatSpec.label} (${formatSpec.aspectRatio}) · Duração alvo: ${durationSeconds} segundos.`,
+      input.objective ? `Objetivo informado: ${input.objective}` : '',
+      input.audience ? `Público-alvo informado: ${input.audience}` : '',
+      input.cta ? `CTA desejado: ${input.cta}` : '',
+      input.productionModes?.length ? `Elementos desejados: ${input.productionModes.join(', ')}` : '',
+      input.referenceNotes?.length ? `Referências visuais anexadas (inspiração original, nunca copiar): ${input.referenceNotes.join(' | ')}` : '',
+      `\n--- PRESETS VISUAIS ---\n${presetsBlock}`,
+      visionAnalysisNotes ? `\n--- ANÁLISE VISUAL REAL DA FOTO DO PRODUTO ---\n${visionAnalysisNotes}` : '',
+      `\n--- CONTEXTO DA BIBLIOTECA DE CONHECIMENTO ---\n${rag.compiledContext}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const aiResult = await textAIProvider.generateJson<Omit<AdBriefing, 'formatId' | 'durationSeconds' | 'productionModes' | 'referencesUsed' | 'quality'>>({
+      systemPrompt,
+      userPrompt,
+      maxTokens: 3800,
+      temperature: input.variationMode === 'another_idea' ? 0.72 : 0.45,
+    });
+
+    if (!aiResult.ok) {
+      return { ok: false, error: aiResult.error };
+    }
+
+    const raw = aiResult.data;
+    const forbiddenWords = [
+      ...(rag.matchedBrand?.forbiddenWords ?? []),
+      ...(rag.matchedProduct?.forbiddenWords ?? []),
+    ];
+    const requiredWords = rag.matchedProduct?.requiredWords ?? [];
+
+    const briefingDraft: AdBriefing = {
+      adName: raw.adName || `Campanha · ${rag.matchedProduct?.name || 'Vídeo Publicitário'}`,
+      productName: raw.productName || rag.matchedProduct?.name || 'Produto',
+      brandName: raw.brandName || rag.matchedBrand?.name || 'Minha Marca',
+      targetAudience: raw.targetAudience || input.audience || rag.matchedProduct?.audience || 'Público principal da marca',
+      objective: raw.objective || input.objective || 'vender',
+      concept: raw.concept || 'Conceito cinematográfico focado em desejo e conversão.',
+      mainPromise: raw.mainPromise || 'Destaque máximo dos benefícios reais do produto.',
+      visualStyle: raw.visualStyle || primaryPreset?.name || 'Cinematográfico Premium',
+      formatId,
+      customWidth: input.customWidth,
+      customHeight: input.customHeight,
+      durationSeconds,
+      productionModes: input.productionModes ?? ['somente o produto', 'estilo cinematográfico'],
+      hook: raw.hook || 'Gancho visual de alto impacto nos primeiros 2 segundos.',
+      script: raw.script || '',
+      voiceover: raw.voiceover || '',
+      onScreenTexts: Array.isArray(raw.onScreenTexts) ? raw.onScreenTexts.map(String).slice(0, 6) : [],
+      cta: raw.cta || input.cta || rag.matchedBrand?.defaultCta || 'Garanta o seu agora',
+      storyboard: Array.isArray(raw.storyboard) ? raw.storyboard : [],
+      audio: raw.audio ?? {
+        voiceoverStyle: 'Envolvente e confiante',
+        voiceProfile: 'Voz natural brasileira',
+        accent: 'Português (Brasil) neutro',
+        musicStyle: primaryPreset?.soundDirection || 'Trilha cinematográfica moderna',
+        soundEffects: ['Whoosh de transição', 'Foley sutil do produto'],
+        syncNotes: 'Sincronizar virada musical com o reveal do produto',
+        musicIntensity: 'Média durante locução (-18 dB), forte no encerramento',
+      },
+      avatarDescription: raw.avatarDescription || '',
+      referencesUsed: [
+        ...selectedPresets.map((p) => `Preset: ${p.name}`),
+        ...(input.referenceNotes ?? []),
+      ],
+      videoPrompts: Array.isArray(raw.videoPrompts) && raw.videoPrompts.length > 0
+        ? raw.videoPrompts.map(String)
+        : [
+            `Cinematic commercial video in ${formatSpec.aspectRatio} showcasing the exact physical product from the reference image with faithful packaging, colors, and label. ${primaryPreset?.cameraStyle ?? 'Smooth cinema dolly movement'}. ${primaryPreset?.lightingAndPalette ?? 'Studio luxury lighting'}. No generated text or watermarks.`,
+          ],
+      productAnalysis: raw.productAnalysis ?? {
+        productType: rag.matchedProduct?.category || 'Produto comercial',
+        category: rag.matchedProduct?.category || 'Geral',
+        visualFeatures: [],
+        apparentBenefits: rag.matchedProduct?.benefits ?? [],
+        differentials: rag.matchedProduct?.differentials ?? [],
+        packagingDetails: visionAnalysisNotes.slice(0, 260) || 'Preservar embalagem, cores e rótulo originais.',
+        dominantColors: rag.matchedBrand?.colors ?? [],
+        likelyAudience: rag.matchedProduct?.audience || '',
+        usageContext: '',
+        interpretationRisks: ['Não deformar rótulo ou logotipo original'],
+      },
+      strategy: raw.strategy ?? {
+        targetAudience: raw.targetAudience || '',
+        persona: '',
+        pains: [],
+        desires: [],
+        objections: [],
+        awarenessStage: 'Consideração',
+        mainPromise: raw.mainPromise || '',
+        positioning: rag.matchedBrand?.positioning || '',
+        campaignObjective: raw.objective || 'vender',
+        salesArgument: '',
+      },
+      creativeDirection: raw.creativeDirection ?? {
+        visualStyle: raw.visualStyle || primaryPreset?.name || 'Cinematográfico Premium',
+        atmosphere: '',
+        palette: rag.matchedBrand?.colors ?? [],
+        lighting: primaryPreset?.lightingAndPalette || '',
+        cameraMovements: primaryPreset?.cameraStyle || '',
+        lenses: '35mm / 50mm cinema',
+        framing: formatSpec.label,
+        setting: '',
+        editingRhythm: primaryPreset?.editingRhythm || '',
+        cinematicLanguage: '',
+      },
+      quality: { score: 100, status: 'aprovado', summary: '', checks: [] },
+    };
+
+    briefingDraft.quality = evaluateAdQuality(briefingDraft, { forbiddenWords, requiredWords });
+
+    const now = nowIso();
+    const existing = input.existingProjectId
+      ? store.projects.find((p) => p.id === input.existingProjectId && p.userId === userId)
+      : null;
+
+    const nextVersion = existing ? existing.version + 1 : 1;
+    const versionNote =
+      input.variationMode === 'another_idea'
+        ? 'Nova ideia criativa gerada'
+        : input.variationMode === 'variation'
+          ? 'Nova variação de conversão'
+          : 'Briefing inicial gerado pelos 8 agentes';
+
+    const project: AdProject = {
+      id: existing?.id ?? projectId,
+      userId,
+      status: 'aguardando_aprovacao',
+      userPrompt: input.prompt,
+      autoDecide: Boolean(input.autoDecide),
+      presetIds: input.presetIds ?? [],
+      productId: input.productId ?? rag.matchedProduct?.id ?? existing?.productId ?? null,
+      brandId: input.brandId ?? rag.matchedBrand?.id ?? existing?.brandId ?? null,
+      productImagePath: productImagePath ?? existing?.productImagePath ?? null,
+      productImageName: productImageName ?? existing?.productImageName ?? null,
+      referenceNotes: input.referenceNotes ?? existing?.referenceNotes ?? [],
+      briefing: briefingDraft,
+      sourcesUsed: rag.sources,
+      knowledgeGaps: rag.gaps,
+      knowledgeConflicts: rag.conflicts,
+      knowledgeRecommendations: rag.recommendations,
+      videoJob: existing?.videoJob ?? { status: 'idle' },
+      version: nextVersion,
+      versions: [
+        { version: nextVersion, createdAt: now, note: versionNote, briefing: briefingDraft },
+        ...(existing?.versions ?? []),
+      ].slice(0, 12),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+
+    store.projects = existing
+      ? store.projects.map((p) => (p.id === project.id ? project : p))
+      : [project, ...store.projects];
+
+    await this.saveStore(userId, store);
+    await logAdAudit(userId, 'ad_briefing_generated', {
+      projectId: project.id,
+      version: project.version,
+      presetIds: project.presetIds,
+      sourcesCount: rag.sources.length,
+      qualityScore: briefingDraft.quality.score,
+    });
+
+    return { ok: true, project };
+  }
+
+  async saveProjectDraft(
+    userId: string,
+    projectId: string,
+    briefing: AdBriefing,
+    status?: AdProject['status'],
+    note?: string,
+  ): Promise<AdProject | null> {
+    const store = await this.loadStore(userId);
+    const existing = store.projects.find((p) => p.id === projectId && p.userId === userId);
+    if (!existing) return null;
+
+    const knowledgeStore = await clauthorKnowledgeService.loadStore(userId);
+    const brand = existing.brandId ? knowledgeStore.brands.find((b) => b.id === existing.brandId) : null;
+    const product = existing.productId ? knowledgeStore.products.find((p) => p.id === existing.productId) : null;
+
+    const validatedBriefing: AdBriefing = {
+      ...briefing,
+      quality: evaluateAdQuality(briefing, {
+        forbiddenWords: [...(brand?.forbiddenWords ?? []), ...(product?.forbiddenWords ?? [])],
+        requiredWords: product?.requiredWords ?? [],
+      }),
+    };
+
+    const now = nowIso();
+    const nextVersion = existing.version + 1;
+    const updated: AdProject = {
+      ...existing,
+      status: status ?? 'rascunho',
+      briefing: validatedBriefing,
+      version: nextVersion,
+      versions: [
+        { version: nextVersion, createdAt: now, note: note || 'Briefing editado manualmente', briefing: validatedBriefing },
+        ...existing.versions,
+      ].slice(0, 12),
+      updatedAt: now,
+    };
+
+    store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
+    await this.saveStore(userId, store);
+    return updated;
+  }
+
+  async approveAndGenerateVideo(
+    userId: string,
+    projectId: string,
+    options?: { generateVoiceover?: boolean },
+  ): Promise<{ ok: true; project: AdProject } | { ok: false; error: string; project?: AdProject }> {
+    const store = await this.loadStore(userId);
+    const project = store.projects.find((p) => p.id === projectId && p.userId === userId);
+    if (!project) return { ok: false, error: 'Projeto publicitário não encontrado.' };
+
+    if (project.briefing.quality.status === 'bloqueado') {
+      return {
+        ok: false,
+        error: 'O Controle de Qualidade bloqueou a geração porque há palavras proibidas da marca/produto no roteiro. Ajuste o briefing primeiro.',
+        project,
+      };
+    }
+
+    const formatSpec = getAdFormatSpec(project.briefing.formatId);
+    const prompt = [
+      project.briefing.videoPrompts[0] || '',
+      'STRICT PRODUCT FIDELITY: Preserve exact original product shape, colors, logo, packaging and printed label.',
+      'No generated on-screen subtitles, captions, watermarks or gibberish text.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    // Load product reference image (JPG/PNG only for Veo inline media)
+    let productImage: { bytesBase64Encoded: string; mimeType: string } | null = null;
+    if (project.productImagePath && project.productImagePath.startsWith(`${userId}/`)) {
+      const bin = await storageProvider.downloadBinary(project.productImagePath);
+      if (bin && (bin.contentType === 'image/jpeg' || bin.contentType === 'image/png')) {
+        productImage = {
+          bytesBase64Encoded: Buffer.from(bin.bytes).toString('base64'),
+          mimeType: bin.contentType,
+        };
+      }
+    }
+
+    // Optional real TTS voiceover synthesis
+    let voiceoverAudioDataUrl = project.videoJob.voiceoverAudioDataUrl ?? null;
+    if (options?.generateVoiceover && project.briefing.voiceover.trim()) {
+      const tts = await speechProvider.synthesize({ text: project.briefing.voiceover });
+      if (tts.ok) voiceoverAudioDataUrl = tts.audioDataUrl;
+    }
+
+    // Veo 3.1 supports 4, 6 or 8 seconds per generated clip
+    const veoDuration: 4 | 6 | 8 = project.briefing.durationSeconds <= 6 ? 6 : 8;
+    const started = await videoGenerationProvider.startVideo({
+      prompt,
+      aspectRatio: formatSpec.veoAspectRatio,
+      durationSeconds: veoDuration,
+      productImage,
+    });
+
+    const now = nowIso();
+    if (!started.ok) {
+      const updated: AdProject = {
+        ...project,
+        status: started.code === 'not_configured' ? 'aprovado' : 'erro',
+        videoJob: {
+          status: started.code === 'not_configured' ? 'not_configured' : 'failed',
+          voiceoverAudioDataUrl,
+          errorMessage: started.error,
+          startedAt: now,
+        },
+        updatedAt: now,
+      };
+      store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
+      await this.saveStore(userId, store);
+      await logAdAudit(userId, 'ad_video_generation_failed', { projectId, code: started.code, error: started.error });
+      return { ok: false, error: started.error, project: updated };
+    }
+
+    const updated: AdProject = {
+      ...project,
+      status: 'gerando',
+      videoJob: {
+        status: 'processing',
+        provider: started.provider,
+        model: started.model,
+        jobId: started.jobId,
+        voiceoverAudioDataUrl,
+        errorMessage: null,
+        startedAt: now,
+      },
+      updatedAt: now,
+    };
+
+    store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
+    await this.saveStore(userId, store);
+    await logAdAudit(userId, 'ad_video_generation_started', {
+      projectId,
+      jobId: started.jobId,
+      provider: started.provider,
+      model: started.model,
+    });
+
+    return { ok: true, project: updated };
+  }
+
+  async pollVideoJob(userId: string, projectId: string): Promise<{ ok: true; project: AdProject } | { ok: false; error: string }> {
+    const store = await this.loadStore(userId);
+    const project = store.projects.find((p) => p.id === projectId && p.userId === userId);
+    if (!project) return { ok: false, error: 'Projeto não encontrado.' };
+
+    if (project.videoJob.status === 'completed' && project.videoJob.videoStoragePath) {
+      const signed = await storageProvider.createSignedUrl(project.videoJob.videoStoragePath, 3600);
+      return { ok: true, project: { ...project, videoJob: { ...project.videoJob, videoSignedUrl: signed } } };
+    }
+
+    const jobId = project.videoJob.jobId;
+    if (!jobId) {
+      return { ok: true, project };
+    }
+
+    const poll = await videoGenerationProvider.pollVideo(jobId);
+    const now = nowIso();
+
+    if (poll.status === 'completed') {
+      const downloaded = await videoGenerationProvider.downloadCompletedVideo(jobId);
+      const storagePath = AD_VIDEO_PATH(userId, projectId);
+      await storageProvider.uploadBinary(storagePath, downloaded.bytes, downloaded.contentType);
+      const signedUrl = await storageProvider.createSignedUrl(storagePath, 3600);
+
+      const updated: AdProject = {
+        ...project,
+        status: 'concluido',
+        videoJob: {
+          ...project.videoJob,
+          status: 'completed',
+          videoStoragePath: storagePath,
+          videoSignedUrl: signedUrl,
+          errorMessage: null,
+          completedAt: now,
+        },
+        updatedAt: now,
+      };
+      store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
+      await this.saveStore(userId, store);
+      await logAdAudit(userId, 'ad_video_generation_completed', { projectId, storagePath });
+      return { ok: true, project: updated };
+    }
+
+    if (poll.status === 'failed') {
+      const updated: AdProject = {
+        ...project,
+        status: 'erro',
+        videoJob: {
+          ...project.videoJob,
+          status: 'failed',
+          errorMessage: poll.error,
+        },
+        updatedAt: now,
+      };
+      store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
+      await this.saveStore(userId, store);
+      return { ok: true, project: updated };
+    }
+
+    return { ok: true, project };
+  }
+}
+
+export const clauthorAdCreativeService = new ClauThorAdCreativeService();

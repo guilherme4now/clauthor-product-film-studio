@@ -36,6 +36,8 @@ import {
   Images,
   MessageCircle,
   ArrowUpRight,
+  Film,
+  BookOpen,
 } from 'lucide-react';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
@@ -66,6 +68,8 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Início', href: '/space?view=home', icon: MessageSquare },
+  { label: 'Vídeo Publicitário', href: '/space?view=ad-video', icon: Film, badge: 'NEW' },
+  { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Times de IA', href: '/space?view=agents', icon: CircleUserRound },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: User },
@@ -74,27 +78,27 @@ const userNav: NavItem[] = [
 const SIDEBAR_NEWS = [
   {
     tag: 'NEW',
+    title: 'Vídeo Publicitário IA',
+    desc: '8 agentes criam conceito, storyboard e vídeo comercial com presets cinematográficos.',
+    href: '/space?view=ad-video',
+  },
+  {
+    tag: 'NEW',
+    title: 'Biblioteca de Conhecimento',
+    desc: 'Suba produtos, marcas, PDFs e URLs — todos os agentes consultam com RAG.',
+    href: '/space?view=library',
+  },
+  {
+    tag: 'NEW',
     title: 'Reels Studio 9:16 IA',
     desc: 'Gere até 20 roteiros e exporte vídeos verticais com sua marca.',
     href: '/space?view=reels',
   },
   {
     tag: 'NEW',
-    title: 'Influencer IA com Veo',
-    desc: 'Vídeos ultra-realistas apresentando o seu produto real.',
-    href: '/space?view=influencer',
-  },
-  {
-    tag: 'NEW',
     title: 'Estúdio Sazonal 1-Clique',
     desc: 'Coloque produto, família ou pets em cenários comerciais.',
     href: '/space?view=studio',
-  },
-  {
-    tag: 'NEW',
-    title: 'Diretoria C-Suite ao vivo',
-    desc: 'CEO, CMO, CFO e CTO colaborando em tempo real no seu chat.',
-    href: '/space?view=home',
   },
 ];
 
@@ -118,7 +122,23 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
     return [{ label: 'Admin' }, { label: tabLabels[tab ?? 'dashboard'] ?? 'Painel' }];
   }
   if (pathname === '/space') {
-    const viewLabels: Record<string, string> = { home: 'Início', studio: 'Criação Sazonal', agents: 'Times de IA', history: 'Histórico', activity: 'Acompanhamento', influencer: 'Influencer IA', reels: 'Time de Produção de Reels IA', explore: 'Times de IA', integrations: 'Integrações', account: 'Conta', briefing: 'Briefing', preview: 'Revisão', execution: 'Execução' };
+    const viewLabels: Record<string, string> = {
+      home: 'Início',
+      'ad-video': 'Vídeo Publicitário',
+      library: 'Biblioteca de Conhecimento',
+      studio: 'Criação Sazonal',
+      agents: 'Times de IA',
+      history: 'Histórico',
+      activity: 'Acompanhamento',
+      influencer: 'Influencer IA',
+      reels: 'Time de Produção de Reels IA',
+      explore: 'Times de IA',
+      integrations: 'Integrações',
+      account: 'Conta',
+      briefing: 'Briefing',
+      preview: 'Revisão',
+      execution: 'Execução',
+    };
     return [{ label: 'Espaço de trabalho' }, { label: viewLabels[view ?? 'home'] ?? 'Início' }];
   }
   return [];

@@ -7,6 +7,7 @@ import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supab
 
 import { callGemini } from "./shared/gemini.server";
 import { loadAttachmentContext, parseAttachmentRefs, type AttachmentSummary } from "./shared/attachments.server";
+import { clauthorKnowledgeService } from "@/lib/knowledge/knowledge-service.server";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
@@ -287,11 +288,34 @@ export async function handler(req: Request): Promise<Response> {
       runId = String(run['id']);
       await logAudit(db, userId, runId, "execution_started", { squadId, messageLength: message.length });
 
+      let knowledgeContext = "";
+      let knowledgeSources: Array<{ documentTitle: string; sectionLabel: string; snippet: string; relevanceScore: number; updatedAt: string }> = [];
+      try {
+        const rag = await clauthorKnowledgeService.queryKnowledge(userId, {
+          query: message,
+          agentName: squadConfig.name,
+          agentId: squadId,
+          topK: 5,
+        });
+        if (rag.found) {
+          knowledgeContext = `\n\n--- Biblioteca de Conhecimento do Cliente (Prioridade Alta; nunca invente fatos fora destas fontes) ---\n${rag.compiledContext.slice(0, 6000)}`;
+          knowledgeSources = rag.sources.map((s) => ({
+            documentTitle: s.documentTitle,
+            sectionLabel: s.sectionLabel,
+            snippet: s.snippet,
+            relevanceScore: s.relevanceScore,
+            updatedAt: s.updatedAt,
+          }));
+        }
+      } catch (ragErr) {
+        console.error("knowledge rag lookup failed:", ragErr);
+      }
+
       const fullMessage = [
         message,
         body.format ? `Formato desejado: ${body.format}` : "",
         body.tone ? `Tom desejado: ${body.tone}` : "",
-      ].filter(Boolean).join("\n") + attachments.context +
+      ].filter(Boolean).join("\n") + attachments.context + knowledgeContext +
         `\n\n--- Escopo da squad ---\n${squadConfig.scope_notice}\nLimitacoes: ${squadConfig.limitations_notice}`;
 
       const coordinator = agentMap.get("coordinator") ?? agents[0]!;
@@ -478,6 +502,7 @@ Regras:
         reviewRules: squadConfig.review_rules,
         approvalRequiredFor: squadConfig.approval_required_for,
         attachments: attachmentSummary,
+        knowledgeSources,
       };
 
       if (squadConfig.approval_required_for.length > 0) {

@@ -52,6 +52,24 @@ const VIEW_HELP: Record<string, { title: string; tip: string; steps: string[] }>
       'Aprove cada entrega no botão de confirmação na conversa',
     ],
   },
+  'ad-video': {
+    title: 'Vídeo Publicitário · 8 Agentes IA',
+    tip: 'Envie seu produto ou escolha na Biblioteca, selecione 1 ou mais presets e revise o briefing + storyboard antes de gerar.',
+    steps: [
+      'Suba foto do produto ou selecione um produto/marca salvo na Biblioteca',
+      'Escolha presets (como Cinemático Neon Azul) ou ative "Decidir tudo automaticamente"',
+      'Revise o Controle de Qualidade e clique em "Aprovar e gerar vídeo"',
+    ],
+  },
+  library: {
+    title: 'Biblioteca de Conhecimento · RAG',
+    tip: 'Cadastre produtos, marcas, PDFs, URLs e manuais para que todos os agentes do ClauThor respondam com dados oficiais.',
+    steps: [
+      'Adicione documentos por upload, URL, texto ou formulário guiado',
+      'Cadastre Produtos e Marcas com regras de comunicação e palavras proibidas',
+      'Use a aba Busca Semântica (RAG) para auditar fontes e lacunas',
+    ],
+  },
   reels: {
     title: 'Reels Studio · Dualidade & 9:16',
     tip: 'Escolha Dualidade 50/50 ou Tela Cheia, personalize o estilo editorial e acompanhe tudo no celular ao vivo.',
