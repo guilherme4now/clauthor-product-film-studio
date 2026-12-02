@@ -79,7 +79,7 @@ const SIDEBAR_NEWS = [
   {
     tag: 'NOVO',
     title: 'Álbum de Pets (Gato & Cachorro)',
-    desc: 'Coloque seu pet em 14 cenários de estúdio prontos direto no chat.',
+    desc: 'Coloque seu pet em 9 cenários exclusivos de estúdio direto no chat.',
     href: '/space?view=studio&album=album-pets',
   },
   {

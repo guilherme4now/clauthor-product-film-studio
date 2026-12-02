@@ -23,10 +23,18 @@ import {
 import { resolveAdminTab } from '@/lib/admin/admin-metrics';
 
 describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => {
-  it('inclui todas as 14 fotos de pets em public/images/pets com prompts prontos para gato e cachorro', () => {
-    expect(BUILTIN_PET_SCENES).toHaveLength(14);
+  it('inclui 9 cenas exclusivas de pets (sem imagens repetidas) em public/images/pets com prompts para gato e cachorro', () => {
+    expect(BUILTIN_PET_SCENES).toHaveLength(9);
+
+    const seenSrcs = new Set<string>();
+    const seenIds = new Set<string>();
 
     for (const scene of BUILTIN_PET_SCENES) {
+      expect(seenIds.has(scene.id), `ID duplicado: ${scene.id}`).toBe(false);
+      expect(seenSrcs.has(scene.src), `Imagem repetida: ${scene.src}`).toBe(false);
+      seenIds.add(scene.id);
+      seenSrcs.add(scene.src);
+
       const diskPath = path.resolve(process.cwd(), 'public', scene.src.replace(/^\/+/, ''));
       expect(fs.existsSync(diskPath), `Imagem ausente: ${diskPath}`).toBe(true);
       expect(scene.subjectType).toBe('pet');

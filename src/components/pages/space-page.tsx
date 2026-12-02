@@ -1193,11 +1193,6 @@ function SpaceContent() {
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
                   />
-                  {adTeamActivatedNotice && (
-                    <span className="cts-active-notice" role="status">
-                      Time Publicitário ativado
-                    </span>
-                  )}
                   {workspaceAccess?.isDemoTester && (
                     <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo aos times e isolamento por usuário">
                       Modo Teste
@@ -1558,7 +1553,7 @@ function SpaceContent() {
                         type="button"
                         className="ms-create-chip"
                         onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')}
-                        title="Substituir pelo seu gato ou cachorro em 14 cenários prontos"
+                        title="Substituir pelo seu gato ou cachorro em 9 cenários exclusivos"
                       >
                         <PawPrint size={14} strokeWidth={1.65} aria-hidden="true" />
                         <span>Álbum de Pets</span>

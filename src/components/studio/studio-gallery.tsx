@@ -41,18 +41,24 @@ export function StudioGallery() {
     };
   }, [fetchPublished]);
 
-  const allScenes: DisplayScene[] = useMemo(
-    () =>
-      albums.flatMap((album) =>
-        album.scenes.map((scene) => ({
+  const allScenes: DisplayScene[] = useMemo(() => {
+    const seen = new Set<string>();
+    const list: DisplayScene[] = [];
+    for (const album of albums) {
+      for (const scene of album.scenes) {
+        const key = scene.storagePath || scene.src;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push({
           ...scene,
           albumId: album.id,
           albumTitle: album.title,
           albumTheme: album.theme,
-        })),
-      ),
-    [albums],
-  );
+        });
+      }
+    }
+    return list;
+  }, [albums]);
 
   const visibleItems = useMemo(() => {
     if (selectedAlbumId === 'all') return allScenes;

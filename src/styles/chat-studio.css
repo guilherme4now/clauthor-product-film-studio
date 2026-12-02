@@ -9237,3 +9237,1032 @@
   color: var(--bg);
 }
 
+/* =====================================================================
+   MINIMALIST CINEMA DIRECTOR STUDIO (.vc-*) — Menos é Mais · Veo 3.1
+   ===================================================================== */
+.vc-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  color: var(--text);
+}
+
+.vc-loading {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 16px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.vc-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.vc-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vc-brand strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.vc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.55);
+  flex-shrink: 0;
+}
+
+.vc-dot.is-live {
+  background: #ff2e4c;
+  box-shadow: 0 0 12px rgba(255, 46, 76, 0.8);
+  animation: vcPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes vcPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.vc-engine-tag {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--text-3);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+}
+
+.vc-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vc-pill-btn,
+.vc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.vc-icon-btn {
+  width: 30px;
+  padding: 0;
+}
+
+.vc-pill-btn:hover,
+.vc-icon-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--border-2);
+  color: var(--text);
+}
+
+.vc-pill-btn.is-active,
+.vc-icon-btn.is-active {
+  background: var(--surface-2);
+  border-color: var(--text-3);
+  color: var(--text);
+}
+
+.vc-primary-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  text-decoration: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+  margin-left: auto;
+}
+
+.vc-primary-cta.is-sm {
+  height: 30px;
+  padding: 0 13px;
+  font-size: 12px;
+  margin-left: 0;
+}
+
+.vc-primary-cta:hover:not(:disabled) {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.vc-primary-cta:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.vc-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.vc-alert button {
+  margin-left: auto;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Canvas Viewfinder */
+.vc-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vc-viewfinder {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  background: radial-gradient(
+      120% 100% at 50% 0%,
+      color-mix(in srgb, var(--surface-2) 60%, transparent),
+      color-mix(in srgb, var(--surface) 92%, transparent)
+    );
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.vc-viewfinder.is-drag {
+  border-color: var(--text);
+  background: color-mix(in srgb, var(--surface-2) 90%, transparent);
+}
+
+.vc-drop-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--border-2) 85%, transparent);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.vc-drop-trigger:hover {
+  border-color: var(--text-3);
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+
+.vc-drop-glyph {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.vc-drop-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vc-drop-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vc-drop-copy span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.vc-media-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vc-thumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vc-thumb {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #000;
+}
+
+.vc-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vc-thumb button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.vc-thumb-add {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-2);
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.vc-thumb-add:hover {
+  color: var(--text);
+  border-color: var(--text-3);
+}
+
+.vc-preserved-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #34d399;
+}
+
+.vc-lib-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.vc-lib-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+  margin-right: 2px;
+}
+
+.vc-mini-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.vc-mini-chip:hover {
+  border-color: var(--border-2);
+  color: var(--text);
+}
+
+.vc-mini-chip.is-active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.vc-standalone-input {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 12px 14px;
+  font-size: 13.5px;
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+}
+
+/* Single-row Veo 3 control strip */
+.vc-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+
+.vc-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.vc-seg-btn:hover {
+  color: var(--text);
+}
+
+.vc-seg-btn.is-active {
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* Subtle Popover Drawers */
+.vc-drawer {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vc-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.vc-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.vc-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.vc-style-card strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.vc-style-card span {
+  font-size: 11px;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vc-style-card:hover {
+  border-color: var(--border-2);
+  background: var(--surface-2);
+}
+
+.vc-style-card.is-active {
+  border-color: var(--text);
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+}
+
+.vc-inline-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-inline-form input {
+  flex: 1 1 160px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.vc-tune-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.vc-tune-grid label,
+.vc-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.vc-tune-grid input,
+.vc-tune-grid select,
+.vc-editor input,
+.vc-editor textarea {
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.vc-history-rail {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.vc-history-item {
+  flex: 0 0 auto;
+  min-width: 180px;
+  max-width: 240px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.vc-history-item strong {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vc-history-item span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+.vc-history-item.is-active,
+.vc-history-item:hover {
+  border-color: var(--text-3);
+  background: var(--surface-2);
+}
+
+/* Whisper starters */
+.vc-footer-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vc-starters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vc-starter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.vc-starter-pill:hover {
+  border-color: var(--border-2);
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.vc-whisper {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* Serene Live Production Progress */
+.vc-progress {
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vc-progress-steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vc-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.vc-step i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-2);
+}
+
+.vc-step.is-done {
+  color: var(--text-2);
+}
+
+.vc-step.is-done i {
+  background: #34d399;
+}
+
+.vc-step.is-now {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.vc-step.is-now i {
+  background: var(--text);
+  box-shadow: 0 0 8px var(--text);
+}
+
+.vc-progress-line {
+  position: relative;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.vc-progress-sweep {
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, var(--text), transparent);
+  animation: vcSweep 1.6s ease-in-out infinite;
+}
+
+@keyframes vcSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(320%); }
+}
+
+.vc-progress p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+/* Stage 2: Storyboard Filmstrip & Veo 3.1 Theater */
+.vc-result {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vc-theater {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #050507;
+}
+
+.vc-video {
+  width: 100%;
+  max-height: 440px;
+  display: block;
+  background: #000;
+}
+
+.vc-theater-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vc-theater-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #34d399;
+}
+
+.vc-theater-rendering {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 36px 20px;
+  text-align: center;
+  color: #fff;
+}
+
+.vc-theater-rendering span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.vc-orb-pulse {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 46, 76, 0.45) 55%, transparent 72%);
+  animation: vcPulse 1.8s ease-in-out infinite;
+}
+
+.vc-theater-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  color: #fca5a5;
+  font-size: 12.5px;
+}
+
+.vc-audio-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.vc-audio-bar audio {
+  height: 30px;
+  flex: 1;
+}
+
+.vc-story-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vc-story-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vc-story-thumb {
+  width: 50px;
+  height: 50px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.vc-story-title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.vc-story-title p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.vc-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.vc-story-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.vc-story-cta-row .vc-primary-cta {
+  margin-left: 0;
+}
+
+.vc-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.vc-hl-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 35%, transparent);
+}
+
+.vc-hl-card span {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.vc-hl-card strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Horizontal Cinema Filmstrip */
+.vc-filmstrip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(210px, 1fr);
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scroll-snap-type: x proximity;
+}
+
+.vc-frame {
+  scroll-snap-align: start;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vc-frame-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vc-frame-num {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+
+.vc-frame-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.vc-frame strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.vc-frame p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.vc-frame-text {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text);
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface-2) 75%, transparent);
+}
+
+.vc-frame small {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.vc-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+}
+
+.vc-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.vc-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.vc-tech-foot {
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  padding-top: 8px;
+}
+
+.vc-tech-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.vc-tech-toggle:hover {
+  color: var(--text-2);
+}
+
+.vc-tech-toggle .is-rotated {
+  transform: rotate(180deg);
+}
+
+.vc-tech-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.vc-tech-body p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.vc-code {
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  white-space: pre-wrap;
+  color: var(--text-3);
+}
+
+.vc-qa-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vc-qa-pills span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  border: 1px solid var(--border);
+}
+
+.vc-qa-pills span.is-pass {
+  color: #34d399;
+}
+
+.vc-qa-pills span.is-fail {
+  color: #fca5a5;
+}
+
+

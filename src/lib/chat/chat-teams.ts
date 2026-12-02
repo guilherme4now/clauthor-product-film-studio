@@ -72,8 +72,8 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
   {
     id: CHAT_TEAM_PET_ALBUM_ID,
     name: 'Álbum de Pets',
-    specialty: 'Gato e cachorro em cenários de estúdio prontos',
-    shortDescription: 'Envie 1 foto do seu gato ou cachorro e substitua em 14 cenários preparados.',
+    specialty: 'Gato e cachorro em cenários exclusivos',
+    shortDescription: 'Envie 1 foto do seu gato ou cachorro e substitua em 9 cenários exclusivos.',
     category: 'Álbuns & Estúdio',
     badge: 'Novo',
     popularityScore: 97,

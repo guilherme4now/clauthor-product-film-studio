@@ -115,27 +115,12 @@ export function buildDefaultSwapPrompt(input: {
 
 export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
   {
-    id: 'pet-rena-neve-spitz',
-    title: 'Rena na Neve · Estúdio Teal',
-    alt: 'Pet sorridente sentado usando tiara de chifres de rena dourados de pelúcia e suéter vermelho natalino estampado com biscoitos de gengibre sobre fundo azul-petróleo com neve caindo.',
-    src: '/images/pets/pet-rena-neve-spitz.jpg',
-    swapPrompt:
-      'Replace ONLY the dog in Image 1 with the exact pet (dog or cat) from Image 2, seated centered facing the camera. Dress the uploaded pet naturally in the exact red knit Christmas sweater with gingerbread men, snowmen and pine trees, and fit the plush golden reindeer antler headband gently around its head and ears (adapting naturally to either dog or cat ear anatomy). Preserve 100% of the uploaded pet’s real species, breed, coat color, fur texture, facial markings, eyes, nose and joyful expression. Keep the exact deep teal studio backdrop, falling snowflakes, dusting of snow on the floor and head, and crisp softbox studio lighting from Image 1.',
-    subjectType: 'pet',
-    petSpecies: 'both',
-    referenceSpecies: 'dog',
-    categories: ['Pets', 'Natal', 'Estúdio'],
-    width: 764,
-    height: 1024,
-    isBuiltIn: true,
-  },
-  {
     id: 'pet-rena-neve-gato',
-    title: 'Rena na Neve · Versão Felina',
-    alt: 'Gato sentado de frente usando tiara de chifres de rena dourados de pelúcia e suéter vermelho de Natal com estampas festivas em fundo azul-petróleo nevado.',
+    title: 'Rena na Neve · Estúdio Teal',
+    alt: 'Pet usando tiara de chifres de rena dourados de pelúcia e suéter vermelho de Natal com estampas festivas em fundo azul-petróleo nevado.',
     src: '/images/pets/pet-rena-neve-gato.jpg',
     swapPrompt:
-      'Replace ONLY the tabby cat in Image 1 with the exact pet (cat or dog) from Image 2, sitting upright facing directly into the lens. Fit the red holiday sweater with gingerbread and snowman prints naturally on its torso and rest the golden plush reindeer antler headband cleanly over its head with fine snowflakes dusting the fur. Preserve 100% of the uploaded pet’s species, fur pattern, whiskers, eye color, ear shape and facial identity. Maintain the exact teal studio background, falling white snow particles, snow-dusted floor and crisp editorial lighting of Image 1.',
+      'Replace ONLY the tabby cat in Image 1 with the exact pet (cat or dog) from Image 2, sitting upright facing directly into the lens. Fit the red holiday sweater with gingerbread and snowman prints naturally on its torso and rest the golden plush reindeer antler headband cleanly over its head with fine snowflakes dusting the fur (adapting naturally to either feline or canine ear anatomy). Preserve 100% of the uploaded pet’s species, fur pattern, whiskers, eye color, ear shape and facial identity. Maintain the exact teal studio background, falling white snow particles, snow-dusted floor and crisp editorial lighting of Image 1.',
     subjectType: 'pet',
     petSpecies: 'both',
     referenceSpecies: 'cat',
@@ -145,24 +130,9 @@ export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
     isBuiltIn: true,
   },
   {
-    id: 'pet-rena-neve-dachshund',
-    title: 'Rena na Neve · Porte Pequeno',
-    alt: 'Cachorro salsicha usando tiara de chifres de rena dourados e suéter natalino vermelho estampado em estúdio azul-petróleo com neve caindo.',
-    src: '/images/pets/pet-rena-neve-dachshund.jpg',
-    swapPrompt:
-      'Replace ONLY the dachshund in Image 1 with the exact pet (dog or cat) from Image 2, keeping a charming front-facing seated studio pose. Fit the red Christmas sweatshirt with gingerbread men and trees and the plush golden reindeer antler headband naturally to the uploaded pet’s body and head proportions (working seamlessly for both dogs and cats). Preserve exact coat colors, facial markings, eyes, ears and happy expression of Image 2. Keep the exact teal backdrop, falling snow particles, snow on the paws/floor and crisp studio lighting of Image 1.',
-    subjectType: 'pet',
-    petSpecies: 'both',
-    referenceSpecies: 'dog',
-    categories: ['Pets', 'Natal', 'Estúdio'],
-    width: 399,
-    height: 501,
-    isBuiltIn: true,
-  },
-  {
     id: 'pet-bolas-natal-gato',
-    title: 'Mar de Bolas de Natal · Gato',
-    alt: 'Close-up encantador de gatinho espiando bem no centro de um mar de bolas de Natal vermelhas, douradas e prateadas com glitter.',
+    title: 'Mar de Bolas de Natal',
+    alt: 'Close-up encantador de pet espiando bem no centro de um mar de bolas de Natal vermelhas, douradas e prateadas com glitter.',
     src: '/images/pets/pet-bolas-natal-gato.jpg',
     swapPrompt:
       'Replace ONLY the kitten peeking out in Image 1 with the exact pet (cat or dog) from Image 2, keeping the exact close-up framing with the pet’s face and ears peeking sweetly from the center of a dense bed of glossy, matte and glittery red, gold and silver Christmas ornaments. Preserve 100% of the uploaded pet’s real species, coat color, markings, eyes, whiskers/snout and expression. Match the warm festive reflections on the ornaments, creamy shallow depth of field, soft foreground bokeh balls and crisp focus on the pet’s eyes from Image 1.',
@@ -175,39 +145,9 @@ export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
     isBuiltIn: true,
   },
   {
-    id: 'pet-bolas-natal-cachorro',
-    title: 'Mar de Bolas de Natal · Cachorro',
-    alt: 'Close-up editorial de cachorrinho espiando no centro de dezenas de bolas natalinas vermelhas, douradas com brilho e prateadas.',
-    src: '/images/pets/pet-bolas-natal-cachorro.jpg',
-    swapPrompt:
-      'Replace ONLY the white fluffy dog peeking from the ornaments in Image 1 with the exact pet (dog or cat) from Image 2, framing its head, ears and curious face right in the center surrounded by glossy red, matte crimson, sparkling gold and silver Christmas baubles. Preserve 100% of the uploaded pet’s species, fur color, texture, nose, eyes and face shape. Keep the exact warm luxury lighting, metallic specular highlights, foreground blurred baubles and studio depth of field from Image 1.',
-    subjectType: 'pet',
-    petSpecies: 'both',
-    referenceSpecies: 'dog',
-    categories: ['Pets', 'Natal', 'Luxo'],
-    width: 764,
-    height: 1024,
-    isBuiltIn: true,
-  },
-  {
-    id: 'pet-bengalas-neve-gato',
-    title: 'Alameda de Bengalas Doces · Gato',
-    alt: 'Gato branco de pijama listrado vermelho e branco com punhos verdes e estrelinha luminosa na cabeça sentado em um caminho nevado de bengalas doces gigantes e presentes.',
-    src: '/images/pets/pet-bengalas-neve-gato.jpg',
-    swapPrompt:
-      'Replace ONLY the white cat in Image 1 with the exact pet (cat or dog) from Image 2, seated gracefully in the center of the snowy candy-cane lane. Dress the uploaded pet in the exact red-and-white striped holiday pajama top with green cuffs and place the tiny warm-glowing golden star clip softly on top of its head between the ears. Preserve 100% of the uploaded pet’s species, coat colors, fur length, eyes and facial features. Keep the towering giant red-and-white candy canes arching overhead, red and kraft gift boxes, crushed peppermint snow path, warm fairy lights and dreamy snowy bokeh from Image 1.',
-    subjectType: 'pet',
-    petSpecies: 'both',
-    referenceSpecies: 'cat',
-    categories: ['Pets', 'Natal', 'Editorial'],
-    width: 571,
-    height: 1024,
-    isBuiltIn: true,
-  },
-  {
     id: 'pet-bengalas-neve-cachorro',
-    title: 'Alameda de Bengalas Doces · Cachorro',
-    alt: 'Cachorro usando pijama listrado vermelho e branco com punhos verdes e estrela brilhante na cabeça em uma alameda mágica de bengalas doces gigantes na neve.',
+    title: 'Alameda de Bengalas Doces',
+    alt: 'Pet usando pijama listrado vermelho e branco com punhos verdes e estrela brilhante na cabeça em uma alameda mágica de bengalas doces gigantes na neve.',
     src: '/images/pets/pet-bengalas-neve-cachorro.jpg',
     swapPrompt:
       'Replace ONLY the cream dog in Image 1 with the exact pet (dog or cat) from Image 2, seated attentively in the middle of the magical snowy lane lined with giant arching red-and-white candy canes and wrapped Christmas gifts. Dress the uploaded pet in the exact red-and-white striped pajama shirt with green trim and add the small softly glowing star perched atop its head. Preserve 100% of the uploaded pet’s real species, breed, coat color, markings, eyes and joyful expression. Keep the exact snowy bokeh, fairy lights, peppermint sprinkles on the ground and bright winter wonderland lighting of Image 1.',
@@ -221,8 +161,8 @@ export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
   },
   {
     id: 'pet-familia-pijama-gato',
-    title: 'Noite de Natal em Família · Gato',
-    alt: 'Gato peludo com gorro de Papai Noel no centro de uma família sorridente usando pijamas xadrez vermelho diante da árvore iluminada e lareira.',
+    title: 'Noite de Natal em Família',
+    alt: 'Pet com gorro de Papai Noel no centro de uma família sorridente usando pijamas xadrez vermelho diante da árvore iluminada e lareira.',
     src: '/images/pets/pet-familia-pijama-gato.jpg',
     swapPrompt:
       'Replace ONLY the fluffy cream cat in the center of Image 1 with the exact pet (cat or dog) from Image 2, resting lovingly between the smiling children on the cozy rug while wearing the red velvet Santa hat with white plush trim. Preserve 100% of the uploaded pet’s species, coat color, markings, eyes, ears and proportions naturally so the children’s hands rest gently against its fur. Keep the entire smiling family in matching red plaid pajamas, the glowing Christmas tree, warm fireplace and golden cozy holiday ambiance of Image 1 completely intact.',
@@ -235,23 +175,8 @@ export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
     isBuiltIn: true,
   },
   {
-    id: 'pet-familia-pijama-cachorro',
-    title: 'Noite de Natal em Família · Cachorro',
-    alt: 'Cachorro sorridente de gorro natalino abraçado por uma família feliz de pijamas xadrez vermelho ao lado da árvore de Natal e lareira acesa.',
-    src: '/images/pets/pet-familia-pijama-cachorro.jpg',
-    swapPrompt:
-      'Replace ONLY the cream fluffy dog in the center of Image 1 with the exact pet (dog or cat) from Image 2, lying cozily on the textured rug between the children wearing the classic red-and-white Santa hat. Preserve 100% of the uploaded pet’s real species, breed, fur pattern, facial features, eyes and happy expression while naturally integrating the children’s gentle embrace. Keep the exact smiling family in matching red tartan pajamas, warm fireplace glow, illuminated Christmas tree and festive home atmosphere of Image 1.',
-    subjectType: 'pet',
-    petSpecies: 'both',
-    referenceSpecies: 'dog',
-    categories: ['Pets', 'Natal', 'Família'],
-    width: 1024,
-    height: 571,
-    isBuiltIn: true,
-  },
-  {
     id: 'pet-papai-noel-presentes',
-    title: 'Pequeno Papai Noel · Saco de Presentes',
+    title: 'Pequeno Papai Noel · Presentes',
     alt: 'Pet vestido com roupinha completa de Papai Noel e gorro ao lado de saco de juta transbordando presentes, cortina vermelha e luzes bokeh com neve.',
     src: '/images/pets/pet-papai-noel-presentes.jpg',
     swapPrompt:
@@ -353,17 +278,17 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     id: PET_ALBUM_ID,
     slug: 'pets',
     title: 'Álbum de Pets',
-    subtitle: 'Substitua pelo seu gato ou cachorro em cenários prontos de estúdio',
+    subtitle: 'Substitua pelo seu gato ou cachorro em 9 cenários exclusivos de estúdio',
     theme: 'Pets',
     badge: 'Gato & Cachorro',
     subjectType: 'pet',
-    coverSrc: '/images/pets/pet-rena-neve-spitz.jpg',
+    coverSrc: '/images/pets/pet-rena-neve-gato.jpg',
     showInEstudio: true,
     showInChat: true,
     isPublished: true,
     isBuiltIn: true,
     scenes: BUILTIN_PET_SCENES,
-    updatedAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-02T00:00:00.000Z',
   },
   {
     id: NATAL_ALBUM_ID,
@@ -379,9 +304,22 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     isPublished: true,
     isBuiltIn: true,
     scenes: BUILTIN_NATAL_SCENES,
-    updatedAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-02T00:00:00.000Z',
   },
 ];
+
+function deduplicateScenes(scenes: StudioAlbumScene[]): StudioAlbumScene[] {
+  const seenIds = new Set<string>();
+  const seenSrcs = new Set<string>();
+  return scenes.filter((scene) => {
+    if (seenIds.has(scene.id)) return false;
+    const key = scene.storagePath || scene.src;
+    if (key && seenSrcs.has(key)) return false;
+    seenIds.add(scene.id);
+    if (key) seenSrcs.add(key);
+    return true;
+  });
+}
 
 /**
  * Merges built-in albums with admin-stored overrides, newly uploaded scenes, custom albums, and deletions.
@@ -406,7 +344,7 @@ export function mergeStudioAlbums(
     if (!override) {
       merged.push({
         ...base,
-        scenes: base.scenes.filter((s) => !deletedScenes.has(s.id)),
+        scenes: deduplicateScenes(base.scenes.filter((s) => !deletedScenes.has(s.id))),
       });
       continue;
     }
@@ -420,7 +358,7 @@ export function mergeStudioAlbums(
       .filter((s) => !deletedScenes.has(s.id))
       .map((s) => overrideScenesById.get(s.id) ?? s);
 
-    const combinedScenes = [...customScenes, ...mergedBaseScenes];
+    const combinedScenes = deduplicateScenes([...customScenes, ...mergedBaseScenes]);
     merged.push({
       ...base,
       ...override,
@@ -434,7 +372,7 @@ export function mergeStudioAlbums(
   const builtInIds = new Set(builtIns.map((b) => b.id));
   for (const album of Array.isArray(safeStore.albums) ? safeStore.albums : []) {
     if (builtInIds.has(album.id) || deletedAlbums.has(album.id)) continue;
-    const activeScenes = album.scenes.filter((s) => !deletedScenes.has(s.id));
+    const activeScenes = deduplicateScenes(album.scenes.filter((s) => !deletedScenes.has(s.id)));
     merged.push({
       ...album,
       isBuiltIn: false,
