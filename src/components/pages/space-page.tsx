@@ -1676,7 +1676,7 @@ function SpaceContent() {
                             <button type="button" className="ms-mission-card" onClick={() => openTeam(influencerTeam)}>
                               <span className="ms-mission-icon"><Video size={16} /></span>
                               <div>
-                                <em className="ms-mission-tag">VEO · AVATAR</em>
+                                <em className="ms-mission-tag">VÍDEO · AVATAR</em>
                                 <strong>Vídeo com Influencer IA</strong>
                                 <span>Apresentadora virtual ultra-realista com seu produto</span>
                               </div>

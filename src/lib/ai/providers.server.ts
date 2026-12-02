@@ -352,7 +352,7 @@ export const videoGenerationProvider: VideoGenerationProvider = {
         ok: false,
         code: 'not_configured',
         error:
-          'Gateway de vídeo (LOVABLE_API_KEY / Veo 3.1) ainda não configurado neste ambiente. O briefing, roteiro, storyboard e prompts técnicos já foram salvos e estão prontos.',
+          'Motor de vídeo ainda não configurado neste ambiente. O briefing, roteiro, storyboard e direção já foram salvos e estão prontos.',
       };
     }
     try {
@@ -377,9 +377,9 @@ export const videoGenerationProvider: VideoGenerationProvider = {
         },
       });
       if (!job.id) {
-        return { ok: false, code: 'provider_error', error: 'O provedor Veo 3.1 não retornou identificador do trabalho.' };
+        return { ok: false, code: 'provider_error', error: 'O motor de vídeo não retornou identificador do trabalho.' };
       }
-      return { ok: true, jobId: job.id, provider: 'Lovable AI Gateway · Google Veo 3.1', model: VIDEO_MODEL };
+      return { ok: true, jobId: job.id, provider: 'Clauthor Cinema Engine', model: VIDEO_MODEL };
     } catch (error) {
       if (error instanceof RateLimitError) {
         return { ok: false, code: 'rate_limit', error: formatGatewayError(error, 'Limite de vídeo') };
@@ -390,7 +390,7 @@ export const videoGenerationProvider: VideoGenerationProvider = {
       return {
         ok: false,
         code: 'provider_error',
-        error: formatGatewayError(error, 'Não foi possível iniciar a geração real de vídeo no Veo 3.1'),
+        error: formatGatewayError(error, 'Não foi possível iniciar a renderização de vídeo'),
       };
     }
   },
@@ -541,11 +541,11 @@ export function getProvidersAvailability(): ProviderAvailability {
     embeddings: { ready: hasGatewayKey, provider: 'Lovable AI Gateway · Gemini Embedding', model: EMBEDDING_MODEL },
     video: {
       ready: hasGatewayKey,
-      provider: 'Lovable AI Gateway · Google Veo 3.1',
+      provider: 'Clauthor Cinema Engine',
       model: VIDEO_MODEL,
       note: hasGatewayKey
-        ? 'Pronto para gerar vídeos reais via Google Veo 3.1 (9:16 e 16:9, até 8s por cena com áudio nativo).'
-        : 'Configure LOVABLE_API_KEY no servidor para habilitar renderização real de vídeo no Veo 3.1.',
+        ? 'Pronto para renderizar vídeos comerciais (9:16 e 16:9 com áudio nativo).'
+        : 'Configure LOVABLE_API_KEY no servidor para habilitar renderização real de vídeo.',
     },
     speech: { ready: hasGatewayKey, provider: 'Lovable AI Gateway · Gemini TTS', model: SPEECH_MODEL },
     music: musicProvider.getStatus(),

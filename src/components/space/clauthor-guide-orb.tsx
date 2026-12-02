@@ -89,7 +89,7 @@ const VIEW_HELP: Record<string, { title: string; tip: string; steps: string[] }>
     ],
   },
   influencer: {
-    title: 'Influencer IA · Vídeos com Veo',
+    title: 'Influencer IA · Vídeos comerciais',
     tip: 'Suba a foto do seu produto, defina a persona da influenciadora e gere roteiro + vídeo real.',
     steps: [
       'Envie uma foto nítida do produto na etapa 1',
@@ -141,7 +141,7 @@ function recommendSquads(contextText: string): SquadSuggestion[] {
     list.push({
       id: 'influencer',
       title: 'Time de Influencer IA',
-      badge: 'VEO',
+      badge: 'VÍDEO',
       reason: 'Apresentadora virtual ultra-realista mostrando seu produto real.',
       icon: UserCheck,
     });
@@ -166,7 +166,7 @@ function recommendSquads(contextText: string): SquadSuggestion[] {
       {
         id: 'influencer',
         title: 'Time de Influencer IA',
-        badge: 'VEO',
+        badge: 'VÍDEO',
         reason: 'Roteiro + vídeo comercial com influenciadora virtual e seu produto.',
         icon: UserCheck,
       },

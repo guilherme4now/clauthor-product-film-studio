@@ -240,7 +240,7 @@ export const BUILTIN_AD_PRESETS: AdPreset[] = [
   {
     id: 'influenciador-de-ia',
     name: 'Influenciador de IA',
-    tag: 'AVATAR · VEO',
+    tag: 'AVATAR · VÍDEO',
     description: 'Apresentador ou influenciadora virtual alinhada ao público demonstrando e recomendando seu produto real.',
     defaultFormat: 'reels',
     defaultDuration: 10,
@@ -410,7 +410,7 @@ export const AD_STUDIO_AGENTS = [
   { id: 'ad-creative-director', name: 'Direção Criativa', role: 'Estilo, luz, lentes e clima', activity: 'Criando direção cinematográfica', color: '#e11d48' },
   { id: 'ad-scriptwriter', name: 'Roteiro & Gancho', role: 'Conceito, fala e CTA', activity: 'Escrevendo roteiro e gancho 3s', color: '#e11d48' },
   { id: 'ad-storyboard', name: 'Storyboard', role: 'Cenas, câmera e ritmo', activity: 'Dividindo cenas do storyboard', color: '#e11d48' },
-  { id: 'ad-video-engineer', name: 'Diretor Veo 3.1', role: 'Prompts cinematográficos', activity: 'Convertendo storyboard em vídeo', color: '#e11d48' },
+  { id: 'ad-video-engineer', name: 'Diretor de Vídeo', role: 'Prompts cinematográficos', activity: 'Convertendo storyboard em vídeo', color: '#e11d48' },
   { id: 'ad-audio-director', name: 'Áudio & Voz', role: 'Locução, trilha e SFX', activity: 'Projetando locução e sound design', color: '#e11d48' },
   { id: 'ad-qa-reviewer', name: 'Qualidade & Marca', role: 'Fidelidade e compliance', activity: 'Validando qualidade e fidelidade', color: '#e11d48' },
 ];

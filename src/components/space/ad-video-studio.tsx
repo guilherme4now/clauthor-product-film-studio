@@ -267,8 +267,8 @@ export function AdVideoStudio({
       }, 1900);
       const t2 = window.setTimeout(() => {
         setBusyPhase(2);
-        setBusyLabel('Montando storyboard cena a cena para Veo 3.1…');
-        onActivityChange?.({ state: 'working', activeStep: 6, request: effectivePrompt || 'Storyboard Veo 3.1' });
+        setBusyLabel('Montando storyboard cena a cena…');
+        onActivityChange?.({ state: 'working', activeStep: 6, request: effectivePrompt || 'Storyboard' });
       }, 4200);
 
       try {
@@ -385,7 +385,7 @@ export function AdVideoStudio({
     if (!activeProject || !editBriefing) return;
     setBusy(true);
     setBusyPhase(3);
-    setBusyLabel('Enviando para renderização no Google Veo 3.1…');
+    setBusyLabel('Enviando para renderização em alta definição…');
     setErrorText('');
     onActivityChange?.({ state: 'working', activeStep: 5, request: `Renderizando: ${editBriefing.adName}` });
 
@@ -421,7 +421,7 @@ export function AdVideoStudio({
         return;
       }
 
-      onAssistantReply?.(`Renderização iniciada no Veo 3.1. O player aparece aqui assim que o vídeo ficar pronto.`);
+      onAssistantReply?.(`Renderização iniciada. O player aparece aqui assim que o vídeo ficar pronto.`);
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Erro ao iniciar renderização.');
       onActivityChange?.({ state: 'idle', activeStep: 0, request: '' });
@@ -542,7 +542,7 @@ export function AdVideoStudio({
         <div className="vc-brand">
           <span className={`vc-dot ${busy || isRendering ? 'is-live' : ''}`} aria-hidden="true" />
           <strong>{embedded ? 'Estúdio de Vídeo' : 'Time Publicitário'}</strong>
-          <span className="vc-engine-tag">Veo 3.1</span>
+          <span className="vc-engine-tag">Cinema IA</span>
         </div>
 
         <div className="vc-top-actions">
@@ -625,7 +625,7 @@ export function AdVideoStudio({
       {busy && (
         <div className="vc-progress" role="status" aria-live="polite">
           <div className="vc-progress-steps">
-            {['Produto', 'Direção', 'Storyboard', 'Veo 3.1'].map((label, idx) => (
+            {['Produto', 'Direção', 'Storyboard', 'Renderização'].map((label, idx) => (
               <span key={label} className={`vc-step ${idx < busyPhase ? 'is-done' : idx === busyPhase ? 'is-now' : ''}`}>
                 <i />
                 {label}
@@ -960,7 +960,7 @@ export function AdVideoStudio({
                   />
                   <div className="vc-theater-bar">
                     <span className="vc-theater-meta">
-                      <CheckCircle2 size={13} /> Vídeo pronto · Veo 3.1
+                      <CheckCircle2 size={13} /> Vídeo pronto
                     </span>
                     <a
                       href={activeProject.videoJob.videoSignedUrl}
@@ -974,7 +974,7 @@ export function AdVideoStudio({
               ) : isRendering ? (
                 <div className="vc-theater-rendering">
                   <div className="vc-orb-pulse" />
-                  <strong>Renderizando no Google Veo 3.1</strong>
+                  <strong>Renderizando vídeo em alta definição</strong>
                   <span>Atualizando automaticamente até o MP4 ficar pronto…</span>
                   <button
                     type="button"
@@ -1104,7 +1104,7 @@ export function AdVideoStudio({
                 />
               </label>
               <label>
-                <span>Prompt de câmera (Veo 3.1)</span>
+                <span>Prompt de câmera</span>
                 <textarea
                   rows={2}
                   value={editBriefing.videoPrompts[0] ?? ''}
