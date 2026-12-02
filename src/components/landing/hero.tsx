@@ -91,9 +91,9 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     ],
     variants: [
       {
-        eyebrow: 'CLAUTHOR · ESTÚDIO CRIATIVO',
-        title: ['Estúdio de fotos e vídeos', 'com inteligência artificial.'],
-        description: 'Crie álbuns de Natal, fotos de produto, retratos de pets e roteiros de vídeo a partir das suas próprias imagens — com revisão e aprovação em cada etapa.',
+        eyebrow: 'CLAUTHOR · ESTÚDIO CRIATIVO IA',
+        title: ['Com um clique,', 'seu estúdio entra em ação.'],
+        description: 'Escolha o álbum de Natal ou o time ideal, envie sua foto e acompanhe cada entrega com revisão e aprovação em minutos.',
         cta: 'Ver Álbum de Natal',
       },
     ],
@@ -156,9 +156,9 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     ],
     variants: [
       {
-        eyebrow: 'CLAUTHOR · CREATIVE STUDIO',
-        title: ['Photo and video studio', 'powered by AI.'],
-        description: 'Create Christmas albums, product photography, pet portraits, and video scripts from your own photos — with review and approval at every step.',
+        eyebrow: 'CLAUTHOR · AI CREATIVE STUDIO',
+        title: ['With one click,', 'your studio gets to work.'],
+        description: 'Pick the Christmas album or the right creative team, upload your photo, and review every asset before approving.',
         cta: 'See Christmas Album',
       },
     ],
@@ -221,9 +221,9 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     ],
     variants: [
       {
-        eyebrow: 'CLAUTHOR · ESTUDIO CREATIVO',
-        title: ['Estudio de fotos y videos', 'con inteligencia artificial.'],
-        description: 'Crea álbumes de Navidad, fotos de producto, retratos de mascotas y guiones de video a partir de tus propias imágenes — con revisión y aprobación en cada paso.',
+        eyebrow: 'CLAUTHOR · ESTUDIO CREATIVO IA',
+        title: ['Con un clic,', 'tu estudio entra en acción.'],
+        description: 'Elige el álbum de Navidad o el equipo ideal, sube tu foto y revisa cada entrega con aprobación en minutos.',
         cta: 'Ver Álbum de Navidad',
       },
     ],

@@ -9,6 +9,7 @@ import { callGemini } from "./shared/gemini.server";
 import { loadAttachmentContext, parseAttachmentRefs, type AttachmentSummary } from "./shared/attachments.server";
 import { clauthorKnowledgeService } from "@/lib/knowledge/knowledge-service.server";
 import { isDemoTesterEmail } from "@/lib/auth/tester-access.server";
+import { productSquads } from "@/lib/product-squads-data";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
@@ -203,7 +204,62 @@ export async function handler(req: Request): Promise<Response> {
       }, 503);
     }
 
-    const [squadConfig] = await selectRows<SquadConfigRow>(db, "squad_configs", `id=eq.${encodeURIComponent(squadId)}&limit=1`);
+    const [dbSquadConfig] = await selectRows<SquadConfigRow>(db, "squad_configs", `id=eq.${encodeURIComponent(squadId)}&limit=1`);
+    const builtinTeam = productSquads.find((s) => s.id === squadId) ?? null;
+
+    let squadConfig: SquadConfigRow | undefined = dbSquadConfig;
+    let syntheticAgents: AgentCatalogRow[] = [];
+
+    if (!squadConfig && builtinTeam) {
+      syntheticAgents = builtinTeam.agents.slice(0, 6).map((a, idx) => {
+        const slug = idx === 0
+          ? "coordinator"
+          : idx === builtinTeam.agents.slice(0, 6).length - 1
+            ? "reviewer"
+            : `${builtinTeam.id}-agent-${idx}`;
+        return {
+          id: slug,
+          name: a.name,
+          description: a.role,
+          instructions: `Você atua como ${a.name} (${a.role}) no time "${builtinTeam.name}" do Clauthor. Objetivo do time: ${builtinTeam.description}. Entregue trabalho objetivo, prático, pronto para uso e em português do Brasil.`,
+          task_types: [idx === 0 ? "planning" : idx === builtinTeam.agents.slice(0, 6).length - 1 ? "review" : "execution"],
+        };
+      });
+      if (syntheticAgents.length < 2) {
+        syntheticAgents = [
+          {
+            id: "coordinator",
+            name: "Diretor Geral",
+            description: "Planejamento e direção estratégica",
+            instructions: `Você coordena o time "${builtinTeam.name}". Estruture o plano claro e acionável.`,
+            task_types: ["planning"],
+          },
+          {
+            id: "reviewer",
+            name: "Revisor de Qualidade",
+            description: "Revisão final, clareza e prontidão comercial",
+            instructions: `Revise e entregue a versão final impecável e pronta para uso do time "${builtinTeam.name}".`,
+            task_types: ["review"],
+          },
+        ];
+      }
+      squadConfig = {
+        id: builtinTeam.id,
+        name: builtinTeam.name,
+        objective: builtinTeam.description,
+        agents: syntheticAgents.map((a) => a.id),
+        approval_required_for: [],
+        limits: { max_steps: Math.min(4, syntheticAgents.length), max_execution_minutes: 8 },
+        review_rules: [
+          "Entregar conteúdo prático, claro e pronto para uso",
+          "Nunca inventar dados fora do briefing ou da biblioteca da empresa",
+        ],
+        scope_notice: builtinTeam.description,
+        limitations_notice: "Revise os resultados antes de publicar ou enviar a clientes.",
+        coming_soon: Boolean(builtinTeam.comingSoon),
+      };
+    }
+
     if (!squadConfig) return json({ error: "Squad nao encontrada." }, 404);
     if (squadConfig.coming_soon && !isDemoTester) {
       return json({ error: "Esta squad ainda nao esta disponivel.", scopeNotice: squadConfig.scope_notice }, 503);
@@ -244,8 +300,38 @@ export async function handler(req: Request): Promise<Response> {
     }
 
     const agentIds = squadConfig.agents;
-    const agentFilter = `id=in.(${agentIds.map((a) => `"${a}"`).join(",")})&is_active=eq.true`;
-    const agents = await selectRows<AgentCatalogRow>(db, "agent_catalog", agentFilter);
+    let agents: AgentCatalogRow[] = [];
+    if (syntheticAgents.length >= 2) {
+      agents = syntheticAgents;
+    } else {
+      const agentFilter = `id=in.(${agentIds.map((a) => `"${a}"`).join(",")})&is_active=eq.true`;
+      agents = await selectRows<AgentCatalogRow>(db, "agent_catalog", agentFilter);
+      if (agents.length < 2 && builtinTeam) {
+        agents = [
+          {
+            id: "coordinator",
+            name: "Diretor Geral",
+            description: "Direção estratégica e planejamento",
+            instructions: `Coordene a entrega do time "${squadConfig.name}".`,
+            task_types: ["planning"],
+          },
+          {
+            id: "specialist",
+            name: builtinTeam.agents[1]?.name ?? "Especialista",
+            description: builtinTeam.agents[1]?.role ?? squadConfig.objective,
+            instructions: `Execute a entrega principal do time "${squadConfig.name}" com foco comercial e clareza.`,
+            task_types: ["execution"],
+          },
+          {
+            id: "reviewer",
+            name: "Revisor de Qualidade",
+            description: "Revisão final e padronização",
+            instructions: `Revise e finalize a resposta pronta para o cliente no padrão Clauthor.`,
+            task_types: ["review"],
+          },
+        ];
+      }
+    }
     if (agents.length < 2) return json({ error: "Esta squad nao tem agentes ativos suficientes." }, 503);
     const agentMap = new Map(agents.map((a) => [a.id, a]));
 
@@ -286,7 +372,7 @@ export async function handler(req: Request): Promise<Response> {
         user_id: userId,
         request_text: message.substring(0, 500),
         status: "planning",
-        squad_config_id: squadId,
+        squad_config_id: dbSquadConfig ? squadId : null,
       });
       runId = String(run['id']);
       await logAudit(db, userId, runId, "execution_started", { squadId, messageLength: message.length });
@@ -443,7 +529,7 @@ Regras:
           ? `${task.description}\n\nBriefing:\n${fullMessage}`
           : `Solicitacao original do usuario:\n${fullMessage}\n\n--- Contexto acumulado das etapas anteriores ---\n${accumulatedContext}\n\n--- Sua tarefa ---\n${task.description}`;
         const executiveDirective =
-          "Governanca Executiva Clauthor (CEO): este time opera sob a lideranca estrategica do Clauthor (CEO) e da diretoria C-Level responsavel pela sua area (CMO em marketing/vendas, CDO em design/video, CFO em financeiro/lucro, CTO em tecnologia/automacao ou CIO em dados/seguranca/inteligencia). Entregue respostas cirurgicas, persuasivas e acionaveis.";
+          "Direção Clauthor: este time opera com coordenação de Diretor Geral, Diretor Criativo, Analista de Marketing, Analista Financeiro e Especialista em IA. Entregue respostas objetivas, claras e prontas para uso.";
         const systemPrompt = `${agent.instructions}\n\n---\n${executiveDirective}\nSquad: ${squadConfig.name}\nRegras de revisao: ${squadConfig.review_rules.join(", ")}`;
         const stepBudget = Math.min(MAX_TOKENS_PER_STEP, remaining);
 
