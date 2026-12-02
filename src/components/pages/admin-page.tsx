@@ -35,6 +35,7 @@ import { TokenReservePanel } from "@/components/admin/token-reserve-panel";
 import { AdminDashboardCockpit } from "@/components/admin/admin-dashboard-cockpit";
 import { AdminProductionPanel } from "@/components/admin/admin-production-panel";
 import { AdminClientsPanel } from "@/components/admin/admin-clients-panel";
+import { AdminAlbumsPanel } from "@/components/admin/admin-albums-panel";
 import {
   adjustUserVideoCredits,
   getAdminCustomers,
@@ -134,6 +135,10 @@ const TAB_TITLES: Record<AdminTabKey, { title: string; subtitle: string }> = {
   production: {
     title: "Produção & Canais",
     subtitle: "Vídeos IA, instâncias WhatsApp, Reels 9:16 e execuções de times",
+  },
+  albums: {
+    title: "Álbuns & Estúdio",
+    subtitle: "Crie álbuns (Pets, Natal e temas), suba imagens com prompts prontos e publique no site e no chat",
   },
   times: {
     title: "Agentes & Times",
@@ -765,6 +770,15 @@ function AdminContent() {
 
       {/* ── 4. Produção & Canais (Vídeos IA, WhatsApp, Reels, Squads) ── */}
       {view === "production" && <AdminProductionPanel />}
+
+      {/* ── 4b. Álbuns & Estúdio (Pets, Natal e temas customizados) ── */}
+      {view === "albums" && (
+        <div className="admin-pane">
+          <div className="admin-scroll-area">
+            <AdminAlbumsPanel />
+          </div>
+        </div>
+      )}
 
       {/* ── 5. Agentes & Times ── */}
       {view === "times" && (

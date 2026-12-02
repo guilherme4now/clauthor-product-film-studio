@@ -9128,3 +9128,112 @@
     display: none;
   }
 }
+
+/* =====================================================================
+   MINIMALIST ICON-FIRST CREATION DOCK & DYNAMIC ALBUM PILLS
+   ===================================================================== */
+.ms-create-dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.ms-create-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.ms-create-chip svg {
+  color: var(--text-3);
+  flex-shrink: 0;
+  transition: color 150ms ease;
+}
+
+.ms-create-chip:hover {
+  background: var(--surface-2);
+  border-color: var(--border-2);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.ms-create-chip:hover svg {
+  color: var(--text);
+}
+
+.ms-create-chip.is-subtle {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-3);
+}
+
+.ms-create-chip.is-subtle:hover,
+.ms-create-chip.is-subtle.is-open {
+  color: var(--text);
+  border-style: solid;
+}
+
+.seas-album-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.seas-album-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.seas-album-pill em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
+.seas-album-pill:hover {
+  border-color: var(--border-2);
+  color: var(--text);
+}
+
+.seas-album-pill.is-active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.seas-album-pill.is-active em {
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
+  color: var(--bg);
+}
+

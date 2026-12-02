@@ -1,0 +1,497 @@
+import { createServiceClient } from '@/lib/backend/clients.server';
+import { storageProvider, visionAIProvider } from '@/lib/ai/providers.server';
+import {
+  BUILTIN_STUDIO_ALBUMS,
+  EMPTY_STUDIO_ALBUMS_STORE,
+  buildDefaultSwapPrompt,
+  filterPublishedAlbums,
+  mergeStudioAlbums,
+  slugifyAlbumTitle,
+  type AlbumSubjectType,
+  type PetSpeciesTag,
+  type StudioAlbum,
+  type StudioAlbumScene,
+  type StudioAlbumsStore,
+} from './albums-catalog';
+
+const CATALOG_STORE_PATH = 'system/studio-albums/catalog.json';
+const SCENE_IMAGE_PREFIX = 'system/studio-albums/images/';
+const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24; // 24h
+
+async function requireAdminRole(userId: string): Promise<boolean> {
+  try {
+    const admin = createServiceClient();
+    const { data, error } = await admin
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .eq('role', 'admin')
+      .maybeSingle();
+    return !error && Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
+function extensionForMime(mime: string): string {
+  const clean = mime.split(';')[0]?.trim().toLowerCase();
+  if (clean === 'image/png') return 'png';
+  if (clean === 'image/webp') return 'webp';
+  return 'jpg';
+}
+
+function decodeBase64ToBytes(rawBase64: string): Uint8Array {
+  const stripped = rawBase64.includes(',') ? rawBase64.split(',')[1] ?? '' : rawBase64;
+  const bin = atob(stripped);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function readRawStore(): Promise<StudioAlbumsStore> {
+  try {
+    const raw = await storageProvider.readJson<StudioAlbumsStore>(
+      CATALOG_STORE_PATH,
+      EMPTY_STUDIO_ALBUMS_STORE,
+    );
+    return {
+      version: raw.version ?? 1,
+      albums: Array.isArray(raw.albums) ? raw.albums : [],
+      deletedAlbumIds: Array.isArray(raw.deletedAlbumIds) ? raw.deletedAlbumIds : [],
+      deletedSceneIds: Array.isArray(raw.deletedSceneIds) ? raw.deletedSceneIds : [],
+    };
+  } catch {
+    return EMPTY_STUDIO_ALBUMS_STORE;
+  }
+}
+
+async function writeRawStore(store: StudioAlbumsStore): Promise<void> {
+  await storageProvider.writeJson(CATALOG_STORE_PATH, store);
+}
+
+/** Hydrates any admin-uploaded storage paths into fresh signed URLs so images render across /estudio, /space and /admin. */
+async function hydrateAlbums(albums: StudioAlbum[]): Promise<StudioAlbum[]> {
+  return Promise.all(
+    albums.map(async (album) => {
+      const hydratedScenes = await Promise.all(
+        album.scenes.map(async (scene) => {
+          if (!scene.storagePath) return scene;
+          const signed = await storageProvider
+            .createSignedUrl(scene.storagePath, SIGNED_URL_TTL_SECONDS)
+            .catch(() => null);
+          return signed ? { ...scene, src: signed } : scene;
+        }),
+      );
+      const cover =
+        album.coverSrc && !album.coverSrc.startsWith('storage:')
+          ? hydratedScenes.find((s) => s.storagePath && album.coverSrc.includes(s.storagePath))?.src ||
+            album.coverSrc
+          : hydratedScenes[0]?.src || album.coverSrc;
+      return {
+        ...album,
+        coverSrc: cover || hydratedScenes[0]?.src || '',
+        scenes: hydratedScenes,
+      };
+    }),
+  );
+}
+
+export async function listPublishedAlbumsServer(
+  surface?: 'estudio' | 'chat',
+): Promise<StudioAlbum[]> {
+  const store = await readRawStore();
+  const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
+  const filtered = surface
+    ? filterPublishedAlbums(merged, surface)
+    : merged.filter((a) => a.isPublished && a.scenes.length > 0);
+  return hydrateAlbums(filtered);
+}
+
+export async function listAdminAlbumsServer(
+  callerUserId: string,
+): Promise<{ ok: true; albums: StudioAlbum[] } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: 'Acesso restrito a administradores.' };
+  }
+  const store = await readRawStore();
+  const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
+  const hydrated = await hydrateAlbums(merged);
+  return { ok: true, albums: hydrated };
+}
+
+export type UpsertAlbumInput = {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  theme: string;
+  badge?: string;
+  subjectType: AlbumSubjectType;
+  showInEstudio: boolean;
+  showInChat: boolean;
+  isPublished: boolean;
+};
+
+export async function upsertStudioAlbumServer(
+  callerUserId: string,
+  input: UpsertAlbumInput,
+): Promise<{ ok: true; album: StudioAlbum; albums: StudioAlbum[] } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: 'Acesso restrito a administradores.' };
+  }
+
+  const store = await readRawStore();
+  const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
+  const existing = input.id ? merged.find((a) => a.id === input.id) : undefined;
+  const albumId = existing?.id ?? `album-${slugifyAlbumTitle(input.title)}-${Date.now().toString(36)}`;
+  const now = new Date().toISOString();
+
+  const updatedAlbum: StudioAlbum = {
+    id: albumId,
+    slug: existing?.slug ?? slugifyAlbumTitle(input.title),
+    title: input.title.trim(),
+    subtitle: input.subtitle?.trim() || `Cenários prontos de ${input.theme.trim()}`,
+    theme: input.theme.trim(),
+    badge: input.badge?.trim() || undefined,
+    subjectType: input.subjectType,
+    coverSrc: existing?.coverSrc ?? '',
+    showInEstudio: input.showInEstudio,
+    showInChat: input.showInChat,
+    isPublished: input.isPublished,
+    isBuiltIn: existing?.isBuiltIn ?? false,
+    scenes: existing?.scenes ?? [],
+    updatedAt: now,
+  };
+
+  // Strip transient signed URLs before persisting scenes with storagePath
+  const persistedAlbum: StudioAlbum = {
+    ...updatedAlbum,
+    scenes: updatedAlbum.scenes.map((s) => (s.storagePath ? { ...s, src: '' } : s)),
+  };
+
+  const nextAlbums = store.albums.filter((a) => a.id !== albumId);
+  nextAlbums.unshift(persistedAlbum);
+  const nextStore: StudioAlbumsStore = {
+    ...store,
+    albums: nextAlbums,
+    deletedAlbumIds: store.deletedAlbumIds.filter((id) => id !== albumId),
+  };
+
+  await writeRawStore(nextStore);
+  const hydrated = await hydrateAlbums(mergeStudioAlbums(nextStore, BUILTIN_STUDIO_ALBUMS));
+  const resolved = hydrated.find((a) => a.id === albumId) ?? updatedAlbum;
+  return { ok: true, album: resolved, albums: hydrated };
+}
+
+export async function deleteStudioAlbumServer(
+  callerUserId: string,
+  albumId: string,
+): Promise<{ ok: true; albums: StudioAlbum[] } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: 'Acesso restrito a administradores.' };
+  }
+
+  const store = await readRawStore();
+  const target = store.albums.find((a) => a.id === albumId);
+  if (target) {
+    const pathsToRemove = target.scenes
+      .map((s) => s.storagePath)
+      .filter((p): p is string => Boolean(p && p.startsWith(SCENE_IMAGE_PREFIX)));
+    if (pathsToRemove.length > 0) {
+      await storageProvider.removeFiles(pathsToRemove).catch(() => {});
+    }
+  }
+
+  const nextStore: StudioAlbumsStore = {
+    ...store,
+    albums: store.albums.filter((a) => a.id !== albumId),
+    deletedAlbumIds: Array.from(new Set([...store.deletedAlbumIds, albumId])),
+  };
+
+  await writeRawStore(nextStore);
+  const hydrated = await hydrateAlbums(mergeStudioAlbums(nextStore, BUILTIN_STUDIO_ALBUMS));
+  return { ok: true, albums: hydrated };
+}
+
+export type UploadSceneInput = {
+  albumId: string;
+  title: string;
+  alt?: string;
+  swapPrompt?: string;
+  subjectType?: AlbumSubjectType;
+  petSpecies?: PetSpeciesTag;
+  referenceSpecies?: 'dog' | 'cat';
+  imageBase64: string;
+  mimeType: string;
+  width?: number;
+  height?: number;
+};
+
+export async function uploadStudioAlbumSceneServer(
+  callerUserId: string,
+  input: UploadSceneInput,
+): Promise<{ ok: true; scene: StudioAlbumScene; albums: StudioAlbum[] } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: 'Acesso restrito a administradores.' };
+  }
+
+  const bytes = decodeBase64ToBytes(input.imageBase64);
+  if (bytes.byteLength === 0 || bytes.byteLength > 8 * 1024 * 1024) {
+    return { ok: false, error: 'A imagem deve ter entre 1 KB e 8 MB.' };
+  }
+
+  const store = await readRawStore();
+  const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
+  const album = merged.find((a) => a.id === input.albumId);
+  if (!album) {
+    return { ok: false, error: 'Álbum não encontrado.' };
+  }
+
+  const sceneId = `scene-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`;
+  const ext = extensionForMime(input.mimeType);
+  const storagePath = `${SCENE_IMAGE_PREFIX}${album.id}/${sceneId}.${ext}`;
+  const cleanMime = input.mimeType.split(';')[0]?.trim().toLowerCase() || 'image/jpeg';
+
+  await storageProvider.uploadBinary(storagePath, bytes, cleanMime);
+
+  const subjectType = input.subjectType ?? album.subjectType;
+  const petSpecies = subjectType === 'pet' ? input.petSpecies ?? 'both' : undefined;
+  const alt = input.alt?.trim() || `${input.title.trim()} — cenário do álbum ${album.title}`;
+  const swapPrompt =
+    input.swapPrompt?.trim() ||
+    buildDefaultSwapPrompt({
+      title: input.title,
+      alt,
+      subjectType,
+      theme: album.theme,
+      petSpecies,
+    });
+
+  const newScene: StudioAlbumScene = {
+    id: sceneId,
+    title: input.title.trim(),
+    alt,
+    src: '',
+    storagePath,
+    swapPrompt,
+    subjectType,
+    petSpecies,
+    referenceSpecies: input.referenceSpecies,
+    categories: Array.from(new Set([album.theme, subjectType === 'pet' ? 'Pets' : 'Campanha'])),
+    width: input.width,
+    height: input.height,
+    isBuiltIn: false,
+    createdAt: new Date().toISOString(),
+  };
+
+  const existingStored = store.albums.find((a) => a.id === album.id);
+  const updatedStoredAlbum: StudioAlbum = existingStored
+    ? {
+        ...existingStored,
+        scenes: [newScene, ...existingStored.scenes],
+        updatedAt: new Date().toISOString(),
+      }
+    : {
+        ...album,
+        scenes: [newScene, ...album.scenes.map((s) => (s.storagePath ? { ...s, src: '' } : s))],
+        updatedAt: new Date().toISOString(),
+      };
+
+  const nextStore: StudioAlbumsStore = {
+    ...store,
+    albums: [updatedStoredAlbum, ...store.albums.filter((a) => a.id !== album.id)],
+    deletedSceneIds: store.deletedSceneIds.filter((id) => id !== sceneId),
+  };
+
+  await writeRawStore(nextStore);
+  const hydrated = await hydrateAlbums(mergeStudioAlbums(nextStore, BUILTIN_STUDIO_ALBUMS));
+  const hydratedScene =
+    hydrated.find((a) => a.id === album.id)?.scenes.find((s) => s.id === sceneId) ?? newScene;
+
+  return { ok: true, scene: hydratedScene, albums: hydrated };
+}
+
+export type UpdateSceneInput = {
+  albumId: string;
+  sceneId: string;
+  title?: string;
+  alt?: string;
+  swapPrompt?: string;
+  petSpecies?: PetSpeciesTag;
+  referenceSpecies?: 'dog' | 'cat';
+};
+
+export async function updateStudioAlbumSceneServer(
+  callerUserId: string,
+  input: UpdateSceneInput,
+): Promise<{ ok: true; albums: StudioAlbum[] } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: 'Acesso restrito a administradores.' };
+  }
+
+  const store = await readRawStore();
+  const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
+  const album = merged.find((a) => a.id === input.albumId);
+  if (!album) {
+    return { ok: false, error: 'Álbum não encontrado.' };
+  }
+
+  const targetScene = album.scenes.find((s) => s.id === input.sceneId);
+  if (!targetScene) {
+    return { ok: false, error: 'Imagem do álbum não encontrada.' };
+  }
+
+  const patchedScene: StudioAlbumScene = {
+    ...targetScene,
+    src: targetScene.storagePath ? '' : targetScene.src,
+    title: input.title?.trim() || targetScene.title,
+    alt: input.alt?.trim() || targetScene.alt,
+    swapPrompt: input.swapPrompt?.trim() || targetScene.swapPrompt,
+    petSpecies: input.petSpecies ?? targetScene.petSpecies,
+    referenceSpecies: input.referenceSpecies ?? targetScene.referenceSpecies,
+  };
+
+  const existingStored = store.albums.find((a) => a.id === album.id);
+  const baseScenes = existingStored
+    ? existingStored.scenes
+    : album.scenes.map((s) => (s.storagePath ? { ...s, src: '' } : s));
+
+  const hasSceneInStored = baseScenes.some((s) => s.id === input.sceneId);
+  const nextScenes = hasSceneInStored
+    ? baseScenes.map((s) => (s.id === input.sceneId ? patchedScene : s))
+    : [patchedScene, ...baseScenes];
+
+  const updatedStoredAlbum: StudioAlbum = {
+    ...(existingStored ?? album),
+    scenes: nextScenes,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const nextStore: StudioAlbumsStore = {
+    ...store,
+    albums: [updatedStoredAlbum, ...store.albums.filter((a) => a.id !== album.id)],
+  };
+
+  await writeRawStore(nextStore);
+  const hydrated = await hydrateAlbums(mergeStudioAlbums(nextStore, BUILTIN_STUDIO_ALBUMS));
+  return { ok: true, albums: hydrated };
+}
+
+export async function deleteStudioAlbumSceneServer(
+  callerUserId: string,
+  albumId: string,
+  sceneId: string,
+): Promise<{ ok: true; albums: StudioAlbum[] } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: 'Acesso restrito a administradores.' };
+  }
+
+  const store = await readRawStore();
+  const existingStored = store.albums.find((a) => a.id === albumId);
+  const sceneToDelete = existingStored?.scenes.find((s) => s.id === sceneId);
+  if (sceneToDelete?.storagePath && sceneToDelete.storagePath.startsWith(SCENE_IMAGE_PREFIX)) {
+    await storageProvider.removeFiles([sceneToDelete.storagePath]).catch(() => {});
+  }
+
+  const nextAlbums = store.albums.map((a) =>
+    a.id === albumId
+      ? {
+          ...a,
+          scenes: a.scenes.filter((s) => s.id !== sceneId),
+          updatedAt: new Date().toISOString(),
+        }
+      : a,
+  );
+
+  const nextStore: StudioAlbumsStore = {
+    ...store,
+    albums: nextAlbums,
+    deletedSceneIds: Array.from(new Set([...store.deletedSceneIds, sceneId])),
+  };
+
+  await writeRawStore(nextStore);
+  const hydrated = await hydrateAlbums(mergeStudioAlbums(nextStore, BUILTIN_STUDIO_ALBUMS));
+  return { ok: true, albums: hydrated };
+}
+
+export async function suggestStudioScenePromptServer(
+  callerUserId: string,
+  input: {
+    imageBase64: string;
+    mimeType: string;
+    subjectType: AlbumSubjectType;
+    theme: string;
+    title?: string;
+  },
+): Promise<{ ok: true; swapPrompt: string; alt: string; title: string } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: 'Acesso restrito a administradores.' };
+  }
+
+  const cleanMime = input.mimeType.split(';')[0]?.trim().toLowerCase() || 'image/jpeg';
+  const dataUrl = input.imageBase64.startsWith('data:image/')
+    ? input.imageBase64
+    : `data:${cleanMime};base64,${input.imageBase64}`;
+
+  const subjectRule =
+    input.subjectType === 'pet'
+      ? 'This scene is for a Pet Album. The prompt MUST instruct the image model to replace ONLY the pet in Image 1 with the exact uploaded pet (explicitly supporting BOTH dogs and cats — "dog or cat") from Image 2, adapting any costume/hat/props naturally to canine or feline anatomy while preserving exact coat color, markings, eyes, ears, snout/whiskers and expression.'
+      : input.subjectType === 'produto'
+        ? 'This scene is for a Product Album. The prompt MUST instruct replacing ONLY the featured product in Image 1 with the exact uploaded product from Image 2, preserving label typography, logo, shape and packaging 100%.'
+        : 'The prompt MUST instruct placing the exact uploaded person/family/baby from Image 2 naturally into the scene of Image 1 while preserving facial identity, lighting, wardrobe and props.';
+
+  const res = await visionAIProvider.analyzeMedia({
+    systemPrompt:
+      'You are an Art Director creating precision AI image-swap prompts for Clauthor Studio. Reply ONLY with valid JSON: {"title":"Short Portuguese title (max 50 chars)","alt":"Portuguese visual description (max 180 chars)","swapPrompt":"Detailed English image-editing prompt (max 650 chars)"}.',
+    userPrompt: `Album theme: ${input.theme}. Suggested title: ${input.title || '(create one)'}.\n${subjectRule}\nDescribe all lighting, outfit/props, colors and background details of this reference photo accurately in swapPrompt.`,
+    images: [{ dataUrl, label: 'Reference scene' }],
+    maxTokens: 700,
+  });
+
+  if (!res.ok) {
+    const fallbackTitle = input.title?.trim() || `Cenário ${input.theme}`;
+    return {
+      ok: true,
+      title: fallbackTitle,
+      alt: `${fallbackTitle} — cenário de estúdio temático de ${input.theme}.`,
+      swapPrompt: buildDefaultSwapPrompt({
+        title: fallbackTitle,
+        subjectType: input.subjectType,
+        theme: input.theme,
+      }),
+    };
+  }
+
+  try {
+    const match = res.text.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(match ? match[0] : res.text) as {
+      title?: string;
+      alt?: string;
+      swapPrompt?: string;
+    };
+    const finalTitle = parsed.title?.trim() || input.title?.trim() || `Cenário ${input.theme}`;
+    const finalAlt = parsed.alt?.trim() || `${finalTitle} — cenário temático de ${input.theme}.`;
+    const finalPrompt =
+      parsed.swapPrompt?.trim() ||
+      buildDefaultSwapPrompt({
+        title: finalTitle,
+        alt: finalAlt,
+        subjectType: input.subjectType,
+        theme: input.theme,
+      });
+    return { ok: true, title: finalTitle, alt: finalAlt, swapPrompt: finalPrompt };
+  } catch {
+    const fallbackTitle = input.title?.trim() || `Cenário ${input.theme}`;
+    return {
+      ok: true,
+      title: fallbackTitle,
+      alt: `${fallbackTitle} — cenário temático de ${input.theme}.`,
+      swapPrompt: buildDefaultSwapPrompt({
+        title: fallbackTitle,
+        subjectType: input.subjectType,
+        theme: input.theme,
+      }),
+    };
+  }
+}

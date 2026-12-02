@@ -5,7 +5,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  Dog,
   Download,
   Film,
   Gift,
@@ -14,6 +13,7 @@ import {
   LoaderCircle,
   Megaphone,
   Package,
+  PawPrint,
   Quote,
   RefreshCw,
   SlidersHorizontal,
@@ -26,12 +26,20 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { GALLERY_ITEMS } from '@/lib/studio-content';
+import {
+  BUILTIN_STUDIO_ALBUMS,
+  NATAL_ALBUM_ID,
+  PET_ALBUM_ID,
+  filterPublishedAlbums,
+  type AlbumSubjectType,
+  type StudioAlbum,
+  type StudioAlbumScene,
+} from '@/lib/studio/albums-catalog';
+import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
 import {
   SEASONAL_STUDIO_AGENTS,
   STUDIO_OUTPUT_FORMATS,
-  getProductPackScenes,
   getStudioFormatSpec,
   renderArtworkInFormat,
   triggerFileDownload,
@@ -41,16 +49,11 @@ import {
 import { CreativePostStudio, type CreativeMode } from './creative-post-studio';
 import { saveCreativeItem } from '@/lib/brand-kit-store';
 
-type SubjectCategory = 'produto' | 'familia' | 'bebe' | 'pet';
+type SubjectCategory = AlbumSubjectType;
 
-type SceneCard = {
-  id: string;
-  src: string;
-  title: string;
-  alt: string;
+type SceneCard = StudioAlbumScene & {
   seasonTag: string;
-  isProductScene: boolean;
-  subjectHint: SubjectCategory[];
+  albumId: string;
 };
 
 const SUBJECT_OPTIONS: Array<{
@@ -59,13 +62,11 @@ const SUBJECT_OPTIONS: Array<{
   hint: string;
   icon: typeof Package;
 }> = [
+  { id: 'pet', label: 'Pets (Gato ou Cachorro)', hint: 'Substitui pelo seu pet mantendo cada detalhe', icon: PawPrint },
   { id: 'produto', label: 'Produto (Pacote Completo)', hint: 'Dispara todos os cenários com seu produto', icon: Package },
   { id: 'familia', label: 'Família', hint: 'Casais, pais e filhos, retratos', icon: Users },
   { id: 'bebe', label: 'Bebê', hint: 'Ensaio temático e campanhas infantis', icon: Baby },
-  { id: 'pet', label: 'Pets & Cachorros', hint: 'Cães e gatos em cenários criativos', icon: Dog },
 ];
-
-const SEASON_FILTERS = ['Todos', 'Natal', 'Produtos', 'Luxo', 'Editorial', 'Lifestyle', 'Família & Pets'] as const;
 
 const FORMAT_ICONS: Record<StudioOutputFormat, typeof Smartphone> = {
   reels: Film,
@@ -76,18 +77,18 @@ const FORMAT_ICONS: Record<StudioOutputFormat, typeof Smartphone> = {
 
 function buildReadyCaption(sceneTitle: string, category: SubjectCategory, format: StudioOutputFormat): string {
   const formatTag: Record<StudioOutputFormat, string> = {
-    reels: '#reels #campanhadenatal #clauthor',
-    stories: '#stories #natal #novidade #clauthor',
-    'feed-4-5': '#feed #lancamento #campanha #clauthor',
-    'feed-1-1': '#catalogo #produto #campanha #clauthor',
+    reels: '#reels #estudio #clauthor',
+    stories: '#stories #novidade #clauthor',
+    'feed-4-5': '#feed #campanha #clauthor',
+    'feed-1-1': '#catalogo #ensaio #clauthor',
   };
   const hookByCat: Record<SubjectCategory, string> = {
-    produto: `✨ Campanha especial de Natal: ${sceneTitle}.`,
-    familia: `💛 Momentos que merecem ficar para sempre — ${sceneTitle}.`,
-    bebe: `🤍 Um registro cheio de carinho e delicadeza: ${sceneTitle}.`,
-    pet: `🐾 Quem resiste a essa fofura em ${sceneTitle}?`,
+    produto: `Campanha especial: ${sceneTitle}.`,
+    familia: `Momentos que merecem ficar para sempre — ${sceneTitle}.`,
+    bebe: `Um registro cheio de carinho e delicadeza: ${sceneTitle}.`,
+    pet: `Quem resiste a essa fofura em ${sceneTitle}?`,
   };
-  return `${hookByCat[category]}\n\nChame no direct ou no WhatsApp para garantir o seu! 🎁\n\n${formatTag[format]}`;
+  return `${hookByCat[category]}\n\nChame no direct ou no WhatsApp para saber mais!\n\n${formatTag[format]}`;
 }
 
 function BeforeAfterSlider({
@@ -151,26 +152,37 @@ type GeneratedArtwork = {
 
 export function SeasonalStudioPanel({
   embedded = false,
+  initialAlbumId,
   onOpenReels,
   onActivityChange,
   externalCommand,
   onCommandReply,
 }: {
   embedded?: boolean;
+  initialAlbumId?: string | null;
   onOpenReels?: () => void;
   onActivityChange?: (activity: StudioWorkspaceActivity) => void;
   externalCommand?: { id: number; text: string };
   onCommandReply?: (reply: string) => void;
 }) {
+  const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const runSceneSwap = useServerFn(generateSceneSwap);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingActionRef = useRef<{ type: 'single'; scene: SceneCard } | { type: 'pack' } | null>(null);
   const abortPackRef = useRef(false);
   const lastCommandIdRef = useRef(0);
 
-  const [subject, setSubject] = useState<SubjectCategory>('produto');
+  const [albums, setAlbums] = useState<StudioAlbum[]>(() =>
+    filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
+  );
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string>(
+    initialAlbumId || PET_ALBUM_ID,
+  );
+  const [subject, setSubject] = useState<SubjectCategory>(
+    initialAlbumId === NATAL_ALBUM_ID ? 'produto' : 'pet',
+  );
   const [studioTab, setStudioTab] = useState<'scenes' | CreativeMode>('scenes');
-  const [seasonFilter, setSeasonFilter] = useState<(typeof SEASON_FILTERS)[number]>('Natal');
+  const [petFilter, setPetFilter] = useState<'all' | 'dog' | 'cat'>('all');
   const [outputFormat, setOutputFormat] = useState<StudioOutputFormat>('reels');
   const [deliverAllFormats, setDeliverAllFormats] = useState(false);
 
@@ -188,34 +200,56 @@ export function SeasonalStudioPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
 
-  const scenes: SceneCard[] = useMemo(() => {
-    return GALLERY_ITEMS.map((item) => {
-      const isFamilyOrEditorial = item.categories.includes('Lifestyle') || item.categories.includes('Editorial');
-      const isProductScene = item.categories.includes('Produtos');
-      return {
-        id: item.id,
-        src: item.src,
-        title: item.title,
-        alt: item.alt,
-        seasonTag: item.categories[0] ?? 'Campanha',
-        isProductScene,
-        subjectHint: isProductScene
-          ? ['produto']
-          : isFamilyOrEditorial
-            ? ['familia', 'bebe', 'pet', 'produto']
-            : ['produto', 'familia'],
-      };
-    });
-  }, []);
+  // Sync albums dynamically with Admin-created & published albums
+  useEffect(() => {
+    let active = true;
+    void fetchPublishedAlbums({ data: { surface: 'chat' } })
+      .then((res) => {
+        if (!active || !res.ok || res.albums.length === 0) return;
+        setAlbums(res.albums);
+        setSelectedAlbumId((prev) =>
+          res.albums.some((a) => a.id === prev) ? prev : res.albums[0].id,
+        );
+      })
+      .catch(() => {
+        // Keep built-in fallback albums
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchPublishedAlbums]);
 
-  const productPackScenes = useMemo(() => {
-    const packIds = new Set(getProductPackScenes(GALLERY_ITEMS).map((item) => item.id));
-    return scenes.filter((scene) => packIds.has(scene.id));
-  }, [scenes]);
+  // Honor external initialAlbumId changes (e.g. clicking "Álbum de Pets" vs "Álbum de Natal")
+  useEffect(() => {
+    if (!initialAlbumId) return;
+    const match = albums.find((a) => a.id === initialAlbumId || a.slug === initialAlbumId);
+    if (match) {
+      setSelectedAlbumId(match.id);
+      setSubject(match.subjectType);
+      setPetFilter('all');
+      setStudioTab('scenes');
+    }
+  }, [initialAlbumId, albums]);
 
-  const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>(() =>
-    getProductPackScenes(GALLERY_ITEMS).map((item) => item.id),
+  const activeAlbum = useMemo(
+    () => albums.find((a) => a.id === selectedAlbumId) ?? albums[0] ?? null,
+    [albums, selectedAlbumId],
   );
+
+  const albumScenes: SceneCard[] = useMemo(() => {
+    if (!activeAlbum) return [];
+    return activeAlbum.scenes.map((scene) => ({
+      ...scene,
+      albumId: activeAlbum.id,
+      seasonTag: scene.subjectType === 'pet' ? 'Gato & Cachorro' : activeAlbum.theme,
+    }));
+  }, [activeAlbum]);
+
+  const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setSelectedSceneIds(albumScenes.slice(0, 7).map((s) => s.id));
+  }, [activeAlbum?.id, albumScenes.length]);
 
   const isBusy = Boolean(generatingScene || packProgress);
   const activeFormatSpec = getStudioFormatSpec(outputFormat);
@@ -233,11 +267,12 @@ export function SeasonalStudioPanel({
 
   useEffect(() => {
     if (!onActivityChange) return;
+    const albumLabel = activeAlbum?.title ?? 'Estúdio';
     if (packProgress) {
       onActivityChange({
         state: 'working',
         activeStep: activeAgentIdx,
-        request: `Pacote Natal (${packProgress.current}/${packProgress.total}): ${packProgress.currentTitle}`,
+        request: `${albumLabel} (${packProgress.current}/${packProgress.total}): ${packProgress.currentTitle}`,
       });
     } else if (generatingScene) {
       onActivityChange({
@@ -255,16 +290,43 @@ export function SeasonalStudioPanel({
       onActivityChange({
         state: 'idle',
         activeStep: 0,
-        request: 'Pacote de Natal & Álbum de Produto',
+        request: albumLabel,
       });
     }
-  }, [activeAgentIdx, activeFormatSpec.label, generatedResults.length, generatingScene, onActivityChange, packProgress]);
+  }, [activeAgentIdx, activeAlbum?.title, activeFormatSpec.label, generatedResults.length, generatingScene, onActivityChange, packProgress]);
 
   // Respond to conversational chat commands directly inside the unified chat
   useEffect(() => {
     if (!externalCommand?.id || !externalCommand.text || lastCommandIdRef.current === externalCommand.id) return;
     lastCommandIdRef.current = externalCommand.id;
     const text = externalCommand.text.toLowerCase();
+
+    if (/\b(pet|pets|cachorro|gato|dog|cat)\b/.test(text)) {
+      const petAlbum = albums.find((a) => a.id === PET_ALBUM_ID || a.subjectType === 'pet');
+      if (petAlbum) {
+        setSelectedAlbumId(petAlbum.id);
+        setSubject('pet');
+        setStudioTab('scenes');
+        onCommandReply?.(
+          `Álbum "${petAlbum.title}" selecionado (${petAlbum.scenes.length} cenários com prompts prontos para gato ou cachorro). Envie a foto do seu pet e clique em qualquer cena ou dispare o lote.`,
+        );
+        return;
+      }
+    }
+
+    if (/\b(natal|produto|produtos)\b/.test(text) && !/\b(pet|pets|cachorro|gato)\b/.test(text)) {
+      const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      if (natalAlbum) {
+        setSelectedAlbumId(natalAlbum.id);
+        setSubject(natalAlbum.subjectType);
+        setStudioTab('scenes');
+        onCommandReply?.(
+          `Álbum "${natalAlbum.title}" selecionado. Escolha o formato e envie a foto do produto para gerar as artes.`,
+        );
+        return;
+      }
+    }
+
     if (/storie/.test(text)) {
       setOutputFormat('stories');
       setDeliverAllFormats(false);
@@ -274,7 +336,7 @@ export function SeasonalStudioPanel({
     if (/reel/.test(text)) {
       setOutputFormat('reels');
       setDeliverAllFormats(false);
-      onCommandReply?.('Formato atualizado para Reels (9:16 · 1080×1920). Agora é só disparar os prompts com seu produto.');
+      onCommandReply?.('Formato atualizado para Reels (9:16 · 1080×1920). Agora é só enviar a foto e disparar.');
       return;
     }
     if (/feed.*1:1|quadrad/.test(text)) {
@@ -296,29 +358,31 @@ export function SeasonalStudioPanel({
     }
     if (/disparar|gerar tod|pacote completo/.test(text)) {
       if (uploadedBase64) {
-        void runProductPack(uploadedBase64, uploadedMime, uploadedPreview);
-        onCommandReply?.(`Disparei os ${selectedSceneIds.length || productPackScenes.length} prompts do Pacote de Natal com seu produto em ${activeFormatSpec.label}!`);
+        void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
+        onCommandReply?.(
+          `Disparei os ${selectedSceneIds.length || albumScenes.length} prompts de "${activeAlbum?.title ?? 'Estúdio'}" em ${activeFormatSpec.label}!`,
+        );
       } else {
         pendingActionRef.current = { type: 'pack' };
         fileInputRef.current?.click();
-        onCommandReply?.('Envie a foto do seu produto na janela aberta para eu disparar todos os prompts automaticamente.');
+        onCommandReply?.(
+          subject === 'pet'
+            ? 'Envie a foto do seu gato ou cachorro na janela aberta para eu montar o álbum automaticamente.'
+            : 'Envie a foto na janela aberta para eu disparar todos os prompts automaticamente.',
+        );
       }
       return;
     }
     setCustomNote(externalCommand.text.slice(0, 280));
-    onCommandReply?.(`Anotei sua direção criativa ("${externalCommand.text.slice(0, 90)}") no Pacote de Natal. Clique em "Disparar todos os prompts" ou escolha um cenário.`);
+    onCommandReply?.(
+      `Anotei sua direção criativa ("${externalCommand.text.slice(0, 90)}") no álbum ${activeAlbum?.title ?? 'Estúdio'}. Clique em um cenário ou dispare o lote.`,
+    );
   }, [externalCommand]);
 
   const filteredScenes = useMemo(() => {
-    return scenes.filter((scene) => {
-      if (seasonFilter === 'Todos') return true;
-      if (seasonFilter === 'Família & Pets') {
-        return scene.subjectHint.includes('familia') || scene.subjectHint.includes('pet');
-      }
-      const orig = GALLERY_ITEMS.find((g) => g.id === scene.id);
-      return orig?.categories.includes(seasonFilter as never);
-    });
-  }, [scenes, seasonFilter]);
+    if (activeAlbum?.subjectType !== 'pet' || petFilter === 'all') return albumScenes;
+    return albumScenes.filter((scene) => !scene.referenceSpecies || scene.referenceSpecies === petFilter);
+  }, [activeAlbum?.subjectType, albumScenes, petFilter]);
 
   const executeSceneSwap = async (
     scene: SceneCard,
@@ -334,8 +398,9 @@ export function SeasonalStudioPanel({
       const res = await runSceneSwap({
         data: {
           sceneImageUrl: scene.src,
+          sceneStoragePath: scene.storagePath,
           sceneTitle: scene.title,
-          scenePrompt: scene.alt,
+          scenePrompt: scene.swapPrompt || scene.alt,
           subjectCategory: subject,
           subjectImageBase64: base64,
           subjectMimeType: mime,
@@ -362,7 +427,7 @@ export function SeasonalStudioPanel({
       saveCreativeItem({
         kind: 'scene',
         title: `${scene.title} (${getStudioFormatSpec(targetFormat).shortLabel})`,
-        subtitle: `Pacote Natal · ${scene.seasonTag}`,
+        subtitle: `${activeAlbum?.title ?? 'Estúdio'} · ${scene.seasonTag}`,
         caption: buildReadyCaption(scene.title, subject, targetFormat),
       });
       return true;
@@ -374,9 +439,9 @@ export function SeasonalStudioPanel({
     }
   };
 
-  const runProductPack = async (base64: string, mime: string, previewUrl: string) => {
-    const queue = productPackScenes.filter((scene) => selectedSceneIds.includes(scene.id));
-    const finalQueue = queue.length > 0 ? queue : productPackScenes;
+  const runBatchPack = async (base64: string, mime: string, previewUrl: string) => {
+    const queue = albumScenes.filter((scene) => selectedSceneIds.includes(scene.id));
+    const finalQueue = queue.length > 0 ? queue : albumScenes.slice(0, 7);
     if (finalQueue.length === 0) return;
 
     abortPackRef.current = false;
@@ -394,7 +459,7 @@ export function SeasonalStudioPanel({
     setPackProgress(null);
     if (succeeded > 0) {
       onCommandReply?.(
-        `Álbum concluído! Entreguei ${succeeded} de ${finalQueue.length} artes com seu produto no formato ${activeFormatSpec.label}. Você pode baixar em Reels, Stories ou Feed abaixo.`,
+        `Álbum concluído! Entreguei ${succeeded} de ${finalQueue.length} artes de "${activeAlbum?.title ?? 'Estúdio'}" em ${activeFormatSpec.label}. Você pode baixar em Reels, Stories ou Feed abaixo.`,
       );
     }
   };
@@ -426,7 +491,7 @@ export function SeasonalStudioPanel({
       if (pending?.type === 'single' && base64) {
         void executeSceneSwap(pending.scene, base64, file.type, dataUrl);
       } else if (pending?.type === 'pack' && base64) {
-        void runProductPack(base64, file.type, dataUrl);
+        void runBatchPack(base64, file.type, dataUrl);
       }
     };
     reader.readAsDataURL(file);
@@ -441,14 +506,13 @@ export function SeasonalStudioPanel({
     void executeSceneSwap(scene, uploadedBase64, uploadedMime, uploadedPreview);
   };
 
-  const handleTriggerFullProductPack = () => {
-    setSubject('produto');
+  const handleTriggerFullPack = () => {
     if (!uploadedBase64) {
       pendingActionRef.current = { type: 'pack' };
       fileInputRef.current?.click();
       return;
     }
-    void runProductPack(uploadedBase64, uploadedMime, uploadedPreview);
+    void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
   };
 
   const toggleSceneInPack = (sceneId: string) => {
@@ -490,7 +554,8 @@ export function SeasonalStudioPanel({
     }
   };
 
-  const selectedPackCount = selectedSceneIds.length || productPackScenes.length;
+  const selectedPackCount = selectedSceneIds.length || Math.min(albumScenes.length, 7);
+  const isPetMode = subject === 'pet';
 
   return (
     <div className={`seas-studio ${embedded ? 'is-embedded' : ''}`} data-tour="studio-pack">
@@ -509,11 +574,18 @@ export function SeasonalStudioPanel({
       <div className="seas-header">
         <div>
           <span className="seas-eyebrow">
-            <Gift size={12} /> PACOTE DE NATAL &amp; ÁLBUM DE PRODUTO NO CHAT
+            {isPetMode ? <PawPrint size={12} /> : <Gift size={12} />}
+            {activeAlbum ? activeAlbum.title.toUpperCase() : 'ESTÚDIO DE ÁLBUNS NO CHAT'}
           </span>
-          <h2>Envie 1 foto do produto e gere o álbum inteiro pronto para postar.</h2>
+          <h2>
+            {isPetMode
+              ? 'Envie 1 foto do seu gato ou cachorro e crie o álbum inteiro.'
+              : 'Envie 1 foto e gere o álbum inteiro pronto para postar.'}
+          </h2>
           <p>
-            Escolha o formato (Reels, Stories ou Feed) e dispare todos os {productPackScenes.length} prompts de Natal de uma vez — mantendo seu rótulo e embalagem intactos.
+            {isPetMode
+              ? 'Todos os cenários já vêm com prompt preparado para substituir pelo seu pet (gato ou cachorro), mantendo pelagem, olhar e expressão reais.'
+              : 'Escolha o álbum, defina o formato (Reels, Stories ou Feed) e dispare os cenários com 1 clique.'}
           </p>
         </div>
         <div className="cps-studio-tabs" role="tablist" aria-label="Modos do Estúdio de Criação">
@@ -524,7 +596,7 @@ export function SeasonalStudioPanel({
             className={`cps-studio-tab${studioTab === 'scenes' ? ' is-active' : ''}`}
             onClick={() => setStudioTab('scenes')}
           >
-            <Gift size={14} /> Pacote Natal &amp; Cenários
+            <Sparkles size={14} /> Álbuns &amp; Cenários
           </button>
           <button
             type="button"
@@ -533,7 +605,7 @@ export function SeasonalStudioPanel({
             className={`cps-studio-tab${studioTab === 'carousel' ? ' is-active' : ''}`}
             onClick={() => setStudioTab('carousel')}
           >
-            <Layers size={14} /> Carrossel 5 Slides
+            <Layers size={14} /> Carrossel
           </button>
           <button
             type="button"
@@ -560,7 +632,36 @@ export function SeasonalStudioPanel({
         <CreativePostStudio mode={studioTab} />
       ) : (
         <>
-          {/* Step 1: Delivery Format Selector (Reels / Stories / Feed 4:5 / Feed 1:1) */}
+          {/* Dynamic Album Picker — synced live with Admin */}
+          <div className="seas-album-bar" role="tablist" aria-label="Selecionar álbum pronto">
+            {albums.map((album) => {
+              const active = album.id === activeAlbum?.id;
+              return (
+                <button
+                  key={album.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`seas-album-pill ${active ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setSelectedAlbumId(album.id);
+                    setSubject(album.subjectType);
+                    setPetFilter('all');
+                  }}
+                >
+                  {album.subjectType === 'pet' ? (
+                    <PawPrint size={13} strokeWidth={1.7} />
+                  ) : (
+                    <Gift size={13} strokeWidth={1.7} />
+                  )}
+                  <span>{album.title}</span>
+                  <em>{album.scenes.length}</em>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Step 1: Delivery Format Selector */}
           <div className="seas-format-bar" role="region" aria-label="Formato de entrega das artes">
             <div className="seas-format-bar-head">
               <span className="seas-step-label">1. EM QUAL FORMATO VOCÊ QUER AS ARTES?</span>
@@ -570,7 +671,7 @@ export function SeasonalStudioPanel({
                   checked={deliverAllFormats}
                   onChange={(e) => setDeliverAllFormats(e.target.checked)}
                 />
-                <span>Entregar pacote em todos os formatos (Reels + Stories + Feed)</span>
+                <span>Entregar em todos os formatos (Reels + Stories + Feed)</span>
               </label>
             </div>
             <div className="seas-format-grid">
@@ -598,10 +699,10 @@ export function SeasonalStudioPanel({
             </div>
           </div>
 
-          {/* Step 2: Subject + Upload + 1-Click Full Product Pack Launcher */}
+          {/* Step 2: Subject + Upload + 1-Click Batch Launcher */}
           <div className="seas-setup-grid">
             <div className="seas-card">
-              <span className="seas-step-label">2. O QUE VAI PROTAGONIZAR AS CENAS?</span>
+              <span className="seas-step-label">2. QUEM VAI PROTAGONIZAR AS CENAS?</span>
               <div className="seas-subject-grid">
                 {SUBJECT_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
@@ -613,13 +714,16 @@ export function SeasonalStudioPanel({
                       className={`seas-subject-btn ${active ? 'is-active' : ''}`}
                       onClick={() => {
                         setSubject(opt.id);
-                        if (opt.id === 'produto') {
-                          setSeasonFilter('Natal');
-                          setSelectedSceneIds(productPackScenes.map((s) => s.id));
+                        if (opt.id === 'pet') {
+                          const petAlbum = albums.find((a) => a.id === PET_ALBUM_ID || a.subjectType === 'pet');
+                          if (petAlbum) setSelectedAlbumId(petAlbum.id);
+                        } else if (opt.id === 'produto') {
+                          const prodAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+                          if (prodAlbum) setSelectedAlbumId(prodAlbum.id);
                         }
                       }}
                     >
-                      <Icon size={16} />
+                      <Icon size={16} strokeWidth={1.7} />
                       <div>
                         <strong>{opt.label}</strong>
                         <span>{opt.hint}</span>
@@ -634,19 +738,25 @@ export function SeasonalStudioPanel({
                   className="ds-input"
                   value={customNote}
                   onChange={(e) => setCustomNote(e.target.value)}
-                  placeholder="Ex.: luz dourada de Natal, manter rótulo nítido, clima premium..."
+                  placeholder={
+                    isPetMode
+                      ? 'Ex.: é um gato siamês, manter olhos azuis e coleira vermelha...'
+                      : 'Ex.: luz dourada de Natal, manter rótulo nítido, clima premium...'
+                  }
                 />
               </label>
             </div>
 
             <div className="seas-card">
-              <span className="seas-step-label">3. FOTO DO PRODUTO · DISPARO EM LOTE</span>
+              <span className="seas-step-label">
+                {isPetMode ? '3. FOTO DO SEU PET (GATO OU CACHORRO)' : '3. FOTO DE REFERÊNCIA · DISPARO EM LOTE'}
+              </span>
               {uploadedPreview ? (
                 <div className="seas-upload-preview">
                   <img src={uploadedPreview} alt={uploadedName} />
                   <div className="seas-upload-meta">
                     <strong>
-                      <CheckCircle2 size={14} /> Produto pronto
+                      <CheckCircle2 size={14} /> {isPetMode ? 'Foto do pet pronta' : 'Referência pronta'}
                     </strong>
                     <span>{uploadedName}</span>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -677,12 +787,12 @@ export function SeasonalStudioPanel({
                   tabIndex={0}
                   className="seas-upload-drop"
                   onClick={() => {
-                    pendingActionRef.current = subject === 'produto' ? { type: 'pack' } : null;
+                    pendingActionRef.current = null;
                     fileInputRef.current?.click();
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
-                      pendingActionRef.current = subject === 'produto' ? { type: 'pack' } : null;
+                      pendingActionRef.current = null;
                       fileInputRef.current?.click();
                     }
                   }}
@@ -692,52 +802,54 @@ export function SeasonalStudioPanel({
                     handleFileChange(e.dataTransfer.files?.[0]);
                   }}
                 >
-                  <Upload size={20} />
+                  <Upload size={20} strokeWidth={1.65} />
                   <strong>
-                    {subject === 'produto'
-                      ? 'Clique ou arraste a foto do produto (dispara o pacote)'
-                      : 'Arraste ou clique para enviar sua foto'}
+                    {isPetMode
+                      ? 'Clique ou arraste a foto do seu gato ou cachorro'
+                      : 'Clique ou arraste a foto de referência'}
                   </strong>
-                  <span>PNG, JPG ou WebP · Rótulo e embalagem 100% preservados</span>
+                  <span>
+                    {isPetMode
+                      ? 'PNG, JPG ou WebP · Pelagem, raça e olhar 100% preservados'
+                      : 'PNG, JPG ou WebP · Rótulo e detalhes 100% preservados'}
+                  </span>
                 </div>
               )}
 
-              {/* Primary 1-Click Batch Trigger for all Product Prompts */}
-              {subject === 'produto' && (
-                <div className="seas-pack-launcher">
-                  <div className="seas-pack-launcher-info">
-                    <strong>
-                      <Sparkles size={13} /> Pacote Completo ({selectedPackCount} prompts com seu produto)
-                    </strong>
-                    <span>
-                      Entrega em <b>{deliverAllFormats ? 'Reels + Stories + Feed' : activeFormatSpec.label}</b>
-                    </span>
-                  </div>
-                  {packProgress ? (
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn-secondary ds-btn-sm"
-                      onClick={() => {
-                        abortPackRef.current = true;
-                      }}
-                    >
-                      <SquareStop size={13} /> Pausar lote
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn-primary ds-btn-sm seas-pack-cta"
-                      disabled={isBusy}
-                      onClick={handleTriggerFullProductPack}
-                    >
-                      <Wand2 size={13} />
-                      {uploadedBase64
-                        ? `Disparar todos os ${selectedPackCount} prompts`
-                        : `Enviar produto e disparar ${selectedPackCount} artes`}
-                    </button>
-                  )}
+              {/* Primary 1-Click Batch Trigger for the active album */}
+              <div className="seas-pack-launcher">
+                <div className="seas-pack-launcher-info">
+                  <strong>
+                    <Sparkles size={13} /> Pacote em lote ({selectedPackCount} cenários selecionados)
+                  </strong>
+                  <span>
+                    Entrega em <b>{deliverAllFormats ? 'Reels + Stories + Feed' : activeFormatSpec.label}</b>
+                  </span>
                 </div>
-              )}
+                {packProgress ? (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                    onClick={() => {
+                      abortPackRef.current = true;
+                    }}
+                  >
+                    <SquareStop size={13} /> Pausar lote
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-primary ds-btn-sm seas-pack-cta"
+                    disabled={isBusy || albumScenes.length === 0}
+                    onClick={handleTriggerFullPack}
+                  >
+                    <Wand2 size={13} />
+                    {uploadedBase64
+                      ? `Gerar ${selectedPackCount} cenários`
+                      : `Enviar foto e gerar ${selectedPackCount} artes`}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -802,7 +914,13 @@ export function SeasonalStudioPanel({
                         beforeSrc={res.beforePreview || res.scene.src}
                         afterSrc={res.imageUrl}
                         alt={res.scene.title}
-                        beforeLabel={res.beforePreview && res.beforePreview !== res.scene.src ? 'Antes · Produto' : 'Cenário base'}
+                        beforeLabel={
+                          res.beforePreview && res.beforePreview !== res.scene.src
+                            ? res.category === 'pet'
+                              ? 'Antes · Seu pet'
+                              : 'Antes · Original'
+                            : 'Cenário base'
+                        }
                         aspectCss={resSpec.aspectCss}
                       />
                       <div className="seas-result-foot">
@@ -870,27 +988,41 @@ export function SeasonalStudioPanel({
             </section>
           )}
 
-          {/* Step 4: Interactive Prompt / Scene Grid (check/uncheck for Pack OR click 1-by-1) */}
+          {/* Step 4: Interactive Prompt / Scene Grid */}
           <section className="seas-scenes">
             <div className="seas-scenes-head">
               <div>
-                <span className="seas-step-label">4. PROMPTS DO PACOTE (CLIQUE PARA INCLUIR OU GERAR INDIVIDUAL)</span>
-                <h3>Selecione os cenários que entram no disparo em lote</h3>
+                <span className="seas-step-label">
+                  4. CENÁRIOS COM PROMPT PRONTO ({filteredScenes.length})
+                </span>
+                <h3>
+                  {isPetMode
+                    ? 'Escolha qualquer cenário — todos substituem por gato ou cachorro'
+                    : 'Selecione os cenários para o lote ou gere 1 por vez'}
+                </h3>
               </div>
-              <div className="seas-filter-row" role="tablist">
-                {SEASON_FILTERS.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    role="tab"
-                    aria-selected={seasonFilter === cat}
-                    className={`seas-filter-chip ${seasonFilter === cat ? 'is-active' : ''}`}
-                    onClick={() => setSeasonFilter(cat)}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
+              {activeAlbum?.subjectType === 'pet' && (
+                <div className="seas-filter-row" role="tablist" aria-label="Filtrar referência visual de pets">
+                  {(
+                    [
+                      { id: 'all', label: 'Todos' },
+                      { id: 'dog', label: 'Ref. Cachorro' },
+                      { id: 'cat', label: 'Ref. Gato' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={petFilter === f.id}
+                      className={`seas-filter-chip ${petFilter === f.id ? 'is-active' : ''}`}
+                      onClick={() => setPetFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="seas-scenes-grid">
@@ -899,21 +1031,19 @@ export function SeasonalStudioPanel({
                 const inPack = selectedSceneIds.includes(scene.id);
                 const alreadyDone = generatedResults.some((r) => r.scene.id === scene.id);
                 return (
-                  <article key={scene.id} className={`seas-scene-card ${inPack && subject === 'produto' ? 'is-in-pack' : ''}`}>
+                  <article key={scene.id} className={`seas-scene-card ${inPack ? 'is-in-pack' : ''}`}>
                     <div className="seas-scene-thumb">
                       <img src={scene.src} alt={scene.alt} loading="lazy" />
                       <span className="seas-scene-tag">{scene.seasonTag}</span>
-                      {subject === 'produto' && scene.isProductScene && (
-                        <button
-                          type="button"
-                          className={`seas-pack-check ${inPack ? 'is-checked' : ''}`}
-                          onClick={() => toggleSceneInPack(scene.id)}
-                          aria-label={inPack ? `Remover ${scene.title} do pacote` : `Incluir ${scene.title} no pacote`}
-                          title={inPack ? 'Incluído no disparo em lote' : 'Clique para incluir no lote'}
-                        >
-                          {inPack ? <Check size={11} /> : '+'}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className={`seas-pack-check ${inPack ? 'is-checked' : ''}`}
+                        onClick={() => toggleSceneInPack(scene.id)}
+                        aria-label={inPack ? `Remover ${scene.title} do lote` : `Incluir ${scene.title} no lote`}
+                        title={inPack ? 'Incluído no disparo em lote' : 'Clique para incluir no lote'}
+                      >
+                        {inPack ? <Check size={11} /> : '+'}
+                      </button>
                       {alreadyDone && (
                         <span className="seas-scene-done-badge">
                           <Check size={10} /> Gerada
@@ -935,7 +1065,8 @@ export function SeasonalStudioPanel({
                           </>
                         ) : (
                           <>
-                            <Wand2 size={13} /> Gerar só esta ({activeFormatSpec.shortLabel})
+                            <Wand2 size={13} />{' '}
+                            {isPetMode ? 'Colocar meu pet aqui' : `Gerar só esta (${activeFormatSpec.shortLabel})`}
                           </>
                         )}
                       </button>

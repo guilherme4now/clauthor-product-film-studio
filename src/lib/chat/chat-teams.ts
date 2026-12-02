@@ -1,4 +1,5 @@
 import type { TeamTemplate } from '@/lib/product-squads-data';
+import { NATAL_ALBUM_ID, PET_ALBUM_ID, type StudioAlbum } from '@/lib/studio/albums-catalog';
 
 export type ChatTeamBadge = 'Em alta' | 'Mais populares' | 'Recomendado' | 'Mais utilizados' | 'Novo';
 export type ChatDiscoveryFilter = 'all' | 'em_alta' | 'recomendados' | 'populares' | 'novos';
@@ -16,11 +17,13 @@ export type ChatTeamItem = {
   keywords: string[];
   mode: 'general' | 'ad-team' | 'reels' | 'studio' | 'influencer' | 'squad';
   squadId?: string;
+  albumId?: string;
   comingSoon?: boolean;
 };
 
 export const CHAT_TEAM_GENERAL_ID = 'clauthor-geral';
 export const CHAT_TEAM_AD_ID = 'time-publicitario';
+export const CHAT_TEAM_PET_ALBUM_ID = 'album-pets';
 
 export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
   {
@@ -67,6 +70,21 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     mode: 'ad-team',
   },
   {
+    id: CHAT_TEAM_PET_ALBUM_ID,
+    name: 'Álbum de Pets',
+    specialty: 'Gato e cachorro em cenários de estúdio prontos',
+    shortDescription: 'Envie 1 foto do seu gato ou cachorro e substitua em 14 cenários preparados.',
+    category: 'Álbuns & Estúdio',
+    badge: 'Novo',
+    popularityScore: 97,
+    recommended: true,
+    isNew: true,
+    keywords: ['pet', 'pets', 'cachorro', 'gato', 'dog', 'cat', 'álbum', 'natal', 'ensaio', 'foto'],
+    mode: 'studio',
+    squadId: 'squad-seasonal-studio',
+    albumId: PET_ALBUM_ID,
+  },
+  {
     id: 'squad-marketing',
     name: 'Time de Marketing',
     specialty: 'Campanhas 360°, tráfego e conversão',
@@ -91,6 +109,19 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['conteúdo', 'reels', 'vídeos', 'redes sociais', 'dualidade', 'social', 'viral', 'instagram', 'tiktok'],
     mode: 'reels',
     squadId: 'squad-reels-ia',
+  },
+  {
+    id: 'squad-influencer-ia',
+    name: 'Time de Influencer IA',
+    specialty: 'Foto e vídeo com apresentador de IA',
+    shortDescription: 'Cria apresentadora virtual realista demonstrando seu produto real.',
+    category: 'Publicidade & Vídeo',
+    badge: 'Em alta',
+    popularityScore: 92,
+    recommended: true,
+    keywords: ['influenciador', 'influencer', 'foto de influencer', 'vídeo de influencer', 'avatar', 'vídeo', 'ugc', 'publicidade', 'produto'],
+    mode: 'influencer',
+    squadId: 'squad-influencer-ia',
   },
   {
     id: 'squad-oferta-irresistivel',
@@ -132,30 +163,18 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     squadId: 'squad-atendimento-vip',
   },
   {
-    id: 'squad-influencer-ia',
-    name: 'Time de Influencer IA',
-    specialty: 'Vídeos com apresentador e avatar de IA',
-    shortDescription: 'Cria apresentadora virtual realista demonstrando seu produto real.',
-    category: 'Publicidade & Vídeo',
-    badge: 'Em alta',
-    popularityScore: 91,
-    recommended: true,
-    keywords: ['influenciador', 'avatar', 'vídeo', 'vídeos', 'ugc', 'publicidade', 'produto'],
-    mode: 'influencer',
-    squadId: 'squad-influencer-ia',
-  },
-  {
     id: 'squad-seasonal-studio',
     name: 'Estúdio Sazonal & Álbum',
-    specialty: 'Álbum de produto para Reels, Feed e Stories',
-    shortDescription: 'Transforma 1 foto do produto em artes prontas para todos os formatos.',
-    category: 'Conteúdo & Social',
+    specialty: 'Álbuns de Natal, produtos e temas',
+    shortDescription: 'Transforma 1 foto do produto em artes prontas para Reels, Feed e Stories.',
+    category: 'Álbuns & Estúdio',
     badge: 'Novo',
     popularityScore: 86,
     isNew: true,
     keywords: ['álbum', 'natal', 'sazonal', 'fotos', 'produto', 'stories', 'feed', 'redes sociais'],
     mode: 'studio',
     squadId: 'squad-seasonal-studio',
+    albumId: NATAL_ALBUM_ID,
   },
   {
     id: 'squad-cfo-lucro',
@@ -204,13 +223,38 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
   },
 ];
 
-/** Merges core curated chat teams with any extra custom/system teams cleanly without duplicates. */
+/** Merges core curated chat teams with custom teams and published Admin studio albums cleanly without duplicates. */
 export function buildChatTeamCatalog(
   extraTeams: TeamTemplate[],
   allowDevelopmentTeams = false,
+  publishedAlbums: StudioAlbum[] = [],
 ): ChatTeamItem[] {
   const seen = new Set(CORE_CHAT_TEAMS.map((t) => t.id));
   const extra: ChatTeamItem[] = [];
+
+  // Surface newly created custom albums from Admin directly in the Chat Team Selector
+  for (const album of publishedAlbums) {
+    if (album.id === PET_ALBUM_ID || album.id === NATAL_ALBUM_ID) continue;
+    if (!album.isPublished || !album.showInChat || album.scenes.length === 0) continue;
+    const itemId = `album-${album.id}`;
+    if (seen.has(itemId) || seen.has(album.id)) continue;
+    seen.add(itemId);
+    extra.push({
+      id: itemId,
+      name: album.title,
+      specialty: `${album.theme} · ${album.scenes.length} cenários prontos`,
+      shortDescription: album.subtitle || `Álbum temático de ${album.theme} pronto para substituir sua foto.`,
+      category: 'Álbuns & Estúdio',
+      badge: 'Novo',
+      popularityScore: 89,
+      recommended: true,
+      isNew: true,
+      keywords: ['álbum', 'album', album.title, album.theme, album.subjectType, 'estúdio', 'fotos'],
+      mode: 'studio',
+      squadId: 'squad-seasonal-studio',
+      albumId: album.id,
+    });
+  }
 
   for (const team of extraTeams) {
     if (seen.has(team.id)) continue;
@@ -233,6 +277,28 @@ export function buildChatTeamCatalog(
   }
 
   return [...CORE_CHAT_TEAMS, ...extra];
+}
+
+/** Generates a warm, intuitive arrival message when a team joins the chat to help the user create. */
+export function buildTeamArrivalMessage(
+  team: Pick<ChatTeamItem, 'name' | 'specialty' | 'mode' | 'albumId'>,
+): string {
+  if (team.mode === 'ad-team') {
+    return 'Opa! O Time Publicitário chegou aqui para te ajudar. Vamos analisar seu produto, escolher o melhor estilo e criar roteiro, storyboard e vídeo comercial — envie a foto do produto ou descreva sua ideia.';
+  }
+  if (team.mode === 'influencer') {
+    return 'Opa! O Time de Influencer IA chegou aqui para te ajudar. Vamos criar a foto ou vídeo do influenciador apresentando seu produto real com naturalidade — comece enviando a foto do produto abaixo.';
+  }
+  if (team.mode === 'studio') {
+    if (team.albumId === PET_ALBUM_ID) {
+      return 'Opa! O Álbum de Pets chegou aqui para te ajudar. Escolha qualquer cenário abaixo e envie 1 foto do seu gato ou cachorro — todos os prompts já estão prontos para preservar a pelagem e a expressão do seu pet.';
+    }
+    return `Opa! ${team.name} chegou aqui para te ajudar. Escolha o formato (Reels, Stories ou Feed), envie sua foto e gere artes prontas em 1 clique.`;
+  }
+  if (team.mode === 'reels') {
+    return 'Opa! O Time de Conteúdo (Reels) chegou aqui para te ajudar. Vamos montar roteiros e vídeos verticais 9:16 com a identidade da sua marca — suba suas mídias ou diga o tema.';
+  }
+  return `Opa! O ${team.name} chegou aqui para te ajudar (${team.specialty}). Me diga o que você quer criar abaixo e o time entra em ação.`;
 }
 
 function normalize(raw: string): string {
@@ -300,3 +366,66 @@ export function detectAdvertisingIntent(text: string): boolean {
 
   return patterns.some((rx) => rx.test(clean));
 }
+
+/** Detects when the user wants the Pet Album (dog or cat photo swap). */
+export function detectPetAlbumIntent(text: string): boolean {
+  const clean = normalize(text);
+  if (!clean) return false;
+  const patterns = [
+    /\balbum de pet/,
+    /\balbum pet\b/,
+    /\bfoto(s)? do meu (cachorro|gato|pet)\b/,
+    /\bensaio (de |do )?(pet|pets|cachorro|gato)\b/,
+    /\bsubstituir (o |meu )?(pet|cachorro|gato)\b/,
+    /\bcolocar meu (pet|cachorro|gato)\b/,
+    /\b(cachorro|gato) de natal\b/,
+    /\bpet de natal\b/,
+  ];
+  return patterns.some((rx) => rx.test(clean));
+}
+
+/** Detects direct requests for AI Influencer photos or videos. */
+export function detectInfluencerIntent(text: string): boolean {
+  const clean = normalize(text);
+  if (!clean) return false;
+  const patterns = [
+    /\bfoto de (um |uma )?influencer\b/,
+    /\bfoto com (um |uma )?influencer\b/,
+    /\bvideo de (um |uma )?influencer\b/,
+    /\binfluencer ia\b/,
+    /\bapresentadora (virtual|de ia|ia)\b/,
+    /\bcriar (um |uma )?influencer\b/,
+  ];
+  return patterns.some((rx) => rx.test(clean));
+}
+
+/** Detects direct requests for Reels 9:16 production. */
+export function detectReelsStudioIntent(text: string): boolean {
+  const clean = normalize(text);
+  if (!clean) return false;
+  const patterns = [
+    /\bcriar reels\b/,
+    /\bfazer reels\b/,
+    /\breels dualidade\b/,
+    /\breels 9:16\b/,
+    /\broteiro de reels\b/,
+    /\btime de conteudo\b/,
+  ];
+  return patterns.some((rx) => rx.test(clean));
+}
+
+/** Detects requests for Seasonal / Studio albums. */
+export function detectStudioAlbumIntent(text: string): boolean {
+  const clean = normalize(text);
+  if (!clean) return false;
+  const patterns = [
+    /\bpacote de natal\b/,
+    /\balbum de natal\b/,
+    /\balbum de produto\b/,
+    /\bcenario(s)? de natal\b/,
+    /\bestudio sazonal\b/,
+    /\babrir estudio\b/,
+  ];
+  return patterns.some((rx) => rx.test(clean));
+}
+

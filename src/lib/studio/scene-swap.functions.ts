@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { GatewayError, PaymentRequiredError, RateLimitError, generateImage } from '@lovable.dev/ai-gateway';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { getStudioFormatSpec } from '@/lib/studio/format-export';
+import { storageProvider } from '@/lib/ai/providers.server';
 
 const sceneSwapSchema = z.object({
   sceneImageUrl: z.string().min(1),
+  sceneStoragePath: z.string().max(400).optional(),
   sceneTitle: z.string().min(1).max(180),
-  scenePrompt: z.string().min(1).max(500),
+  scenePrompt: z.string().min(1).max(2400),
   subjectCategory: z.enum(['produto', 'familia', 'bebe', 'pet']),
   subjectImageBase64: z.string().min(20),
   subjectMimeType: z.string().min(3).max(60),
@@ -22,7 +24,7 @@ const CATEGORY_DIRECTIVE: Record<'produto' | 'familia' | 'bebe' | 'pet', string>
   familia:
     'Place the exact people/family from Image 2 naturally into the scene of Image 1, preserving facial identity, expressions, lighting and composition.',
   bebe: 'Place the exact baby from Image 2 gently and naturally into the scene of Image 1, preserving facial features, lighting and soft studio aesthetics.',
-  pet: 'Place the exact dog/pet from Image 2 naturally into the scene of Image 1, preserving fur markings, proportions, lighting and shadows.',
+  pet: 'Replace ONLY the pet in Image 1 with the EXACT pet (whether it is a dog or a cat) from Image 2. Preserve 100% of the uploaded pet’s species, breed, coat colors, fur length, facial markings, eyes, ear shape, snout/whiskers and expression. Adapt any costume, hat, reindeer antlers, pajama or blanket naturally to either canine or feline anatomy without distorting its face.',
 };
 
 function normalizeImageMime(rawMime: string, urlOrName: string): string {
@@ -52,6 +54,10 @@ function isTrustedSceneUrl(rawUrl: string): boolean {
   }
 }
 
+function isAllowedAdminScenePath(path: string | undefined): path is string {
+  return Boolean(path && path.startsWith('system/studio-albums/images/') && !path.includes('..'));
+}
+
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -68,37 +74,62 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => sceneSwapSchema.parse(input))
   .handler(async ({ data }) => {
-    const resolvedSceneUrl = data.sceneImageUrl.startsWith('http')
-      ? data.sceneImageUrl
-      : `${data.originUrl.replace(/\/+$/, '')}${data.sceneImageUrl.startsWith('/') ? '' : '/'}${data.sceneImageUrl}`;
-
-    if (!isTrustedSceneUrl(resolvedSceneUrl)) {
-      return {
-        ok: false as const,
-        notConfigured: false,
-        message: 'URL de cenário não autorizada.',
-      };
-    }
-
     let sceneDataUrl = '';
-    try {
-      const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(12000) });
-      const rawContentType = sceneResp.headers.get('content-type') || '';
-      if (!sceneResp.ok || !rawContentType.toLowerCase().startsWith('image/')) {
-        throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
+
+    if (isAllowedAdminScenePath(data.sceneStoragePath)) {
+      try {
+        const stored = await storageProvider.downloadBinary(data.sceneStoragePath);
+        if (!stored || stored.bytes.byteLength === 0) {
+          throw new Error('Arquivo do cenário não encontrado no armazenamento.');
+        }
+        if (stored.bytes.byteLength > 10 * 1024 * 1024) {
+          throw new Error('Imagem do cenário excede 10 MB.');
+        }
+        const sceneMime = normalizeImageMime(stored.contentType, data.sceneStoragePath);
+        const ab = stored.bytes.buffer.slice(
+          stored.bytes.byteOffset,
+          stored.bytes.byteOffset + stored.bytes.byteLength,
+        ) as ArrayBuffer;
+        sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
+      } catch (err) {
+        return {
+          ok: false as const,
+          notConfigured: false,
+          message: `Não foi possível carregar o cenário salvo (${err instanceof Error ? err.message : 'erro'}).`,
+        };
       }
-      const sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
-      const ab = await sceneResp.arrayBuffer();
-      if (ab.byteLength > 10 * 1024 * 1024) {
-        throw new Error('Imagem do cenário excede 10 MB.');
+    } else {
+      const resolvedSceneUrl = data.sceneImageUrl.startsWith('http')
+        ? data.sceneImageUrl
+        : `${data.originUrl.replace(/\/+$/, '')}${data.sceneImageUrl.startsWith('/') ? '' : '/'}${data.sceneImageUrl}`;
+
+      if (!isTrustedSceneUrl(resolvedSceneUrl)) {
+        return {
+          ok: false as const,
+          notConfigured: false,
+          message: 'URL de cenário não autorizada.',
+        };
       }
-      sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
-    } catch (err) {
-      return {
-        ok: false as const,
-        notConfigured: false,
-        message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
-      };
+
+      try {
+        const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(12000) });
+        const rawContentType = sceneResp.headers.get('content-type') || '';
+        if (!sceneResp.ok || !rawContentType.toLowerCase().startsWith('image/')) {
+          throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
+        }
+        const sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
+        const ab = await sceneResp.arrayBuffer();
+        if (ab.byteLength > 10 * 1024 * 1024) {
+          throw new Error('Imagem do cenário excede 10 MB.');
+        }
+        sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
+      } catch (err) {
+        return {
+          ok: false as const,
+          notConfigured: false,
+          message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
+        };
+      }
     }
 
     const subjectMime = normalizeImageMime(data.subjectMimeType, 'subject');
@@ -109,14 +140,15 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     const formatSpec = getStudioFormatSpec(data.outputFormat ?? 'feed-4-5');
 
     const prompt = [
-      'You are the Clauthor Seasonal Creation Team (Art Director + Studio Lighting + Visual Preservation).',
-      `Image 1 is the target campaign reference scene: "${data.sceneTitle}" (${data.scenePrompt}).`,
+      'You are the Clauthor Studio Creation Team (Art Director + Studio Lighting + Identity Preservation).',
+      `Image 1 is the target reference scene: "${data.sceneTitle}".`,
+      `Scene art direction & swap instructions: ${data.scenePrompt}`,
       'Image 2 is the customer’s real uploaded photo.',
-      'Keep the art direction, festive atmosphere, props, lighting, shadows, reflections and commercial elegance of Image 1.',
+      'Keep the art direction, atmosphere, props, lighting, shadows, reflections and studio elegance of Image 1.',
       CATEGORY_DIRECTIVE[data.subjectCategory],
       `Target delivery format: ${formatSpec.label} (${formatSpec.width}x${formatSpec.height}). ${formatSpec.promptDirective}`,
       data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
-      'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a photorealistic luxury campaign artwork.',
+      'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a photorealistic luxury studio artwork.',
     ]
       .filter(Boolean)
       .join('\n');

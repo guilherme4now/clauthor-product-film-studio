@@ -58,6 +58,7 @@ const adminNav: NavItem[] = [
   { label: 'Clientes', href: '/admin?tab=accounts', icon: Users },
   { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
   { label: 'Produção & Canais', href: '/admin?tab=production', icon: Clapperboard },
+  { label: 'Álbuns & Estúdio', href: '/admin?tab=albums', icon: Images },
   { label: 'Agentes & Times', href: '/admin?tab=times', icon: CircleUserRound },
   { label: 'APIs', href: '/admin?tab=apis', icon: Plug },
   { label: 'Suporte', href: '/admin?tab=support', icon: Ticket },
@@ -76,16 +77,16 @@ const userNav: NavItem[] = [
 
 const SIDEBAR_NEWS = [
   {
+    tag: 'NOVO',
+    title: 'Álbum de Pets (Gato & Cachorro)',
+    desc: 'Coloque seu pet em 14 cenários de estúdio prontos direto no chat.',
+    href: '/space?view=studio&album=album-pets',
+  },
+  {
     tag: 'EM ALTA',
     title: 'Time Publicitário no Chat',
     desc: 'Crie anúncios, campanhas e vídeos publicitários direto na conversa.',
     href: '/space?view=home&team=time-publicitario',
-  },
-  {
-    tag: 'NOVO',
-    title: 'Biblioteca de Conhecimento',
-    desc: 'Organize produtos, marcas e documentos para alimentar o ClauThor.',
-    href: '/space?view=library',
   },
   {
     tag: 'POPULAR',
@@ -104,6 +105,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       payments: 'Clientes',
       tokens: 'Tokens & Créditos',
       production: 'Produção & Canais',
+      albums: 'Álbuns & Estúdio',
       agents: 'Agentes & Times',
       times: 'Agentes & Times',
       support: 'Suporte',

@@ -3,7 +3,7 @@ import { Gift, ImageIcon, Sparkles, Upload, Bot, Album } from 'lucide-react';
 
 export const ORDER_HREF = '#criar';
 
-export const GALLERY_CATEGORIES = ['Todos', 'Produtos', 'Profissional', 'Lifestyle', 'Executivo', 'Editorial', 'Luxo', 'Natal'] as const;
+export const GALLERY_CATEGORIES = ['Todos', 'Pets', 'Produtos', 'Profissional', 'Lifestyle', 'Executivo', 'Editorial', 'Luxo', 'Natal'] as const;
 
 export type GalleryCategory = (typeof GALLERY_CATEGORIES)[number];
 

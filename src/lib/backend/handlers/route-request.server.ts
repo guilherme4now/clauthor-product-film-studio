@@ -17,6 +17,7 @@ const corsHeaders = {
 const ALLOWED_SQUADS = [
   "squad-reels-ia",
   "squad-influencer-ia",
+  "squad-seasonal-studio",
   "squad-conteudo",
   "squad-reacende",
   "squad-juridico",
@@ -27,7 +28,12 @@ const ALLOWED_SQUADS = [
   "squad-copywriting",
   "squad-redes-sociais",
   "squad-videos-virais",
-  "squad-influencer-ia",
+  "squad-oferta-irresistivel",
+  "squad-closer-dm",
+  "squad-atendimento-vip",
+  "squad-cfo-lucro",
+  "squad-hooks-3s",
+  "squad-carrossel-viral",
 ];
 
 const CONFIDENCE_THRESHOLD = 0.65;

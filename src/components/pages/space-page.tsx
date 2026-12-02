@@ -19,8 +19,8 @@ import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
   Clapperboard, Clock, Compass,
-  CreditCard, FileText, Film, Flame, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
-  Mail, Megaphone, MessageSquare, Paperclip, RefreshCw, Scale, Search, Settings, ShieldCheck, Sparkles,
+  CreditCard, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
+  Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck, Sparkles,
   TrendingUp, UserRound, Video, X, Zap,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -48,11 +48,25 @@ import { AD_STUDIO_AGENTS } from '@/lib/ad-studio/types';
 import { ChatTeamSelector } from '@/components/space/chat-team-selector';
 import {
   buildChatTeamCatalog,
+  buildTeamArrivalMessage,
   CHAT_TEAM_AD_ID,
   CHAT_TEAM_GENERAL_ID,
+  CHAT_TEAM_PET_ALBUM_ID,
   detectAdvertisingIntent,
+  detectInfluencerIntent,
+  detectPetAlbumIntent,
+  detectReelsStudioIntent,
+  detectStudioAlbumIntent,
   type ChatTeamItem,
 } from '@/lib/chat/chat-teams';
+import {
+  BUILTIN_STUDIO_ALBUMS,
+  NATAL_ALBUM_ID,
+  PET_ALBUM_ID,
+  filterPublishedAlbums,
+  type StudioAlbum,
+} from '@/lib/studio/albums-catalog';
+import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
@@ -290,6 +304,11 @@ function SpaceContent() {
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
+  const [activeStudioAlbumId, setActiveStudioAlbumId] = useState<string | null>(() => searchParams.get('album'));
+  const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
+  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() =>
+    filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
+  );
   const [adVideoActivity, setAdVideoActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const [adVideoPrompt, setAdVideoPrompt] = useState({ id: 0, text: '' });
   const [adPreselect, setAdPreselect] = useState<{ productId: string | null; brandId: string | null }>({ productId: null, brandId: null });
@@ -298,7 +317,9 @@ function SpaceContent() {
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
     searchParams.get('team') === CHAT_TEAM_AD_ID || searchParams.get('view') === 'ad-video'
       ? CHAT_TEAM_AD_ID
-      : CHAT_TEAM_GENERAL_ID,
+      : searchParams.get('album') === PET_ALBUM_ID
+        ? CHAT_TEAM_PET_ALBUM_ID
+        : CHAT_TEAM_GENERAL_ID,
   );
   const [adTeamActivatedNotice, setAdTeamActivatedNotice] = useState(false);
   const [showMoreSuggestions, setShowMoreSuggestions] = useState(false);
@@ -315,6 +336,16 @@ function SpaceContent() {
   const prevMsgCountRef = useRef(0);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const attachThread = useCallback((el: HTMLDivElement | null) => { conversationThreadRef.current = el; setThreadEl(el); }, []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublishedAlbums({ data: { surface: 'chat' } })
+      .then((res) => {
+        if (active && res.ok && res.albums.length > 0) setPublishedAlbums(res.albums);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [fetchPublishedAlbums]);
 
   useEffect(() => {
     const thread = threadEl;
@@ -431,17 +462,22 @@ function SpaceContent() {
   const activeTeamId = selectedNeed?.squadId || routedTeamId;
   const allTeams = useMemo(() => [...productSquads, ...customTeams], [customTeams]);
   const chatTeamsCatalog = useMemo(
-    () => buildChatTeamCatalog(allTeams, Boolean(workspaceAccess?.canTestDevelopmentFeatures)),
-    [allTeams, workspaceAccess?.canTestDevelopmentFeatures],
+    () => buildChatTeamCatalog(allTeams, Boolean(workspaceAccess?.canTestDevelopmentFeatures), publishedAlbums),
+    [allTeams, workspaceAccess?.canTestDevelopmentFeatures, publishedAlbums],
   );
   const activeTeam = useMemo(() => allTeams.find((s) => s.id === activeTeamId) ?? null, [allTeams, activeTeamId]);
 
   useEffect(() => {
     const teamParam = searchParams.get('team');
+    const albumParam = searchParams.get('album');
     if (teamParam === CHAT_TEAM_AD_ID) {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       setViewState('ad-video');
+    } else if (albumParam) {
+      setActiveStudioAlbumId(albumParam);
+      if (albumParam === PET_ALBUM_ID) setActiveChatTeamId(CHAT_TEAM_PET_ALBUM_ID);
+      setViewState('studio');
     }
   }, [searchParams]);
 
@@ -670,35 +706,37 @@ function SpaceContent() {
       return;
     }
 
+    const arrival = buildTeamArrivalMessage(team);
+
     if (team.mode === 'ad-team') {
       setAdTeamActivatedNotice(true);
-      addConversationMessage(
-        'assistant',
-        'Time Publicitário ativado. Envie uma imagem ou produto da Biblioteca e me diga o que quer anunciar — posso escolher automaticamente o melhor formato, estilo e direção criativa.',
-      );
+      addConversationMessage('assistant', arrival);
       setView('ad-video');
       return;
     }
 
     setAdTeamActivatedNotice(false);
     if (team.mode === 'reels') {
-      if (reelsTeam) openTeam(reelsTeam);
-      else setView('reels');
+      addConversationMessage('assistant', arrival);
+      setReelsRequest((current) => ({ id: current.id + 1, text: 'Quero criar Reels 9:16 com minha identidade visual.' }));
+      setView('reels');
       return;
     }
     if (team.mode === 'studio') {
-      addConversationMessage('assistant', 'Estúdio Sazonal & Álbum pronto aqui na conversa.');
+      setActiveStudioAlbumId(team.albumId ?? NATAL_ALBUM_ID);
+      addConversationMessage('assistant', arrival);
       setView('studio');
       return;
     }
     if (team.mode === 'influencer') {
-      if (influencerTeam) openTeam(influencerTeam);
-      else setView('influencer');
+      addConversationMessage('assistant', arrival);
+      setInfluencerStep(0);
+      setView('influencer');
       return;
     }
 
     // Standard squad selected in Chat selector — stay in Chat ready for next prompt!
-    addConversationMessage('assistant', `${team.name} selecionado (${team.specialty}). Escreva o que você precisa abaixo.`);
+    addConversationMessage('assistant', arrival);
     setView('home');
     window.setTimeout(() => composerInputRef.current?.focus(), 40);
   };
@@ -724,30 +762,100 @@ function SpaceContent() {
       return;
     }
 
-    // Conversational commands inside active Pacote de Natal / Estúdio
+    // Conversational commands inside active Estúdio / Álbuns
     if (view === 'studio') {
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
-    // Automatic intent detection for Time Publicitário inside Chat
+    // 1. Instant in-chat open for Pet Album (gato ou cachorro)
+    if (detectPetAlbumIntent(submittedText)) {
+      setActiveChatTeamId(CHAT_TEAM_PET_ALBUM_ID);
+      setActiveStudioAlbumId(PET_ALBUM_ID);
+      addConversationMessage(
+        'assistant',
+        buildTeamArrivalMessage({
+          name: 'Álbum de Pets',
+          specialty: 'Gato e cachorro em cenários de estúdio prontos',
+          mode: 'studio',
+          albumId: PET_ALBUM_ID,
+        }),
+      );
+      setView('studio');
+      setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
+    // 2. Instant in-chat open for Influencer IA (foto ou vídeo de influencer)
+    if (detectInfluencerIntent(submittedText)) {
+      setActiveChatTeamId('squad-influencer-ia');
+      addConversationMessage(
+        'assistant',
+        buildTeamArrivalMessage({
+          name: 'Time de Influencer IA',
+          specialty: 'Foto e vídeo com apresentador de IA',
+          mode: 'influencer',
+        }),
+      );
+      setInfluencerStep(0);
+      setView('influencer');
+      return;
+    }
+
+    // 3. Automatic intent detection for Time Publicitário inside Chat
     if (detectAdvertisingIntent(submittedText)) {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       addConversationMessage(
         'assistant',
-        'Time Publicitário ativado. Posso escolher automaticamente o melhor formato, estilo e direção criativa com base no seu produto e objetivo — já estou preparando o briefing e o storyboard aqui na conversa.',
+        buildTeamArrivalMessage({
+          name: 'Time Publicitário',
+          specialty: 'Vídeos publicitários, anúncios e campanhas',
+          mode: 'ad-team',
+        }),
       );
       setView('ad-video');
       setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
-    // Instant in-chat open when user asks for Pacote de Natal or Álbum de produto
-    if (/\b(pacote de natal|álbum de natal|album de natal|cenário de natal|cenarios de natal|estúdio sazonal|estudio sazonal)\b/i.test(submittedText)) {
+    // 4. Instant in-chat open for Reels 9:16
+    if (detectReelsStudioIntent(submittedText)) {
+      setActiveChatTeamId('squad-reels-ia');
+      setReelsRequest((current) => ({ id: current.id + 1, text: submittedText }));
       addConversationMessage(
         'assistant',
-        'Abri o Estúdio Sazonal & Álbum aqui na conversa. Escolha o formato e envie a foto do produto.',
+        buildTeamArrivalMessage({
+          name: 'Time de Conteúdo',
+          specialty: 'Reels 9:16, Dualidade e redes sociais',
+          mode: 'reels',
+        }),
+      );
+      setView('reels');
+      return;
+    }
+
+    // 5. Instant in-chat open for Seasonal / Natal / Custom Admin Albums
+    const matchedCustomAlbum = publishedAlbums.find((album) => {
+      if (album.id === PET_ALBUM_ID || album.id === NATAL_ALBUM_ID) return false;
+      const lower = submittedText.toLowerCase();
+      return (
+        lower.includes(album.title.toLowerCase()) ||
+        (album.theme.length >= 4 && lower.includes(`álbum`) && lower.includes(album.theme.toLowerCase())) ||
+        (album.theme.length >= 4 && lower.includes(`album`) && lower.includes(album.theme.toLowerCase()))
+      );
+    });
+    if (matchedCustomAlbum || detectStudioAlbumIntent(submittedText)) {
+      const targetAlbum = matchedCustomAlbum ?? publishedAlbums.find((a) => a.id === NATAL_ALBUM_ID);
+      setActiveStudioAlbumId(targetAlbum?.id ?? NATAL_ALBUM_ID);
+      addConversationMessage(
+        'assistant',
+        buildTeamArrivalMessage({
+          name: targetAlbum?.title ?? 'Estúdio Sazonal & Álbum',
+          specialty: targetAlbum?.theme ?? 'Álbuns prontos',
+          mode: 'studio',
+          albumId: targetAlbum?.id ?? NATAL_ALBUM_ID,
+        }),
       );
       setView('studio');
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
@@ -1218,10 +1326,11 @@ function SpaceContent() {
                   )}
 
                   {view === 'studio' && (
-                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio Sazonal e Álbum dentro do chat">
-                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio Sazonal…</p></div>}>
+                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio de Álbuns dentro do chat">
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
                         <SeasonalStudioPanel
                           embedded
+                          initialAlbumId={activeStudioAlbumId}
                           onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onActivityChange={setStudioActivity}
                           externalCommand={studioCommand}
@@ -1268,7 +1377,7 @@ function SpaceContent() {
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
                   <h2>O que vamos criar hoje?</h2>
-                  <p>Escreva seu pedido ou escolha um time no seletor acima.</p>
+                  <p>Clique no que deseja criar ou descreva sua ideia abaixo.</p>
                 </div>
               )}
 
@@ -1303,8 +1412,8 @@ function SpaceContent() {
                       view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
                         ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
                         : view === 'studio'
-                          ? 'Peça no chat: "formato stories", "formato feed", "disparar todos os prompts"…'
-                          : 'Converse com o ClauThor ou arraste uma imagem de produto…'
+                          ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
+                          : 'Peça uma foto de influencer, vídeo publicitário, álbum de pets ou arraste uma foto…'
                     }
                     rows={1}
                     disabled={routing}
@@ -1363,21 +1472,70 @@ function SpaceContent() {
                   setFreeText(promptText);
                   window.setTimeout(() => composerInputRef.current?.focus(), 20);
                 };
-                const openStudioInChat = () => {
-                  addConversationMessage('user', 'Quero criar o Pacote de Natal & Álbum com meu produto.');
-                  addConversationMessage('assistant', 'Estúdio Sazonal & Álbum aberto aqui na conversa.');
+                const openStudioAlbumInChat = (albumId: string, label: string) => {
+                  setActiveStudioAlbumId(albumId);
+                  setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
+                  setAdTeamActivatedNotice(false);
+                  addConversationMessage('user', `Quero criar no ${label}.`);
+                  addConversationMessage(
+                    'assistant',
+                    buildTeamArrivalMessage({
+                      name: label,
+                      specialty: albumId === PET_ALBUM_ID ? 'Gato e cachorro' : 'Álbuns prontos',
+                      mode: 'studio',
+                      albumId,
+                    }),
+                  );
                   setView('studio');
                 };
+                const openStudioInChat = () => openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos');
                 const openAdTeamInChat = () => {
                   setActiveChatTeamId(CHAT_TEAM_AD_ID);
                   setAdTeamActivatedNotice(true);
-                  addConversationMessage('user', 'Crie um vídeo publicitário para este produto.');
+                  addConversationMessage('user', 'Quero criar um vídeo publicitário.');
                   addConversationMessage(
                     'assistant',
-                    'Time Publicitário ativado. Posso escolher automaticamente o melhor formato, estilo e direção criativa com base no seu produto e objetivo.',
+                    buildTeamArrivalMessage({
+                      name: 'Time Publicitário',
+                      specialty: 'Vídeos publicitários, anúncios e campanhas',
+                      mode: 'ad-team',
+                    }),
                   );
                   setView('ad-video');
                 };
+                const openInfluencerInChat = () => {
+                  setActiveChatTeamId('squad-influencer-ia');
+                  setAdTeamActivatedNotice(false);
+                  addConversationMessage('user', 'Quero criar foto ou vídeo com Influencer IA.');
+                  addConversationMessage(
+                    'assistant',
+                    buildTeamArrivalMessage({
+                      name: 'Time de Influencer IA',
+                      specialty: 'Foto e vídeo com apresentador de IA',
+                      mode: 'influencer',
+                    }),
+                  );
+                  setInfluencerStep(0);
+                  setView('influencer');
+                };
+                const openReelsInChat = () => {
+                  setActiveChatTeamId('squad-reels-ia');
+                  setAdTeamActivatedNotice(false);
+                  addConversationMessage('user', 'Quero criar Reels 9:16.');
+                  addConversationMessage(
+                    'assistant',
+                    buildTeamArrivalMessage({
+                      name: 'Time de Conteúdo',
+                      specialty: 'Reels 9:16, Dualidade e redes sociais',
+                      mode: 'reels',
+                    }),
+                  );
+                  setReelsRequest((current) => ({ id: current.id + 1, text: 'Quero criar Reels 9:16 com minha identidade visual.' }));
+                  setView('reels');
+                };
+                const extraAdminAlbums = publishedAlbums.filter(
+                  (a) => a.id !== PET_ALBUM_ID && a.id !== NATAL_ALBUM_ID && a.scenes.length > 0,
+                );
                 const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
                   { id: 'all', label: 'Essenciais' },
                   { id: 'videos', label: 'Vídeos' },
@@ -1386,30 +1544,59 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
-                    <div className="ms-quick-row">
-                      <button type="button" className="ms-quick-pill" onClick={openAdTeamInChat}>
-                        Crie um vídeo publicitário para este produto
+                    {/* Ultra-minimalist icon-first creation dock */}
+                    <div className="ms-create-dock" role="group" aria-label="Criar agora no chat">
+                      <button type="button" className="ms-create-chip" onClick={openAdTeamInChat} title="Criar vídeo publicitário e anúncio comercial">
+                        <Film size={14} strokeWidth={1.65} aria-hidden="true" />
+                        <span>Vídeo Publicitário</span>
+                      </button>
+                      <button type="button" className="ms-create-chip" onClick={openInfluencerInChat} title="Criar foto ou vídeo com apresentador Influencer IA">
+                        <UserRound size={14} strokeWidth={1.65} aria-hidden="true" />
+                        <span>Influencer IA</span>
                       </button>
                       <button
                         type="button"
-                        className="ms-quick-pill"
-                        onClick={() => applyTemplatePrompt('Faça um anúncio cinematográfico de 10 segundos para minha marca no Instagram.')}
+                        className="ms-create-chip"
+                        onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')}
+                        title="Substituir pelo seu gato ou cachorro em 14 cenários prontos"
                       >
-                        Anúncio cinematográfico de 10s
+                        <PawPrint size={14} strokeWidth={1.65} aria-hidden="true" />
+                        <span>Álbum de Pets</span>
                       </button>
                       <button
                         type="button"
-                        className="ms-quick-pill"
-                        onClick={() => applyTemplatePrompt('Analise este produto e crie uma campanha completa de lançamento.')}
+                        className="ms-create-chip"
+                        onClick={openStudioInChat}
+                        title="Criar álbum de Natal e campanhas de produto"
                       >
-                        Analisar produto e criar campanha
+                        <Gift size={14} strokeWidth={1.65} aria-hidden="true" />
+                        <span>Álbum de Natal</span>
                       </button>
+                      <button type="button" className="ms-create-chip" onClick={openReelsInChat} title="Criar roteiros e vídeos verticais 9:16">
+                        <Clapperboard size={14} strokeWidth={1.65} aria-hidden="true" />
+                        <span>Reels 9:16</span>
+                      </button>
+                      {extraAdminAlbums.slice(0, 3).map((album) => (
+                        <button
+                          key={album.id}
+                          type="button"
+                          className="ms-create-chip"
+                          onClick={() => openStudioAlbumInChat(album.id, album.title)}
+                          title={`${album.title} (${album.scenes.length} cenários)`}
+                        >
+                          <Images size={14} strokeWidth={1.65} aria-hidden="true" />
+                          <span>{album.title}</span>
+                        </button>
+                      ))}
                       <button
                         type="button"
-                        className="ms-quick-pill is-subtle"
+                        className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
                         onClick={() => setShowMoreSuggestions((prev) => !prev)}
+                        aria-expanded={showMoreSuggestions}
+                        title="Ver mais modelos e times"
                       >
-                        {showMoreSuggestions ? 'Ocultar sugestões' : 'Mais sugestões'}
+                        <Plus size={14} strokeWidth={1.65} aria-hidden="true" />
+                        <span>{showMoreSuggestions ? 'Menos' : 'Mais'}</span>
                       </button>
                     </div>
 

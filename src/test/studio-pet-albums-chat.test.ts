@@ -1,0 +1,146 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  BUILTIN_PET_SCENES,
+  BUILTIN_STUDIO_ALBUMS,
+  PET_ALBUM_ID,
+  buildDefaultSwapPrompt,
+  filterPublishedAlbums,
+  mergeStudioAlbums,
+  slugifyAlbumTitle,
+  type StudioAlbum,
+  type StudioAlbumsStore,
+} from '@/lib/studio/albums-catalog';
+import {
+  buildChatTeamCatalog,
+  buildTeamArrivalMessage,
+  detectInfluencerIntent,
+  detectPetAlbumIntent,
+  detectReelsStudioIntent,
+  detectStudioAlbumIntent,
+} from '@/lib/chat/chat-teams';
+import { resolveAdminTab } from '@/lib/admin/admin-metrics';
+
+describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => {
+  it('inclui todas as 14 fotos de pets em public/images/pets com prompts prontos para gato e cachorro', () => {
+    expect(BUILTIN_PET_SCENES).toHaveLength(14);
+
+    for (const scene of BUILTIN_PET_SCENES) {
+      const diskPath = path.resolve(process.cwd(), 'public', scene.src.replace(/^\/+/, ''));
+      expect(fs.existsSync(diskPath), `Imagem ausente: ${diskPath}`).toBe(true);
+      expect(scene.subjectType).toBe('pet');
+      expect(scene.petSpecies).toBe('both');
+      expect(scene.swapPrompt.length).toBeGreaterThan(120);
+      expect(scene.swapPrompt.toLowerCase()).toContain('dog');
+      expect(scene.swapPrompt.toLowerCase()).toContain('cat');
+    }
+  });
+
+  it('gera prompts automáticos prontos para pets (gato e cachorro) e produtos', () => {
+    const petPrompt = buildDefaultSwapPrompt({
+      title: 'Pet na Praia',
+      subjectType: 'pet',
+      theme: 'Verão',
+      petSpecies: 'both',
+    });
+    expect(petPrompt).toContain('dog or cat');
+    expect(petPrompt).toContain('Pet na Praia');
+
+    const productPrompt = buildDefaultSwapPrompt({
+      title: 'Perfume no Gelo',
+      subjectType: 'produto',
+      theme: 'Luxo',
+    });
+    expect(productPrompt).toContain('EXACT product');
+    expect(productPrompt).toContain('Perfume no Gelo');
+  });
+
+  it('mescla álbuns criados no Admin com os nativos e filtra por /estudio e Chat', () => {
+    const customAlbum: StudioAlbum = {
+      id: 'album-pascoa-2026',
+      slug: slugifyAlbumTitle('Álbum de Páscoa'),
+      title: 'Álbum de Páscoa',
+      subtitle: 'Cenários de Páscoa para pets e produtos',
+      theme: 'Páscoa',
+      badge: 'Novo',
+      subjectType: 'pet',
+      coverSrc: 'https://example.supabase.co/pascoa-1.jpg',
+      showInEstudio: true,
+      showInChat: true,
+      isPublished: true,
+      scenes: [
+        {
+          id: 'scene-pascoa-1',
+          title: 'Coelhinho na Cesta',
+          alt: 'Pet dentro de cesta de Páscoa',
+          src: 'https://example.supabase.co/pascoa-1.jpg',
+          swapPrompt: 'Replace ONLY the pet with the exact pet (dog or cat) from Image 2.',
+          subjectType: 'pet',
+          petSpecies: 'both',
+          categories: ['Páscoa', 'Pets'],
+        },
+      ],
+      updatedAt: '2026-12-02T00:00:00.000Z',
+    };
+
+    const draftAlbum: StudioAlbum = {
+      ...customAlbum,
+      id: 'album-rascunho',
+      title: 'Rascunho Secreto',
+      isPublished: false,
+    };
+
+    const store: StudioAlbumsStore = {
+      version: 1,
+      albums: [customAlbum, draftAlbum],
+      deletedAlbumIds: [],
+      deletedSceneIds: [],
+    };
+
+    const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
+    expect(merged.some((a) => a.id === PET_ALBUM_ID)).toBe(true);
+    expect(merged.some((a) => a.id === 'album-pascoa-2026')).toBe(true);
+
+    const estudioVisible = filterPublishedAlbums(merged, 'estudio');
+    expect(estudioVisible.some((a) => a.id === 'album-pascoa-2026')).toBe(true);
+    expect(estudioVisible.some((a) => a.id === 'album-rascunho')).toBe(false);
+
+    const chatVisible = filterPublishedAlbums(merged, 'chat');
+    expect(chatVisible.some((a) => a.id === 'album-pascoa-2026')).toBe(true);
+
+    // Custom published albums also surface automatically in the Chat Team Selector
+    const chatCatalog = buildChatTeamCatalog([], false, chatVisible);
+    expect(chatCatalog.some((t) => t.albumId === 'album-pascoa-2026')).toBe(true);
+  });
+
+  it('detecta intenções no Chat (Pets, Influencer, Reels, Estúdio) e monta mensagem intuitiva de chegada do time', () => {
+    expect(detectPetAlbumIntent('Quero criar um álbum de pets com meu gato')).toBe(true);
+    expect(detectPetAlbumIntent('Colocar meu cachorro nessa foto de Natal')).toBe(true);
+    expect(detectInfluencerIntent('Quero uma foto de um influencer com meu produto')).toBe(true);
+    expect(detectInfluencerIntent('Quero um vídeo de influencer')).toBe(true);
+    expect(detectReelsStudioIntent('Quero criar Reels 9:16')).toBe(true);
+    expect(detectStudioAlbumIntent('Quero o álbum de Natal para meu produto')).toBe(true);
+
+    const petArrival = buildTeamArrivalMessage({
+      name: 'Álbum de Pets',
+      specialty: 'Gato e cachorro',
+      mode: 'studio',
+      albumId: PET_ALBUM_ID,
+    });
+    expect(petArrival).toContain('Opa!');
+    expect(petArrival).toContain('gato ou cachorro');
+
+    const adArrival = buildTeamArrivalMessage({
+      name: 'Time Publicitário',
+      specialty: 'Vídeos publicitários',
+      mode: 'ad-team',
+    });
+    expect(adArrival).toContain('Opa!');
+    expect(adArrival).toContain('Time Publicitário');
+  });
+
+  it('resolve a nova aba albums no Admin', () => {
+    expect(resolveAdminTab('albums')).toBe('albums');
+  });
+});
