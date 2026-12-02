@@ -408,18 +408,35 @@ export async function handler(req: Request): Promise<Response> {
 
     if (action === "save") {
       const { configData, environment, hasSecret } = body;
-      const cfgRecord = (configData && typeof configData === "object" && !Array.isArray(configData))
+      const incomingCfg = (configData && typeof configData === "object" && !Array.isArray(configData))
         ? (configData as Record<string, unknown>)
         : {};
+      const { data: existingRow } = await adminClient
+        .from("api_keys_config")
+        .select("config_data, has_secret")
+        .eq("id", integrationId)
+        .maybeSingle();
+      const existingCfg = (existingRow?.config_data as Record<string, unknown> | null) ?? {};
+      const mergedCfg: Record<string, unknown> = { ...incomingCfg };
+      let preservedSecret = false;
+      for (const [k, v] of Object.entries(incomingCfg)) {
+        const strVal = typeof v === "string" ? v.trim() : "";
+        const isMasked = strVal.startsWith("••••");
+        const looksSecret = /key|secret|token|password/i.test(k);
+        if ((isMasked || (looksSecret && !strVal)) && typeof existingCfg[k] === "string" && String(existingCfg[k]).trim()) {
+          mergedCfg[k] = existingCfg[k];
+          preservedSecret = true;
+        }
+      }
       const resolvedEnv =
-        typeof cfgRecord["environment"] === "string" && cfgRecord["environment"].trim()
-          ? cfgRecord["environment"].trim()
+        typeof mergedCfg["environment"] === "string" && String(mergedCfg["environment"]).trim()
+          ? String(mergedCfg["environment"]).trim()
           : (typeof environment === "string" && environment.trim() ? environment.trim() : null);
       const { error: saveErr } = await userClient.rpc("save_integration_config", {
         p_id: integrationId,
-        p_config_data: cfgRecord,
+        p_config_data: mergedCfg,
         p_environment: resolvedEnv,
-        p_has_secret: Boolean(hasSecret),
+        p_has_secret: Boolean(hasSecret) || preservedSecret,
       });
       if (saveErr) {
         return new Response(JSON.stringify({ error: "Não foi possível salvar a configuração." }), {

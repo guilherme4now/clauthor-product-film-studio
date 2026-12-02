@@ -126,11 +126,11 @@ export function TechnicalMonitoring() {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="admin-pane">
       {error && (
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '10px 14px', borderRadius: 8,
+          padding: '10px 14px', borderRadius: 8, flexShrink: 0,
           background: 'hsl(var(--scheme-destructive) / 0.08)',
           border: '1px solid hsl(var(--scheme-destructive) / 0.2)',
           color: 'hsl(var(--scheme-destructive))', fontSize: 13,
@@ -141,60 +141,52 @@ export function TechnicalMonitoring() {
       )}
 
       {/* Summary stats */}
-      <div className="ds-grid-4">
-        <div className="ds-stat">
-          <div className="ds-stat-header">
-            <div><div className="ds-stat-label">Não resolvidos nesta página</div><div className="ds-stat-value">{unresolvedCount}</div></div>
-            <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-destructive) / 0.1)', color: 'hsl(var(--scheme-destructive))' }}><AlertCircle size={18} /></div>
-          </div>
+      <div className="admin-kpi-strip" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', flexShrink: 0 }}>
+        <div className="admin-kpi-card">
+          <div className="admin-kpi-top"><span className="admin-kpi-label">Não resolvidos</span><AlertCircle size={15} style={{ color: '#FF2E50' }} /></div>
+          <div className="admin-kpi-val">{unresolvedCount}</div>
         </div>
-        <div className="ds-stat">
-          <div className="ds-stat-header">
-            <div><div className="ds-stat-label">Erros visíveis</div><div className="ds-stat-value">{errorCount}</div></div>
-            <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-destructive) / 0.08)', color: 'hsl(var(--scheme-destructive))' }}><AlertTriangle size={18} /></div>
-          </div>
+        <div className="admin-kpi-card">
+          <div className="admin-kpi-top"><span className="admin-kpi-label">Erros visíveis</span><AlertTriangle size={15} style={{ color: '#FF2E50' }} /></div>
+          <div className="admin-kpi-val">{errorCount}</div>
         </div>
-        <div className="ds-stat">
-          <div className="ds-stat-header">
-            <div><div className="ds-stat-label">Avisos visíveis</div><div className="ds-stat-value">{warningCount}</div></div>
-            <div className="ds-stat-icon" style={{ background: 'hsl(43 96% 56% / 0.08)', color: 'hsl(43 96% 56%)' }}><AlertTriangle size={18} /></div>
-          </div>
+        <div className="admin-kpi-card">
+          <div className="admin-kpi-top"><span className="admin-kpi-label">Avisos visíveis</span><AlertTriangle size={15} style={{ color: '#F59E0B' }} /></div>
+          <div className="admin-kpi-val">{warningCount}</div>
         </div>
-        <div className="ds-stat">
-          <div className="ds-stat-header">
-            <div><div className="ds-stat-label">Eventos nesta página</div><div className="ds-stat-value">{events.length}</div></div>
-            <div className="ds-stat-icon" style={{ background: 'hsl(var(--scheme-chart-2) / 0.1)', color: 'hsl(var(--scheme-chart-2))' }}><Activity size={18} /></div>
-          </div>
+        <div className="admin-kpi-card">
+          <div className="admin-kpi-top"><span className="admin-kpi-label">Eventos listados</span><Activity size={15} style={{ color: '#38BDF8' }} /></div>
+          <div className="admin-kpi-val">{events.length}</div>
         </div>
       </div>
 
       {/* API health check */}
-      <div className="ds-card ds-card-pad-lg">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-          <Server size={16} style={{ color: 'hsl(var(--scheme-muted-foreground))' }} />
-          <h3 style={{ fontSize: 15, fontWeight: 600 }}>Saúde dos serviços</h3>
+      <div className="ds-card ds-card-pad" style={{ flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <Server size={15} style={{ color: 'hsl(var(--scheme-muted-foreground))' }} />
+          <h3 style={{ fontSize: 13.5, fontWeight: 600, margin: 0 }}>Saúde dos serviços</h3>
           {healthCheckedAt && <span style={{ marginLeft: 'auto', fontSize: 11, color: 'hsl(var(--scheme-muted-foreground))' }}>Verificado às {healthCheckedAt}</span>}
         </div>
-        <div className="ds-grid-2" style={{ gap: 10 }}>
+        <div className="ds-grid-4" style={{ gap: 8 }}>
           {[
-            { key: 'database', label: 'Banco de dados (Supabase)' },
+            { key: 'database', label: 'Banco de dados' },
             { key: 'auth', label: 'Autenticação' },
             { key: 'edge', label: 'Backend / Funções' },
             { key: 'storage', label: 'Armazenamento' },
           ].map((svc) => {
             const status = healthChecks[svc.key];
             return (
-              <div key={svc.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 8, background: 'hsl(var(--scheme-muted) / 0.3)' }}>
+              <div key={svc.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 8, background: 'hsl(var(--scheme-muted) / 0.3)' }}>
                 {status === 'ok' ? (
-                  <CheckCircle size={16} style={{ color: 'hsl(142 45% 45%)' }} />
+                  <CheckCircle size={15} style={{ color: '#10B981' }} />
                 ) : status === 'checking' ? (
-                  <LoaderCircle size={16} className="ds-spinner" style={{ color: 'hsl(var(--scheme-muted-foreground))' }} />
+                  <LoaderCircle size={15} className="ds-spinner" style={{ color: 'hsl(var(--scheme-muted-foreground))' }} />
                 ) : (
-                  <AlertCircle size={16} style={{ color: 'hsl(var(--scheme-destructive))' }} />
+                  <AlertCircle size={15} style={{ color: '#FF2E50' }} />
                 )}
-                <span style={{ fontSize: 13, fontWeight: 500 }}>{svc.label}</span>
+                <span style={{ fontSize: 12, fontWeight: 500 }}>{svc.label}</span>
                 <span className={`ds-badge ${status === 'ok' ? 'ds-badge-success' : status === 'down' ? 'ds-badge-danger' : ''}`} style={{ marginLeft: 'auto', fontSize: 10 }}>
-                  {status === 'ok' ? 'Operacional' : status === 'checking' ? 'Verificando...' : 'Indisponível'}
+                  {status === 'ok' ? 'OK' : status === 'checking' ? '...' : 'Off'}
                 </span>
               </div>
             );
@@ -203,7 +195,7 @@ export function TechnicalMonitoring() {
       </div>
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+      <div className="admin-pane-toolbar">
         <select className="ds-select" style={{ width: 'auto' }} value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value)}>
           <option value="all">Todas as severidades</option>
           <option value="info">Info</option>
@@ -216,13 +208,13 @@ export function TechnicalMonitoring() {
           <option value="unresolved">Não resolvidos</option>
           <option value="resolved">Resolvidos</option>
         </select>
-          <button className="ds-btn ds-btn-ghost ds-btn-sm" disabled={refreshing} onClick={refreshAll}>
-            <RefreshCw size={12} className={refreshing ? 'ds-spinner' : undefined} /> {refreshing ? 'Atualizando...' : 'Atualizar tudo'}
-          </button>
+        <button className="ds-btn ds-btn-ghost ds-btn-sm" disabled={refreshing} onClick={refreshAll}>
+          <RefreshCw size={12} className={refreshing ? 'ds-spinner' : undefined} /> {refreshing ? 'Atualizando...' : 'Atualizar tudo'}
+        </button>
       </div>
 
       {/* Events list */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="admin-scroll-area" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {events.map((evt) => {
           const cfg = SEVERITY_CONFIG[evt.severity] ?? SEVERITY_CONFIG.info;
           const Icon = cfg.icon;

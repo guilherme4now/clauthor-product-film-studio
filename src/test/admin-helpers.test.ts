@@ -11,11 +11,17 @@ import {
 } from "@/lib/admin/admin-metrics";
 
 describe("admin helpers", () => {
-  it("returns to dashboard when tab query param is cleared or invalid", () => {
+  it("returns to dashboard when tab query param is cleared or invalid and maps legacy tabs", () => {
     expect(resolveAdminTab(null)).toBe("dashboard");
     expect(resolveAdminTab(undefined)).toBe("dashboard");
     expect(resolveAdminTab("")).toBe("dashboard");
     expect(resolveAdminTab("unknown-tab")).toBe("dashboard");
+    expect(resolveAdminTab("sherlock")).toBe("dashboard");
+    expect(resolveAdminTab("communication")).toBe("dashboard");
+    expect(resolveAdminTab("subs")).toBe("accounts");
+    expect(resolveAdminTab("payments")).toBe("accounts");
+    expect(resolveAdminTab("agents")).toBe("times");
+    expect(resolveAdminTab("production")).toBe("production");
     expect(resolveAdminTab("accounts")).toBe("accounts");
     expect(resolveAdminTab("assistant")).toBe("assistant");
   });

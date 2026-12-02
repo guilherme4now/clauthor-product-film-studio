@@ -193,13 +193,13 @@ export function AdminAssistant({ adminId }: { adminId: string }) {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="admin-pane">
       {error && (
         <div
           role="alert"
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '10px 14px', borderRadius: 8,
+            padding: '10px 14px', borderRadius: 8, flexShrink: 0,
             background: 'hsl(var(--scheme-destructive) / 0.08)',
             border: '1px solid hsl(var(--scheme-destructive) / 0.2)',
             color: 'hsl(var(--scheme-destructive))', fontSize: 13,
@@ -210,9 +210,9 @@ export function AdminAssistant({ adminId }: { adminId: string }) {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 16, minHeight: 500 }}>
+      <div style={{ display: 'flex', gap: 14, flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {/* Sessions sidebar */}
-        <div style={{ width: 220, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="admin-scroll-area" style={{ width: 220, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => void createSession()}>
             <Plus size={14} /> Nova conversa
           </button>

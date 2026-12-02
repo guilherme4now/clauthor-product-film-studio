@@ -633,3 +633,363 @@ export async function fetchAdminKpiSummary(
     },
   };
 }
+
+export type AdminCustomerRow = {
+  id: string;
+  email: string | null;
+  full_name: string;
+  company_name: string;
+  company_segment: string;
+  company_size: string;
+  company_website: string | null;
+  role: "member" | "admin";
+  plan: "essential" | "scale" | "enterprise";
+  tokens_used: number;
+  tokens_limit: number;
+  tokens_reserved: number;
+  credits: number;
+  onboarding_completed: boolean;
+  created_at: string;
+  payment_provider: string | null;
+  payment_customer_id: string | null;
+  subscription_status: string;
+  whatsapp_status: string | null;
+  whatsapp_phone: string | null;
+};
+
+export type AdminProductionFeed = {
+  videos: Array<{
+    id: string;
+    user_id: string;
+    user_name: string;
+    status: string;
+    duration_seconds: number;
+    credits_cost: number;
+    error_message: string | null;
+    video_url: string | null;
+    created_at: string;
+  }>;
+  whatsapp: Array<{
+    id: string;
+    user_id: string;
+    user_name: string;
+    instance_name: string;
+    phone_number: string | null;
+    status: string;
+    reply_mode: string;
+    last_error: string | null;
+    last_checked_at: string | null;
+    connected_at: string | null;
+  }>;
+  reels: Array<{
+    id: string;
+    user_id: string;
+    user_name: string;
+    title: string;
+    status: string;
+    duration_seconds: number;
+    created_at: string;
+  }>;
+  squadRuns: Array<{
+    id: string;
+    user_id: string;
+    user_name: string;
+    status: string;
+    total_tokens: number;
+    request_text: string;
+    error_message: string | null;
+    created_at: string;
+  }>;
+};
+
+export type SafeIntegrationRow = {
+  id: string;
+  display_name: string;
+  description: string;
+  provider: string;
+  is_configured: boolean;
+  category: string;
+  config_data: Record<string, string>;
+  has_secret: boolean;
+  last_tested_at: string | null;
+  last_test_status: string | null;
+  last_test_message: string | null;
+  last_sync_at: string | null;
+  environment: string | null;
+  error_message: string | null;
+};
+
+function maskServerSecret(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (trimmed.length <= 4) return "••••";
+  return `••••${trimmed.slice(-4)}`;
+}
+
+export async function fetchAdminCustomers(
+  callerUserId: string,
+): Promise<{ ok: true; customers: AdminCustomerRow[] } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+
+  const admin = createServiceClient();
+  const [profilesRes, authUsersRes, waRes] = await Promise.all([
+    admin
+      .from("company_profiles")
+      .select(
+        "id, full_name, company_name, company_segment, company_size, company_website, role, plan, tokens_used, tokens_limit, tokens_reserved, credits, onboarding_completed, created_at, payment_provider, payment_customer_id, subscription_status",
+      )
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    admin.auth.admin.listUsers({ page: 1, perPage: 1000 }).catch(() => ({ data: { users: [] } })),
+    admin
+      .from("whatsapp_connections")
+      .select("user_id, status, phone_number")
+      .order("updated_at", { ascending: false })
+      .limit(1000),
+  ]);
+
+  if (profilesRes.error) {
+    return { ok: false, error: "Não foi possível carregar os clientes." };
+  }
+
+  const emailById = new Map<string, string>();
+  const authList = (authUsersRes as { data?: { users?: Array<{ id: string; email?: string }> } })
+    .data?.users;
+  for (const u of authList ?? []) {
+    if (u.id && u.email) emailById.set(u.id, u.email);
+  }
+
+  const waByUser = new Map<string, { status: string; phone: string | null }>();
+  for (const w of (waRes.data ?? []) as Array<{
+    user_id: string;
+    status: string;
+    phone_number: string | null;
+  }>) {
+    if (!waByUser.has(w.user_id)) {
+      waByUser.set(w.user_id, { status: w.status, phone: w.phone_number });
+    }
+  }
+
+  const customers: AdminCustomerRow[] = (
+    (profilesRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((r) => {
+    const id = String(r.id);
+    const wa = waByUser.get(id);
+    return {
+      id,
+      email: emailById.get(id) ?? null,
+      full_name: String(r.full_name ?? "Sem nome"),
+      company_name: String(r.company_name ?? ""),
+      company_segment: String(r.company_segment ?? ""),
+      company_size: String(r.company_size ?? ""),
+      company_website: typeof r.company_website === "string" ? r.company_website : null,
+      role: r.role === "admin" ? "admin" : "member",
+      plan:
+        r.plan === "enterprise" || r.plan === "scale" || r.plan === "essential"
+          ? r.plan
+          : "essential",
+      tokens_used: toNum(r.tokens_used),
+      tokens_limit: toNum(r.tokens_limit),
+      tokens_reserved: toNum(r.tokens_reserved),
+      credits: toNum(r.credits),
+      onboarding_completed: r.onboarding_completed === true,
+      created_at: String(r.created_at ?? ""),
+      payment_provider: typeof r.payment_provider === "string" ? r.payment_provider : null,
+      payment_customer_id: typeof r.payment_customer_id === "string" ? r.payment_customer_id : null,
+      subscription_status: String(r.subscription_status ?? "none"),
+      whatsapp_status: wa?.status ?? null,
+      whatsapp_phone: wa?.phone ?? null,
+    };
+  });
+
+  return { ok: true, customers };
+}
+
+export async function adjustAdminVideoCredits(
+  callerUserId: string,
+  targetUserId: string,
+  delta: number,
+): Promise<{ ok: true; newCredits: number } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+
+  const admin = createServiceClient();
+  const { data: profile, error: lookupErr } = await admin
+    .from("company_profiles")
+    .select("credits")
+    .eq("id", targetUserId)
+    .single();
+
+  if (lookupErr || !profile) {
+    return { ok: false, error: "Conta não encontrada." };
+  }
+
+  const nextCredits = Math.max(0, toNum(profile.credits) + delta);
+  const { error: updErr } = await admin
+    .from("company_profiles")
+    .update({ credits: nextCredits })
+    .eq("id", targetUserId);
+
+  if (updErr) {
+    return { ok: false, error: "Não foi possível atualizar os créditos de vídeo." };
+  }
+
+  const sign = delta >= 0 ? `+${delta}` : String(delta);
+  await admin.from("subscription_events").insert({
+    profile_id: targetUserId,
+    actor_id: callerUserId,
+    event: "admin_video_credits_adjusted",
+    detail: `${sign} créditos de vídeo ajustados pelo admin (saldo: ${nextCredits})`,
+  });
+
+  return { ok: true, newCredits: nextCredits };
+}
+
+export async function fetchAdminProductionFeed(
+  callerUserId: string,
+): Promise<{ ok: true; data: AdminProductionFeed } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+
+  const admin = createServiceClient();
+  const [profilesRes, videosRes, waRes, reelsRes, squadRes] = await Promise.all([
+    admin.from("company_profiles").select("id, full_name, company_name").limit(1000),
+    admin
+      .from("video_generations")
+      .select(
+        "id, user_id, status, duration_seconds, credits_cost, error_message, video_url, created_at",
+      )
+      .order("created_at", { ascending: false })
+      .limit(50),
+    admin
+      .from("whatsapp_connections")
+      .select(
+        "id, user_id, instance_name, phone_number, status, reply_mode, last_error, last_checked_at, connected_at",
+      )
+      .order("updated_at", { ascending: false })
+      .limit(50),
+    admin
+      .from("reels_projects")
+      .select("id, user_id, title, status, duration_seconds, created_at")
+      .order("created_at", { ascending: false })
+      .limit(50),
+    admin
+      .from("squad_runs")
+      .select("id, user_id, status, total_tokens, request_text, error_message, created_at")
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+
+  const nameByUser = new Map<string, string>();
+  for (const p of (profilesRes.data ?? []) as Array<{
+    id: string;
+    full_name: string | null;
+    company_name: string | null;
+  }>) {
+    nameByUser.set(p.id, p.full_name || p.company_name || "Cliente");
+  }
+
+  return {
+    ok: true,
+    data: {
+      videos: ((videosRes.data ?? []) as Array<Record<string, unknown>>).map((v) => ({
+        id: String(v.id),
+        user_id: String(v.user_id),
+        user_name: nameByUser.get(String(v.user_id)) ?? "Cliente",
+        status: String(v.status ?? "unknown"),
+        duration_seconds: toNum(v.duration_seconds),
+        credits_cost: toNum(v.credits_cost),
+        error_message: typeof v.error_message === "string" ? v.error_message : null,
+        video_url: typeof v.video_url === "string" ? v.video_url : null,
+        created_at: String(v.created_at ?? ""),
+      })),
+      whatsapp: ((waRes.data ?? []) as Array<Record<string, unknown>>).map((w) => ({
+        id: String(w.id),
+        user_id: String(w.user_id),
+        user_name: nameByUser.get(String(w.user_id)) ?? "Cliente",
+        instance_name: String(w.instance_name ?? ""),
+        phone_number: typeof w.phone_number === "string" ? w.phone_number : null,
+        status: String(w.status ?? "disconnected"),
+        reply_mode: String(w.reply_mode ?? "manual"),
+        last_error: typeof w.last_error === "string" ? w.last_error : null,
+        last_checked_at: typeof w.last_checked_at === "string" ? w.last_checked_at : null,
+        connected_at: typeof w.connected_at === "string" ? w.connected_at : null,
+      })),
+      reels: ((reelsRes.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+        id: String(r.id),
+        user_id: String(r.user_id),
+        user_name: nameByUser.get(String(r.user_id)) ?? "Cliente",
+        title: String(r.title ?? "Sem título"),
+        status: String(r.status ?? "draft"),
+        duration_seconds: toNum(r.duration_seconds),
+        created_at: String(r.created_at ?? ""),
+      })),
+      squadRuns: ((squadRes.data ?? []) as Array<Record<string, unknown>>).map((s) => ({
+        id: String(s.id),
+        user_id: String(s.user_id),
+        user_name: nameByUser.get(String(s.user_id)) ?? "Cliente",
+        status: String(s.status ?? "unknown"),
+        total_tokens: toNum(s.total_tokens),
+        request_text: String(s.request_text ?? ""),
+        error_message: typeof s.error_message === "string" ? s.error_message : null,
+        created_at: String(s.created_at ?? ""),
+      })),
+    },
+  };
+}
+
+/** Returns integration rows with all secret values masked server-side so raw keys never leave the backend. */
+export async function fetchAdminIntegrationsSafe(
+  callerUserId: string,
+): Promise<{ ok: true; integrations: SafeIntegrationRow[] } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+
+  const admin = createServiceClient();
+  const { data, error } = await admin
+    .from("api_keys_config")
+    .select(
+      "id, display_name, description, provider, is_configured, category, config_data, has_secret, last_tested_at, last_test_status, last_test_message, last_sync_at, environment, error_message",
+    );
+
+  if (error) {
+    return { ok: false, error: "Não foi possível carregar as integrações." };
+  }
+
+  const integrations: SafeIntegrationRow[] = ((data ?? []) as Array<Record<string, unknown>>).map(
+    (row) => {
+      const rawCfg =
+        row.config_data && typeof row.config_data === "object" && !Array.isArray(row.config_data)
+          ? (row.config_data as Record<string, unknown>)
+          : {};
+      const safeCfg: Record<string, string> = {};
+      for (const [k, v] of Object.entries(rawCfg)) {
+        if (typeof v !== "string") continue;
+        safeCfg[k] = /key|secret|token|password/i.test(k) ? maskServerSecret(v) : v;
+      }
+      return {
+        id: String(row.id),
+        display_name: String(row.display_name ?? ""),
+        description: String(row.description ?? ""),
+        provider: String(row.provider ?? ""),
+        is_configured: Boolean(row.is_configured),
+        category: String(row.category ?? ""),
+        config_data: safeCfg,
+        has_secret: Boolean(row.has_secret),
+        last_tested_at: typeof row.last_tested_at === "string" ? row.last_tested_at : null,
+        last_test_status: typeof row.last_test_status === "string" ? row.last_test_status : null,
+        last_test_message: typeof row.last_test_message === "string" ? row.last_test_message : null,
+        last_sync_at: typeof row.last_sync_at === "string" ? row.last_sync_at : null,
+        environment: typeof row.environment === "string" ? row.environment : null,
+        error_message: typeof row.error_message === "string" ? row.error_message : null,
+      };
+    },
+  );
+
+  return { ok: true, integrations };
+}

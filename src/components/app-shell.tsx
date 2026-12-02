@@ -53,19 +53,15 @@ type NavItem = {
 
 const adminNav: NavItem[] = [
   { label: 'Painel', href: '/admin', icon: LayoutDashboard },
-  { label: 'Usuários', href: '/admin?tab=accounts', icon: Users },
-  { label: 'Assinaturas', href: '/admin?tab=subs', icon: CreditCard },
-  { label: 'Pagamentos', href: '/admin?tab=payments', icon: Coins },
-  { label: 'Reserva de tokens', href: '/admin?tab=tokens', icon: Gauge },
-  { label: 'Agentes', href: '/admin?tab=agents', icon: CircleUserRound },
-  { label: 'Times de agentes', href: '/admin?tab=times', icon: BarChart3 },
-  { label: 'Comunicação', href: '/admin?tab=communication', icon: Megaphone },
-  { label: 'Assistente IA', href: '/admin?tab=assistant', icon: BrainCircuit },
-  { label: 'Monitoramento', href: '/admin?tab=monitoring', icon: Radio },
-  { label: 'Sherlock PoC', href: '/admin?tab=sherlock', icon: Search },
+  { label: 'Clientes', href: '/admin?tab=accounts', icon: Users },
+  { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
+  { label: 'Produção & Canais', href: '/admin?tab=production', icon: Clapperboard },
+  { label: 'Agentes & Times', href: '/admin?tab=times', icon: CircleUserRound },
   { label: 'APIs', href: '/admin?tab=apis', icon: Plug },
   { label: 'Suporte', href: '/admin?tab=support', icon: Ticket },
+  { label: 'Monitoramento', href: '/admin?tab=monitoring', icon: Radio },
   { label: 'Auditoria', href: '/admin?tab=audit', icon: ShieldCheck },
+  { label: 'Assistente IA', href: '/admin?tab=assistant', icon: BrainCircuit },
 ];
 
 const userNav: NavItem[] = [
@@ -104,7 +100,21 @@ const SIDEBAR_NEWS = [
 
 function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label: string; href?: string }[] {
   if (pathname === '/admin') {
-    const tabLabels: Record<string, string> = { dashboard: 'Painel', accounts: 'Usuários', subs: 'Assinaturas', payments: 'Pagamentos', tokens: 'Reserva de tokens', agents: 'Agentes', times: 'Times de agentes', support: 'Suporte', apis: 'APIs', audit: 'Auditoria', communication: 'Comunicação', assistant: 'Assistente IA', monitoring: 'Monitoramento', sherlock: 'Sherlock PoC' };
+    const tabLabels: Record<string, string> = {
+      dashboard: 'Painel',
+      accounts: 'Clientes',
+      subs: 'Clientes',
+      payments: 'Clientes',
+      tokens: 'Tokens & Créditos',
+      production: 'Produção & Canais',
+      agents: 'Agentes & Times',
+      times: 'Agentes & Times',
+      support: 'Suporte',
+      apis: 'APIs',
+      audit: 'Auditoria',
+      assistant: 'Assistente IA',
+      monitoring: 'Monitoramento',
+    };
     return [{ label: 'Admin' }, { label: tabLabels[tab ?? 'dashboard'] ?? 'Painel' }];
   }
   if (pathname === '/space') {
@@ -280,7 +290,7 @@ export function AppShell({
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${variant === 'admin' ? 'is-admin' : ''}`}>
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
@@ -388,10 +398,20 @@ export function AppShell({
           </div>
         )}
 
-        <div className="app-sidebar-footer">
+        <div className="app-sidebar-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <button className="app-sidebar-collapse-btn" onClick={toggleCollapse} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
+          {variant === 'admin' && !collapsed && (
+            <Link
+              href="/space"
+              onClick={closeMobile}
+              className="ds-btn ds-btn-ghost ds-btn-sm"
+              style={{ flex: 1, justifyContent: 'center', fontSize: 11, border: '1px solid var(--border)' }}
+            >
+              <ArrowUpRight size={13} /> Ir ao Espaço
+            </Link>
+          )}
         </div>
       </aside>
 

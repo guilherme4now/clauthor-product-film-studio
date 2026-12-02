@@ -1,35 +1,33 @@
 export type AdminTabKey =
   | "dashboard"
   | "accounts"
-  | "agents"
-  | "times"
-  | "subs"
-  | "support"
-  | "payments"
   | "tokens"
+  | "production"
+  | "times"
   | "apis"
-  | "audit"
-  | "communication"
-  | "assistant"
+  | "support"
   | "monitoring"
-  | "sherlock";
+  | "audit"
+  | "assistant";
 
 export const VALID_ADMIN_TABS: readonly AdminTabKey[] = [
   "dashboard",
   "accounts",
-  "agents",
-  "times",
-  "subs",
-  "support",
-  "payments",
   "tokens",
+  "production",
+  "times",
   "apis",
-  "audit",
-  "communication",
-  "assistant",
+  "support",
   "monitoring",
-  "sherlock",
+  "audit",
+  "assistant",
 ];
+
+const LEGACY_TAB_MAP: Record<string, AdminTabKey> = {
+  subs: "accounts",
+  payments: "accounts",
+  agents: "times",
+};
 
 export const PLAN_PRICE: Record<string, number> = {
   essential: 120,
@@ -54,9 +52,10 @@ export type AdminTicketMetricRow = {
   status: AdminSupportTicketStatus;
 };
 
-/** Resolves the active admin tab from URL `?tab=`. Missing or invalid values return `'dashboard'`. */
+/** Resolves the active admin tab from URL `?tab=`, mapping legacy tabs cleanly. */
 export function resolveAdminTab(tabParam: string | null | undefined): AdminTabKey {
   if (!tabParam) return "dashboard";
+  if (tabParam in LEGACY_TAB_MAP) return LEGACY_TAB_MAP[tabParam]!;
   return VALID_ADMIN_TABS.includes(tabParam as AdminTabKey)
     ? (tabParam as AdminTabKey)
     : "dashboard";
