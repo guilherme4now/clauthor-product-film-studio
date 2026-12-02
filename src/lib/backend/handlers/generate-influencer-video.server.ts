@@ -106,26 +106,44 @@ function toHiggsfieldImage(img: VeoInlineMedia | null): { base64: string; mimeTy
 }
 
 async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia): Promise<string> {
-  try {
-    const job = await generateVideo({
-      model: VEO_MODEL,
-      instances: [{ prompt, image: productImage }],
-      parameters: {
-        aspectRatio: (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9",
-        durationSeconds,
-        resolution: "1080p",
-        personGeneration: "allow_adult",
-        sampleCount: 1,
-        generateAudio: true,
-        enhancePrompt: true,
-        negativePrompt: "subtitles, captions, on-screen text, misspelled text, watermarks, changed packaging, changed logo, deformed hands, extra fingers, face morphing, identity changes, waxy skin, mannequin, static portrait, jitter, abrupt cuts",
-      },
-    });
-    if (!job.id) throw new Error("A IA de vídeo não retornou um identificador de geração.");
-    return job.id;
-  } catch (error) {
-    throw videoGatewayError(error, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
+  const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
+  const negativePrompt =
+    "subtitles, captions, on-screen text, misspelled text, watermarks, changed packaging, changed logo, deformed hands, extra fingers, face morphing, identity changes, waxy skin, mannequin, static portrait, jitter, abrupt cuts";
+
+  const attempts: Array<{ model: "google/veo-3.1-fast" | "google/veo-3.1-lite"; resolution: "1080p" | "720p"; enhancePrompt?: boolean }> = [
+    { model: VEO_MODEL, resolution: durationSeconds === 8 ? "1080p" : "720p", enhancePrompt: true },
+    { model: VEO_MODEL, resolution: "720p" },
+    { model: "google/veo-3.1-lite", resolution: "720p" },
+  ];
+
+  let lastError: unknown = null;
+  for (const attempt of attempts) {
+    try {
+      const job = await generateVideo({
+        model: attempt.model,
+        instances: [{ prompt, image: productImage }],
+        parameters: {
+          aspectRatio,
+          durationSeconds,
+          resolution: attempt.resolution,
+          personGeneration: "allow_adult",
+          sampleCount: 1,
+          generateAudio: true,
+          ...(attempt.enhancePrompt ? { enhancePrompt: true } : {}),
+          negativePrompt,
+        },
+      });
+      if (job.id) return job.id;
+      lastError = new Error("A IA de vídeo não retornou um identificador de geração.");
+    } catch (error) {
+      if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+        throw videoGatewayError(error, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
+      }
+      console.error("startVeoJob attempt failed", attempt.model, attempt.resolution, error);
+      lastError = error;
+    }
   }
+  throw videoGatewayError(lastError, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
 }
 
 async function fetchVeoJob(jobId: string): Promise<GatewayVideoJob> {

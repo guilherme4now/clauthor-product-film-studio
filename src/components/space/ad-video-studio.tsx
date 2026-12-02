@@ -436,19 +436,24 @@ export function AdVideoStudio({
       setPollingVideo(true);
       try {
         const res = await runPollVideo({ data: { projectId } });
-        if (res.ok && res.project) {
+        if (!res.ok) {
+          setErrorText(res.error || 'Erro ao verificar o vídeo.');
+          return;
+        }
+        if (res.project) {
           const updated = res.project;
           setActiveProject(updated);
           setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
           if (updated.videoJob.status === 'completed') {
+            setErrorText('');
             onActivityChange?.({ state: 'done', activeStep: 7, request: updated.briefing.adName });
           } else if (updated.videoJob.status === 'failed') {
             setErrorText(updated.videoJob.errorMessage || 'Falha na renderização.');
             onActivityChange?.({ state: 'idle', activeStep: 0, request: '' });
           }
         }
-      } catch {
-        // Keep polling gracefully
+      } catch (err) {
+        setErrorText(err instanceof Error ? err.message : 'Falha temporária ao consultar o status do vídeo.');
       } finally {
         setPollingVideo(false);
       }

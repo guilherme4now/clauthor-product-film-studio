@@ -155,6 +155,14 @@ export class ClauThorAdCreativeService {
     }
     await Promise.all(
       Array.from(paths).map(async (path) => {
+        if (path.startsWith(`influencer-videos:${userId}/`)) {
+          const admin = createServiceClient();
+          const { data } = await admin.storage
+            .from('influencer-videos')
+            .createSignedUrl(path.slice('influencer-videos:'.length), 3600);
+          if (data?.signedUrl) signedMediaUrls[path] = data.signedUrl;
+          return;
+        }
         if (!path.startsWith(`${userId}/`)) return;
         const url = await storageProvider.createSignedUrl(path, 3600);
         if (url) signedMediaUrls[path] = url;
@@ -630,15 +638,31 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       .filter(Boolean)
       .join(' ');
 
-    // Load product reference image (JPG/PNG only for Veo inline media)
+    // Load product reference image (infer JPEG/PNG via magic bytes or extension since storage may return octet-stream)
     let productImage: { bytesBase64Encoded: string; mimeType: string } | null = null;
     if (project.productImagePath && project.productImagePath.startsWith(`${userId}/`)) {
       const bin = await storageProvider.downloadBinary(project.productImagePath);
-      if (bin && (bin.contentType === 'image/jpeg' || bin.contentType === 'image/png')) {
-        productImage = {
-          bytesBase64Encoded: Buffer.from(bin.bytes).toString('base64'),
-          mimeType: bin.contentType,
-        };
+      if (bin && bin.bytes.byteLength > 0) {
+        const b = bin.bytes;
+        const isPng = b.length >= 4 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+        const isJpeg = b.length >= 2 && b[0] === 0xff && b[1] === 0xd8;
+        const detectedMime = isPng
+          ? 'image/png'
+          : isJpeg
+            ? 'image/jpeg'
+            : bin.contentType === 'image/png' || bin.contentType === 'image/jpeg'
+              ? bin.contentType
+              : project.productImagePath.toLowerCase().endsWith('.png')
+                ? 'image/png'
+                : project.productImagePath.toLowerCase().match(/\.jpe?g$/)
+                  ? 'image/jpeg'
+                  : null;
+        if (detectedMime) {
+          productImage = {
+            bytesBase64Encoded: Buffer.from(bin.bytes).toString('base64'),
+            mimeType: detectedMime,
+          };
+        }
       }
     }
 
@@ -649,7 +673,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       if (tts.ok) voiceoverAudioDataUrl = tts.audioDataUrl;
     }
 
-    // Veo 3.1 supports 4, 6 or 8 seconds per generated clip
+    // Veo supports 4, 6 or 8 seconds; default to 8s for 1080p stability unless user explicitly picked 6s
     const veoDuration: 4 | 6 | 8 = project.briefing.durationSeconds <= 6 ? 6 : 8;
     const started = await videoGenerationProvider.startVideo({
       prompt,
@@ -710,7 +734,15 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     if (!project) return { ok: false, error: 'Projeto não encontrado.' };
 
     if (project.videoJob.status === 'completed' && project.videoJob.videoStoragePath) {
-      const signed = await storageProvider.createSignedUrl(project.videoJob.videoStoragePath, 3600);
+      const storedPath = project.videoJob.videoStoragePath;
+      let signed: string | null = null;
+      if (storedPath.startsWith('influencer-videos:')) {
+        const admin = createServiceClient();
+        const { data } = await admin.storage.from('influencer-videos').createSignedUrl(storedPath.slice('influencer-videos:'.length), 3600);
+        signed = data?.signedUrl ?? null;
+      } else {
+        signed = await storageProvider.createSignedUrl(storedPath, 3600);
+      }
       return { ok: true, project: { ...project, videoJob: { ...project.videoJob, videoSignedUrl: signed } } };
     }
 
@@ -723,28 +755,64 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     const now = nowIso();
 
     if (poll.status === 'completed') {
-      const downloaded = await videoGenerationProvider.downloadCompletedVideo(jobId);
-      const storagePath = AD_VIDEO_PATH(userId, projectId);
-      await storageProvider.uploadBinary(storagePath, downloaded.bytes, downloaded.contentType);
-      const signedUrl = await storageProvider.createSignedUrl(storagePath, 3600);
+      try {
+        const downloaded = await videoGenerationProvider.downloadCompletedVideo(jobId);
+        let storagePath = AD_VIDEO_PATH(userId, projectId);
+        let signedUrl: string | null = null;
 
-      const updated: AdProject = {
-        ...project,
-        status: 'concluido',
-        videoJob: {
-          ...project.videoJob,
-          status: 'completed',
-          videoStoragePath: storagePath,
-          videoSignedUrl: signedUrl,
-          errorMessage: null,
-          completedAt: now,
-        },
-        updatedAt: now,
-      };
-      store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
-      await this.saveStore(userId, store);
-      await logAdAudit(userId, 'ad_video_generation_completed', { projectId, storagePath });
-      return { ok: true, project: updated };
+        try {
+          await storageProvider.uploadBinary(storagePath, downloaded.bytes, downloaded.contentType);
+          signedUrl = await storageProvider.createSignedUrl(storagePath, 3600);
+        } catch (primaryUploadErr) {
+          // Fallback to dedicated video bucket if squad-attachments rejects video/mp4 size or MIME
+          console.error('[pollVideoJob] primary bucket upload failed, falling back to influencer-videos', primaryUploadErr);
+          const admin = createServiceClient();
+          const videoKey = `${userId}/ad-${projectId}-${Date.now()}.mp4`;
+          const { error: fallbackErr } = await admin.storage
+            .from('influencer-videos')
+            .upload(videoKey, downloaded.bytes, { contentType: downloaded.contentType || 'video/mp4', upsert: true });
+          if (fallbackErr) {
+            throw new Error(`Falha ao salvar o vídeo gerado (${fallbackErr.message})`);
+          }
+          const { data: signedData } = await admin.storage.from('influencer-videos').createSignedUrl(videoKey, 3600);
+          storagePath = `influencer-videos:${videoKey}`;
+          signedUrl = signedData?.signedUrl ?? null;
+        }
+
+        const updated: AdProject = {
+          ...project,
+          status: 'concluido',
+          videoJob: {
+            ...project.videoJob,
+            status: 'completed',
+            videoStoragePath: storagePath,
+            videoSignedUrl: signedUrl,
+            errorMessage: null,
+            completedAt: now,
+          },
+          updatedAt: now,
+        };
+        store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
+        await this.saveStore(userId, store);
+        await logAdAudit(userId, 'ad_video_generation_completed', { projectId, storagePath });
+        return { ok: true, project: updated };
+      } catch (downloadErr) {
+        const message = downloadErr instanceof Error ? downloadErr.message : 'Erro ao salvar o vídeo gerado.';
+        console.error('[pollVideoJob] download/store failed', projectId, downloadErr);
+        const updated: AdProject = {
+          ...project,
+          status: 'erro',
+          videoJob: {
+            ...project.videoJob,
+            status: 'failed',
+            errorMessage: message,
+          },
+          updatedAt: now,
+        };
+        store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
+        await this.saveStore(userId, store);
+        return { ok: true, project: updated };
+      }
     }
 
     if (poll.status === 'failed') {

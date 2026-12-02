@@ -345,6 +345,8 @@ export const embeddingProvider: EmbeddingProvider = {
   },
 };
 
+const FALLBACK_VIDEO_MODEL = 'google/veo-3.1-lite';
+
 export const videoGenerationProvider: VideoGenerationProvider = {
   async startVideo(request) {
     if (!process.env.LOVABLE_API_KEY?.trim()) {
@@ -355,44 +357,89 @@ export const videoGenerationProvider: VideoGenerationProvider = {
           'Motor de vídeo ainda não configurado neste ambiente. O briefing, roteiro, storyboard e direção já foram salvos e estão prontos.',
       };
     }
-    try {
-      const job = await generateVideo({
+
+    const baseNegative =
+      request.negativePrompt ||
+      'distorted product logo, altered packaging, misspelled brand label, watermarks, low quality, deformed hands, jitter';
+
+    // 1080p on Veo 3.1 strictly requires 8s; 720p works reliably across all durations & aspect ratios.
+    const primaryResolution: '720p' | '1080p' = request.durationSeconds === 8 ? '1080p' : '720p';
+
+    const attempts: Array<{
+      model: typeof VIDEO_MODEL | typeof FALLBACK_VIDEO_MODEL;
+      resolution: '720p' | '1080p';
+      durationSeconds: 4 | 6 | 8;
+      enhancePrompt?: boolean;
+      generateAudio?: boolean;
+      includeImage: boolean;
+    }> = [
+      {
         model: VIDEO_MODEL,
-        instances: [
-          request.productImage
-            ? { prompt: request.prompt.slice(0, 3500), image: request.productImage }
-            : { prompt: request.prompt.slice(0, 3500) },
-        ],
-        parameters: {
-          aspectRatio: request.aspectRatio,
-          durationSeconds: request.durationSeconds,
-          resolution: '1080p',
-          personGeneration: 'allow_adult',
-          sampleCount: 1,
-          generateAudio: true,
-          enhancePrompt: true,
-          negativePrompt:
-            request.negativePrompt ||
-            'distorted product logo, altered packaging, misspelled brand label, watermarks, low quality, deformed hands, jitter',
-        },
-      });
-      if (!job.id) {
-        return { ok: false, code: 'provider_error', error: 'O motor de vídeo não retornou identificador do trabalho.' };
+        resolution: primaryResolution,
+        durationSeconds: request.durationSeconds,
+        enhancePrompt: true,
+        generateAudio: true,
+        includeImage: Boolean(request.productImage),
+      },
+      {
+        model: VIDEO_MODEL,
+        resolution: '720p',
+        durationSeconds: 8,
+        generateAudio: true,
+        includeImage: Boolean(request.productImage),
+      },
+      {
+        model: FALLBACK_VIDEO_MODEL,
+        resolution: '720p',
+        durationSeconds: 8,
+        generateAudio: true,
+        includeImage: Boolean(request.productImage),
+      },
+    ];
+
+    let lastError: unknown = null;
+    for (const attempt of attempts) {
+      try {
+        const job = await generateVideo({
+          model: attempt.model,
+          instances: [
+            attempt.includeImage && request.productImage
+              ? { prompt: request.prompt.slice(0, 3500), image: request.productImage }
+              : { prompt: request.prompt.slice(0, 3500) },
+          ],
+          parameters: {
+            aspectRatio: request.aspectRatio,
+            durationSeconds: attempt.durationSeconds,
+            resolution: attempt.resolution,
+            personGeneration: 'allow_adult',
+            sampleCount: 1,
+            ...(attempt.generateAudio ? { generateAudio: true } : {}),
+            ...(attempt.enhancePrompt ? { enhancePrompt: true } : {}),
+            negativePrompt: baseNegative,
+          },
+        });
+        if (!job.id) {
+          lastError = new Error('O motor de vídeo não retornou identificador do trabalho.');
+          continue;
+        }
+        return { ok: true, jobId: job.id, provider: 'Clauthor Cinema Engine', model: attempt.model };
+      } catch (error) {
+        console.error('[videoGenerationProvider.startVideo] attempt failed', attempt.model, attempt.resolution, error);
+        if (error instanceof RateLimitError) {
+          return { ok: false, code: 'rate_limit', error: formatGatewayError(error, 'Limite de vídeo') };
+        }
+        if (error instanceof PaymentRequiredError) {
+          return { ok: false, code: 'payment_required', error: formatGatewayError(error, 'Créditos de vídeo') };
+        }
+        lastError = error;
       }
-      return { ok: true, jobId: job.id, provider: 'Clauthor Cinema Engine', model: VIDEO_MODEL };
-    } catch (error) {
-      if (error instanceof RateLimitError) {
-        return { ok: false, code: 'rate_limit', error: formatGatewayError(error, 'Limite de vídeo') };
-      }
-      if (error instanceof PaymentRequiredError) {
-        return { ok: false, code: 'payment_required', error: formatGatewayError(error, 'Créditos de vídeo') };
-      }
-      return {
-        ok: false,
-        code: 'provider_error',
-        error: formatGatewayError(error, 'Não foi possível iniciar a renderização de vídeo'),
-      };
     }
+
+    return {
+      ok: false,
+      code: 'provider_error',
+      error: formatGatewayError(lastError, 'Não foi possível iniciar a renderização de vídeo'),
+    };
   },
 
   async pollVideo(jobId) {
@@ -409,6 +456,7 @@ export const videoGenerationProvider: VideoGenerationProvider = {
       }
       return { status: raw?.status === 'in_progress' ? 'processing' : 'queued', jobId };
     } catch (error) {
+      console.error('[videoGenerationProvider.pollVideo] error', jobId, error);
       return {
         status: 'failed',
         jobId,

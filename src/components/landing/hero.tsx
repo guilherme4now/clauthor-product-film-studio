@@ -91,9 +91,9 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     ],
     variants: [
       {
-        eyebrow: 'ESTÚDIO CRIATIVO · SEM COMPLICAÇÃO',
-        title: ['Envie 1 foto real.', 'Receba sua campanha pronta.'],
-        description: 'Sem estúdio, sem fotógrafo e sem aprender prompt. Envie a foto do seu produto, da sua família ou do seu pet, acompanhe a criação e aprove em minutos.',
+        eyebrow: 'CLAUTHOR · ESTÚDIO CRIATIVO',
+        title: ['Estúdio de fotos e vídeos', 'com inteligência artificial.'],
+        description: 'Crie álbuns de Natal, fotos de produto, retratos de pets e roteiros de vídeo a partir das suas próprias imagens — com revisão e aprovação em cada etapa.',
         cta: 'Ver Álbum de Natal',
       },
     ],
@@ -111,8 +111,8 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
       { agent: 'Analista Financeiro', text: 'Revisado com foco em conversão e margem. Entrega pronta para você aprovar.' },
     ],
     ui: {
-      seeAllSolutions: 'Testar demonstração',
-      disclaimer: 'Sem promessa milagrosa: você envia sua foto, acompanha cada etapa e aprova o resultado antes de publicar.',
+      seeAllSolutions: 'Ver demonstração',
+      disclaimer: 'Você envia sua foto, escolhe o formato, revisa e aprova antes de baixar.',
       panelLabel: 'Fluxo Clauthor',
       ready: 'Pronto',
       live: 'Ao vivo',
@@ -156,9 +156,9 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     ],
     variants: [
       {
-        eyebrow: 'CREATIVE STUDIO · NO PROMPT ENGINEERING',
-        title: ['Upload 1 real photo.', 'Get your campaign ready.'],
-        description: 'No studio, no photographer, no complex prompts. Upload your product, family, or pet photo, review every detail, and approve in minutes.',
+        eyebrow: 'CLAUTHOR · CREATIVE STUDIO',
+        title: ['Photo and video studio', 'powered by AI.'],
+        description: 'Create Christmas albums, product photography, pet portraits, and video scripts from your own photos — with review and approval at every step.',
         cta: 'See Christmas Album',
       },
     ],
@@ -176,8 +176,8 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
       { agent: 'Financial Analyst', text: 'Reviewed for conversion and margin. Delivery is ready for your approval.' },
     ],
     ui: {
-      seeAllSolutions: 'Try interactive preview',
-      disclaimer: 'No hype: upload your real photo, review every step, and approve what goes live.',
+      seeAllSolutions: 'View preview',
+      disclaimer: 'Upload your photo, choose the format, review, and approve before downloading.',
       panelLabel: 'Clauthor Workflow',
       ready: 'Ready',
       live: 'Live',
@@ -221,9 +221,9 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     ],
     variants: [
       {
-        eyebrow: 'ESTUDIO CREATIVO · SIN COMPLICACIONES',
-        title: ['Sube 1 foto real.', 'Recibe tu campaña lista.'],
-        description: 'Sin estudio, sin fotógrafo y sin aprender prompts. Sube la foto de tu producto, tu familia o tu mascota, revisa cada detalle y aprueba en minutos.',
+        eyebrow: 'CLAUTHOR · ESTUDIO CREATIVO',
+        title: ['Estudio de fotos y videos', 'con inteligencia artificial.'],
+        description: 'Crea álbumes de Navidad, fotos de producto, retratos de mascotas y guiones de video a partir de tus propias imágenes — con revisión y aprobación en cada paso.',
         cta: 'Ver Álbum de Navidad',
       },
     ],
@@ -241,8 +241,8 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
       { agent: 'Analista Financiero', text: 'Revisado con foco en conversión y margen. Entrega lista para tu aprobación.' },
     ],
     ui: {
-      seeAllSolutions: 'Probar demostración',
-      disclaimer: 'Sin promesas exageradas: subes tu foto real, revisas cada paso y apruebas lo que publicas.',
+      seeAllSolutions: 'Ver demostración',
+      disclaimer: 'Sube tu foto, elige el formato, revisa y aprueba antes de descargar.',
       panelLabel: 'Flujo Clauthor',
       ready: 'Listo',
       live: 'En vivo',
