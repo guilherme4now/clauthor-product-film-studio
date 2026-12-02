@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
-  Bot,
   Camera,
   Check,
   Coins,
@@ -16,12 +15,11 @@ import {
   LayoutDashboard,
   Lock,
   Search,
-  Sparkles,
   Trash2,
-  Upload,
   Wand2,
   X,
 } from 'lucide-react';
+import { IconPrecisionStar, IconUploadTray } from '@/components/studio/studio-icons';
 import {
   CAMPAIGN_ACTIONS,
   CAMPAIGN_STYLES,
@@ -61,13 +59,13 @@ const STEPS: { id: WizardStep; label: string }[] = [
 const ACCEPTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 
 const FIELD_CLASS =
-  'w-full rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3.5 text-base text-white placeholder:text-zinc-500 outline-none transition-colors duration-200 focus:border-[#E5484D]/60 focus:bg-white/[0.06]';
+  'w-full rounded-xl border border-white/12 bg-white/[0.03] px-4 py-3 text-sm text-white placeholder:text-zinc-500 outline-none transition-colors duration-200 focus:border-white/35 focus:bg-white/[0.05]';
 
 const PRIMARY_BUTTON_CLASS =
-  'inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] px-7 py-4 text-base font-semibold tracking-wide text-white shadow-[0_12px_40px_-12px_rgba(229,72,77,0.9)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_50px_-10px_rgba(220,38,38,0.8)] active:translate-y-0 disabled:pointer-events-none disabled:opacity-40 disabled:hover:translate-y-0';
+  'inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-[#070708] transition-all duration-200 hover:-translate-y-px hover:bg-zinc-200 active:translate-y-0 disabled:pointer-events-none disabled:opacity-35 disabled:hover:translate-y-0';
 
 const SECONDARY_BUTTON_CLASS =
-  'inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/20 px-6 py-3.5 text-sm font-semibold text-white transition-colors duration-300 hover:bg-white/5 sm:w-auto';
+  'inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/14 bg-white/[0.02] px-6 py-3.5 text-sm font-medium text-zinc-200 transition-colors duration-200 hover:border-white/30 hover:bg-white/[0.06] sm:w-auto';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -82,8 +80,8 @@ function isProcessable(file: File): boolean {
 function SectionLabel({ step, title, hint }: { step: string; title: string; hint?: string }) {
   return (
     <div>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#E5484D]">{step}</p>
-      <h3 className="mt-2 font-[family-name:var(--font-sora)] text-xl font-semibold text-white sm:text-2xl">{title}</h3>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-500">{step}</p>
+      <h3 className="mt-2 font-[family-name:var(--font-sora)] text-xl font-semibold tracking-tight text-white sm:text-2xl">{title}</h3>
       {hint ? <p className="mt-2 text-sm leading-relaxed text-zinc-400">{hint}</p> : null}
     </div>
   );
@@ -234,12 +232,12 @@ function UploadBox({
             handleFile(e.dataTransfer.files?.[0]);
           }}
           className={cn(
-            'flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed p-6 text-center transition-colors duration-300 sm:p-8',
-            dragging ? 'border-[#E5484D] bg-[#E5484D]/10' : 'border-white/15 bg-white/[0.03] hover:border-white/30',
+            'flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-6 text-center transition-colors duration-200 sm:p-8',
+            dragging ? 'border-white/50 bg-white/[0.06]' : 'border-white/15 bg-white/[0.02] hover:border-white/30',
           )}
         >
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E5484D]/15 text-[#FCA5A5]">
-            <Upload className="h-6 w-6" aria-hidden="true" />
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/12 bg-white/[0.04] text-zinc-200">
+            <IconUploadTray size={20} strokeWidth={1.4} />
           </span>
           <p className="text-sm font-medium text-white">{label}</p>
           <p className="max-w-xs text-xs leading-relaxed text-zinc-400">
@@ -249,7 +247,7 @@ function UploadBox({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="rounded-full border border-[#E5484D]/50 bg-[#E5484D]/15 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#E5484D]/25"
+              className="rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#070708] transition-colors hover:bg-zinc-200"
             >
               Enviar imagem
             </button>
@@ -334,10 +332,10 @@ function ThumbStrip({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex h-14 w-14 items-center justify-center rounded-xl border border-dashed border-white/20 text-zinc-400 transition-colors hover:border-[#E5484D]/50 hover:text-white"
+            className="flex h-14 w-14 items-center justify-center rounded-xl border border-dashed border-white/20 text-zinc-400 transition-colors hover:border-white/40 hover:text-white"
             aria-label="Adicionar imagens de apoio"
           >
-            <Upload className="h-4 w-4" aria-hidden="true" />
+            <IconUploadTray size={16} strokeWidth={1.5} />
           </button>
         ) : null}
       </div>
@@ -381,15 +379,15 @@ function Stepper({ current, onJump }: { current: WizardStep; onJump: (step: Wiza
               onClick={() => clickable && onJump(step.id)}
               aria-current={active ? 'step' : undefined}
               className={cn(
-                'flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl px-0.5 py-2 text-[10px] font-medium tracking-tight transition-colors duration-200 sm:flex-row sm:justify-center sm:gap-2 sm:px-3 sm:text-sm sm:tracking-normal',
-                active ? 'bg-[#E5484D]/15 text-[#FCA5A5]' : done ? 'text-white hover:bg-white/5' : 'text-zinc-500',
+                'flex w-full min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 py-2 text-[10px] font-medium tracking-tight transition-colors duration-200 sm:flex-row sm:justify-center sm:gap-2 sm:px-3 sm:text-xs sm:tracking-normal',
+                active ? 'bg-white/[0.08] text-white' : done ? 'text-zinc-300 hover:bg-white/[0.04]' : 'text-zinc-500',
                 !clickable && 'cursor-default',
               )}
             >
               <span
                 className={cn(
-                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
-                  active ? 'bg-[#E5484D] text-white shadow-[0_0_20px_-4px_rgba(229,72,77,0.9)]' : done ? 'bg-[#E5484D]/30 text-[#FCA5A5]' : 'bg-white/10 text-zinc-400',
+                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+                  active ? 'bg-white text-[#070708]' : done ? 'bg-white/15 text-white' : 'bg-white/[0.06] text-zinc-500',
                 )}
               >
                 {done ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : i + 1}
@@ -406,9 +404,9 @@ function Stepper({ current, onJump }: { current: WizardStep; onJump: (step: Wiza
 function StepperConnector({ current }: { current: WizardStep }) {
   const currentIndex = STEPS.findIndex((s) => s.id === current);
   return (
-    <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-white/8">
+    <div className="mt-3 h-px w-full overflow-hidden rounded-full bg-white/10">
       <div
-        className="h-full rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] transition-all duration-500"
+        className="h-full rounded-full bg-white transition-all duration-500"
         style={{ width: `${((currentIndex + 1) / STEPS.length) * 100}%` }}
       />
     </div>
@@ -622,19 +620,19 @@ export function StudioCreator() {
                 onClick={() => setDraft((p) => ({ ...p, typeId: t.id, consentGiven: false, actionId: null }))}
                 aria-pressed={selected}
                 className={cn(
-                  'relative flex min-w-0 flex-col items-start gap-2.5 rounded-2xl border p-3.5 text-left transition-all duration-300 sm:flex-row sm:gap-3 sm:p-4',
-                  selected ? 'border-[#E5484D]/60 bg-[#E5484D]/10 shadow-[0_0_30px_-10px_rgba(229,72,77,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.05]',
+                  'relative flex min-w-0 flex-col items-start gap-2.5 rounded-2xl border p-3.5 text-left transition-all duration-200 sm:flex-row sm:gap-3 sm:p-4',
+                  selected ? 'border-white/40 bg-white/[0.08]' : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04]',
                 )}
               >
-                <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', selected ? 'bg-[#E5484D]/20 text-[#FCA5A5]' : 'bg-white/[0.06] text-zinc-300')}>
-                  <t.icon className="h-5 w-5" aria-hidden="true" />
+                <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border', selected ? 'border-white/20 bg-white text-[#070708]' : 'border-white/[0.08] bg-white/[0.03] text-zinc-300')}>
+                  <t.icon className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
                 </span>
                 <span className="min-w-0 pr-5 sm:pr-6">
                   <span className="block text-[13px] font-semibold leading-snug text-white sm:text-sm">{t.title}</span>
                   <span className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-400 sm:line-clamp-none sm:text-xs">{t.description}</span>
                 </span>
                 {selected ? (
-                  <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#E5484D] text-white sm:right-3 sm:top-3">
+                  <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#070708] sm:right-3 sm:top-3">
                     <Check className="h-3 w-3" aria-hidden="true" />
                   </span>
                 ) : null}
@@ -649,7 +647,7 @@ export function StudioCreator() {
         <SectionLabel
           step="Etapa 2"
           title="O que deseja fazer?"
-          hint={`Dentro de "${type?.title ?? ''}", escolha a ação que os agentes vão executar.`}
+          hint={`Dentro de "${type?.title ?? ''}", escolha a ação que o time vai executar.`}
         />
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {CAMPAIGN_ACTIONS.map((a) => {
@@ -660,18 +658,18 @@ export function StudioCreator() {
                 type="button"
                 onClick={() => setDraft((p) => ({ ...p, actionId: a.id }))}
                 className={cn(
-                  'flex items-start gap-3 rounded-2xl border p-5 text-left transition-all duration-300',
-                  selected ? 'border-[#E5484D]/60 bg-[#E5484D]/10 shadow-[0_0_30px_-10px_rgba(229,72,77,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.05]',
+                  'flex items-start gap-3 rounded-2xl border p-5 text-left transition-all duration-200',
+                  selected ? 'border-white/40 bg-white/[0.08]' : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04]',
                 )}
               >
-                <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', selected ? 'bg-[#E5484D]/20 text-[#FCA5A5]' : 'bg-white/[0.06] text-zinc-300')}>
-                  <a.icon className="h-5 w-5" aria-hidden="true" />
+                <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border', selected ? 'border-white/20 bg-white text-[#070708]' : 'border-white/[0.08] bg-white/[0.03] text-zinc-300')}>
+                  <a.icon className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-white">{a.title}</span>
                   <span className="mt-0.5 block text-xs leading-relaxed text-zinc-400">{a.description}</span>
                 </span>
-                {selected ? <Check className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-[#E5484D]" aria-hidden="true" /> : null}
+                {selected ? <Check className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-white" aria-hidden="true" /> : null}
               </button>
             );
           })}
@@ -976,7 +974,7 @@ export function StudioCreator() {
         </button>
       ) : (
         <button type="button" disabled={!canProceed || !consentOk} onClick={openResult} className={cn(PRIMARY_BUTTON_CLASS, 'py-3.5 sm:ml-auto sm:max-w-xs')}>
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <IconPrecisionStar size={15} strokeWidth={1.6} />
           Criar meu álbum
         </button>
       )}
@@ -984,27 +982,25 @@ export function StudioCreator() {
   );
 
   return (
-    <section id="criar" ref={creatorRef} className="relative scroll-mt-20 overflow-clip border-y border-white/10 bg-[#0D0D0F] py-14 sm:py-20 lg:py-24">
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -left-40 top-32 h-[460px] w-[460px] rounded-full bg-[#E5484D]/12 blur-[130px]" />
-        <div className="absolute right-[-140px] bottom-20 h-[480px] w-[480px] rounded-full bg-[#7C1D1F]/15 blur-[140px]" />
-      </div>
-
+    <section id="criar" ref={creatorRef} className="relative scroll-mt-20 overflow-clip border-b border-white/[0.06] bg-[#09090B] py-16 sm:py-24 lg:py-28">
       <div className="relative mx-auto max-w-6xl px-4 sm:px-8">
         <Reveal>
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#E5484D]">Crie sua campanha com IA</p>
-            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-[28px] font-semibold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl">
-              Transforme sua imagem em um álbum incrível.
+            <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
+              Estúdio interativo
+            </p>
+            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-[28px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.75rem]">
+              Monte sua campanha em minutos.
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-zinc-300 sm:mt-5 sm:text-base">
-              5 passos rápidos: escolha a campanha, a ação, envie sua imagem e os agentes montam o álbum para você.
+            <p className="mt-4 text-[15px] leading-relaxed text-zinc-400 sm:mt-5 sm:text-base">
+              Escolha o objetivo, envie sua referência e visualize o álbum com direção de arte antes de finalizar.
             </p>
           </div>
         </Reveal>
 
         <div ref={stepAnchorRef} className="mt-8 scroll-mt-20 sm:mt-10">
-          <SectionCard className="border-[#E5484D]/20 p-3 sm:p-4">
+          <SectionCard className="border-white/[0.08] bg-[#0C0C0E] p-3 sm:p-4">
             <Stepper current={step} onJump={goToStep} />
             <div className="mt-3 px-1">
               <StepperConnector current={step} />
@@ -1012,12 +1008,12 @@ export function StudioCreator() {
           </SectionCard>
 
           {/* Compact preview on phones and tablets */}
-          <div className="mt-3 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#111]/80 p-3 lg:hidden">
-            <div className="relative h-16 w-[52px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#0A0A0B]">
+          <div className="mt-3 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#0C0C0E] p-3 lg:hidden">
+            <div className="relative h-16 w-[52px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#070708]">
               <img src={previewSrc} alt="Prévia da campanha" className="h-full w-full object-cover" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E5484D]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
                 Etapa {stepIndex + 1} de {STEPS.length}
               </p>
               {summaryChips.length > 0 ? (
@@ -1050,18 +1046,18 @@ export function StudioCreator() {
             </AnimatePresence>
 
             {/* Step navigation: stays visible at the bottom while the creator is on screen */}
-            <div className="sticky bottom-[calc(var(--studio-banner-h,0px)+env(safe-area-inset-bottom))] z-30 -mx-4 mt-4 border-t border-white/10 bg-[#0A0A0B]/95 px-4 py-3 backdrop-blur-xl sm:bottom-[calc(var(--studio-banner-h,0px)+12px)] sm:mx-0 sm:mt-5 sm:rounded-3xl sm:border sm:border-white/12 sm:bg-[#141416]/95 sm:p-3 sm:pl-4 sm:shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)]">
+            <div className="sticky bottom-[calc(var(--studio-banner-h,0px)+env(safe-area-inset-bottom))] z-30 -mx-4 mt-4 border-t border-white/10 bg-[#09090B]/95 px-4 py-3 backdrop-blur-xl sm:bottom-[calc(var(--studio-banner-h,0px)+12px)] sm:mx-0 sm:mt-5 sm:rounded-2xl sm:border sm:border-white/10 sm:bg-[#0E0E11]/95 sm:p-3 sm:pl-4">
               {navButtons}
             </div>
           </div>
 
           <aside className="hidden lg:sticky lg:top-24 lg:block lg:self-start">
-            <SectionCard className="border-[#E5484D]/25 bg-gradient-to-b from-[#1A0D0E]/70 to-[#111]/90">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E5484D]">Prévia da campanha</p>
+            <SectionCard className="border-white/[0.08] bg-[#0C0C0E]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-400">Prévia ao vivo</p>
               <div className="mt-4">
-                <div className="relative mx-auto aspect-[4/5] w-full max-w-[240px] overflow-hidden rounded-3xl border border-white/10 bg-[#0A0A0B]">
+                <div className="relative mx-auto aspect-[4/5] w-full max-w-[240px] overflow-hidden rounded-2xl border border-white/10 bg-[#070708]">
                   <AnimatePresence mode="wait">
-                    <motion.img key={previewSrc} src={previewSrc} alt="Prévia da campanha" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45 }} className="h-full w-full object-cover" />
+                    <motion.img key={previewSrc} src={previewSrc} alt="Prévia da campanha" initial={{ opacity: 0, scale: 1.03 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} className="h-full w-full object-cover" />
                   </AnimatePresence>
                   <WatermarkOverlay label="DEMO" />
                 </div>
@@ -1073,17 +1069,17 @@ export function StudioCreator() {
                         type="button"
                         onClick={() => setPreviewIndex(i)}
                         aria-label={`Ver prévia ${i + 1}`}
-                        className={cn('h-1.5 rounded-full transition-all duration-300', previewIndex % theme.demoImages.length === i ? 'w-6 bg-[#E5484D]' : 'w-1.5 bg-white/25 hover:bg-white/50')}
+                        className={cn('h-1.5 rounded-full transition-all duration-300', previewIndex % theme.demoImages.length === i ? 'w-6 bg-white' : 'w-1.5 bg-white/25 hover:bg-white/50')}
                       />
                     ))}
                   </div>
                 ) : null}
               </div>
 
-              <ul className="mt-5 space-y-2 text-sm text-zinc-300">
+              <ul className="mt-5 space-y-2.5 text-xs text-zinc-300">
                 {STEPS.map((s, i) => (
-                  <li key={s.id} className="flex items-center gap-2">
-                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold', stepDone[s.id] ? 'bg-[#E5484D] text-white' : i === stepIndex ? 'bg-white/20 text-white' : 'bg-white/8 text-zinc-500')}>
+                  <li key={s.id} className="flex items-center gap-2.5">
+                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold', stepDone[s.id] ? 'bg-white text-[#070708]' : i === stepIndex ? 'bg-white/20 text-white' : 'bg-white/[0.06] text-zinc-500')}>
                       {stepDone[s.id] ? <Check className="h-3 w-3" aria-hidden="true" /> : i + 1}
                     </span>
                     <span className="min-w-0 truncate">
@@ -1093,7 +1089,7 @@ export function StudioCreator() {
                 ))}
               </ul>
 
-              {DEMO_MODE ? <p className="mt-4 text-center text-[11px] uppercase tracking-widest text-zinc-600">Modo de demonstração.</p> : null}
+              {DEMO_MODE ? <p className="mt-4 text-center text-[10px] uppercase tracking-[0.2em] text-zinc-600">Modo demonstração</p> : null}
             </SectionCard>
           </aside>
         </div>

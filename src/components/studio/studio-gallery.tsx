@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowUpRight, Maximize2, PawPrint, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Maximize2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { IconContactSheet, IconPetMark } from '@/components/studio/studio-icons';
 import Link from '@/lib/next-compat/link';
 import {
   BUILTIN_STUDIO_ALBUMS,
@@ -70,31 +71,41 @@ export function StudioGallery() {
   return (
     <section id="galeria" className="scroll-mt-20 px-5 py-24 sm:px-8 lg:py-32">
       <div className="mx-auto max-w-7xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#E5484D]">
-          Álbuns prontos · Pets, produtos e campanhas
-        </p>
-        <h2 className="mt-4 max-w-3xl font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl">
-          Coloque sua ideia. Os agentes criam a imagem.
-        </h2>
-        <p className="mt-5 max-w-2xl text-base leading-relaxed text-zinc-300">
-          Seu gato, seu cachorro, seu produto ou sua família: escolha um álbum pronto abaixo e substitua com 1 clique
-          preservando cada detalhe real, iluminação e acabamento de estúdio.
-        </p>
+        <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+          <div className="max-w-2xl">
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
+              Álbuns prontos
+            </p>
+            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.75rem]">
+              Escolha o cenário. Substitua em um clique.
+            </h2>
+          </div>
+          <p className="max-w-md text-[15px] leading-relaxed text-zinc-400">
+            Seu gato, seu cachorro, seu produto ou sua marca em direção de arte editorial — preservando textura,
+            iluminação e identidade real.
+          </p>
+        </div>
 
-        {/* Album Tabs — synced live with Admin */}
-        <div role="tablist" aria-label="Filtrar galeria por álbum" className="mt-10 flex flex-wrap items-center gap-2">
+        {/* Album filter tabs — synced live with Admin */}
+        <div
+          role="tablist"
+          aria-label="Filtrar galeria por álbum"
+          className="mt-10 flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-6"
+        >
           <button
             type="button"
             role="tab"
             aria-selected={selectedAlbumId === 'all'}
             onClick={() => setSelectedAlbumId('all')}
-            className={`rounded-full border px-4 py-2 text-sm font-medium transition-all duration-300 ${
+            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium transition-all duration-200 ${
               selectedAlbumId === 'all'
-                ? 'border-transparent bg-white text-[#0A0A0B] shadow-[0_0_24px_-6px_rgba(255,255,255,0.6)]'
-                : 'border-white/15 bg-white/[0.03] text-zinc-300 hover:border-white/35 hover:text-white'
+                ? 'border-white bg-white text-[#070708]'
+                : 'border-white/10 bg-transparent text-zinc-400 hover:border-white/25 hover:text-white'
             }`}
           >
-            Todos ({allScenes.length})
+            <span>Todos</span>
+            <span className="text-[11px] opacity-65">{allScenes.length}</span>
           </button>
           {albums.map((album) => {
             const active = album.id === selectedAlbumId;
@@ -105,32 +116,32 @@ export function StudioGallery() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedAlbumId(album.id)}
-                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-all duration-300 ${
+                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium transition-all duration-200 ${
                   active
-                    ? 'border-transparent bg-white text-[#0A0A0B] shadow-[0_0_24px_-6px_rgba(255,255,255,0.6)]'
-                    : 'border-white/15 bg-white/[0.03] text-zinc-300 hover:border-white/35 hover:text-white'
+                    ? 'border-white bg-white text-[#070708]'
+                    : 'border-white/10 bg-transparent text-zinc-400 hover:border-white/25 hover:text-white'
                 }`}
               >
                 {album.subjectType === 'pet' ? (
-                  <PawPrint className="h-3.5 w-3.5" aria-hidden="true" />
+                  <IconPetMark size={14} strokeWidth={1.5} />
                 ) : (
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <IconContactSheet size={13} strokeWidth={1.5} />
                 )}
                 <span>{album.title}</span>
-                <span className="text-xs opacity-70">{album.scenes.length}</span>
+                <span className="text-[11px] opacity-65">{album.scenes.length}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Active album highlight banner */}
+        {/* Active album action bar */}
         {activeAlbum && (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0D0D10] px-5 py-4">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <strong className="text-sm font-semibold text-white">{activeAlbum.title}</strong>
                 {activeAlbum.badge && (
-                  <span className="rounded-full border border-[#E5484D]/35 bg-[#E5484D]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FCA5A5]">
+                  <span className="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-300">
                     {activeAlbum.badge}
                   </span>
                 )}
@@ -139,9 +150,9 @@ export function StudioGallery() {
             </div>
             <Link
               href={`/space?view=studio&album=${activeAlbum.id}`}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0B] transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070708] transition-colors hover:bg-zinc-200"
             >
-              {activeAlbum.subjectType === 'pet' ? 'Usar com meu gato ou cachorro' : 'Usar este álbum no Chat'}
+              {activeAlbum.subjectType === 'pet' ? 'Usar com meu gato ou cachorro' : 'Usar este álbum no chat'}
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
@@ -154,34 +165,34 @@ export function StudioGallery() {
                 key={`${item.albumId}-${item.id}`}
                 type="button"
                 onClick={() => setSelected(item)}
-                className="group relative mb-5 block w-full break-inside-avoid overflow-hidden rounded-3xl border border-white/10 bg-[#111] text-left shadow-[0_24px_50px_-24px_rgba(0,0,0,0.9)] transition-all duration-500 hover:-translate-y-1 hover:border-[#E5484D]/40 hover:shadow-[0_0_60px_-12px_rgba(229,72,77,0.5)]"
+                className="group relative mb-5 block w-full break-inside-avoid overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0E0E10] text-left transition-all duration-300 hover:border-white/25"
               >
                 <img
                   src={item.src}
                   alt={item.alt}
                   loading="lazy"
-                  className="h-auto w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
+                  className="h-auto w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                 />
-                <span className="absolute left-3.5 top-3.5 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-200 backdrop-blur-md">
+                <span className="absolute left-3 top-3 rounded-full border border-white/12 bg-[#070708]/75 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-200 backdrop-blur-md">
                   {item.subjectType === 'pet' ? 'Gato & Cachorro' : item.albumTheme}
                 </span>
-                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/85 via-black/30 to-transparent p-5 pt-16 opacity-100 transition-opacity duration-300 sm:opacity-0 sm:group-hover:opacity-100">
+                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/85 via-black/35 to-transparent p-5 pt-16 opacity-100 transition-opacity duration-300 sm:opacity-0 sm:group-hover:opacity-100">
                   <span className="text-sm font-medium text-white">{item.title}</span>
-                  <Maximize2 className="h-4 w-4 text-white" aria-hidden="true" />
+                  <Maximize2 className="h-4 w-4 text-zinc-200" aria-hidden="true" />
                 </div>
               </button>
             ))}
           </div>
         ) : (
-          <div className="mt-10 rounded-3xl border border-dashed border-white/15 bg-white/[0.02] p-10 text-center">
-            <p className="text-base text-zinc-300">Ainda não temos referências neste álbum.</p>
-            <p className="mt-2 text-sm text-zinc-500">Novas referências podem ser publicadas pelo painel Admin.</p>
+          <div className="mt-10 rounded-2xl border border-dashed border-white/12 bg-white/[0.02] p-10 text-center">
+            <p className="text-sm text-zinc-300">Ainda não temos referências neste álbum.</p>
+            <p className="mt-1.5 text-xs text-zinc-500">Novas referências podem ser publicadas pelo painel Admin.</p>
           </div>
         )}
       </div>
 
       <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent className="max-w-4xl border-white/10 bg-[#0B0B0D] p-4 text-white sm:p-6">
+        <DialogContent className="max-w-4xl border-white/10 bg-[#0A0A0C] p-4 text-white sm:p-6">
           {selected ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
@@ -196,7 +207,7 @@ export function StudioGallery() {
                 </div>
                 <Link
                   href={`/space?view=studio&album=${selected.albumId}`}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] px-4 py-2 text-xs font-semibold text-white"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070708] transition-colors hover:bg-zinc-200"
                 >
                   {selected.subjectType === 'pet' ? 'Criar com meu pet' : 'Criar neste cenário'}
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -205,7 +216,7 @@ export function StudioGallery() {
               <img
                 src={selected.src}
                 alt={selected.alt}
-                className="mx-auto mt-4 max-h-[70vh] w-auto rounded-2xl object-contain"
+                className="mx-auto mt-4 max-h-[70vh] w-auto rounded-xl border border-white/[0.08] object-contain"
               />
             </>
           ) : null}

@@ -105,12 +105,12 @@ const TEAM_VISUALS: TeamVisual[] = [
 export type ExecutiveRoleKey = 'CEO' | 'CMO' | 'CDO' | 'CFO' | 'CTO' | 'CIO';
 
 export const EXECUTIVE_ROLES: Record<ExecutiveRoleKey, TeamAgent> = {
-  CEO: { name: 'Clauthor (CEO)', role: 'CEO · Direção Estratégica & Visão Suprema' },
-  CMO: { name: 'CMO', role: 'Chief Marketing Officer · Oferta, Tráfego & Conversão' },
-  CDO: { name: 'CDO', role: 'Chief Design Officer · Estética, Vídeo & Direção Criativa' },
-  CFO: { name: 'CFO', role: 'Chief Financial Officer · ROI, Margem & Lucro' },
-  CTO: { name: 'CTO', role: 'Chief Technology Officer · Automação, IA & Escala Técnica' },
-  CIO: { name: 'CIO', role: 'Chief Information Officer · Dados, Segurança, Compliance & Inteligência' },
+  CEO: { name: 'Diretor Geral', role: 'Estratégia, visão e coordenação do time' },
+  CMO: { name: 'Analista de Marketing', role: 'Oferta, público, tráfego e conversão' },
+  CDO: { name: 'Diretor Criativo', role: 'Estética, vídeo e direção de arte' },
+  CFO: { name: 'Analista Financeiro', role: 'Margem, precificação e retorno' },
+  CTO: { name: 'Especialista em IA', role: 'Automação, integrações e escala' },
+  CIO: { name: 'Analista de Dados', role: 'Pesquisa, segurança e inteligência' },
 };
 
 export const EXECUTIVE_BOARD: TeamAgent[] = Object.values(EXECUTIVE_ROLES);

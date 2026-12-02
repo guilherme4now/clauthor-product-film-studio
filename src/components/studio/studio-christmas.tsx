@@ -1,63 +1,69 @@
+import { ArrowRight } from 'lucide-react';
 import { ORDER_HREF } from '@/lib/studio-content';
 
 const CHRISTMAS_SHOTS = [
   {
     src: '/images/christmas/Confronto_Natalino_na_Floresta_Nevada.webp',
     alt: 'Cena cinematográfica natalina em floresta nevada',
-    className: 'col-span-2 row-span-2 aspect-[4/3] sm:aspect-auto',
+    className: 'col-span-2 aspect-[4/3]',
   },
   {
     src: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png',
     alt: 'Retrato natalino caloroso dentro de um saco de presentes',
-    className: 'aspect-[4/5]',
+    className: 'aspect-[3/4]',
   },
 ];
 
 export function StudioChristmas() {
   return (
-    <section className="relative overflow-hidden px-5 py-24 sm:px-8 lg:py-32">
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute left-1/2 top-0 h-[420px] w-[700px] -translate-x-1/2 rounded-full bg-[#DC2626]/15 blur-[140px]" />
-        <div className="absolute bottom-0 right-0 h-[360px] w-[360px] rounded-full bg-[#E5484D]/10 blur-[120px]" />
-      </div>
-
-      <div className="relative mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-2 lg:gap-16">
+    <section className="relative border-t border-white/[0.06] px-5 py-24 sm:px-8 lg:py-32">
+      <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-2 lg:gap-16">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#E5484D]/30 bg-[#E5484D]/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#FCA5A5]">
-            Álbum de Natal
-          </span>
-          <h2 className="mt-6 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl">
-            Neste Natal, o presente pode ser você.
-          </h2>
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-zinc-300">
-            Os agentes criam um álbum especial de Natal, com imagens sofisticadas e memoráveis para celebrar a data com
-            uma versão extraordinária de você.
+          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
+            Coleção Sazonal · Natal
           </p>
-          <ul className="mt-8 grid gap-3 text-sm text-zinc-200 sm:grid-cols-2">
-            {['Cenários natalinos luxuosos', 'Ambientes aconchegantes', 'Decoração sofisticada', 'Retratos temáticos', 'Estética cinematográfica'].map(
-              (item) => (
-                <li key={item} className="flex items-center gap-3">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D] shadow-[0_0_10px_#E5484D]" />
-                  {item}
-                </li>
-              ),
-            )}
+          <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.75rem]">
+            Campanhas temáticas com estética de cinema.
+          </h2>
+          <p className="mt-5 max-w-xl text-[15px] leading-[1.7] text-zinc-400">
+            Cenários sazonais prontos para produtos, retratos e pets — com iluminação quente, direção de arte
+            sofisticada e entrega rápida para suas vendas de fim de ano.
+          </p>
+          <ul className="mt-8 grid gap-3 text-sm text-zinc-300 sm:grid-cols-2">
+            {[
+              'Cenários editoriais de luxo',
+              'Iluminação quente e realista',
+              'Embalagem e rótulo preservados',
+              'Pronto para Reels, Stories e Feed',
+            ].map((item) => (
+              <li key={item} className="flex items-center gap-2.5">
+                <span className="h-1 w-1 rounded-full bg-zinc-400" aria-hidden="true" />
+                {item}
+              </li>
+            ))}
           </ul>
           <a
             href={ORDER_HREF}
-            className="mt-10 inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] px-7 py-4 text-sm font-semibold tracking-wide text-white shadow-[0_14px_40px_-12px_rgba(229,72,77,0.8)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_20px_50px_-10px_rgba(220,38,38,0.8)]"
+            className="group mt-9 inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-[#070708] transition-all duration-200 hover:-translate-y-0.5 hover:bg-zinc-200"
           >
-            CRIAR MEU ÁLBUM DE NATAL
+            Criar álbum de Natal
+            <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
           </a>
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 items-center gap-4">
           {CHRISTMAS_SHOTS.map((shot) => (
             <div
               key={shot.src}
-              className={`overflow-hidden rounded-3xl border border-white/10 shadow-[0_30px_60px_-24px_rgba(0,0,0,0.9)] transition-all duration-500 hover:border-[#E5484D]/30 ${shot.className}`}
+              className={`overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0E0E10] ${shot.className}`}
             >
-              <img src={shot.src} alt={shot.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 hover:scale-105" />
+              <img
+                src={shot.src}
+                alt={shot.alt}
+                loading="lazy"
+                className="h-full w-full object-cover transition-transform duration-700 ease-out hover:scale-[1.03]"
+              />
             </div>
           ))}
         </div>

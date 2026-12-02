@@ -106,50 +106,23 @@
   cursor: pointer;
 }
 
-.ms-home-workspace.is-live-popover .aw-csuite-ribbon {
+.ms-home-workspace.is-live-popover .aw-team-disciplines {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  margin: 6px 0 10px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+  gap: 5px;
+  margin: 4px 0 10px;
 }
 
-.ms-home-workspace.is-live-popover .aw-csuite-pulse {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: #34d399;
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
-  flex-shrink: 0;
-}
-
-.ms-home-workspace.is-live-popover .aw-csuite-pulse.is-working {
-  background: #ff1a3a;
-  box-shadow: 0 0 10px rgba(255, 26, 58, 0.8);
-}
-
-.ms-home-workspace.is-live-popover .aw-csuite-codes {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: 1;
-  min-width: 0;
-  gap: 4px;
-}
-
-.ms-home-workspace.is-live-popover .aw-csuite-codes span {
+.ms-home-workspace.is-live-popover .aw-team-disciplines span {
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--text-3);
-  transition: color 150ms ease;
-}
-
-.ms-home-workspace.is-live-popover .aw-csuite-codes span:first-child {
-  color: var(--text);
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 38%, transparent);
 }
 
 .ms-home-workspace.is-live-popover .aw-agent-list {

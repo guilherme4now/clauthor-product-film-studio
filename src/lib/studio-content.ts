@@ -1,5 +1,13 @@
-import type { LucideIcon } from 'lucide-react';
-import { Gift, ImageIcon, Sparkles, Upload, Bot, Album } from 'lucide-react';
+import type { ComponentType } from 'react';
+import {
+  IconContactSheet,
+  IconDirectorMark,
+  IconFrame,
+  IconIdentityMark,
+  IconPrecisionStar,
+  IconUploadTray,
+  type StudioIconProps,
+} from '@/components/studio/studio-icons';
 
 export const ORDER_HREF = '#criar';
 
@@ -181,7 +189,7 @@ export type StudioStep = {
   id: string;
   title: string;
   description: string;
-  icon: LucideIcon;
+  icon: ComponentType<StudioIconProps>;
 };
 
 export const STUDIO_STEPS: StudioStep[] = [
@@ -189,45 +197,45 @@ export const STUDIO_STEPS: StudioStep[] = [
     id: 'envie',
     title: 'Envie sua referência',
     description:
-      'Coloque seu produto, seu filho, seu cachorro ou qualquer ideia que queira transformar em uma imagem incrível.',
-    icon: Upload,
+      'Coloque seu produto, seu gato, seu cachorro ou um retrato — basta uma foto nítida como ponto de partida.',
+    icon: IconUploadTray,
   },
   {
     id: 'agentes',
-    title: 'Os agentes entram em ação',
+    title: 'Direção criativa em ação',
     description:
-      'Um time de agentes de inteligência artificial analisa sua foto e começa a produzir seu álbum, cada um cuidando de um estilo diferente.',
-    icon: Bot,
+      'Diretor criativo, fotógrafo de estúdio e analista de marketing planejam luz, cenário e enquadramento.',
+    icon: IconDirectorMark,
   },
   {
     id: 'criacao',
-    title: 'Seu álbum ganha vida',
+    title: 'Produção em alta definição',
     description:
-      'Os agentes criam múltiplas imagens em diferentes cenários, estilos e composições, montando um álbum completo e exclusivo.',
-    icon: Sparkles,
+      'Cada cena é produzida preservando rótulo, textura, rosto ou pelagem original com acabamento editorial.',
+    icon: IconPrecisionStar,
   },
   {
     id: 'receba',
-    title: 'Receba seu álbum',
-    description: 'Seu álbum de imagens personalizadas é entregue digitalmente, pronto para usar onde quiser.',
-    icon: Album,
+    title: 'Álbum pronto para publicar',
+    description: 'Baixe suas imagens em alta resolução prontas para anúncios, catálogo, Reels, Stories e Feed.',
+    icon: IconContactSheet,
   },
 ];
 
 export const IDENTITY_POINTS = [
-  'Preservação dos traços faciais',
-  'Formato original do rosto',
-  'Características físicas',
-  'Tom de pele',
-  'Cabelo e demais particularidades',
-  'Proporções corporais e características individuais',
+  'Preservação fiel de rótulos e embalagens',
+  'Traços faciais e proporções reais',
+  'Pelagem, cores e expressão do seu pet',
+  'Iluminação e sombras coerentes com a cena',
+  'Acabamento editorial sem aspecto artificial',
+  'Pronto para redes sociais e campanhas',
 ];
 
 export const AGENT_ROSTER = [
-  { name: 'Diretor de Arte', role: 'Define o conceito visual do álbum' },
-  { name: 'Fotógrafo de Estúdio', role: 'Cria retratos profissionais' },
-  { name: 'Estilista Visual', role: 'Monta looks e cenários' },
-  { name: 'Editor de Imagem', role: 'Refina cada foto do álbum' },
+  { name: 'Diretor Criativo', role: 'Define conceito, paleta e direção visual' },
+  { name: 'Fotógrafo de Estúdio', role: 'Controla luz, lente e enquadramento' },
+  { name: 'Analista de Marketing', role: 'Alinha estética com conversão e público' },
+  { name: 'Editor Visual', role: 'Refina textura, fidelidade e acabamento final' },
 ];
 
 export type FaqItem = {
@@ -241,48 +249,48 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: 'quantas-fotos',
     question: 'Preciso enviar quantas fotos?',
     answer:
-      'Para começar, basta uma fotografia sua, de frente, com o rosto bem visível e boa iluminação. As orientações completas aparecerão no formulário de pedido.',
+      'Para começar, basta uma fotografia nítida, de frente e com boa iluminação. Quanto mais clara a referência, maior a fidelidade do resultado.',
   },
   {
     id: 'agentes',
-    question: 'Como os agentes criam meu álbum?',
+    question: 'Como o time cria meu álbum?',
     answer:
-      'Ao receber sua foto, um time de agentes de inteligência artificial entra em ação. Cada agente cuida de uma parte: um define o conceito, outro cria os retratos, outro monta os cenários. Juntos, eles produzem um álbum completo com múltiplas imagens em diferentes estilos.',
+      'Ao receber sua foto, um time coordenado entra em ação: direção criativa define o conceito, fotografia compõe luz e cenário, marketing alinha a mensagem e a edição refina cada detalhe.',
   },
   {
     id: 'tokens',
     question: 'Como funcionam os tokens?',
     answer:
-      'Cada plano tem um limite mensal de tokens. Quanto mais cenários e estilos você quiser no seu álbum, mais tokens os agentes consomem para criar as imagens. O plano Essencial oferece 5.000 tokens, o Premium 15.000 e o Exclusivo 40.000 por mês. Os tokens renovam a cada ciclo da assinatura.',
+      'Cada plano tem um limite mensal de tokens. Quanto mais cenários e estilos você quiser no seu álbum, mais tokens são consumidos. O plano Essencial oferece 5.000 tokens, o Premium 15.000 e o Exclusivo 40.000 por mês.',
   },
   {
     id: 'parecer-comigo',
-    question: 'As imagens realmente vão parecer comigo?',
+    question: 'As imagens realmente vão preservar meu produto ou pet?',
     answer:
-      'O objetivo é que cada imagem seja reconhecível como você. O processo é conduzido para preservar ao máximo sua identidade.',
+      'Sim. A fotografia original é mantida como referência obrigatória em cada cena para preservar rótulo, formato, traços faciais ou pelagem.',
   },
   {
     id: 'rosto-preservado',
-    question: 'Meu rosto será preservado?',
+    question: 'Meu rosto ou marca serão preservados?',
     answer:
-      'Sua fotografia original é usada como referência de identidade durante toda a criação. Trabalhamos para manter seus traços fiéis.',
+      'Sua fotografia original guia toda a criação. Trabalhamos para manter cada detalhe reconhecível e fiel.',
   },
   {
     id: 'estilos',
-    question: 'Posso escolher os estilos das imagens?',
+    question: 'Posso escolher os cenários e álbuns?',
     answer:
-      'Os estilos disponíveis dependem do álbum escolhido. As opções serão apresentadas antes da confirmação do pedido.',
+      'Sim. Você pode escolher entre álbuns prontos como Pets, Natal, Editorial e Campanhas de Produto, ou pedir um estilo sob medida no chat.',
   },
   {
     id: 'prazo',
     question: 'Quanto tempo demora a entrega?',
     answer:
-      'O prazo será informado para cada álbum antes da compra, de acordo com a quantidade de imagens e o nível de direção visual.',
+      'As imagens são produzidas em minutos dentro da plataforma, conforme a quantidade de cenários escolhida.',
   },
   {
     id: 'recebimento',
     question: 'Como recebo meu álbum?',
-    answer: 'Seu álbum é entregue digitalmente, com todas as imagens prontas para baixar e usar.',
+    answer: 'Seu álbum fica disponível digitalmente em alta resolução, pronto para baixar e publicar.',
   },
   {
     id: 'seguranca',
@@ -294,12 +302,12 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: 'ajustes',
     question: 'Posso solicitar ajustes em alguma imagem?',
     answer:
-      'Sim. Se algo não ficar como esperado, poderá solicitar ajustes. As regras de cada álbum serão apresentadas nos termos de contratação.',
+      'Sim. Você pode pedir ajustes de enquadramento, luz ou texto diretamente no chat antes de baixar a versão final.',
   },
 ];
 
-export const TRUST_ITEMS: { label: string; icon: LucideIcon }[] = [
-  { label: 'Agentes de IA', icon: Bot },
-  { label: 'Álbum completo', icon: Album },
-  { label: 'Identidade preservada', icon: ImageIcon },
+export const TRUST_ITEMS: { label: string; icon: ComponentType<StudioIconProps> }[] = [
+  { label: 'Direção criativa', icon: IconFrame },
+  { label: 'Álbum completo', icon: IconContactSheet },
+  { label: 'Identidade preservada', icon: IconIdentityMark },
 ];

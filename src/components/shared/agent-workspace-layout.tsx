@@ -1,22 +1,24 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Aperture,
-  BarChart3,
   Check,
   CheckCircle2,
-  Compass,
-  Cpu,
-  Crown,
-  Layers,
   LoaderCircle,
-  Megaphone,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  PenTool,
-  ShieldCheck,
   X,
 } from 'lucide-react';
+import {
+  IconBalanceBars,
+  IconDialogue,
+  IconDirectorMark,
+  IconFrame,
+  IconGrowthVector,
+  IconOrchestStack,
+  IconPrecisionStar,
+  IconQualitySeal,
+  IconScriptLine,
+  IconSystemNode,
+} from '@/components/studio/studio-icons';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents as defaultAgents, workflowFlow } from '@/lib/orchestration-data';
 import { cn } from '@/lib/utils';
@@ -47,51 +49,73 @@ function getAgentMeta(agent: AgentSceneAgent): {
   badge: string;
   cleanName: string;
   shortRole: string;
-  kind: 'ceo' | 'cdo' | 'cmo' | 'cfo' | 'cto' | 'cio' | 'copy' | 'plan' | 'context' | 'reply' | 'review';
+  kind: 'director' | 'creative' | 'marketing' | 'finance' | 'tech' | 'data' | 'copy' | 'plan' | 'context' | 'reply' | 'review';
 } {
   const combined = `${agent.name} ${agent.role}`.toLowerCase();
   const cleanName = agent.name.replace(/\s*\((CEO|CDO|CMO|CFO|CTO|CIO)\)\s*/gi, '').trim();
   const shortRole = agent.role.replace(/^(CEO|CDO|CMO|CFO|CTO|CIO)\s*[·•-]\s*/i, '').trim();
 
-  if (/\bceo\b/.test(combined)) return { badge: 'CEO', cleanName: cleanName || 'Clauthor', shortRole, kind: 'ceo' };
-  if (/\bcdo\b|design|estética|criadora|visual/.test(combined)) return { badge: /\bcdo\b/.test(combined) ? 'CDO' : 'DESIGN', cleanName, shortRole, kind: 'cdo' };
-  if (/\bcmo\b|marca|marketing|tráfego|oferta/.test(combined)) return { badge: /\bcmo\b/.test(combined) ? 'CMO' : 'GROWTH', cleanName, shortRole, kind: 'cmo' };
-  if (/\bcfo\b|finanç|lucro|analista/.test(combined)) return { badge: /\bcfo\b/.test(combined) ? 'CFO' : 'DADOS', cleanName, shortRole, kind: 'cfo' };
-  if (/\bcto\b|tech|automaç/.test(combined)) return { badge: 'CTO', cleanName, shortRole, kind: 'cto' };
-  if (/\bcio\b|jurídic|compliance/.test(combined)) return { badge: 'CIO', cleanName, shortRole, kind: 'cio' };
-  if (/copy|roteir/.test(combined)) return { badge: 'COPY', cleanName, shortRole, kind: 'copy' };
-  if (/planej|estratég/.test(combined)) return { badge: 'PLANO', cleanName, shortRole, kind: 'plan' };
-  if (/contexto|pesquis|extraç/.test(combined)) return { badge: 'CONTEXTO', cleanName, shortRole, kind: 'context' };
-  if (/respost|atend|conversa/.test(combined)) return { badge: 'RESPOSTA', cleanName, shortRole, kind: 'reply' };
-  if (/revis|qualidade|qa/.test(combined)) return { badge: 'REVISÃO', cleanName, shortRole, kind: 'review' };
+  if (/\bceo\b|diretor geral|direção estratégica/.test(combined)) {
+    return { badge: 'DIREÇÃO', cleanName: cleanName === 'Clauthor' ? 'Diretor Geral' : cleanName || 'Diretor Geral', shortRole, kind: 'director' };
+  }
+  if (/\bcdo\b|diretor criativo|direção criativa|design|estética|criadora|visual|storyboard|vídeo|veo/.test(combined)) {
+    return { badge: 'CRIAÇÃO', cleanName, shortRole, kind: 'creative' };
+  }
+  if (/\bcmo\b|marketing|tráfego|oferta|público|growth|marca/.test(combined)) {
+    return { badge: 'MARKETING', cleanName, shortRole, kind: 'marketing' };
+  }
+  if (/\bcfo\b|finanç|financeir|lucro|margem|precific/.test(combined)) {
+    return { badge: 'FINANÇAS', cleanName, shortRole, kind: 'finance' };
+  }
+  if (/\bcto\b|especialista em ia|tech|automaç/.test(combined)) {
+    return { badge: 'TECNOLOGIA', cleanName, shortRole, kind: 'tech' };
+  }
+  if (/\bcio\b|analista de dados|jurídic|compliance/.test(combined)) {
+    return { badge: 'DADOS', cleanName, shortRole, kind: 'data' };
+  }
+  if (/copy|roteir|gancho|áudio|voz/.test(combined)) {
+    return { badge: 'ROTEIRO', cleanName, shortRole, kind: 'copy' };
+  }
+  if (/planej|estratég/.test(combined)) {
+    return { badge: 'ESTRATÉGIA', cleanName, shortRole, kind: 'plan' };
+  }
+  if (/contexto|pesquis|extraç/.test(combined)) {
+    return { badge: 'CONTEXTO', cleanName, shortRole, kind: 'context' };
+  }
+  if (/respost|atend|conversa/.test(combined)) {
+    return { badge: 'ATENDIMENTO', cleanName, shortRole, kind: 'reply' };
+  }
+  if (/revis|qualidade|qa/.test(combined)) {
+    return { badge: 'QUALIDADE', cleanName, shortRole, kind: 'review' };
+  }
   return { badge: 'ESPECIALISTA', cleanName, shortRole, kind: 'plan' };
 }
 
 function MinimalistRoleIcon({ kind, active }: { kind: ReturnType<typeof getAgentMeta>['kind']; active: boolean }) {
-  const size = 14;
-  const strokeWidth = 1.75;
+  const size = 15;
+  const strokeWidth = 1.45;
   switch (kind) {
-    case 'ceo':
-      return <Crown size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} aria-hidden="true" />;
-    case 'cdo':
-      return <Aperture size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} aria-hidden="true" />;
-    case 'cmo':
-      return <Megaphone size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
-    case 'cfo':
-      return <BarChart3 size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
-    case 'cto':
-      return <Cpu size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case 'director':
+      return <IconDirectorMark size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} />;
+    case 'creative':
+      return <IconFrame size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} />;
+    case 'marketing':
+      return <IconGrowthVector size={size} strokeWidth={strokeWidth} />;
+    case 'finance':
+      return <IconBalanceBars size={size} strokeWidth={strokeWidth} />;
+    case 'tech':
+      return <IconSystemNode size={size} strokeWidth={strokeWidth} />;
     case 'copy':
-      return <PenTool size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+      return <IconScriptLine size={size} strokeWidth={strokeWidth} />;
     case 'plan':
-      return <Compass size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+      return <IconPrecisionStar size={size} strokeWidth={strokeWidth} />;
     case 'context':
-      return <Layers size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+      return <IconOrchestStack size={size} strokeWidth={strokeWidth} />;
     case 'reply':
-      return <MessageSquare size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
-    case 'cio':
+      return <IconDialogue size={size} strokeWidth={strokeWidth} />;
+    case 'data':
     case 'review':
-      return <ShieldCheck size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+      return <IconQualitySeal size={size} strokeWidth={strokeWidth} />;
   }
 }
 
@@ -157,10 +181,14 @@ export function AgentWorkspaceLayout({
 
   const availabilityText =
     state === 'working'
-      ? `${currentAgent?.name ?? 'Agente'} em execução`
+      ? `${currentAgent?.name ?? 'Especialista'} em execução`
       : state === 'done'
         ? `${roster.length} concluídos`
         : `${roster.length} disponíveis`;
+
+  const uniqueDisciplines = Array.from(
+    new Set(roster.map((agent) => getAgentMeta(agent).badge)),
+  ).slice(0, 4);
 
   return (
     <div
@@ -177,20 +205,16 @@ export function AgentWorkspaceLayout({
         <button
           type="button"
           className="aw-mobile-backdrop"
-          aria-label="Fechar lista de agentes"
+          aria-label="Fechar lista do time"
           onClick={() => setMobileSidebarOpen(false)}
         />
       )}
 
-      <aside className="aw-agents" aria-label="Agentes do time" data-tour="agents-rail">
+      <aside className="aw-agents" aria-label="Especialistas do time" data-tour="agents-rail">
         <div className="aw-panel-heading">
           <div className="aw-panel-heading-title">
-            <span className="aw-eyebrow">
-              {roster.some((a) => /\b(ceo|cdo|cmo|cfo|cto)\b/i.test(`${a.name} ${a.role}`))
-                ? 'C-SUITE · SEU TIME'
-                : teamName.toUpperCase()}
-            </span>
-            <h3>Agentes</h3>
+            <span className="aw-eyebrow">{teamName.toUpperCase()}</span>
+            <h3>Seu time</h3>
           </div>
           <div className="aw-panel-heading-actions">
             <span className="aw-count">{roster.length}</span>
@@ -205,17 +229,12 @@ export function AgentWorkspaceLayout({
           </div>
         </div>
 
-        {/* Ultra-minimalist C-Suite ribbon ONLY when C-Suite executives are in the active roster */}
-        {roster.some((a) => /\b(ceo|cdo|cmo|cfo|cto)\b/i.test(`${a.name} ${a.role}`)) && (
-          <div className="aw-csuite-ribbon" title="Diretoria C-Suite ativa orquestrando as entregas">
-            <span className={cn('aw-csuite-pulse', state === 'working' && 'is-working')} aria-hidden="true" />
-            <div className="aw-csuite-codes">
-              <span>CEO</span>
-              <span>CDO</span>
-              <span>CMO</span>
-              <span>CFO</span>
-              <span>CTO</span>
-            </div>
+        {/* Clean, balanced team disciplines summary (no corporate acronym clutter) */}
+        {uniqueDisciplines.length > 0 && (
+          <div className="aw-team-disciplines" aria-label="Áreas ativas do time">
+            {uniqueDisciplines.map((area) => (
+              <span key={area}>{area}</span>
+            ))}
           </div>
         )}
 
@@ -223,19 +242,19 @@ export function AgentWorkspaceLayout({
           {roster.map((agent, index) => {
             const status = getStatus(index);
             const meta = getAgentMeta(agent);
-            const isExec = ['CEO', 'CDO', 'CMO', 'CFO', 'CTO', 'CIO'].includes(meta.badge);
+            const isLead = meta.kind === 'director' || meta.kind === 'creative' && index === 0;
             return (
               <div
                 key={agent.id}
-                className={cn('aw-agent', `is-${status}`, isExec && 'is-executive')}
-                title={`${agent.name} — ${agent.role}`}
+                className={cn('aw-agent', `is-${status}`, isLead && 'is-executive')}
+                title={`${meta.cleanName} — ${meta.shortRole}`}
               >
-                <span className={cn('aw-role-icon', isExec && 'is-exec', status === 'working' && 'is-working')}>
+                <span className={cn('aw-role-icon', isLead && 'is-exec', status === 'working' && 'is-working')}>
                   <MinimalistRoleIcon kind={meta.kind} active={status === 'working'} />
                 </span>
                 <div className="aw-agent-copy">
                   <div className="aw-agent-kicker-row">
-                    <span className={cn('aw-agent-kicker', isExec && 'is-exec')}>{meta.badge}</span>
+                    <span className={cn('aw-agent-kicker', isLead && 'is-exec')}>{meta.badge}</span>
                     {(status === 'working' || status === 'done') && (
                       <span className={cn('aw-agent-status-pill', `is-${status}`)}>
                         {status === 'working' ? 'Ativo' : 'Pronto'}
