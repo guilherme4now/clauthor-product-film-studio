@@ -276,6 +276,7 @@ function SpaceContent() {
   const [agentSearch, setAgentSearch] = useState('');
   const [agentCategory, setAgentCategory] = useState<AgentCategory>('all');
   const [historySearch, setHistorySearch] = useState('');
+  const [historyTab, setHistoryTab] = useState<'conversations' | 'creatives'>('conversations');
   const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
   const [executionSince, setExecutionSince] = useState<{ teamId: string; since: string } | null>(null);
   const [liveTasks, setLiveTasks] = useState<Array<{ agent_name: string; status: string; description: string; output_data: string | null }>>([]);
@@ -1923,58 +1924,113 @@ function SpaceContent() {
           {/* ── History + Unified Creatives Library & Global Brand Kit view ── */}
           {view === 'history' && (
             <div className="ms-history-view">
-              <CreativesLibraryPanel
-                userId={auth.userId ?? undefined}
-                onOpenStudio={() => setView('studio')}
-                onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
-                onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }}
-              />
-              <div className="ms-history-search">
-                <Search size={15} aria-hidden="true" />
-                <input type="text" aria-label="Buscar conversas" placeholder="Buscar conversas..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+                <div style={{ display: 'inline-flex', padding: 4, borderRadius: 999, border: '1px solid var(--border)', background: 'var(--surface)' }} role="tablist" aria-label="Abas do histórico">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={historyTab === 'conversations'}
+                    onClick={() => setHistoryTab('conversations')}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: 999,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      border: 0,
+                      cursor: 'pointer',
+                      background: historyTab === 'conversations' ? 'var(--text)' : 'transparent',
+                      color: historyTab === 'conversations' ? 'var(--bg)' : 'var(--text-2)',
+                    }}
+                  >
+                    Conversas ({runs.length})
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={historyTab === 'creatives'}
+                    onClick={() => setHistoryTab('creatives')}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: 999,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      border: 0,
+                      cursor: 'pointer',
+                      background: historyTab === 'creatives' ? 'var(--text)' : 'transparent',
+                      color: historyTab === 'creatives' ? 'var(--bg)' : 'var(--text-2)',
+                    }}
+                  >
+                    Criativos salvos
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-ghost ds-btn-sm"
+                  onClick={() => setView('account')}
+                  style={{ fontSize: 12 }}
+                >
+                  Configurar Brand Kit em Minha Conta
+                </button>
               </div>
-              {runs.length === 0 ? (
-                <div className="ms-recent-empty" style={{ padding: '40px 16px' }}>
-                  <MessageSquare size={24} />
-                  <p>Nenhuma conversa ainda. Volte ao início e envie sua primeira mensagem.</p>
-                  <button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('home')}>Ir para o chat</button>
-                </div>
+
+              {historyTab === 'creatives' ? (
+                <CreativesLibraryPanel
+                  userId={auth.userId ?? undefined}
+                  section="creatives"
+                  onOpenStudio={() => setView('studio')}
+                  onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
+                  onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }}
+                />
               ) : (
-                <div className="ms-history-list">
-                  {runs
-                    .filter((r) => {
-                      if (!historySearch.trim()) return true;
-                      const team = allTeams.find((s) => s.id === r.agent_slug);
-                      const need = needs.find((n) => n.squadId === r.agent_slug);
-                      const haystack = `${need?.title ?? ''} ${team?.name ?? ''} ${r.input_preview ?? ''} ${r.agent_slug}`.toLowerCase();
-                      return haystack.includes(historySearch.toLowerCase());
-                    })
-                    .map((run) => {
-                      const team = allTeams.find((s) => s.id === run.agent_slug);
-                      const need = needs.find((n) => n.squadId === run.agent_slug);
-                      const Icon = team?.icon ?? Sparkles;
-                      const preview = run.input_preview ?? need?.title ?? run.agent_slug;
-                      const statusLabel = run.status === 'completed' ? 'Concluído' : run.status === 'error' ? 'Erro' : run.status === 'running' ? 'Em andamento' : run.status;
-                      return (
-                        <div key={run.id} className="ms-history-item">
-                          <span className="ms-history-icon" style={{ ['--accent' as string]: team?.accent ?? '#6366f1' }}><Icon size={15} /></span>
-                          <div className="ms-history-body">
-                            <div className="ms-history-top">
-                              <strong>{need?.title ?? team?.name ?? run.agent_slug}</strong>
-                              <span className={cn('ms-history-status', run.status === 'completed' && 'is-done', run.status === 'error' && 'is-error')}>{statusLabel}</span>
+                <>
+                  <div className="ms-history-search">
+                    <Search size={15} aria-hidden="true" />
+                    <input type="text" aria-label="Buscar conversas" placeholder="Buscar por assunto ou time..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />
+                  </div>
+                  {runs.length === 0 ? (
+                    <div className="ms-recent-empty" style={{ padding: '44px 16px' }}>
+                      <MessageSquare size={22} />
+                      <p>Nenhuma conversa ainda. Volte ao chat e envie sua primeira solicitação.</p>
+                      <button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('home')}>Ir para o chat</button>
+                    </div>
+                  ) : (
+                    <div className="ms-history-list">
+                      {runs
+                        .filter((r) => {
+                          if (!historySearch.trim()) return true;
+                          const team = allTeams.find((s) => s.id === r.agent_slug);
+                          const need = needs.find((n) => n.squadId === r.agent_slug);
+                          const haystack = `${need?.title ?? ''} ${team?.name ?? ''} ${r.input_preview ?? ''} ${r.agent_slug}`.toLowerCase();
+                          return haystack.includes(historySearch.toLowerCase());
+                        })
+                        .map((run) => {
+                          const team = allTeams.find((s) => s.id === run.agent_slug);
+                          const need = needs.find((n) => n.squadId === run.agent_slug);
+                          const Icon = team?.icon ?? MessageSquare;
+                          const preview = run.input_preview ?? need?.title ?? run.agent_slug;
+                          const statusLabel = run.status === 'completed' ? 'Concluído' : run.status === 'error' ? 'Erro' : run.status === 'running' ? 'Em andamento' : run.status;
+                          return (
+                            <div key={run.id} className="ms-history-item">
+                              <span className="ms-history-icon" style={{ ['--accent' as string]: team?.accent ?? '#a1a1aa' }}><Icon size={15} /></span>
+                              <div className="ms-history-body">
+                                <div className="ms-history-top">
+                                  <strong>{need?.title ?? team?.name ?? run.agent_slug}</strong>
+                                  <span className={cn('ms-history-status', run.status === 'completed' && 'is-done', run.status === 'error' && 'is-error')}>{statusLabel}</span>
+                                </div>
+                                <span className="ms-history-preview">{preview.length > 100 ? preview.slice(0, 100) + '…' : preview}</span>
+                                <span className="ms-history-time">{formatRelative(run.created_at)} · {new Date(run.created_at).toLocaleDateString('pt-BR')}</span>
+                              </div>
+                              {need && subscribedTeamIds.has(need.squadId) && (
+                                <button className="ms-history-continue" onClick={() => selectNeed(need)}>
+                                  <RefreshCw size={12} /> Continuar
+                                </button>
+                              )}
                             </div>
-                            <span className="ms-history-preview">{preview.length > 100 ? preview.slice(0, 100) + '…' : preview}</span>
-                            <span className="ms-history-time">{formatRelative(run.created_at)} · {new Date(run.created_at).toLocaleDateString('pt-BR')}</span>
-                          </div>
-                          {need && subscribedTeamIds.has(need.squadId) && (
-                            <button className="ms-history-continue" onClick={() => selectNeed(need)}>
-                              <RefreshCw size={12} /> Continuar
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

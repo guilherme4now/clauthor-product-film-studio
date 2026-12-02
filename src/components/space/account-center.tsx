@@ -64,6 +64,7 @@ import {
   type AccountPreferences,
   type StripePaymentItem,
 } from '@/lib/account/account-center.functions';
+import { CreativesLibraryPanel } from '@/components/space/creatives-library-panel';
 
 type AccountTab =
   | 'overview'
@@ -106,7 +107,7 @@ const NAV_GROUPS: Array<{
   {
     title: 'Conta & Segurança',
     items: [
-      { id: 'profile', label: 'Meu Perfil', icon: UserRound },
+      { id: 'profile', label: 'Perfil & Brand Kit', icon: UserRound },
       { id: 'security', label: 'Segurança', icon: Shield },
       { id: 'preferences', label: 'Notificações', icon: Bell },
       { id: 'privacy', label: 'Privacidade (LGPD)', icon: Lock },
@@ -899,6 +900,8 @@ export function AccountCenter({
         {/* ── 3. MEU PERFIL ── */}
         {tab === 'profile' && (
           <div className="ac-stack">
+            <CreativesLibraryPanel userId={data.user.id} section="brand-kit" />
+
             <form className="ms-account-section" onSubmit={(e) => void handleSaveProfile(e)}>
               <div className="ac-section-head">
                 <div>

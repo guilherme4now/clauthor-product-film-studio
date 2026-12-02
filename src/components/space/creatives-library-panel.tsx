@@ -57,14 +57,16 @@ function KindIcon({ kind }: { kind: CreativeKind }) {
 
 export function CreativesLibraryPanel({
   userId,
-  onOpenStudio,
-  onOpenReels,
-  onOpenInfluencer,
+  section = 'all',
+  onOpenStudio = () => {},
+  onOpenReels = () => {},
+  onOpenInfluencer = () => {},
 }: {
   userId?: string;
-  onOpenStudio: () => void;
-  onOpenReels: () => void;
-  onOpenInfluencer: () => void;
+  section?: 'all' | 'brand-kit' | 'creatives';
+  onOpenStudio?: () => void;
+  onOpenReels?: () => void;
+  onOpenInfluencer?: () => void;
 }) {
   const [kit, setKit] = useState<GlobalBrandKit>(() => loadGlobalBrandKit());
   const [savingKit, setSavingKit] = useState(false);
@@ -88,7 +90,7 @@ export function CreativesLibraryPanel({
   }, []);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || section === 'brand-kit') return;
     let active = true;
     void Promise.all([
       supabase
@@ -177,7 +179,8 @@ export function CreativesLibraryPanel({
 
   return (
     <div className="cl-library-wrap">
-      {/* 1. Global Brand Kit (1-Time Setup) */}
+      {/* 1. Global Brand Kit (1-Time Setup — lives in Minha Conta) */}
+      {section !== 'creatives' && (
       <section className="cl-brandkit-card" aria-label="Brand Kit Global">
         <div className="cl-brandkit-head">
           <div>
@@ -252,8 +255,10 @@ export function CreativesLibraryPanel({
           </div>
         </div>
       </section>
+      )}
 
       {/* 2. Unified "Meus Criativos" Gallery */}
+      {section !== 'brand-kit' && (
       <section className="cl-creatives-section" aria-label="Biblioteca Meus Criativos">
         <div className="cl-creatives-top">
           <div>
@@ -360,6 +365,7 @@ export function CreativesLibraryPanel({
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }
