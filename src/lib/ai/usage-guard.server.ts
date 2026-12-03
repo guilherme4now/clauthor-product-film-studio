@@ -11,8 +11,8 @@ export const AI_QUOTA_CONFIG: Record<
   AiQuotaKind,
   { reserveTokens: number; minBillTokens: number; maxPerMinute: number; bucket: 'image' | 'chat' }
 > = {
-  scene_swap: { reserveTokens: 2500, minBillTokens: 2500, maxPerMinute: 12, bucket: 'image' },
-  album_image: { reserveTokens: 2500, minBillTokens: 2500, maxPerMinute: 12, bucket: 'image' },
+  scene_swap: { reserveTokens: 2500, minBillTokens: 2500, maxPerMinute: 18, bucket: 'image' },
+  album_image: { reserveTokens: 2500, minBillTokens: 2500, maxPerMinute: 18, bucket: 'image' },
   editorial_visual: { reserveTokens: 2500, minBillTokens: 2500, maxPerMinute: 12, bucket: 'image' },
   carousel_copy: { reserveTokens: 1400, minBillTokens: 500, maxPerMinute: 18, bucket: 'chat' },
   general_chat: { reserveTokens: 2400, minBillTokens: 350, maxPerMinute: 18, bucket: 'chat' },

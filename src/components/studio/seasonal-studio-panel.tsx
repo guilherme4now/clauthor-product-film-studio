@@ -479,7 +479,7 @@ export function SeasonalStudioPanel({
   const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
 
   useEffect(() => {
-    setSelectedSceneIds(filteredScenes.slice(0, 8).map((s) => s.id));
+    setSelectedSceneIds(filteredScenes.slice(0, 15).map((s) => s.id));
   }, [activeAlbum?.id, filteredScenes]);
 
   const isBusy = Boolean(generatingScene || packProgress);
@@ -686,7 +686,7 @@ export function SeasonalStudioPanel({
 
   const runBatchPack = async (base64: string, mime: string, previewUrl: string) => {
     const queue = filteredScenes.filter((scene) => selectedSceneIds.includes(scene.id));
-    const finalQueue = queue.length > 0 ? queue : filteredScenes.slice(0, 8);
+    const finalQueue = queue.length > 0 ? queue : filteredScenes.slice(0, 15);
     if (finalQueue.length === 0) return;
 
     const batchFormat = outputFormat;
@@ -886,7 +886,7 @@ export function SeasonalStudioPanel({
     }
   };
 
-  const selectedPackCount = selectedSceneIds.length || Math.min(filteredScenes.length, 8);
+  const selectedPackCount = selectedSceneIds.length || Math.min(filteredScenes.length, 15);
   const isPetMode = subject === 'pet';
   const darkroomDoneCount = darkroomSlots.filter((s) => s.status === 'done').length;
   const darkroomTotal = darkroomSlots.length;
