@@ -290,6 +290,27 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
       }
     }
 
+    const backupCreds = await loadBackupAICredentials();
+    const preferGoogleDirectVeo = Boolean(
+      backupCreds.googleGeminiKey && backupCreds.googleGeminiPriority === "primary",
+    );
+    const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
+
+    if (!operation && preferGoogleDirectVeo) {
+      try {
+        const directOp = await startDirectGoogleVeoJob({
+          prompt,
+          aspectRatio,
+          durationSeconds,
+          productImage,
+        });
+        if (directOp) operation = directOp;
+      } catch (err) {
+        console.warn("[influencer-video] Google AI Studio Direct Veo primary failed, falling back:", err);
+        primaryErr = err;
+      }
+    }
+
     if (!operation) {
       try {
         operation = await startVeoJob(prompt, durationSeconds, format, productImage);
@@ -301,7 +322,6 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
 
     // Failover #1: Higgsfield backup (even if default_model was veo-fallback)
     if (!operation && !hfConfig) {
-      const backupCreds = await loadBackupAICredentials();
       if (backupCreds.higgsfieldKey) {
         try {
           operation = await startHiggsfieldJob(
@@ -323,9 +343,8 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
       }
     }
 
-    // Failover #2: Direct Google Gemini Veo API (GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY / Admin)
-    if (!operation) {
-      const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
+    // Failover #2: Direct Google Gemini Veo API (when not already tried as primary)
+    if (!operation && !preferGoogleDirectVeo) {
       const directOp = await startDirectGoogleVeoJob({
         prompt,
         aspectRatio,

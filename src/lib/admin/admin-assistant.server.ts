@@ -1,13 +1,6 @@
-import {
-  GatewayError,
-  PaymentRequiredError,
-  RateLimitError,
-  generateChatCompletion,
-} from "@lovable.dev/ai-gateway";
+import { generateChatWithFailover } from "@/lib/ai/ai-failover.server";
 import { createServiceClient } from "@/lib/backend/clients.server";
 import { computeAdminStats } from "./admin-metrics";
-
-const MODEL = "google/gemini-3.8-flash";
 
 export type AdminAssistantInput = {
   message: string;
@@ -226,53 +219,28 @@ export async function runAdminAssistant(
       : [{ role: "user" as const, content: input.message }]),
   ];
 
-  try {
-    const completion = await generateChatCompletion({
-      model: MODEL,
-      messages,
-      temperature: 0.3,
-    });
+  const res = await generateChatWithFailover({
+    messages,
+    temperature: 0.3,
+  });
 
-    const rawContent = completion.choices?.[0]?.message?.content;
-    const responseText = typeof rawContent === "string" ? rawContent.trim() : "";
-    if (!responseText) {
-      return { ok: false, error: "O assistente não retornou resposta. Tente novamente." };
-    }
-
-    const tokensUsed =
-      (completion as { usage?: { total_tokens?: number } }).usage?.total_tokens ?? 0;
-
-    let updatedTitle: string | undefined;
-    const nextTitle =
-      sessionRow.title === "Nova conversa" ? input.message.trim().slice(0, 60) : undefined;
-
-    await admin
-      .from("admin_chat_sessions")
-      .update({
-        updated_at: new Date().toISOString(),
-        ...(nextTitle ? { title: nextTitle } : {}),
-      })
-      .eq("id", input.sessionId);
-
-    if (nextTitle) updatedTitle = nextTitle;
-
-    return { ok: true, response: responseText, tokensUsed, updatedTitle };
-  } catch (error) {
-    if (error instanceof RateLimitError) {
-      return {
-        ok: false,
-        error: "Muitas consultas ao mesmo tempo. Aguarde um minuto e tente novamente.",
-      };
-    }
-    if (error instanceof PaymentRequiredError) {
-      console.error("[admin-assistant] AI credits exhausted", error.ids);
-      return { ok: false, error: "Os créditos de IA estão pausados no momento." };
-    }
-    if (error instanceof GatewayError) {
-      console.error("[admin-assistant] gateway error", error.code, error.httpStatus, error.ids);
-    } else {
-      console.error("[admin-assistant] unexpected error", error);
-    }
-    return { ok: false, error: "Não foi possível consultar o assistente agora. Tente novamente." };
+  if (!res.ok) {
+    return { ok: false, error: res.error };
   }
+
+  let updatedTitle: string | undefined;
+  const nextTitle =
+    sessionRow.title === "Nova conversa" ? input.message.trim().slice(0, 60) : undefined;
+
+  await admin
+    .from("admin_chat_sessions")
+    .update({
+      updated_at: new Date().toISOString(),
+      ...(nextTitle ? { title: nextTitle } : {}),
+    })
+    .eq("id", input.sessionId);
+
+  if (nextTitle) updatedTitle = nextTitle;
+
+  return { ok: true, response: res.text, tokensUsed: res.tokensUsed, updatedTitle };
 }

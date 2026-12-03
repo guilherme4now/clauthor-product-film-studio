@@ -1,9 +1,14 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
+  DEFAULT_GEMINI_IMAGE_MODELS,
+  DEFAULT_GEMINI_TEXT_MODELS,
   computeBackoffDelayMs,
+  invalidateBackupAICredentialsCache,
   isProviderInCooldown,
   markProviderExhausted,
   resetProviderCooldowns,
+  resolveChatProviderOrder,
+  resolveImageProviderOrder,
 } from '@/lib/ai/ai-failover.server';
 import {
   AI_QUOTA_CONFIG,
@@ -16,17 +21,58 @@ import { integrationRegistry } from '@/lib/integration-registry';
 describe('Multi-Provider AI Failover & 1000-User Scale Shields', () => {
   beforeEach(() => {
     resetProviderCooldowns();
+    invalidateBackupAICredentialsCache();
     clearRateLimitWindows();
   });
 
-  it('coloca provedor esgotado (402/429) em cooldown imediato e libera após reset', () => {
+  it('coloca provedor esgotado (402/429/gateway_error) em cooldown imediato e libera após reset', () => {
     expect(isProviderInCooldown('lovable_image')).toBe(false);
     markProviderExhausted('lovable_image', 'payment_required');
     expect(isProviderInCooldown('lovable_image')).toBe(true);
     expect(isProviderInCooldown('google_gemini_image')).toBe(false);
 
+    markProviderExhausted('lovable_chat', 'gateway_error');
+    expect(isProviderInCooldown('lovable_chat')).toBe(true);
+
     resetProviderCooldowns();
     expect(isProviderInCooldown('lovable_image')).toBe(false);
+    expect(isProviderInCooldown('lovable_chat')).toBe(false);
+  });
+
+  it('prioriza Google AI Studio como motor #1 para fotos e chat quando configurado em modo primary', () => {
+    const imgPrimary = resolveImageProviderOrder({
+      googleGeminiKey: 'AIzaTestKey123',
+      googleGeminiPriority: 'primary',
+    });
+    expect(imgPrimary[0]).toBe('google_gemini_direct');
+    expect(imgPrimary[1]).toBe('lovable');
+
+    const chatPrimary = resolveChatProviderOrder({
+      googleGeminiKey: 'AIzaTestKey123',
+      googleGeminiPriority: 'primary',
+    });
+    expect(chatPrimary[0]).toBe('google_gemini_direct');
+    expect(chatPrimary[1]).toBe('groq');
+    expect(chatPrimary[chatPrimary.length - 1]).toBe('lovable');
+
+    // Without key or in backup mode, Lovable stays first
+    const imgBackup = resolveImageProviderOrder({
+      googleGeminiKey: 'AIzaTestKey123',
+      googleGeminiPriority: 'backup',
+    });
+    expect(imgBackup[0]).toBe('lovable');
+    expect(imgBackup[1]).toBe('google_gemini_direct');
+
+    const imgNoKey = resolveImageProviderOrder({
+      googleGeminiKey: null,
+      googleGeminiPriority: 'primary',
+    });
+    expect(imgNoKey[0]).toBe('lovable');
+
+    expect(DEFAULT_GEMINI_IMAGE_MODELS).toContain('gemini-nano-banana-2.1');
+    expect(DEFAULT_GEMINI_IMAGE_MODELS).toContain('gemini-2.5-flash-image');
+    expect(DEFAULT_GEMINI_TEXT_MODELS).toContain('gemini-2.5-flash');
+    expect(DEFAULT_GEMINI_TEXT_MODELS).toContain('gemini-2.5-flash-lite');
   });
 
   it('calcula backoff exponencial com jitter limitado para picos de 429', () => {
@@ -60,10 +106,14 @@ describe('Multi-Provider AI Failover & 1000-User Scale Shields', () => {
     expect(nextAdaptivePollDelayMs(12)).toBe(5000);
   });
 
-  it('expõe todos os provedores de failover de IA no registro de integrações do Admin', () => {
+  it('expõe todos os provedores de failover de IA e seletores do Google AI Studio no registro do Admin', () => {
     const aiIds = integrationRegistry.filter((i) => i.category === 'ai').map((i) => i.id);
     expect(aiIds).toEqual(
       expect.arrayContaining(['google_gemini', 'higgsfield_video', 'openai', 'openrouter', 'deepseek', 'groq']),
+    );
+    const googleDef = integrationRegistry.find((i) => i.id === 'google_gemini');
+    expect(googleDef?.fields.map((f) => f.key)).toEqual(
+      expect.arrayContaining(['api_key', 'routing_mode', 'image_model', 'text_model']),
     );
   });
 

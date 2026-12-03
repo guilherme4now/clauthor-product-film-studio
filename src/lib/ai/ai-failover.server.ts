@@ -9,8 +9,13 @@ import { createServiceClient, env } from '@/lib/backend/clients.server';
 
 export type ImageAspectRatio = '9:16' | '4:5' | '1:1' | '16:9';
 
+export type AIProviderPriority = 'primary' | 'backup';
+
 export interface BackupAICredentials {
   googleGeminiKey: string | null;
+  googleGeminiPriority: AIProviderPriority;
+  googleGeminiImageModel: string;
+  googleGeminiTextModel: string;
   openaiKey: string | null;
   openrouterKey: string | null;
   openrouterModel: string;
@@ -24,6 +29,9 @@ export interface BackupAICredentials {
   higgsfieldBaseUrl: string;
 }
 
+export type ImageProviderSlot = 'google_gemini_direct' | 'lovable' | 'openrouter' | 'openai';
+export type ChatProviderSlot = 'google_gemini_direct' | 'lovable' | 'groq' | 'openrouter' | 'deepseek' | 'openai';
+
 export type FailoverImageResult =
   | { ok: true; imageDataUrl: string; provider: string; model: string }
   | { ok: false; code: 'payment_required' | 'rate_limited' | 'error'; error: string };
@@ -32,11 +40,29 @@ export type FailoverChatResult =
   | { ok: true; text: string; provider: string; model: string; tokensUsed: number }
   | { ok: false; code: 'payment_required' | 'rate_limited' | 'error'; error: string };
 
-/** Short-lived cooldown tracker so exhausted providers (402/429) are skipped in 0ms on subsequent calls. */
+export const DEFAULT_GEMINI_IMAGE_MODELS = [
+  'gemini-nano-banana-2.1',
+  'gemini-3.1-flash-lite-image',
+  'gemini-2.5-flash-image',
+  'gemini-3-pro-image-preview',
+] as const;
+
+export const DEFAULT_GEMINI_TEXT_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-2.0-flash',
+] as const;
+
+/** Short-lived cooldown tracker so exhausted/failing providers are skipped in 0ms on subsequent calls. */
 const providerCooldownUntil = new Map<string, number>();
 
-export function markProviderExhausted(providerId: string, reason: 'payment_required' | 'rate_limited'): void {
-  const ttlMs = reason === 'payment_required' ? 10 * 60 * 1000 : 45 * 1000;
+export function markProviderExhausted(
+  providerId: string,
+  reason: 'payment_required' | 'rate_limited' | 'gateway_error',
+): void {
+  const ttlMs =
+    reason === 'payment_required' ? 10 * 60 * 1000 : reason === 'rate_limited' ? 45 * 1000 : 30 * 1000;
   providerCooldownUntil.set(providerId, Date.now() + ttlMs);
 }
 
@@ -56,18 +82,69 @@ export function resetProviderCooldowns(): void {
 
 let cachedCreds: { expiresAt: number; value: BackupAICredentials } | null = null;
 
-/** Loads backup AI credentials (server env Secrets first, Admin api_keys_config second, cached 45s). */
+/** Clears cached credentials immediately after an admin saves or removes an AI key. */
+export function invalidateBackupAICredentialsCache(): void {
+  cachedCreds = null;
+}
+
+/** Resolves image provider cascade order based on configured Google AI Studio priority. */
+export function resolveImageProviderOrder(
+  creds: Pick<BackupAICredentials, 'googleGeminiKey' | 'googleGeminiPriority'>,
+): ImageProviderSlot[] {
+  if (creds.googleGeminiKey && creds.googleGeminiPriority === 'primary') {
+    return ['google_gemini_direct', 'lovable', 'openrouter', 'openai'];
+  }
+  return ['lovable', 'google_gemini_direct', 'openrouter', 'openai'];
+}
+
+/** Resolves chat/text provider cascade order based on configured Google AI Studio priority. */
+export function resolveChatProviderOrder(
+  creds: Pick<BackupAICredentials, 'googleGeminiKey' | 'googleGeminiPriority'>,
+): ChatProviderSlot[] {
+  if (creds.googleGeminiKey && creds.googleGeminiPriority === 'primary') {
+    // Prioritize free-tier/direct engines first; keep Lovable AI Gateway as final safety net.
+    return ['google_gemini_direct', 'groq', 'openrouter', 'deepseek', 'openai', 'lovable'];
+  }
+  return ['lovable', 'google_gemini_direct', 'openai', 'openrouter', 'deepseek', 'groq'];
+}
+
+/** Returns true when Google AI Studio is configured and set as the primary provider. */
+export async function shouldPreferGoogleAIStudio(): Promise<boolean> {
+  const creds = await loadBackupAICredentials();
+  return Boolean(creds.googleGeminiKey && creds.googleGeminiPriority === 'primary');
+}
+
+function buildOrderedModelList(preferred: string, defaults: readonly string[]): string[] {
+  const clean = preferred.trim();
+  if (!clean || clean === 'auto') return [...defaults];
+  return [clean, ...defaults.filter((m) => m !== clean)];
+}
+
+/** Loads AI credentials & routing preferences (server env Secrets + Admin api_keys_config, cached 45s). */
 export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
   if (cachedCreds && Date.now() < cachedCreds.expiresAt) {
     return cachedCreds.value;
   }
 
+  const envGoogleKey =
+    env('GEMINI_API_KEY')?.trim() ||
+    env('GOOGLE_AI_STUDIO_API_KEY')?.trim() ||
+    env('GOOGLE_AI_API_KEY')?.trim() ||
+    null;
+
+  const envPriorityRaw = env('AI_PROVIDER_PRIORITY')?.trim().toLowerCase() ?? '';
+  let googleGeminiPriority: AIProviderPriority =
+    envPriorityRaw === 'lovable' || envPriorityRaw === 'backup'
+      ? 'backup'
+      : envGoogleKey
+        ? 'primary'
+        : 'backup';
+
   const creds: BackupAICredentials = {
-    googleGeminiKey:
-      env('GEMINI_API_KEY')?.trim() ||
-      env('GOOGLE_AI_STUDIO_API_KEY')?.trim() ||
-      env('GOOGLE_AI_API_KEY')?.trim() ||
-      null,
+    googleGeminiKey: envGoogleKey,
+    googleGeminiPriority,
+    googleGeminiImageModel: env('GOOGLE_AI_IMAGE_MODEL')?.trim() || 'auto',
+    googleGeminiTextModel: env('GOOGLE_AI_TEXT_MODEL')?.trim() || 'auto',
     openaiKey: env('OPENAI_API_KEY')?.trim() || null,
     openrouterKey: env('OPENROUTER_API_KEY')?.trim() || null,
     openrouterModel: env('OPENROUTER_MODEL')?.trim() || 'google/gemini-2.5-flash',
@@ -91,11 +168,32 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
     for (const row of data ?? []) {
       const cfg = (row.config_data ?? {}) as Record<string, unknown>;
       const key = typeof cfg.api_key === 'string' ? cfg.api_key.trim() : '';
+
+      if (row.id === 'google_gemini') {
+        if (key && !creds.googleGeminiKey) {
+          creds.googleGeminiKey = key;
+        }
+        const routingMode = typeof cfg.routing_mode === 'string' ? cfg.routing_mode.trim().toLowerCase() : '';
+        if (routingMode === 'backup') {
+          creds.googleGeminiPriority = 'backup';
+        } else if (routingMode === 'primary' && creds.googleGeminiKey) {
+          creds.googleGeminiPriority = 'primary';
+        } else if (creds.googleGeminiKey && envPriorityRaw !== 'lovable' && envPriorityRaw !== 'backup') {
+          // Whenever an admin explicitly saves a Google AI Studio key, default to primary unless opted into backup.
+          creds.googleGeminiPriority = 'primary';
+        }
+        if (typeof cfg.image_model === 'string' && cfg.image_model.trim()) {
+          creds.googleGeminiImageModel = cfg.image_model.trim();
+        }
+        if (typeof cfg.text_model === 'string' && cfg.text_model.trim()) {
+          creds.googleGeminiTextModel = cfg.text_model.trim();
+        }
+        continue;
+      }
+
       if (!key) continue;
 
-      if (row.id === 'google_gemini' && !creds.googleGeminiKey) {
-        creds.googleGeminiKey = key;
-      } else if (row.id === 'openai' && !creds.openaiKey) {
+      if (row.id === 'openai' && !creds.openaiKey) {
         creds.openaiKey = key;
       } else if (row.id === 'openrouter' && !creds.openrouterKey) {
         creds.openrouterKey = key;
@@ -163,7 +261,7 @@ function clearShortRateLimitCooldowns(prefixList: string[]): void {
   const now = Date.now();
   for (const id of prefixList) {
     const until = providerCooldownUntil.get(id);
-    // Only clear short 429 cooldowns (<= 60s), never 10-minute 402 payment cooldowns
+    // Only clear short 429/gateway cooldowns (<= 60s), never 10-minute 402 payment cooldowns
     if (until && until - now <= 60_000) {
       providerCooldownUntil.delete(id);
     }
@@ -174,12 +272,16 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+type ProviderAttemptState = {
+  sawPaymentRequired: boolean;
+  sawRateLimit: boolean;
+  lastError: string;
+};
+
 /**
- * Generates an image using cascading sequential failover + automatic 429 backoff retry:
- * 1. Lovable AI Gateway (primary)
- * 2. Google Gemini Direct API (GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY / Admin)
- * 3. OpenRouter Image API (OPENROUTER_API_KEY / Admin)
- * 4. OpenAI GPT Image API (OPENAI_API_KEY / Admin)
+ * Generates an image using dynamic priority + cascading sequential failover + automatic 429 backoff retry:
+ * - When Google AI Studio is configured as primary: Google AI Studio Direct → Lovable AI Gateway → OpenRouter → OpenAI
+ * - Otherwise: Lovable AI Gateway → Google AI Studio Direct → OpenRouter → OpenAI
  */
 export async function generateImageWithFailover(input: {
   prompt: string;
@@ -195,6 +297,314 @@ export async function generateImageWithFailover(input: {
   return result;
 }
 
+async function tryLovableImage(
+  prompt: string,
+  refs: string[],
+  aspectRatio: ImageAspectRatio,
+  hasOtherProvider: boolean,
+  state: ProviderAttemptState,
+): Promise<FailoverImageResult | null> {
+  if (isProviderInCooldown('lovable_image') && hasOtherProvider) {
+    state.sawPaymentRequired = true;
+    return null;
+  }
+
+  const lovableModels = [
+    'google/gemini-3-pro-image',
+    'google/gemini-3.1-flash-lite-image',
+    'google/gemini-2.5-flash-image',
+  ] as const;
+
+  const userContent: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> = [
+    { type: 'text', text: prompt },
+    ...refs.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
+  ];
+
+  for (const model of lovableModels) {
+    try {
+      const res =
+        model === 'google/gemini-2.5-flash-image'
+          ? await generateImage({
+              model,
+              messages: [{ role: 'user', content: userContent }],
+              modalities: ['image', 'text'],
+              image_config: { aspect_ratio: aspectRatio },
+            })
+          : await generateImage({
+              model,
+              messages: [{ role: 'user', content: userContent }],
+              modalities: ['image', 'text'],
+              image_config: { aspect_ratio: aspectRatio, image_size: '1K' },
+            });
+
+      const first = res.data?.[0];
+      const imageDataUrl = first?.b64_json ? `data:image/png;base64,${first.b64_json}` : first?.url;
+      if (imageDataUrl) {
+        return { ok: true, imageDataUrl, provider: 'lovable', model };
+      }
+      state.lastError = `${model}: sem imagem retornada`;
+    } catch (error) {
+      if (error instanceof PaymentRequiredError) {
+        state.sawPaymentRequired = true;
+        markProviderExhausted('lovable_image', 'payment_required');
+        console.warn('[ai-failover:image] Lovable AI Gateway 402 — switching provider');
+        break;
+      }
+      if (error instanceof RateLimitError) {
+        state.sawRateLimit = true;
+        markProviderExhausted('lovable_image', 'rate_limited');
+        console.warn('[ai-failover:image] Lovable AI Gateway 429 — switching provider');
+        break;
+      }
+      if (error instanceof GatewayError) {
+        console.error('[ai-failover:image] lovable error', model, error.code, error.httpStatus);
+        state.lastError = error.message;
+        const status = error.httpStatus ?? 0;
+        if (hasOtherProvider && (status >= 500 || status === 0)) {
+          markProviderExhausted('lovable_image', 'gateway_error');
+          break;
+        }
+      } else {
+        state.lastError = error instanceof Error ? error.message : 'erro inesperado';
+      }
+    }
+  }
+  return null;
+}
+
+async function tryGoogleGeminiDirectImage(
+  creds: BackupAICredentials,
+  prompt: string,
+  refs: string[],
+  aspectRatio: ImageAspectRatio,
+  state: ProviderAttemptState,
+): Promise<FailoverImageResult | null> {
+  if (!creds.googleGeminiKey || isProviderInCooldown('google_gemini_image')) return null;
+
+  const geminiImageModels = buildOrderedModelList(creds.googleGeminiImageModel, DEFAULT_GEMINI_IMAGE_MODELS);
+  const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [{ text: prompt }];
+  for (const refUrl of refs) {
+    const parsed = parseDataUrl(refUrl);
+    if (parsed) {
+      parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } });
+    }
+  }
+
+  for (const model of geminiImageModels) {
+    try {
+      const sendRequest = (includeImageConfig: boolean) =>
+        fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(creds.googleGeminiKey!)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig: includeImageConfig
+                ? {
+                    responseModalities: ['IMAGE', 'TEXT'],
+                    imageConfig: { aspectRatio },
+                  }
+                : {
+                    responseModalities: ['IMAGE', 'TEXT'],
+                  },
+            }),
+            signal: AbortSignal.timeout(45_000),
+          },
+        );
+
+      let resp = await sendRequest(true);
+
+      if (resp.status === 400) {
+        const errTxt = await resp.text().catch(() => '');
+        if (/imageConfig|aspectRatio/i.test(errTxt)) {
+          resp = await sendRequest(false);
+        } else {
+          // Billing-disabled free-tier keys often return 400 with "free tier" / "billing" message for image output
+          if (/free tier|billing|not enabled|quota|paid/i.test(errTxt)) {
+            state.sawPaymentRequired = true;
+            markProviderExhausted('google_gemini_image', 'payment_required');
+            state.lastError = `Google AI Studio exige faturamento ativo para fotos via API (${errTxt.slice(0, 120)})`;
+            break;
+          }
+          state.lastError = `Google AI Studio (${model} 400): ${errTxt.slice(0, 140)}`;
+          continue;
+        }
+      }
+
+      if (isQuotaStatus(resp.status)) {
+        const errTxt = await resp.text().catch(() => '');
+        if (resp.status === 429) state.sawRateLimit = true;
+        else state.sawPaymentRequired = true;
+        markProviderExhausted('google_gemini_image', resp.status === 429 ? 'rate_limited' : 'payment_required');
+        state.lastError = `Google AI Studio (${resp.status}): ${errTxt.slice(0, 140)}`;
+        console.warn(`[ai-failover:image] Google AI Studio HTTP ${resp.status} — trying next provider`);
+        break;
+      }
+
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => '');
+        state.lastError = `Google AI Studio (${model} ${resp.status}): ${errTxt.slice(0, 140)}`;
+        continue;
+      }
+
+      const json = (await resp.json()) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{
+              inlineData?: { mimeType?: string; data?: string };
+              inline_data?: { mime_type?: string; data?: string };
+            }>;
+          };
+        }>;
+      };
+      const outParts = json.candidates?.[0]?.content?.parts ?? [];
+      for (const p of outParts) {
+        const inline =
+          p.inlineData ?? (p.inline_data ? { mimeType: p.inline_data.mime_type, data: p.inline_data.data } : undefined);
+        if (inline?.data) {
+          const mime = inline.mimeType || 'image/png';
+          return {
+            ok: true,
+            imageDataUrl: `data:${mime};base64,${inline.data}`,
+            provider: 'google_gemini_direct',
+            model,
+          };
+        }
+      }
+      state.lastError = `Google AI Studio ${model}: sem imagem na resposta`;
+    } catch (err) {
+      state.lastError = err instanceof Error ? err.message : 'erro Google AI Studio';
+    }
+  }
+  return null;
+}
+
+async function tryOpenRouterImage(
+  creds: BackupAICredentials,
+  prompt: string,
+  refs: string[],
+  aspectRatio: ImageAspectRatio,
+  state: ProviderAttemptState,
+): Promise<FailoverImageResult | null> {
+  if (!creds.openrouterKey || isProviderInCooldown('openrouter_image')) return null;
+
+  try {
+    const orContent: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> = [
+      { type: 'text', text: prompt },
+      ...refs.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
+    ];
+    const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${creds.openrouterKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'google/gemini-2.5-flash-image',
+        modalities: ['image', 'text'],
+        image_config: { aspect_ratio: aspectRatio },
+        messages: [{ role: 'user', content: orContent }],
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+
+    if (isQuotaStatus(resp.status)) {
+      if (resp.status === 429) state.sawRateLimit = true;
+      else state.sawPaymentRequired = true;
+      markProviderExhausted('openrouter_image', resp.status === 429 ? 'rate_limited' : 'payment_required');
+      console.warn(`[ai-failover:image] OpenRouter HTTP ${resp.status} — trying next provider`);
+    } else if (resp.ok) {
+      const json = (await resp.json()) as {
+        choices?: Array<{
+          message?: {
+            images?: Array<{ image_url?: { url?: string }; url?: string }>;
+            content?: unknown;
+          };
+        }>;
+      };
+      const msg = json.choices?.[0]?.message;
+      const imgUrl = msg?.images?.[0]?.image_url?.url ?? msg?.images?.[0]?.url;
+      if (imgUrl) {
+        return { ok: true, imageDataUrl: imgUrl, provider: 'openrouter', model: 'google/gemini-2.5-flash-image' };
+      }
+    } else {
+      state.lastError = `OpenRouter (${resp.status})`;
+    }
+  } catch (err) {
+    state.lastError = err instanceof Error ? err.message : 'erro OpenRouter';
+  }
+  return null;
+}
+
+async function tryOpenAIImage(
+  creds: BackupAICredentials,
+  prompt: string,
+  refs: string[],
+  aspectRatio: ImageAspectRatio,
+  state: ProviderAttemptState,
+): Promise<FailoverImageResult | null> {
+  if (!creds.openaiKey || isProviderInCooldown('openai_image')) return null;
+
+  const size = aspectRatio === '1:1' ? '1024x1024' : aspectRatio === '16:9' ? '1536x1024' : '1024x1536';
+  try {
+    let resp: Response;
+    if (refs.length > 0) {
+      const form = new FormData();
+      form.append('model', 'gpt-image-1');
+      form.append('prompt', prompt.slice(0, 3800));
+      form.append('size', size);
+      refs.slice(0, 2).forEach((refUrl, idx) => {
+        const parsed = parseDataUrl(refUrl);
+        if (!parsed) return;
+        const bytes = Buffer.from(parsed.base64, 'base64');
+        const ext = parsed.mimeType.includes('png') ? 'png' : 'jpg';
+        form.append('image[]', new Blob([bytes], { type: parsed.mimeType }), `ref-${idx}.${ext}`);
+      });
+      resp = await fetch('https://api.openai.com/v1/images/edits', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${creds.openaiKey}` },
+        body: form,
+        signal: AbortSignal.timeout(55_000),
+      });
+    } else {
+      resp = await fetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${creds.openaiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'gpt-image-1',
+          prompt: prompt.slice(0, 3800),
+          size,
+        }),
+        signal: AbortSignal.timeout(55_000),
+      });
+    }
+
+    if (isQuotaStatus(resp.status)) {
+      if (resp.status === 429) state.sawRateLimit = true;
+      else state.sawPaymentRequired = true;
+      markProviderExhausted('openai_image', resp.status === 429 ? 'rate_limited' : 'payment_required');
+      console.warn(`[ai-failover:image] OpenAI Image HTTP ${resp.status}`);
+    } else if (resp.ok) {
+      const json = (await resp.json()) as { data?: Array<{ b64_json?: string; url?: string }> };
+      const first = json.data?.[0];
+      const outUrl = first?.b64_json ? `data:image/png;base64,${first.b64_json}` : first?.url;
+      if (outUrl) {
+        return { ok: true, imageDataUrl: outUrl, provider: 'openai', model: 'gpt-image-1' };
+      }
+    } else {
+      const errTxt = await resp.text().catch(() => '');
+      state.lastError = `OpenAI Image (${resp.status}): ${errTxt.slice(0, 140)}`;
+    }
+  } catch (err) {
+    state.lastError = err instanceof Error ? err.message : 'erro OpenAI Image';
+  }
+  return null;
+}
+
 async function generateImagePassOnce(input: {
   prompt: string;
   referenceImageDataUrls?: string[];
@@ -203,266 +613,38 @@ async function generateImagePassOnce(input: {
   const aspectRatio: ImageAspectRatio = input.aspectRatio ?? '4:5';
   const refs = (input.referenceImageDataUrls ?? []).filter((u) => u.startsWith('data:image/'));
   const creds = await loadBackupAICredentials();
-
-  let sawPaymentRequired = false;
-  let sawRateLimit = false;
-  let lastError = '';
-
   const hasAnyBackup = Boolean(creds.googleGeminiKey || creds.openrouterKey || creds.openaiKey);
+  const order = resolveImageProviderOrder(creds);
+  const state: ProviderAttemptState = {
+    sawPaymentRequired: false,
+    sawRateLimit: false,
+    lastError: '',
+  };
 
-  // ── 1. Lovable AI Gateway (Primary) ──
-  const skipLovable = isProviderInCooldown('lovable_image') && hasAnyBackup;
-  if (!skipLovable) {
-    const lovableModels = [
-      'google/gemini-3-pro-image',
-      'google/gemini-3.1-flash-lite-image',
-      'google/gemini-2.5-flash-image',
-    ] as const;
-
-    const userContent: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> = [
-      { type: 'text', text: input.prompt },
-      ...refs.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
-    ];
-
-    for (const model of lovableModels) {
-      try {
-        const res =
-          model === 'google/gemini-2.5-flash-image'
-            ? await generateImage({
-                model,
-                messages: [{ role: 'user', content: userContent }],
-                modalities: ['image', 'text'],
-                image_config: { aspect_ratio: aspectRatio },
-              })
-            : await generateImage({
-                model,
-                messages: [{ role: 'user', content: userContent }],
-                modalities: ['image', 'text'],
-                image_config: { aspect_ratio: aspectRatio, image_size: '1K' },
-              });
-
-        const first = res.data?.[0];
-        const imageDataUrl = first?.b64_json ? `data:image/png;base64,${first.b64_json}` : first?.url;
-        if (imageDataUrl) {
-          return { ok: true, imageDataUrl, provider: 'lovable', model };
-        }
-        lastError = `${model}: sem imagem retornada`;
-      } catch (error) {
-        if (error instanceof PaymentRequiredError) {
-          sawPaymentRequired = true;
-          markProviderExhausted('lovable_image', 'payment_required');
-          console.warn('[ai-failover:image] Lovable AI Gateway 402 — switching to backup providers');
-          break;
-        }
-        if (error instanceof RateLimitError) {
-          sawRateLimit = true;
-          markProviderExhausted('lovable_image', 'rate_limited');
-          console.warn('[ai-failover:image] Lovable AI Gateway 429 — switching to backup providers');
-          break;
-        }
-        if (error instanceof GatewayError) {
-          console.error('[ai-failover:image] lovable error', model, error.code, error.httpStatus);
-          lastError = error.message;
-        } else {
-          lastError = error instanceof Error ? error.message : 'erro inesperado';
-        }
-      }
+  for (const slot of order) {
+    let hit: FailoverImageResult | null = null;
+    if (slot === 'google_gemini_direct') {
+      hit = await tryGoogleGeminiDirectImage(creds, input.prompt, refs, aspectRatio, state);
+    } else if (slot === 'lovable') {
+      hit = await tryLovableImage(input.prompt, refs, aspectRatio, hasAnyBackup, state);
+    } else if (slot === 'openrouter') {
+      hit = await tryOpenRouterImage(creds, input.prompt, refs, aspectRatio, state);
+    } else if (slot === 'openai') {
+      hit = await tryOpenAIImage(creds, input.prompt, refs, aspectRatio, state);
     }
-  } else {
-    sawPaymentRequired = true;
+    if (hit) return hit;
   }
 
-  // ── 2. Google Gemini Direct API (Backup #1 — supports native multi-image + aspectRatio) ──
-  if (creds.googleGeminiKey && !isProviderInCooldown('google_gemini_image')) {
-    const geminiImageModels = ['gemini-2.5-flash-image', 'gemini-3-pro-image-preview'] as const;
-    const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [
-      { text: input.prompt },
-    ];
-    for (const refUrl of refs) {
-      const parsed = parseDataUrl(refUrl);
-      if (parsed) {
-        parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } });
-      }
-    }
-
-    for (const model of geminiImageModels) {
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(creds.googleGeminiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts }],
-              generationConfig: {
-                responseModalities: ['IMAGE', 'TEXT'],
-                imageConfig: { aspectRatio },
-              },
-            }),
-            signal: AbortSignal.timeout(45_000),
-          },
-        );
-
-        if (isQuotaStatus(resp.status)) {
-          if (resp.status === 429) sawRateLimit = true;
-          else sawPaymentRequired = true;
-          markProviderExhausted('google_gemini_image', resp.status === 429 ? 'rate_limited' : 'payment_required');
-          console.warn(`[ai-failover:image] Google Gemini Direct HTTP ${resp.status} — trying next provider`);
-          break;
-        }
-
-        if (!resp.ok) {
-          const errTxt = await resp.text().catch(() => '');
-          lastError = `Google Gemini (${resp.status}): ${errTxt.slice(0, 140)}`;
-          continue;
-        }
-
-        const json = (await resp.json()) as {
-          candidates?: Array<{
-            content?: {
-              parts?: Array<{ inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }>;
-            };
-          }>;
-        };
-        const outParts = json.candidates?.[0]?.content?.parts ?? [];
-        for (const p of outParts) {
-          const inline = p.inlineData ?? (p.inline_data ? { mimeType: p.inline_data.mime_type, data: p.inline_data.data } : undefined);
-          if (inline?.data) {
-            const mime = inline.mimeType || 'image/png';
-            return {
-              ok: true,
-              imageDataUrl: `data:${mime};base64,${inline.data}`,
-              provider: 'google_gemini_direct',
-              model,
-            };
-          }
-        }
-        lastError = `Google Gemini ${model}: sem imagem na resposta`;
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : 'erro Google Gemini Direct';
-      }
-    }
-  }
-
-  // ── 3. OpenRouter Image API (Backup #2) ──
-  if (creds.openrouterKey && !isProviderInCooldown('openrouter_image')) {
-    try {
-      const orContent: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> = [
-        { type: 'text', text: input.prompt },
-        ...refs.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
-      ];
-      const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${creds.openrouterKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: 'google/gemini-2.5-flash-image',
-          modalities: ['image', 'text'],
-          image_config: { aspect_ratio: aspectRatio },
-          messages: [{ role: 'user', content: orContent }],
-        }),
-        signal: AbortSignal.timeout(45_000),
-      });
-
-      if (isQuotaStatus(resp.status)) {
-        if (resp.status === 429) sawRateLimit = true;
-        else sawPaymentRequired = true;
-        markProviderExhausted('openrouter_image', resp.status === 429 ? 'rate_limited' : 'payment_required');
-        console.warn(`[ai-failover:image] OpenRouter HTTP ${resp.status} — trying next provider`);
-      } else if (resp.ok) {
-        const json = (await resp.json()) as {
-          choices?: Array<{
-            message?: {
-              images?: Array<{ image_url?: { url?: string }; url?: string }>;
-              content?: unknown;
-            };
-          }>;
-        };
-        const msg = json.choices?.[0]?.message;
-        const imgUrl = msg?.images?.[0]?.image_url?.url ?? msg?.images?.[0]?.url;
-        if (imgUrl) {
-          return { ok: true, imageDataUrl: imgUrl, provider: 'openrouter', model: 'google/gemini-2.5-flash-image' };
-        }
-      } else {
-        lastError = `OpenRouter (${resp.status})`;
-      }
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : 'erro OpenRouter';
-    }
-  }
-
-  // ── 4. OpenAI GPT Image API (Backup #3) ──
-  if (creds.openaiKey && !isProviderInCooldown('openai_image')) {
-    const size = aspectRatio === '1:1' ? '1024x1024' : aspectRatio === '16:9' ? '1536x1024' : '1024x1536';
-    try {
-      let resp: Response;
-      if (refs.length > 0) {
-        const form = new FormData();
-        form.append('model', 'gpt-image-1');
-        form.append('prompt', input.prompt.slice(0, 3800));
-        form.append('size', size);
-        refs.slice(0, 2).forEach((refUrl, idx) => {
-          const parsed = parseDataUrl(refUrl);
-          if (!parsed) return;
-          const bytes = Buffer.from(parsed.base64, 'base64');
-          const ext = parsed.mimeType.includes('png') ? 'png' : 'jpg';
-          form.append('image[]', new Blob([bytes], { type: parsed.mimeType }), `ref-${idx}.${ext}`);
-        });
-        resp = await fetch('https://api.openai.com/v1/images/edits', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${creds.openaiKey}` },
-          body: form,
-          signal: AbortSignal.timeout(55_000),
-        });
-      } else {
-        resp = await fetch('https://api.openai.com/v1/images/generations', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${creds.openaiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model: 'gpt-image-1',
-            prompt: input.prompt.slice(0, 3800),
-            size,
-          }),
-          signal: AbortSignal.timeout(55_000),
-        });
-      }
-
-      if (isQuotaStatus(resp.status)) {
-        if (resp.status === 429) sawRateLimit = true;
-        else sawPaymentRequired = true;
-        markProviderExhausted('openai_image', resp.status === 429 ? 'rate_limited' : 'payment_required');
-        console.warn(`[ai-failover:image] OpenAI Image HTTP ${resp.status}`);
-      } else if (resp.ok) {
-        const json = (await resp.json()) as { data?: Array<{ b64_json?: string; url?: string }> };
-        const first = json.data?.[0];
-        const outUrl = first?.b64_json ? `data:image/png;base64,${first.b64_json}` : first?.url;
-        if (outUrl) {
-          return { ok: true, imageDataUrl: outUrl, provider: 'openai', model: 'gpt-image-1' };
-        }
-      } else {
-        const errTxt = await resp.text().catch(() => '');
-        lastError = `OpenAI Image (${resp.status}): ${errTxt.slice(0, 140)}`;
-      }
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : 'erro OpenAI Image';
-    }
-  }
-
-  if (sawPaymentRequired) {
+  if (state.sawPaymentRequired) {
     return {
       ok: false,
       code: 'payment_required',
       error: hasAnyBackup
-        ? 'Todos os provedores de imagem configurados (Lovable e chaves reserva) atingiram o limite de créditos. Recarregue o saldo no Lovable ou adicione uma chave ativa em Admin → Integrações.'
-        : 'Os créditos de IA do Lovable AI Gateway acabaram e nenhuma chave reserva (Google Gemini, OpenRouter ou OpenAI) está ativa no servidor. Recarregue o saldo no Lovable ou salve uma chave reserva em Admin → Integrações.',
+        ? `Os provedores de imagem configurados atingiram o limite ou precisam de faturamento ativo (${state.lastError || 'verifique Google AI Studio / Lovable em Admin → Integrações'}).`
+        : 'Os créditos de IA acabaram e nenhuma chave reserva (Google AI Studio, OpenRouter ou OpenAI) está ativa. Salve sua chave do Google AI Studio em Admin → Integrações.',
     };
   }
-  if (sawRateLimit) {
+  if (state.sawRateLimit) {
     return {
       ok: false,
       code: 'rate_limited',
@@ -472,18 +654,14 @@ async function generateImagePassOnce(input: {
   return {
     ok: false,
     code: 'error',
-    error: `Não foi possível gerar esta imagem agora (${lastError || 'tente novamente'}).`,
+    error: `Não foi possível gerar esta imagem agora (${state.lastError || 'tente novamente'}).`,
   };
 }
 
 /**
- * Generates text/chat/JSON using cascading sequential failover + automatic 429 backoff retry:
- * 1. Lovable AI Gateway (primary)
- * 2. Google Gemini Direct API
- * 3. OpenAI
- * 4. OpenRouter
- * 5. DeepSeek
- * 6. Groq
+ * Generates text/chat/JSON using dynamic priority + cascading sequential failover + automatic 429 backoff retry:
+ * - When Google AI Studio is primary: Google AI Studio (Free Tier) → Groq (Free Tier) → OpenRouter → DeepSeek → OpenAI → Lovable
+ * - Otherwise: Lovable → Google AI Studio → OpenAI → OpenRouter → DeepSeek → Groq
  */
 export async function generateChatWithFailover(input: {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
@@ -507,6 +685,202 @@ export async function generateChatWithFailover(input: {
   return result;
 }
 
+async function tryLovableChat(
+  input: {
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+    maxTokens?: number;
+    temperature?: number;
+    jsonMode?: boolean;
+  },
+  hasOtherProvider: boolean,
+  state: ProviderAttemptState,
+): Promise<FailoverChatResult | null> {
+  if (isProviderInCooldown('lovable_chat') && hasOtherProvider) {
+    state.sawPaymentRequired = true;
+    return null;
+  }
+
+  const models = ['google/gemini-3-flash-preview', 'google/gemini-2.5-flash'] as const;
+  for (const model of models) {
+    try {
+      const res = await generateChatCompletion({
+        model,
+        messages: input.messages,
+        ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
+        ...(typeof input.maxTokens === 'number' && input.maxTokens > 0 ? { max_tokens: input.maxTokens } : {}),
+        ...(input.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      });
+      const text = extractChatText(res.choices?.[0]?.message?.content);
+      if (text) {
+        const tokensUsed = Number((res as { usage?: { total_tokens?: number } }).usage?.total_tokens ?? 0);
+        return { ok: true, text, provider: 'lovable', model, tokensUsed };
+      }
+    } catch (error) {
+      if (error instanceof PaymentRequiredError) {
+        state.sawPaymentRequired = true;
+        markProviderExhausted('lovable_chat', 'payment_required');
+        console.warn('[ai-failover:chat] Lovable 402 — failing over to next provider');
+        break;
+      }
+      if (error instanceof RateLimitError) {
+        state.sawRateLimit = true;
+        markProviderExhausted('lovable_chat', 'rate_limited');
+        console.warn('[ai-failover:chat] Lovable 429 — failing over to next provider');
+        break;
+      }
+      if (error instanceof GatewayError && hasOtherProvider) {
+        markProviderExhausted('lovable_chat', 'gateway_error');
+        state.lastError = error.message;
+        break;
+      }
+      state.lastError = error instanceof Error ? error.message : 'erro Lovable Gateway';
+    }
+  }
+  return null;
+}
+
+async function tryGoogleGeminiDirectChat(
+  creds: BackupAICredentials,
+  input: {
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+    maxTokens?: number;
+    temperature?: number;
+    jsonMode?: boolean;
+  },
+  state: ProviderAttemptState,
+): Promise<FailoverChatResult | null> {
+  if (!creds.googleGeminiKey || isProviderInCooldown('google_gemini_chat')) return null;
+
+  const systemText = input.messages
+    .filter((m) => m.role === 'system')
+    .map((m) => m.content)
+    .join('\n')
+    .trim();
+  const contents = input.messages
+    .filter((m) => m.role !== 'system')
+    .map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+  const textModels = buildOrderedModelList(creds.googleGeminiTextModel, DEFAULT_GEMINI_TEXT_MODELS);
+
+  for (const model of textModels) {
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(creds.googleGeminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+            contents,
+            generationConfig: {
+              ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
+              ...(typeof input.maxTokens === 'number' && input.maxTokens > 0
+                ? { maxOutputTokens: input.maxTokens }
+                : {}),
+              ...(input.jsonMode ? { responseMimeType: 'application/json' } : {}),
+            },
+          }),
+          signal: AbortSignal.timeout(30_000),
+        },
+      );
+      if (isQuotaStatus(resp.status)) {
+        if (resp.status === 429) state.sawRateLimit = true;
+        else state.sawPaymentRequired = true;
+        markProviderExhausted('google_gemini_chat', resp.status === 429 ? 'rate_limited' : 'payment_required');
+        break;
+      }
+      if (!resp.ok) {
+        state.lastError = `Google AI Studio (${model} ${resp.status})`;
+        continue;
+      }
+      const json = (await resp.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        usageMetadata?: { totalTokenCount?: number };
+      };
+      const text = (json.candidates?.[0]?.content?.parts ?? [])
+        .map((p) => p.text ?? '')
+        .join('')
+        .trim();
+      if (text) {
+        return {
+          ok: true,
+          text,
+          provider: 'google_gemini_direct',
+          model,
+          tokensUsed: Number(json.usageMetadata?.totalTokenCount ?? 0),
+        };
+      }
+    } catch (err) {
+      state.lastError = err instanceof Error ? err.message : 'erro Google AI Studio';
+    }
+  }
+  return null;
+}
+
+async function tryOpenAICompatibleChat(
+  prov: { id: string; baseUrl: string; apiKey: string; model: string },
+  input: {
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+    maxTokens?: number;
+    temperature?: number;
+    jsonMode?: boolean;
+  },
+  state: ProviderAttemptState,
+): Promise<FailoverChatResult | null> {
+  if (isProviderInCooldown(prov.id)) return null;
+  try {
+    const resp = await fetch(`${prov.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${prov.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: prov.model,
+        messages: input.messages,
+        ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
+        ...(typeof input.maxTokens === 'number' && input.maxTokens > 0 ? { max_tokens: input.maxTokens } : {}),
+        ...(input.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+
+    if (isQuotaStatus(resp.status)) {
+      if (resp.status === 429) state.sawRateLimit = true;
+      else state.sawPaymentRequired = true;
+      markProviderExhausted(prov.id, resp.status === 429 ? 'rate_limited' : 'payment_required');
+      console.warn(`[ai-failover:chat] ${prov.id} HTTP ${resp.status} — trying next provider`);
+      return null;
+    }
+
+    if (!resp.ok) {
+      state.lastError = `${prov.id} (${resp.status})`;
+      return null;
+    }
+
+    const body = (await resp.json()) as {
+      choices?: Array<{ message?: { content?: unknown } }>;
+      usage?: { total_tokens?: number };
+    };
+    const text = extractChatText(body.choices?.[0]?.message?.content);
+    if (text) {
+      return {
+        ok: true,
+        text,
+        provider: prov.id,
+        model: prov.model,
+        tokensUsed: Number(body.usage?.total_tokens ?? 0),
+      };
+    }
+  } catch (err) {
+    state.lastError = err instanceof Error ? err.message : `erro ${prov.id}`;
+  }
+  return null;
+}
+
 async function generateChatPassOnce(input: {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   maxTokens?: number;
@@ -517,212 +891,67 @@ async function generateChatPassOnce(input: {
   const hasAnyBackup = Boolean(
     creds.googleGeminiKey || creds.openaiKey || creds.openrouterKey || creds.deepseekKey || creds.groqKey,
   );
+  const order = resolveChatProviderOrder(creds);
+  const state: ProviderAttemptState = {
+    sawPaymentRequired: false,
+    sawRateLimit: false,
+    lastError: '',
+  };
 
-  let sawPaymentRequired = false;
-  let sawRateLimit = false;
-  let lastError = '';
-
-  // ── 1. Lovable AI Gateway (Primary) ──
-  if (!(isProviderInCooldown('lovable_chat') && hasAnyBackup)) {
-    const models = ['google/gemini-3-flash-preview', 'google/gemini-2.5-flash'] as const;
-    for (const model of models) {
-      try {
-        const res = await generateChatCompletion({
-          model,
-          messages: input.messages,
-          ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
-          ...(typeof input.maxTokens === 'number' && input.maxTokens > 0 ? { max_tokens: input.maxTokens } : {}),
-          ...(input.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-        });
-        const text = extractChatText(res.choices?.[0]?.message?.content);
-        if (text) {
-          const tokensUsed = Number((res as { usage?: { total_tokens?: number } }).usage?.total_tokens ?? 0);
-          return { ok: true, text, provider: 'lovable', model, tokensUsed };
-        }
-      } catch (error) {
-        if (error instanceof PaymentRequiredError) {
-          sawPaymentRequired = true;
-          markProviderExhausted('lovable_chat', 'payment_required');
-          console.warn('[ai-failover:chat] Lovable 402 — failing over to next provider');
-          break;
-        }
-        if (error instanceof RateLimitError) {
-          sawRateLimit = true;
-          markProviderExhausted('lovable_chat', 'rate_limited');
-          console.warn('[ai-failover:chat] Lovable 429 — failing over to next provider');
-          break;
-        }
-        lastError = error instanceof Error ? error.message : 'erro Lovable Gateway';
-      }
-    }
-  } else {
-    sawPaymentRequired = true;
-  }
-
-  // ── 2. Google Gemini Direct API ──
-  if (creds.googleGeminiKey && !isProviderInCooldown('google_gemini_chat')) {
-    const systemText = input.messages
-      .filter((m) => m.role === 'system')
-      .map((m) => m.content)
-      .join('\n')
-      .trim();
-    const contents = input.messages
-      .filter((m) => m.role !== 'system')
-      .map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
-      }));
-
-    for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash'] as const) {
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(creds.googleGeminiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
-              contents,
-              generationConfig: {
-                ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
-                ...(typeof input.maxTokens === 'number' && input.maxTokens > 0
-                  ? { maxOutputTokens: input.maxTokens }
-                  : {}),
-                ...(input.jsonMode ? { responseMimeType: 'application/json' } : {}),
-              },
-            }),
-            signal: AbortSignal.timeout(30_000),
-          },
-        );
-        if (isQuotaStatus(resp.status)) {
-          if (resp.status === 429) sawRateLimit = true;
-          else sawPaymentRequired = true;
-          markProviderExhausted('google_gemini_chat', resp.status === 429 ? 'rate_limited' : 'payment_required');
-          break;
-        }
-        if (!resp.ok) {
-          lastError = `Google Gemini (${resp.status})`;
-          continue;
-        }
-        const json = (await resp.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-          usageMetadata?: { totalTokenCount?: number };
-        };
-        const text = (json.candidates?.[0]?.content?.parts ?? [])
-          .map((p) => p.text ?? '')
-          .join('')
-          .trim();
-        if (text) {
-          return {
-            ok: true,
-            text,
-            provider: 'google_gemini_direct',
-            model,
-            tokensUsed: Number(json.usageMetadata?.totalTokenCount ?? 0),
-          };
-        }
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : 'erro Google Gemini';
-      }
-    }
-  }
-
-  // ── 3..6 OpenAI-Compatible Sequential Failover (OpenAI → OpenRouter → DeepSeek → Groq) ──
-  const openAiCompatiblePool: Array<{ id: string; baseUrl: string; apiKey: string; model: string }> = [];
-  if (creds.openaiKey) {
-    openAiCompatiblePool.push({
-      id: 'openai_chat',
-      baseUrl: 'https://api.openai.com/v1',
-      apiKey: creds.openaiKey,
-      model: 'gpt-4o-mini',
-    });
-  }
-  if (creds.openrouterKey) {
-    openAiCompatiblePool.push({
-      id: 'openrouter_chat',
-      baseUrl: 'https://openrouter.ai/api/v1',
-      apiKey: creds.openrouterKey,
-      model: creds.openrouterModel,
-    });
-  }
-  if (creds.deepseekKey) {
-    openAiCompatiblePool.push({
-      id: 'deepseek_chat',
-      baseUrl: 'https://api.deepseek.com/v1',
-      apiKey: creds.deepseekKey,
-      model: creds.deepseekModel,
-    });
-  }
-  if (creds.groqKey) {
-    openAiCompatiblePool.push({
-      id: 'groq_chat',
-      baseUrl: 'https://api.groq.com/openai/v1',
-      apiKey: creds.groqKey,
-      model: creds.groqModel,
-    });
-  }
-
-  for (const prov of openAiCompatiblePool) {
-    if (isProviderInCooldown(prov.id)) continue;
-    try {
-      const resp = await fetch(`${prov.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${prov.apiKey}`,
-          'Content-Type': 'application/json',
+  for (const slot of order) {
+    let hit: FailoverChatResult | null = null;
+    if (slot === 'google_gemini_direct') {
+      hit = await tryGoogleGeminiDirectChat(creds, input, state);
+    } else if (slot === 'lovable') {
+      hit = await tryLovableChat(input, hasAnyBackup, state);
+    } else if (slot === 'groq' && creds.groqKey) {
+      hit = await tryOpenAICompatibleChat(
+        { id: 'groq_chat', baseUrl: 'https://api.groq.com/openai/v1', apiKey: creds.groqKey, model: creds.groqModel },
+        input,
+        state,
+      );
+    } else if (slot === 'openrouter' && creds.openrouterKey) {
+      hit = await tryOpenAICompatibleChat(
+        {
+          id: 'openrouter_chat',
+          baseUrl: 'https://openrouter.ai/api/v1',
+          apiKey: creds.openrouterKey,
+          model: creds.openrouterModel,
         },
-        body: JSON.stringify({
-          model: prov.model,
-          messages: input.messages,
-          ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
-          ...(typeof input.maxTokens === 'number' && input.maxTokens > 0 ? { max_tokens: input.maxTokens } : {}),
-          ...(input.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-        }),
-        signal: AbortSignal.timeout(30_000),
-      });
-
-      if (isQuotaStatus(resp.status)) {
-        if (resp.status === 429) sawRateLimit = true;
-        else sawPaymentRequired = true;
-        markProviderExhausted(prov.id, resp.status === 429 ? 'rate_limited' : 'payment_required');
-        console.warn(`[ai-failover:chat] ${prov.id} HTTP ${resp.status} — trying next provider`);
-        continue;
-      }
-
-      if (!resp.ok) {
-        lastError = `${prov.id} (${resp.status})`;
-        continue;
-      }
-
-      const body = (await resp.json()) as {
-        choices?: Array<{ message?: { content?: unknown } }>;
-        usage?: { total_tokens?: number };
-      };
-      const text = extractChatText(body.choices?.[0]?.message?.content);
-      if (text) {
-        return {
-          ok: true,
-          text,
-          provider: prov.id,
-          model: prov.model,
-          tokensUsed: Number(body.usage?.total_tokens ?? 0),
-        };
-      }
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : `erro ${prov.id}`;
+        input,
+        state,
+      );
+    } else if (slot === 'deepseek' && creds.deepseekKey) {
+      hit = await tryOpenAICompatibleChat(
+        {
+          id: 'deepseek_chat',
+          baseUrl: 'https://api.deepseek.com/v1',
+          apiKey: creds.deepseekKey,
+          model: creds.deepseekModel,
+        },
+        input,
+        state,
+      );
+    } else if (slot === 'openai' && creds.openaiKey) {
+      hit = await tryOpenAICompatibleChat(
+        { id: 'openai_chat', baseUrl: 'https://api.openai.com/v1', apiKey: creds.openaiKey, model: 'gpt-4o-mini' },
+        input,
+        state,
+      );
     }
+    if (hit) return hit;
   }
 
-  if (sawPaymentRequired) {
+  if (state.sawPaymentRequired) {
     return {
       ok: false,
       code: 'payment_required',
       error: hasAnyBackup
-        ? 'Todos os provedores de IA configurados atingiram o limite de créditos. Recarregue o saldo no Lovable ou adicione uma chave reserva em Admin → Integrações.'
-        : 'Os créditos de IA do Lovable AI Gateway acabaram e nenhuma chave reserva (Google Gemini, OpenAI, OpenRouter, DeepSeek ou Groq) está ativa no servidor. Recarregue no Lovable ou salve uma chave reserva em Admin → Integrações.',
+        ? 'Todos os provedores de IA configurados atingiram o limite de créditos. Verifique suas chaves em Admin → Integrações.'
+        : 'Os créditos de IA acabaram e nenhuma chave reserva (Google AI Studio, Groq, OpenRouter, DeepSeek ou OpenAI) está ativa. Salve sua chave do Google AI Studio em Admin → Integrações.',
     };
   }
-  if (sawRateLimit) {
+  if (state.sawRateLimit) {
     return {
       ok: false,
       code: 'rate_limited',
@@ -732,8 +961,68 @@ async function generateChatPassOnce(input: {
   return {
     ok: false,
     code: 'error',
-    error: `Não foi possível concluir agora (${lastError || 'tente novamente'}).`,
+    error: `Não foi possível concluir agora (${state.lastError || 'tente novamente'}).`,
   };
+}
+
+/**
+ * Direct multimodal Gemini generateContent helper used by legacy Gemini-format agents
+ * (WhatsApp, squads, route-request, analyze-company) when Google AI Studio is primary or during failover.
+ */
+export async function callDirectGoogleGeminiNative(body: Record<string, unknown>): Promise<
+  | { ok: true; text: string; tokensUsed: number; model: string }
+  | { ok: false; status: number; error: string }
+> {
+  const creds = await loadBackupAICredentials();
+  if (!creds.googleGeminiKey || isProviderInCooldown('google_gemini_chat')) {
+    return { ok: false, status: 503, error: 'Google AI Studio não configurado ou em cooldown.' };
+  }
+
+  const models = buildOrderedModelList(creds.googleGeminiTextModel, DEFAULT_GEMINI_TEXT_MODELS);
+  let lastStatus = 502;
+  let lastError = 'Google AI Studio indisponível';
+
+  for (const model of models) {
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(creds.googleGeminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(30_000),
+        },
+      );
+      if (isQuotaStatus(resp.status)) {
+        markProviderExhausted('google_gemini_chat', resp.status === 429 ? 'rate_limited' : 'payment_required');
+        return { ok: false, status: resp.status, error: `Google AI Studio HTTP ${resp.status}` };
+      }
+      if (!resp.ok) {
+        lastStatus = resp.status;
+        lastError = `Google AI Studio (${model} ${resp.status})`;
+        continue;
+      }
+      const json = (await resp.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        usageMetadata?: { totalTokenCount?: number };
+      };
+      const text = (json.candidates?.[0]?.content?.parts ?? [])
+        .map((p) => p.text ?? '')
+        .join('')
+        .trim();
+      if (text) {
+        return {
+          ok: true,
+          text,
+          tokensUsed: Number(json.usageMetadata?.totalTokenCount ?? 0),
+          model,
+        };
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : 'erro Google AI Studio';
+    }
+  }
+  return { ok: false, status: lastStatus, error: lastError };
 }
 
 /**

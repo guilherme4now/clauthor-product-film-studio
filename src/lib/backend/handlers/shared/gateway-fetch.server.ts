@@ -1,10 +1,14 @@
 import { GatewayError, PaymentRequiredError, RateLimitError, generateChatCompletion } from "@lovable.dev/ai-gateway";
-import { generateChatWithFailover } from "@/lib/ai/ai-failover.server";
+import {
+  callDirectGoogleGeminiNative,
+  generateChatWithFailover,
+  shouldPreferGoogleAIStudio,
+} from "@/lib/ai/ai-failover.server";
 
 /**
  * Drop-in replacement for fetch() on Gemini generateContent URLs.
- * Tries the Lovable AI Gateway first and automatically cascades through backup
- * providers (Google Gemini Direct, OpenAI, OpenRouter, DeepSeek, Groq) on 402/429.
+ * Respects Admin priority: when Google AI Studio is primary, sends native multimodal payloads
+ * directly to Google AI Studio first (free tier Flash), with seamless failover to Lovable & backup providers.
  */
 const GATEWAY_MODELS = ["google/gemini-3.8-flash", "google/gemini-2.5-flash"] as const;
 
@@ -38,6 +42,17 @@ function extractGatewayText(content: unknown): string {
 export async function geminiFetch(_url: string, init: RequestInit): Promise<Response> {
   let body: GeminiBody;
   try { body = JSON.parse(String(init.body ?? "{}")) as GeminiBody; } catch { return json(400, { error: "invalid body" }); }
+
+  // ── Primary Path A: Google AI Studio native multimodal when configured as primary ──
+  if (await shouldPreferGoogleAIStudio()) {
+    const direct = await callDirectGoogleGeminiNative(body as Record<string, unknown>);
+    if (direct.ok) {
+      return json(200, {
+        candidates: [{ content: { role: "model", parts: [{ text: direct.text }] } }],
+        usageMetadata: { totalTokenCount: direct.tokensUsed },
+      });
+    }
+  }
 
   const messages: { role: "system" | "user" | "assistant"; content: unknown }[] = [];
   const plainMessages: { role: "system" | "user" | "assistant"; content: string }[] = [];
@@ -90,13 +105,14 @@ export async function geminiFetch(_url: string, init: RequestInit): Promise<Resp
         usageMetadata: { totalTokenCount: total },
       });
     } catch (error) {
-      if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+      if (error instanceof RateLimitError || error instanceof PaymentRequiredError || error instanceof GatewayError) {
         shouldFailover = true;
         lastError = error;
         break;
       }
       console.error("[geminiFetch] model failed", model, error);
       lastError = error;
+      shouldFailover = true;
     }
   }
 

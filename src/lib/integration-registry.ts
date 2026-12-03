@@ -75,18 +75,104 @@ export const STATUS_LABELS: Record<IntegrationStatus, string> = {
 export const integrationRegistry: IntegrationDef[] = [
   {
     id: 'google_gemini',
-    name: 'Google Gemini',
+    name: 'Google AI Studio (Gemini — Fotos, Chat & Vídeos)',
     category: 'ai',
-    description: 'Motor de inteligência artificial que executa os agentes da plataforma.',
+    description:
+      'Conecte sua chave do Google AI Studio (aistudio.google.com) para usar chat/roteiros no tier grátis (Gemini Flash) e fotos Nano Banana (~US$ 0,03/foto) como motor PRINCIPAL — sem depender dos tokens do Lovable.',
     icon: 'sparkles',
     docsUrl: 'https://aistudio.google.com/apikey',
     fields: [
-      { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'AIza...', helpText: 'Chave do Google Gemini usada nas Edge Functions.' },
+      {
+        key: 'api_key',
+        label: 'API Key do Google AI Studio',
+        type: 'password',
+        required: true,
+        isSecret: true,
+        placeholder: 'AIza...',
+        helpText:
+          'Crie em aistudio.google.com/apikey. Texto/Chat/Roteiros rodam grátis no Gemini Flash; para fotos (Nano Banana) e Veo via API, ative o faturamento (Billing) na sua conta AI Studio.',
+      },
+      {
+        key: 'routing_mode',
+        label: 'Modo de Prioridade',
+        type: 'select',
+        required: false,
+        isSecret: false,
+        options: [
+          {
+            value: 'primary',
+            label: 'Google AI Studio como PRINCIPAL (economiza tokens Lovable)',
+          },
+          {
+            value: 'backup',
+            label: 'Lovable AI Gateway primeiro e Google AI Studio como reserva',
+          },
+        ],
+        helpText:
+          'No modo PRINCIPAL, fotos de álbuns, chat, propostas, Reels e vídeos vão primeiro para o Google AI Studio; o Lovable entra apenas como rede de segurança automática.',
+      },
+      {
+        key: 'image_model',
+        label: 'Modelo de Fotos (Nano Banana)',
+        type: 'select',
+        required: false,
+        isSecret: false,
+        options: [
+          {
+            value: 'auto',
+            label: 'Automático (Nano Banana 2.1 → 2 Lite → Gemini 2.5 Flash Image → Pro)',
+          },
+          {
+            value: 'gemini-nano-banana-2.1',
+            label: 'Nano Banana 2.1 — Melhor custo-benefício (~US$ 0,033/foto)',
+          },
+          {
+            value: 'gemini-3.1-flash-lite-image',
+            label: 'Nano Banana 2 Lite — Ultra rápido (~US$ 0,033/foto)',
+          },
+          {
+            value: 'gemini-2.5-flash-image',
+            label: 'Gemini 2.5 Flash Image — Estável (~US$ 0,039/foto)',
+          },
+          {
+            value: 'gemini-3-pro-image-preview',
+            label: 'Nano Banana Pro — Qualidade máxima',
+          },
+        ],
+        helpText: 'Modelo usado para gerar as fotos dos Álbuns de Natal, Pets e Estúdio.',
+      },
+      {
+        key: 'text_model',
+        label: 'Modelo de Chat & Roteiros (Tier Grátis)',
+        type: 'select',
+        required: false,
+        isSecret: false,
+        options: [
+          {
+            value: 'auto',
+            label: 'Automático (Gemini 2.5 Flash → 2.5 Flash-Lite → 3 Flash Preview)',
+          },
+          {
+            value: 'gemini-2.5-flash',
+            label: 'Gemini 2.5 Flash (Tier Grátis + melhor equilíbrio)',
+          },
+          {
+            value: 'gemini-2.5-flash-lite',
+            label: 'Gemini 2.5 Flash-Lite (Tier Grátis + maior cota)',
+          },
+          {
+            value: 'gemini-3-flash-preview',
+            label: 'Gemini 3 Flash Preview (Tier Grátis + mais inteligente)',
+          },
+        ],
+        helpText: 'Chat geral, times de agentes, Reels, propostas e WhatsApp.',
+      },
     ],
-    envVars: ['GEMINI_API_KEY'],
+    envVars: ['GEMINI_API_KEY', 'GOOGLE_AI_STUDIO_API_KEY'],
     edgeFunction: 'run-squad',
     implemented: true,
-    notes: 'Os agentes usam automaticamente o Lovable AI Gateway no servidor (LOVABLE_API_KEY); opcionalmente pode validar uma chave direta.',
+    notes:
+      'Ao salvar sua API Key do Google AI Studio em modo PRINCIPAL, o app passa a usar sua chave diretamente para fotos, chat, roteiros e vídeos — com failover automático para Groq/OpenRouter/Lovable se houver pico.',
   },
   {
     id: 'higgsfield_video',
@@ -136,9 +222,9 @@ export const integrationRegistry: IntegrationDef[] = [
   },
   {
     id: 'openrouter',
-    name: 'OpenRouter (Failover Multi-IA + Imagens)',
+    name: 'OpenRouter (Multi-IA + Modelos Grátis & Imagens)',
     category: 'ai',
-    description: 'Roteador reserva para texto e imagens (Gemini Image / modelos multi-IA) quando os provedores anteriores esgotam.',
+    description: 'Roteador multi-IA com modelos gratuitos (:free) para texto e acesso econômico a Gemini Image / Flux quando precisar de reserva.',
     icon: 'sparkles',
     docsUrl: 'https://openrouter.ai/keys',
     fields: [
@@ -148,7 +234,7 @@ export const integrationRegistry: IntegrationDef[] = [
     envVars: ['OPENROUTER_API_KEY'],
     edgeFunction: 'manage-integration',
     implemented: true,
-    notes: 'Entra automaticamente quando Lovable, Google Gemini e OpenAI atingem limite de créditos.',
+    notes: 'Você pode usar modelos gratuitos (ex.: meta-llama/llama-3.3-70b-instruct:free) ou pagos econômicos.',
   },
   {
     id: 'deepseek',
@@ -168,9 +254,9 @@ export const integrationRegistry: IntegrationDef[] = [
   },
   {
     id: 'groq',
-    name: 'Groq (Failover Ultra-Rápido)',
+    name: 'Groq (Tier Grátis Ultra-Rápido)',
     category: 'ai',
-    description: 'Inferência Llama 3.3 ultra-rápida como reserva final na cascata de chat.',
+    description: 'Inferência Llama 3.3 ultra-rápida com plano GRATUITO generoso para chat, agentes e roteiros.',
     icon: 'zap',
     docsUrl: 'https://console.groq.com/keys',
     fields: [
@@ -180,7 +266,7 @@ export const integrationRegistry: IntegrationDef[] = [
     envVars: ['GROQ_API_KEY'],
     edgeFunction: 'manage-integration',
     implemented: true,
-    notes: 'Acionado automaticamente como reserva na cascata de failover de texto.',
+    notes: 'Ótimo complemento gratuito ao Google AI Studio: entra automaticamente se o Gemini atingir limite por minuto.',
   },
   {
     id: 'stripe',

@@ -2,6 +2,7 @@ import { GatewayError, PaymentRequiredError, RateLimitError, generateChatComplet
 import { createServiceClient, type AnyClient } from "../clients.server";
 import { userResponseFor } from "./shared/supabase-http.server";
 import { validateInfluencerPlanTiming } from "@/lib/influencer-quality-rules";
+import { generateChatWithFailover, shouldPreferGoogleAIStudio } from "@/lib/ai/ai-failover.server";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -88,7 +89,35 @@ async function signedImageUrl(
   return data.signedUrl;
 }
 
+function flattenPlannerMessages(
+  messages: GeminiChatMessage[],
+): Array<{ role: "system" | "user" | "assistant"; content: string }> {
+  return messages.map((m) => {
+    const role = m.role === "system" ? "system" : m.role === "assistant" ? "assistant" : "user";
+    const content =
+      typeof m.content === "string"
+        ? m.content
+        : Array.isArray(m.content)
+          ? m.content
+              .map((part) => (part && typeof part === "object" && "text" in part ? String((part as { text?: string }).text ?? "") : ""))
+              .filter(Boolean)
+              .join("\n")
+          : "";
+    return { role, content };
+  });
+}
+
 async function callPlanner(messages: GeminiChatMessage[]): Promise<{ content: string; tokens: number }> {
+  if (await shouldPreferGoogleAIStudio()) {
+    const direct = await generateChatWithFailover({
+      messages: flattenPlannerMessages(messages),
+      maxTokens: 4000,
+      temperature: 0.7,
+      jsonMode: true,
+    });
+    if (direct.ok) return { content: direct.text, tokens: direct.tokensUsed };
+  }
+
   try {
     const response = await generateChatCompletion({
       model: GEMINI_MODEL,
@@ -101,8 +130,17 @@ async function callPlanner(messages: GeminiChatMessage[]): Promise<{ content: st
     if (typeof content !== "string" || !content.trim()) throw new Error("A resposta da inteligência artificial veio vazia.");
     return { content, tokens: Number(response.usage?.total_tokens ?? 0) };
   } catch (error) {
+    if (error instanceof RateLimitError || error instanceof PaymentRequiredError || error instanceof GatewayError) {
+      const backup = await generateChatWithFailover({
+        messages: flattenPlannerMessages(messages),
+        maxTokens: 4000,
+        temperature: 0.7,
+        jsonMode: true,
+      });
+      if (backup.ok) return { content: backup.text, tokens: backup.tokensUsed };
+    }
     if (error instanceof RateLimitError) throw new Error("Muitas criações ao mesmo tempo. Espere um minuto e tente de novo.");
-    if (error instanceof PaymentRequiredError) throw new Error("A criação com IA está pausada no momento. Tente mais tarde.");
+    if (error instanceof PaymentRequiredError) throw new Error("A criação com IA está pausada no momento. Salve sua chave do Google AI Studio em Admin → Integrações.");
     if (error instanceof GatewayError) {
       console.error("plan-influencer-campaign gateway error", error.code, error.httpStatus, error.ids);
       throw new Error("A inteligência artificial não respondeu. Tente novamente em instantes.");

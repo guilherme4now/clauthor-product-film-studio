@@ -16,6 +16,7 @@ import {
   downloadDirectGoogleVeoVideo,
   generateChatWithFailover,
   pollDirectGoogleVeoJob,
+  shouldPreferGoogleAIStudio,
   startDirectGoogleVeoJob,
 } from '@/lib/ai/ai-failover.server';
 
@@ -234,6 +235,18 @@ export function parseLenientJson<T>(raw: string): { ok: true; data: T } | { ok: 
 
 export const textAIProvider: TextAIProvider = {
   async generateText({ systemPrompt, userPrompt, maxTokens = 2400, temperature = 0.4 }) {
+    if (await shouldPreferGoogleAIStudio()) {
+      const direct = await generateChatWithFailover({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        maxTokens,
+        temperature,
+      });
+      if (direct.ok) return { ok: true, text: direct.text };
+    }
+
     try {
       const response = await generateChatCompletion({
         model: TEXT_MODEL,
@@ -248,7 +261,7 @@ export const textAIProvider: TextAIProvider = {
       if (!text) return { ok: false, error: 'A IA não retornou resposta para esta etapa.' };
       return { ok: true, text };
     } catch (error) {
-      if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+      if (error instanceof RateLimitError || error instanceof PaymentRequiredError || error instanceof GatewayError) {
         const backup = await generateChatWithFailover({
           messages: [
             { role: 'system', content: systemPrompt },
@@ -272,6 +285,24 @@ export const textAIProvider: TextAIProvider = {
   }) {
     const { systemPrompt, userPrompt, maxTokens = 5600, temperature = 0.35 } = input;
     const strictSystem = `${systemPrompt}\n\nIMPORTANTE: Responda EXCLUSIVAMENTE com um objeto JSON válido (RFC 8259), sem markdown, sem comentários e sem texto fora do JSON. Mantenha os campos concisos e objetivos.`;
+
+    if (await shouldPreferGoogleAIStudio()) {
+      const direct = await generateChatWithFailover({
+        messages: [
+          { role: 'system', content: strictSystem },
+          { role: 'user', content: userPrompt },
+        ],
+        maxTokens,
+        temperature: Math.min(temperature, 0.25),
+        jsonMode: true,
+      });
+      if (direct.ok) {
+        const parsedDirect = parseLenientJson<T>(direct.text);
+        if (parsedDirect.ok) {
+          return { ok: true as const, data: parsedDirect.data, rawText: direct.text };
+        }
+      }
+    }
 
     const modelsToTry = [
       { model: TEXT_MODEL, temp: temperature },
@@ -301,7 +332,7 @@ export const textAIProvider: TextAIProvider = {
         lastError = 'Não foi possível estruturar o roteiro nesta tentativa. Tente gerar novamente.';
       } catch (error) {
         console.error('[textAIProvider.generateJson] gateway error', attempt.model, error);
-        if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+        if (error instanceof RateLimitError || error instanceof PaymentRequiredError || error instanceof GatewayError) {
           const backup = await generateChatWithFailover({
             messages: [
               { role: 'system', content: strictSystem },

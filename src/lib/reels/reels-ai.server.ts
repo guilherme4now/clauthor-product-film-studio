@@ -1,5 +1,5 @@
 import { GatewayError, PaymentRequiredError, RateLimitError, generateChatCompletion } from '@lovable.dev/ai-gateway';
-import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
+import { generateChatWithFailover, shouldPreferGoogleAIStudio } from '@/lib/ai/ai-failover.server';
 import { normalizeReelsContent, type ReelsAiRequest, type ReelsAiResult } from './reels-ai';
 
 const MODEL = 'google/gemini-3.8-flash';
@@ -62,6 +62,29 @@ function userPrompt(request: ReelsAiRequest): string {
 }
 
 export async function createReelsContent(request: ReelsAiRequest): Promise<ReelsAiResult> {
+  const tryFailoverChain = async (): Promise<ReelsAiResult | null> => {
+    const backup = await generateChatWithFailover({
+      messages: [
+        { role: 'system', content: `${SYSTEM_PROMPT}\nResponda APENAS com JSON válido contendo productionPlan, strategy, variations (${request.brief.videoCount} itens) e copies (4 itens: educativo, emocional, direto, comercial).` },
+        { role: 'user', content: userPrompt(request) },
+      ],
+      jsonMode: true,
+    });
+    if (backup.ok) {
+      let parsed: unknown = null;
+      try { parsed = JSON.parse(backup.text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { parsed = null; }
+      const content = normalizeReelsContent(parsed, request.brief.videoCount);
+      if (content) return { ok: true, content };
+      return null;
+    }
+    return { ok: false, error: backup.error };
+  };
+
+  if (await shouldPreferGoogleAIStudio()) {
+    const directRes = await tryFailoverChain();
+    if (directRes?.ok) return directRes;
+  }
+
   try {
     const response = await generateChatCompletion({
       model: MODEL,
@@ -79,25 +102,12 @@ export async function createReelsContent(request: ReelsAiRequest): Promise<Reels
     }
     return { ok: true, content };
   } catch (error) {
-    if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
-      const backup = await generateChatWithFailover({
-        messages: [
-          { role: 'system', content: `${SYSTEM_PROMPT}\nResponda APENAS com JSON válido compatível com o schema de produção de Reels.` },
-          { role: 'user', content: userPrompt(request) },
-        ],
-        jsonMode: true,
-      });
-      if (backup.ok) {
-        let parsed: unknown = null;
-        try { parsed = JSON.parse(backup.text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { parsed = null; }
-        const content = normalizeReelsContent(parsed, request.brief.videoCount);
-        if (content) return { ok: true, content };
-      } else {
-        return { ok: false, error: backup.error };
-      }
+    if (error instanceof RateLimitError || error instanceof PaymentRequiredError || error instanceof GatewayError) {
+      const backupRes = await tryFailoverChain();
+      if (backupRes) return backupRes;
     }
     if (error instanceof RateLimitError) return { ok: false, error: 'Muitas produções ao mesmo tempo. Espere um minuto e tente de novo.' };
-    if (error instanceof PaymentRequiredError) return { ok: false, error: 'Os créditos de IA acabaram nos provedores configurados. Recarregue no Lovable ou adicione uma chave reserva em Admin → Integrações.' };
+    if (error instanceof PaymentRequiredError) return { ok: false, error: 'Os créditos de IA acabaram nos provedores configurados. Salve sua chave do Google AI Studio em Admin → Integrações.' };
     if (error instanceof GatewayError) console.error('[reels-ai] gateway error', error.code, error.httpStatus, error.ids);
     else console.error('[reels-ai] unexpected error', error);
     return { ok: false, error: 'Não foi possível gerar o roteiro e as legendas agora. Tente de novo em instantes.' };

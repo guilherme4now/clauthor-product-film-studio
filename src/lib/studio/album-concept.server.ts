@@ -4,7 +4,7 @@ import {
   RateLimitError,
   generateChatCompletion,
 } from '@lovable.dev/ai-gateway';
-import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
+import { generateChatWithFailover, shouldPreferGoogleAIStudio } from '@/lib/ai/ai-failover.server';
 
 import {
   MAX_HASHTAGS,
@@ -72,6 +72,36 @@ function userPrompt(req: AlbumConceptRequest): string {
 }
 
 export async function createAlbumConcept(req: AlbumConceptRequest): Promise<AlbumConceptResult> {
+  const tryFailoverChain = async (): Promise<AlbumConceptResult | null> => {
+    const backup = await generateChatWithFailover({
+      messages: [
+        {
+          role: 'system',
+          content: `${SYSTEM_PROMPT}\nResponda APENAS com JSON válido contendo conceptName, bigIdea, tone, visualDirection, headline, tagline, callToAction, hashtags e pieces (${req.pieceCount} itens com title e caption).`,
+        },
+        { role: 'user', content: userPrompt(req) },
+      ],
+      jsonMode: true,
+    });
+    if (backup.ok) {
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(backup.text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+      } catch {
+        parsed = null;
+      }
+      const concept = normalizeAlbumConcept(parsed, req.pieceCount);
+      if (concept) return { ok: true, concept };
+      return null;
+    }
+    return { ok: false, error: backup.error };
+  };
+
+  if (await shouldPreferGoogleAIStudio()) {
+    const directRes = await tryFailoverChain();
+    if (directRes?.ok) return directRes;
+  }
+
   try {
     const response = await generateChatCompletion({
       model: MODEL,
@@ -100,33 +130,16 @@ export async function createAlbumConcept(req: AlbumConceptRequest): Promise<Albu
     }
     return { ok: true, concept };
   } catch (error) {
-    if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
-      const backup = await generateChatWithFailover({
-        messages: [
-          { role: 'system', content: `${SYSTEM_PROMPT}\nResponda APENAS com JSON válido contendo concept e pieces (${req.pieceCount} itens).` },
-          { role: 'user', content: userPrompt(req) },
-        ],
-        jsonMode: true,
-      });
-      if (backup.ok) {
-        let parsed: unknown = null;
-        try {
-          parsed = JSON.parse(backup.text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
-        } catch {
-          parsed = null;
-        }
-        const concept = normalizeAlbumConcept(parsed, req.pieceCount);
-        if (concept) return { ok: true, concept };
-      } else {
-        return { ok: false, error: backup.error };
-      }
+    if (error instanceof RateLimitError || error instanceof PaymentRequiredError || error instanceof GatewayError) {
+      const backupRes = await tryFailoverChain();
+      if (backupRes) return backupRes;
     }
     if (error instanceof RateLimitError) {
       return { ok: false, error: 'Muitas propostas ao mesmo tempo. Espere um minuto e tente de novo.' };
     }
     if (error instanceof PaymentRequiredError) {
       console.error('[album-concept] AI credits exhausted', error.ids);
-      return { ok: false, error: 'Os créditos de IA acabaram nos provedores configurados. Recarregue no Lovable ou adicione uma chave reserva em Admin → Integrações.' };
+      return { ok: false, error: 'Os créditos de IA acabaram nos provedores configurados. Salve sua chave do Google AI Studio em Admin → Integrações.' };
     }
     if (error instanceof GatewayError) {
       console.error('[album-concept] gateway error', error.code, error.httpStatus, error.ids);

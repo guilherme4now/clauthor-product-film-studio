@@ -1096,15 +1096,29 @@ function AdminContent() {
                     onClick={() => {
                       setConfigIntegration(def);
                       setConfigValues(
-                        db?.config_data ??
-                          (def.id === "evolution_whatsapp"
+                        db?.config_data
+                          ? def.id === "google_gemini"
+                            ? {
+                                routing_mode: "primary",
+                                image_model: "auto",
+                                text_model: "auto",
+                                ...db.config_data,
+                              }
+                            : db.config_data
+                          : def.id === "evolution_whatsapp"
                             ? {
                                 api_url: "https://clauthor.com",
                                 instance: "clauthor",
                                 webhook_url:
                                   "https://clauthor.com/api/public/evolution/webhook?secret=",
                               }
-                            : {}),
+                            : def.id === "google_gemini"
+                              ? {
+                                  routing_mode: "primary",
+                                  image_model: "auto",
+                                  text_model: "auto",
+                                }
+                              : {},
                       );
                       setConfigEnv(db?.environment ?? db?.config_data?.environment ?? "");
                     }}

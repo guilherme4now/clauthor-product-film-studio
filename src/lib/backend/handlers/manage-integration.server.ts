@@ -1,5 +1,6 @@
 import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
+import { invalidateBackupAICredentialsCache, resetProviderCooldowns } from "@/lib/ai/ai-failover.server";
 function isSafeExternalHttpsUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -212,44 +213,57 @@ export async function handler(req: Request): Promise<Response> {
 
       if (integrationId === "google_gemini") {
         const lovableGatewayKey = env("LOVABLE_API_KEY")?.trim();
-        const apiKey = env("GEMINI_API_KEY")?.trim() || env("GOOGLE_AI_API_KEY")?.trim() || readCfg("api_key");
+        const apiKey =
+          readCfg("api_key") ||
+          env("GEMINI_API_KEY")?.trim() ||
+          env("GOOGLE_AI_STUDIO_API_KEY")?.trim() ||
+          env("GOOGLE_AI_API_KEY")?.trim() ||
+          "";
+        const routingMode = readCfg("routing_mode") === "backup" ? "backup" : "primary";
 
-        if (lovableGatewayKey) {
-          const msg = "Conectado via Lovable AI Gateway (Google Gemini ativo no servidor).";
-          await markIntegrationConfigured(integrationId);
-          await userClient.rpc("update_integration_test_result", {
-            p_id: integrationId, p_status: "success", p_message: msg,
-          });
-          return new Response(JSON.stringify({ success: true, message: msg }), {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        if (!apiKey) {
-          const msg = "Configure LOVABLE_API_KEY no servidor ou salve uma GEMINI_API_KEY válida.";
-          await userClient.rpc("update_integration_test_result", {
-            p_id: integrationId, p_status: "failed", p_message: msg,
-          });
-          return new Response(JSON.stringify({ success: false, message: msg }), {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        try {
-          const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash?key=${encodeURIComponent(apiKey)}`,
-            { signal: AbortSignal.timeout(10000) },
-          );
-          if (!resp.ok) {
-            const msg = `Google Gemini respondeu ${resp.status}. Verifique se a chave é válida.`;
+        if (apiKey) {
+          try {
+            const resp = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash?key=${encodeURIComponent(apiKey)}`,
+              { signal: AbortSignal.timeout(10000) },
+            );
+            if (!resp.ok) {
+              const errBody = await resp.text().catch(() => "");
+              const msg = `Google AI Studio respondeu HTTP ${resp.status}. Verifique se a API Key (AIza...) está ativa. ${errBody.slice(0, 120)}`.trim();
+              await userClient.rpc("update_integration_test_result", {
+                p_id: integrationId, p_status: "failed", p_message: msg,
+              });
+              return new Response(JSON.stringify({ success: false, message: msg }), {
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
+              });
+            }
+            invalidateBackupAICredentialsCache();
+            resetProviderCooldowns();
+            const modeLabel =
+              routingMode === "backup"
+                ? "Reserva automática (Lovable primeiro)"
+                : "PRINCIPAL (fotos, chat, roteiros e vídeos priorizam Google AI Studio)";
+            const msg = `Google AI Studio conectado e validado! Modo ativo: ${modeLabel}.`;
+            await markIntegrationConfigured(integrationId);
             await userClient.rpc("update_integration_test_result", {
-              p_id: integrationId, p_status: "failed", p_message: msg,
+              p_id: integrationId, p_status: "success", p_message: msg,
+            });
+            return new Response(JSON.stringify({ success: true, message: msg }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          } catch {
+            const msg = "A API do Google AI Studio não respondeu dentro do prazo. Tente novamente.";
+            await userClient.rpc("update_integration_test_result", {
+              p_id: integrationId, p_status: "error", p_message: msg,
             });
             return new Response(JSON.stringify({ success: false, message: msg }), {
               headers: { ...corsHeaders, "Content-Type": "application/json" },
             });
           }
-          const msg = "Conexão realizada com sucesso.";
+        }
+
+        if (lovableGatewayKey) {
+          const msg = "Sem chave própria do Google AI Studio — operando via Lovable AI Gateway. Cole sua API Key de aistudio.google.com/apikey acima para usar Google AI Studio como principal.";
           await markIntegrationConfigured(integrationId);
           await userClient.rpc("update_integration_test_result", {
             p_id: integrationId, p_status: "success", p_message: msg,
@@ -257,15 +271,15 @@ export async function handler(req: Request): Promise<Response> {
           return new Response(JSON.stringify({ success: true, message: msg }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
-        } catch {
-          const msg = "A API do Google Gemini não respondeu dentro do prazo. Tente novamente.";
-          await userClient.rpc("update_integration_test_result", {
-            p_id: integrationId, p_status: "error", p_message: msg,
-          });
-          return new Response(JSON.stringify({ success: false, message: msg }), {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
         }
+
+        const msg = "Cole uma API Key do Google AI Studio (aistudio.google.com/apikey) ou configure LOVABLE_API_KEY no servidor.";
+        await userClient.rpc("update_integration_test_result", {
+          p_id: integrationId, p_status: "failed", p_message: msg,
+        });
+        return new Response(JSON.stringify({ success: false, message: msg }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
       }
 
       if (integrationId === "stripe") {
@@ -477,7 +491,9 @@ export async function handler(req: Request): Promise<Response> {
           status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      return new Response(JSON.stringify({ success: true, message: "Configuração salva." }), {
+      invalidateBackupAICredentialsCache();
+      resetProviderCooldowns();
+      return new Response(JSON.stringify({ success: true, message: "Configuração salva e aplicada imediatamente." }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -491,6 +507,8 @@ export async function handler(req: Request): Promise<Response> {
           status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      invalidateBackupAICredentialsCache();
+      resetProviderCooldowns();
       return new Response(JSON.stringify({ success: true, message: "Configuração removida." }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

@@ -251,70 +251,90 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
     let lastError = 'Não foi possível iniciar a animação de vídeo agora.';
     let sawPaymentOrRateLimit = false;
 
-    const gatewayAttempts: Array<{
-      model: 'google/veo-3.1-fast' | 'google/veo-3.1-lite';
-      durationSeconds: number;
-      resolution: '720p' | '1080p';
-    }> = [
-      { model: 'google/veo-3.1-fast', durationSeconds: 6, resolution: '720p' },
-      { model: 'google/veo-3.1-lite', durationSeconds: 6, resolution: '720p' },
-      { model: 'google/veo-3.1-fast', durationSeconds: 8, resolution: '720p' },
-    ];
+    const creds = await loadBackupAICredentials();
+    const preferGoogleDirect = Boolean(creds.googleGeminiKey && creds.googleGeminiPriority === 'primary');
 
-    for (const attempt of gatewayAttempts) {
+    // When Google AI Studio is configured as primary, try Direct Google Veo first (falls back cleanly if key is free-tier).
+    if (preferGoogleDirect && creds.googleGeminiKey) {
       try {
-        const job = await generateVideo({
-          model: attempt.model,
-          instances: [{ prompt, image }],
-          parameters: {
-            aspectRatio: data.aspectRatio,
-            durationSeconds: attempt.durationSeconds,
-            resolution: attempt.resolution,
-            personGeneration: 'allow_adult',
-            sampleCount: 1,
-            generateAudio: false,
-            negativePrompt,
+        jobId = await startDirectGoogleVeoJob({
+          prompt,
+          durationSeconds: 6,
+          aspectRatio: data.aspectRatio,
+          negativePrompt,
+          productImage: {
+            bytesBase64Encoded: image.bytesBase64Encoded,
+            mimeType: image.mimeType ?? 'image/jpeg',
           },
         });
-        if (job.id) {
-          jobId = job.id;
-          break;
-        }
       } catch (err) {
-        if (err instanceof PaymentRequiredError) {
-          sawPaymentOrRateLimit = true;
-          lastError = 'Os créditos de vídeo do gateway principal pausaram temporariamente.';
-          break;
-        }
-        if (err instanceof RateLimitError) {
-          sawPaymentOrRateLimit = true;
-          lastError = 'Muitos vídeos sendo animados ao mesmo tempo. Tentando provedor reserva…';
-          break;
-        }
-        if (err instanceof GatewayError) {
-          lastError = err.message || lastError;
-        } else if (err instanceof Error) {
-          lastError = err.message;
+        lastError = err instanceof Error ? err.message : lastError;
+      }
+    }
+
+    if (!jobId) {
+      const gatewayAttempts: Array<{
+        model: 'google/veo-3.1-fast' | 'google/veo-3.1-lite';
+        durationSeconds: number;
+        resolution: '720p' | '1080p';
+      }> = [
+        { model: 'google/veo-3.1-fast', durationSeconds: 6, resolution: '720p' },
+        { model: 'google/veo-3.1-lite', durationSeconds: 6, resolution: '720p' },
+        { model: 'google/veo-3.1-fast', durationSeconds: 8, resolution: '720p' },
+      ];
+
+      for (const attempt of gatewayAttempts) {
+        try {
+          const job = await generateVideo({
+            model: attempt.model,
+            instances: [{ prompt, image }],
+            parameters: {
+              aspectRatio: data.aspectRatio,
+              durationSeconds: attempt.durationSeconds,
+              resolution: attempt.resolution,
+              personGeneration: 'allow_adult',
+              sampleCount: 1,
+              generateAudio: false,
+              negativePrompt,
+            },
+          });
+          if (job.id) {
+            jobId = job.id;
+            break;
+          }
+        } catch (err) {
+          if (err instanceof PaymentRequiredError) {
+            sawPaymentOrRateLimit = true;
+            lastError = 'Os créditos de vídeo do gateway principal pausaram temporariamente.';
+            break;
+          }
+          if (err instanceof RateLimitError) {
+            sawPaymentOrRateLimit = true;
+            lastError = 'Muitos vídeos sendo animados ao mesmo tempo. Tentando provedor reserva…';
+            break;
+          }
+          if (err instanceof GatewayError) {
+            lastError = err.message || lastError;
+          } else if (err instanceof Error) {
+            lastError = err.message;
+          }
         }
       }
     }
 
-    // Failover to Google Direct Veo API when configured in Admin -> Integrações
-    if (!jobId) {
+    // Failover to Google Direct Veo API when not already attempted first
+    if (!jobId && !preferGoogleDirect && creds.googleGeminiKey) {
       try {
-        const creds = await loadBackupAICredentials();
-        if (creds.googleGeminiKey) {
-          jobId = await startDirectGoogleVeoJob({
-            prompt,
-            durationSeconds: 6,
-            aspectRatio: data.aspectRatio,
-            negativePrompt,
-            productImage: {
-              bytesBase64Encoded: image.bytesBase64Encoded,
-              mimeType: image.mimeType ?? 'image/jpeg',
-            },
-          });
-        }
+        jobId = await startDirectGoogleVeoJob({
+          prompt,
+          durationSeconds: 6,
+          aspectRatio: data.aspectRatio,
+          negativePrompt,
+          productImage: {
+            bytesBase64Encoded: image.bytesBase64Encoded,
+            mimeType: image.mimeType ?? 'image/jpeg',
+          },
+        });
       } catch (err) {
         lastError = err instanceof Error ? err.message : lastError;
       }
