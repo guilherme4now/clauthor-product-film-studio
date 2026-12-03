@@ -18,11 +18,17 @@ import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
-  Clapperboard, Clock, Compass,
+  Clapperboard, Clock, Coins, Compass,
   CreditCard, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
-  Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck, Sparkles,
+  Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
   TrendingUp, UserRound, Video, X, Zap,
 } from 'lucide-react';
+import {
+  IconContactSheet,
+  IconFrame,
+  IconIdentityMark,
+  IconPetMark,
+} from '@/components/studio/studio-icons';
 import { supabase } from '@/lib/supabase';
 import { useAuthGuard } from '@/lib/auth-guard';
 import { productSquads, type TeamTemplate } from '@/lib/product-squads-data';
@@ -1137,26 +1143,26 @@ function SpaceContent() {
   const legalTeam = allTeams.find((t) => t.id === 'squad-juridico');
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
-    'ad-video': 'Vídeo Publicitário IA',
+    'ad-video': 'Vídeo Publicitário',
     library: 'Biblioteca de Conhecimento',
-    studio: 'Pacote de Natal & Álbum',
-    influencer: 'Time de Influencer IA',
-    reels: 'Time de Produção de Reels IA',
+    studio: 'Estúdio de Álbuns',
+    influencer: 'Influencer IA',
+    reels: 'Reels 9:16',
     briefing: selectedNeed?.title ?? 'Briefing',
     preview: 'Revisar antes de começar',
     execution: PHASE_TEXT[executionPhase],
-    explore: 'Times de IA',
+    explore: 'Times',
     integrations: 'Integrações',
-    account: 'Conta',
-    agents: 'Times de IA',
-    history: 'Histórico de conversas',
+    account: 'Conta & Brand Kit',
+    agents: 'Times',
+    history: 'Histórico',
     activity: 'Acompanhamento',
   };
 
   const workspaceChips = (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} data-tour="workspace-chips">
-      <div className="ms-credit-chip" title="Créditos para gerar vídeos">
-        <Sparkles size={12} /><span>{profile.credits} créditos</span>
+      <div className="ms-credit-chip" title="Créditos disponíveis para vídeos e álbuns">
+        <Coins size={12} strokeWidth={1.7} /><span>{profile.credits} créditos</span>
       </div>
       <div className={cn('ms-token-chip', tokenPercent >= 80 && 'is-warning', tokenPercent >= 95 && 'is-critical')} title={TOKEN_TOOLTIP}>
         <Zap size={11} />
@@ -1384,8 +1390,8 @@ function SpaceContent() {
 
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
-                  <h2>O que vamos criar hoje?</h2>
-                  <p>Clique no que deseja criar ou descreva sua ideia abaixo.</p>
+                  <h2>Olá, {firstName}. O que vamos criar hoje?</h2>
+                  <p>Escolha um estúdio visual abaixo ou arraste uma foto direto na caixa de mensagem.</p>
                 </div>
               )}
 
@@ -1421,7 +1427,7 @@ function SpaceContent() {
                         ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
                         : view === 'studio'
                           ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
-                          : 'Peça uma foto de influencer, vídeo publicitário, álbum de pets ou arraste uma foto…'
+                          : 'Descreva sua ideia, peça um álbum de Natal ou arraste uma foto do produto…'
                     }
                     rows={1}
                     disabled={routing}
@@ -1552,37 +1558,78 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
-                    {/* Ultra-minimalist icon-first creation dock */}
-                    <div className="ms-create-dock" role="group" aria-label="Criar agora no chat">
-                      <button type="button" className="ms-create-chip" onClick={openAdTeamInChat} title="Criar vídeo publicitário e anúncio comercial">
-                        <Film size={14} strokeWidth={1.65} aria-hidden="true" />
-                        <span>Vídeo Publicitário</span>
-                      </button>
-                      <button type="button" className="ms-create-chip" onClick={openInfluencerInChat} title="Criar foto ou vídeo com apresentador Influencer IA">
-                        <UserRound size={14} strokeWidth={1.65} aria-hidden="true" />
-                        <span>Influencer IA</span>
-                      </button>
+                    {/* Playful Visual Album Showcase — real photo fans that open smoothly on hover */}
+                    <div className="ms-visual-studio-grid" role="group" aria-label="Álbuns visuais em destaque">
                       <button
                         type="button"
-                        className="ms-create-chip"
+                        className="ms-visual-studio-card"
+                        onClick={openStudioInChat}
+                        title="Suba 1 foto e gere cenários de Natal prontos para postar"
+                      >
+                        <div className="ms-photo-fan" aria-hidden="true">
+                          <img
+                            src="/images/gallery/Embalagem_Funko_Casal_Natalino.png"
+                            alt=""
+                            className="ms-photo-fan-back"
+                            loading="lazy"
+                          />
+                          <img
+                            src="/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png"
+                            alt=""
+                            className="ms-photo-fan-front"
+                            loading="lazy"
+                          />
+                        </div>
+                        <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">EM DESTAQUE</span>
+                          <strong>Álbum de Natal</strong>
+                          <span>1 foto do produto ou família → ensaio completo</span>
+                        </div>
+                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        className="ms-visual-studio-card"
                         onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')}
                         title="Substituir pelo seu gato ou cachorro em 9 cenários exclusivos"
                       >
-                        <PawPrint size={14} strokeWidth={1.65} aria-hidden="true" />
-                        <span>Álbum de Pets</span>
+                        <div className="ms-photo-fan" aria-hidden="true">
+                          <img
+                            src="/images/pets/pet-bolas-natal-gato.jpg"
+                            alt=""
+                            className="ms-photo-fan-back"
+                            loading="lazy"
+                          />
+                          <img
+                            src="/images/pets/pet-bengalas-neve-cachorro.jpg"
+                            alt=""
+                            className="ms-photo-fan-front"
+                            loading="lazy"
+                          />
+                        </div>
+                        <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">9 CENÁRIOS</span>
+                          <strong>Álbum de Pets</strong>
+                          <span>Seu gato ou cachorro em cenários de estúdio</span>
+                        </div>
+                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
-                      <button
-                        type="button"
-                        className="ms-create-chip"
-                        onClick={openStudioInChat}
-                        title="Criar álbum de Natal e campanhas de produto"
-                      >
-                        <Gift size={14} strokeWidth={1.65} aria-hidden="true" />
-                        <span>Álbum de Natal</span>
+                    </div>
+
+                    {/* Crisp tactile creation dock for Video, Reels, Influencer and extra albums */}
+                    <div className="ms-create-dock" role="group" aria-label="Criar agora no chat">
+                      <button type="button" className="ms-create-chip" onClick={openAdTeamInChat} title="Criar vídeo publicitário e anúncio comercial">
+                        <IconFrame size={14} strokeWidth={1.55} />
+                        <span>Vídeo Publicitário</span>
                       </button>
                       <button type="button" className="ms-create-chip" onClick={openReelsInChat} title="Criar roteiros e vídeos verticais 9:16">
-                        <Clapperboard size={14} strokeWidth={1.65} aria-hidden="true" />
+                        <IconContactSheet size={14} strokeWidth={1.55} />
                         <span>Reels 9:16</span>
+                      </button>
+                      <button type="button" className="ms-create-chip" onClick={openInfluencerInChat} title="Criar foto ou vídeo com apresentador Influencer IA">
+                        <IconIdentityMark size={14} strokeWidth={1.55} />
+                        <span>Influencer IA</span>
                       </button>
                       {extraAdminAlbums.slice(0, 3).map((album) => (
                         <button
@@ -1592,7 +1639,7 @@ function SpaceContent() {
                           onClick={() => openStudioAlbumInChat(album.id, album.title)}
                           title={`${album.title} (${album.scenes.length} cenários)`}
                         >
-                          <Images size={14} strokeWidth={1.65} aria-hidden="true" />
+                          <Images size={14} strokeWidth={1.55} aria-hidden="true" />
                           <span>{album.title}</span>
                         </button>
                       ))}
@@ -1601,12 +1648,45 @@ function SpaceContent() {
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
                         onClick={() => setShowMoreSuggestions((prev) => !prev)}
                         aria-expanded={showMoreSuggestions}
-                        title="Ver mais modelos e times"
+                        title="Ver mais modelos e finanças"
                       >
                         <Plus size={14} strokeWidth={1.65} aria-hidden="true" />
                         <span>{showMoreSuggestions ? 'Menos' : 'Mais'}</span>
                       </button>
                     </div>
+
+                    {/* Cohesive 3-step ecosystem guide so every menu item makes instant sense */}
+                    {!showMoreSuggestions && (
+                      <div className="ms-ecosystem-strip" aria-label="Como o ClauThor funciona junto">
+                        <button type="button" className="ms-eco-step" onClick={() => setView('account')}>
+                          <span className="ms-eco-num">1</span>
+                          <div>
+                            <strong>Brand Kit na Conta</strong>
+                            <span>Salve logo e @ uma vez</span>
+                          </div>
+                        </button>
+                        <span className="ms-eco-sep" aria-hidden="true">→</span>
+                        <button type="button" className="ms-eco-step" onClick={() => setView('library')}>
+                          <span className="ms-eco-num">2</span>
+                          <div>
+                            <strong>Produtos na Biblioteca</strong>
+                            <span>Memória que o time usa</span>
+                          </div>
+                        </button>
+                        <span className="ms-eco-sep" aria-hidden="true">→</span>
+                        <button
+                          type="button"
+                          className="ms-eco-step"
+                          onClick={() => composerInputRef.current?.focus()}
+                        >
+                          <span className="ms-eco-num">3</span>
+                          <div>
+                            <strong>Criar &amp; aprovar aqui</strong>
+                            <span>Tudo nasce no chat</span>
+                          </div>
+                        </button>
+                      </div>
+                    )}
 
                     {showMoreSuggestions && (
                       <>
@@ -1764,11 +1844,11 @@ function SpaceContent() {
                           <button
                             type="button"
                             className="ms-mission-card"
-                            onClick={() => applyTemplatePrompt('Atue como meu CFO: faça um raio-X de lucro e margem do meu negócio, calcule ponto de equilíbrio e aponte onde aumentar a margem líquida imediatamente.')}
+                            onClick={() => applyTemplatePrompt('Atue como meu Diretor Financeiro: faça um raio-X de lucro e margem do meu negócio, calcule ponto de equilíbrio e aponte onde aumentar a margem líquida imediatamente.')}
                           >
                             <span className="ms-mission-icon"><BarChart3 size={16} /></span>
                             <div>
-                              <em className="ms-mission-tag">CFO · LUCRO</em>
+                              <em className="ms-mission-tag">FINANÇAS · LUCRO</em>
                               <strong>Raio-X de Lucro &amp; Precificação</strong>
                               <span>Margem líquida, markup real e ponto de equilíbrio</span>
                             </div>
@@ -1780,7 +1860,7 @@ function SpaceContent() {
                           >
                             <span className="ms-mission-icon"><TrendingUp size={16} /></span>
                             <div>
-                              <em className="ms-mission-tag">CFO · ESCALA</em>
+                              <em className="ms-mission-tag">FINANÇAS · ESCALA</em>
                               <strong>Simulador de Escala, CAC &amp; ROAS</strong>
                               <span>Projeção financeira antes de investir em anúncios</span>
                             </div>
@@ -1792,7 +1872,7 @@ function SpaceContent() {
                           >
                             <span className="ms-mission-icon"><CreditCard size={16} /></span>
                             <div>
-                              <em className="ms-mission-tag">CFO · CAIXA</em>
+                              <em className="ms-mission-tag">FINANÇAS · CAIXA</em>
                               <strong>Blindagem de Caixa &amp; Corte de Custos</strong>
                               <span>Plano de 30 dias para proteger margem e liquidez</span>
                             </div>
@@ -1906,7 +1986,7 @@ function SpaceContent() {
                           </button>
                         ) : isSubscribed ? (
                           <button className="ms-agent-card-btn" onClick={() => openTeam(team)}>
-                            <Sparkles size={13} /> Iniciar
+                            Iniciar <ArrowRight size={13} />
                           </button>
                         ) : (
                           <button className="ms-agent-card-btn ms-agent-card-btn-outline" onClick={() => setHiringTeam(team)}>

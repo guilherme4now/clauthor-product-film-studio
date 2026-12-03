@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type ComponentType } from 'react';
 import Link from '@/lib/next-compat/link';
 import Image from '@/lib/next-compat/image';
 import { usePathname, useRouter, useSearchParams } from '@/lib/next-compat/navigation';
@@ -18,7 +18,6 @@ import {
   Bell,
   LogOut,
   User,
-  Sparkles,
   ShieldCheck,
   MessageSquare,
   History,
@@ -39,6 +38,11 @@ import {
   Film,
   BookOpen,
 } from 'lucide-react';
+import {
+  IconDialogue,
+  IconIdentityMark,
+  IconOrchestStack,
+} from '@/components/studio/studio-icons';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
 import { supabase } from '@/lib/supabase';
@@ -47,7 +51,7 @@ import clauthorSymbol from '@/assets/clauthor-symbol-white-red.png.asset.json';
 type NavItem = {
   label: string;
   href: string;
-  icon: typeof LayoutDashboard;
+  icon: ComponentType<{ size?: number; strokeWidth?: number }>;
   badge?: string;
   roles?: string[];
   comingSoon?: boolean;
@@ -68,31 +72,34 @@ const adminNav: NavItem[] = [
 ];
 
 const userNav: NavItem[] = [
-  { label: 'Início', href: '/space?view=home', icon: MessageSquare },
+  { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Times de IA', href: '/space?view=agents', icon: CircleUserRound },
+  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
   { label: 'Histórico', href: '/space?view=history', icon: History },
-  { label: 'Conta', href: '/space?view=account', icon: User },
+  { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
 
 const SIDEBAR_NEWS = [
   {
-    tag: 'NOVO',
-    title: 'Álbum de Pets (Gato & Cachorro)',
-    desc: 'Coloque seu pet em 9 cenários exclusivos de estúdio direto no chat.',
+    tag: 'NATAL',
+    title: 'Álbum de Natal',
+    desc: '1 foto do produto ou da família gera ensaios prontos para postar.',
+    href: '/space?view=studio&album=album-natal',
+    thumb: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png',
+  },
+  {
+    tag: 'PETS',
+    title: 'Álbum de Pets',
+    desc: 'Seu gato ou cachorro em 9 cenários exclusivos de estúdio.',
     href: '/space?view=studio&album=album-pets',
+    thumb: '/images/pets/pet-bengalas-neve-cachorro.jpg',
   },
   {
-    tag: 'EM ALTA',
-    title: 'Time Publicitário no Chat',
-    desc: 'Crie anúncios, campanhas e vídeos publicitários direto na conversa.',
+    tag: 'VÍDEO',
+    title: 'Time Publicitário',
+    desc: 'Storyboard e vídeo comercial direto na conversa.',
     href: '/space?view=home&team=time-publicitario',
-  },
-  {
-    tag: 'POPULAR',
-    title: 'Reels Studio 9:16 IA',
-    desc: 'Gere roteiros e exporte vídeos verticais com sua marca.',
-    href: '/space?view=reels',
+    thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.png',
   },
 ];
 
@@ -121,15 +128,15 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       home: 'Chat',
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',
-      studio: 'Criação Sazonal',
-      agents: 'Times de IA',
+      studio: 'Estúdio de Álbuns',
+      agents: 'Times',
       history: 'Histórico',
       activity: 'Acompanhamento',
       influencer: 'Influencer IA',
-      reels: 'Time de Conteúdo',
-      explore: 'Times de IA',
+      reels: 'Reels 9:16',
+      explore: 'Times',
       integrations: 'Integrações',
-      account: 'Conta',
+      account: 'Conta & Brand Kit',
       briefing: 'Briefing',
       preview: 'Revisão',
       execution: 'Execução',
@@ -382,16 +389,25 @@ export function AppShell({
         </nav>
 
         {variant === 'user' && (
-          <div className="app-sidebar-news" aria-label="Novidades da plataforma">
+          <div className="app-sidebar-news" aria-label="Destaques do estúdio">
             <Link href={SIDEBAR_NEWS[newsIndex].href} className="app-sidebar-news-card" onClick={closeMobile}>
-              <div className="app-sidebar-news-top">
+              <div className="app-sidebar-news-media">
+                <img
+                  src={SIDEBAR_NEWS[newsIndex].thumb}
+                  alt={SIDEBAR_NEWS[newsIndex].title}
+                  loading="lazy"
+                />
                 <span className="app-sidebar-news-badge">{SIDEBAR_NEWS[newsIndex].tag}</span>
-                <ArrowUpRight size={13} className="app-sidebar-news-arrow" />
               </div>
-              <strong className="app-sidebar-news-title">{SIDEBAR_NEWS[newsIndex].title}</strong>
-              <p className="app-sidebar-news-desc">{SIDEBAR_NEWS[newsIndex].desc}</p>
+              <div className="app-sidebar-news-body">
+                <div className="app-sidebar-news-top">
+                  <strong className="app-sidebar-news-title">{SIDEBAR_NEWS[newsIndex].title}</strong>
+                  <ArrowUpRight size={13} className="app-sidebar-news-arrow" />
+                </div>
+                <p className="app-sidebar-news-desc">{SIDEBAR_NEWS[newsIndex].desc}</p>
+              </div>
             </Link>
-            <div className="app-sidebar-news-dots" role="tablist" aria-label="Alternar novidade">
+            <div className="app-sidebar-news-dots" role="tablist" aria-label="Alternar destaque">
               {SIDEBAR_NEWS.map((item, idx) => (
                 <button
                   key={item.title}
@@ -406,9 +422,10 @@ export function AppShell({
             <Link
               href="/space?view=account"
               onClick={closeMobile}
-              className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ff1a3a] to-[#d41230] px-3 py-2 text-[11px] font-bold text-white shadow-[0_6px_20px_rgba(255,26,58,0.28)] transition hover:brightness-110"
+              className="app-sidebar-plan-cta"
             >
-              <Sparkles size={12} /> Fazer Upgrade · Ver planos
+              <span>Planos &amp; Créditos</span>
+              <ArrowUpRight size={12} />
             </Link>
           </div>
         )}

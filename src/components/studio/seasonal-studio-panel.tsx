@@ -18,14 +18,17 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Square,
   SquareStop,
-  Upload,
   Users,
-  Wand2,
   X,
 } from 'lucide-react';
+import {
+  IconContactSheet,
+  IconFrame,
+  IconPetMark,
+  IconUploadTray,
+} from '@/components/studio/studio-icons';
 import {
   BUILTIN_STUDIO_ALBUMS,
   NATAL_ALBUM_ID,
@@ -115,18 +118,18 @@ function BeforeAfterSlider({
         <img src={beforeSrc} alt={`Antes — ${alt}`} className="h-full w-full object-cover" />
       </div>
       <div
-        className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#ff1a3a] shadow-[0_0_12px_rgba(255,26,58,0.8)]"
+        className="pointer-events-none absolute top-0 bottom-0 w-px bg-white/85 shadow-[0_0_16px_rgba(255,255,255,0.45)]"
         style={{ left: `${pos}%` }}
       >
-        <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-[#ff1a3a] text-white shadow-lg">
+        <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-full border border-black/15 bg-white text-[#09090b] shadow-lg">
           <SlidersHorizontal size={12} />
         </span>
       </div>
-      <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/72 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+      <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/72 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
         {beforeLabel}
       </span>
-      <span className="pointer-events-none absolute top-2 right-2 rounded-full bg-[#ff1a3a]/90 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
-        Depois · IA
+      <span className="pointer-events-none absolute top-2 right-2 rounded-full bg-white/92 px-2.5 py-0.5 text-[10px] font-semibold text-[#09090b] backdrop-blur-sm">
+        Depois · Estúdio
       </span>
       <input
         type="range"
@@ -574,8 +577,8 @@ export function SeasonalStudioPanel({
       <div className="seas-header">
         <div>
           <span className="seas-eyebrow">
-            {isPetMode ? <PawPrint size={12} /> : <Gift size={12} />}
-            {activeAlbum ? activeAlbum.title.toUpperCase() : 'ESTÚDIO DE ÁLBUNS NO CHAT'}
+            {isPetMode ? <IconPetMark size={13} /> : <IconContactSheet size={13} />}
+            {activeAlbum ? activeAlbum.title.toUpperCase() : 'ESTÚDIO DE ÁLBUNS'}
           </span>
           <h2>
             {isPetMode
@@ -584,10 +587,34 @@ export function SeasonalStudioPanel({
           </h2>
           <p>
             {isPetMode
-              ? 'Todos os cenários já vêm com prompt preparado para substituir pelo seu pet (gato ou cachorro), mantendo pelagem, olhar e expressão reais.'
-              : 'Escolha o álbum, defina o formato (Reels, Stories ou Feed) e dispare os cenários com 1 clique.'}
+              ? 'Todos os cenários preservam pelagem, olhar e expressão reais do seu pet.'
+              : 'Escolha o álbum, suba 1 foto de referência e gere os cenários prontos para Reels, Stories ou Feed.'}
           </p>
         </div>
+
+        {/* Live 3-step visual journey tracker */}
+        {studioTab === 'scenes' && (
+          <div className="seas-journey-bar" aria-label="Etapas do álbum">
+            <div className="seas-journey-step is-done">
+              <span className="seas-journey-badge"><Check size={11} /></span>
+              <span><strong>1. Álbum:</strong> {activeAlbum?.title ?? 'Selecionado'}</span>
+            </div>
+            <span className="seas-journey-line" aria-hidden="true" />
+            <div className={`seas-journey-step ${uploadedBase64 ? 'is-done' : 'is-current'}`}>
+              <span className="seas-journey-badge">{uploadedBase64 ? <Check size={11} /> : '2'}</span>
+              <span><strong>2. Sua foto:</strong> {uploadedBase64 ? 'Pronta' : 'Envie 1 foto'}</span>
+            </div>
+            <span className="seas-journey-line" aria-hidden="true" />
+            <div className={`seas-journey-step ${generatedResults.length > 0 ? 'is-done' : uploadedBase64 ? 'is-current' : ''}`}>
+              <span className="seas-journey-badge">{generatedResults.length > 0 ? <Check size={11} /> : '3'}</span>
+              <span>
+                <strong>3. Resultado:</strong>{' '}
+                {generatedResults.length > 0 ? `${generatedResults.length} pronta${generatedResults.length > 1 ? 's' : ''}` : 'Compare e baixe'}
+              </span>
+            </div>
+          </div>
+        )}
+
         <div className="cps-studio-tabs" role="tablist" aria-label="Modos do Estúdio de Criação">
           <button
             type="button"
@@ -596,7 +623,7 @@ export function SeasonalStudioPanel({
             className={`cps-studio-tab${studioTab === 'scenes' ? ' is-active' : ''}`}
             onClick={() => setStudioTab('scenes')}
           >
-            <Sparkles size={14} /> Álbuns &amp; Cenários
+            <IconContactSheet size={14} /> Álbuns &amp; Cenários
           </button>
           <button
             type="button"
@@ -650,9 +677,9 @@ export function SeasonalStudioPanel({
                   }}
                 >
                   {album.subjectType === 'pet' ? (
-                    <PawPrint size={13} strokeWidth={1.7} />
+                    <IconPetMark size={13} strokeWidth={1.6} />
                   ) : (
-                    <Gift size={13} strokeWidth={1.7} />
+                    <Gift size={13} strokeWidth={1.6} />
                   )}
                   <span>{album.title}</span>
                   <em>{album.scenes.length}</em>
@@ -802,7 +829,7 @@ export function SeasonalStudioPanel({
                     handleFileChange(e.dataTransfer.files?.[0]);
                   }}
                 >
-                  <Upload size={20} strokeWidth={1.65} />
+                  <IconUploadTray size={22} strokeWidth={1.5} />
                   <strong>
                     {isPetMode
                       ? 'Clique ou arraste a foto do seu gato ou cachorro'
@@ -820,7 +847,7 @@ export function SeasonalStudioPanel({
               <div className="seas-pack-launcher">
                 <div className="seas-pack-launcher-info">
                   <strong>
-                    <Sparkles size={13} /> Pacote em lote ({selectedPackCount} cenários selecionados)
+                    <IconFrame size={13} /> Pacote em lote ({selectedPackCount} cenários selecionados)
                   </strong>
                   <span>
                     Entrega em <b>{deliverAllFormats ? 'Reels + Stories + Feed' : activeFormatSpec.label}</b>
@@ -843,7 +870,7 @@ export function SeasonalStudioPanel({
                     disabled={isBusy || albumScenes.length === 0}
                     onClick={handleTriggerFullPack}
                   >
-                    <Wand2 size={13} />
+                    <IconFrame size={13} />
                     {uploadedBase64
                       ? `Gerar ${selectedPackCount} cenários`
                       : `Enviar foto e gerar ${selectedPackCount} artes`}
@@ -1065,7 +1092,7 @@ export function SeasonalStudioPanel({
                           </>
                         ) : (
                           <>
-                            <Wand2 size={13} />{' '}
+                            <IconFrame size={13} />{' '}
                             {isPetMode ? 'Colocar meu pet aqui' : `Gerar só esta (${activeFormatSpec.shortLabel})`}
                           </>
                         )}

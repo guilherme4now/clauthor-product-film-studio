@@ -9123,8 +9123,123 @@
 }
 
 /* =====================================================================
-   MINIMALIST ICON-FIRST CREATION DOCK & DYNAMIC ALBUM PILLS
+   PLAYFUL VISUAL STUDIO SHOWCASE, CREATION DOCK & ECOSYSTEM GUIDE
    ===================================================================== */
+.ms-visual-studio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.ms-visual-studio-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  background: color-mix(in srgb, var(--surface) 84%, var(--bg));
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 240ms ease;
+}
+
+.ms-visual-studio-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-2);
+  background: var(--surface-2);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24);
+}
+
+.ms-photo-fan {
+  position: relative;
+  width: 60px;
+  height: 54px;
+  flex-shrink: 0;
+}
+
+.ms-photo-fan img {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  width: 44px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: #09090b;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-photo-fan-back {
+  transform: rotate(-7deg) translate(-4px, 1px);
+  opacity: 0.88;
+}
+
+.ms-photo-fan-front {
+  transform: rotate(4deg) translate(6px, -1px);
+  z-index: 2;
+}
+
+.ms-visual-studio-card:hover .ms-photo-fan-back {
+  transform: rotate(-14deg) translate(-8px, -2px) scale(1.03);
+  opacity: 1;
+}
+
+.ms-visual-studio-card:hover .ms-photo-fan-front {
+  transform: rotate(9deg) translate(10px, -3px) scale(1.05);
+}
+
+.ms-visual-studio-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ms-visual-studio-kicker {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+
+.ms-visual-studio-meta strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.ms-visual-studio-meta span:last-child {
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.35;
+}
+
+.ms-visual-studio-arrow {
+  color: var(--text-3);
+  flex-shrink: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+}
+
+.ms-visual-studio-card:hover .ms-visual-studio-arrow {
+  color: var(--text);
+  transform: translateX(3px);
+}
+
 .ms-create-dock {
   display: flex;
   flex-wrap: wrap;
@@ -9180,6 +9295,183 @@
 .ms-create-chip.is-subtle.is-open {
   color: var(--text);
   border-style: solid;
+}
+
+.ms-ecosystem-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  max-width: 720px;
+  margin: 4px auto 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+
+.ms-eco-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.ms-eco-step:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.ms-eco-num {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border-2);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.ms-eco-step:hover .ms-eco-num {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.ms-eco-step strong {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.ms-eco-step span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--text-3);
+  line-height: 1.25;
+}
+
+.ms-eco-sep {
+  color: var(--text-3);
+  font-size: 12px;
+  opacity: 0.55;
+  user-select: none;
+}
+
+@media (max-width: 680px) {
+  .ms-visual-studio-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ms-ecosystem-strip {
+    justify-content: flex-start;
+  }
+
+  .ms-eco-sep {
+    display: none;
+  }
+}
+
+/* Live 3-step journey tracker in SeasonalStudioPanel */
+.seas-journey-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+
+.seas-journey-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.seas-journey-step strong {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.seas-journey-step.is-current {
+  color: var(--text);
+}
+
+.seas-journey-step.is-current strong {
+  color: var(--text);
+}
+
+.seas-journey-step.is-done {
+  color: var(--text-2);
+}
+
+.seas-journey-badge {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.seas-journey-step.is-current .seas-journey-badge {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.seas-journey-step.is-done .seas-journey-badge {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.14);
+  color: #34d399;
+}
+
+.seas-journey-line {
+  flex: 1;
+  min-width: 18px;
+  height: 1px;
+  background: var(--border);
+}
+
+.seas-eyebrow,
+.seas-step-label {
+  color: var(--text-3) !important;
+}
+
+.seas-pack-cta {
+  background: #ffffff !important;
+  color: #09090b !important;
+  border-color: transparent !important;
+  font-weight: 600 !important;
+}
+
+.seas-pack-cta:hover:not(:disabled) {
+  background: #e4e4e7 !important;
 }
 
 .seas-album-bar {
