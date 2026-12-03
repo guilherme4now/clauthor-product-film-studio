@@ -225,7 +225,7 @@ export const createVideoCreditsCheckoutSession = createServerFn({ method: 'POST'
       mode: 'payment',
       'line_items[0][price_data][currency]': 'brl',
       'line_items[0][price_data][product_data][name]': `Clauthor · ${pack.label}`,
-      'line_items[0][price_data][product_data][description]': `${pack.credits} créditos para gerar vídeos com Influencer IA`,
+      'line_items[0][price_data][product_data][description]': `${pack.credits} créditos de vídeo para animar fotos do álbum (2 créditos) e gerar vídeos Influencer IA (3 créditos)`,
       'line_items[0][price_data][unit_amount]': String(pack.priceBrl * 100),
       'line_items[0][quantity]': '1',
       success_url: `${origin}/space?view=account&checkout=credits_success&session_id={CHECKOUT_SESSION_ID}`,

@@ -307,6 +307,7 @@ function SpaceContent() {
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
   const [buyingCreditPackId, setBuyingCreditPackId] = useState<string | null>(null);
   const [checkoutFeedback, setCheckoutFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [accountInitialTab, setAccountInitialTab] = useState<'overview' | 'tokens'>('overview');
   const startTokenCheckout = useServerFn(createTokenCheckoutSession);
   const verifyTokenCheckout = useServerFn(verifyStripeCheckoutAndCredit);
   const startVideoCreditsCheckout = useServerFn(createVideoCreditsCheckoutSession);
@@ -1376,6 +1377,10 @@ function SpaceContent() {
                           embedded
                           initialAlbumId={activeStudioAlbumId}
                           onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
+                          onOpenVideoCredits={() => {
+                            setAccountInitialTab('tokens');
+                            setView('account');
+                          }}
                           onActivityChange={setStudioActivity}
                           externalCommand={studioCommand}
                           onCommandReply={(reply) => addConversationMessage('assistant', reply)}
@@ -2379,6 +2384,7 @@ function SpaceContent() {
           {view === 'account' && (
             <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Minha Conta…</p></div>}>
               <AccountCenter
+                initialTab={accountInitialTab}
                 checkoutFeedback={checkoutFeedback}
                 buyingPackId={buyingPackId}
                 buyingCreditPackId={buyingCreditPackId}

@@ -22,7 +22,9 @@ import {
   Square,
   SquareStop,
   Users,
+  Video,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   IconContactSheet,
@@ -43,6 +45,15 @@ import {
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
 import {
+  ALBUM_MOTION_PRESETS,
+  getAlbumVideoBalance,
+  pollAlbumPhotoVideo,
+  startAlbumPhotoVideo,
+  type AlbumMotionStyle,
+} from '@/lib/studio/album-video.functions';
+import { ALBUM_VIDEO_CREDITS_COST } from '@/lib/billing/pricing-catalog';
+import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
+import {
   SEASONAL_STUDIO_AGENTS,
   STUDIO_OUTPUT_FORMATS,
   getStudioFormatSpec,
@@ -53,6 +64,36 @@ import {
 } from '@/lib/studio/format-export';
 import { dataUrlToUint8Array, downloadZipArchive, type ZipEntry } from '@/lib/studio/zip-export';
 import { saveCreativeItem } from '@/lib/brand-kit-store';
+
+/** Converts any generated album artwork into a clean JPEG data URL (<=1280px) guaranteed compatible with Veo image-to-video. */
+function ensureJpegForVeo(sourceUrl: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const maxSide = 1280;
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(2, Math.round((img.naturalWidth || 720) * scale));
+        canvas.height = Math.max(2, Math.round((img.naturalHeight || 1280) * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(sourceUrl);
+          return;
+        }
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.92));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error('Não foi possível preparar a foto para animação.'));
+    img.src = sourceUrl;
+  });
+}
 
 type SubjectCategory = AlbumSubjectType;
 
@@ -318,6 +359,7 @@ export function SeasonalStudioPanel({
   embedded = false,
   initialAlbumId,
   onOpenReels,
+  onOpenVideoCredits,
   onActivityChange,
   externalCommand,
   onCommandReply,
@@ -325,12 +367,16 @@ export function SeasonalStudioPanel({
   embedded?: boolean;
   initialAlbumId?: string | null;
   onOpenReels?: () => void;
+  onOpenVideoCredits?: () => void;
   onActivityChange?: (activity: StudioWorkspaceActivity) => void;
   externalCommand?: { id: number; text: string };
   onCommandReply?: (reply: string) => void;
 }) {
   const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const runSceneSwap = useServerFn(generateSceneSwap);
+  const fetchVideoBalance = useServerFn(getAlbumVideoBalance);
+  const startVideoAnim = useServerFn(startAlbumPhotoVideo);
+  const pollVideoAnim = useServerFn(pollAlbumPhotoVideo);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const formatRef = useRef<HTMLDivElement | null>(null);
   const uploadCardRef = useRef<HTMLDivElement | null>(null);
@@ -339,6 +385,7 @@ export function SeasonalStudioPanel({
   const resultsRef = useRef<HTMLElement | null>(null);
   const pendingActionRef = useRef<{ type: 'single'; scene: SceneCard } | { type: 'pack' } | null>(null);
   const abortPackRef = useRef(false);
+  const stopVideoPollRef = useRef<(() => void) | null>(null);
   const lastCommandIdRef = useRef(0);
 
   const [albums, setAlbums] = useState<StudioAlbum[]>(() =>
@@ -375,6 +422,108 @@ export function SeasonalStudioPanel({
   const [lightboxArt, setLightboxArt] = useState<GeneratedArtwork | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+
+  // Album Photo → Animated Video (Veo 3.1 + Video Credits)
+  const [videoCredits, setVideoCredits] = useState<{ credits: number; isAdmin: boolean; loaded: boolean }>({
+    credits: 0,
+    isAdmin: false,
+    loaded: false,
+  });
+  const [motionStyle, setMotionStyle] = useState<AlbumMotionStyle>('magic-christmas');
+  const [animatingArtId, setAnimatingArtId] = useState<string | null>(null);
+  const [videoError, setVideoError] = useState<string>('');
+  const [videoNeedsCredits, setVideoNeedsCredits] = useState(false);
+  const [animatedVideos, setAnimatedVideos] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    void fetchVideoBalance()
+      .then((res) => {
+        if (active && res.ok) {
+          setVideoCredits({ credits: res.credits, isAdmin: res.isAdmin, loaded: true });
+        }
+      })
+      .catch(() => {
+        if (active) setVideoCredits((prev) => ({ ...prev, loaded: true }));
+      });
+    return () => {
+      active = false;
+      stopVideoPollRef.current?.();
+    };
+  }, [fetchVideoBalance]);
+
+  const handleAnimateArtwork = async (art: GeneratedArtwork) => {
+    if (animatingArtId) return;
+    setVideoError('');
+    setVideoNeedsCredits(false);
+
+    if (videoCredits.loaded && !videoCredits.isAdmin && videoCredits.credits < ALBUM_VIDEO_CREDITS_COST) {
+      setVideoNeedsCredits(true);
+      setVideoError(
+        `Você precisa de ${ALBUM_VIDEO_CREDITS_COST} créditos de vídeo para animar esta foto (saldo atual: ${videoCredits.credits}). Recarregue créditos avulsos sem mudar de plano.`,
+      );
+      return;
+    }
+
+    setAnimatingArtId(art.id);
+    onCommandReply?.(
+      `Animando **${art.scene.title}** em vídeo HD (${ALBUM_VIDEO_CREDITS_COST} créditos de vídeo). Isso leva cerca de 35 a 60 segundos…`,
+    );
+
+    try {
+      const jpegDataUrl = await ensureJpegForVeo(art.imageUrl);
+      const startRes = await startVideoAnim({
+        data: {
+          imageDataUrl: jpegDataUrl,
+          sceneTitle: art.scene.title,
+          subjectCategory: art.category,
+          aspectRatio: '9:16',
+          motionStyle,
+          customNote: customNote || undefined,
+        },
+      });
+
+      if (!startRes.ok) {
+        setAnimatingArtId(null);
+        setVideoError(startRes.message);
+        if (startRes.code === 'insufficient_credits') {
+          setVideoNeedsCredits(true);
+          setVideoCredits((prev) => ({ ...prev, credits: startRes.creditsBalance, loaded: true }));
+        }
+        return;
+      }
+
+      if (!videoCredits.isAdmin && startRes.creditsCharged > 0) {
+        setVideoCredits((prev) => ({ ...prev, credits: startRes.creditsRemaining }));
+      }
+
+      const jobId = startRes.jobId;
+      stopVideoPollRef.current?.();
+      stopVideoPollRef.current = startAdaptivePoll(async () => {
+        const poll = await pollVideoAnim({ data: { jobId } });
+        if (!poll.ok) {
+          setAnimatingArtId(null);
+          setVideoError(poll.message);
+          void fetchVideoBalance().then((b) => {
+            if (b.ok) setVideoCredits({ credits: b.credits, isAdmin: b.isAdmin, loaded: true });
+          });
+          return true;
+        }
+        if (poll.status === 'completed' && poll.videoUrl) {
+          setAnimatedVideos((prev) => ({ ...prev, [art.id]: poll.videoUrl }));
+          setAnimatingArtId(null);
+          onCommandReply?.(
+            `### Vídeo animado pronto!\nA foto **${art.scene.title}** foi transformada em vídeo HD. Assista e baixe o arquivo **.MP4** direto no palco acima.`,
+          );
+          return true;
+        }
+        return false;
+      });
+    } catch {
+      setAnimatingArtId(null);
+      setVideoError('Não foi possível iniciar a animação agora. Tente novamente.');
+    }
+  };
 
   /** Smoothly scrolls the user straight to the exact next step and illuminates it. */
   const guideTo = (target: GuidedTarget, shouldScroll = true) => {
@@ -1570,6 +1719,126 @@ export function SeasonalStudioPanel({
                           </div>
                         </div>
 
+                        {/* Album Photo → Animated Video Module (2 Video Credits) */}
+                        <div
+                          className="seas-cinema-downloads-block"
+                          style={{
+                            border: '1px solid rgba(225, 29, 72, 0.25)',
+                            background: 'linear-gradient(135deg, rgba(225, 29, 72, 0.08), rgba(255, 255, 255, 0.02))',
+                            borderRadius: 14,
+                            padding: 12,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <span className="seas-step-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              <Video size={12} color="#e11d48" /> TRANSFORMAR ESTA FOTO EM VÍDEO ANIMADO
+                            </span>
+                            <span style={{ fontSize: 11, opacity: 0.78 }}>
+                              {videoCredits.isAdmin
+                                ? 'Admin · livre'
+                                : videoCredits.loaded
+                                  ? `Saldo: ${videoCredits.credits} crédito(s) de vídeo`
+                                  : 'Verificando créditos…'}
+                            </span>
+                          </div>
+                          <p style={{ fontSize: 11.5, opacity: 0.75, margin: '6px 0 8px', lineHeight: 1.4 }}>
+                            Escolha o movimento e anime esta foto do álbum em vídeo HD 9:16 ({ALBUM_VIDEO_CREDITS_COST} créditos de vídeo).{' '}
+                            <span style={{ opacity: 0.8 }}>Seus Tokens continuam livres para fotos.</span>
+                          </p>
+                          <div className="seas-result-format-downloads" style={{ marginBottom: 8 }}>
+                            {ALBUM_MOTION_PRESETS.map((preset) => (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                className={`seas-fmt-dl-btn ${motionStyle === preset.id ? 'is-primary' : ''}`}
+                                disabled={animatingArtId !== null}
+                                onClick={() => setMotionStyle(preset.id)}
+                                title={preset.hint}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              className="ds-btn ds-btn-primary ds-btn-sm"
+                              disabled={animatingArtId !== null}
+                              onClick={() => void handleAnimateArtwork(focusedArt)}
+                            >
+                              {animatingArtId === focusedArt.id ? (
+                                <>
+                                  <LoaderCircle size={13} className="ms-spinner" /> Animando foto em vídeo HD…
+                                </>
+                              ) : animatedVideos[focusedArt.id] ? (
+                                <>
+                                  <RefreshCw size={12} /> Animar novamente ({ALBUM_VIDEO_CREDITS_COST} cr)
+                                </>
+                              ) : (
+                                <>
+                                  <Video size={13} /> Animar esta foto em vídeo ({ALBUM_VIDEO_CREDITS_COST} créditos)
+                                </>
+                              )}
+                            </button>
+                            {onOpenVideoCredits && (
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-secondary ds-btn-sm"
+                                onClick={onOpenVideoCredits}
+                              >
+                                <Zap size={12} /> Recarregar créditos
+                              </button>
+                            )}
+                          </div>
+
+                          {videoError && (
+                            <div style={{ marginTop: 8, fontSize: 12, color: '#fda4af', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              <span>{videoError}</span>
+                              {videoNeedsCredits && onOpenVideoCredits && (
+                                <button
+                                  type="button"
+                                  className="ds-btn ds-btn-primary ds-btn-sm"
+                                  style={{ alignSelf: 'flex-start' }}
+                                  onClick={onOpenVideoCredits}
+                                >
+                                  <Video size={12} /> Adicionar Créditos de Vídeo agora
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {animatedVideos[focusedArt.id] && (
+                            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                              <video
+                                src={animatedVideos[focusedArt.id]}
+                                controls
+                                autoPlay
+                                loop
+                                playsInline
+                                style={{
+                                  width: '100%',
+                                  maxHeight: 340,
+                                  borderRadius: 12,
+                                  background: '#000',
+                                  border: '1px solid rgba(255,255,255,0.12)',
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-primary ds-btn-sm"
+                                onClick={() =>
+                                  triggerFileDownload(
+                                    animatedVideos[focusedArt.id],
+                                    `clauthor-${focusedArt.scene.id}-animado.mp4`,
+                                  )
+                                }
+                              >
+                                <Download size={12} /> Baixar vídeo animado (.MP4)
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
                         <div className="seas-result-actions">
                           <button
                             type="button"
@@ -1687,6 +1956,18 @@ export function SeasonalStudioPanel({
                               })}
                             </div>
                             <div className="seas-result-actions">
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-primary ds-btn-sm"
+                                disabled={animatingArtId !== null}
+                                onClick={() => {
+                                  setActiveResultIdx(idx);
+                                  setGalleryView('cinema');
+                                  void handleAnimateArtwork(res);
+                                }}
+                              >
+                                <Video size={12} /> Animar ({ALBUM_VIDEO_CREDITS_COST} cr)
+                              </button>
                               <button
                                 type="button"
                                 className="ds-btn ds-btn-secondary ds-btn-sm"

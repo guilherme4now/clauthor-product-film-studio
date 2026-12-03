@@ -86,21 +86,51 @@
     }
   },
   "proof": [
-    { "title": "Processo", "text": "rastreável do início ao fim" },
-    { "title": "Contexto", "text": "organizado em conjunto" },
-    { "title": "Revisão", "text": "antes de qualquer entrega" },
-    { "title": "Pronto", "text": "para o próximo desafio" }
+    {
+      "title": "Processo",
+      "text": "rastreável do início ao fim"
+    },
+    {
+      "title": "Contexto",
+      "text": "organizado em conjunto"
+    },
+    {
+      "title": "Revisão",
+      "text": "antes de qualquer entrega"
+    },
+    {
+      "title": "Pronto",
+      "text": "para o próximo desafio"
+    }
   ],
   "benefits": {
     "eyebrow": "Por que clauthor",
     "title": "Menos é mais. Mas entrega mais.",
     "items": [
-      { "title": "10x mais rápido", "desc": "Agentes em paralelo entregam em minutos o que levaria horas." },
-      { "title": "Especialistas em paralelo", "desc": "Cada agente tem uma função. Trabalham ao mesmo tempo." },
-      { "title": "Rastreabilidade total", "desc": "Cada decisão fica registrada. Você vê quem fez o quê." },
-      { "title": "Sempre melhorando", "desc": "Um novo time de agentes entra em campo toda semana." },
-      { "title": "Revisão nativa", "desc": "Resultado passa por revisão antes de chegar a você." },
-      { "title": "24/7", "desc": "Os times de agentes não dormem. Seu trabalho continua enquanto você descansa." }
+      {
+        "title": "10x mais rápido",
+        "desc": "Agentes em paralelo entregam em minutos o que levaria horas."
+      },
+      {
+        "title": "Especialistas em paralelo",
+        "desc": "Cada agente tem uma função. Trabalham ao mesmo tempo."
+      },
+      {
+        "title": "Rastreabilidade total",
+        "desc": "Cada decisão fica registrada. Você vê quem fez o quê."
+      },
+      {
+        "title": "Sempre melhorando",
+        "desc": "Um novo time de agentes entra em campo toda semana."
+      },
+      {
+        "title": "Revisão nativa",
+        "desc": "Resultado passa por revisão antes de chegar a você."
+      },
+      {
+        "title": "24/7",
+        "desc": "Os times de agentes não dormem. Seu trabalho continua enquanto você descansa."
+      }
     ]
   },
   "how": {
@@ -108,10 +138,22 @@
     "title": "Quatro passos. Zero atrito.",
     "sub": "Do briefing à entrega, cada etapa é visível e auditável.",
     "steps": [
-      { "title": "Briefing", "desc": "Você descreve o que precisa. A coordenação organiza e distribui." },
-      { "title": "Distribuição", "desc": "Agentes especializados assumem cada parte em paralelo." },
-      { "title": "Execução", "desc": "Cada agente trabalha com contexto, permissões e revisão." },
-      { "title": "Entrega", "desc": "Resultado revisado, rastreado e pronto para usar." }
+      {
+        "title": "Briefing",
+        "desc": "Você descreve o que precisa. A coordenação organiza e distribui."
+      },
+      {
+        "title": "Distribuição",
+        "desc": "Agentes especializados assumem cada parte em paralelo."
+      },
+      {
+        "title": "Execução",
+        "desc": "Cada agente trabalha com contexto, permissões e revisão."
+      },
+      {
+        "title": "Entrega",
+        "desc": "Resultado revisado, rastreado e pronto para usar."
+      }
     ]
   },
   "testimonials": {
@@ -142,40 +184,75 @@
     "title": "Tudo claro antes de começar.",
     "sub": "As respostas mais comuns sobre os times de agentes e o trabalho que eles entregam.",
     "items": [
-      { "question": "O que são os times de agentes?", "answer": "São equipes de agentes de IA especializados que trabalham em conjunto. Um agente coordena o contexto, enquanto os demais pesquisam, analisam, produzem e revisam o resultado." },
-      { "question": "Preciso saber usar inteligência artificial?", "answer": "Não. Você descreve o que precisa em linguagem natural e conversa com o time. A coordenação organiza as próximas etapas para você." },
-      { "question": "Posso acompanhar o trabalho dos agentes?", "answer": "Sim. O workspace mostra a evolução do trabalho, as decisões tomadas e o que precisa da sua aprovação antes da entrega." },
-      { "question": "Os resultados substituem um profissional?", "answer": "Não. Os resultados são assistidos por IA e devem ser revisados por uma pessoa qualificada, especialmente em temas jurídicos, financeiros ou regulados." },
-      { "question": "Posso começar sem compromisso?", "answer": "Sim. Você pode conhecer os times, testar uma simulação e criar sua conta para continuar o trabalho no seu próprio workspace." }
+      {
+        "question": "O que são os times de agentes?",
+        "answer": "São equipes de agentes de IA especializados que trabalham em conjunto. Um agente coordena o contexto, enquanto os demais pesquisam, analisam, produzem e revisam o resultado."
+      },
+      {
+        "question": "Preciso saber usar inteligência artificial?",
+        "answer": "Não. Você descreve o que precisa em linguagem natural e conversa com o time. A coordenação organiza as próximas etapas para você."
+      },
+      {
+        "question": "Posso acompanhar o trabalho dos agentes?",
+        "answer": "Sim. O workspace mostra a evolução do trabalho, as decisões tomadas e o que precisa da sua aprovação antes da entrega."
+      },
+      {
+        "question": "Os resultados substituem um profissional?",
+        "answer": "Não. Os resultados são assistidos por IA e devem ser revisados por uma pessoa qualificada, especialmente em temas jurídicos, financeiros ou regulados."
+      },
+      {
+        "question": "Posso começar sem compromisso?",
+        "answer": "Sim. Você pode conhecer os times, testar uma simulação e criar sua conta para continuar o trabalho no seu próprio workspace."
+      }
     ]
   },
   "pricing": {
     "eyebrow": "Planos",
-    "title": "Pague pelo que usa.",
-    "sub": "Comece com um time de agentes. Expanda quando precisar.",
+    "title": "Fotos de estúdio + vídeo animado incluído.",
+    "sub": "Todo plano inclui Tokens para álbuns e agentes + Créditos de Vídeo. Precisou de mais vídeos? Recarregue créditos avulsos quando quiser.",
     "badge": "MAIS ESCOLHIDO",
     "customPrice": "Sob medida",
     "perMonth": "/mês",
-    "cta": "Criar conta",
-    "note": "Assinaturas ativas em breve. Contas atuais têm acesso gratuito.",
+    "cta": "Começar agora",
+    "note": "Recargas extras de Tokens (a partir de R$ 69) e Créditos de Vídeo (a partir de R$ 59) disponíveis via Stripe sem trocar de plano.",
     "plans": {
       "essential": {
         "name": "Essencial",
-        "desc": "Para começar com um time de agentes.",
-        "tokens": "10M tokens/mês",
-        "features": ["1 time de agentes ativo", "Histórico de execuções", "Revisão humana", "Suporte por e-mail"]
+        "desc": "Para lançar sua campanha com álbum completo e 1 vídeo animado incluído.",
+        "tokens": "1M tokens/mês (até 20 fotos de álbum)",
+        "videoCredits": "3 créditos de vídeo (1 vídeo animado ou Influencer IA)",
+        "features": [
+          "Álbum de Natal (15 cenas) e Álbum de Pets (9 cenas)",
+          "1 vídeo animado em HD incluído no ciclo",
+          "Entrega em Reels 9:16, Stories, Feed 4:5 e 1:1",
+          "Download completo em .ZIP + suporte por chamado"
+        ]
       },
       "scale": {
-        "name": "Escala",
-        "desc": "Para equipes que precisam de mais.",
-        "tokens": "40M tokens/mês",
-        "features": ["3 times de agentes simultâneos", "Tokens da GPT Action", "Prioridade na fila", "Suporte prioritário", "API para integrações"]
+        "name": "Profissional",
+        "desc": "O mais escolhido por marcas e lojistas para rodar múltiplas campanhas.",
+        "tokens": "3M tokens/mês (até 60 fotos de álbum)",
+        "videoCredits": "9 créditos de vídeo (até 4 vídeos animados ou 3 Influencer IA)",
+        "features": [
+          "Todos os times de IA ativos + Estúdio Reels Dualidade",
+          "Até 4 vídeos animados do álbum incluídos por ciclo",
+          "Ideal para 3 a 4 produtos com campanha completa",
+          "Integração WhatsApp + prioridade na fila",
+          "Recarga instantânea de créditos extras via Stripe"
+        ]
       },
       "enterprise": {
-        "name": "Enterprise",
-        "desc": "Para operações em escala.",
-        "tokens": "100M+ tokens/mês",
-        "features": ["Times de agentes ilimitados", "Agentes personalizados", "SSO e auditoria", "Gerente dedicado", "SLA garantido"]
+        "name": "Agência",
+        "desc": "Para agências, e-commerces e operações com alto volume de produção.",
+        "tokens": "10M tokens/mês (até 200 fotos de álbum)",
+        "videoCredits": "25 créditos de vídeo (até 12 vídeos animados ou 8 Influencer IA)",
+        "features": [
+          "Times personalizados + War Room de Anúncios",
+          "Até 12 vídeos animados incluídos todo mês",
+          "Produção em escala para catálogos e clientes",
+          "Auditoria avançada, prioridade máxima e SLA",
+          "Melhor desconto em pacotes extras de créditos"
+        ]
       }
     }
   },
@@ -190,53 +267,109 @@
     "terms": {
       "title": "Termos de Uso",
       "sections": [
-        { "title": "1. Aceitação", "text": "Ao criar uma conta ou utilizar a clauthor, você concorda com estes termos. Se não concordar, não use a plataforma." },
-        { "title": "2. Natureza do serviço", "text": "Os times entregam trabalho assistido por IA. Resultados são sugestões e rascunhos — não substituem orientação profissional, especialmente em matérias jurídicas, financeiras ou reguladas." },
+        {
+          "title": "1. Aceitação",
+          "text": "Ao criar uma conta ou utilizar a clauthor, você concorda com estes termos. Se não concordar, não use a plataforma."
+        },
+        {
+          "title": "2. Natureza do serviço",
+          "text": "Os times entregam trabalho assistido por IA. Resultados são sugestões e rascunhos — não substituem orientação profissional, especialmente em matérias jurídicas, financeiras ou reguladas."
+        },
         {
           "title": "3. Responsabilidades",
           "items": [
-            { "text": "Você é responsável pela precisão das informações que envia aos times." },
-            { "text": "Você concorda em não tentar acessar dados de outras contas ou contornar controles de acesso." },
-            { "text": "A clauthor não se responsabiliza por decisões tomadas com base em saídas de IA sem revisão humana." }
+            {
+              "text": "Você é responsável pela precisão das informações que envia aos times."
+            },
+            {
+              "text": "Você concorda em não tentar acessar dados de outras contas ou contornar controles de acesso."
+            },
+            {
+              "text": "A clauthor não se responsabiliza por decisões tomadas com base em saídas de IA sem revisão humana."
+            }
           ]
         },
-        { "title": "4. Planos e tokens", "text": "Os planos determinam o limite de tokens por ciclo. Enquanto as assinaturas não estiverem ativas, os limites são administrativos e podem ser ajustados pelo painel do administrador." },
-        { "title": "5. Contas administrativas", "text": "Contas com papel de admin podem gerenciar planos, tokens e papéis de outras contas. Essas ações são registradas para auditoria. O uso indevido de privilégios administrativos resulta em revogação." },
-        { "title": "6. Suspensão", "text": "Reservamo-nos o direito de suspender contas que violem estes termos ou comprometam a segurança da plataforma." }
+        {
+          "title": "4. Planos e tokens",
+          "text": "Os planos determinam o limite de tokens por ciclo. Enquanto as assinaturas não estiverem ativas, os limites são administrativos e podem ser ajustados pelo painel do administrador."
+        },
+        {
+          "title": "5. Contas administrativas",
+          "text": "Contas com papel de admin podem gerenciar planos, tokens e papéis de outras contas. Essas ações são registradas para auditoria. O uso indevido de privilégios administrativos resulta em revogação."
+        },
+        {
+          "title": "6. Suspensão",
+          "text": "Reservamo-nos o direito de suspender contas que violem estes termos ou comprometam a segurança da plataforma."
+        }
       ]
     },
     "privacy": {
       "title": "Política de Privacidade",
       "sections": [
-        { "title": "1. Quem somos", "text": "A clauthor opera uma plataforma de times de agentes de IA que colaboram para entregar trabalho assistido. Esta política descreve como tratamos os dados que você compartilha conosco." },
+        {
+          "title": "1. Quem somos",
+          "text": "A clauthor opera uma plataforma de times de agentes de IA que colaboram para entregar trabalho assistido. Esta política descreve como tratamos os dados que você compartilha conosco."
+        },
         {
           "title": "2. Dados que coletamos",
           "items": [
-            { "label": "Conta:", "text": "e-mail, senha (criptografada), nome e dados da empresa informados no onboarding." },
-            { "label": "Uso:", "text": "mensagens enviadas aos times, histórico de execução e métricas de tokens consumidos." },
-            { "label": "Técnicos:", "text": "endereço IP, tipo de navegador e logs de acesso para segurança e auditoria." }
+            {
+              "label": "Conta:",
+              "text": "e-mail, senha (criptografada), nome e dados da empresa informados no onboarding."
+            },
+            {
+              "label": "Uso:",
+              "text": "mensagens enviadas aos times, histórico de execução e métricas de tokens consumidos."
+            },
+            {
+              "label": "Técnicos:",
+              "text": "endereço IP, tipo de navegador e logs de acesso para segurança e auditoria."
+            }
           ]
         },
         {
           "title": "3. Como usamos seus dados",
           "items": [
-            { "text": "Para autenticar sua conta e manter seu espaço de trabalho." },
-            { "text": "Para contextualizar os times com o perfil da sua empresa." },
-            { "text": "Para registrar mudanças de plano e ações administrativas com fins de auditoria." },
-            { "text": "Para cumprir obrigações legais e proteger a plataforma contra uso indevido." }
+            {
+              "text": "Para autenticar sua conta e manter seu espaço de trabalho."
+            },
+            {
+              "text": "Para contextualizar os times com o perfil da sua empresa."
+            },
+            {
+              "text": "Para registrar mudanças de plano e ações administrativas com fins de auditoria."
+            },
+            {
+              "text": "Para cumprir obrigações legais e proteger a plataforma contra uso indevido."
+            }
           ]
         },
-        { "title": "4. Compartilhamento", "text": "Não vendemos seus dados. Compartilhamos apenas o necessário com provedores de infraestrutura (banco de dados e hospedagem) e, quando os times estiverem ativos, com provedores de IA — sempre sob contratos de processamento." },
+        {
+          "title": "4. Compartilhamento",
+          "text": "Não vendemos seus dados. Compartilhamos apenas o necessário com provedores de infraestrutura (banco de dados e hospedagem) e, quando os times estiverem ativos, com provedores de IA — sempre sob contratos de processamento."
+        },
         {
           "title": "5. Seus direitos (LGPD)",
           "items": [
-            { "text": "Acessar, corrigir ou excluir seus dados pessoais." },
-            { "text": "Solicitar portabilidade e revogar consentimento." },
-            { "text": "Entrar em contato pelo canal oficial para qualquer solicitação." }
+            {
+              "text": "Acessar, corrigir ou excluir seus dados pessoais."
+            },
+            {
+              "text": "Solicitar portabilidade e revogar consentimento."
+            },
+            {
+              "text": "Entrar em contato pelo canal oficial para qualquer solicitação."
+            }
           ]
         },
-        { "title": "6. Segurança", "text": "Aplicamos controle de acesso por linha (RLS), funções protegidas no servidor e registro de ações privilegiadas. O painel administrativo é restrito a contas com papel de admin, verificado no banco — não no navegador." },
-        { "title": "7. Retenção", "text": "Mantemos seus dados enquanto sua conta estiver ativa. Após exclusão, removemos os dados pessoais dentro do prazo técnico razoável, salvo obrigações legais de retenção." }
+        {
+          "title": "6. Segurança",
+          "text": "Aplicamos controle de acesso por linha (RLS), funções protegidas no servidor e registro de ações privilegiadas. O painel administrativo é restrito a contas com papel de admin, verificado no banco — não no navegador."
+        },
+        {
+          "title": "7. Retenção",
+          "text": "Mantemos seus dados enquanto sua conta estiver ativa. Após exclusão, removemos os dados pessoais dentro do prazo técnico razoável, salvo obrigações legais de retenção."
+        }
       ]
     }
   },
@@ -260,9 +393,18 @@
     "explore": "Explorar times de agentes",
     "createOwn": "Criar meu próprio time de agentes",
     "steps": [
-      { "title": "Escolha um time de agentes", "text": "Escolha uma equipe de agentes preparada para o seu objetivo." },
-      { "title": "Dê uma instrução", "text": "Explique o que você quer criar usando linguagem natural." },
-      { "title": "Receba o resultado", "text": "Os agentes trabalham juntos e entregam o resultado organizado." }
+      {
+        "title": "Escolha um time de agentes",
+        "text": "Escolha uma equipe de agentes preparada para o seu objetivo."
+      },
+      {
+        "title": "Dê uma instrução",
+        "text": "Explique o que você quer criar usando linguagem natural."
+      },
+      {
+        "title": "Receba o resultado",
+        "text": "Os agentes trabalham juntos e entregam o resultado organizado."
+      }
     ],
     "from": "A partir de",
     "perMonth": "/mês",
@@ -291,14 +433,23 @@
     "teamReady": "Time pronto",
     "teamSub": "Soluções para sua empresa",
     "agents": "Agentes",
-    "agentRoles": { "nina": "Planejamento", "caio": "Contexto", "lia": "Resposta", "rafa": "Revisão" },
+    "agentRoles": {
+      "nina": "Planejamento",
+      "caio": "Contexto",
+      "lia": "Resposta",
+      "rafa": "Revisão"
+    },
     "chatEyebrow": "Conversa",
     "chatTitle": "Briefing da análise",
     "typing": "O time de agentes está escrevendo",
     "composerLabel": "Mensagem",
     "composerPlaceholder": "Diga ao time de agentes o que precisa...",
     "send": "Enviar",
-    "quickPrompts": ["Analise este contrato inteiro.", "Quais são as cláusulas mais arriscadas?", "Crie uma lista de pontos para negociar."],
+    "quickPrompts": [
+      "Analise este contrato inteiro.",
+      "Quais são as cláusulas mais arriscadas?",
+      "Crie uma lista de pontos para negociar."
+    ],
     "disclaimer": "Análises assistidas por IA. Valide conclusões com um profissional.",
     "activityEyebrow": "Atividade",
     "activityTitle": "Em tempo real",
@@ -317,13 +468,34 @@
       "A equipe está preparando os próximos passos para você acompanhar e decidir."
     ],
     "timeline": {
-      "m1": { "activity": "Entendendo", "text": "Identifiquei o problema principal e organizei as informações necessárias para preparar uma resposta confiável." },
-      "m2": { "activity": "Analisando", "text": "Verifiquei o histórico disponível do cliente. Os pedidos anteriores foram concluídos com sucesso, então esta situação parece ser uma exceção." },
-      "m3": { "activity": "Coordenando", "text": "As descobertas do Caio confirmam a análise do histórico. Lia, use este contexto ao preparar a resposta." },
-      "m4": { "activity": "Escrevendo", "text": "Estou preparando uma resposta personalizada que reconhece o problema, explica os próximos passos e propõe uma resolução adequada." },
-      "m5": { "activity": "Revisando", "text": "O rascunho está consistente com o contexto disponível. Estou verificando tom, clareza e conformidade com a política antes da aprovação." },
-      "m6": { "activity": "Sintetizando", "text": "Incorporei o feedback do Rafa e melhorei a clareza da resolução proposta." },
-      "m7": { "activity": "Aprovado", "text": "A resposta final passou pela revisão. Está pronta para entrega." }
+      "m1": {
+        "activity": "Entendendo",
+        "text": "Identifiquei o problema principal e organizei as informações necessárias para preparar uma resposta confiável."
+      },
+      "m2": {
+        "activity": "Analisando",
+        "text": "Verifiquei o histórico disponível do cliente. Os pedidos anteriores foram concluídos com sucesso, então esta situação parece ser uma exceção."
+      },
+      "m3": {
+        "activity": "Coordenando",
+        "text": "As descobertas do Caio confirmam a análise do histórico. Lia, use este contexto ao preparar a resposta."
+      },
+      "m4": {
+        "activity": "Escrevendo",
+        "text": "Estou preparando uma resposta personalizada que reconhece o problema, explica os próximos passos e propõe uma resolução adequada."
+      },
+      "m5": {
+        "activity": "Revisando",
+        "text": "O rascunho está consistente com o contexto disponível. Estou verificando tom, clareza e conformidade com a política antes da aprovação."
+      },
+      "m6": {
+        "activity": "Sintetizando",
+        "text": "Incorporei o feedback do Rafa e melhorei a clareza da resolução proposta."
+      },
+      "m7": {
+        "activity": "Aprovado",
+        "text": "A resposta final passou pela revisão. Está pronta para entrega."
+      }
     }
   }
 }

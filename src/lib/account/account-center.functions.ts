@@ -90,54 +90,19 @@ export type AccountPlanOption = {
   highlighted?: boolean;
 };
 
-export const SAAS_PLANS: AccountPlanOption[] = [
-  {
-    id: 'essential',
-    name: 'Essencial',
-    description: 'Para criadores e pequenas operações que querem produzir com agentes de IA todos os dias.',
-    monthlyPriceBrl: 120,
-    annualPriceBrl: 96,
-    tokensLimit: 2_000_000,
-    creditsIncluded: 5,
-    features: [
-      '2 milhões de tokens mensais',
-      'Acesso ao Estúdio de Reels IA e Dualidade 50/50',
-      'Álbum Sazonal 1-Clique',
-      'Suporte por chamado',
-    ],
-  },
-  {
-    id: 'scale',
-    name: 'Escala',
-    description: 'Para agências e marcas em crescimento que rodam campanhas, anúncios e vídeos em volume.',
-    monthlyPriceBrl: 397,
-    annualPriceBrl: 317,
-    tokensLimit: 10_000_000,
-    creditsIncluded: 20,
-    highlighted: true,
-    features: [
-      '10 milhões de tokens mensais',
-      'Todos os times ativos + War Room de Anúncios',
-      '20 créditos mensais para Influencer IA',
-      'Integração WhatsApp & suporte prioritário',
-    ],
-  },
-  {
-    id: 'enterprise',
-    name: 'Enterprise',
-    description: 'Para operações de alta escala com governança, SLA dedicado e alto volume de produção.',
-    monthlyPriceBrl: 997,
-    annualPriceBrl: 797,
-    tokensLimit: 30_000_000,
-    creditsIncluded: 60,
-    features: [
-      '30 milhões de tokens mensais',
-      'Times personalizados e governança C-Suite completa',
-      '60 créditos mensais para Influencer IA',
-      'Atendimento dedicado e auditoria avançada',
-    ],
-  },
-];
+import { GLOBAL_PLANS } from '@/lib/billing/pricing-catalog';
+
+export const SAAS_PLANS: AccountPlanOption[] = GLOBAL_PLANS.map((plan) => ({
+  id: plan.id,
+  name: plan.name,
+  description: plan.tagline,
+  monthlyPriceBrl: plan.monthlyPriceBrl,
+  annualPriceBrl: plan.annualPriceBrl,
+  tokensLimit: plan.tokensLimit,
+  creditsIncluded: plan.creditsIncluded,
+  highlighted: plan.highlighted,
+  features: plan.features,
+}));
 
 function sanitizeReturnOrigin(rawOrigin: string): string {
   const fallback = 'https://clauthor.com';

@@ -184,11 +184,11 @@ export async function handler(req: Request): Promise<Response> {
     if (kind === "plan_upgrade" && session.metadata.plan_id) {
       const planId = session.metadata.plan_id;
       const planLimits: Record<string, { tokens: number; credits: number }> = {
-        essential: { tokens: 2_000_000, credits: 5 },
-        scale: { tokens: 10_000_000, credits: 20 },
-        enterprise: { tokens: 30_000_000, credits: 60 },
+        essential: { tokens: 1_000_000, credits: 3 },
+        scale: { tokens: 3_000_000, credits: 9 },
+        enterprise: { tokens: 10_000_000, credits: 25 },
       };
-      const planSpec = planLimits[planId] ?? { tokens: 2_000_000, credits: 5 };
+      const planSpec = planLimits[planId] ?? { tokens: 1_000_000, credits: 3 };
       const { data: existing } = await admin
         .from("subscription_events")
         .select("id")

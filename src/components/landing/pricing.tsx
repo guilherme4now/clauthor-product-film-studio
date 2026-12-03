@@ -1,20 +1,24 @@
 import { useState } from 'react';
-import { Check, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { Check, Film, Lock, ShieldCheck, Sparkles, Zap } from 'lucide-react';
+import { CURRENCY_GUIDE, GLOBAL_PLANS } from '@/lib/billing/pricing-catalog';
 import { localizedPath } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
 
-const plans = [
-  { id: 'essential', monthly: 120, annual: 96, featured: false },
-  { id: 'scale', monthly: 397, annual: 317, featured: true },
-  { id: 'enterprise', monthly: null, annual: null, featured: false },
-] as const;
+const plans = GLOBAL_PLANS.map((plan) => ({
+  id: plan.id,
+  monthly: plan.monthlyPriceBrl,
+  annual: plan.annualPriceBrl,
+  featured: Boolean(plan.highlighted),
+  creditsIncluded: plan.creditsIncluded,
+}));
 
-type PlanCopy = { name: string; desc: string; tokens: string; features: string[] };
+type PlanCopy = { name: string; desc: string; tokens: string; videoCredits?: string; features: string[] };
 
 export function Pricing() {
   const { locale, t, raw } = useI18n();
   const [billing, setBilling] = useState<'monthly' | 'annual'>('annual');
   const copy = raw<Record<string, PlanCopy>>('pricing.plans');
+  const guide = CURRENCY_GUIDE[locale === 'en' ? 'en' : locale === 'es' ? 'es' : 'pt-BR'];
 
   const isAnnual = billing === 'annual';
   const monthlyLabel = locale === 'en' ? 'Monthly' : locale === 'es' ? 'Mensual' : 'Mensal';
@@ -75,23 +79,23 @@ export function Pricing() {
                 <h3>{planCopy.name}</h3>
                 <p className="desc">{planCopy.desc}</p>
                 <div className="plan-price">
-                  {activePrice === null ? (
-                    <strong>{t('pricing.customPrice')}</strong>
-                  ) : (
-                    <>
-                      <small>R$</small>
-                      <strong>{activePrice}</strong>
-                      <small>{t('pricing.perMonth')}</small>
-                      {isAnnual && plan.monthly && (
-                        <span className="plan-strike">R$ {plan.monthly}</span>
-                      )}
-                    </>
-                  )}
+                  <small>R$</small>
+                  <strong>{activePrice}</strong>
+                  <small>{t('pricing.perMonth')}</small>
+                  {isAnnual && <span className="plan-strike">R$ {plan.monthly}</span>}
                 </div>
-                {isAnnual && activePrice !== null && (
-                  <p className="plan-annual-hint">{billedYearlyNote}</p>
-                )}
-                <p className="plan-tokens">{planCopy.tokens}</p>
+                {isAnnual && <p className="plan-annual-hint">{billedYearlyNote}</p>}
+                <p className="plan-tokens">
+                  <Zap size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
+                  {planCopy.tokens}
+                  {planCopy.videoCredits ? (
+                    <>
+                      <br />
+                      <Film size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
+                      {planCopy.videoCredits}
+                    </>
+                  ) : null}
+                </p>
                 <ul>
                   {planCopy.features.map((f) => (
                     <li key={f}>
@@ -105,6 +109,68 @@ export function Pricing() {
               </div>
             );
           })}
+        </div>
+
+        {/* Localized Tokens vs Video Credits clarity box */}
+        <div
+          style={{
+            marginTop: 28,
+            borderRadius: 20,
+            border: '1px solid rgba(255,255,255,0.1)',
+            background: 'rgba(255,255,255,0.03)',
+            padding: '22px 24px',
+          }}
+        >
+          <p
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: '0.18em',
+              textTransform: 'uppercase',
+              opacity: 0.65,
+              margin: 0,
+            }}
+          >
+            {guide.eyebrow}
+          </p>
+          <h3 style={{ fontSize: 17, fontWeight: 600, margin: '6px 0 14px', color: '#fff' }}>{guide.title}</h3>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+              gap: 14,
+            }}
+          >
+            <div
+              style={{
+                borderRadius: 14,
+                border: '1px solid rgba(255,255,255,0.08)',
+                background: 'rgba(255,255,255,0.02)',
+                padding: '14px 16px',
+              }}
+            >
+              <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#fff' }}>
+                <Zap size={14} color="#fbbf24" /> {guide.tokensTitle}
+              </strong>
+              <p style={{ fontSize: 12, opacity: 0.78, margin: '6px 0 10px', lineHeight: 1.5 }}>{guide.tokensSummary}</p>
+              <span style={{ fontSize: 11, fontWeight: 600, color: '#fde68a' }}>{guide.tokensRate}</span>
+            </div>
+            <div
+              style={{
+                borderRadius: 14,
+                border: '1px solid rgba(255,255,255,0.08)',
+                background: 'rgba(255,255,255,0.02)',
+                padding: '14px 16px',
+              }}
+            >
+              <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#fff' }}>
+                <Film size={14} color="#f43f5e" /> {guide.creditsTitle}
+              </strong>
+              <p style={{ fontSize: 12, opacity: 0.78, margin: '6px 0 10px', lineHeight: 1.5 }}>{guide.creditsSummary}</p>
+              <span style={{ fontSize: 11, fontWeight: 600, color: '#fda4af' }}>{guide.creditsRate}</span>
+            </div>
+          </div>
+          <p style={{ fontSize: 12, opacity: 0.72, margin: '12px 0 0' }}>{guide.topUpNote}</p>
         </div>
 
         <div className="pricing-trust-strip" aria-label="Garantias de pagamento">

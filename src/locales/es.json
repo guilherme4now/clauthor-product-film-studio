@@ -86,21 +86,51 @@
     }
   },
   "proof": [
-    { "title": "Proceso", "text": "trazable de principio a fin" },
-    { "title": "Contexto", "text": "organizado en conjunto" },
-    { "title": "Revisión", "text": "antes de cualquier entrega" },
-    { "title": "Listo", "text": "para el próximo desafío" }
+    {
+      "title": "Proceso",
+      "text": "trazable de principio a fin"
+    },
+    {
+      "title": "Contexto",
+      "text": "organizado en conjunto"
+    },
+    {
+      "title": "Revisión",
+      "text": "antes de cualquier entrega"
+    },
+    {
+      "title": "Listo",
+      "text": "para el próximo desafío"
+    }
   ],
   "benefits": {
     "eyebrow": "Por qué clauthor",
     "title": "Menos es más. Pero entrega más.",
     "items": [
-      { "title": "10 veces más rápido", "desc": "Agentes en paralelo entregan en minutos lo que tomaría horas." },
-      { "title": "Especialistas en paralelo", "desc": "Cada agente tiene una función. Trabajan al mismo tiempo." },
-      { "title": "Trazabilidad total", "desc": "Cada decisión queda registrada. Ves quién hizo qué." },
-      { "title": "Siempre mejorando", "desc": "Un nuevo equipo de agentes entra en juego cada semana." },
-      { "title": "Revisión integrada", "desc": "El resultado pasa por revisión antes de llegar a ti." },
-      { "title": "24/7", "desc": "Los equipos de agentes no duermen. Tu trabajo continúa mientras descansas." }
+      {
+        "title": "10 veces más rápido",
+        "desc": "Agentes en paralelo entregan en minutos lo que tomaría horas."
+      },
+      {
+        "title": "Especialistas en paralelo",
+        "desc": "Cada agente tiene una función. Trabajan al mismo tiempo."
+      },
+      {
+        "title": "Trazabilidad total",
+        "desc": "Cada decisión queda registrada. Ves quién hizo qué."
+      },
+      {
+        "title": "Siempre mejorando",
+        "desc": "Un nuevo equipo de agentes entra en juego cada semana."
+      },
+      {
+        "title": "Revisión integrada",
+        "desc": "El resultado pasa por revisión antes de llegar a ti."
+      },
+      {
+        "title": "24/7",
+        "desc": "Los equipos de agentes no duermen. Tu trabajo continúa mientras descansas."
+      }
     ]
   },
   "how": {
@@ -108,10 +138,22 @@
     "title": "Cuatro pasos. Cero fricción.",
     "sub": "Del briefing a la entrega, cada etapa es visible y auditable.",
     "steps": [
-      { "title": "Briefing", "desc": "Describes lo que necesitas. La coordinación lo organiza y reparte el trabajo." },
-      { "title": "Distribución", "desc": "Agentes especializados asumen cada parte en paralelo." },
-      { "title": "Ejecución", "desc": "Cada agente trabaja con contexto, permisos y revisión." },
-      { "title": "Entrega", "desc": "Resultado revisado, trazado y listo para usar." }
+      {
+        "title": "Briefing",
+        "desc": "Describes lo que necesitas. La coordinación lo organiza y reparte el trabajo."
+      },
+      {
+        "title": "Distribución",
+        "desc": "Agentes especializados asumen cada parte en paralelo."
+      },
+      {
+        "title": "Ejecución",
+        "desc": "Cada agente trabaja con contexto, permisos y revisión."
+      },
+      {
+        "title": "Entrega",
+        "desc": "Resultado revisado, trazado y listo para usar."
+      }
     ]
   },
   "testimonials": {
@@ -142,40 +184,75 @@
     "title": "Todo claro antes de empezar.",
     "sub": "Las respuestas más comunes sobre los equipos de agentes y el trabajo que entregan.",
     "items": [
-      { "question": "¿Qué son los equipos de agentes?", "answer": "Son equipos de agentes de IA especializados que trabajan juntos. Un agente coordina el contexto mientras los demás investigan, analizan, producen y revisan el resultado." },
-      { "question": "¿Necesito saber usar inteligencia artificial?", "answer": "No. Describe lo que necesitas con lenguaje natural y conversa con el equipo. La coordinación organiza los siguientes pasos por ti." },
-      { "question": "¿Puedo seguir el trabajo de los agentes?", "answer": "Sí. El workspace muestra el avance, las decisiones tomadas y lo que necesita tu aprobación antes de la entrega." },
-      { "question": "¿Los resultados sustituyen a un profesional?", "answer": "No. Los resultados son asistidos por IA y deben ser revisados por una persona cualificada, especialmente en temas jurídicos, financieros o regulados." },
-      { "question": "¿Puedo empezar sin compromiso?", "answer": "Sí. Puedes conocer los equipos, probar una simulación y crear tu cuenta para continuar el trabajo en tu propio workspace." }
+      {
+        "question": "¿Qué son los equipos de agentes?",
+        "answer": "Son equipos de agentes de IA especializados que trabajan juntos. Un agente coordina el contexto mientras los demás investigan, analizan, producen y revisan el resultado."
+      },
+      {
+        "question": "¿Necesito saber usar inteligencia artificial?",
+        "answer": "No. Describe lo que necesitas con lenguaje natural y conversa con el equipo. La coordinación organiza los siguientes pasos por ti."
+      },
+      {
+        "question": "¿Puedo seguir el trabajo de los agentes?",
+        "answer": "Sí. El workspace muestra el avance, las decisiones tomadas y lo que necesita tu aprobación antes de la entrega."
+      },
+      {
+        "question": "¿Los resultados sustituyen a un profesional?",
+        "answer": "No. Los resultados son asistidos por IA y deben ser revisados por una persona cualificada, especialmente en temas jurídicos, financieros o regulados."
+      },
+      {
+        "question": "¿Puedo empezar sin compromiso?",
+        "answer": "Sí. Puedes conocer los equipos, probar una simulación y crear tu cuenta para continuar el trabajo en tu propio workspace."
+      }
     ]
   },
   "pricing": {
     "eyebrow": "Planes",
-    "title": "Paga por lo que usas.",
-    "sub": "Empieza con un equipo de agentes. Amplía cuando lo necesites.",
+    "title": "Fotos de estudio + video animado incluido.",
+    "sub": "Cada plan incluye Tokens para álbumes y agentes + Créditos de Video. ¿Necesitas más videos? Recarga créditos cuando quieras.",
     "badge": "EL MÁS ELEGIDO",
     "customPrice": "A medida",
     "perMonth": "/mes",
-    "cta": "Crear cuenta",
-    "note": "Suscripciones activas próximamente. Las cuentas actuales tienen acceso gratuito.",
+    "cta": "Empezar ahora",
+    "note": "Recargas extra de Tokens (desde R$ 69) y Créditos de Video (desde R$ 59) disponibles vía Stripe sin cambiar de plan.",
     "plans": {
       "essential": {
         "name": "Esencial",
-        "desc": "Para empezar con un equipo de agentes.",
-        "tokens": "10M tokens/mes",
-        "features": ["1 equipo de agentes activo", "Historial de ejecuciones", "Revisión humana", "Soporte por correo electrónico"]
+        "desc": "Lanza tu campaña con álbum completo de estudio y 1 video animado incluido.",
+        "tokens": "1M tokens/mes (hasta 20 fotos de álbum)",
+        "videoCredits": "3 créditos de video (1 video animado o Influencer IA)",
+        "features": [
+          "Álbum de Navidad (15 escenas) y Mascotas (9 escenas)",
+          "1 video animado en HD incluido por ciclo",
+          "Formatos Reels 9:16, Stories, Feed 4:5 y 1:1",
+          "Descarga completa en .ZIP + soporte"
+        ]
       },
       "scale": {
-        "name": "Escala",
-        "desc": "Para equipos que necesitan más.",
-        "tokens": "40M tokens/mes",
-        "features": ["3 equipos de agentes simultáneos", "Tokens de GPT Action", "Prioridad en la cola", "Soporte prioritario", "API para integraciones"]
+        "name": "Profesional",
+        "desc": "El más elegido por marcas y tiendas para rodar múltiples campañas.",
+        "tokens": "3M tokens/mes (hasta 60 fotos de álbum)",
+        "videoCredits": "9 créditos de video (hasta 4 videos animados o 3 Influencer IA)",
+        "features": [
+          "Todos los equipos IA activos + Estudio Reels Dualidad",
+          "Hasta 4 videos animados del álbum incluidos por ciclo",
+          "Ideal para 3 a 4 productos con campaña completa",
+          "Integración WhatsApp + prioridad en la cola",
+          "Recarga instantánea de créditos extra vía Stripe"
+        ]
       },
       "enterprise": {
-        "name": "Enterprise",
-        "desc": "Para operaciones a gran escala.",
-        "tokens": "100M+ tokens/mes",
-        "features": ["Equipos de agentes ilimitados", "Agentes personalizados", "SSO y auditoría", "Gerente dedicado", "SLA garantizado"]
+        "name": "Agencia",
+        "desc": "Para agencias, e-commerce y operaciones de alto volumen creativo.",
+        "tokens": "10M tokens/mes (hasta 200 fotos de álbum)",
+        "videoCredits": "25 créditos de video (hasta 12 videos animados o 8 Influencer IA)",
+        "features": [
+          "Equipos personalizados + War Room de Anuncios",
+          "Hasta 12 videos animados incluidos cada mes",
+          "Producción a escala para catálogos y clientes",
+          "Auditoría avanzada, máxima prioridad y SLA",
+          "Mejor descuento en recargas extra de créditos"
+        ]
       }
     }
   },
@@ -190,53 +267,109 @@
     "terms": {
       "title": "Términos de Uso",
       "sections": [
-        { "title": "1. Aceptación", "text": "Al crear una cuenta o usar clauthor, aceptas estos términos. Si no estás de acuerdo, no uses la plataforma." },
-        { "title": "2. Naturaleza del servicio", "text": "Los equipos entregan trabajo asistido por IA. Los resultados son sugerencias y borradores. No sustituyen la orientación profesional, especialmente en materias jurídicas, financieras o reguladas." },
+        {
+          "title": "1. Aceptación",
+          "text": "Al crear una cuenta o usar clauthor, aceptas estos términos. Si no estás de acuerdo, no uses la plataforma."
+        },
+        {
+          "title": "2. Naturaleza del servicio",
+          "text": "Los equipos entregan trabajo asistido por IA. Los resultados son sugerencias y borradores. No sustituyen la orientación profesional, especialmente en materias jurídicas, financieras o reguladas."
+        },
         {
           "title": "3. Responsabilidades",
           "items": [
-            { "text": "Eres responsable de la precisión de la información que envías a los equipos." },
-            { "text": "Te comprometes a no intentar acceder a datos de otras cuentas ni eludir los controles de acceso." },
-            { "text": "clauthor no se responsabiliza por decisiones tomadas con base en resultados de IA sin revisión humana." }
+            {
+              "text": "Eres responsable de la precisión de la información que envías a los equipos."
+            },
+            {
+              "text": "Te comprometes a no intentar acceder a datos de otras cuentas ni eludir los controles de acceso."
+            },
+            {
+              "text": "clauthor no se responsabiliza por decisiones tomadas con base en resultados de IA sin revisión humana."
+            }
           ]
         },
-        { "title": "4. Planes y tokens", "text": "Los planes determinan el límite de tokens por ciclo. Mientras las suscripciones no estén activas, los límites son administrativos y pueden ajustarse desde el panel del administrador." },
-        { "title": "5. Cuentas administrativas", "text": "Las cuentas con rol de administrador pueden gestionar planes, tokens y roles de otras cuentas. Estas acciones se registran para auditoría. El uso indebido de privilegios administrativos conlleva la revocación." },
-        { "title": "6. Suspensión", "text": "Nos reservamos el derecho de suspender cuentas que infrinjan estos términos o comprometan la seguridad de la plataforma." }
+        {
+          "title": "4. Planes y tokens",
+          "text": "Los planes determinan el límite de tokens por ciclo. Mientras las suscripciones no estén activas, los límites son administrativos y pueden ajustarse desde el panel del administrador."
+        },
+        {
+          "title": "5. Cuentas administrativas",
+          "text": "Las cuentas con rol de administrador pueden gestionar planes, tokens y roles de otras cuentas. Estas acciones se registran para auditoría. El uso indebido de privilegios administrativos conlleva la revocación."
+        },
+        {
+          "title": "6. Suspensión",
+          "text": "Nos reservamos el derecho de suspender cuentas que infrinjan estos términos o comprometan la seguridad de la plataforma."
+        }
       ]
     },
     "privacy": {
       "title": "Política de Privacidad",
       "sections": [
-        { "title": "1. Quiénes somos", "text": "clauthor opera una plataforma de equipos de agentes de IA que colaboran para entregar trabajo asistido. Esta política describe cómo tratamos los datos que compartes con nosotros." },
+        {
+          "title": "1. Quiénes somos",
+          "text": "clauthor opera una plataforma de equipos de agentes de IA que colaboran para entregar trabajo asistido. Esta política describe cómo tratamos los datos que compartes con nosotros."
+        },
         {
           "title": "2. Datos que recopilamos",
           "items": [
-            { "label": "Cuenta:", "text": "correo electrónico, contraseña (cifrada), nombre y datos de la empresa indicados durante el onboarding." },
-            { "label": "Uso:", "text": "mensajes enviados a los equipos, historial de ejecución y métricas de tokens consumidos." },
-            { "label": "Técnicos:", "text": "dirección IP, tipo de navegador y registros de acceso para seguridad y auditoría." }
+            {
+              "label": "Cuenta:",
+              "text": "correo electrónico, contraseña (cifrada), nombre y datos de la empresa indicados durante el onboarding."
+            },
+            {
+              "label": "Uso:",
+              "text": "mensajes enviados a los equipos, historial de ejecución y métricas de tokens consumidos."
+            },
+            {
+              "label": "Técnicos:",
+              "text": "dirección IP, tipo de navegador y registros de acceso para seguridad y auditoría."
+            }
           ]
         },
         {
           "title": "3. Cómo usamos tus datos",
           "items": [
-            { "text": "Para autenticar tu cuenta y mantener tu espacio de trabajo." },
-            { "text": "Para contextualizar a los equipos con el perfil de tu empresa." },
-            { "text": "Para registrar cambios de plan y acciones administrativas con fines de auditoría." },
-            { "text": "Para cumplir obligaciones legales y proteger la plataforma contra el uso indebido." }
+            {
+              "text": "Para autenticar tu cuenta y mantener tu espacio de trabajo."
+            },
+            {
+              "text": "Para contextualizar a los equipos con el perfil de tu empresa."
+            },
+            {
+              "text": "Para registrar cambios de plan y acciones administrativas con fines de auditoría."
+            },
+            {
+              "text": "Para cumplir obligaciones legales y proteger la plataforma contra el uso indebido."
+            }
           ]
         },
-        { "title": "4. Compartición", "text": "No vendemos tus datos. Compartimos solo lo necesario con proveedores de infraestructura (base de datos y alojamiento) y, cuando los equipos estén activos, con proveedores de IA, siempre bajo contratos de tratamiento de datos." },
+        {
+          "title": "4. Compartición",
+          "text": "No vendemos tus datos. Compartimos solo lo necesario con proveedores de infraestructura (base de datos y alojamiento) y, cuando los equipos estén activos, con proveedores de IA, siempre bajo contratos de tratamiento de datos."
+        },
         {
           "title": "5. Tus derechos (LGPD)",
           "items": [
-            { "text": "Acceder, corregir o eliminar tus datos personales." },
-            { "text": "Solicitar la portabilidad y revocar el consentimiento." },
-            { "text": "Contactarnos por el canal oficial para cualquier solicitud." }
+            {
+              "text": "Acceder, corregir o eliminar tus datos personales."
+            },
+            {
+              "text": "Solicitar la portabilidad y revocar el consentimiento."
+            },
+            {
+              "text": "Contactarnos por el canal oficial para cualquier solicitud."
+            }
           ]
         },
-        { "title": "6. Seguridad", "text": "Aplicamos control de acceso por fila (RLS), funciones protegidas en el servidor y registro de acciones privilegiadas. El panel administrativo está restringido a cuentas con rol de administrador, verificado en la base de datos y no en el navegador." },
-        { "title": "7. Retención", "text": "Conservamos tus datos mientras tu cuenta esté activa. Después de la eliminación, borramos los datos personales dentro de un plazo técnico razonable, salvo obligaciones legales de retención." }
+        {
+          "title": "6. Seguridad",
+          "text": "Aplicamos control de acceso por fila (RLS), funciones protegidas en el servidor y registro de acciones privilegiadas. El panel administrativo está restringido a cuentas con rol de administrador, verificado en la base de datos y no en el navegador."
+        },
+        {
+          "title": "7. Retención",
+          "text": "Conservamos tus datos mientras tu cuenta esté activa. Después de la eliminación, borramos los datos personales dentro de un plazo técnico razonable, salvo obligaciones legales de retención."
+        }
       ]
     }
   },
@@ -260,9 +393,18 @@
     "explore": "Explorar equipos de agentes",
     "createOwn": "Crear mi propio equipo de agentes",
     "steps": [
-      { "title": "Elige un equipo de agentes", "text": "Elige un equipo de agentes preparado para tu objetivo." },
-      { "title": "Da una instrucción", "text": "Explica lo que quieres crear con lenguaje natural." },
-      { "title": "Recibe el resultado", "text": "Los agentes trabajan juntos y entregan un resultado organizado." }
+      {
+        "title": "Elige un equipo de agentes",
+        "text": "Elige un equipo de agentes preparado para tu objetivo."
+      },
+      {
+        "title": "Da una instrucción",
+        "text": "Explica lo que quieres crear con lenguaje natural."
+      },
+      {
+        "title": "Recibe el resultado",
+        "text": "Los agentes trabajan juntos y entregan un resultado organizado."
+      }
     ],
     "from": "Desde",
     "perMonth": "/mes",
@@ -291,14 +433,23 @@
     "teamReady": "Equipo listo",
     "teamSub": "Soluciones para tu empresa",
     "agents": "Agentes",
-    "agentRoles": { "nina": "Planificación", "caio": "Contexto", "lia": "Respuesta", "rafa": "Revisión" },
+    "agentRoles": {
+      "nina": "Planificación",
+      "caio": "Contexto",
+      "lia": "Respuesta",
+      "rafa": "Revisión"
+    },
     "chatEyebrow": "Conversación",
     "chatTitle": "Briefing del análisis",
     "typing": "El equipo de agentes está escribiendo",
     "composerLabel": "Mensaje",
     "composerPlaceholder": "Dile al equipo de agentes lo que necesitas...",
     "send": "Enviar",
-    "quickPrompts": ["Analiza este contrato completo.", "¿Cuáles son las cláusulas más arriesgadas?", "Crea una lista de puntos para negociar."],
+    "quickPrompts": [
+      "Analiza este contrato completo.",
+      "¿Cuáles son las cláusulas más arriesgadas?",
+      "Crea una lista de puntos para negociar."
+    ],
     "disclaimer": "Análisis asistidos por IA. Valida las conclusiones con un profesional.",
     "activityEyebrow": "Actividad",
     "activityTitle": "En tiempo real",
@@ -317,13 +468,34 @@
       "El equipo está preparando los próximos pasos para que los sigas y decidas."
     ],
     "timeline": {
-      "m1": { "activity": "Entendiendo", "text": "Identifiqué el problema principal y organicé la información necesaria para preparar una respuesta confiable." },
-      "m2": { "activity": "Analizando", "text": "Revisé el historial disponible del cliente. Los pedidos anteriores se completaron con éxito, así que esta situación parece ser una excepción." },
-      "m3": { "activity": "Coordinando", "text": "Los hallazgos de Caio confirman el análisis del historial. Lia, usa este contexto al preparar la respuesta." },
-      "m4": { "activity": "Escribiendo", "text": "Estoy preparando una respuesta personalizada que reconoce el problema, explica los próximos pasos y propone una solución adecuada." },
-      "m5": { "activity": "Revisando", "text": "El borrador es coherente con el contexto disponible. Estoy verificando tono, claridad y cumplimiento de la política antes de la aprobación." },
-      "m6": { "activity": "Sintetizando", "text": "Incorporé la retroalimentación de Rafa y mejoré la claridad de la solución propuesta." },
-      "m7": { "activity": "Aprobado", "text": "La respuesta final pasó la revisión. Está lista para entregar." }
+      "m1": {
+        "activity": "Entendiendo",
+        "text": "Identifiqué el problema principal y organicé la información necesaria para preparar una respuesta confiable."
+      },
+      "m2": {
+        "activity": "Analizando",
+        "text": "Revisé el historial disponible del cliente. Los pedidos anteriores se completaron con éxito, así que esta situación parece ser una excepción."
+      },
+      "m3": {
+        "activity": "Coordinando",
+        "text": "Los hallazgos de Caio confirman el análisis del historial. Lia, usa este contexto al preparar la respuesta."
+      },
+      "m4": {
+        "activity": "Escribiendo",
+        "text": "Estoy preparando una respuesta personalizada que reconoce el problema, explica los próximos pasos y propone una solución adecuada."
+      },
+      "m5": {
+        "activity": "Revisando",
+        "text": "El borrador es coherente con el contexto disponible. Estoy verificando tono, claridad y cumplimiento de la política antes de la aprobación."
+      },
+      "m6": {
+        "activity": "Sintetizando",
+        "text": "Incorporé la retroalimentación de Rafa y mejoré la claridad de la solución propuesta."
+      },
+      "m7": {
+        "activity": "Aprobado",
+        "text": "La respuesta final pasó la revisión. Está lista para entregar."
+      }
     }
   }
 }

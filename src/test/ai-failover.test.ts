@@ -66,4 +66,38 @@ describe('Multi-Provider AI Failover & 1000-User Scale Shields', () => {
       expect.arrayContaining(['google_gemini', 'higgsfield_video', 'openai', 'openrouter', 'deepseek', 'groq']),
     );
   });
+
+  it('mantém planos globais, Tokens vs Créditos de Vídeo e prompt de animação de foto do álbum alinhados', async () => {
+    const {
+      ALBUM_VIDEO_CREDITS_COST,
+      CURRENCY_GUIDE,
+      GLOBAL_PLANS,
+      INFLUENCER_VIDEO_CREDITS_COST,
+      TOKENS_PER_ALBUM_PHOTO,
+    } = await import('@/lib/billing/pricing-catalog');
+    const { AI_QUOTA_CONFIG } = await import('@/lib/ai/usage-guard.server');
+    const { buildAlbumVideoPrompt, ALBUM_MOTION_PRESETS } = await import('@/lib/studio/album-video.functions');
+
+    expect(TOKENS_PER_ALBUM_PHOTO).toBe(50_000);
+    expect(AI_QUOTA_CONFIG.scene_swap.reserveTokens).toBe(TOKENS_PER_ALBUM_PHOTO);
+    expect(ALBUM_VIDEO_CREDITS_COST).toBe(2);
+    expect(INFLUENCER_VIDEO_CREDITS_COST).toBe(3);
+
+    expect(GLOBAL_PLANS.map((p) => p.monthlyPriceBrl)).toEqual([97, 197, 497]);
+    expect(GLOBAL_PLANS.every((p) => p.creditsIncluded >= ALBUM_VIDEO_CREDITS_COST)).toBe(true);
+    expect(CURRENCY_GUIDE['pt-BR'].tokensTitle).toContain('Tokens');
+    expect(CURRENCY_GUIDE['pt-BR'].creditsTitle).toContain('Créditos de Vídeo');
+    expect(CURRENCY_GUIDE.en.creditsTitle).toContain('Video Credits');
+    expect(CURRENCY_GUIDE.es.creditsTitle).toContain('Créditos de Video');
+
+    expect(ALBUM_MOTION_PRESETS).toHaveLength(4);
+    const prompt = buildAlbumVideoPrompt({
+      sceneTitle: 'Bola de Cristal na Mão do Papai Noel',
+      subjectCategory: 'produto',
+      motionStyle: 'magic-christmas',
+    });
+    expect(prompt).toContain('Bola de Cristal na Mão do Papai Noel');
+    expect(prompt).toContain('Preserve 100% of the exact physical product');
+    expect(prompt).toContain('PURE CLEAN FRAME');
+  });
 });

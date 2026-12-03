@@ -48,6 +48,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS, type TokenPack, type VideoCreditPack } from '@/lib/billing/token-packs';
+import { CURRENCY_GUIDE } from '@/lib/billing/pricing-catalog';
 import { tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { ThemeToggle } from '@/components/theme-toggle';
 import {
@@ -124,8 +125,8 @@ const NAV_GROUPS: Array<{
 
 const PLAN_LABEL: Record<string, string> = {
   essential: 'Essencial',
-  scale: 'Escala',
-  enterprise: 'Enterprise',
+  scale: 'Profissional',
+  enterprise: 'Agência',
 };
 
 const SUB_STATUS_LABEL: Record<string, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
@@ -166,6 +167,7 @@ function relationshipDuration(createdAt: string): string {
 }
 
 export function AccountCenter({
+  initialTab,
   checkoutFeedback,
   buyingPackId,
   buyingCreditPackId,
@@ -176,6 +178,7 @@ export function AccountCenter({
   onSignOut,
   onProfileRefresh,
 }: {
+  initialTab?: AccountTab;
   checkoutFeedback: { type: 'success' | 'error'; text: string } | null;
   buyingPackId: string | null;
   buyingCreditPackId: string | null;
@@ -194,7 +197,10 @@ export function AccountCenter({
   const requestDeletionFn = useServerFn(requestAccountDeletionLgpd);
   const createTicketFn = useServerFn(createAccountSupportTicket);
 
-  const [tab, setTab] = useState<AccountTab>('overview');
+  const [tab, setTab] = useState<AccountTab>(initialTab ?? 'overview');
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -822,55 +828,51 @@ export function AccountCenter({
         )}
 
         {/* ── 2. TOKENS & CRÉDITOS ── */}
-        {tab === 'tokens' && (
+        {tab === 'tokens' && (() => {
+          const guide = CURRENCY_GUIDE['pt-BR'];
+          return (
           <div className="ac-stack">
-            <section className="ms-account-section ms-account-tokens-hero">
+            {/* Crystal-clear Tokens vs Video Credits explainer */}
+            <section className="ms-account-section">
               <div className="ms-account-tokens-header">
                 <div>
-                  <span className="ms-account-tokens-kicker"><Zap size={12} /> PACOTES DE TOKENS · STRIPE</span>
-                  <h2>Recarga de tokens para agentes de IA</h2>
-                  <p>Saldo atual: <strong>{tokensToWordsFull(Math.max(0, data.profile.tokens_limit - data.profile.tokens_used))}</strong> disponíveis.</p>
+                  <span className="ms-account-label">{guide.eyebrow}</span>
+                  <h2>{guide.title}</h2>
+                  <p>{guide.topUpNote}</p>
                 </div>
-                <div className="ms-account-tokens-trust"><ShieldCheck size={14} /> Crédito automático</div>
               </div>
-              <div className="ms-token-packs-grid">
-                {TOKEN_PACKS.map((pack) => {
-                  const isFeatured = pack.id === 'pack-5m';
-                  return (
-                    <div key={pack.id} className={cn('ms-token-pack-card', isFeatured && 'is-featured')}>
-                      <div className="ms-token-pack-head">
-                        <strong>{pack.label}</strong>
-                        {pack.badge && <span className={cn('ms-token-pack-badge', isFeatured && 'is-featured')}>{pack.badge}</span>}
-                      </div>
-                      <div className="ms-token-pack-price">
-                        <b>R$ {pack.priceBrl}</b>
-                        <span>R$ {pack.pricePerMillionBrl} por 1M tokens</span>
-                      </div>
-                      <button
-                        type="button"
-                        className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
-                        disabled={buyingPackId !== null || buyingCreditPackId !== null}
-                        onClick={() => void onBuyTokenPack(pack.id)}
-                      >
-                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar agora</>}
-                      </button>
-                    </div>
-                  );
-                })}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+                <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg-elevated, rgba(255,255,255,0.03))' }}>
+                  <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                    <Zap size={14} color="#f59e0b" /> {guide.tokensTitle}
+                  </strong>
+                  <p style={{ fontSize: 12, opacity: 0.78, margin: '6px 0 8px', lineHeight: 1.45 }}>{guide.tokensSummary}</p>
+                  <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.9 }}>{guide.tokensRate}</span>
+                </div>
+                <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg-elevated, rgba(255,255,255,0.03))' }}>
+                  <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                    <Video size={14} color="#e11d48" /> {guide.creditsTitle}
+                  </strong>
+                  <p style={{ fontSize: 12, opacity: 0.78, margin: '6px 0 8px', lineHeight: 1.45 }}>{guide.creditsSummary}</p>
+                  <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.9 }}>{guide.creditsRate}</span>
+                </div>
               </div>
             </section>
 
             <section className="ms-account-section">
               <div className="ms-account-tokens-header">
                 <div>
-                  <span className="ms-account-label">Créditos de vídeo · Influencer IA</span>
+                  <span className="ms-account-label">CRÉDITOS DE VÍDEO · ANIMAÇÕES DE ÁLBUM &amp; INFLUENCER IA</span>
                   <h2>Recarregar créditos de vídeo</h2>
-                  <p>Saldo atual: <strong>{data.profile.credits} crédito(s)</strong> · 5s = 1 crédito, 10s = 2 créditos, 30s = 6 créditos.</p>
+                  <p>
+                    Saldo atual: <strong>{data.profile.credits} crédito(s)</strong> · Vídeo animado do álbum (6s HD) = <strong>2 créditos</strong> · Vídeo Influencer IA (8s com voz) = <strong>3 créditos</strong>.
+                  </p>
                 </div>
+                <div className="ms-account-tokens-trust"><ShieldCheck size={14} /> Crédito automático</div>
               </div>
               <div className="ms-token-packs-grid">
                 {VIDEO_CREDIT_PACKS.map((pack) => {
-                  const isFeatured = pack.id === 'credits-30';
+                  const isFeatured = pack.id === 'credits-15';
                   return (
                     <div key={pack.id} className={cn('ms-token-pack-card', isFeatured && 'is-featured')}>
                       <div className="ms-token-pack-head">
@@ -879,7 +881,9 @@ export function AccountCenter({
                       </div>
                       <div className="ms-token-pack-price">
                         <b>R$ {pack.priceBrl}</b>
-                        <span>R$ {pack.pricePerCreditBrl} por crédito</span>
+                        <span>
+                          Até {pack.approxAlbumVideos} vídeos animados ou {pack.approxInfluencerVideos} Influencer · R$ {pack.pricePerCreditBrl}/crédito
+                        </span>
                       </div>
                       <button
                         type="button"
@@ -894,8 +898,47 @@ export function AccountCenter({
                 })}
               </div>
             </section>
+
+            <section className="ms-account-section ms-account-tokens-hero">
+              <div className="ms-account-tokens-header">
+                <div>
+                  <span className="ms-account-tokens-kicker"><Zap size={12} /> PACOTES DE TOKENS · FOTOS, ÁLBUNS &amp; AGENTES</span>
+                  <h2>Recarga de tokens</h2>
+                  <p>
+                    Saldo atual: <strong>{Math.max(0, data.profile.tokens_limit - data.profile.tokens_used).toLocaleString('pt-BR')} tokens</strong> (~{Math.floor(Math.max(0, data.profile.tokens_limit - data.profile.tokens_used) / 50_000)} fotos de álbum).
+                  </p>
+                </div>
+                <div className="ms-account-tokens-trust"><ShieldCheck size={14} /> Crédito automático</div>
+              </div>
+              <div className="ms-token-packs-grid">
+                {TOKEN_PACKS.map((pack) => {
+                  const isFeatured = pack.id === 'pack-5m';
+                  return (
+                    <div key={pack.id} className={cn('ms-token-pack-card', isFeatured && 'is-featured')}>
+                      <div className="ms-token-pack-head">
+                        <strong>{pack.label}</strong>
+                        {pack.badge && <span className={cn('ms-token-pack-badge', isFeatured && 'is-featured')}>{pack.badge}</span>}
+                      </div>
+                      <div className="ms-token-pack-price">
+                        <b>R$ {pack.priceBrl}</b>
+                        <span>Até {pack.approxPhotos} fotos de álbum · R$ {pack.pricePerMillionBrl}/1M tokens</span>
+                      </div>
+                      <button
+                        type="button"
+                        className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
+                        disabled={buyingPackId !== null || buyingCreditPackId !== null}
+                        onClick={() => void onBuyTokenPack(pack.id)}
+                      >
+                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar tokens</>}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           </div>
-        )}
+          );
+        })()}
 
         {/* ── 3. MEU PERFIL ── */}
         {tab === 'profile' && (

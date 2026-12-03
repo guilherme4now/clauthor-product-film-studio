@@ -206,54 +206,62 @@ export type PricingTier = {
   features: string[];
   highlighted: boolean;
   price: string;
+  annualPrice: string;
   tokenLimit: string;
+  videoCredits: string;
 };
 
 export const PRICING_TIERS: PricingTier[] = [
   {
     id: 'essencial',
-    name: 'Álbum Essencial',
-    tagline: 'Um primeiro álbum com seus agentes de IA.',
+    name: 'Essencial',
+    tagline: 'Para lançar sua primeira campanha com fotos de estúdio e 1 vídeo animado incluído.',
     features: [
-      'Time de agentes cria seu álbum',
-      'Até 3 cenários diferentes',
-      '5.000 tokens por mês',
-      'Preservação da identidade como prioridade',
-      'Entrega digital',
+      'Até 20 fotos de álbum em alta definição (1M tokens)',
+      '1 vídeo animado em HD incluído (3 créditos de vídeo)',
+      'Acesso completo ao Álbum de Natal (15 cenas) e Pets (9 cenas)',
+      'Download individual e pacote completo em .ZIP',
+      'Recarregue créditos extras de vídeo quando quiser',
     ],
     highlighted: false,
-    price: 'R$ 49/mês',
-    tokenLimit: '5.000 tokens',
+    price: 'R$ 97/mês',
+    annualPrice: 'R$ 78/mês no anual',
+    tokenLimit: '1.000.000 tokens (até 20 fotos)',
+    videoCredits: '3 créditos de vídeo (1 vídeo animado incluído)',
   },
   {
-    id: 'premium',
-    name: 'Álbum Premium',
-    tagline: 'O mais escolhido. Mais imagens, mais cenários.',
+    id: 'profissional',
+    name: 'Profissional',
+    tagline: 'O mais escolhido por marcas e lojistas para rodar múltiplas campanhas com foto e vídeo.',
     features: [
-      'Mais agentes trabalhando no álbum',
-      'Até 10 cenários diferentes',
-      '15.000 tokens por mês',
-      'Estilos profissionais e lifestyle',
-      'Direção visual personalizada',
+      'Até 60 fotos de álbum por ciclo (3M tokens)',
+      'Até 4 vídeos animados incluídos (9 créditos de vídeo)',
+      'Ideal para 3 a 4 produtos com campanha completa de Natal',
+      'Reels 9:16, Stories, Feed 4:5 e Quadrado 1:1',
+      'Todos os times de IA + recarga instantânea via Stripe',
     ],
     highlighted: true,
-    price: 'R$ 78/mês',
-    tokenLimit: '15.000 tokens',
+    price: 'R$ 197/mês',
+    annualPrice: 'R$ 157/mês no anual',
+    tokenLimit: '3.000.000 tokens (até 60 fotos)',
+    videoCredits: '9 créditos de vídeo (até 4 vídeos animados)',
   },
   {
-    id: 'exclusivo',
-    name: 'Álbum Exclusivo',
-    tagline: 'A experiência completa com todos os agentes.',
+    id: 'agencia',
+    name: 'Agência',
+    tagline: 'Para agências, e-commerces e operações com alto volume de produtos, fotos e vídeos.',
     features: [
-      'Álbum completo com todos os agentes',
-      'Cenários ilimitados',
-      '40.000 tokens por mês',
-      'Direção visual sob medida',
-      'Experiência prioritária',
+      'Até 200 fotos de álbum por ciclo (10M tokens)',
+      'Até 12 vídeos animados incluídos (25 créditos de vídeo)',
+      'Produção em escala para catálogos e múltiplos clientes',
+      'Estúdio completo: Álbuns, Reels Dualidade e Influencer IA',
+      'Prioridade máxima na geração e suporte dedicado',
     ],
     highlighted: false,
-    price: 'R$ 189/mês',
-    tokenLimit: '40.000 tokens',
+    price: 'R$ 497/mês',
+    annualPrice: 'R$ 397/mês no anual',
+    tokenLimit: '10.000.000 tokens (até 200 fotos)',
+    videoCredits: '25 créditos de vídeo (até 12 vídeos animados)',
   },
 ];
 
@@ -331,9 +339,15 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     id: 'tokens',
-    question: 'Como funcionam os tokens?',
+    question: 'Qual a diferença entre Tokens e Créditos de Vídeo?',
     answer:
-      'Cada plano tem um limite mensal de tokens. Quanto mais cenários e estilos você quiser no seu álbum, mais tokens são consumidos. O plano Essencial oferece 5.000 tokens, o Premium 15.000 e o Exclusivo 40.000 por mês.',
+      'Tokens são usados para gerar fotos de álbum (50 mil tokens por foto), textos, roteiros e conversas com os agentes. Já Créditos de Vídeo são exclusivos para criar vídeos animados a partir das fotos do seu álbum (2 créditos por vídeo de 6s em HD) ou vídeos com Influencer IA (3 créditos por vídeo de 8s). Todo plano já inclui os dois, e você pode recarregar créditos extras de vídeo quando quiser.',
+  },
+  {
+    id: 'video-album',
+    question: 'Posso transformar uma foto do meu álbum em vídeo animado?',
+    answer:
+      'Sim! Depois de gerar seu álbum, basta escolher qualquer foto no palco e clicar em "Animar em vídeo". Em instantes, a IA cria um vídeo animado em HD pronto para Reels, Stories e anúncios (2 créditos de vídeo por animação).',
   },
   {
     id: 'parecer-comigo',
