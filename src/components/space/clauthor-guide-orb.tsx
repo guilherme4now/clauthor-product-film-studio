@@ -6,7 +6,6 @@ import {
   Film,
   Gift,
   Play,
-  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -320,32 +319,30 @@ export function ClauthorGuideOrb({
       />
 
       <div className="cguide-dock">
-        {/* First-Visit Tour Invite Card */}
+        {/* Minimalist Apple-style First-Visit Tour Invite */}
         {!drawerOpen && !tourActive && inviteVisible && (
           <div className="cguide-invite" role="status" aria-live="polite">
             <div className="cguide-invite-top">
-              <span className="cguide-invite-badge">
-                <Sparkles size={11} /> TOUR RÁPIDO · 7 ETAPAS
-              </span>
+              <span className="cguide-invite-badge">Tour rápido · 45s</span>
               <button
                 type="button"
                 className="cguide-close-mini"
                 onClick={() => markTourSeen(true)}
                 aria-label="Dispensar convite do tour"
               >
-                <X size={12} />
+                <X size={12} strokeWidth={1.8} />
               </button>
             </div>
             <strong>Conheça o Chat do ClauThor</strong>
             <p>
-              Veja em menos de 1 minuto como escolher times, usar o Time Publicitário e consultar sua Biblioteca.
+              7 passos visuais para dominar times, álbuns, vídeos e sua Biblioteca.
             </p>
             <div className="cguide-invite-actions">
               <button type="button" className="cguide-btn-ghost" onClick={() => markTourSeen(true)}>
                 Agora não
               </button>
               <button type="button" className="cguide-btn-primary" onClick={launchTour}>
-                <Play size={11} fill="currentColor" /> Começar tour
+                <Play size={10} fill="currentColor" /> Começar
               </button>
             </div>
           </div>
@@ -356,12 +353,12 @@ export function ClauthorGuideOrb({
           <aside className="cguide-drawer" role="dialog" aria-label="Guia interativo e missões Clauthor">
             <div className="cguide-drawer-head">
               <div className="cguide-drawer-title">
-                <span className="cguide-orb-dot">
-                  <Sparkles size={13} />
+                <span className="cguide-orb-dot" aria-hidden="true">
+                  <Compass size={13} strokeWidth={1.7} />
                 </span>
                 <div>
                   <strong>{help.title}</strong>
-                  <span>Guia interativo · {completedMissions}/{missions.length} missões</span>
+                  <span>{completedMissions} de {missions.length} concluídas</span>
                 </div>
               </div>
               <button
@@ -370,7 +367,7 @@ export function ClauthorGuideOrb({
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Fechar guia"
               >
-                <X size={14} />
+                <X size={13} strokeWidth={1.8} />
               </button>
             </div>
 
@@ -378,19 +375,19 @@ export function ClauthorGuideOrb({
               {/* Primary 1-Click Interactive Spotlight Tour CTA */}
               <button type="button" className="cguide-tour-launch" onClick={launchTour}>
                 <span className="cguide-tour-launch-icon">
-                  <Play size={13} fill="currentColor" />
+                  <Play size={11} fill="currentColor" />
                 </span>
                 <div>
-                  <strong>Iniciar Tour Guiado Interativo</strong>
-                  <span>Destaque real na tela · 6 passos práticos (45s)</span>
+                  <strong>Iniciar tour interativo</strong>
+                  <span>7 passos visuais direto na tela · 45s</span>
                 </div>
-                <ArrowRight size={14} />
+                <ArrowRight size={14} strokeWidth={1.8} />
               </button>
 
               {/* Interactive Mission Progress Checklist */}
               <div className="cguide-section">
                 <div className="cguide-section-head">
-                  <span>SUA JORNADA RÁPIDA</span>
+                  <span>JORNADA RÁPIDA</span>
                   <strong>{missionPct}%</strong>
                 </div>
                 <div className="cguide-progress-bar">
@@ -405,7 +402,7 @@ export function ClauthorGuideOrb({
                       onClick={mission.action}
                     >
                       <span className="cguide-mission-check">
-                        {mission.done ? <Check size={10} /> : null}
+                        {mission.done ? <Check size={10} strokeWidth={2.4} /> : null}
                       </span>
                       <div>
                         <strong>{mission.title}</strong>
@@ -430,7 +427,7 @@ export function ClauthorGuideOrb({
               {/* Quick Jump Recommendations */}
               <div className="cguide-section">
                 <div className="cguide-section-head">
-                  <span>ATALHOS RECOMENDADOS</span>
+                  <span>ATALHOS</span>
                 </div>
                 <div className="cguide-rec-list">
                   {recommendations.map((rec) => {
@@ -446,7 +443,7 @@ export function ClauthorGuideOrb({
                         }}
                       >
                         <span className="cguide-rec-icon">
-                          <Icon size={14} />
+                          <Icon size={13} strokeWidth={1.7} />
                         </span>
                         <div>
                           <div className="cguide-rec-title">
@@ -455,7 +452,7 @@ export function ClauthorGuideOrb({
                           </div>
                           <span>{rec.reason}</span>
                         </div>
-                        <ArrowRight size={13} />
+                        <ArrowRight size={12} />
                       </button>
                     );
                   })}
@@ -470,48 +467,50 @@ export function ClauthorGuideOrb({
                   setDrawerOpen(false);
                 }}
               >
-                <Compass size={13} /> Ver todos os Times de IA
+                <Compass size={13} strokeWidth={1.7} /> Explorar Times de IA
               </button>
             </div>
           </aside>
         )}
 
-        {/* Compact Floating Guide Pill with Live Mission Progress Ring */}
+        {/* Whisper-Quiet Apple-Style Minimalist Floating Guide Pill */}
         {!tourActive && (
           <button
             type="button"
-            className="cguide-trigger"
+            className={`cguide-trigger ${drawerOpen ? 'is-open' : ''}`}
             onClick={() => {
               setInviteVisible(false);
               setDrawerOpen((v) => !v);
             }}
-            aria-label="Abrir guia interativo Clauthor"
-            title="Tour interativo e missões rápidas"
+            aria-label="Abrir guia interativo ClauThor"
+            title="Tour guiado e atalhos"
           >
             <span className="cguide-trigger-ring" aria-hidden="true">
-              <svg viewBox="0 0 28 28" width="26" height="26">
-                <circle cx="14" cy="14" r="11" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="2.5" />
+              <svg viewBox="0 0 20 20" width="16" height="16">
                 <circle
-                  cx="14"
-                  cy="14"
-                  r="11"
+                  cx="10"
+                  cy="10"
+                  r="7.5"
                   fill="none"
-                  stroke="#e11d48"
-                  strokeWidth="2.5"
+                  stroke="currentColor"
+                  strokeOpacity="0.2"
+                  strokeWidth="1.75"
+                />
+                <circle
+                  cx="10"
+                  cy="10"
+                  r="7.5"
+                  fill="none"
+                  stroke={completedMissions >= missions.length ? '#34d399' : 'currentColor'}
+                  strokeWidth="1.75"
                   strokeLinecap="round"
-                  strokeDasharray={69.1}
-                  strokeDashoffset={69.1 * (1 - completedMissions / missions.length)}
-                  transform="rotate(-90 14 14)"
+                  strokeDasharray={47.12}
+                  strokeDashoffset={47.12 * (1 - Math.max(0.18, completedMissions / missions.length))}
+                  transform="rotate(-90 10 10)"
                 />
               </svg>
-              <Sparkles size={11} className="cguide-trigger-spark" />
             </span>
-            <span>{drawerOpen ? 'Fechar guia' : 'Tour & Guia'}</span>
-            {!drawerOpen && completedMissions < missions.length && (
-              <em className="cguide-trigger-count">
-                {completedMissions}/{missions.length}
-              </em>
-            )}
+            <span className="cguide-trigger-label">{drawerOpen ? 'Fechar' : 'Tour'}</span>
           </button>
         )}
       </div>

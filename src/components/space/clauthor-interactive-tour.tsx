@@ -3,8 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Sparkles,
-  Wand2,
+  ChevronRight,
   X,
 } from 'lucide-react';
 import {
@@ -32,9 +31,10 @@ export function ClauthorInteractiveTour({
   const [rect, setRect] = useState<SpotlightRect | null>(null);
   const [viewport, setViewport] = useState({ width: 1280, height: 800 });
 
+  const totalSteps = INTERACTIVE_TOUR_STEPS.length;
   const step = INTERACTIVE_TOUR_STEPS[stepIndex] ?? INTERACTIVE_TOUR_STEPS[0];
   const isFirst = stepIndex === 0;
-  const isLast = stepIndex === INTERACTIVE_TOUR_STEPS.length - 1;
+  const isLast = stepIndex === totalSteps - 1;
 
   useEffect(() => {
     if (!active) {
@@ -44,7 +44,7 @@ export function ClauthorInteractiveTour({
     onNavigateView(step.targetView);
   }, [active, step.targetView, onNavigateView]);
 
-  const measureTarget = useCallback(() => {
+  const measureTarget = useCallback((shouldScroll = false) => {
     if (typeof window === 'undefined' || !active) return;
     setViewport({ width: window.innerWidth, height: window.innerHeight });
 
@@ -54,13 +54,21 @@ export function ClauthorInteractiveTour({
       return;
     }
 
+    if (shouldScroll) {
+      try {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      } catch {
+        /* ignore */
+      }
+    }
+
     const r = el.getBoundingClientRect();
     if (r.width < 12 || r.height < 12) {
       setRect(null);
       return;
     }
 
-    const pad = 8;
+    const pad = 10;
     const clampedTop = Math.max(8, r.top - pad);
     const clampedLeft = Math.max(8, r.left - pad);
     const clampedBottom = Math.min(window.innerHeight - 8, r.bottom + pad);
@@ -76,16 +84,17 @@ export function ClauthorInteractiveTour({
 
   useLayoutEffect(() => {
     if (!active) return;
-    measureTarget();
-    const t1 = window.setTimeout(measureTarget, 100);
-    const t2 = window.setTimeout(measureTarget, 320);
-    window.addEventListener('resize', measureTarget, { passive: true });
-    window.addEventListener('scroll', measureTarget, true);
+    measureTarget(true);
+    const t1 = window.setTimeout(() => measureTarget(false), 120);
+    const t2 = window.setTimeout(() => measureTarget(false), 360);
+    const onViewportChange = () => measureTarget(false);
+    window.addEventListener('resize', onViewportChange, { passive: true });
+    window.addEventListener('scroll', onViewportChange, true);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
-      window.removeEventListener('resize', measureTarget);
-      window.removeEventListener('scroll', measureTarget, true);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
     };
   }, [active, stepIndex, measureTarget]);
 
@@ -95,10 +104,12 @@ export function ClauthorInteractiveTour({
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose(false, dontShowAgain);
-      } else if (event.key === 'ArrowRight') {
+      } else if (event.key === 'ArrowRight' || (event.key === 'Enter' && !event.shiftKey)) {
+        const tag = (event.target as HTMLElement | null)?.tagName;
+        if (event.key === 'Enter' && (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA')) return;
         event.preventDefault();
         if (isLast) onClose(true, dontShowAgain);
-        else setStepIndex((i) => Math.min(INTERACTIVE_TOUR_STEPS.length - 1, i + 1));
+        else setStepIndex((i) => Math.min(totalSteps - 1, i + 1));
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         setStepIndex((i) => Math.max(0, i - 1));
@@ -106,18 +117,17 @@ export function ClauthorInteractiveTour({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, isLast, onClose, dontShowAgain]);
+  }, [active, isLast, totalSteps, onClose, dontShowAgain]);
 
   if (!active) return null;
 
-  const cardWidth = Math.min(396, viewport.width - 32);
-  const cardHeight = 296;
+  const cardWidth = Math.min(368, viewport.width - 32);
+  const cardHeight = 274;
   const pos = computeTourCardPosition(rect, viewport, { width: cardWidth, height: cardHeight }, step.placement);
-  const progressPct = Math.round(((stepIndex + 1) / INTERACTIVE_TOUR_STEPS.length) * 100);
 
   return (
     <div className="ctour-layer" role="dialog" aria-modal="false" aria-label={`${TOUR_TITLE}: ${step.title}`}>
-      {/* Non-blocking dim backdrop: clicking anywhere outside cleanly closes the tour */}
+      {/* Apple Cinema Dim Backdrop with smooth optical cutout */}
       <svg className="ctour-backdrop" width="100%" height="100%" aria-hidden="true">
         <defs>
           <mask id={maskId}>
@@ -129,8 +139,8 @@ export function ClauthorInteractiveTour({
                 y={rect.top}
                 width={rect.width}
                 height={rect.height}
-                rx={14}
-                ry={14}
+                rx={16}
+                ry={16}
                 fill="black"
               />
             )}
@@ -141,12 +151,13 @@ export function ClauthorInteractiveTour({
           y="0"
           width="100%"
           height="100%"
-          fill="rgba(5, 6, 10, 0.62)"
+          fill="rgba(4, 5, 8, 0.56)"
           mask={`url(#${maskId})`}
           onClick={() => onClose(false, dontShowAgain)}
         />
       </svg>
 
+      {/* Optical Apple Luminous Rim around the active target */}
       {rect && (
         <div
           className="ctour-beacon"
@@ -157,11 +168,10 @@ export function ClauthorInteractiveTour({
             width: rect.width,
             height: rect.height,
           }}
-        >
-          <span className="ctour-beacon-dot" />
-        </div>
+        />
       )}
 
+      {/* Apple Frosted Glass Keynote Card */}
       <article
         className="ctour-hud"
         style={{
@@ -170,86 +180,98 @@ export function ClauthorInteractiveTour({
           width: cardWidth,
         }}
       >
-        <div className="ctour-progress-rail" aria-hidden="true">
-          <i style={{ width: `${progressPct}%` }} />
+        {/* 7-Segment Apple Stories Progress Bar */}
+        <div className="ctour-segments" role="tablist" aria-label="Progresso do tour">
+          {INTERACTIVE_TOUR_STEPS.map((s, idx) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-label={`Etapa ${idx + 1}: ${s.title}`}
+              aria-selected={idx === stepIndex}
+              className={`ctour-segment ${idx === stepIndex ? 'is-active' : idx < stepIndex ? 'is-done' : ''}`}
+              onClick={() => setStepIndex(idx)}
+            />
+          ))}
         </div>
 
         <div className="ctour-hud-head">
           <div className="ctour-hud-meta">
-            <span className="ctour-hud-badge">
-              <Sparkles size={11} /> {TOUR_TITLE}
+            <span className="ctour-hud-step">
+              {String(stepIndex + 1).padStart(2, '0')} / {String(totalSteps).padStart(2, '0')}
             </span>
-            <span className="ctour-hud-agent">{step.badge}</span>
+            <span className="ctour-hud-sep" aria-hidden="true">·</span>
+            <span className="ctour-hud-agent">{step.agent}</span>
           </div>
           <button
             type="button"
             className="ctour-hud-close"
             onClick={() => onClose(false, dontShowAgain)}
             aria-label="Fechar tour"
-            title="Fechar tour"
+            title="Fechar (Esc)"
           >
-            <X size={14} />
+            <X size={13} strokeWidth={1.8} />
           </button>
         </div>
 
-        <h3 className="ctour-hud-title">{step.title}</h3>
-        <p className="ctour-hud-desc">{step.description}</p>
+        <div key={step.id} className="ctour-step-body">
+          <h3 className="ctour-hud-title">{step.title}</h3>
+          <p className="ctour-hud-desc">{step.description}</p>
 
-        <div className="ctour-hud-tip">
-          <strong>Dica:</strong> {step.proTip}
+          <p className="ctour-hud-tip">
+            <span>Dica</span>
+            {step.proTip}
+          </p>
+
+          {step.tryActionLabel && step.samplePrompt && onTrySamplePrompt && (
+            <button
+              type="button"
+              className="ctour-try-btn"
+              onClick={() => {
+                onTrySamplePrompt(step.samplePrompt!);
+                onClose(true, dontShowAgain);
+              }}
+            >
+              <span>{step.tryActionLabel}</span>
+              <ChevronRight size={14} strokeWidth={2} />
+            </button>
+          )}
         </div>
-
-        {step.tryActionLabel && step.samplePrompt && onTrySamplePrompt && (
-          <button
-            type="button"
-            className="ctour-try-btn"
-            onClick={() => {
-              onTrySamplePrompt(step.samplePrompt!);
-              onClose(true, dontShowAgain);
-            }}
-          >
-            <Wand2 size={13} /> {step.tryActionLabel}
-          </button>
-        )}
-
-        <label className="ctour-dont-show">
-          <input
-            type="checkbox"
-            checked={dontShowAgain}
-            onChange={(e) => setDontShowAgain(e.target.checked)}
-          />
-          <span>Não mostrar novamente</span>
-        </label>
 
         <div className="ctour-hud-footer">
-          <div className="ctour-dots" role="tablist" aria-label="Progresso do tour">
-            {INTERACTIVE_TOUR_STEPS.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-label={`Etapa ${idx + 1}: ${s.title}`}
-                aria-selected={idx === stepIndex}
-                className={`ctour-dot ${idx === stepIndex ? 'is-active' : idx < stepIndex ? 'is-done' : ''}`}
-                onClick={() => setStepIndex(idx)}
+          <div className="ctour-footer-left">
+            <label className="ctour-dont-show">
+              <input
+                type="checkbox"
+                checked={dontShowAgain}
+                onChange={(e) => setDontShowAgain(e.target.checked)}
               />
-            ))}
+              <span>Não exibir</span>
+            </label>
+            <span className="ctour-kbd-hint" aria-hidden="true">
+              <kbd>←</kbd>
+              <kbd>→</kbd>
+            </span>
           </div>
 
           <div className="ctour-nav-btns">
-            <button
-              type="button"
-              className="ctour-btn-skip"
-              onClick={() => onClose(false, dontShowAgain)}
-            >
-              Pular tour
-            </button>
+            {!isLast && (
+              <button
+                type="button"
+                className="ctour-btn-skip"
+                onClick={() => onClose(false, dontShowAgain)}
+              >
+                Pular
+              </button>
+            )}
             {!isFirst && (
               <button
                 type="button"
                 className="ctour-btn-ghost"
                 onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
+                aria-label="Etapa anterior"
               >
-                <ArrowLeft size={13} /> Voltar
+                <ArrowLeft size={13} strokeWidth={1.8} />
               </button>
             )}
             {isLast ? (
@@ -258,15 +280,15 @@ export function ClauthorInteractiveTour({
                 className="ctour-btn-primary"
                 onClick={() => onClose(true, dontShowAgain)}
               >
-                <Check size={13} /> Concluir
+                <Check size={13} strokeWidth={2.2} /> Concluir
               </button>
             ) : (
               <button
                 type="button"
                 className="ctour-btn-primary"
-                onClick={() => setStepIndex((i) => Math.min(INTERACTIVE_TOUR_STEPS.length - 1, i + 1))}
+                onClick={() => setStepIndex((i) => Math.min(totalSteps - 1, i + 1))}
               >
-                Próximo <ArrowRight size={13} />
+                Continuar <ArrowRight size={13} strokeWidth={2} />
               </button>
             )}
           </div>
