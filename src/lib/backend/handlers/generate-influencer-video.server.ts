@@ -2,6 +2,12 @@ import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, gene
 import { createServiceClient, type AnyClient } from "../clients.server";
 import { checkHiggsfieldJob, loadHiggsfieldConfig, startHiggsfieldJob } from "./shared/higgsfield.server";
 import { userResponseFor } from "./shared/supabase-http.server";
+import {
+  downloadDirectGoogleVeoVideo,
+  loadBackupAICredentials,
+  pollDirectGoogleVeoJob,
+  startDirectGoogleVeoJob,
+} from "@/lib/ai/ai-failover.server";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -265,9 +271,74 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
 
   try {
     const hfConfig = await loadHiggsfieldConfig(admin);
-    const operation = hfConfig
-      ? await startHiggsfieldJob(hfConfig, prompt, durationSeconds, format, toHiggsfieldImage(productImage), toHiggsfieldImage(influencerFaceImage))
-      : await startVeoJob(prompt, durationSeconds, format, productImage);
+    let operation: string | null = null;
+    let primaryErr: unknown = null;
+
+    if (hfConfig) {
+      try {
+        operation = await startHiggsfieldJob(
+          hfConfig,
+          prompt,
+          durationSeconds,
+          format,
+          toHiggsfieldImage(productImage),
+          toHiggsfieldImage(influencerFaceImage),
+        );
+      } catch (err) {
+        console.warn("[influencer-video] Higgsfield primary failed, trying Veo failover:", err);
+        primaryErr = err;
+      }
+    }
+
+    if (!operation) {
+      try {
+        operation = await startVeoJob(prompt, durationSeconds, format, productImage);
+      } catch (err) {
+        console.warn("[influencer-video] Lovable Veo failed, trying backup video providers:", err);
+        primaryErr = err;
+      }
+    }
+
+    // Failover #1: Higgsfield backup (even if default_model was veo-fallback)
+    if (!operation && !hfConfig) {
+      const backupCreds = await loadBackupAICredentials();
+      if (backupCreds.higgsfieldKey) {
+        try {
+          operation = await startHiggsfieldJob(
+            {
+              apiKey: backupCreds.higgsfieldKey,
+              apiSecret: backupCreds.higgsfieldSecret,
+              defaultModel: backupCreds.higgsfieldModel,
+              baseUrl: backupCreds.higgsfieldBaseUrl,
+            },
+            prompt,
+            durationSeconds,
+            format,
+            toHiggsfieldImage(productImage),
+            toHiggsfieldImage(influencerFaceImage),
+          );
+        } catch (err) {
+          console.warn("[influencer-video] Higgsfield backup failed:", err);
+        }
+      }
+    }
+
+    // Failover #2: Direct Google Gemini Veo API (GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY / Admin)
+    if (!operation) {
+      const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
+      const directOp = await startDirectGoogleVeoJob({
+        prompt,
+        aspectRatio,
+        durationSeconds,
+        productImage,
+      });
+      if (directOp) operation = directOp;
+    }
+
+    if (!operation) {
+      throw primaryErr ?? new Error("Nenhum provedor de vídeo disponível no momento.");
+    }
+
     const { data: savedOperation, error: saveOperationError } = await admin.from("video_generations")
       .update({ provider_operation: operation, updated_at: new Date().toISOString() })
       .eq("id", genRecord.id)
@@ -313,8 +384,39 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
   if (!gen.provider_operation) return json({ generationId, status: "processing" });
 
   let bytes: Uint8Array;
-  if (gen.provider_operation.startsWith("hf:")) {
-    const hfConfig = await loadHiggsfieldConfig(admin);
+  if (gen.provider_operation.startsWith("gveo:")) {
+    let directStatus;
+    try {
+      directStatus = await pollDirectGoogleVeoJob(gen.provider_operation);
+    } catch {
+      return json({ generationId, status: "processing" });
+    }
+    if (directStatus.status === "processing") return json({ generationId, status: "processing" });
+    if (directStatus.status === "failed") {
+      await failGeneration(admin, gen as GenerationRow, directStatus.error);
+      return json({ generationId, status: "failed", error: directStatus.error });
+    }
+    try {
+      const dl = await downloadDirectGoogleVeoVideo(directStatus.downloadUri);
+      bytes = dl.bytes;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Falha ao baixar vídeo do Google Veo.";
+      await failGeneration(admin, gen as GenerationRow, msg);
+      return json({ generationId, status: "failed", error: msg });
+    }
+  } else if (gen.provider_operation.startsWith("hf:")) {
+    let hfConfig = await loadHiggsfieldConfig(admin);
+    if (!hfConfig) {
+      const backupCreds = await loadBackupAICredentials();
+      if (backupCreds.higgsfieldKey) {
+        hfConfig = {
+          apiKey: backupCreds.higgsfieldKey,
+          apiSecret: backupCreds.higgsfieldSecret,
+          defaultModel: backupCreds.higgsfieldModel,
+          baseUrl: backupCreds.higgsfieldBaseUrl,
+        };
+      }
+    }
     if (!hfConfig) {
       const msg = "Configuração Higgsfield AI ausente para concluir a geração.";
       await failGeneration(admin, gen as GenerationRow, msg);

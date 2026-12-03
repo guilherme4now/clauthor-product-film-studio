@@ -1,10 +1,4 @@
-import {
-  GatewayError,
-  PaymentRequiredError,
-  RateLimitError,
-  generateChatCompletion,
-  generateImage,
-} from '@lovable.dev/ai-gateway';
+import { generateChatWithFailover, generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import {
   buildEditorialVisualPrompt,
   type CarouselCopyRequest,
@@ -13,9 +7,6 @@ import {
   type EditorialVisualResult,
   type GeneratedCarouselSlide,
 } from './carousel-ai';
-
-const COPY_MODEL = 'google/gemini-2.5-flash';
-const IMAGE_MODEL = 'google/gemini-3-pro-image';
 
 function extractJsonArray(raw: string): unknown {
   const cleaned = raw.replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
@@ -59,85 +50,52 @@ Responda APENAS com JSON válido no formato {"slides":[...]}.`;
     .filter(Boolean)
     .join('\n');
 
-  try {
-    const res = await generateChatCompletion({
-      model: COPY_MODEL,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      response_format: { type: 'json_object' },
-    });
+  const res = await generateChatWithFailover({
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    jsonMode: true,
+  });
 
-    const content = res.choices?.[0]?.message?.content;
-    const raw = typeof content === 'string' ? content : '';
-
-    const parsed = extractJsonArray(raw) as { slides?: unknown[] } | null;
-    const rawSlides = Array.isArray(parsed?.slides) ? parsed.slides : [];
-    const slides: GeneratedCarouselSlide[] = rawSlides
-      .slice(0, slideCount)
-      .map((item, idx) => {
-        const obj = (item ?? {}) as Record<string, unknown>;
-        const num = String(idx + 1).padStart(2, '0');
-        return {
-          kicker: String(obj.kicker ?? `${num} · SLIDE`).trim().slice(0, 36),
-          headline: String(obj.headline ?? req.topic).trim().slice(0, 110),
-          body: String(obj.body ?? '').trim().slice(0, 210),
-          imagePrompt: String(
-            obj.imagePrompt ??
-              `Minimalist luxury editorial studio photograph illustrating ${req.topic}, architectural shadows, soft directional lighting`,
-          )
-            .trim()
-            .slice(0, 360),
-        };
-      })
-      .filter((s) => s.headline.length > 0);
-
-    if (slides.length === 0) {
-      return { ok: false, error: 'A IA não conseguiu estruturar os slides agora. Tente novamente.' };
-    }
-    return { ok: true, slides };
-  } catch (error) {
-    if (error instanceof RateLimitError) {
-      return { ok: false, error: 'Muitas criações ao mesmo tempo. Aguarde alguns segundos.' };
-    }
-    if (error instanceof PaymentRequiredError) {
-      return { ok: false, error: 'A geração com IA está temporariamente pausada.' };
-    }
-    if (error instanceof GatewayError) console.error('[carousel-copy]', error.code, error.httpStatus);
-    else console.error('[carousel-copy]', error);
-    return { ok: false, error: 'Não foi possível gerar o roteiro agora. Tente novamente.' };
+  if (!res.ok) {
+    return { ok: false, error: res.error };
   }
+
+  const parsed = extractJsonArray(res.text) as { slides?: unknown[] } | null;
+  const rawSlides = Array.isArray(parsed?.slides) ? parsed.slides : [];
+  const slides: GeneratedCarouselSlide[] = rawSlides
+    .slice(0, slideCount)
+    .map((item, idx) => {
+      const obj = (item ?? {}) as Record<string, unknown>;
+      const num = String(idx + 1).padStart(2, '0');
+      return {
+        kicker: String(obj.kicker ?? `${num} · SLIDE`).trim().slice(0, 36),
+        headline: String(obj.headline ?? req.topic).trim().slice(0, 110),
+        body: String(obj.body ?? '').trim().slice(0, 210),
+        imagePrompt: String(
+          obj.imagePrompt ??
+            `Minimalist luxury editorial studio photograph illustrating ${req.topic}, architectural shadows, soft directional lighting`,
+        )
+          .trim()
+          .slice(0, 360),
+      };
+    })
+    .filter((s) => s.headline.length > 0);
+
+  if (slides.length === 0) {
+    return { ok: false, error: 'A IA não conseguiu estruturar os slides agora. Tente novamente.' };
+  }
+  return { ok: true, slides };
 }
 
 export async function createEditorialVisual(req: EditorialVisualRequest): Promise<EditorialVisualResult> {
   const prompt = buildEditorialVisualPrompt(req);
-  const content: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> = [
-    { type: 'text', text: prompt },
-  ];
-  if (req.referenceImage) {
-    content.push({ type: 'image_url', image_url: { url: req.referenceImage } });
-  }
-
-  try {
-    const res = await generateImage({
-      model: IMAGE_MODEL,
-      messages: [{ role: 'user', content }],
-      modalities: ['image', 'text'],
-    });
-    const d = res.data?.[0];
-    const image = d?.b64_json ? `data:image/png;base64,${d.b64_json}` : d?.url;
-    if (!image) return { ok: false, error: 'A IA não devolveu uma imagem para este slide.' };
-    return { ok: true, image };
-  } catch (error) {
-    if (error instanceof RateLimitError) {
-      return { ok: false, error: 'Muitas imagens ao mesmo tempo. Aguarde um instante.' };
-    }
-    if (error instanceof PaymentRequiredError) {
-      return { ok: false, error: 'A geração de imagens está pausada no momento.' };
-    }
-    if (error instanceof GatewayError) console.error('[editorial-visual]', error.code, error.httpStatus);
-    else console.error('[editorial-visual]', error);
-    return { ok: false, error: 'Não foi possível gerar a foto editorial agora.' };
-  }
+  const res = await generateImageWithFailover({
+    prompt,
+    referenceImageDataUrls: req.referenceImage ? [req.referenceImage] : [],
+    aspectRatio: '4:5',
+  });
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true, image: res.imageDataUrl };
 }

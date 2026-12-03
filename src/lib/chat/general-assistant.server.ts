@@ -1,12 +1,5 @@
-import {
-  GatewayError,
-  PaymentRequiredError,
-  RateLimitError,
-  generateChatCompletion,
-} from '@lovable.dev/ai-gateway';
+import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
 import type { GeneralChatRequest, GeneralChatResult } from './general-assistant';
-
-const MODELS = ['google/gemini-3-flash-preview', 'google/gemini-2.5-flash'] as const;
 
 function detectDeliverableCategory(message: string): string {
   const lower = message
@@ -72,7 +65,6 @@ export async function runGeneralChatAssistantServer(
       content: item.text.slice(0, 3500),
     }));
 
-  // Avoid duplicating the current user message if already present at the tail of history
   const lastHist = historyMessages[historyMessages.length - 1];
   const needsAppendCurrent =
     !lastHist || lastHist.role !== 'user' || lastHist.content.trim() !== req.message.trim();
@@ -83,47 +75,9 @@ export async function runGeneralChatAssistantServer(
     ...(needsAppendCurrent ? [{ role: 'user' as const, content: req.message }] : []),
   ];
 
-  let lastErr = '';
-
-  for (const model of MODELS) {
-    try {
-      const res = await generateChatCompletion({
-        model,
-        messages,
-      });
-
-      const content = res.choices?.[0]?.message?.content;
-      const reply = typeof content === 'string' ? content.trim() : '';
-      if (reply) {
-        return { ok: true, reply, category };
-      }
-      lastErr = `${model}: resposta vazia`;
-    } catch (error) {
-      if (error instanceof RateLimitError) {
-        return {
-          ok: false,
-          error: 'Muitas solicitações ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
-        };
-      }
-      if (error instanceof PaymentRequiredError) {
-        return {
-          ok: false,
-          error:
-            'Os créditos de IA do Lovable AI Gateway acabaram neste workspace. Recarregue o saldo de AI/Cloud no painel do Lovable para continuar.',
-        };
-      }
-      if (error instanceof GatewayError) {
-        console.error('[general-assistant]', model, error.code, error.httpStatus, error.ids);
-        lastErr = error.message;
-      } else {
-        console.error('[general-assistant]', model, error);
-        lastErr = error instanceof Error ? error.message : 'erro inesperado';
-      }
-    }
+  const res = await generateChatWithFailover({ messages });
+  if (res.ok) {
+    return { ok: true, reply: res.text, category };
   }
-
-  return {
-    ok: false,
-    error: `Não foi possível gerar a resposta agora (${lastErr || 'tente novamente'}).`,
-  };
+  return { ok: false, error: res.error };
 }

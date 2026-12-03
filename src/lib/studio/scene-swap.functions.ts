@@ -1,9 +1,9 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { GatewayError, PaymentRequiredError, RateLimitError, generateImage } from '@lovable.dev/ai-gateway';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { getStudioFormatSpec } from '@/lib/studio/format-export';
 import { storageProvider } from '@/lib/ai/providers.server';
+import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 
 const sceneSwapSchema = z.object({
   sceneImageUrl: z.string().min(1),
@@ -67,12 +67,6 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   }
   return btoa(binary);
 }
-
-const IMAGE_MODELS = [
-  'google/gemini-3-pro-image',
-  'google/gemini-3.1-flash-lite-image',
-  'google/gemini-2.5-flash-image',
-] as const;
 
 type GeminiAspectRatio = '9:16' | '4:5' | '1:1';
 
@@ -193,85 +187,24 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       .filter(Boolean)
       .join('\n');
 
-    let lastError = '';
+    const result = await generateImageWithFailover({
+      prompt,
+      referenceImageDataUrls: [sceneDataUrl, subjectDataUrl],
+      aspectRatio,
+    });
 
-    for (const model of IMAGE_MODELS) {
-      try {
-        const res =
-          model === 'google/gemini-2.5-flash-image'
-            ? await generateImage({
-                model,
-                messages: [
-                  {
-                    role: 'user',
-                    content: [
-                      { type: 'text', text: prompt },
-                      { type: 'image_url', image_url: { url: sceneDataUrl } },
-                      { type: 'image_url', image_url: { url: subjectDataUrl } },
-                    ],
-                  },
-                ],
-                modalities: ['image', 'text'],
-                image_config: { aspect_ratio: aspectRatio },
-              })
-            : await generateImage({
-                model,
-                messages: [
-                  {
-                    role: 'user',
-                    content: [
-                      { type: 'text', text: prompt },
-                      { type: 'image_url', image_url: { url: sceneDataUrl } },
-                      { type: 'image_url', image_url: { url: subjectDataUrl } },
-                    ],
-                  },
-                ],
-                modalities: ['image', 'text'],
-                image_config: { aspect_ratio: aspectRatio, image_size: '1K' },
-              });
-
-        const first = res.data?.[0];
-        const imageDataUrl = first?.b64_json ? `data:image/png;base64,${first.b64_json}` : first?.url;
-        if (imageDataUrl) {
-          return {
-            ok: true as const,
-            imageDataUrl,
-            format: formatSpec.id,
-          };
-        }
-        lastError = `${model}: o modelo não retornou imagem nesta tentativa.`;
-      } catch (error) {
-        if (error instanceof RateLimitError) {
-          return {
-            ok: false as const,
-            code: 'rate_limited' as const,
-            notConfigured: false,
-            message: 'Muitas imagens ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
-          };
-        }
-        if (error instanceof PaymentRequiredError) {
-          return {
-            ok: false as const,
-            code: 'payment_required' as const,
-            notConfigured: false,
-            message:
-              'Os créditos de IA do Lovable AI Gateway acabaram neste workspace. Recarregue seu saldo de AI/Cloud no painel do Lovable para voltar a gerar imagens e vídeos.',
-          };
-        }
-        if (error instanceof GatewayError) {
-          console.error('[scene-swap]', model, error.code, error.httpStatus, error.ids);
-          lastError = `${model}: ${error.message}`;
-        } else {
-          console.error('[scene-swap]', model, error);
-          lastError = error instanceof Error ? error.message : 'erro inesperado';
-        }
-      }
+    if (result.ok) {
+      return {
+        ok: true as const,
+        imageDataUrl: result.imageDataUrl,
+        format: formatSpec.id,
+      };
     }
 
     return {
       ok: false as const,
-      code: 'error' as const,
+      code: result.code,
       notConfigured: false,
-      message: `Não foi possível gerar esta cena agora (${lastError || 'tente novamente'}).`,
+      message: result.error,
     };
   });

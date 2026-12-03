@@ -1,9 +1,10 @@
 import { GatewayError, PaymentRequiredError, RateLimitError, generateChatCompletion } from "@lovable.dev/ai-gateway";
+import { generateChatWithFailover } from "@/lib/ai/ai-failover.server";
 
 /**
  * Drop-in replacement for fetch() on Gemini generateContent URLs.
- * Translates the Gemini request/response shape to the Lovable AI Gateway so the
- * original handlers keep their contracts without a separate Google API key.
+ * Tries the Lovable AI Gateway first and automatically cascades through backup
+ * providers (Google Gemini Direct, OpenAI, OpenRouter, DeepSeek, Groq) on 402/429.
  */
 const GATEWAY_MODELS = ["google/gemini-3.8-flash", "google/gemini-2.5-flash"] as const;
 
@@ -39,12 +40,18 @@ export async function geminiFetch(_url: string, init: RequestInit): Promise<Resp
   try { body = JSON.parse(String(init.body ?? "{}")) as GeminiBody; } catch { return json(400, { error: "invalid body" }); }
 
   const messages: { role: "system" | "user" | "assistant"; content: unknown }[] = [];
+  const plainMessages: { role: "system" | "user" | "assistant"; content: string }[] = [];
   const system = (body.systemInstruction?.parts ?? []).map((p) => p.text ?? "").join("\n").trim();
-  if (system) messages.push({ role: "system", content: system });
+  if (system) {
+    messages.push({ role: "system", content: system });
+    plainMessages.push({ role: "system", content: system });
+  }
   for (const c of body.contents ?? []) {
     const parts = c.parts ?? [];
     const hasImage = parts.some((p) => p.inlineData?.data);
     const role = c.role === "model" ? "assistant" : "user";
+    const textOnly = parts.map((p) => p.text ?? "").join("\n");
+    plainMessages.push({ role, content: textOnly });
     if (hasImage && role === "user") {
       messages.push({
         role,
@@ -55,13 +62,14 @@ export async function geminiFetch(_url: string, init: RequestInit): Promise<Resp
         ),
       });
     } else {
-      messages.push({ role, content: parts.map((p) => p.text ?? "").join("\n") });
+      messages.push({ role, content: textOnly });
     }
   }
 
   const temperature = body.generationConfig?.temperature;
   const maxTokens = body.generationConfig?.maxOutputTokens;
   let lastError: unknown = null;
+  let shouldFailover = false;
 
   for (const model of GATEWAY_MODELS) {
     try {
@@ -82,13 +90,34 @@ export async function geminiFetch(_url: string, init: RequestInit): Promise<Resp
         usageMetadata: { totalTokenCount: total },
       });
     } catch (error) {
-      if (error instanceof RateLimitError) return json(429, { error: "rate limited" });
-      if (error instanceof PaymentRequiredError) return json(402, { error: "AI credits exhausted" });
+      if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+        shouldFailover = true;
+        lastError = error;
+        break;
+      }
       console.error("[geminiFetch] model failed", model, error);
       lastError = error;
     }
   }
 
+  if (shouldFailover && plainMessages.length > 0) {
+    const fallback = await generateChatWithFailover({
+      messages: plainMessages,
+      temperature,
+      maxTokens,
+    });
+    if (fallback.ok) {
+      return json(200, {
+        candidates: [{ content: { role: "model", parts: [{ text: fallback.text }] } }],
+        usageMetadata: { totalTokenCount: fallback.tokensUsed },
+      });
+    }
+    if (fallback.code === "rate_limited") return json(429, { error: fallback.error });
+    if (fallback.code === "payment_required") return json(402, { error: fallback.error });
+  }
+
+  if (lastError instanceof RateLimitError) return json(429, { error: "rate limited" });
+  if (lastError instanceof PaymentRequiredError) return json(402, { error: "AI credits exhausted" });
   if (lastError instanceof GatewayError) return json(502, { error: lastError.message });
   return json(500, { error: String(lastError ?? "Gateway error") });
 }

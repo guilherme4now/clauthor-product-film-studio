@@ -357,6 +357,40 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
 
+      if (integrationId === "openrouter" || integrationId === "deepseek" || integrationId === "groq") {
+        const meta: Record<string, { envKey: string; url: string; label: string }> = {
+          openrouter: { envKey: "OPENROUTER_API_KEY", url: "https://openrouter.ai/api/v1/models", label: "OpenRouter" },
+          deepseek: { envKey: "DEEPSEEK_API_KEY", url: "https://api.deepseek.com/v1/models", label: "DeepSeek" },
+          groq: { envKey: "GROQ_API_KEY", url: "https://api.groq.com/openai/v1/models", label: "Groq" },
+        };
+        const cfgMeta = meta[integrationId];
+        const apiKey = env(cfgMeta.envKey)?.trim() || readCfg("api_key");
+        if (!apiKey) {
+          const msg = `${cfgMeta.envKey} não configurada. Salve no Admin ou nos secrets do servidor.`;
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        try {
+          const resp = await fetch(cfgMeta.url, {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!resp.ok) {
+            const msg = `${cfgMeta.label} respondeu HTTP ${resp.status}. Verifique a API Key.`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+          const msg = `${cfgMeta.label} conectado e pronto na fila automática de failover.`;
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+          return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch {
+          const msg = `A API do ${cfgMeta.label} não respondeu dentro do prazo.`;
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "error", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
+
       const requiredFieldsMap: Record<string, Array<{ envKey: string; cfgKey: string }>> = {
         asaas: [{ envKey: "ASAAS_API_KEY", cfgKey: "api_key" }],
         mercado_pago: [{ envKey: "MERCADO_PAGO_ACCESS_TOKEN", cfgKey: "access_token" }],

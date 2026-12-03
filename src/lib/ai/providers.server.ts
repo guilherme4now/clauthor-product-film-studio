@@ -12,6 +12,12 @@ import {
   type VeoInlineMedia,
 } from '@lovable.dev/ai-gateway';
 import { createServiceClient } from '@/lib/backend/clients.server';
+import {
+  downloadDirectGoogleVeoVideo,
+  generateChatWithFailover,
+  pollDirectGoogleVeoJob,
+  startDirectGoogleVeoJob,
+} from '@/lib/ai/ai-failover.server';
 
 export type ProviderAvailability = {
   text: { ready: boolean; provider: string; model: string };
@@ -242,6 +248,18 @@ export const textAIProvider: TextAIProvider = {
       if (!text) return { ok: false, error: 'A IA não retornou resposta para esta etapa.' };
       return { ok: true, text };
     } catch (error) {
+      if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+        const backup = await generateChatWithFailover({
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          maxTokens,
+          temperature,
+        });
+        if (backup.ok) return { ok: true, text: backup.text };
+        return { ok: false, error: backup.error };
+      }
       return { ok: false, error: formatGatewayError(error, 'Erro ao consultar o provedor de texto') };
     }
   },
@@ -284,7 +302,25 @@ export const textAIProvider: TextAIProvider = {
       } catch (error) {
         console.error('[textAIProvider.generateJson] gateway error', attempt.model, error);
         if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
-          return { ok: false as const, error: formatGatewayError(error, 'Erro ao consultar o provedor de texto') };
+          const backup = await generateChatWithFailover({
+            messages: [
+              { role: 'system', content: strictSystem },
+              { role: 'user', content: userPrompt },
+            ],
+            maxTokens,
+            temperature: Math.min(temperature, 0.25),
+            jsonMode: true,
+          });
+          if (backup.ok) {
+            const parsedBackup = parseLenientJson<T>(backup.text);
+            if (parsedBackup.ok) {
+              return { ok: true as const, data: parsedBackup.data, rawText: backup.text };
+            }
+          }
+          return {
+            ok: false as const,
+            error: !backup.ok ? backup.error : formatGatewayError(error, 'Erro ao consultar o provedor de texto'),
+          };
         }
         lastError = formatGatewayError(error, 'Erro ao consultar o provedor de texto');
       }
@@ -425,11 +461,22 @@ export const videoGenerationProvider: VideoGenerationProvider = {
         return { ok: true, jobId: job.id, provider: 'Clauthor Cinema Engine', model: attempt.model };
       } catch (error) {
         console.error('[videoGenerationProvider.startVideo] attempt failed', attempt.model, attempt.resolution, error);
-        if (error instanceof RateLimitError) {
-          return { ok: false, code: 'rate_limit', error: formatGatewayError(error, 'Limite de vídeo') };
-        }
-        if (error instanceof PaymentRequiredError) {
-          return { ok: false, code: 'payment_required', error: formatGatewayError(error, 'Créditos de vídeo') };
+        if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+          const directJobId = await startDirectGoogleVeoJob({
+            prompt: request.prompt,
+            aspectRatio: request.aspectRatio,
+            durationSeconds: request.durationSeconds,
+            productImage: request.productImage ?? null,
+            negativePrompt: baseNegative,
+          });
+          if (directJobId) {
+            return { ok: true, jobId: directJobId, provider: 'Google Direct Cinema Engine', model: 'veo-direct' };
+          }
+          return {
+            ok: false,
+            code: error instanceof RateLimitError ? 'rate_limit' : 'payment_required',
+            error: formatGatewayError(error, 'Créditos de vídeo'),
+          };
         }
         lastError = error;
       }
@@ -443,6 +490,21 @@ export const videoGenerationProvider: VideoGenerationProvider = {
   },
 
   async pollVideo(jobId) {
+    if (jobId.startsWith('gveo:')) {
+      try {
+        const res = await pollDirectGoogleVeoJob(jobId);
+        if (res.status === 'processing') return { status: 'processing', jobId };
+        if (res.status === 'failed') return { status: 'failed', jobId, error: res.error };
+        const dl = await downloadDirectGoogleVeoVideo(res.downloadUri);
+        return { status: 'completed', jobId, videoBytes: dl.bytes, contentType: dl.contentType };
+      } catch (error) {
+        return {
+          status: 'failed',
+          jobId,
+          error: error instanceof Error ? error.message : 'Erro ao consultar vídeo no Google Direct.',
+        };
+      }
+    }
     try {
       const raw = (await getVideo(jobId)) as {
         status?: 'queued' | 'in_progress' | 'completed' | 'failed';
@@ -466,6 +528,13 @@ export const videoGenerationProvider: VideoGenerationProvider = {
   },
 
   async downloadCompletedVideo(jobId) {
+    if (jobId.startsWith('gveo:')) {
+      const polled = await pollDirectGoogleVeoJob(jobId);
+      if (polled.status !== 'completed') {
+        throw new Error(polled.status === 'failed' ? polled.error : 'Vídeo ainda em processamento.');
+      }
+      return downloadDirectGoogleVeoVideo(polled.downloadUri);
+    }
     const bin = await downloadVideo(jobId);
     const blob = await bin.blob();
     const bytes = new Uint8Array(await blob.arrayBuffer());
