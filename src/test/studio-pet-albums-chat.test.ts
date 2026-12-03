@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  BUILTIN_NATAL_SCENES,
   BUILTIN_PET_SCENES,
   BUILTIN_STUDIO_ALBUMS,
   PET_ALBUM_ID,
@@ -42,6 +43,29 @@ describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => 
       expect(scene.swapPrompt.length).toBeGreaterThan(120);
       expect(scene.swapPrompt.toLowerCase()).toContain('dog');
       expect(scene.swapPrompt.toLowerCase()).toContain('cat');
+    }
+  });
+
+  it('inclui os 8 cenários exclusivos de produtos no Álbum de Natal em public/images/christmas com prompts sob medida', () => {
+    const productScenes = BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'produto');
+    expect(productScenes).toHaveLength(8);
+
+    const seenSrcs = new Set<string>();
+    const seenIds = new Set<string>();
+
+    for (const scene of productScenes) {
+      expect(seenIds.has(scene.id), `ID duplicado: ${scene.id}`).toBe(false);
+      expect(seenSrcs.has(scene.src), `Imagem repetida: ${scene.src}`).toBe(false);
+      seenIds.add(scene.id);
+      seenSrcs.add(scene.src);
+
+      expect(scene.src.startsWith('/images/christmas/natal-produto-')).toBe(true);
+      const diskPath = path.resolve(process.cwd(), 'public', scene.src.replace(/^\/+/, ''));
+      expect(fs.existsSync(diskPath), `Imagem ausente: ${diskPath}`).toBe(true);
+      expect(scene.categories).toContain('Produtos');
+      expect(scene.categories).toContain('Natal');
+      expect(scene.swapPrompt.length).toBeGreaterThan(140);
+      expect(scene.swapPrompt).toContain('EXACT product from Image 2');
     }
   });
 

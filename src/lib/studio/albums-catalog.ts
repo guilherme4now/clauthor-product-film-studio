@@ -251,6 +251,25 @@ export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
   },
 ];
 
+const NATAL_PRODUCT_SWAP_PROMPTS: Record<string, string> = {
+  'natal-produto-globo-cristal-neve':
+    'Replace ONLY the pink box and small vial labeled "SUA MARCA AQUI" inside the clear glass Christmas ornament ball in Image 1 with the EXACT product from Image 2 nestled naturally into the fluffy white snow inside the glass sphere. Remove all "SUA MARCA AQUI" placeholder text completely and preserve 100% of the uploaded product’s real silhouette, label typography, logo, cap, colors and proportions. Keep Santa Claus’s white-gloved hand and plush red velvet fur cuff holding the red ribbon, the sparkling snowflakes and warm golden studio reflections on the curved glass ornament, and the rich crimson velvet backdrop from Image 1.',
+  'natal-produto-times-square-3d':
+    'Replace ONLY the glowing amber perfume bottle ("AURA") held by Santa Claus and remove the "THE GIFT OF AURA" brand text on the curved LED billboard in Image 1 with the EXACT product from Image 2 held heroically in giant 3D scale by Santa Claus (replacing the billboard copy with clean festive "HAPPY HOLIDAYS" snowflakes or the uploaded product’s real brand name if clearly legible, never "AURA"). Preserve 100% of the uploaded product’s real packaging, shape, label, logo, colors and luminous reflections. Keep Santa Claus popping out in 3D from the curved Times Square LED billboard, his red velvet suit, white gloves gripping the product naturally, the crowds filming with phones, yellow taxis, neon night skyline and wet street reflections of Image 1.',
+  'natal-produto-avenida-paulista-gigante':
+    'Replace BOTH the colossal giant smartphone monument standing on the illuminated city plaza AND the smaller smartphone held in Santa Claus’s left hand in Image 1 with the EXACT product from Image 2 — one monumental oversized hero sculpture of the uploaded product standing upright on the pedestal, and one handheld version held in Santa’s gloved hand. Remove the smartphone and Apple logo completely and preserve 100% of the uploaded product’s real shape, packaging, label, logo, colors and materials. Keep giant Santa Claus pointing enthusiastically, the golden-hour blue sky, iconic city skyscrapers, red-pillared modernist architecture, illuminated stairs and crowds taking photos from Image 1.',
+  'natal-produto-pedestal-dourado-luva':
+    'Replace ONLY the white perfume bottle labeled "YOUR BRAND / EAU DE PARFUM" standing on the brushed gold circular pedestal in Image 1 with the EXACT product from Image 2 centered proudly on the gold pedestal. Remove all "YOUR BRAND" placeholder text completely and preserve 100% of the uploaded product’s exact silhouette, cap, label typography, logo, colors and luxury material reflections. Adjust Santa Claus’s white-gloved fingers gently resting beside and presenting the uploaded product naturally. Keep the champagne silk fabric, faceted crystal Christmas bauble, golden ribbon box, warm bokeh holiday tree lights and dark marble surface of Image 1.',
+  'natal-produto-vela-globo-arvore':
+    'Replace ONLY the amber glass jar labeled "A SUA MARCA AQUI / WINTER GLOW" on the left side of the light wooden tabletop in Image 1 with the EXACT product from Image 2 placed naturally at the same hero scale and perspective. Remove all "A SUA MARCA AQUI" placeholder text completely and preserve 100% of the uploaded product’s exact shape, label, typography, logo, colors and realistic daylight reflections. Keep the crystal mini snow globe with snow-dusted pine tree on the right, frosted evergreen branches, light snow dust on the wood, soft natural window light and dreamy bokeh Christmas tree in the background from Image 1.',
+  'natal-produto-lareira-aconchego':
+    'Replace ONLY the amber candle jar ("LUME") and its leaning wooden lid on top of the stacked vintage hardcover books in Image 1 with the EXACT product from Image 2 placed heroically in the center on top of the books. Remove the "LUME" candle completely and preserve 100% of the uploaded product’s real shape, packaging, label, logo, colors and warm flickering firelight reflections. Keep the roaring cozy fireplace bokeh in the background, chunky crimson knit blanket, evergreen pine branches with pinecones, star anise, cinnamon sticks, steaming ceramic mug of hot cocoa and rustic dark wooden tabletop of Image 1.',
+  'natal-produto-metro-campanha':
+    'Replace the golden gift box held by Santa Claus across the large illuminated subway wall billboard on the left, the background pillar ads, and the red Christmas-wrapped metro train front and side panels in Image 1 with the EXACT product from Image 2 held proudly by Santa Claus in every ad placement. Preserve 100% of the uploaded product’s real shape, label, logo and colors cleanly inside Santa’s hands across the campaign posters and train wrap. Keep the cinematic red-lit subway station architecture, glossy reflecting platform floor, commuters in winter coats watching the arriving train, and the festive red-and-gold snowflake train wrap of Image 1.',
+  'natal-produto-treno-ceu-estrelado':
+    'Replace the prominent foreground emerald-green gift box (and optionally mirror hero placement on the adjacent cargo slots) in Image 1 with the EXACT product from Image 2 showcased heroically in the foreground of Santa Claus’s glowing golden sleigh flying across the starry sky. Preserve 100% of the uploaded product’s real shape, packaging, label, logo and colors with crisp warm fairy-light rim lighting without obscuring the label. Keep Santa Claus waving joyfully in his red velvet suit, the sparkling golden fairy lights wrapping the sleigh, the glowing full moon in the deep blue night sky and the snowy illuminated alpine Christmas village below from Image 1.',
+};
+
 export const BUILTIN_NATAL_SCENES: StudioAlbumScene[] = GALLERY_ITEMS.map((item) => {
   const isProduct = item.categories.includes('Produtos');
   const subjectType: AlbumSubjectType = isProduct ? 'produto' : 'familia';
@@ -259,12 +278,14 @@ export const BUILTIN_NATAL_SCENES: StudioAlbumScene[] = GALLERY_ITEMS.map((item)
     title: item.title,
     alt: item.alt,
     src: item.src,
-    swapPrompt: buildDefaultSwapPrompt({
-      title: item.title,
-      alt: item.alt,
-      subjectType,
-      theme: 'Natal',
-    }),
+    swapPrompt:
+      NATAL_PRODUCT_SWAP_PROMPTS[item.id] ??
+      buildDefaultSwapPrompt({
+        title: item.title,
+        alt: item.alt,
+        subjectType,
+        theme: 'Natal',
+      }),
     subjectType,
     categories: [...item.categories],
     width: item.width,
@@ -294,17 +315,17 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     id: NATAL_ALBUM_ID,
     slug: 'natal-produtos',
     title: 'Álbum de Natal & Produtos',
-    subtitle: 'Campanhas natalinas de alto impacto para produtos, marcas e família',
+    subtitle: '8 cenários exclusivos de campanha natalina para substituir pelo seu produto + retratos de família',
     theme: 'Natal',
     badge: 'Sazonal',
     subjectType: 'produto',
-    coverSrc: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp',
+    coverSrc: '/images/christmas/natal-produto-globo-cristal-neve.jpg',
     showInEstudio: true,
     showInChat: true,
     isPublished: true,
     isBuiltIn: true,
     scenes: BUILTIN_NATAL_SCENES,
-    updatedAt: '2026-12-02T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z',
   },
 ];
 
