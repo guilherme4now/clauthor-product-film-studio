@@ -26,6 +26,7 @@ import {
 import {
   IconContactSheet,
   IconFrame,
+  IconGridCanvas,
   IconIdentityMark,
   IconPetMark,
 } from '@/components/studio/studio-icons';
@@ -79,6 +80,9 @@ import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 const SeasonalStudioPanel = lazy(() =>
   import('@/components/studio/seasonal-studio-panel').then((m) => ({ default: m.SeasonalStudioPanel }))
 );
+const CreativePostStudio = lazy(() =>
+  import('@/components/studio/creative-post-studio').then((m) => ({ default: m.CreativePostStudio }))
+);
 const InfluencerWizard = lazy(() =>
   import('@/components/landing/influencer-wizard').then((m) => ({ default: m.InfluencerWizard }))
 );
@@ -103,6 +107,7 @@ type View =
   | 'ad-video'
   | 'library'
   | 'studio'
+  | 'creatives'
   | 'influencer'
   | 'reels'
   | 'briefing'
@@ -141,6 +146,7 @@ const VIEWS: View[] = [
   'ad-video',
   'library',
   'studio',
+  'creatives',
   'influencer',
   'reels',
   'briefing',
@@ -153,7 +159,7 @@ const VIEWS: View[] = [
   'history',
   'activity',
 ];
-const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'influencer', 'reels'];
+const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels'];
 const readView = (raw: string | null): View => {
   if (raw === 'explore') return 'agents';
   return VIEWS.includes(raw as View) ? (raw as View) : 'home';
@@ -1146,6 +1152,7 @@ function SpaceContent() {
     'ad-video': 'Vídeo Publicitário',
     library: 'Biblioteca de Conhecimento',
     studio: 'Estúdio de Álbuns',
+    creatives: 'Carrossel & Artes IA',
     influencer: 'Influencer IA',
     reels: 'Reels 9:16',
     briefing: selectedNeed?.title ?? 'Briefing',
@@ -1199,10 +1206,12 @@ function SpaceContent() {
                   : view === 'reels'
                     ? 'Time de Conteúdo'
                     : view === 'studio'
-                      ? 'Estúdio Sazonal'
-                      : view === 'influencer'
-                        ? 'Influencer IA'
-                        : 'ClauThor Geral'
+                      ? 'Estúdio de Álbuns'
+                      : view === 'creatives'
+                        ? 'Estúdio Editorial IA'
+                        : view === 'influencer'
+                          ? 'Influencer IA'
+                          : 'ClauThor Geral'
               }
               headerLeft={
                 <div className="cts-header-group">
@@ -1350,6 +1359,14 @@ function SpaceContent() {
                           externalCommand={studioCommand}
                           onCommandReply={(reply) => addConversationMessage('assistant', reply)}
                         />
+                      </Suspense>
+                    </section>
+                  )}
+
+                  {view === 'creatives' && (
+                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio Editorial de Carrossel e Artes IA">
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio Editorial…</p></div>}>
+                        <CreativePostStudio mode="carousel" />
                       </Suspense>
                     </section>
                   )}
@@ -1503,6 +1520,15 @@ function SpaceContent() {
                   setView('studio');
                 };
                 const openStudioInChat = () => openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos');
+                const openCreativesInChat = () => {
+                  setAdTeamActivatedNotice(false);
+                  addConversationMessage('user', 'Quero criar um carrossel visual com fotografia IA.');
+                  addConversationMessage(
+                    'assistant',
+                    'Estúdio Editorial IA aberto. Digite o tema para gerar o roteiro e gere fotografia editorial para cada slide.',
+                  );
+                  setView('creatives');
+                };
                 const openAdTeamInChat = () => {
                   setActiveChatTeamId(CHAT_TEAM_AD_ID);
                   setAdTeamActivatedNotice(true);
@@ -1619,8 +1645,12 @@ function SpaceContent() {
                       </button>
                     </div>
 
-                    {/* Crisp tactile creation dock for Video, Reels, Influencer and extra albums */}
+                    {/* Crisp tactile creation dock for Video, Carrossel IA, Reels, Influencer and extra albums */}
                     <div className="ms-create-dock" role="group" aria-label="Criar agora no chat">
+                      <button type="button" className="ms-create-chip" onClick={openCreativesInChat} title="Criar carrosséis com fotografia IA, anúncios e cards editoriais">
+                        <IconGridCanvas size={14} strokeWidth={1.55} />
+                        <span>Carrossel &amp; Artes IA</span>
+                      </button>
                       <button type="button" className="ms-create-chip" onClick={openAdTeamInChat} title="Criar vídeo publicitário e anúncio comercial">
                         <IconFrame size={14} strokeWidth={1.55} />
                         <span>Vídeo Publicitário</span>

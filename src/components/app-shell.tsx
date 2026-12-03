@@ -129,6 +129,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',
+      creatives: 'Carrossel & Artes IA',
       agents: 'Times',
       history: 'Histórico',
       activity: 'Acompanhamento',

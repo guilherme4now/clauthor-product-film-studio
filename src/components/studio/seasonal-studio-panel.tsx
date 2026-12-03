@@ -9,12 +9,9 @@ import {
   Film,
   Gift,
   Image as ImageIcon,
-  Layers,
   LoaderCircle,
-  Megaphone,
   Package,
   PawPrint,
-  Quote,
   RefreshCw,
   SlidersHorizontal,
   Smartphone,
@@ -49,7 +46,6 @@ import {
   type StudioOutputFormat,
   type StudioWorkspaceActivity,
 } from '@/lib/studio/format-export';
-import { CreativePostStudio, type CreativeMode } from './creative-post-studio';
 import { saveCreativeItem } from '@/lib/brand-kit-store';
 
 type SubjectCategory = AlbumSubjectType;
@@ -184,7 +180,6 @@ export function SeasonalStudioPanel({
   const [subject, setSubject] = useState<SubjectCategory>(
     initialAlbumId === NATAL_ALBUM_ID ? 'produto' : 'pet',
   );
-  const [studioTab, setStudioTab] = useState<'scenes' | CreativeMode>('scenes');
   const [petFilter, setPetFilter] = useState<'all' | 'dog' | 'cat'>('all');
   const [outputFormat, setOutputFormat] = useState<StudioOutputFormat>('reels');
   const [deliverAllFormats, setDeliverAllFormats] = useState(false);
@@ -230,7 +225,6 @@ export function SeasonalStudioPanel({
       setSelectedAlbumId(match.id);
       setSubject(match.subjectType);
       setPetFilter('all');
-      setStudioTab('scenes');
     }
   }, [initialAlbumId, albums]);
 
@@ -309,7 +303,6 @@ export function SeasonalStudioPanel({
       if (petAlbum) {
         setSelectedAlbumId(petAlbum.id);
         setSubject('pet');
-        setStudioTab('scenes');
         onCommandReply?.(
           `Álbum "${petAlbum.title}" selecionado (${petAlbum.scenes.length} cenários com prompts prontos para gato ou cachorro). Envie a foto do seu pet e clique em qualquer cena ou dispare o lote.`,
         );
@@ -322,7 +315,6 @@ export function SeasonalStudioPanel({
       if (natalAlbum) {
         setSelectedAlbumId(natalAlbum.id);
         setSubject(natalAlbum.subjectType);
-        setStudioTab('scenes');
         onCommandReply?.(
           `Álbum "${natalAlbum.title}" selecionado. Escolha o formato e envie a foto do produto para gerar as artes.`,
         );
@@ -593,73 +585,28 @@ export function SeasonalStudioPanel({
         </div>
 
         {/* Live 3-step visual journey tracker */}
-        {studioTab === 'scenes' && (
-          <div className="seas-journey-bar" aria-label="Etapas do álbum">
-            <div className="seas-journey-step is-done">
-              <span className="seas-journey-badge"><Check size={11} /></span>
-              <span><strong>1. Álbum:</strong> {activeAlbum?.title ?? 'Selecionado'}</span>
-            </div>
-            <span className="seas-journey-line" aria-hidden="true" />
-            <div className={`seas-journey-step ${uploadedBase64 ? 'is-done' : 'is-current'}`}>
-              <span className="seas-journey-badge">{uploadedBase64 ? <Check size={11} /> : '2'}</span>
-              <span><strong>2. Sua foto:</strong> {uploadedBase64 ? 'Pronta' : 'Envie 1 foto'}</span>
-            </div>
-            <span className="seas-journey-line" aria-hidden="true" />
-            <div className={`seas-journey-step ${generatedResults.length > 0 ? 'is-done' : uploadedBase64 ? 'is-current' : ''}`}>
-              <span className="seas-journey-badge">{generatedResults.length > 0 ? <Check size={11} /> : '3'}</span>
-              <span>
-                <strong>3. Resultado:</strong>{' '}
-                {generatedResults.length > 0 ? `${generatedResults.length} pronta${generatedResults.length > 1 ? 's' : ''}` : 'Compare e baixe'}
-              </span>
-            </div>
+        <div className="seas-journey-bar" aria-label="Etapas do álbum">
+          <div className="seas-journey-step is-done">
+            <span className="seas-journey-badge"><Check size={11} /></span>
+            <span><strong>1. Álbum:</strong> {activeAlbum?.title ?? 'Selecionado'}</span>
           </div>
-        )}
-
-        <div className="cps-studio-tabs" role="tablist" aria-label="Modos do Estúdio de Criação">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'scenes'}
-            className={`cps-studio-tab${studioTab === 'scenes' ? ' is-active' : ''}`}
-            onClick={() => setStudioTab('scenes')}
-          >
-            <IconContactSheet size={14} /> Álbuns &amp; Cenários
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'carousel'}
-            className={`cps-studio-tab${studioTab === 'carousel' ? ' is-active' : ''}`}
-            onClick={() => setStudioTab('carousel')}
-          >
-            <Layers size={14} /> Carrossel
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'quote'}
-            className={`cps-studio-tab${studioTab === 'quote' ? ' is-active' : ''}`}
-            onClick={() => setStudioTab('quote')}
-          >
-            <Quote size={14} /> Frases
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'ad'}
-            className={`cps-studio-tab${studioTab === 'ad' ? ' is-active' : ''}`}
-            onClick={() => setStudioTab('ad')}
-          >
-            <Megaphone size={14} /> Anúncio PNG
-          </button>
+          <span className="seas-journey-line" aria-hidden="true" />
+          <div className={`seas-journey-step ${uploadedBase64 ? 'is-done' : 'is-current'}`}>
+            <span className="seas-journey-badge">{uploadedBase64 ? <Check size={11} /> : '2'}</span>
+            <span><strong>2. Sua foto:</strong> {uploadedBase64 ? 'Pronta' : 'Envie 1 foto'}</span>
+          </div>
+          <span className="seas-journey-line" aria-hidden="true" />
+          <div className={`seas-journey-step ${generatedResults.length > 0 ? 'is-done' : uploadedBase64 ? 'is-current' : ''}`}>
+            <span className="seas-journey-badge">{generatedResults.length > 0 ? <Check size={11} /> : '3'}</span>
+            <span>
+              <strong>3. Resultado:</strong>{' '}
+              {generatedResults.length > 0 ? `${generatedResults.length} pronta${generatedResults.length > 1 ? 's' : ''}` : 'Compare e baixe'}
+            </span>
+          </div>
         </div>
       </div>
 
-      {studioTab !== 'scenes' ? (
-        <CreativePostStudio mode={studioTab} />
-      ) : (
-        <>
-          {/* Dynamic Album Picker — synced live with Admin */}
+      {/* Dynamic Album Picker — synced live with Admin */}
           <div className="seas-album-bar" role="tablist" aria-label="Selecionar álbum pronto">
             {albums.map((album) => {
               const active = album.id === activeAlbum?.id;
@@ -1103,8 +1050,6 @@ export function SeasonalStudioPanel({
               })}
             </div>
           </section>
-        </>
-      )}
     </div>
   );
 }
