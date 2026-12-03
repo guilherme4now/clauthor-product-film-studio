@@ -76,6 +76,8 @@ import {
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
+import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
+import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
@@ -329,6 +331,7 @@ function SpaceContent() {
   const [adVideoImageBatch, setAdVideoImageBatch] = useState<{ id: number; files: File[] }>({ id: 0, files: [] });
   const [adPreselect, setAdPreselect] = useState<{ productId: string | null; brandId: string | null }>({ productId: null, brandId: null });
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
+  const askGeneralAssistant = useServerFn(runGeneralChatAssistant);
   const [workspaceAccess, setWorkspaceAccess] = useState<WorkspaceCapabilities | null>(null);
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
     searchParams.get('team') === CHAT_TEAM_AD_ID || searchParams.get('view') === 'ad-video'
@@ -938,64 +941,43 @@ function SpaceContent() {
       return;
     }
 
-    setRouting(true); setDisambiguation(null); setError('');
+    // 6. Universal ChatGPT / Manus Executive Assistant — handles proposals, presentations,
+    // pitch decks, plans, emails, copy, strategies, and any general request directly in the chat!
+    setRouting(true);
+    setDisambiguation(null);
+    setError('');
     try {
-      const { data, error: invokeError } = await invokeFunction('route-request', { body: { text: submittedText } });
-      if (invokeError) throw new Error(invokeError.message);
-      if (data?.error) throw new Error(data.error);
-      if (data?.needs_disambiguation) {
-        const reason = data.reason ?? 'Não foi possível entender claramente o que você precisa.';
-        setDisambiguation({ reason, suggestedTeamId: data.suggested_squad_id });
-        addConversationMessage('assistant', 'Entendi parcialmente. Escolha uma das opções abaixo ou selecione um time no topo do Chat.');
-        setRouting(false); return;
-      }
-      const teamId = data?.squad_id;
-      if (!teamId) {
-        setDisambiguation({ reason: 'Não foi possível identificar o fluxo.' });
-        addConversationMessage('assistant', 'Não identifiquei o melhor time ainda. Você pode escolher um time no seletor acima ou detalhar seu pedido.');
-        setRouting(false); return;
-      }
-      const routedTeam = allTeams.find((s) => s.id === teamId);
-      if (routedTeam?.comingSoon && !hasFullAccess) {
-        addConversationMessage('assistant', `${routedTeam.name} ainda está em breve. Você pode usar o Time Publicitário, Time de Conteúdo ou Marketing agora.`);
-        setView('agents');
+      const brandKit = loadGlobalBrandKit();
+      const historyPayload = conversationMessages.slice(-10).map((m) => ({
+        role: m.role,
+        text: m.text,
+      }));
+      const res = await askGeneralAssistant({
+        data: {
+          message: submittedText,
+          history: historyPayload,
+          brandContext: {
+            brandName: brandKit.brandName || profile?.company_name || undefined,
+            instagramHandle: brandKit.handle || undefined,
+            defaultCta: brandKit.defaultCta || undefined,
+          },
+          attachmentNames: homeAttachments.map((a) => a.name),
+        },
+      });
+      if (res.ok && res.reply) {
+        addConversationMessage('assistant', res.reply);
         return;
       }
-      if (teamId === 'squad-seasonal-studio') {
-        addConversationMessage(
-          'assistant',
-          'Abri o Pacote de Natal & Álbum de Produto aqui na conversa! Escolha Reels, Stories ou Feed, envie a foto do produto e dispare todos os cenários.',
-        );
-        setView('studio'); return;
-      }
-      if (routedTeam?.usesReelsStudio) {
-        setReelsRequest((current) => ({ id: current.id + 1, text: submittedText }));
-        addConversationMessage('assistant', 'Entendi. Vou preparar os Reels aqui na conversa; começamos pelas suas mídias e você só revisa e aprova.');
-        setView('reels'); return;
-      }
-      const isSubscribed = subscribedTeamIds.has(teamId);
-      if (routedTeam?.usesWizard && isSubscribed) {
-        addConversationMessage('assistant', 'Abri o Time de Influencer IA aqui na conversa. Preencha as etapas e aprove o roteiro e o vídeo neste mesmo espaço.');
-        setView('influencer'); return;
-      }
-      if (!isSubscribed) {
-        const team = allTeams.find((s) => s.id === teamId);
-        if (team) setHiringTeam(team);
-        setRouting(false); return;
-      }
-      const need = needs.find((n) => n.squadId === teamId);
-      if (need) {
-        setSelectedNeed(need); setBriefingValues({}); setRoutedText(submittedText); setRoutedTeamId('');
-        setView('briefing');
-      } else {
-        const customNeed = getNeedById('custom');
-        if (customNeed) { setSelectedNeed(customNeed); setBriefingValues({ descricao: submittedText }); setRoutedText(''); setRoutedTeamId(teamId); setView('briefing'); }
-      }
+      const errMsg = !res.ok ? res.error : 'Não foi possível gerar a resposta agora.';
+      setError(errMsg);
+      addConversationMessage('assistant', `Não consegui concluir agora: ${errMsg}`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Não foi possível classificar sua solicitação.';
+      const message = err instanceof Error ? err.message : 'Não foi possível processar sua solicitação agora.';
       setError(message);
-      addConversationMessage('assistant', `Não consegui encaminhar o pedido: ${message}`);
-    } finally { setRouting(false); }
+      addConversationMessage('assistant', `Não consegui concluir agora: ${message}`);
+    } finally {
+      setRouting(false);
+    }
   };
 
   const submitBriefing = () => {
@@ -1316,7 +1298,7 @@ function SpaceContent() {
                       <div className="ms-msg-bubble">
                         <span className="ms-msg-author">Clauthor</span>
                         <p className="ms-thinking-line">
-                          <span>Organizando o melhor time para o seu pedido…</span>
+                          <span>Elaborando sua resposta…</span>
                         </p>
                       </div>
                     </div>

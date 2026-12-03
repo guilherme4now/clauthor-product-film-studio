@@ -23,8 +23,8 @@ import {
   Undo2,
   Upload,
   X,
-  Zap,
 } from "lucide-react";
+import { ClauthorLivingOrb } from "./animated-agent-icon";
 import { ReelsPreview } from "./reels-preview";
 import { ReelsBannerEditor } from "./reels-banner-editor";
 import { ReelsAutopilotPanel, type AutopilotQueueItem } from "./reels-autopilot-panel";
@@ -340,7 +340,7 @@ export function ReelsChatFlow({
             className={`rap-mode-btn${studioMode === "autopilot" ? " is-active" : ""}`}
             onClick={() => setStudioMode("autopilot")}
           >
-            <Zap size={12} /> Piloto Automático
+            <ClauthorLivingOrb thinking={studioMode === "autopilot"} size={14} /> Piloto Automático
           </button>
         </div>
       </div>
@@ -392,14 +392,14 @@ export function ReelsChatFlow({
           {!project ? (
             <section className="reels-v2-launchpad">
               <div className="reels-v2-launch-head">
-                <span className="reels-v2-kicker">REELS STUDIO · ESCOLHA O FORMATO</span>
-                <h3>Como você quer montar o seu vídeo hoje?</h3>
-                <p>Cada formato já abre configurado com prévia ao vivo no telefone e exportação limpa.</p>
+                <span className="reels-v2-kicker">REELS STUDIO 2040 · FORMATOS DE PRODUÇÃO</span>
+                <h3>Escolha o formato do seu vídeo — Dualidade em destaque ou produção completa</h3>
+                <p>Prévia mobile ao vivo com reprodução sincronizada, controle milimétrico de divisória e exportação em Full HD 1080p.</p>
               </div>
               <div className="reels-v2-launch-grid">
                 <button
                   type="button"
-                  className="reels-v2-launch-card"
+                  className="reels-v2-launch-card is-featured"
                   disabled={saving}
                   onClick={() =>
                     onCreate({
@@ -417,9 +417,9 @@ export function ReelsChatFlow({
                     <i />
                   </span>
                   <div className="reels-v2-launch-copy">
-                    <em>DESTAQUE · 50/50</em>
+                    <em>DESTAQUE · DUALIDADE 50/50</em>
                     <strong>Dualidade (Cima + Baixo)</strong>
-                    <span>2 telas com divisória editorial, tags Antes/Depois e faixa limpa</span>
+                    <span>2 telas sincronizadas com proporção ajustável, divisória editorial, tags Antes/Depois e faixa central</span>
                   </div>
                 </button>
 
@@ -442,9 +442,9 @@ export function ReelsChatFlow({
                     <i />
                   </span>
                   <div className="reels-v2-launch-copy">
-                    <em>COMPARATIVO</em>
+                    <em>DUALIDADE · COMPARATIVO</em>
                     <strong>Dualidade Lado a Lado</strong>
-                    <span>Esquerda vs Direita com divisória nítida e legenda integrada</span>
+                    <span>Esquerda vs Direita com divisória ajustável, vidro fosco e legenda integrada</span>
                   </div>
                 </button>
 
@@ -465,7 +465,30 @@ export function ReelsChatFlow({
                   <div className="reels-v2-launch-copy">
                     <em>9:16 · TELA CHEIA</em>
                     <strong>Reel Editorial Limpo</strong>
-                    <span>Vídeo vertical com gancho de 3s, legenda e assinatura da marca</span>
+                    <span>Vídeo vertical em tela cheia com gancho de 3s, legenda e assinatura da marca</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="reels-v2-launch-card"
+                  disabled={saving}
+                  onClick={() =>
+                    onCreate({
+                      layout: "split-triple",
+                      requestText: "Reel com 3 telas empilhadas mostrando ângulos e detalhes",
+                    })
+                  }
+                >
+                  <span className="reels-v2-wireframe is-triple" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <div className="reels-v2-launch-copy">
+                    <em>STORYTELLING · 3 TELAS</em>
+                    <strong>Triple Stack (3 Cortes)</strong>
+                    <span>3 cenas simultâneas no quadro vertical para vitrines, bastidores e detalhes</span>
                   </div>
                 </button>
 
@@ -480,15 +503,14 @@ export function ReelsChatFlow({
                     })
                   }
                 >
-                  <span className="reels-v2-wireframe is-triple" aria-hidden="true">
-                    <i />
+                  <span className="reels-v2-wireframe is-batch" aria-hidden="true">
                     <i />
                     <i />
                   </span>
                   <div className="reels-v2-launch-copy">
                     <em>ESCALA · LOTE</em>
                     <strong>Série em Lote (5 a 20 Reels)</strong>
-                    <span>Suba vários clipes e gere roteiros independentes em sequência</span>
+                    <span>Suba vários clipes de uma vez e gere roteiros independentes em sequência</span>
                   </div>
                 </button>
               </div>
@@ -515,7 +537,7 @@ export function ReelsChatFlow({
                 </div>
 
                 <div className="reels-v2-controls" role="toolbar" aria-label="Controles do estúdio">
-                  <div className="reels-v2-ratio-group" aria-label="Proporção">
+                  <div className="reels-v2-ratio-group" aria-label="Proporção e resolução">
                     {ASPECT_RATIO_PRESETS.map((fmt) => (
                       <button
                         key={fmt.id}
@@ -527,6 +549,19 @@ export function ReelsChatFlow({
                         {fmt.label}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      className={`reels-v2-pill ${(project.design.exportResolution ?? "1080p") === "1080p" ? "is-active" : ""}`}
+                      title="Alternar resolução de exportação 720p / 1080p Full HD"
+                      onClick={() =>
+                        onUpdateDesign?.({
+                          exportResolution:
+                            (project.design.exportResolution ?? "1080p") === "1080p" ? "720p" : "1080p",
+                        })
+                      }
+                    >
+                      {(project.design.exportResolution ?? "1080p") === "1080p" ? "1080p FHD" : "720p HD"}
+                    </button>
                   </div>
                   <div className="reels-v2-tool-group">
                     <button
@@ -857,6 +892,75 @@ export function ReelsChatFlow({
                             </div>
                           </div>
 
+                          {/* Precision Split Ratio & Seam Spacing */}
+                          <div className="reels-v2-duality-precision">
+                            <div className="reels-v2-precision-col">
+                              <div className="reels-v2-precision-head">
+                                <span className="reels-v2-sublabel" style={{ marginBottom: 0 }}>
+                                  Proporção ({project.design.dualitySplit ?? 50}% / {100 - (project.design.dualitySplit ?? 50)}%)
+                                </span>
+                                {(project.design.dualitySplit ?? 50) !== 50 && (
+                                  <button
+                                    type="button"
+                                    className="reels-v2-pill"
+                                    style={{ height: 20, padding: "0 7px", fontSize: 10 }}
+                                    onClick={() =>
+                                      onUpdateDesign({
+                                        dualitySplit: 50,
+                                        banner: isHorizontalSplit
+                                          ? { ...activeBanner, verticalPosition: 50 }
+                                          : activeBanner,
+                                      })
+                                    }
+                                  >
+                                    50/50
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="range"
+                                className="reels-v2-range"
+                                min={35}
+                                max={65}
+                                step={1}
+                                value={project.design.dualitySplit ?? 50}
+                                onChange={(e) => {
+                                  const nextSplit = Number(e.target.value);
+                                  onUpdateDesign({
+                                    dualitySplit: nextSplit,
+                                    banner: isHorizontalSplit
+                                      ? { ...activeBanner, verticalPosition: nextSplit }
+                                      : activeBanner,
+                                  });
+                                }}
+                                aria-label="Proporção da tela dividida"
+                              />
+                            </div>
+
+                            <div className="reels-v2-precision-col">
+                              <span className="reels-v2-sublabel">Espessura da divisória</span>
+                              <div className="reels-v2-tag-pills">
+                                {(
+                                  [
+                                    { px: 0, label: "Sem borda" },
+                                    { px: 2, label: "Fina" },
+                                    { px: 4, label: "Editorial" },
+                                    { px: 8, label: "Moldura" },
+                                  ] as const
+                                ).map((opt) => (
+                                  <button
+                                    key={opt.px}
+                                    type="button"
+                                    className={`reels-v2-pill ${(project.design.dualityGap ?? 4) === opt.px ? "is-active" : ""}`}
+                                    onClick={() => onUpdateDesign({ dualityGap: opt.px })}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
                           {/* Live Center Seam Headline */}
                           <label className="reels-v2-center-input">
                             <span className="reels-v2-sublabel">Frase central sobre a divisória (opcional)</span>
@@ -868,7 +972,7 @@ export function ReelsChatFlow({
                                   banner: {
                                     ...activeBanner,
                                     enabled: Boolean(e.target.value.trim()),
-                                    verticalPosition: 50,
+                                    verticalPosition: isHorizontalSplit ? (project.design.dualitySplit ?? 50) : 50,
                                     text: e.target.value,
                                   },
                                 })
@@ -1231,7 +1335,7 @@ export function ReelsChatFlow({
                             else void onGenerate();
                           }}
                         >
-                          {generating ? <LoaderCircle size={14} className="ms-spinner" /> : <Zap size={14} />}
+                          {generating ? <LoaderCircle size={14} className="ms-spinner" /> : <ClauthorLivingOrb size={15} />}
                           {generating
                             ? `Criando ${count} ${count === 1 ? "roteiro" : "roteiros"}...`
                             : variations.length === count

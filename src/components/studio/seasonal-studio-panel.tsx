@@ -29,6 +29,7 @@ import {
   IconPetMark,
   IconUploadTray,
 } from '@/components/studio/studio-icons';
+import { ClauthorLivingOrb } from '@/components/space/animated-agent-icon';
 import {
   BUILTIN_STUDIO_ALBUMS,
   NATAL_ALBUM_ID,
@@ -58,6 +59,68 @@ type SceneCard = StudioAlbumScene & {
   seasonTag: string;
   albumId: string;
 };
+
+type DarkroomSlot = {
+  scene: SceneCard;
+  status: 'queued' | 'rendering' | 'done' | 'error';
+  artworkId?: string;
+  imageUrl?: string;
+};
+
+const MAX_UPLOAD_EDGE = 1280;
+const BATCH_CONCURRENCY = 3;
+
+/** Compresses large phone photos client-side to max 1280px JPEG so parallel AI requests fly 3x faster. */
+function optimizeReferencePhoto(
+  file: File,
+): Promise<{ dataUrl: string; base64: string; mime: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read_failed'));
+    reader.onload = () => {
+      const rawUrl = String(reader.result ?? '');
+      if (!rawUrl.startsWith('data:image/')) {
+        reject(new Error('invalid_image'));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || 0;
+          const h = img.naturalHeight || 0;
+          if (!w || !h || (Math.max(w, h) <= MAX_UPLOAD_EDGE && file.size <= 420 * 1024)) {
+            resolve({ dataUrl: rawUrl, base64: rawUrl.split(',')[1] ?? '', mime: file.type || 'image/jpeg' });
+            return;
+          }
+          const scale = Math.min(1, MAX_UPLOAD_EDGE / Math.max(w, h));
+          const targetW = Math.max(1, Math.round(w * scale));
+          const targetH = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve({ dataUrl: rawUrl, base64: rawUrl.split(',')[1] ?? '', mime: file.type || 'image/jpeg' });
+            return;
+          }
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const outMime = file.type === 'image/png' && file.size < 900 * 1024 ? 'image/png' : 'image/jpeg';
+          const optimizedUrl = canvas.toDataURL(outMime, 0.88);
+          resolve({ dataUrl: optimizedUrl, base64: optimizedUrl.split(',')[1] ?? '', mime: outMime });
+        } catch {
+          resolve({ dataUrl: rawUrl, base64: rawUrl.split(',')[1] ?? '', mime: file.type || 'image/jpeg' });
+        }
+      };
+      img.onerror = () => {
+        resolve({ dataUrl: rawUrl, base64: rawUrl.split(',')[1] ?? '', mime: file.type || 'image/jpeg' });
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const SUBJECT_OPTIONS: Array<{
   id: SubjectCategory;
@@ -99,47 +162,72 @@ function BeforeAfterSlider({
   afterSrc,
   alt,
   beforeLabel,
-  aspectCss,
+  format,
+  mode = 'stage',
 }: {
   beforeSrc: string;
   afterSrc: string;
   alt: string;
   beforeLabel: string;
-  aspectCss: string;
+  format: StudioOutputFormat;
+  mode?: 'stage' | 'card';
 }) {
   const [pos, setPos] = useState(50);
+  const spec = getStudioFormatSpec(format);
+  const isMobileVertical = format === 'reels' || format === 'stories';
+
+  // Constrain width by format so aspectRatio is NEVER crushed into landscape by a max-height clamp
+  const maxWidthPx =
+    mode === 'stage'
+      ? isMobileVertical
+        ? 258
+        : format === 'feed-4-5'
+          ? 324
+          : 356
+      : isMobileVertical
+        ? 216
+        : format === 'feed-4-5'
+          ? 276
+          : 300;
+
   return (
     <div
-      className="relative w-full overflow-hidden rounded-xl border border-white/10 bg-black select-none"
-      style={{ aspectRatio: aspectCss, maxHeight: 360 }}
+      className={`seas-aspect-shell format-${format}${isMobileVertical ? ' is-mobile-bezel' : ''}`}
+      style={{ maxWidth: maxWidthPx }}
     >
-      <img src={afterSrc} alt={alt} className="h-full w-full object-cover" />
-      <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
-        <img src={beforeSrc} alt={`Antes — ${alt}`} className="h-full w-full object-cover" />
-      </div>
+      {isMobileVertical && <span className="seas-mobile-island" aria-hidden="true" />}
       <div
-        className="pointer-events-none absolute top-0 bottom-0 w-px bg-white/85 shadow-[0_0_16px_rgba(255,255,255,0.45)]"
-        style={{ left: `${pos}%` }}
+        className="seas-aspect-canvas select-none"
+        style={{ aspectRatio: spec.aspectCss }}
       >
-        <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-full border border-black/15 bg-white text-[#09090b] shadow-lg">
-          <SlidersHorizontal size={12} />
+        <img src={afterSrc} alt={alt} className="h-full w-full object-cover" />
+        <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
+          <img src={beforeSrc} alt={`Antes — ${alt}`} className="h-full w-full object-cover" />
+        </div>
+        <div
+          className="pointer-events-none absolute top-0 bottom-0 w-px bg-white/85 shadow-[0_0_16px_rgba(255,255,255,0.45)]"
+          style={{ left: `${pos}%` }}
+        >
+          <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-full border border-black/15 bg-white text-[#09090b] shadow-lg">
+            <SlidersHorizontal size={12} />
+          </span>
+        </div>
+        <span className="pointer-events-none absolute top-3 left-2.5 rounded-full bg-black/72 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+          {beforeLabel}
         </span>
+        <span className="pointer-events-none absolute top-3 right-2.5 rounded-full bg-white/92 px-2.5 py-0.5 text-[10px] font-semibold text-[#09090b] backdrop-blur-sm">
+          Depois · {spec.ratioLabel}
+        </span>
+        <input
+          type="range"
+          min={5}
+          max={95}
+          value={pos}
+          onChange={(e) => setPos(Number(e.target.value))}
+          aria-label="Arrastar comparador Antes e Depois"
+          className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
+        />
       </div>
-      <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/72 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
-        {beforeLabel}
-      </span>
-      <span className="pointer-events-none absolute top-2 right-2 rounded-full bg-white/92 px-2.5 py-0.5 text-[10px] font-semibold text-[#09090b] backdrop-blur-sm">
-        Depois · Estúdio
-      </span>
-      <input
-        type="range"
-        min={5}
-        max={95}
-        value={pos}
-        onChange={(e) => setPos(Number(e.target.value))}
-        aria-label="Arrastar comparador Antes e Depois"
-        className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
-      />
     </div>
   );
 }
@@ -196,6 +284,8 @@ export function SeasonalStudioPanel({
 
   const [generatingScene, setGeneratingScene] = useState<SceneCard | null>(null);
   const [packProgress, setPackProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
+  const [darkroomSlots, setDarkroomSlots] = useState<DarkroomSlot[]>([]);
+  const [stagePreviewFormat, setStagePreviewFormat] = useState<StudioOutputFormat | null>(null);
   const [activeAgentIdx, setActiveAgentIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [generatedResults, setGeneratedResults] = useState<GeneratedArtwork[]>([]);
@@ -392,9 +482,13 @@ export function SeasonalStudioPanel({
     mime: string,
     previewUrl: string,
     formatOverride?: StudioOutputFormat,
-  ): Promise<boolean> => {
+    options?: { silentBusy?: boolean },
+  ): Promise<GeneratedArtwork | null> => {
     const targetFormat = formatOverride ?? outputFormat;
-    setGeneratingScene(scene);
+    if (!options?.silentBusy) {
+      setGeneratingScene(scene);
+      setDarkroomSlots([{ scene, status: 'rendering' }]);
+    }
     setErrorMsg('');
     try {
       const res = await runSceneSwap({
@@ -413,32 +507,42 @@ export function SeasonalStudioPanel({
       });
       if (!res.ok) {
         setErrorMsg(res.message);
-        return false;
+        if (!options?.silentBusy) {
+          setDarkroomSlots([]);
+        }
+        return null;
       }
-      setGeneratedResults((prev) => [
-        {
-          id: `${scene.id}-${targetFormat}-${Date.now()}`,
-          scene,
-          imageUrl: res.imageDataUrl,
-          beforePreview: previewUrl || scene.src,
-          category: subject,
-          format: targetFormat,
-        },
-        ...prev,
-      ]);
+      const created: GeneratedArtwork = {
+        id: `${scene.id}-${targetFormat}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        scene,
+        imageUrl: res.imageDataUrl,
+        beforePreview: previewUrl || scene.src,
+        category: subject,
+        format: targetFormat,
+      };
+      setGeneratedResults((prev) => [created, ...prev]);
       setActiveResultIdx(0);
+      setStagePreviewFormat(null);
       saveCreativeItem({
         kind: 'scene',
         title: `${scene.title} (${getStudioFormatSpec(targetFormat).shortLabel})`,
         subtitle: `${activeAlbum?.title ?? 'Estúdio'} · ${scene.seasonTag}`,
         caption: buildReadyCaption(scene.title, subject, targetFormat),
       });
-      return true;
+      if (!options?.silentBusy) {
+        setDarkroomSlots([]);
+      }
+      return created;
     } catch {
       setErrorMsg('Não foi possível gerar esta cena agora. Tente novamente.');
-      return false;
+      if (!options?.silentBusy) {
+        setDarkroomSlots([]);
+      }
+      return null;
     } finally {
-      setGeneratingScene(null);
+      if (!options?.silentBusy) {
+        setGeneratingScene(null);
+      }
     }
   };
 
@@ -447,26 +551,67 @@ export function SeasonalStudioPanel({
     const finalQueue = queue.length > 0 ? queue : albumScenes.slice(0, 7);
     if (finalQueue.length === 0) return;
 
+    const batchFormat = outputFormat;
+    const batchSpec = getStudioFormatSpec(batchFormat);
     abortPackRef.current = false;
     setErrorMsg('');
-    let succeeded = 0;
+
+    setDarkroomSlots(finalQueue.map((scene) => ({ scene, status: 'queued' })));
+    setPackProgress({ current: 0, total: finalQueue.length, currentTitle: finalQueue[0].title });
 
     onCommandReply?.(
-      `Passo 3 em andamento: criando ${finalQueue.length} cenas do "${activeAlbum?.title ?? 'Álbum'}" em ${activeFormatSpec.label} preservando cada detalhe da sua foto…`,
+      `Passo 3 em andamento · Revelando ${finalQueue.length} cenas do "${activeAlbum?.title ?? 'Álbum'}" em **${batchSpec.label}** em paralelo para acelerar a entrega…`,
     );
 
-    for (let index = 0; index < finalQueue.length; index++) {
-      if (abortPackRef.current) break;
-      const scene = finalQueue[index];
-      setPackProgress({ current: index + 1, total: finalQueue.length, currentTitle: scene.title });
-      const ok = await executeSceneSwap(scene, base64, mime, previewUrl, outputFormat);
-      if (ok) succeeded++;
-    }
+    let nextIndex = 0;
+    let completedCount = 0;
+    let succeededCount = 0;
+
+    const worker = async () => {
+      while (!abortPackRef.current) {
+        const myIndex = nextIndex++;
+        if (myIndex >= finalQueue.length) break;
+        const scene = finalQueue[myIndex];
+
+        setDarkroomSlots((prev) =>
+          prev.map((slot, idx) => (idx === myIndex ? { ...slot, status: 'rendering' } : slot)),
+        );
+
+        const created = await executeSceneSwap(scene, base64, mime, previewUrl, batchFormat, {
+          silentBusy: true,
+        });
+
+        completedCount++;
+        if (created) succeededCount++;
+
+        setDarkroomSlots((prev) =>
+          prev.map((slot, idx) =>
+            idx === myIndex
+              ? {
+                  ...slot,
+                  status: created ? 'done' : 'error',
+                  artworkId: created?.id,
+                  imageUrl: created?.imageUrl,
+                }
+              : slot,
+          ),
+        );
+        setPackProgress({
+          current: completedCount,
+          total: finalQueue.length,
+          currentTitle: scene.title,
+        });
+      }
+    };
+
+    const workerCount = Math.min(BATCH_CONCURRENCY, finalQueue.length);
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
     setPackProgress(null);
-    if (succeeded > 0) {
+    setDarkroomSlots([]);
+    if (succeededCount > 0) {
       onCommandReply?.(
-        `Álbum concluído! ${succeeded} de ${finalQueue.length} fotos prontas no palco acima. Arraste o comparador Antes/Depois, navegue pelas miniaturas ou clique em "Baixar álbum completo (.ZIP)" para salvar todas de uma vez.`,
+        `### Álbum pronto em ${batchSpec.label}\n${succeededCount} de ${finalQueue.length} fotos reveladas no palco acima.\n1. Arraste o comparador **Antes / Depois** para conferir os detalhes.\n2. Navegue pelas miniaturas ou amplie em tela cheia.\n3. Clique em **Baixar todas (.ZIP)** para salvar todas juntas.`,
       );
     }
   };
@@ -477,42 +622,40 @@ export function SeasonalStudioPanel({
       setErrorMsg('Envie uma imagem PNG, JPG ou WebP.');
       return;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      setErrorMsg('A imagem excede 8 MB. Envie uma foto menor para gerar mais rápido.');
+    if (file.size > 12 * 1024 * 1024) {
+      setErrorMsg('A imagem excede 12 MB. Envie uma foto menor para gerar mais rápido.');
       return;
     }
     setErrorMsg('');
     setUploadedName(file.name);
-    setUploadedMime(file.type);
-    const reader = new FileReader();
-    reader.onerror = () => {
-      setErrorMsg('Não foi possível ler o arquivo selecionado. Tente outra foto.');
-    };
-    reader.onload = () => {
-      const dataUrl = String(reader.result ?? '');
-      const base64 = dataUrl.split(',')[1] ?? '';
-      setUploadedPreview(dataUrl);
-      setUploadedBase64(base64);
-      const pending = pendingActionRef.current;
-      pendingActionRef.current = null;
-      if (pending?.type === 'single' && base64) {
-        onCommandReply?.(`Foto "${file.name}" recebida! Gerando agora o cenário "${pending.scene.title}"…`);
-        void executeSceneSwap(pending.scene, base64, file.type, dataUrl).then((ok) => {
-          if (ok) {
-            onCommandReply?.(
-              `Foto "${pending.scene.title}" pronta no palco! Gostou? Clique em "Gerar ${selectedPackCount} cenários" para criar o restante do álbum ou baixe direto.`,
-            );
-          }
-        });
-      } else if (pending?.type === 'pack' && base64) {
-        void runBatchPack(base64, file.type, dataUrl);
-      } else if (base64) {
-        onCommandReply?.(
-          `Foto "${file.name}" recebida com sucesso! Próximo passo: clique em "Gerar ${selectedPackCount} cenários" para produzir o álbum inteiro ou escolha 1 cena abaixo para testar.`,
-        );
-      }
-    };
-    reader.readAsDataURL(file);
+
+    void optimizeReferencePhoto(file)
+      .then(({ dataUrl, base64, mime }) => {
+        setUploadedMime(mime);
+        setUploadedPreview(dataUrl);
+        setUploadedBase64(base64);
+        const pending = pendingActionRef.current;
+        pendingActionRef.current = null;
+        if (pending?.type === 'single' && base64) {
+          onCommandReply?.(`Passo 2 de 3 · Foto "${file.name}" recebida. Revelando o cenário **${pending.scene.title}** em ${activeFormatSpec.label}…`);
+          void executeSceneSwap(pending.scene, base64, mime, dataUrl).then((created) => {
+            if (created) {
+              onCommandReply?.(
+                `Passo 3 de 3 · **${pending.scene.title}** pronta no palco! Clique em **Gerar ${selectedPackCount} cenários** para criar o álbum inteiro em paralelo ou baixe direto.`,
+              );
+            }
+          });
+        } else if (pending?.type === 'pack' && base64) {
+          void runBatchPack(base64, mime, dataUrl);
+        } else if (base64) {
+          onCommandReply?.(
+            `Passo 2 de 3 · Foto "${file.name}" otimizada e pronta. Clique em **Gerar ${selectedPackCount} cenários** para revelar o álbum completo em paralelo ou teste 1 cena abaixo.`,
+          );
+        }
+      })
+      .catch(() => {
+        setErrorMsg('Não foi possível ler o arquivo selecionado. Tente outra foto.');
+      });
   };
 
   const handleGenerateOneClick = (scene: SceneCard) => {
@@ -868,25 +1011,93 @@ export function SeasonalStudioPanel({
             </div>
           </div>
 
-          {/* Live Batch Progress Bar */}
-          {packProgress && (
-            <div className="seas-pack-progress" role="status" aria-live="polite">
-              <div className="seas-pack-progress-top">
-                <span className="seas-pack-progress-title">
-                  <LoaderCircle size={14} className="ms-spinner" />
-                  <strong>
-                    Criando arte {packProgress.current} de {packProgress.total}:
-                  </strong>{' '}
-                  {packProgress.currentTitle} ({activeFormatSpec.label})
-                </span>
-                <span className="seas-pack-progress-pct">
-                  {Math.round(((packProgress.current - 1) / packProgress.total) * 100)}%
-                </span>
+          {/* 2040 Spatial Darkroom Contact Sheet — Zero clunky progress bar */}
+          {darkroomSlots.length > 0 && (
+            <section className="seas-darkroom" role="status" aria-live="polite">
+              <div className="seas-darkroom-head">
+                <div className="seas-darkroom-status">
+                  <ClauthorLivingOrb thinking size={22} />
+                  <div>
+                    <strong>
+                      Revelando {darkroomSlots.length} {darkroomSlots.length === 1 ? 'cena' : 'cenas'} em{' '}
+                      {activeFormatSpec.label}
+                    </strong>
+                    <span>
+                      {darkroomSlots.filter((s) => s.status === 'done').length} / {darkroomSlots.length} prontas ·{' '}
+                      processamento paralelo em alta resolução
+                    </span>
+                  </div>
+                </div>
+                {packProgress && (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                    onClick={() => {
+                      abortPackRef.current = true;
+                    }}
+                  >
+                    <SquareStop size={13} /> Pausar
+                  </button>
+                )}
               </div>
-              <div className="seas-pack-progress-track">
-                <i style={{ width: `${Math.max(8, Math.round((packProgress.current / packProgress.total) * 100))}%` }} />
+
+              <div className={`seas-darkroom-grid format-${outputFormat}`}>
+                {darkroomSlots.map((slot, idx) => (
+                  <button
+                    key={`${slot.scene.id}-${idx}`}
+                    type="button"
+                    className={`seas-darkroom-card is-${slot.status}`}
+                    style={{ aspectRatio: activeFormatSpec.aspectCss }}
+                    disabled={slot.status !== 'done'}
+                    onClick={() => {
+                      if (!slot.artworkId) return;
+                      const foundIdx = generatedResults.findIndex((r) => r.id === slot.artworkId);
+                      if (foundIdx >= 0) {
+                        setActiveResultIdx(foundIdx);
+                        setGalleryView('cinema');
+                      }
+                    }}
+                  >
+                    {slot.status === 'done' && slot.imageUrl ? (
+                      <>
+                        <img
+                          src={slot.imageUrl}
+                          alt={slot.scene.title}
+                          className="seas-darkroom-revealed"
+                        />
+                        <span className="seas-darkroom-chip is-done">
+                          <Check size={10} /> Pronta
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <img
+                          src={slot.scene.src}
+                          alt=""
+                          aria-hidden="true"
+                          className="seas-darkroom-ghost"
+                        />
+                        <span className="seas-darkroom-scan" aria-hidden="true" />
+                        <div className="seas-darkroom-center">
+                          <ClauthorLivingOrb thinking={slot.status === 'rendering'} size={20} />
+                          <span>
+                            {slot.status === 'rendering'
+                              ? 'Revelando'
+                              : slot.status === 'error'
+                                ? 'Falhou'
+                                : 'Na fila'}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                    <span className="seas-darkroom-label">
+                      <em>{String(idx + 1).padStart(2, '0')}</em>
+                      {slot.scene.title}
+                    </span>
+                  </button>
+                ))}
               </div>
-            </div>
+            </section>
           )}
 
           {errorMsg && <div className="ms-chat-error">{errorMsg}</div>}
@@ -895,7 +1106,8 @@ export function SeasonalStudioPanel({
           {generatedResults.length > 0 && (() => {
             const safeIdx = Math.min(activeResultIdx, generatedResults.length - 1);
             const focusedArt = generatedResults[safeIdx] ?? generatedResults[0];
-            const focusedSpec = getStudioFormatSpec(focusedArt.format);
+            const activeStageFormat = stagePreviewFormat ?? focusedArt.format;
+            const focusedSpec = getStudioFormatSpec(activeStageFormat);
             return (
               <section className="seas-results seas-cinema-section">
                 <div className="seas-results-head">
@@ -966,16 +1178,18 @@ export function SeasonalStudioPanel({
                                 : 'Antes · Original'
                               : 'Cenário base'
                           }
-                          aspectCss={focusedSpec.aspectCss}
+                          format={activeStageFormat}
+                          mode="stage"
                         />
                         <div className="seas-cinema-nav-row">
                           <button
                             type="button"
                             className="seas-cinema-arrow"
                             disabled={generatedResults.length <= 1}
-                            onClick={() =>
-                              setActiveResultIdx((i) => (i - 1 + generatedResults.length) % generatedResults.length)
-                            }
+                            onClick={() => {
+                              setActiveResultIdx((i) => (i - 1 + generatedResults.length) % generatedResults.length);
+                              setStagePreviewFormat(null);
+                            }}
                             aria-label="Foto anterior"
                           >
                             <ChevronLeft size={15} />
@@ -987,7 +1201,10 @@ export function SeasonalStudioPanel({
                             type="button"
                             className="seas-cinema-arrow"
                             disabled={generatedResults.length <= 1}
-                            onClick={() => setActiveResultIdx((i) => (i + 1) % generatedResults.length)}
+                            onClick={() => {
+                              setActiveResultIdx((i) => (i + 1) % generatedResults.length);
+                              setStagePreviewFormat(null);
+                            }}
                             aria-label="Próxima foto"
                           >
                             <ChevronRight size={15} />
@@ -995,7 +1212,7 @@ export function SeasonalStudioPanel({
                           <button
                             type="button"
                             className="seas-cinema-arrow"
-                            onClick={() => setLightboxArt(focusedArt)}
+                            onClick={() => setLightboxArt({ ...focusedArt, format: activeStageFormat })}
                             aria-label="Ampliar em tela cheia"
                             title="Ampliar em tela cheia"
                           >
@@ -1005,12 +1222,32 @@ export function SeasonalStudioPanel({
                       </div>
 
                       <div className="seas-cinema-meta">
-                        <span className="seas-cinema-badge">{focusedSpec.label}</span>
+                        <span className="seas-cinema-badge">
+                          {focusedSpec.label} · {focusedSpec.width}×{focusedSpec.height}
+                        </span>
                         <h4>{focusedArt.scene.title}</h4>
                         <p>{focusedArt.scene.alt}</p>
 
                         <div className="seas-cinema-downloads-block">
-                          <span className="seas-step-label">BAIXAR ESTA FOTO EM FORMATO</span>
+                          <span className="seas-step-label">VISUALIZAR ENQUADRAMENTO NO PALCO</span>
+                          <div className="seas-result-format-downloads" role="tablist" aria-label="Enquadramento no palco">
+                            {STUDIO_OUTPUT_FORMATS.map((fmt) => (
+                              <button
+                                key={`preview-${fmt.id}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={activeStageFormat === fmt.id}
+                                className={`seas-fmt-dl-btn ${activeStageFormat === fmt.id ? 'is-primary' : ''}`}
+                                onClick={() => setStagePreviewFormat(fmt.id)}
+                              >
+                                {fmt.shortLabel} ({fmt.ratioLabel})
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="seas-cinema-downloads-block">
+                          <span className="seas-step-label">BAIXAR ESTA FOTO EM ALTA RESOLUÇÃO</span>
                           <div className="seas-result-format-downloads">
                             {STUDIO_OUTPUT_FORMATS.map((fmt) => {
                               const dlKey = `${focusedArt.id}-${fmt.id}`;
@@ -1018,7 +1255,7 @@ export function SeasonalStudioPanel({
                                 <button
                                   key={fmt.id}
                                   type="button"
-                                  className={`seas-fmt-dl-btn ${fmt.id === focusedArt.format ? 'is-primary' : ''}`}
+                                  className={`seas-fmt-dl-btn ${fmt.id === activeStageFormat ? 'is-primary' : ''}`}
                                   disabled={exportingKey === dlKey}
                                   onClick={() => void handleDownloadFormatted(focusedArt, fmt.id)}
                                   title={`Baixar PNG ${fmt.width}×${fmt.height}`}
@@ -1040,7 +1277,7 @@ export function SeasonalStudioPanel({
                             type="button"
                             className="ds-btn ds-btn-secondary ds-btn-sm"
                             onClick={() => {
-                              const caption = buildReadyCaption(focusedArt.scene.title, focusedArt.category, focusedArt.format);
+                              const caption = buildReadyCaption(focusedArt.scene.title, focusedArt.category, activeStageFormat);
                               navigator.clipboard?.writeText(caption).catch(() => {});
                               setCopiedId(focusedArt.id);
                               setTimeout(() => setCopiedId((cur) => (cur === focusedArt.id ? null : cur)), 2500);
@@ -1071,26 +1308,32 @@ export function SeasonalStudioPanel({
                     {/* Interactive Filmstrip Contact Sheet */}
                     {generatedResults.length > 1 && (
                       <div className="seas-filmstrip" role="listbox" aria-label="Miniaturas do álbum gerado">
-                        {generatedResults.map((item, idx) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            role="option"
-                            aria-selected={idx === safeIdx}
-                            className={`seas-filmstrip-item ${idx === safeIdx ? 'is-active' : ''}`}
-                            onClick={() => setActiveResultIdx(idx)}
-                          >
-                            <img src={item.imageUrl} alt={item.scene.title} loading="lazy" />
-                            <span>{String(idx + 1).padStart(2, '0')}</span>
-                          </button>
-                        ))}
+                        {generatedResults.map((item, idx) => {
+                          const thumbSpec = getStudioFormatSpec(item.format);
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              role="option"
+                              aria-selected={idx === safeIdx}
+                              className={`seas-filmstrip-item format-${item.format} ${idx === safeIdx ? 'is-active' : ''}`}
+                              style={{ aspectRatio: thumbSpec.aspectCss }}
+                              onClick={() => {
+                                setActiveResultIdx(idx);
+                                setStagePreviewFormat(null);
+                              }}
+                            >
+                              <img src={item.imageUrl} alt={item.scene.title} loading="lazy" />
+                              <span>{String(idx + 1).padStart(2, '0')}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
                 ) : (
                   <div className="seas-results-grid">
                     {generatedResults.map((res, idx) => {
-                      const resSpec = getStudioFormatSpec(res.format);
                       return (
                         <div key={res.id} className="seas-result-card">
                           <BeforeAfterSlider
@@ -1104,7 +1347,8 @@ export function SeasonalStudioPanel({
                                   : 'Antes · Original'
                                 : 'Cenário base'
                             }
-                            aspectCss={resSpec.aspectCss}
+                            format={res.format}
+                            mode="card"
                           />
                           <div className="seas-result-foot">
                             <div className="seas-result-title-row">
@@ -1185,37 +1429,51 @@ export function SeasonalStudioPanel({
           })()}
 
           {/* Fullscreen Optical Lightbox */}
-          {lightboxArt && (
-            <div
-              className="seas-lightbox-overlay"
-              role="dialog"
-              aria-modal="true"
-              aria-label={lightboxArt.scene.title}
-              onClick={() => setLightboxArt(null)}
-            >
-              <div className="seas-lightbox-panel" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  className="seas-lightbox-close"
-                  onClick={() => setLightboxArt(null)}
-                  aria-label="Fechar visualização"
-                >
-                  <X size={18} />
-                </button>
-                <img src={lightboxArt.imageUrl} alt={lightboxArt.scene.title} className="seas-lightbox-img" />
-                <div className="seas-lightbox-bar">
-                  <strong>{lightboxArt.scene.title}</strong>
+          {lightboxArt && (() => {
+            const lbSpec = getStudioFormatSpec(lightboxArt.format);
+            const lbIsMobile = lightboxArt.format === 'reels' || lightboxArt.format === 'stories';
+            return (
+              <div
+                className="seas-lightbox-overlay"
+                role="dialog"
+                aria-modal="true"
+                aria-label={lightboxArt.scene.title}
+                onClick={() => setLightboxArt(null)}
+              >
+                <div className="seas-lightbox-panel" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
-                    className="ds-btn ds-btn-primary ds-btn-sm"
-                    onClick={() => void handleDownloadFormatted(lightboxArt, lightboxArt.format)}
+                    className="seas-lightbox-close"
+                    onClick={() => setLightboxArt(null)}
+                    aria-label="Fechar visualização"
                   >
-                    <Download size={13} /> Baixar em HD
+                    <X size={18} />
                   </button>
+                  <div
+                    className={`seas-lightbox-frame${lbIsMobile ? ' is-mobile-bezel' : ''}`}
+                    style={{ aspectRatio: lbSpec.aspectCss }}
+                  >
+                    <img src={lightboxArt.imageUrl} alt={lightboxArt.scene.title} className="seas-lightbox-img" />
+                  </div>
+                  <div className="seas-lightbox-bar">
+                    <div>
+                      <strong>{lightboxArt.scene.title}</strong>
+                      <span style={{ display: 'block', fontSize: 11, opacity: 0.68 }}>
+                        {lbSpec.label} · {lbSpec.width}×{lbSpec.height}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-primary ds-btn-sm"
+                      onClick={() => void handleDownloadFormatted(lightboxArt, lightboxArt.format)}
+                    >
+                      <Download size={13} /> Baixar em HD ({lbSpec.shortLabel})
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Step 4: Interactive Prompt / Scene Grid */}
           <section className="seas-scenes">

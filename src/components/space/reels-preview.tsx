@@ -105,6 +105,8 @@ export function ReelsPreview({
 }) {
   const { design } = project;
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const secondaryVideoRef = useRef<HTMLVideoElement | null>(null);
+  const tertiaryVideoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [mediaDuration, setMediaDuration] = useState(project.duration_seconds || 15);
@@ -114,34 +116,48 @@ export function ReelsPreview({
   const preset = ASPECT_RATIO_PRESETS.find((p) => p.id === ratio) ?? ASPECT_RATIO_PRESETS[0];
   const objectPosition = `${design.focusX ?? 50}% ${design.focusY ?? 50}%`;
   const isPrimaryVideo = isVideo(project.media.primary?.mimeType);
+  const isSecondaryVideo = isVideo(project.media.secondary?.mimeType);
   const isHorizontalSplit = design.layout === 'split-horizontal';
   const isVerticalSplit = design.layout === 'split-vertical';
   const isDuality = isHorizontalSplit || isVerticalSplit;
   const dualityStyle = design.dualityStyle ?? 'editorial';
   const dualityGap = design.dualityGap ?? 4;
+  const dualitySplit = Math.max(30, Math.min(70, design.dualitySplit ?? 50));
 
   useEffect(() => {
     setPlaying(false);
     setCurrentTime(design.trimStart || 0);
-  }, [primaryUrl, design.trimStart]);
+  }, [primaryUrl, secondaryUrl, design.trimStart]);
+
+  const syncedVideos = () =>
+    [videoRef.current, secondaryVideoRef.current, tertiaryVideoRef.current].filter(
+      (v): v is HTMLVideoElement => Boolean(v),
+    );
 
   const togglePlay = () => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    if (vid.paused) {
-      if (design.trimStart > 0 && vid.currentTime < design.trimStart) {
-        vid.currentTime = design.trimStart;
+    const vids = syncedVideos();
+    if (vids.length === 0) return;
+    const master = vids[0];
+    if (master.paused) {
+      for (const v of vids) {
+        if (design.trimStart > 0 && v.currentTime < design.trimStart) {
+          v.currentTime = design.trimStart;
+        }
+        if (v !== master) v.muted = true;
+        void v.play().catch(() => {});
       }
-      void vid.play();
+      setPlaying(true);
     } else {
-      vid.pause();
+      for (const v of vids) v.pause();
+      setPlaying(false);
     }
   };
 
   const handleScrub = (nextTime: number) => {
-    const vid = videoRef.current;
     setCurrentTime(nextTime);
-    if (vid) vid.currentTime = nextTime;
+    for (const v of syncedVideos()) {
+      v.currentTime = Math.min(nextTime, v.duration || nextTime);
+    }
   };
 
   const banner = design.banner;
@@ -180,6 +196,7 @@ export function ReelsPreview({
               '--reels-accent': design.primaryColor,
               '--reels-text': design.textColor,
               '--duality-gap': `${dualityGap}px`,
+              '--duality-split': `${dualitySplit}%`,
               fontFamily: design.fontFamily,
               aspectRatio: aspectCss,
             } as CSSProperties
@@ -187,6 +204,7 @@ export function ReelsPreview({
         >
           <div className="reels-preview-ratio">
             <Play size={9} fill="currentColor" /> {ratio}
+            {design.exportResolution === '1080p' ? ' · FHD' : ''}
           </div>
 
           <div className="reels-preview-primary">
@@ -203,9 +221,12 @@ export function ReelsPreview({
               onTimeUpdate={(t) => {
                 setCurrentTime(t);
                 const trimEnd = design.trimEnd && design.trimEnd > 0 ? design.trimEnd : 0;
-                if (trimEnd > 0 && t >= trimEnd && videoRef.current) {
-                  videoRef.current.pause();
-                  videoRef.current.currentTime = design.trimStart || 0;
+                if (trimEnd > 0 && t >= trimEnd) {
+                  for (const v of syncedVideos()) {
+                    v.pause();
+                    v.currentTime = design.trimStart || 0;
+                  }
+                  setPlaying(false);
                 }
               }}
               onLoadedMetadata={(meta) => {
@@ -238,6 +259,7 @@ export function ReelsPreview({
                 url={secondaryUrl}
                 className="reels-media"
                 objectPosition={objectPosition}
+                videoRef={secondaryVideoRef}
                 placeholderTitle={
                   isHorizontalSplit
                     ? 'Tela Inferior'
@@ -262,6 +284,7 @@ export function ReelsPreview({
                 url={tertiaryUrl}
                 className="reels-media"
                 objectPosition={objectPosition}
+                videoRef={tertiaryVideoRef}
                 placeholderTitle="Tela Inferior"
                 placeholderSub="Vídeo ou foto 3"
               />
@@ -361,8 +384,8 @@ export function ReelsPreview({
         </div>
       </div>
 
-      {/* Compact Video Playback & Scrub Bar when video is loaded */}
-      {interactive && isPrimaryVideo && primaryUrl && (
+      {/* Compact Video Playback & Scrub Bar when any video is loaded */}
+      {interactive && ((isPrimaryVideo && primaryUrl) || (isSecondaryVideo && secondaryUrl)) && (
         <div className="reels-player-controls">
           <button
             type="button"

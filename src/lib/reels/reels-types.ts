@@ -240,6 +240,7 @@ export type ReelsDesign = {
   dualityTopLabel?: string;
   dualityBottomLabel?: string;
   dualityGap?: number;
+  dualitySplit?: number;
   focusX?: number;
   focusY?: number;
   trimEnd?: number;

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Download } from 'lucide-react';
 
 function renderInline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
@@ -29,11 +29,29 @@ function renderInline(text: string): ReactNode[] {
 type ParsedBlock =
   | { type: 'status'; tag: string; body: string }
   | { type: 'heading'; text: string }
+  | { type: 'divider' }
+  | { type: 'callout'; text: string }
+  | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'steps'; items: Array<{ num: string; text: string }> }
   | { type: 'bullets'; items: string[] }
   | { type: 'paragraph'; text: string };
 
-function parseMessageBlocks(raw: string): ParsedBlock[] {
+function splitTableRow(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|')) return false;
+  return /^\|?[\s:-]+(?:\|[\s:-]+)+\|?$/.test(trimmed);
+}
+
+export function parseMessageBlocks(raw: string): ParsedBlock[] {
   const lines = raw.replace(/\r\n/g, '\n').split('\n');
   const blocks: ParsedBlock[] = [];
   let i = 0;
@@ -45,7 +63,14 @@ function parseMessageBlocks(raw: string): ParsedBlock[] {
       continue;
     }
 
-    // Detect Manus-style step/status lead ("Passo 2 de 3 · ...", "Álbum concluído! ...")
+    // Horizontal rule (--- or ***)
+    if (/^(-{3,}|\*{3,})$/.test(line)) {
+      blocks.push({ type: 'divider' });
+      i++;
+      continue;
+    }
+
+    // Detect Manus-style step/status lead ("Passo 2 de 3 · ...", "Passo 3 em andamento · ...")
     const stepMatch = line.match(/^(Passo \d+ de \d+|Passo \d+ em andamento)\s*[·:—-]\s*(.+)$/i);
     if (stepMatch) {
       blocks.push({ type: 'status', tag: stepMatch[1], body: stepMatch[2] });
@@ -54,11 +79,38 @@ function parseMessageBlocks(raw: string): ParsedBlock[] {
     }
 
     // Markdown heading (### Title or ## Title)
-    const headMatch = line.match(/^#{1,3}\s+(.+)$/);
+    const headMatch = line.match(/^#{1,4}\s+(.+)$/);
     if (headMatch) {
       blocks.push({ type: 'heading', text: headMatch[1] });
       i++;
       continue;
+    }
+
+    // Callout / blockquote (> ...)
+    if (/^>\s?/.test(line)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      blocks.push({ type: 'callout', text: quoteLines.join(' ') });
+      continue;
+    }
+
+    // Markdown table (| H1 | H2 | followed by | --- | --- |)
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headers = splitTableRow(line);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().includes('|') && !isTableSeparator(lines[i])) {
+        const cells = splitTableRow(lines[i]);
+        if (cells.length > 0) rows.push(cells);
+        i++;
+      }
+      if (headers.length > 0) {
+        blocks.push({ type: 'table', headers, rows });
+        continue;
+      }
     }
 
     // Numbered steps (1. ..., 2. ...)
@@ -90,9 +142,12 @@ function parseMessageBlocks(raw: string): ParsedBlock[] {
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
-      !/^#{1,3}\s+/.test(lines[i].trim()) &&
+      !/^(-{3,}|\*{3,})$/.test(lines[i].trim()) &&
+      !/^#{1,4}\s+/.test(lines[i].trim()) &&
+      !/^>\s?/.test(lines[i].trim()) &&
       !/^\d+[.)]\s+/.test(lines[i].trim()) &&
       !/^[-•*]\s+/.test(lines[i].trim()) &&
+      !(lines[i].trim().includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) &&
       !/^(Passo \d+ de \d+|Passo \d+ em andamento)\s*[·:—-]/i.test(lines[i].trim())
     ) {
       paraLines.push(lines[i].trim());
@@ -104,9 +159,29 @@ function parseMessageBlocks(raw: string): ParsedBlock[] {
   return blocks;
 }
 
+function downloadMarkdownDeliverable(raw: string): void {
+  const firstHeading = raw.match(/^#{1,4}\s+(.+)$/m)?.[1] ?? 'documento-clauthor';
+  const slug = firstHeading
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48) || 'documento-clauthor';
+  const blob = new Blob([raw], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug}.md`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
 /**
  * ChatGPT / Manus-grade structured message renderer with clean headings,
- * step timelines, inline formatting, and discreet copy action.
+ * step timelines, tables, callouts, slide dividers, copy & 1-click export.
  */
 export function ChatMessageBody({
   text,
@@ -122,6 +197,8 @@ export function ChatMessageBody({
   }
 
   const blocks = parseMessageBlocks(text);
+  const isExportableDocument =
+    text.length >= 360 || blocks.filter((b) => b.type === 'heading' || b.type === 'table').length >= 2;
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(text).catch(() => {});
@@ -132,6 +209,9 @@ export function ChatMessageBody({
   return (
     <div className="ms-prose">
       {blocks.map((block, idx) => {
+        if (block.type === 'divider') {
+          return <hr key={idx} className="ms-prose-divider" />;
+        }
         if (block.type === 'status') {
           return (
             <div key={idx} className="ms-prose-status">
@@ -148,6 +228,37 @@ export function ChatMessageBody({
             <h4 key={idx} className="ms-prose-heading">
               {renderInline(block.text)}
             </h4>
+          );
+        }
+        if (block.type === 'callout') {
+          return (
+            <blockquote key={idx} className="ms-prose-callout">
+              {renderInline(block.text)}
+            </blockquote>
+          );
+        }
+        if (block.type === 'table') {
+          return (
+            <div key={idx} className="ms-prose-table-wrap">
+              <table className="ms-prose-table">
+                <thead>
+                  <tr>
+                    {block.headers.map((h, hIdx) => (
+                      <th key={hIdx}>{renderInline(h)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {block.rows.map((row, rIdx) => (
+                    <tr key={rIdx}>
+                      {block.headers.map((_, cIdx) => (
+                        <td key={cIdx}>{renderInline(row[cIdx] ?? '')}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           );
         }
         if (block.type === 'steps') {
@@ -189,6 +300,18 @@ export function ChatMessageBody({
           {copied ? <Check size={12} /> : <Copy size={12} />}
           <span>{copied ? 'Copiado' : 'Copiar'}</span>
         </button>
+        {isExportableDocument && (
+          <button
+            type="button"
+            className="ms-prose-copy-btn"
+            onClick={() => downloadMarkdownDeliverable(text)}
+            aria-label="Baixar documento em Markdown"
+            title="Baixar documento (.md)"
+          >
+            <Download size={12} />
+            <span>Baixar documento</span>
+          </button>
+        )}
       </div>
     </div>
   );

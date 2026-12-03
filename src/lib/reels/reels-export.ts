@@ -218,6 +218,7 @@ function drawFrame(
   const focusX = design.focusX ?? 50;
   const focusY = design.focusY ?? 50;
   const dualityGap = Math.max(0, (design.dualityGap ?? 4) * (canvasWidth / 360));
+  const dualitySplitRatio = Math.max(0.3, Math.min(0.7, (design.dualitySplit ?? 50) / 100));
   const dualityStyle = design.dualityStyle ?? 'editorial';
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   context.fillStyle = '#09090b';
@@ -228,25 +229,29 @@ function drawFrame(
     if (secondary) drawCover(context, secondary, 0, sliceHeight + dualityGap, canvasWidth, sliceHeight, design.secondaryOpacity / 100, focusX, focusY);
     if (tertiary) drawCover(context, tertiary, 0, (sliceHeight + dualityGap) * 2, canvasWidth, sliceHeight, design.secondaryOpacity / 100, focusX, focusY);
   } else if (design.layout === 'split-vertical' && secondary) {
-    const halfW = (canvasWidth - dualityGap) / 2;
-    drawCover(context, primary, 0, 0, halfW, canvasHeight, 1, focusX, focusY);
-    drawCover(context, secondary, halfW + dualityGap, 0, halfW, canvasHeight, design.secondaryOpacity / 100, focusX, focusY);
+    const availW = canvasWidth - dualityGap;
+    const leftW = Math.round(availW * dualitySplitRatio);
+    const rightW = availW - leftW;
+    drawCover(context, primary, 0, 0, leftW, canvasHeight, 1, focusX, focusY);
+    drawCover(context, secondary, leftW + dualityGap, 0, rightW, canvasHeight, design.secondaryOpacity / 100, focusX, focusY);
     if (dualityGap > 0) {
       context.fillStyle = dualityStyle === 'crimson' ? '#e11d48' : dualityStyle === 'minimal' ? 'rgba(255,255,255,0.6)' : '#09090b';
-      context.fillRect(halfW, 0, dualityGap, canvasHeight);
+      context.fillRect(leftW, 0, dualityGap, canvasHeight);
     }
     drawDualityCornerTag(context, design.dualityTopLabel ?? '', 28, 110, dualityStyle);
-    drawDualityCornerTag(context, design.dualityBottomLabel ?? '', halfW + dualityGap + 24, 110, dualityStyle);
+    drawDualityCornerTag(context, design.dualityBottomLabel ?? '', leftW + dualityGap + 24, 110, dualityStyle);
   } else if (design.layout === 'split-horizontal' && secondary) {
-    const halfH = (canvasHeight - dualityGap) / 2;
-    drawCover(context, primary, 0, 0, canvasWidth, halfH, 1, focusX, focusY);
-    drawCover(context, secondary, 0, halfH + dualityGap, canvasWidth, halfH, design.secondaryOpacity / 100, focusX, focusY);
+    const availH = canvasHeight - dualityGap;
+    const topH = Math.round(availH * dualitySplitRatio);
+    const bottomH = availH - topH;
+    drawCover(context, primary, 0, 0, canvasWidth, topH, 1, focusX, focusY);
+    drawCover(context, secondary, 0, topH + dualityGap, canvasWidth, bottomH, design.secondaryOpacity / 100, focusX, focusY);
     if (dualityGap > 0) {
       context.fillStyle = dualityStyle === 'crimson' ? '#e11d48' : dualityStyle === 'minimal' ? 'rgba(255,255,255,0.65)' : '#09090b';
-      context.fillRect(0, halfH, canvasWidth, dualityGap);
+      context.fillRect(0, topH, canvasWidth, dualityGap);
     }
     drawDualityCornerTag(context, design.dualityTopLabel ?? '', 34, 108, dualityStyle);
-    drawDualityCornerTag(context, design.dualityBottomLabel ?? '', 34, halfH + dualityGap + 28, dualityStyle);
+    drawDualityCornerTag(context, design.dualityBottomLabel ?? '', 34, topH + dualityGap + 28, dualityStyle);
   } else {
     drawCover(context, primary, 0, 0, canvasWidth, canvasHeight, 1, focusX, focusY);
     if (design.layout === 'picture-in-picture' && secondary) {

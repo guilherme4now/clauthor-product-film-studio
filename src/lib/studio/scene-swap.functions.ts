@@ -68,7 +68,32 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-const IMAGE_MODELS = ['google/gemini-3-pro-image', 'google/gemini-2.5-flash-image'] as const;
+const IMAGE_MODELS = [
+  'google/gemini-3-pro-image',
+  'google/gemini-3.1-flash-lite-image',
+  'google/gemini-2.5-flash-image',
+] as const;
+
+type GeminiAspectRatio = '9:16' | '4:5' | '1:1';
+
+const FORMAT_TO_ASPECT: Record<'reels' | 'stories' | 'feed-4-5' | 'feed-1-1', GeminiAspectRatio> = {
+  reels: '9:16',
+  stories: '9:16',
+  'feed-4-5': '4:5',
+  'feed-1-1': '1:1',
+};
+
+/** Small in-memory cache for static/admin scene base64 payloads so parallel 7-scene batches don't re-fetch assets. */
+const sceneDataUrlCache = new Map<string, string>();
+const MAX_SCENE_CACHE = 32;
+
+function rememberSceneDataUrl(key: string, value: string): void {
+  if (sceneDataUrlCache.size >= MAX_SCENE_CACHE) {
+    const oldest = sceneDataUrlCache.keys().next().value;
+    if (oldest) sceneDataUrlCache.delete(oldest);
+  }
+  sceneDataUrlCache.set(key, value);
+}
 
 export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -77,26 +102,33 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     let sceneDataUrl = '';
 
     if (isAllowedAdminScenePath(data.sceneStoragePath)) {
-      try {
-        const stored = await storageProvider.downloadBinary(data.sceneStoragePath);
-        if (!stored || stored.bytes.byteLength === 0) {
-          throw new Error('Arquivo do cenário não encontrado no armazenamento.');
+      const cacheKey = `storage:${data.sceneStoragePath}`;
+      const cached = sceneDataUrlCache.get(cacheKey);
+      if (cached) {
+        sceneDataUrl = cached;
+      } else {
+        try {
+          const stored = await storageProvider.downloadBinary(data.sceneStoragePath);
+          if (!stored || stored.bytes.byteLength === 0) {
+            throw new Error('Arquivo do cenário não encontrado no armazenamento.');
+          }
+          if (stored.bytes.byteLength > 10 * 1024 * 1024) {
+            throw new Error('Imagem do cenário excede 10 MB.');
+          }
+          const sceneMime = normalizeImageMime(stored.contentType, data.sceneStoragePath);
+          const ab = stored.bytes.buffer.slice(
+            stored.bytes.byteOffset,
+            stored.bytes.byteOffset + stored.bytes.byteLength,
+          ) as ArrayBuffer;
+          sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
+          rememberSceneDataUrl(cacheKey, sceneDataUrl);
+        } catch (err) {
+          return {
+            ok: false as const,
+            notConfigured: false,
+            message: `Não foi possível carregar o cenário salvo (${err instanceof Error ? err.message : 'erro'}).`,
+          };
         }
-        if (stored.bytes.byteLength > 10 * 1024 * 1024) {
-          throw new Error('Imagem do cenário excede 10 MB.');
-        }
-        const sceneMime = normalizeImageMime(stored.contentType, data.sceneStoragePath);
-        const ab = stored.bytes.buffer.slice(
-          stored.bytes.byteOffset,
-          stored.bytes.byteOffset + stored.bytes.byteLength,
-        ) as ArrayBuffer;
-        sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
-      } catch (err) {
-        return {
-          ok: false as const,
-          notConfigured: false,
-          message: `Não foi possível carregar o cenário salvo (${err instanceof Error ? err.message : 'erro'}).`,
-        };
       }
     } else {
       const resolvedSceneUrl = data.sceneImageUrl.startsWith('http')
@@ -111,24 +143,30 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         };
       }
 
-      try {
-        const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(12000) });
-        const rawContentType = sceneResp.headers.get('content-type') || '';
-        if (!sceneResp.ok || !rawContentType.toLowerCase().startsWith('image/')) {
-          throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
+      const cached = sceneDataUrlCache.get(resolvedSceneUrl);
+      if (cached) {
+        sceneDataUrl = cached;
+      } else {
+        try {
+          const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(12000) });
+          const rawContentType = sceneResp.headers.get('content-type') || '';
+          if (!sceneResp.ok || !rawContentType.toLowerCase().startsWith('image/')) {
+            throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
+          }
+          const sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
+          const ab = await sceneResp.arrayBuffer();
+          if (ab.byteLength > 10 * 1024 * 1024) {
+            throw new Error('Imagem do cenário excede 10 MB.');
+          }
+          sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
+          rememberSceneDataUrl(resolvedSceneUrl, sceneDataUrl);
+        } catch (err) {
+          return {
+            ok: false as const,
+            notConfigured: false,
+            message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
+          };
         }
-        const sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
-        const ab = await sceneResp.arrayBuffer();
-        if (ab.byteLength > 10 * 1024 * 1024) {
-          throw new Error('Imagem do cenário excede 10 MB.');
-        }
-        sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
-      } catch (err) {
-        return {
-          ok: false as const,
-          notConfigured: false,
-          message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
-        };
       }
     }
 
@@ -137,7 +175,9 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       ? data.subjectImageBase64
       : `data:${subjectMime};base64,${data.subjectImageBase64}`;
 
-    const formatSpec = getStudioFormatSpec(data.outputFormat ?? 'feed-4-5');
+    const targetFormat = data.outputFormat ?? 'feed-4-5';
+    const formatSpec = getStudioFormatSpec(targetFormat);
+    const aspectRatio = FORMAT_TO_ASPECT[targetFormat];
 
     const prompt = [
       'You are the Clauthor Studio Creation Team (Art Director + Studio Lighting + Identity Preservation).',
@@ -146,7 +186,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       'Image 2 is the customer’s real uploaded photo.',
       'Keep the art direction, atmosphere, props, lighting, shadows, reflections and studio elegance of Image 1.',
       CATEGORY_DIRECTIVE[data.subjectCategory],
-      `Target delivery format: ${formatSpec.label} (${formatSpec.width}x${formatSpec.height}). ${formatSpec.promptDirective}`,
+      `CRITICAL ASPECT RATIO REQUIREMENT: Output MUST be natively framed in ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}). Extend or recompose the background/foreground naturally to fill the full ${aspectRatio} frame edge-to-edge without black bars, borders, or letterbox padding. ${formatSpec.promptDirective}`,
       data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
       'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a photorealistic luxury studio artwork.',
     ]
@@ -157,20 +197,38 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
     for (const model of IMAGE_MODELS) {
       try {
-        const res = await generateImage({
-          model,
-          messages: [
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: prompt },
-                { type: 'image_url', image_url: { url: sceneDataUrl } },
-                { type: 'image_url', image_url: { url: subjectDataUrl } },
-              ],
-            },
-          ],
-          modalities: ['image', 'text'],
-        });
+        const res =
+          model === 'google/gemini-2.5-flash-image'
+            ? await generateImage({
+                model,
+                messages: [
+                  {
+                    role: 'user',
+                    content: [
+                      { type: 'text', text: prompt },
+                      { type: 'image_url', image_url: { url: sceneDataUrl } },
+                      { type: 'image_url', image_url: { url: subjectDataUrl } },
+                    ],
+                  },
+                ],
+                modalities: ['image', 'text'],
+                image_config: { aspect_ratio: aspectRatio },
+              })
+            : await generateImage({
+                model,
+                messages: [
+                  {
+                    role: 'user',
+                    content: [
+                      { type: 'text', text: prompt },
+                      { type: 'image_url', image_url: { url: sceneDataUrl } },
+                      { type: 'image_url', image_url: { url: subjectDataUrl } },
+                    ],
+                  },
+                ],
+                modalities: ['image', 'text'],
+                image_config: { aspect_ratio: aspectRatio, image_size: '1K' },
+              });
 
         const first = res.data?.[0];
         const imageDataUrl = first?.b64_json ? `data:image/png;base64,${first.b64_json}` : first?.url;

@@ -4,7 +4,15 @@ import { buildAlbumScenePrompt, type AlbumImageRequest, type AlbumImageResult } 
 
 const MODEL = 'google/gemini-3-pro-image';
 
+const FORMAT_TO_ASPECT: Record<'reels' | 'stories' | 'feed-4-5' | 'feed-1-1', '9:16' | '4:5' | '1:1'> = {
+  reels: '9:16',
+  stories: '9:16',
+  'feed-4-5': '4:5',
+  'feed-1-1': '1:1',
+};
+
 export async function createAlbumImage(req: AlbumImageRequest): Promise<AlbumImageResult> {
+  const aspectRatio = FORMAT_TO_ASPECT[req.outputFormat ?? 'feed-4-5'];
   try {
     const res = await generateImage({
       model: MODEL,
@@ -18,6 +26,7 @@ export async function createAlbumImage(req: AlbumImageRequest): Promise<AlbumIma
         },
       ],
       modalities: ['image', 'text'],
+      image_config: { aspect_ratio: aspectRatio, image_size: '1K' },
     });
     const d = res.data?.[0];
     const image = d?.b64_json ? `data:image/png;base64,${d.b64_json}` : d?.url;
