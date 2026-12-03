@@ -91,7 +91,7 @@ export function QuickBrandOnboarding({
         handle: cleanHandle,
         niche: cleanNiche,
         primaryColor: color,
-        defaultCta: 'Saiba mais',
+        defaultCta: '',
         logoDataUrl: loadGlobalBrandKit().logoDataUrl,
       },
       userId,

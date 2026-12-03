@@ -38,7 +38,7 @@ Regras:
   - "headline": título forte e editorial, máx 78 caracteres.
   - "body": texto complementar claro e conciso, máx 150 caracteres.
   - "imagePrompt": descrição fotográfica em inglês (1 frase curta) de uma foto editorial realista e minimalista que ilustra aquele slide SEM nenhum texto na imagem.
-- Nunca use clichês vazios ou exageros de marketing. Escreva como uma marca premium de 2040.
+- Nunca use clichês vazios, botões falsos ("Saiba mais", "Clique no botão") ou exageros de marketing. Escreva como uma marca premium de 2040.
 Responda APENAS com JSON válido no formato {"slides":[...]}.`;
 
   const userPrompt = [

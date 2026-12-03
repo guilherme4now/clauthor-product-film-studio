@@ -24,8 +24,74 @@ import { BRAND_KIT_EVENT, loadGlobalBrandKit, saveCreativeItem } from '@/lib/bra
 import { generateCarouselCopy, generateEditorialVisual } from '@/lib/studio/carousel-ai.functions';
 
 export type CreativeMode = 'carousel' | 'ad' | 'quote';
-type ThemeId = 'obsidian-cinema' | 'porcelain-editorial' | 'noir-crimson' | 'champagne-studio';
+type ThemeId =
+  | 'obsidian-cinema'
+  | 'porcelain-editorial'
+  | 'noir-crimson'
+  | 'champagne-studio'
+  | 'emerald-atelier'
+  | 'cobalt-studio';
 type EditorialLayout = 'full-bleed' | 'split-gallery' | 'swiss-minimal';
+
+export type EditorialArtwork = {
+  id: string;
+  label: string;
+  category: string;
+  url: string;
+  isLight?: boolean;
+};
+
+export const EDITORIAL_ARTWORKS: EditorialArtwork[] = [
+  {
+    id: 'obsidian-pedestal',
+    label: 'Pedestal Obsidian',
+    category: 'Luxo & Arquitetura',
+    url: '/images/carousel/carousel-obsidian-pedestal.jpg',
+  },
+  {
+    id: 'titanium-halo',
+    label: 'Eclipse Titanium',
+    category: 'Apple Keynote',
+    url: '/images/carousel/carousel-titanium-halo.jpg',
+  },
+  {
+    id: 'champagne-silk',
+    label: 'Seda Champagne',
+    category: 'Alta Costura',
+    url: '/images/carousel/carousel-champagne-silk.jpg',
+  },
+  {
+    id: 'luxury-glass',
+    label: 'Cristal & Bronze',
+    category: 'Estúdio Macro',
+    url: '/images/carousel/carousel-luxury-glass-studio.jpg',
+  },
+  {
+    id: 'crimson-noir',
+    label: 'Noir Crimson',
+    category: 'Cinema Rubi',
+    url: '/images/carousel/carousel-crimson-noir-aura.jpg',
+  },
+  {
+    id: 'cobalt-monolith',
+    label: 'Monólito Cobalto',
+    category: 'Tech & Escala',
+    url: '/images/carousel/carousel-cobalt-monolith.jpg',
+  },
+  {
+    id: 'emerald-velvet',
+    label: 'Esmeralda & Ouro',
+    category: 'Atelier Premium',
+    url: '/images/carousel/carousel-emerald-velvet.jpg',
+  },
+  {
+    id: 'porcelain-architect',
+    label: 'Porcelana Suíça',
+    category: 'Editorial Claro',
+    url: '/images/carousel/carousel-porcelain-architect.jpg',
+    isLight: true,
+  },
+];
 
 type StudioTheme = {
   id: ThemeId;
@@ -54,7 +120,7 @@ const THEMES: StudioTheme[] = [
     accent: '#ffffff',
     border: 'rgba(255,255,255,0.12)',
     scrimTop: 'rgba(6,6,8,0.42)',
-    scrimBottom: 'rgba(6,6,8,0.94)',
+    scrimBottom: 'rgba(6,6,8,0.92)',
   },
   {
     id: 'porcelain-editorial',
@@ -65,7 +131,7 @@ const THEMES: StudioTheme[] = [
     text: '#09090b',
     muted: '#52525b',
     accent: '#09090b',
-    border: 'rgba(9,9,11,0.11)',
+    border: 'rgba(9,9,11,0.12)',
     scrimTop: 'rgba(9,9,11,0.16)',
     scrimBottom: 'rgba(9,9,11,0.88)',
     isLight: true,
@@ -80,8 +146,8 @@ const THEMES: StudioTheme[] = [
     muted: '#c4b5bb',
     accent: '#f43f5e',
     border: 'rgba(255,255,255,0.12)',
-    scrimTop: 'rgba(8,6,8,0.45)',
-    scrimBottom: 'rgba(8,6,8,0.95)',
+    scrimTop: 'rgba(8,6,8,0.42)',
+    scrimBottom: 'rgba(8,6,8,0.94)',
   },
   {
     id: 'champagne-studio',
@@ -93,8 +159,34 @@ const THEMES: StudioTheme[] = [
     muted: '#c9bfa8',
     accent: '#e4c686',
     border: 'rgba(228,198,134,0.22)',
-    scrimTop: 'rgba(11,10,8,0.4)',
-    scrimBottom: 'rgba(11,10,8,0.94)',
+    scrimTop: 'rgba(11,10,8,0.38)',
+    scrimBottom: 'rgba(11,10,8,0.93)',
+  },
+  {
+    id: 'emerald-atelier',
+    label: 'Esmeralda Atelier',
+    bg: '#050d0a',
+    bgAccent: '#0d1f18',
+    surface: '#0a1612',
+    text: '#f5f9f7',
+    muted: '#a7c4b8',
+    accent: '#d9c27e',
+    border: 'rgba(217,194,126,0.2)',
+    scrimTop: 'rgba(5,13,10,0.38)',
+    scrimBottom: 'rgba(5,13,10,0.93)',
+  },
+  {
+    id: 'cobalt-studio',
+    label: 'Safira Tech',
+    bg: '#050812',
+    bgAccent: '#0c152b',
+    surface: '#091020',
+    text: '#f8fafc',
+    muted: '#9db4d4',
+    accent: '#7dd3fc',
+    border: 'rgba(125,211,252,0.2)',
+    scrimTop: 'rgba(5,8,18,0.38)',
+    scrimBottom: 'rgba(5,8,18,0.93)',
   },
 ];
 
@@ -113,11 +205,19 @@ type CarouselSlide = {
 };
 
 const DEFAULT_EDITORIAL_PHOTOS = [
-  '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp',
-  '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
-  '/images/gallery/a775fcb4-7a77-4015-9d31-31bc5e0532d6.webp',
-  '/images/christmas/Confronto_Natalino_na_Floresta_Nevada.webp',
-  '/images/pets/pet-bengalas-neve-cachorro.jpg',
+  EDITORIAL_ARTWORKS[0].url, // Pedestal Obsidian
+  EDITORIAL_ARTWORKS[3].url, // Cristal & Bronze
+  EDITORIAL_ARTWORKS[1].url, // Eclipse Titanium
+  EDITORIAL_ARTWORKS[2].url, // Seda Champagne
+  EDITORIAL_ARTWORKS[4].url, // Noir Crimson
+];
+
+const NATAL_LUXURY_PHOTOS = [
+  '/images/christmas/natal-produto-arvore-desejos-luxo.jpg',
+  '/images/christmas/natal-produto-globo-cristal-neve.jpg',
+  '/images/christmas/natal-produto-vela-globo-arvore.jpg',
+  '/images/christmas/natal-produto-pedestal-dourado-luva.jpg',
+  '/images/christmas/natal-produto-luzinhas-pisca-pisca.jpg',
 ];
 
 const CAROUSEL_PRESETS: Array<{ id: string; label: string; topic: string; slides: CarouselSlide[] }> = [
@@ -131,35 +231,35 @@ const CAROUSEL_PRESETS: Array<{ id: string; label: string; topic: string; slides
         headline: 'Você não tem problema de tráfego. Você tem problema de clareza visual.',
         body: 'Arraste para ver os 3 ajustes de direção de arte que multiplicam sua conversão.',
         imagePrompt: 'Minimalist luxury product photography on obsidian pedestal with dramatic directional softbox lighting, architectural shadow lines',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[0],
+        imageUrl: EDITORIAL_ARTWORKS[0].url,
       },
       {
         kicker: '02 · O ERRO COMUM',
         headline: 'Mostrar o produto sem contexto destrói o valor percebido',
         body: 'As pessoas não compram especificações técnicas. Elas compram o desejo que a cena desperta em 2 segundos.',
         imagePrompt: 'Close-up editorial photograph of luxury packaging held gently in warm golden studio light, dark moody background, 85mm shallow depth of field',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[1],
+        imageUrl: EDITORIAL_ARTWORKS[3].url,
       },
       {
         kicker: '03 · A VIRADA',
         headline: 'Prova visual cinematográfica nos primeiros 3 segundos',
-        body: 'Iluminação de estúdio, composição limpa e uma promessa direta elevam o clique em até 3x.',
+        body: 'Iluminação de estúdio, composição limpa e uma promessa direta elevam o interesse em até 3x.',
         imagePrompt: 'High-fashion editorial studio portrait with dramatic warm rim light and architectural minimalism, clean negative space at bottom',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[2],
+        imageUrl: EDITORIAL_ARTWORKS[1].url,
       },
       {
         kicker: '04 · O MÉTODO',
         headline: 'Alinhe estética, oferta clara e prova real na mesma peça',
         body: 'Quando o design comunica autoridade antes mesmo da primeira frase, o cliente confia instantaneamente.',
-        imagePrompt: 'Cinematic winter luxury studio scene with soft bokeh lights and crisp focal contrast, refined editorial atmosphere',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[3],
+        imagePrompt: 'Sculptural champagne silk fabric and dark marble luxury studio scene with soft rim lighting',
+        imageUrl: EDITORIAL_ARTWORKS[2].url,
       },
       {
         kicker: '05 · SALVE & APLIQUE',
         headline: 'Salve este guia visual e aplique na sua próxima campanha',
-        body: 'Envie para o seu time ou clique no link da bio para produzir suas artes com direção de estúdio.',
-        imagePrompt: 'Minimalist dark architectural studio desk with soft rim lighting, clean aesthetic atmosphere, refined luxury composition',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[4],
+        body: 'Envie para o seu time e transforme a direção de arte da sua vitrine ainda hoje.',
+        imagePrompt: 'Minimalist dark architectural studio with sculptural crimson light reflection, refined luxury composition',
+        imageUrl: EDITORIAL_ARTWORKS[4].url,
       },
     ],
   },
@@ -172,36 +272,36 @@ const CAROUSEL_PRESETS: Array<{ id: string; label: string; topic: string; slides
         kicker: '01 · POSICIONAMENTO',
         headline: 'Marcas comuns competem por preço. Marcas icônicas competem por desejo.',
         body: 'Os 4 pilares visuais que elevam o valor percebido da sua empresa imediatamente.',
-        imagePrompt: 'Sculptural minimalist gallery architecture with crisp sunlight beams across dark stone, luxury brand editorial photography',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[2],
+        imagePrompt: 'Sculptural minimalist titanium optical halo in dark gallery architecture, luxury brand editorial photography',
+        imageUrl: EDITORIAL_ARTWORKS[1].url,
       },
       {
         kicker: '02 · ESTÉTICA',
         headline: 'Minimalismo cirúrgico comunica confiança antes do texto',
-        body: 'Respiro visual, fotografia real e tipografia limpa fazem sua oferta parecer incomparável.',
-        imagePrompt: 'Overhead editorial still life of luxury minimalist objects on matte charcoal surface, soft studio key light',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[1],
+        body: 'Respiro visual, fotografia de estúdio e tipografia limpa fazem sua oferta parecer incomparável.',
+        imagePrompt: 'Overhead editorial still life of luxury crystal prisms and bronze on matte charcoal slate, soft studio key light',
+        imageUrl: EDITORIAL_ARTWORKS[3].url,
       },
       {
         kicker: '03 · CONSISTÊNCIA',
         headline: 'Cada post precisa parecer parte do mesmo universo',
-        body: 'Quando logo, luz e linguagem conversam entre si, seu público reconhece sua marca sem ler o @.',
-        imagePrompt: 'Minimalist studio product display on brushed obsidian glass with subtle light reflection, editorial photography',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[0],
+        body: 'Quando luz, paleta e linguagem conversam entre si, seu público reconhece sua marca sem ler o @.',
+        imagePrompt: 'Minimalist cobalt architectural light monolith in dark studio, crisp anamorphic reflection',
+        imageUrl: EDITORIAL_ARTWORKS[5].url,
       },
       {
         kicker: '04 · PROVA REAL',
         headline: 'Mostre detalhes reais que nenhuma promessa genérica substitui',
-        body: 'Bastidores limpos, texturas nítidas e resultados concretos fecham a venda no silêncio.',
-        imagePrompt: 'Macro editorial photography of refined materials and natural studio light, high-craft aesthetic',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[3],
+        body: 'Texturas nítidas, direção cinematográfica e acabamento impecável fecham a venda no silêncio.',
+        imagePrompt: 'Deep emerald velvet studio lighting with warm golden specular arc, high-craft luxury aesthetic',
+        imageUrl: EDITORIAL_ARTWORKS[6].url,
       },
       {
         kicker: '05 · PRÓXIMO PASSO',
-        headline: 'Pronto para reposicionar o visual da sua marca?',
+        headline: 'Pronto para elevar o padrão visual da sua marca?',
         body: 'Salve este carrossel como referência e compartilhe com quem cuida do seu marketing.',
-        imagePrompt: 'Minimalist horizon light in dark contemporary studio, calm luxury aesthetic',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[4],
+        imagePrompt: 'Minimalist champagne silk over dark obsidian marble, calm luxury aesthetic',
+        imageUrl: EDITORIAL_ARTWORKS[2].url,
       },
     ],
   },
@@ -215,35 +315,35 @@ const CAROUSEL_PRESETS: Array<{ id: string; label: string; topic: string; slides
         headline: 'Seu produto pronto para o Natal sem montar estúdio físico',
         body: 'Veja como transformar 1 foto simples em uma campanha completa com cara de cinema.',
         imagePrompt: 'Warm editorial Christmas luxury product scene with pine branches, soft golden bokeh, and obsidian shadows',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[0],
+        imageUrl: NATAL_LUXURY_PHOTOS[0],
       },
       {
         kicker: '02 · PRIMEIRA IMPRESSÃO',
         headline: 'No fim de ano, o cliente decide em 1 segundo o que vale presente',
         body: 'Cenários aconchegantes e luz quente aumentam imediatamente o desejo de presentear.',
-        imagePrompt: 'Gift box and festive luxury aesthetic with warm candlelight reflection on dark velvet, editorial photography',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[1],
+        imagePrompt: 'Crystal snow globe and festive luxury aesthetic with warm golden bokeh on dark velvet, editorial photography',
+        imageUrl: NATAL_LUXURY_PHOTOS[1],
       },
       {
         kicker: '03 · MULTIFORMATO',
         headline: 'Mesmo conceito no Feed, nos Stories e nos Reels 9:16',
         body: 'Consistência em todos os canais transforma visitantes curiosos em compradores.',
-        imagePrompt: 'Winter festive editorial portrait with crisp snow particles and soft golden studio rim light',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[2],
+        imagePrompt: 'Warm holiday candlelit luxury studio scene with glowing golden reflections',
+        imageUrl: NATAL_LUXURY_PHOTOS[2],
       },
       {
         kicker: '04 · OFERTA DE PRESENTE',
-        headline: 'Apresente combos prontos com entrega garantida',
+        headline: 'Apresente kits prontos com apresentação inesquecível',
         body: 'Facilite a escolha de quem está sem tempo: entregue o presente pronto para surpreender.',
-        imagePrompt: 'Cinematic snowy pine forest at dusk with glowing warm holiday lights, luxury campaign mood',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[3],
+        imagePrompt: 'Golden holiday pedestal luxury product presentation with festive rim light',
+        imageUrl: NATAL_LUXURY_PHOTOS[3],
       },
       {
-        kicker: '05 · APROVEITE AGORA',
-        headline: 'Comece sua campanha de Natal hoje com 1 foto',
-        body: 'Salve este post ou chame no Direct para montar seu álbum de Natal personalizado.',
-        imagePrompt: 'Cozy luxury holiday pet and gift scene with warm studio lighting and soft bokeh',
-        imageUrl: DEFAULT_EDITORIAL_PHOTOS[4],
+        kicker: '05 · SALVE A REFERÊNCIA',
+        headline: 'Prepare sua vitrine de Natal com direção de estúdio',
+        body: 'Salve este carrossel e aplique este padrão visual em toda a sua campanha de dezembro.',
+        imagePrompt: 'Warm festive fairy lights bokeh luxury studio scene',
+        imageUrl: NATAL_LUXURY_PHOTOS[4],
       },
     ],
   },
@@ -254,29 +354,29 @@ const MOTIVATIONAL_QUOTES: Array<{ text: string; author: string; tag: string; im
     text: 'Consistência silenciosa constrói impérios que o barulho não consegue copiar.',
     author: 'Mentalidade de Escala',
     tag: 'DISCIPLINA',
-    imageUrl: DEFAULT_EDITORIAL_PHOTOS[3],
+    imageUrl: EDITORIAL_ARTWORKS[1].url,
   },
   {
     text: 'Clareza visual e velocidade vencem o perfeito que nunca sai do papel.',
     author: 'Execução Editorial',
     tag: 'AÇÃO',
-    imageUrl: DEFAULT_EDITORIAL_PHOTOS[2],
+    imageUrl: EDITORIAL_ARTWORKS[0].url,
   },
   {
     text: 'Seu padrão de entrega é a sua maior estratégia de marketing.',
     author: 'Direção de Marca',
     tag: 'EXCELÊNCIA',
-    imageUrl: DEFAULT_EDITORIAL_PHOTOS[0],
+    imageUrl: EDITORIAL_ARTWORKS[2].url,
   },
   {
     text: 'Quem resolve dores reais nunca precisa implorar por atenção.',
     author: 'Negócios',
     tag: 'VALOR',
-    imageUrl: DEFAULT_EDITORIAL_PHOTOS[1],
+    imageUrl: EDITORIAL_ARTWORKS[6].url,
   },
 ];
 
-const AD_BADGES = ['EDIÇÃO LIMITADA', 'LANÇAMENTO', 'COLEÇÃO NATAL', 'MAIS VENDIDO', 'FRETE GRÁTIS'] as const;
+const AD_BADGES = ['EDIÇÃO LIMITADA', 'LANÇAMENTO', 'COLEÇÃO NATAL', 'DESTAQUE', 'EXCLUSIVO'] as const;
 
 function wrapCanvasText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines = 5): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
@@ -375,23 +475,34 @@ async function renderEditorialCardToPng(options: {
   const isFullBleed = layout === 'full-bleed' && Boolean(loadedPhoto);
   const isSplit = layout === 'split-gallery' && Boolean(loadedPhoto);
   const isSwiss = layout === 'swiss-minimal';
+  const isLightFullBleed =
+    isFullBleed && Boolean(options.photoUrl && EDITORIAL_ARTWORKS.some((a) => a.url === options.photoUrl && a.isLight));
 
   // Photo composition per layout
   if (isFullBleed && loadedPhoto) {
     drawCoverImage(ctx, loadedPhoto, 0, 0, W, H, 0);
-    // Top subtle readability scrim
-    const topScrim = ctx.createLinearGradient(0, 0, 0, 320);
-    topScrim.addColorStop(0, theme.scrimTop);
-    topScrim.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = topScrim;
-    ctx.fillRect(0, 0, W, 320);
-    // Cinema bottom gradient scrim for razor-sharp typography legibility
-    const botScrim = ctx.createLinearGradient(0, H * 0.34, 0, H);
-    botScrim.addColorStop(0, 'rgba(0,0,0,0)');
-    botScrim.addColorStop(0.55, 'rgba(6,6,8,0.72)');
-    botScrim.addColorStop(1, theme.scrimBottom);
-    ctx.fillStyle = botScrim;
-    ctx.fillRect(0, H * 0.34, W, H * 0.66);
+    if (isLightFullBleed) {
+      const botScrim = ctx.createLinearGradient(0, H * 0.44, 0, H);
+      botScrim.addColorStop(0, 'rgba(247,246,242,0)');
+      botScrim.addColorStop(0.65, 'rgba(247,246,242,0.74)');
+      botScrim.addColorStop(1, 'rgba(247,246,242,0.94)');
+      ctx.fillStyle = botScrim;
+      ctx.fillRect(0, H * 0.44, W, H * 0.56);
+    } else {
+      // Top subtle readability scrim
+      const topScrim = ctx.createLinearGradient(0, 0, 0, 320);
+      topScrim.addColorStop(0, theme.scrimTop);
+      topScrim.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = topScrim;
+      ctx.fillRect(0, 0, W, 320);
+      // Cinema bottom gradient scrim for razor-sharp typography legibility
+      const botScrim = ctx.createLinearGradient(0, H * 0.36, 0, H);
+      botScrim.addColorStop(0, 'rgba(0,0,0,0)');
+      botScrim.addColorStop(0.55, 'rgba(6,6,8,0.68)');
+      botScrim.addColorStop(1, theme.scrimBottom);
+      ctx.fillStyle = botScrim;
+      ctx.fillRect(0, H * 0.36, W, H * 0.64);
+    }
   } else if (isSplit && loadedPhoto) {
     drawCoverImage(ctx, loadedPhoto, 64, 152, W - 128, 610, 28);
     ctx.strokeStyle = theme.border;
@@ -410,15 +521,18 @@ async function renderEditorialCardToPng(options: {
   }
 
   // Outer ultra-fine architectural border
-  ctx.strokeStyle = isFullBleed ? 'rgba(255,255,255,0.16)' : theme.border;
+  ctx.strokeStyle = isFullBleed
+    ? isLightFullBleed
+      ? 'rgba(9,9,11,0.14)'
+      : 'rgba(255,255,255,0.16)'
+    : theme.border;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.roundRect(36, 36, W - 72, H - 72, 28);
   ctx.stroke();
 
-  const textPrimary = isFullBleed ? '#ffffff' : theme.text;
-  const textMuted = isFullBleed ? 'rgba(255,255,255,0.76)' : theme.muted;
-  const accentColor = isFullBleed ? '#ffffff' : theme.accent;
+  const textPrimary = isFullBleed ? (isLightFullBleed ? '#09090b' : '#ffffff') : theme.text;
+  const textMuted = isFullBleed ? (isLightFullBleed ? 'rgba(9,9,11,0.68)' : 'rgba(255,255,255,0.78)') : theme.muted;
 
   // Top bar: Brand logo / handle + slide index
   const safeHandle = options.handle.trim() || '@suamarca';
@@ -493,8 +607,12 @@ async function renderEditorialCardToPng(options: {
     }
   }
 
-  // Bottom editorial bar
-  ctx.strokeStyle = isFullBleed ? 'rgba(255,255,255,0.16)' : theme.border;
+  // Bottom editorial bar (no fake clickable CTA pill buttons)
+  ctx.strokeStyle = isFullBleed
+    ? isLightFullBleed
+      ? 'rgba(9,9,11,0.14)'
+      : 'rgba(255,255,255,0.16)'
+    : theme.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(84, H - 178);
@@ -507,17 +625,17 @@ async function renderEditorialCardToPng(options: {
       ctx.fillStyle = textPrimary;
       ctx.textAlign = 'left';
       ctx.fillText(options.priceText.trim(), 84, H - 98);
+    } else {
+      ctx.font = '500 20px "JetBrains Mono", monospace';
+      ctx.fillStyle = textMuted;
+      ctx.textAlign = 'left';
+      ctx.fillText(safeHandle.toUpperCase(), 84, H - 104);
     }
-    const cta = (options.ctaText?.trim() || 'SAIBA MAIS').toUpperCase();
-    ctx.font = '600 22px "Geist", system-ui, sans-serif';
-    const btnW = Math.max(240, ctx.measureText(cta).width + 68);
-    ctx.fillStyle = accentColor;
-    ctx.beginPath();
-    ctx.roundRect(W - 84 - btnW, H - 146, btnW, 68, 999);
-    ctx.fill();
-    ctx.fillStyle = accentColor === '#ffffff' ? '#09090b' : theme.isLight ? '#ffffff' : '#09090b';
-    ctx.textAlign = 'center';
-    ctx.fillText(cta, W - 84 - btnW / 2, H - 104);
+    const rightNote = (options.ctaText?.trim() || safeHandle).toUpperCase();
+    ctx.font = '500 21px "JetBrains Mono", monospace';
+    ctx.fillStyle = textMuted;
+    ctx.textAlign = 'right';
+    ctx.fillText(rightNote, W - 84, H - 104);
   } else {
     ctx.fillStyle = textMuted;
     ctx.font = '500 20px "JetBrains Mono", monospace';
@@ -573,11 +691,11 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
   const [quotePhotoUrl, setQuotePhotoUrl] = useState<string | null>(MOTIVATIONAL_QUOTES[0].imageUrl);
 
   const [adBadge, setAdBadge] = useState<string>(AD_BADGES[0]);
-  const [adTitle, setAdTitle] = useState('Design de estúdio que transforma cliques em vendas');
-  const [adSubtitle, setAdSubtitle] = useState('Condição exclusiva com entrega pronta para Instagram e anúncios.');
+  const [adTitle, setAdTitle] = useState('Design de estúdio que eleva o valor da sua marca');
+  const [adSubtitle, setAdSubtitle] = useState('Direção de arte cinematográfica pronta para publicar no Feed e Carrossel.');
   const [adPrice, setAdPrice] = useState('R$ 149,90');
-  const [adCta, setAdCta] = useState(() => loadGlobalBrandKit().defaultCta || 'Garantir agora');
-  const [adImageUrl, setAdImageUrl] = useState<string | null>(DEFAULT_EDITORIAL_PHOTOS[0]);
+  const [adEditorialNote, setAdEditorialNote] = useState('');
+  const [adImageUrl, setAdImageUrl] = useState<string | null>(EDITORIAL_ARTWORKS[2].url);
   const [referenceDataUrl, setReferenceDataUrl] = useState<string | null>(null);
 
   const [generatingCopy, setGeneratingCopy] = useState(false);
@@ -598,7 +716,6 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
       const kit = loadGlobalBrandKit();
       setBrandKit(kit);
       if (kit.handle) setHandle(kit.handle);
-      if (kit.defaultCta) setAdCta(kit.defaultCta);
     };
     window.addEventListener(BRAND_KIT_EVENT, syncBrand);
     return () => window.removeEventListener(BRAND_KIT_EVENT, syncBrand);
@@ -609,6 +726,27 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
 
   const updateCurrentSlide = (patch: Partial<CarouselSlide>) => {
     setSlides((prev) => prev.map((s, idx) => (idx === activeSlideIdx ? { ...s, ...patch } : s)));
+  };
+
+  const applyStudioArtwork = (art: EditorialArtwork) => {
+    if (mode === 'carousel') {
+      updateCurrentSlide({ imageUrl: art.url });
+    } else if (mode === 'ad') {
+      setAdImageUrl(art.url);
+    } else {
+      setQuotePhotoUrl(art.url);
+    }
+    if (art.isLight) {
+      setThemeId('porcelain-editorial');
+    } else if (art.id === 'crimson-noir') {
+      setThemeId('noir-crimson');
+    } else if (art.id === 'champagne-silk' || art.id === 'luxury-glass') {
+      setThemeId('champagne-studio');
+    } else if (art.id === 'emerald-velvet') {
+      setThemeId('emerald-atelier');
+    } else if (art.id === 'cobalt-monolith') {
+      setThemeId('cobalt-studio');
+    }
   };
 
   // Real AI Carousel Copywriter via Lovable AI Gateway
@@ -771,9 +909,9 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
                 headline: adTitle,
                 body: adSubtitle,
                 priceText: adPrice,
-                ctaText: adCta,
+                ctaText: adEditorialNote,
                 photoUrl: adImageUrl,
-                footerRight: 'CAMPANHA',
+                footerRight: 'EDITORIAL',
               },
       );
       const name =
@@ -781,7 +919,7 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
           ? `clauthor-carrossel-slide-${activeSlideIdx + 1}.png`
           : mode === 'quote'
             ? 'clauthor-card-editorial-4x5.png'
-            : 'clauthor-anuncio-editorial-4x5.png';
+            : 'clauthor-post-editorial-4x5.png';
       triggerDownload(blob, name);
       saveCreativeItem({
         kind: mode,
@@ -791,7 +929,7 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
             ? `Carrossel IA · Slide ${activeSlideIdx + 1}/${slides.length}`
             : mode === 'quote'
               ? customAuthor
-              : `${adBadge} · ${adPrice}`,
+              : `${adBadge}${adPrice ? ` · ${adPrice}` : ''}`,
         caption:
           mode === 'carousel'
             ? `${currentSlide.headline}\n${currentSlide.body}`
@@ -835,7 +973,7 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
         ? `${slides[0]?.headline}\n\n${slides.slice(1, 4).map((s) => `— ${s.headline}`).join('\n')}\n\n${slides[slides.length - 1]?.body}\n\n${handle}`
         : mode === 'quote'
           ? `“${customQuote}” — ${customAuthor}\n\n${handle}`
-          : `${adBadge}: ${adTitle}\n\n${adSubtitle}${adPrice ? `\n${adPrice}` : ''}\n\n${adCta} · ${handle}`;
+          : `${adBadge}: ${adTitle}\n\n${adSubtitle}${adPrice ? `\n${adPrice}` : ''}${adEditorialNote ? `\n${adEditorialNote}` : ''}\n\n${handle}`;
     try {
       await navigator.clipboard.writeText(caption);
       setCopied(true);
@@ -847,8 +985,14 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
 
   const activePhotoUrl = mode === 'carousel' ? currentSlide.imageUrl : mode === 'ad' ? adImageUrl : quotePhotoUrl;
   const isFullBleedPreview = layout === 'full-bleed' && Boolean(activePhotoUrl);
-  const previewText = isFullBleedPreview ? '#ffffff' : theme.text;
-  const previewMuted = isFullBleedPreview ? 'rgba(255,255,255,0.78)' : theme.muted;
+  const isLightFullBleedPreview =
+    isFullBleedPreview && Boolean(activePhotoUrl && EDITORIAL_ARTWORKS.some((a) => a.url === activePhotoUrl && a.isLight));
+  const previewText = isFullBleedPreview ? (isLightFullBleedPreview ? '#09090b' : '#ffffff') : theme.text;
+  const previewMuted = isFullBleedPreview
+    ? isLightFullBleedPreview
+      ? 'rgba(9,9,11,0.68)'
+      : 'rgba(255,255,255,0.78)'
+    : theme.muted;
 
   return (
     <div className="cps-editorial-wrap">
@@ -932,6 +1076,26 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
                   {t.label}
                 </button>
               ))}
+            </div>
+            <div className="cps-artwork-gallery">
+              <div className="cps-row-between">
+                <span className="cps-kicker">ARTES DE ESTÚDIO PRONTAS · 1 CLIQUE</span>
+                <span style={{ fontSize: 11, color: 'var(--text-3)' }}>Sem gastar tokens</span>
+              </div>
+              <div className="cps-artwork-strip">
+                {EDITORIAL_ARTWORKS.map((art) => (
+                  <button
+                    key={art.id}
+                    type="button"
+                    className={`cps-artwork-thumb${activePhotoUrl === art.url ? ' is-active' : ''}`}
+                    onClick={() => applyStudioArtwork(art)}
+                    title={`${art.label} · ${art.category}`}
+                  >
+                    <img src={art.url} alt={art.label} loading="lazy" />
+                    <span>{art.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -1165,12 +1329,24 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
               </label>
               <div className="cps-grid-2">
                 <label className="cps-field">
-                  <span>Preço / Oferta</span>
-                  <input type="text" className="ds-input" value={adPrice} onChange={(e) => setAdPrice(e.target.value)} />
+                  <span>Preço / Oferta (opcional)</span>
+                  <input
+                    type="text"
+                    className="ds-input"
+                    value={adPrice}
+                    onChange={(e) => setAdPrice(e.target.value)}
+                    placeholder="Ex.: R$ 149,90"
+                  />
                 </label>
                 <label className="cps-field">
-                  <span>Botão CTA</span>
-                  <input type="text" className="ds-input" value={adCta} onChange={(e) => setAdCta(e.target.value)} />
+                  <span>Detalhe editorial (opcional)</span>
+                  <input
+                    type="text"
+                    className="ds-input"
+                    value={adEditorialNote}
+                    onChange={(e) => setAdEditorialNote(e.target.value)}
+                    placeholder="Sem botão · ex.: COLEÇÃO 2026"
+                  />
                 </label>
               </div>
             </div>
@@ -1276,7 +1452,11 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
             style={{
               background: `linear-gradient(155deg, ${theme.bg}, ${theme.bgAccent})`,
               color: previewText,
-              borderColor: isFullBleedPreview ? 'rgba(255,255,255,0.16)' : theme.border,
+              borderColor: isFullBleedPreview
+                ? isLightFullBleedPreview
+                  ? 'rgba(9,9,11,0.14)'
+                  : 'rgba(255,255,255,0.16)'
+                : theme.border,
             }}
           >
             {/* Full-Bleed Photography Layer */}
@@ -1286,7 +1466,9 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
                 <div
                   className="cps-card-scrim"
                   style={{
-                    background: `linear-gradient(180deg, ${theme.scrimTop} 0%, rgba(0,0,0,0.06) 36%, rgba(6,6,8,0.72) 64%, ${theme.scrimBottom} 100%)`,
+                    background: isLightFullBleedPreview
+                      ? 'linear-gradient(180deg, rgba(247,246,242,0) 40%, rgba(247,246,242,0.74) 74%, rgba(247,246,242,0.95) 100%)'
+                      : `linear-gradient(180deg, ${theme.scrimTop} 0%, rgba(0,0,0,0.06) 36%, rgba(6,6,8,0.68) 64%, ${theme.scrimBottom} 100%)`,
                   }}
                 />
               </>
@@ -1303,9 +1485,7 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
                 <span className="cps-card-index" style={{ color: previewText }}>
                   {mode === 'carousel'
                     ? `${String(activeSlideIdx + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`
-                    : mode === 'quote'
-                      ? 'EDITORIAL'
-                      : 'CAMPANHA'}
+                    : 'EDITORIAL'}
                 </span>
               </div>
 
@@ -1336,18 +1516,27 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
                 </p>
               </div>
 
-              <div className="cps-card-foot" style={{ borderTopColor: isFullBleedPreview ? 'rgba(255,255,255,0.16)' : theme.border }}>
+              <div
+                className="cps-card-foot"
+                style={{
+                  borderTopColor: isFullBleedPreview
+                    ? isLightFullBleedPreview
+                      ? 'rgba(9,9,11,0.14)'
+                      : 'rgba(255,255,255,0.16)'
+                    : theme.border,
+                }}
+              >
                 {mode === 'ad' ? (
                   <>
-                    <strong className="cps-card-price" style={{ color: previewText }}>{adPrice}</strong>
-                    <span
-                      className="cps-card-cta-pill"
-                      style={{
-                        background: isFullBleedPreview ? '#ffffff' : theme.accent,
-                        color: isFullBleedPreview ? '#09090b' : theme.isLight ? '#ffffff' : '#09090b',
-                      }}
-                    >
-                      {adCta || 'Saiba mais'}
+                    {adPrice.trim() ? (
+                      <strong className="cps-card-price" style={{ color: previewText }}>{adPrice}</strong>
+                    ) : (
+                      <span className="cps-card-foot-label" style={{ color: previewMuted }}>
+                        CLAUTHOR · ESTÚDIO
+                      </span>
+                    )}
+                    <span className="cps-card-editorial-note" style={{ color: previewMuted }}>
+                      {adEditorialNote.trim() || handle || '@suamarca'}
                     </span>
                   </>
                 ) : (
