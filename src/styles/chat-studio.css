@@ -609,17 +609,18 @@
 
 .ms-welcome-header h2 {
   margin: 0;
-  font-size: clamp(24px, 2.6vw, 32px);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.2;
+  font-family: var(--font-sora), sans-serif;
+  font-size: clamp(26px, 2.8vw, 36px);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
   color: var(--text);
 }
 
 .ms-welcome-header p {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   font-size: 13.5px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--text-3);
 }
 
@@ -653,18 +654,19 @@
   flex-wrap: nowrap !important;
   align-items: stretch !important;
   gap: 6px !important;
-  padding: 12px 14px 10px !important;
-  border: 1px solid color-mix(in srgb, var(--text) 11%, var(--border)) !important;
-  border-radius: 22px !important;
-  background: color-mix(in srgb, var(--text) 3.5%, var(--bg)) !important;
-  box-shadow: none !important;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  padding: 13px 15px 11px !important;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, var(--border)) !important;
+  border-radius: 24px !important;
+  background: color-mix(in srgb, var(--surface) 88%, var(--bg)) !important;
+  box-shadow: 0 1px 0 hsl(0 0% 100% / 0.06) inset, 0 18px 40px -28px hsl(0 0% 0% / 0.7) !important;
+  backdrop-filter: blur(18px) !important;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .ms-home-workspace.is-live-popover .ms-chat-hero-box:focus-within {
-  border-color: color-mix(in srgb, var(--text) 24%, var(--border-2)) !important;
-  background: color-mix(in srgb, var(--text) 5%, var(--bg)) !important;
-  box-shadow: none !important;
+  border-color: color-mix(in srgb, var(--text) 28%, var(--border-2)) !important;
+  background: color-mix(in srgb, var(--surface-2) 92%, var(--bg)) !important;
+  box-shadow: 0 1px 0 hsl(0 0% 100% / 0.1) inset, 0 22px 48px -28px hsl(0 0% 0% / 0.8) !important;
 }
 
 .ms-home-workspace.is-live-popover .ms-chat-hero-box.is-dragover {

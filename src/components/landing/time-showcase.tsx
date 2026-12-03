@@ -1,6 +1,7 @@
 
 import { useMemo, useState } from 'react';
-import { ArrowRight, ChevronRight, Clock, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronRight, Clock, Play } from 'lucide-react';
+import { IconOrchestStack } from '@/components/studio/studio-icons';
 import { buildTeamTemplates, type TeamCopy, type TeamTemplate } from '@/lib/product-squads-data';
 import { useI18n } from '@/lib/i18n/provider';
 import { TimeDetailModal } from './time-detail-modal';
@@ -41,10 +42,10 @@ export function TimeShowcase() {
 
           <div className="showcase-intro-ctas">
             <a href="#times-cards" className="btn-primary">
-              <Sparkles size={15} /> {t('showcase.explore')} <ArrowRight size={15} />
+              {t('showcase.explore')} <ArrowRight size={15} />
             </a>
             <a href="#times-cards" className="btn-ghost">
-              <Sparkles size={15} /> {t('showcase.createOwn')}
+              <IconOrchestStack size={15} /> {t('showcase.createOwn')}
             </a>
           </div>
 

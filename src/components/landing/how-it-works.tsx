@@ -1,8 +1,13 @@
 
-import { FileSearch, Users, ShieldCheck, Zap } from 'lucide-react';
+import {
+  IconBlueprintNode,
+  IconOrchestStack,
+  IconPulseWave,
+  IconQualitySeal,
+} from '@/components/studio/studio-icons';
 import { useI18n } from '@/lib/i18n/provider';
 
-const stepIcons = [FileSearch, Users, Zap, ShieldCheck];
+const stepIcons = [IconBlueprintNode, IconOrchestStack, IconPulseWave, IconQualitySeal];
 const stepNumbers = ['01', '02', '03', '04'];
 
 export function HowItWorks() {
@@ -16,11 +21,11 @@ export function HowItWorks() {
         <p className="section-sub">{t('how.sub')}</p>
         <div className="steps">
           {steps.map((step, index) => {
-            const Icon = stepIcons[index];
+            const Icon = stepIcons[index] ?? IconPulseWave;
             return (
               <div key={stepNumbers[index]} className="step">
                 <div className="step-num">{stepNumbers[index]}</div>
-                <Icon size={22} className="step-icon" />
+                <Icon size={20} strokeWidth={1.35} className="step-icon" />
                 <h3>{step.title}</h3>
                 <p>{step.desc}</p>
               </div>

@@ -23,6 +23,7 @@
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sora), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-code), ui-monospace, SFMono-Regular, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -74,61 +75,64 @@
 /* Dark is the brand default (html gets .dark from the theme provider). */
 :root,
 .dark {
-  --font-inter: "Inter";
-  --font-sora: "Sora";
+  --font-inter: "Geist";
+  --font-sora: "Space Grotesk";
+  --font-code: "JetBrains Mono";
   --radius: 0.75rem;
 
-  --scheme-background: 240 6% 4%;
-  --scheme-foreground: 0 0% 98%;
-  --scheme-card: 240 5% 7%;
-  --scheme-card-foreground: 0 0% 98%;
-  --scheme-popover: 240 5% 8%;
-  --scheme-popover-foreground: 0 0% 98%;
-  --scheme-primary: 358 75% 59%;
+  --scheme-background: 240 12% 3%;
+  --scheme-foreground: 0 0% 97%;
+  --scheme-card: 240 10% 5.5%;
+  --scheme-card-foreground: 0 0% 97%;
+  --scheme-popover: 240 10% 6.5%;
+  --scheme-popover-foreground: 0 0% 97%;
+  --scheme-primary: 354 88% 58%;
   --scheme-primary-foreground: 0 0% 100%;
-  --scheme-secondary: 240 4% 12%;
+  --scheme-secondary: 240 6% 10.5%;
   --scheme-secondary-foreground: 0 0% 96%;
-  --scheme-muted: 240 4% 11%;
-  --scheme-muted-foreground: 240 5% 63%;
-  --scheme-accent: 240 4% 14%;
+  --scheme-muted: 240 6% 10%;
+  --scheme-muted-foreground: 240 5% 60%;
+  --scheme-accent: 240 6% 13%;
   --scheme-accent-foreground: 0 0% 98%;
-  --scheme-destructive: 358 75% 59%;
+  --scheme-destructive: 356 78% 58%;
   --scheme-destructive-foreground: 0 0% 100%;
-  --scheme-border: 240 4% 16%;
-  --scheme-input: 240 4% 18%;
-  --scheme-ring: 352 100% 55%;
-  --scheme-chart-1: 352 100% 55%;
-  --scheme-chart-2: 142 64% 46%;
-  --scheme-chart-3: 38 92% 52%;
-  --scheme-chart-4: 217 91% 62%;
-  --scheme-chart-5: 262 60% 64%;
-  --scheme-sidebar: 240 6% 5%;
+  --scheme-border: 240 6% 15%;
+  --scheme-input: 240 6% 17%;
+  --scheme-ring: 0 0% 92%;
+  --scheme-chart-1: 354 88% 58%;
+  --scheme-chart-2: 152 62% 48%;
+  --scheme-chart-3: 38 92% 54%;
+  --scheme-chart-4: 217 91% 64%;
+  --scheme-chart-5: 262 60% 66%;
+  --scheme-sidebar: 240 12% 3.8%;
   --scheme-sidebar-foreground: 0 0% 92%;
-  --scheme-sidebar-accent: 240 4% 12%;
+  --scheme-sidebar-accent: 240 6% 11%;
   --scheme-sidebar-accent-foreground: 0 0% 98%;
-  --scheme-sidebar-border: 240 4% 13%;
+  --scheme-sidebar-border: 240 6% 12%;
 
   /* Raw surface/text tokens used directly by the source components. */
   --bg: hsl(var(--scheme-background));
-  --surface: hsl(240 5% 7%);
-  --surface-2: hsl(240 4% 10%);
-  --text: hsl(0 0% 98%);
-  --text-2: hsl(240 5% 76%);
-  --text-3: hsl(240 5% 62%);
-  --border: hsl(0 0% 100% / 0.08);
-  --border-2: hsl(0 0% 100% / 0.14);
-  --signal: hsl(352 100% 55%);
-  --signal-soft: hsl(352 100% 55% / 0.12);
-  --success: hsl(142 64% 46%);
-  --brand-success: hsl(142 64% 46%);
-  --error: hsl(358 75% 59%);
-  --warning: hsl(38 92% 52%);
-  --amber: hsl(38 92% 52%);
+  --surface: hsl(240 10% 5.5%);
+  --surface-2: hsl(240 7% 9.2%);
+  --text: hsl(0 0% 97%);
+  --text-2: hsl(240 5% 74%);
+  --text-3: hsl(240 5% 56%);
+  --border: hsl(0 0% 100% / 0.075);
+  --border-2: hsl(0 0% 100% / 0.145);
+  --signal: hsl(354 90% 57%);
+  --signal-soft: hsl(354 90% 57% / 0.11);
+  --success: hsl(152 64% 48%);
+  --brand-success: hsl(152 64% 48%);
+  --error: hsl(356 78% 58%);
+  --warning: hsl(38 92% 54%);
+  --amber: hsl(38 92% 54%);
   --whatsapp: hsl(142 70% 49%);
-  --shadow-card: 0 1px 0 hsl(0 0% 100% / 0.04) inset, 0 24px 60px -32px hsl(0 0% 0% / 0.8);
-  --shadow-glow: 0 0 0 1px hsl(352 100% 55% / 0.25), 0 18px 50px -20px hsl(352 100% 55% / 0.45);
-  --gradient-signal: linear-gradient(135deg, hsl(352 100% 58%), hsl(358 75% 50%));
-  --gradient-hero: radial-gradient(60% 50% at 50% 0%, hsl(352 100% 55% / 0.16), transparent 70%);
+  --shadow-card: 0 1px 0 hsl(0 0% 100% / 0.055) inset, 0 28px 72px -34px hsl(0 0% 0% / 0.9);
+  --shadow-glow: 0 1px 0 hsl(0 0% 100% / 0.18) inset, 0 16px 40px -20px hsl(0 0% 0% / 0.65);
+  --btn-primary-bg: #ffffff;
+  --btn-primary-fg: #09090b;
+  --gradient-signal: linear-gradient(90deg, hsl(0 0% 98%), hsl(354 90% 60%));
+  --gradient-hero: radial-gradient(64% 48% at 50% 0%, hsl(0 0% 100% / 0.045), transparent 72%);
 
   /* shadcn tokens derived from the palette. */
   --background: hsl(var(--scheme-background));
@@ -168,38 +172,43 @@
 
 .light,
 .public-site {
-  --scheme-background: 0 0% 99%;
-  --scheme-foreground: 240 10% 6%;
+  --scheme-background: 40 14% 98.5%;
+  --scheme-foreground: 240 12% 5%;
   --scheme-card: 0 0% 100%;
-  --scheme-card-foreground: 240 10% 6%;
+  --scheme-card-foreground: 240 12% 5%;
   --scheme-popover: 0 0% 100%;
-  --scheme-popover-foreground: 240 10% 6%;
-  --scheme-primary: 358 70% 52%;
-  --scheme-primary-foreground: 0 0% 100%;
-  --scheme-secondary: 240 5% 95%;
-  --scheme-secondary-foreground: 240 10% 10%;
-  --scheme-muted: 240 5% 95%;
-  --scheme-muted-foreground: 240 4% 40%;
-  --scheme-accent: 240 5% 93%;
-  --scheme-accent-foreground: 240 10% 8%;
-  --scheme-destructive: 358 70% 50%;
-  --scheme-border: 240 6% 88%;
+  --scheme-popover-foreground: 240 12% 5%;
+  --scheme-primary: 240 12% 6%;
+  --scheme-primary-foreground: 0 0% 99%;
+  --scheme-secondary: 240 6% 95%;
+  --scheme-secondary-foreground: 240 12% 8%;
+  --scheme-muted: 240 6% 95%;
+  --scheme-muted-foreground: 240 5% 42%;
+  --scheme-accent: 240 6% 93%;
+  --scheme-accent-foreground: 240 12% 6%;
+  --scheme-destructive: 356 76% 52%;
+  --scheme-border: 240 6% 89%;
   --scheme-input: 240 6% 86%;
-  --scheme-ring: 352 90% 50%;
-  --scheme-sidebar: 0 0% 98%;
-  --scheme-sidebar-foreground: 240 10% 10%;
-  --scheme-sidebar-accent: 240 5% 93%;
-  --scheme-sidebar-accent-foreground: 240 10% 8%;
+  --scheme-ring: 240 12% 10%;
+  --scheme-sidebar: 40 14% 97.5%;
+  --scheme-sidebar-foreground: 240 12% 8%;
+  --scheme-sidebar-accent: 240 6% 93%;
+  --scheme-sidebar-accent-foreground: 240 12% 6%;
   --scheme-sidebar-border: 240 6% 90%;
   --bg: hsl(var(--scheme-background));
   --surface: hsl(0 0% 100%);
-  --surface-2: hsl(240 5% 96%);
-  --text: hsl(240 10% 6%);
-  --text-2: hsl(240 5% 28%);
-  --text-3: hsl(240 5% 40%);
-  --border: hsl(240 10% 10% / 0.1);
-  --border-2: hsl(240 10% 10% / 0.16);
-  --shadow-card: 0 1px 2px hsl(240 10% 10% / 0.05), 0 18px 40px -28px hsl(240 10% 10% / 0.25);
+  --surface-2: hsl(240 6% 96%);
+  --text: hsl(240 12% 5%);
+  --text-2: hsl(240 5% 30%);
+  --text-3: hsl(240 5% 45%);
+  --border: hsl(240 10% 10% / 0.085);
+  --border-2: hsl(240 10% 10% / 0.15);
+  --shadow-card: 0 1px 0 hsl(0 0% 100% / 0.9) inset, 0 20px 48px -32px hsl(240 12% 8% / 0.16);
+  --shadow-glow: 0 12px 32px -16px hsl(240 12% 6% / 0.35);
+  --btn-primary-bg: #09090b;
+  --btn-primary-fg: #ffffff;
+  --gradient-signal: linear-gradient(90deg, hsl(240 12% 8%), hsl(354 88% 55%));
+  --gradient-hero: radial-gradient(64% 48% at 50% 0%, hsl(240 10% 8% / 0.035), transparent 72%);
   color-scheme: light;
 }
 
@@ -223,6 +232,8 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-feature-settings: "ss01" 1, "cv01" 1;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -232,8 +243,9 @@
   }
 }
 
-/* Web fonts are loaded in the root route head; these names feed --font-sans / --font-display. */
+/* Web fonts are loaded in the root route head; these names feed --font-sans / --font-display / --font-mono. */
 :root {
-  --font-inter: "Inter";
-  --font-sora: "Sora";
+  --font-inter: "Geist";
+  --font-sora: "Space Grotesk";
+  --font-code: "JetBrains Mono";
 }

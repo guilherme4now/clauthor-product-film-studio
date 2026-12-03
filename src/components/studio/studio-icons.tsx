@@ -173,3 +173,128 @@ export function IconPetMark({ size, strokeWidth, ...props }: StudioIconProps) {
     </svg>
   );
 }
+
+/** 2040 kinetic pulse — instant execution & velocity */
+export function IconPulseWave({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <path d="M3 12h4l2.2-6 4.4 12 2.4-6H21" />
+    </svg>
+  );
+}
+
+/** 2040 orbital trajectory — launch & momentum */
+export function IconOrbitalLaunch({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <path d="M5 19 19 5" />
+      <path d="M12.5 5H19v6.5" />
+      <path d="M4.5 13.5a7.5 7.5 0 0 1 6-6" />
+      <circle cx="6.5" cy="17.5" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** 2040 optical aperture eye — real-time transparency */
+export function IconApertureEye({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <path d="M2.5 12s3.8-6 9.5-6 9.5 6 9.5 6-3.8 6-9.5 6-9.5-6-9.5-6Z" />
+      <circle cx="12" cy="12" r="2.75" />
+      <circle cx="12" cy="12" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** 2040 kinetic loop — iterative review & refinement */
+export function IconKineticLoop({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <path d="M19 8.5A7.5 7.5 0 0 0 6.2 7.2L4.5 9" />
+      <path d="M4.5 5.2V9h3.8" />
+      <path d="M5 15.5a7.5 7.5 0 0 0 12.8 1.3l1.7-1.8" />
+      <path d="M19.5 18.8V15h-3.8" />
+    </svg>
+  );
+}
+
+/** 2040 precision chrono ring — speed & cadence */
+export function IconChronoRing({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3.2 2" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** 2040 broadcast beam — campaigns & reach */
+export function IconSignalBeam({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <circle cx="6.5" cy="12" r="2" />
+      <path d="M11.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M15 6a8.5 8.5 0 0 1 0 12" />
+      <path d="M18.5 3.8a12 12 0 0 1 0 16.4" />
+    </svg>
+  );
+}
+
+/** 2040 optical prism deck — presentations & visual stories */
+export function IconPrismDeck({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <rect x="3.5" y="4.5" width="17" height="11.5" rx="2" />
+      <path d="M8 19.5h8" />
+      <path d="M12 16v3.5" />
+      <path d="M7.5 11.5 10.5 9l2.5 2 3.5-3" />
+    </svg>
+  );
+}
+
+/** 2040 structured blueprint — briefing & context */
+export function IconBlueprintNode({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <rect x="4.5" y="4" width="15" height="16" rx="2" />
+      <path d="M8.5 8.5h7" />
+      <path d="M8.5 12h7" />
+      <path d="M8.5 15.5h4" />
+    </svg>
+  );
+}
+
+/** 2040 spatial grid canvas — landing pages & architecture */
+export function IconGridCanvas({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <path d="M3.5 9.5h17" />
+      <path d="M10 9.5v10" />
+    </svg>
+  );
+}
+
+/** 2040 precision crosshair — strategy & positioning */
+export function IconCompassTarget({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <circle cx="12" cy="12" r="7.5" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+    </svg>
+  );
+}
+
+/** 2040 commercial arc — revenue & sales strategy */
+export function IconCommerceArc({ size, strokeWidth = 1.35, ...props }: StudioIconProps) {
+  return (
+    <svg {...baseProps(size, strokeWidth, props)}>
+      <rect x="3.5" y="7.5" width="17" height="12" rx="2" />
+      <path d="M8.5 7.5V6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v1.5" />
+      <path d="M3.5 12.5h17" />
+    </svg>
+  );
+}
+

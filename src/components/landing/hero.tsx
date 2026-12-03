@@ -1,21 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowRight,
-  Megaphone,
-  Video,
-  Rocket,
-  FileText,
-  BarChart3,
-  Briefcase,
-  Presentation,
-  ClipboardList,
-  LayoutTemplate,
-  Target,
   Check,
   Loader2,
   X,
 } from 'lucide-react';
+import {
+  IconBalanceBars,
+  IconBlueprintNode,
+  IconCommerceArc,
+  IconCompassTarget,
+  IconFrame,
+  IconGridCanvas,
+  IconOrbitalLaunch,
+  IconPrismDeck,
+  IconScriptLine,
+  IconSignalBeam,
+  type StudioIconProps,
+} from '@/components/studio/studio-icons';
 import { localizedPath, type Locale } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
 import Link from '@/lib/next-compat/link';
@@ -24,7 +27,7 @@ import solutionsTeamImage from '@/assets/clauthor-solutions-team.png.asset.json'
 
 type Solution = {
   id: string;
-  icon: typeof Megaphone;
+  icon: ComponentType<StudioIconProps>;
   title: string;
   description: string;
 };
@@ -65,16 +68,16 @@ type HeroLocaleBundle = {
 const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
   'pt-BR': {
     solutions: [
-      { id: 'campaign', icon: Megaphone, title: 'Criar campanha', description: 'Estratégia, criativos e próximos passos' },
-      { id: 'video', icon: Video, title: 'Preparar vídeo & Reels', description: 'Roteiro, storyboard e vídeo 9:16 do produto' },
-      { id: 'launch', icon: Rocket, title: 'Planejar lançamento', description: 'Do conceito à data de ir ao ar' },
-      { id: 'content', icon: FileText, title: 'Criar conteúdo', description: 'Posts, legendas e calendário editorial' },
-      { id: 'data', icon: BarChart3, title: 'Analisar dados & ROI', description: 'Transformar números em decisões' },
-      { id: 'strategy', icon: Target, title: 'Montar estratégia', description: 'Caminho comercial do zero ao resultado' },
-      { id: 'presentation', icon: Presentation, title: 'Criar apresentação', description: 'Slides profissionais prontos para usar' },
-      { id: 'briefing', icon: ClipboardList, title: 'Organizar briefing', description: 'Contexto estruturado para qualquer projeto' },
-      { id: 'landing', icon: LayoutTemplate, title: 'Criar página de vendas', description: 'Copy e estrutura de conversão' },
-      { id: 'commerce', icon: Briefcase, title: 'Estratégia comercial', description: 'Prospecção, pitch e follow-up' },
+      { id: 'campaign', icon: IconSignalBeam, title: 'Criar campanha', description: 'Estratégia, criativos e próximos passos' },
+      { id: 'video', icon: IconFrame, title: 'Preparar vídeo & Reels', description: 'Roteiro, storyboard e vídeo 9:16 do produto' },
+      { id: 'launch', icon: IconOrbitalLaunch, title: 'Planejar lançamento', description: 'Do conceito à data de ir ao ar' },
+      { id: 'content', icon: IconScriptLine, title: 'Criar conteúdo', description: 'Posts, legendas e calendário editorial' },
+      { id: 'data', icon: IconBalanceBars, title: 'Analisar dados & ROI', description: 'Transformar números em decisões' },
+      { id: 'strategy', icon: IconCompassTarget, title: 'Montar estratégia', description: 'Caminho comercial do zero ao resultado' },
+      { id: 'presentation', icon: IconPrismDeck, title: 'Criar apresentação', description: 'Slides profissionais prontos para usar' },
+      { id: 'briefing', icon: IconBlueprintNode, title: 'Organizar briefing', description: 'Contexto estruturado para qualquer projeto' },
+      { id: 'landing', icon: IconGridCanvas, title: 'Criar página de vendas', description: 'Copy e estrutura de conversão' },
+      { id: 'commerce', icon: IconCommerceArc, title: 'Estratégia comercial', description: 'Prospecção, pitch e follow-up' },
     ],
     workflowSteps: [
       'Diretor Geral: “Objetivo definido. Plano estratégico montado.”',
@@ -130,16 +133,16 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
   },
   en: {
     solutions: [
-      { id: 'campaign', icon: Megaphone, title: 'Launch campaign', description: 'Strategy, creatives, and next steps' },
-      { id: 'video', icon: Video, title: 'Produce video & Reels', description: 'Script, storyboard, and 9:16 product film' },
-      { id: 'launch', icon: Rocket, title: 'Plan product launch', description: 'From concept to go-live date' },
-      { id: 'content', icon: FileText, title: 'Create content', description: 'Posts, captions, and editorial calendar' },
-      { id: 'data', icon: BarChart3, title: 'Analyze data & ROI', description: 'Turn numbers into clear decisions' },
-      { id: 'strategy', icon: Target, title: 'Build growth strategy', description: 'Commercial roadmap from zero to revenue' },
-      { id: 'presentation', icon: Presentation, title: 'Build pitch deck', description: 'Executive slides ready to present' },
-      { id: 'briefing', icon: ClipboardList, title: 'Structure briefing', description: 'Clear context for any project' },
-      { id: 'landing', icon: LayoutTemplate, title: 'Create sales page', description: 'High-converting copy and layout' },
-      { id: 'commerce', icon: Briefcase, title: 'Sales playbook', description: 'Outreach, pitch, and follow-up' },
+      { id: 'campaign', icon: IconSignalBeam, title: 'Launch campaign', description: 'Strategy, creatives, and next steps' },
+      { id: 'video', icon: IconFrame, title: 'Produce video & Reels', description: 'Script, storyboard, and 9:16 product film' },
+      { id: 'launch', icon: IconOrbitalLaunch, title: 'Plan product launch', description: 'From concept to go-live date' },
+      { id: 'content', icon: IconScriptLine, title: 'Create content', description: 'Posts, captions, and editorial calendar' },
+      { id: 'data', icon: IconBalanceBars, title: 'Analyze data & ROI', description: 'Turn numbers into clear decisions' },
+      { id: 'strategy', icon: IconCompassTarget, title: 'Build growth strategy', description: 'Commercial roadmap from zero to revenue' },
+      { id: 'presentation', icon: IconPrismDeck, title: 'Build pitch deck', description: 'Executive slides ready to present' },
+      { id: 'briefing', icon: IconBlueprintNode, title: 'Structure briefing', description: 'Clear context for any project' },
+      { id: 'landing', icon: IconGridCanvas, title: 'Create sales page', description: 'High-converting copy and layout' },
+      { id: 'commerce', icon: IconCommerceArc, title: 'Sales playbook', description: 'Outreach, pitch, and follow-up' },
     ],
     workflowSteps: [
       'General Director: “Goal locked. Strategic plan ready.”',
@@ -195,16 +198,16 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
   },
   es: {
     solutions: [
-      { id: 'campaign', icon: Megaphone, title: 'Crear campaña', description: 'Estrategia, creativos y próximos pasos' },
-      { id: 'video', icon: Video, title: 'Preparar video y Reels', description: 'Guion, storyboard y video 9:16 de producto' },
-      { id: 'launch', icon: Rocket, title: 'Planear lanzamiento', description: 'Del concepto a la fecha de salida' },
-      { id: 'content', icon: FileText, title: 'Crear contenido', description: 'Posts, textos y calendario editorial' },
-      { id: 'data', icon: BarChart3, title: 'Analizar datos y ROI', description: 'Convertir números en decisiones' },
-      { id: 'strategy', icon: Target, title: 'Armar estrategia', description: 'Ruta comercial de cero a resultados' },
-      { id: 'presentation', icon: Presentation, title: 'Crear presentación', description: 'Slides ejecutivos listos para usar' },
-      { id: 'briefing', icon: ClipboardList, title: 'Organizar briefing', description: 'Contexto claro para cualquier proyecto' },
-      { id: 'landing', icon: LayoutTemplate, title: 'Crear página de ventas', description: 'Copy y estructura de conversión' },
-      { id: 'commerce', icon: Briefcase, title: 'Estrategia comercial', description: 'Prospección, pitch y seguimiento' },
+      { id: 'campaign', icon: IconSignalBeam, title: 'Crear campaña', description: 'Estrategia, creativos y próximos pasos' },
+      { id: 'video', icon: IconFrame, title: 'Preparar video y Reels', description: 'Guion, storyboard y video 9:16 de producto' },
+      { id: 'launch', icon: IconOrbitalLaunch, title: 'Planear lanzamiento', description: 'Del concepto a la fecha de salida' },
+      { id: 'content', icon: IconScriptLine, title: 'Crear contenido', description: 'Posts, textos y calendario editorial' },
+      { id: 'data', icon: IconBalanceBars, title: 'Analizar datos y ROI', description: 'Convertir números en decisiones' },
+      { id: 'strategy', icon: IconCompassTarget, title: 'Armar estrategia', description: 'Ruta comercial de cero a resultados' },
+      { id: 'presentation', icon: IconPrismDeck, title: 'Crear presentación', description: 'Slides ejecutivos listos para usar' },
+      { id: 'briefing', icon: IconBlueprintNode, title: 'Organizar briefing', description: 'Contexto claro para cualquier proyecto' },
+      { id: 'landing', icon: IconGridCanvas, title: 'Crear página de ventas', description: 'Copy y estructura de conversión' },
+      { id: 'commerce', icon: IconCommerceArc, title: 'Estrategia comercial', description: 'Prospección, pitch y seguimiento' },
     ],
     workflowSteps: [
       'Director General: “Objetivo definido. Plan estratégico listo.”',
