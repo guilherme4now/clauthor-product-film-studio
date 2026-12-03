@@ -1,13 +1,13 @@
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, LoaderCircle, Zap, Play, Clock, AlertCircle } from 'lucide-react';
+import { Check, LoaderCircle, Zap, Play, Clock, AlertCircle, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 
-type LiveRun = {
+export type LiveRun = {
   id: string;
   status: string;
   current_step: string | null;
@@ -18,7 +18,7 @@ type LiveRun = {
   squad_config_id: string | null;
 };
 
-type LiveTask = {
+export type LiveTask = {
   id: string;
   agent_id: string;
   agent_name: string;
@@ -32,8 +32,6 @@ type LiveTask = {
   completed_at: string | null;
   error: string | null;
 };
-
-type AgentInfo = { name: string; role: string };
 
 type ActivityEntry = {
   id: string;
@@ -54,6 +52,7 @@ const STATUS_FLOW: Record<string, string> = {
   failed: 'Falhou',
   waiting_approval: 'Aguardando aprovação',
   cancelled: 'Cancelado',
+  idle: 'Pronto',
 };
 
 const TASK_STATUS_LABEL: Record<string, string> = {
@@ -65,6 +64,70 @@ const TASK_STATUS_LABEL: Record<string, string> = {
   blocked: 'Bloqueado',
 };
 
+function normalizeAgentKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function findTaskForAgent(
+  tasks: LiveTask[],
+  agentName: string,
+  agentRole: string,
+  index: number,
+  totalAgents: number,
+): LiveTask | undefined {
+  if (tasks.length === 0) return undefined;
+  const slug = agentName.toLowerCase().replace(/\s+/g, '-');
+  const exact = tasks.find((t) => t.agent_name === agentName || t.agent_id === slug);
+  if (exact) return exact;
+
+  const normName = normalizeAgentKey(agentName);
+  const normRole = normalizeAgentKey(agentRole);
+  const fuzzy = tasks.find((t) => {
+    const tName = normalizeAgentKey(t.agent_name || '');
+    const tId = normalizeAgentKey(t.agent_id || '');
+    return (
+      tName === normName ||
+      tId === normName ||
+      (normName.length >= 4 && (tName.includes(normName) || normName.includes(tName))) ||
+      (normRole.length >= 4 && (tName.includes(normRole) || tId.includes(normRole)))
+    );
+  });
+  if (fuzzy) return fuzzy;
+
+  if (tasks.length === totalAgents && tasks[index]) {
+    return tasks[index];
+  }
+  return undefined;
+}
+
+function stripMarkdownPreview(raw: string, maxLength = 110): string {
+  const cleaned = raw
+    .replace(/\r\n/g, '\n')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^>\s?/gm, '')
+    .replace(/^[-*•]\s+/gm, '')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.length > maxLength ? `${cleaned.slice(0, maxLength).trimEnd()}…` : cleaned;
+}
+
+function cleanTaskDescription(description: string | null | undefined, maxLength = 80): string {
+  if (!description) return '';
+  const trimmed = description.trim();
+  if (!trimmed || /^execute sua fun[cç][aã]o como\b/i.test(trimmed)) return '';
+  return stripMarkdownPreview(trimmed, maxLength);
+}
+
 export function AgentLivePanel({
   executionId,
   team,
@@ -72,6 +135,8 @@ export function AgentLivePanel({
   tokensRemaining,
   isExecuting,
   onCompleted,
+  embedded = false,
+  onCloseDrawer,
 }: {
   executionId: string | null;
   team: TeamTemplate;
@@ -79,6 +144,8 @@ export function AgentLivePanel({
   tokensRemaining: number;
   isExecuting: boolean;
   onCompleted?: (run: LiveRun, tasks: LiveTask[]) => void;
+  embedded?: boolean;
+  onCloseDrawer?: () => void;
 }) {
   const [run, setRun] = useState<LiveRun | null>(null);
   const [tasks, setTasks] = useState<LiveTask[]>([]);
@@ -87,9 +154,8 @@ export function AgentLivePanel({
   const seenTaskIds = useRef<Set<string>>(new Set());
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const completedRef = useRef(false);
-
-  const agentMap: Record<string, AgentInfo> = {};
-  for (const a of team.agents) agentMap[a.name] = { name: a.name, role: a.role };
+  const onCompletedRef = useRef(onCompleted);
+  onCompletedRef.current = onCompleted;
 
   useEffect(() => {
     if (!executionId) return;
@@ -121,7 +187,7 @@ export function AgentLivePanel({
             completedRef.current = true;
             if (timerRef.current) clearInterval(timerRef.current);
             const finalTasks = (tasksRes.data as LiveTask[]) ?? [];
-            onCompleted?.(newRun, finalTasks);
+            onCompletedRef.current?.(newRun, finalTasks);
           }
         }
       }
@@ -133,7 +199,7 @@ export function AgentLivePanel({
         for (const t of newTasks) {
           if (t.status === 'completed' && !seenTaskIds.current.has(t.id)) {
             seenTaskIds.current.add(t.id);
-            const agent = team.agents.find((a) => a.name === t.agent_name);
+            const agent = team.agents.find((a) => normalizeAgentKey(a.name) === normalizeAgentKey(t.agent_name));
             setActivities((prev) => [...prev, {
               id: t.id,
               agentName: t.agent_name,
@@ -147,10 +213,11 @@ export function AgentLivePanel({
             }]);
           } else if (t.status === 'failed' && !seenTaskIds.current.has(t.id)) {
             seenTaskIds.current.add(t.id);
+            const agent = team.agents.find((a) => normalizeAgentKey(a.name) === normalizeAgentKey(t.agent_name));
             setActivities((prev) => [...prev, {
               id: t.id,
               agentName: t.agent_name,
-              agentRole: team.agents.find((a) => a.name === t.agent_name)?.role ?? t.task_type,
+              agentRole: agent?.role ?? t.task_type,
               taskType: t.task_type,
               description: t.description,
               output: t.error ?? 'Erro ao executar tarefa',
@@ -169,11 +236,11 @@ export function AgentLivePanel({
       stopPoll();
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [executionId, team.id, onCompleted]);
+  }, [executionId, team.id, team.agents]);
 
   const runStatus = run?.status ?? (isExecuting ? 'running' : 'idle');
   const isLive = isExecuting && !['completed', 'failed', 'cancelled', 'timed_out'].includes(runStatus);
-  const currentStep = run?.current_step ? parseInt(run.current_step, 10) : -1;
+  const isCompletedRun = runStatus === 'completed';
   const completedCount = tasks.filter((t) => t.status === 'completed').length;
   const totalCount = tasks.length || team.agents.length;
   const overallProgress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
@@ -185,12 +252,22 @@ export function AgentLivePanel({
   };
 
   return (
-    <aside className="ms-panel ms-live-panel">
+    <div className={cn(!embedded && 'ms-panel', 'ms-live-panel', embedded && 'is-embedded')}>
       <div className="ms-live-header">
         <div className="ms-live-header-top">
-          <span className={cn('ms-live-pulse', isLive && 'is-active')} />
+          <span className={cn('ms-live-pulse', isLive && 'is-active', isCompletedRun && 'is-completed')} />
           <h3>{isLive ? 'Agentes trabalhando' : 'Execução'}</h3>
           <span className="ms-live-timer"><Clock size={11} /> {formatTime(elapsed)}</span>
+          {onCloseDrawer && (
+            <button
+              type="button"
+              className="bw-live-close-drawer"
+              aria-label="Fechar painel de execução"
+              onClick={onCloseDrawer}
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
         <p className="ms-live-status">{STATUS_FLOW[runStatus] ?? runStatus}</p>
         <div className="ms-live-progress">
@@ -203,12 +280,13 @@ export function AgentLivePanel({
         <div className="ms-live-section-label">Agentes do time</div>
         <div className="ms-live-agents">
           {team.agents.map((agent, index) => {
-            const task = tasks.find((t) => t.agent_name === agent.name || t.agent_id === agent.name.toLowerCase().replace(/\s/g, '-'));
-            const taskStatus = task?.status ?? 'pending';
+            const task = findTaskForAgent(tasks, agent.name, agent.role, index, team.agents.length);
+            const taskStatus = task?.status ?? (isCompletedRun ? 'completed' : 'pending');
             const isActive = taskStatus === 'running';
             const isDone = taskStatus === 'completed';
             const isFailed = taskStatus === 'failed';
-            const isWaiting = taskStatus === 'pending' && !isLive;
+            const cleanDesc = cleanTaskDescription(task?.description);
+            const cleanOutput = task?.output_data ? stripMarkdownPreview(task.output_data, 108) : '';
 
             return (
               <div key={agent.name} className={cn('ms-live-agent', isDone && 'is-done', isActive && 'is-active', isFailed && 'is-failed')} style={{ ['--agent-accent' as string]: team.accent }}>
@@ -224,8 +302,8 @@ export function AgentLivePanel({
                     {TASK_STATUS_LABEL[taskStatus] ?? taskStatus}
                   </span>
                 </div>
-                {task?.description && (
-                  <p className="ms-live-agent-task">{task.description.length > 80 ? task.description.slice(0, 80) + '…' : task.description}</p>
+                {cleanDesc && (
+                  <p className="ms-live-agent-task">{cleanDesc}</p>
                 )}
                 {isActive && (
                   <div className="ms-live-agent-working">
@@ -235,10 +313,8 @@ export function AgentLivePanel({
                     <span>Processando…</span>
                   </div>
                 )}
-                {isDone && task?.output_data && (
-                  <p className="ms-live-agent-output">
-                    {task.output_data.length > 120 ? task.output_data.slice(0, 120) + '…' : task.output_data}
-                  </p>
+                {isDone && cleanOutput && (
+                  <p className="ms-live-agent-output">{cleanOutput}</p>
                 )}
                 {isFailed && task?.error && (
                   <p className="ms-live-agent-error">{task.error}</p>
@@ -258,25 +334,27 @@ export function AgentLivePanel({
               <span>{isLive ? 'Aguardando primeiros resultados…' : 'A execução aparecerá aqui'}</span>
             </div>
           ) : (
-            activities.map((entry) => (
-              <div key={entry.id} className="ms-live-activity-item">
-                <span className="ms-live-activity-dot" style={{ background: entry.status === 'completed' ? team.accent : '#f87171' }} />
-                <div className="ms-live-activity-body">
-                  <div className="ms-live-activity-head">
-                    <strong>{entry.agentName}</strong>
-                    <span className="ms-live-activity-role">{entry.agentRole}</span>
-                  </div>
-                  <p className="ms-live-activity-desc">{entry.description.length > 70 ? entry.description.slice(0, 70) + '…' : entry.description}</p>
-                  {entry.output && (
-                    <p className="ms-live-activity-output">{entry.output.length > 100 ? entry.output.slice(0, 100) + '…' : entry.output}</p>
-                  )}
-                  <div className="ms-live-activity-meta">
-                    <span><Zap size={9} /> {tokensToWordsFull(entry.tokensUsed)} palavras</span>
-                    <span><Clock size={9} /> {new Date(entry.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+            activities.map((entry) => {
+              const cleanDesc = cleanTaskDescription(entry.description, 72);
+              const cleanOutput = entry.output ? stripMarkdownPreview(entry.output, 96) : '';
+              return (
+                <div key={entry.id} className="ms-live-activity-item">
+                  <span className="ms-live-activity-dot" style={{ background: entry.status === 'completed' ? team.accent : '#f87171' }} />
+                  <div className="ms-live-activity-body">
+                    <div className="ms-live-activity-head">
+                      <strong>{entry.agentName}</strong>
+                      <span className="ms-live-activity-role">{entry.agentRole}</span>
+                    </div>
+                    {cleanDesc && <p className="ms-live-activity-desc">{cleanDesc}</p>}
+                    {cleanOutput && <p className="ms-live-activity-output">{cleanOutput}</p>}
+                    <div className="ms-live-activity-meta">
+                      <span><Zap size={9} /> {tokensToWordsFull(entry.tokensUsed)} palavras</span>
+                      <span><Clock size={9} /> {new Date(entry.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
@@ -291,6 +369,7 @@ export function AgentLivePanel({
           <span>{tokensToWordsFull(tokensRemaining)} restantes</span>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }
+

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { ChatWorkspace } from '@/components/space/chat-workspace';
 import type { NeedConfig } from '@/lib/need-config';
+import type { TeamTemplate } from '@/lib/product-squads-data';
 
 type Props = {
   need: NeedConfig;
@@ -12,14 +13,16 @@ type Props = {
   onStart: () => void;
   onBack: () => void;
   extra?: ReactNode;
+  team?: TeamTemplate;
 };
 
-export function PreviewWorkspace({ need, request, source, starting, onStart, onBack, extra }: Props) {
+export function PreviewWorkspace({ need, request, source, starting, onStart, onBack, extra, team }: Props) {
   return (
     <ChatWorkspace
       title="Revisar antes de começar"
       description={need.title}
       onBack={onBack}
+      team={team}
       footer={
         <>
           <p>Um clique inicia o orquestrador: ele planeja e executa os especialistas em sequência. Se uma ação exigir sua aprovação, o fluxo pausa e pede confirmação.</p>

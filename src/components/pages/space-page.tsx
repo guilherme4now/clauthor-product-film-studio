@@ -17,8 +17,8 @@ import { REELS_AGENTS } from '@/lib/reels/reels-types';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
-  AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
-  Clapperboard, Clock, Coins, Compass,
+  AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, ChevronRight,
+  Clapperboard, Clock, Coins, Compass, Copy,
   CreditCard, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
   TrendingUp, UserRound, Video, X, Zap,
@@ -42,7 +42,7 @@ import { AppShell } from '@/components/app-shell';
 import { BriefingWorkspace } from '@/components/space/briefing-workspace';
 import { ChatWorkspace } from '@/components/space/chat-workspace';
 import { PreviewWorkspace } from '@/components/space/preview-workspace';
-import { AgentLivePanel } from '@/components/space/agent-live-panel';
+import { AgentLivePanel, type LiveRun, type LiveTask } from '@/components/space/agent-live-panel';
 import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-panel';
 import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
@@ -297,6 +297,7 @@ function SpaceContent() {
   const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
   const [executionSince, setExecutionSince] = useState<{ teamId: string; since: string } | null>(null);
   const [liveTasks, setLiveTasks] = useState<Array<{ agent_name: string; status: string; description: string; output_data: string | null }>>([]);
+  const [copiedResult, setCopiedResult] = useState(false);
   const [homeDragOver, setHomeDragOver] = useState(false);
   const [homeAttachments, setHomeAttachments] = useState<Array<{ name: string; path: string; size: number; preview?: string; kind?: 'image' | 'video' | 'file' }>>([]);
   const [homeUploading, setHomeUploading] = useState(false);
@@ -1147,7 +1148,56 @@ function SpaceContent() {
     if (e.target === e.currentTarget) close();
   };
 
-  const copyToClipboard = (text: string) => { navigator.clipboard.writeText(text); };
+  const copyToClipboard = (text: string) => {
+    if (!text) return;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedResult(true);
+    window.setTimeout(() => setCopiedResult(false), 1800);
+  };
+
+  const effectiveFinalOutput = useMemo(() => {
+    const direct = executionResult?.finalOutput?.trim();
+    if (direct) return direct;
+    const steps = executionResult?.steps ?? [];
+    for (let i = steps.length - 1; i >= 0; i -= 1) {
+      if (steps[i]?.output?.trim()) return steps[i].output.trim();
+    }
+    for (let i = liveTasks.length - 1; i >= 0; i -= 1) {
+      if (liveTasks[i]?.output_data?.trim()) return liveTasks[i].output_data!.trim();
+    }
+    return '';
+  }, [executionResult, liveTasks]);
+
+  const handleLiveRunCompleted = useCallback((completedRun: LiveRun, completedTasks: LiveTask[]) => {
+    setExecutionResult((prev) => {
+      if (prev?.finalOutput?.trim()) return prev;
+      const fallbackOutput =
+        completedRun.final_output?.trim() ||
+        [...completedTasks].reverse().find((t) => t.output_data?.trim())?.output_data?.trim() ||
+        '';
+      if (!fallbackOutput && prev) return prev;
+      return {
+        executionId: completedRun.id,
+        status: completedRun.status,
+        finalOutput: fallbackOutput || prev?.finalOutput,
+        totalTokensUsed: completedRun.total_tokens ?? prev?.totalTokensUsed,
+        plan: prev?.plan ?? (completedRun.plan?.summary
+          ? { summary: completedRun.plan.summary, taskCount: completedRun.plan.tasks?.length ?? completedTasks.length }
+          : undefined),
+        steps: prev?.steps?.length
+          ? prev.steps
+          : completedTasks.map((t) => ({
+              agentSlug: t.agent_id,
+              agentName: t.agent_name,
+              output: t.output_data ?? '',
+              tokensUsed: t.tokens_used ?? 0,
+              status: t.status,
+            })),
+        knowledgeSources: prev?.knowledgeSources,
+        error: completedRun.error_message ?? prev?.error,
+      };
+    });
+  }, []);
 
   if (auth.state === 'loading') return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
   if (loading) return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
@@ -1219,7 +1269,7 @@ function SpaceContent() {
     </div>
   );
 
-  const isStaticChatWorkspace = view === 'briefing' || view === 'execution';
+  const isStaticChatWorkspace = view === 'briefing' || view === 'preview' || view === 'execution';
 
   return (
     <div className={cn('app-content-wide workspace-surface', isStaticChatWorkspace && 'is-static-workspace')}>
@@ -2252,6 +2302,7 @@ function SpaceContent() {
               starting={routing}
               onStart={startExecution}
               onBack={() => setView('briefing')}
+              team={activeTeam ?? undefined}
               extra={disambiguation && (
                 <div className="bw-notice">
                   <p>{disambiguation.reason}</p>
@@ -2274,110 +2325,212 @@ function SpaceContent() {
               team={activeTeam ?? undefined}
               liveTasks={liveTasks}
               isExecuting={sending}
+              scrollToTopKey={effectiveFinalOutput ? (liveExecutionId ?? 'done') : ''}
+              rightPanel={activeTeam ? (closeDrawer) => (
+                <AgentLivePanel
+                  embedded
+                  executionId={liveExecutionId}
+                  team={activeTeam}
+                  tokenPercent={tokenPercent}
+                  tokensRemaining={profile.tokens_limit - profile.tokens_used}
+                  isExecuting={sending}
+                  onCompleted={handleLiveRunCompleted}
+                  onCloseDrawer={closeDrawer}
+                />
+              ) : undefined}
               footer={
                 pendingApproval ? (
                   <>
-                    <p>Aprove para o time seguir com o próximo passo.</p>
+                    <p className="bw-footer-caption">Aprove para o time seguir com o próximo passo.</p>
                     <div className="bw-actions">
                       <button type="button" className="bw-ghost" onClick={() => handleApproval('request_changes')}><RefreshCw size={13} /> Pedir ajustes</button>
                       <button type="button" className="bw-ghost" onClick={() => handleApproval('reject')}><X size={13} /> Rejeitar</button>
                       <button type="button" className="bw-send" onClick={() => handleApproval('approve')}><Check size={13} /> Aprovar</button>
                     </div>
                   </>
-                ) : executionResult?.finalOutput ? (
+                ) : effectiveFinalOutput ? (
                   <>
-                    <p>Resultado pronto. Você pode copiar, ajustar ou refazer.</p>
+                    <p className="bw-footer-caption">Resultado pronto. Copie, baixe ou ajuste seu pedido.</p>
                     <div className="bw-actions">
-                      <button type="button" className="bw-ghost" onClick={() => copyToClipboard(executionResult.finalOutput ?? '')}><FileText size={13} /> Copiar</button>
+                      <button type="button" className="bw-ghost" onClick={() => copyToClipboard(effectiveFinalOutput)}>
+                        {copiedResult ? <Check size={13} /> : <Copy size={13} />}
+                        {copiedResult ? 'Copiado' : 'Copiar'}
+                      </button>
                       <button type="button" className="bw-ghost" onClick={() => setView('briefing')}><RefreshCw size={13} /> Ajustar</button>
                       <button type="button" className="bw-send" onClick={() => startExecution()}><RefreshCw size={13} /> Refazer</button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <p>{executionError ? 'Não foi possível concluir. Você pode voltar e tentar de novo.' : 'O time está trabalhando no seu pedido.'}</p>
+                    <p className="bw-footer-caption">
+                      {executionError ? 'Não foi possível concluir. Você pode voltar ou tentar novamente.' : 'O time está analisando seu pedido e montando o resultado.'}
+                    </p>
                     <div className="bw-actions">
                       <button type="button" className="bw-ghost" onClick={goHome}><Home size={13} /> Início</button>
+                      {executionError && (
+                        <button type="button" className="bw-send" onClick={() => startExecution()}><RefreshCw size={13} /> Tentar novamente</button>
+                      )}
                     </div>
                   </>
                 )
               }
             >
-              <div className="bw-msg">
-                <span className="bw-author">Status</span>
-                <div className="bw-status">
-                  {sending && <LoaderCircle size={16} className="ms-spinner" />}
-                  {executionPhase === 'done' && <CheckCircle2 size={16} style={{ color: 'var(--success)' }} />}
-                  {executionPhase === 'error' && <AlertCircle size={16} style={{ color: 'hsl(0 84% 60%)' }} />}
-                  {executionPhase === 'awaiting_approval' && <ShieldCheck size={16} style={{ color: 'var(--amber)' }} />}
-                  <p>{PHASE_TEXT[executionPhase]}</p>
+              {/* Compact execution status strip */}
+              <div className={cn('bw-status-strip', `is-${executionPhase}`)}>
+                <div className="bw-status-strip-left">
+                  {sending && <LoaderCircle size={15} className="ms-spinner" />}
+                  {!sending && executionPhase === 'done' && <CheckCircle2 size={15} />}
+                  {!sending && executionPhase === 'error' && <AlertCircle size={15} />}
+                  {!sending && executionPhase === 'awaiting_approval' && <ShieldCheck size={15} />}
+                  <strong>
+                    {sending
+                      ? 'Analisando seu pedido…'
+                      : executionPhase === 'done'
+                        ? 'Análise concluída'
+                        : PHASE_TEXT[executionPhase]}
+                  </strong>
+                </div>
+                <div className="bw-status-strip-meta">
+                  {(executionResult?.steps?.length || liveTasks.length) > 0 && (
+                    <span>
+                      {executionResult?.steps?.length ?? liveTasks.filter((t) => t.status === 'completed').length}/
+                      {executionResult?.plan?.taskCount ?? liveTasks.length ?? activeTeam?.agents.length ?? 1} etapas
+                    </span>
+                  )}
+                  {executionResult?.totalTokensUsed != null && executionResult.totalTokensUsed > 0 && (
+                    <span>{tokensToWordsFull(executionResult.totalTokensUsed)} palavras</span>
+                  )}
                 </div>
               </div>
 
-              {sending && (
-                <div className="bw-msg bw-msg-live">
-                  <span className="bw-author">Tempo real</span>
-                  <div className="bw-live-indicator">
-                    <span className="bw-live-dot" />
-                    <p>O time de agentes está trabalhando. Acompanhe cada etapa no painel ao lado.</p>
-                  </div>
-                </div>
-              )}
-
-              {executionResult?.plan?.summary && (
-                <div className="bw-msg">
-                  <span className="bw-author">Plano</span>
-                  <p>{executionResult.plan.summary} ({executionResult.plan.taskCount} tarefas)</p>
-                </div>
-              )}
-
-              {executionNotice && (
-                <div className="bw-notice">
-                  <strong>Escopo deste time de agentes</strong>
-                  <p>{executionNotice.scope}</p>
-                  {executionNotice.limitations && <p>{executionNotice.limitations}</p>}
-                </div>
-              )}
-
-              {executionResult?.steps?.map((step, i) => {
-                const role = activeTeam?.agents.find((a) => a.name === step.agentName)?.role;
+              {/* Active progress card while waiting for final deliverable */}
+              {sending && !effectiveFinalOutput && (() => {
+                const activeTask = liveTasks.find((t) => t.status === 'running' || t.status === 'working');
+                const completedLive = liveTasks.filter((t) => t.status === 'completed').length;
+                const totalLive = liveTasks.length || activeTeam?.agents.length || 1;
                 return (
-                  <div key={i} className="bw-msg bw-msg-wide">
-                    <span className="bw-author">{step.agentName}{role ? ` · ${role}` : ''}{step.status === 'completed' ? ' · concluído' : ''}</span>
-                    {step.output && <p className="bw-prewrap">{step.output}</p>}
+                  <div className="bw-working-card">
+                    <div className="bw-working-card-head">
+                      <span className="bw-live-dot" />
+                      <strong>
+                        {activeTask ? `${activeTask.agent_name} está analisando agora` : 'Organizando especialistas do time'}
+                      </strong>
+                      <span className="bw-working-card-count">{completedLive}/{totalLive}</span>
+                    </div>
+                    <p>
+                      Assim que o time finalizar, o resultado completo e formatado aparece aqui no centro da tela — pronto para leitura, cópia e download.
+                    </p>
+                    {composedBriefing && (
+                      <div className="bw-working-request">
+                        <span>Seu pedido</span>
+                        <p>{composedBriefing.length > 220 ? `${composedBriefing.slice(0, 220)}…` : composedBriefing}</p>
+                      </div>
+                    )}
                   </div>
                 );
-              })}
+              })()}
 
-              {executionResult?.finalOutput && (
-                <div className="bw-msg bw-msg-wide">
-                  <span className="bw-author">Resultado</span>
-                  {activeTeam ? <StructuredResult text={executionResult.finalOutput} team={activeTeam} /> : <p className="bw-prewrap">{executionResult.finalOutput}</p>}
+              {/* Primary formatted deliverable — front and center */}
+              {effectiveFinalOutput && (
+                <article
+                  className="bw-result-card"
+                  style={{ ['--result-accent' as string]: activeTeam?.accent ?? '#22c55e' }}
+                >
+                  <header className="bw-result-card-head">
+                    <div className="bw-result-card-title">
+                      <span className="bw-result-accent-dot" />
+                      <div>
+                        <span className="bw-result-eyebrow">Resultado final</span>
+                        <h3>{selectedNeed.title}</h3>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="bw-result-copy-btn"
+                      onClick={() => copyToClipboard(effectiveFinalOutput)}
+                    >
+                      {copiedResult ? <Check size={13} /> : <Copy size={13} />}
+                      <span>{copiedResult ? 'Copiado' : 'Copiar'}</span>
+                    </button>
+                  </header>
+                  <div className="bw-result-card-body">
+                    <ChatMessageBody text={effectiveFinalOutput} role="assistant" />
+                  </div>
+                </article>
+              )}
+
+              {executionError && (
+                <div className="bw-notice is-error">
+                  <AlertCircle size={14} />
+                  <span>{executionError}</span>
                 </div>
               )}
 
+              {/* Knowledge sources */}
               {executionResult?.knowledgeSources && executionResult.knowledgeSources.length > 0 && (
-                <div className="bw-msg bw-msg-wide">
-                  <span className="bw-author">Fontes utilizadas nesta resposta (Biblioteca de Conhecimento)</span>
-                  <div className="adv-source-list" style={{ marginTop: 6 }}>
+                <div className="bw-sources-card">
+                  <span className="bw-author">Fontes utilizadas (Biblioteca de Conhecimento)</span>
+                  <div className="adv-source-list">
                     {executionResult.knowledgeSources.map((src, idx) => (
-                      <div key={`${src.documentTitle}-${idx}`} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)' }}>
-                        <strong style={{ fontSize: 12 }}>{src.documentTitle}</strong>
-                        <span style={{ display: 'block', fontSize: 11, color: 'var(--text-3)' }}>
+                      <div key={`${src.documentTitle}-${idx}`} className="bw-source-item">
+                        <strong>{src.documentTitle}</strong>
+                        <span className="bw-source-meta">
                           {src.sectionLabel} · relevância {Math.round(src.relevanceScore * 100)}%
                         </span>
-                        <p style={{ fontSize: 11.5, marginTop: 4, color: 'var(--text-2)' }}>{src.snippet}</p>
+                        <p>{src.snippet}</p>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {executionResult?.totalTokensUsed != null && executionResult.totalTokensUsed > 0 && (
-                <p className="bw-meta">{tokensToWordsFull(executionResult.totalTokensUsed)} palavras processadas</p>
+              {/* Individual agent steps tucked cleanly inside a collapsible accordion */}
+              {executionResult?.steps && executionResult.steps.length > 0 && (
+                <details className="bw-steps-disclosure" open={!effectiveFinalOutput}>
+                  <summary>
+                    <span className="bw-steps-disclosure-label">
+                      <ChevronDown size={15} className="bw-steps-chevron" />
+                      Ver etapas individuais dos agentes ({executionResult.steps.length})
+                    </span>
+                    <span className="bw-steps-disclosure-hint">
+                      {executionResult.plan?.summary ? executionResult.plan.summary.slice(0, 68) : 'Detalhes de cada especialista'}
+                    </span>
+                  </summary>
+                  <div className="bw-steps-list">
+                    {executionResult.steps.map((step, i) => {
+                      const role = activeTeam?.agents.find((a) => a.name === step.agentName)?.role;
+                      return (
+                        <div key={`${step.agentSlug}-${i}`} className="bw-step-card">
+                          <div className="bw-step-card-head">
+                            <span className="bw-step-num">{String(i + 1).padStart(2, '0')}</span>
+                            <div className="bw-step-meta">
+                              <strong>{step.agentName}</strong>
+                              {role && <span>{role}</span>}
+                            </div>
+                            {step.status === 'completed' && (
+                              <span className="bw-step-badge">Concluído</span>
+                            )}
+                          </div>
+                          {step.output && (
+                            <div className="bw-step-card-body">
+                              <ChatMessageBody text={step.output} role="assistant" />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
               )}
 
-              {executionError && <div className="bw-notice"><AlertCircle size={13} /> {executionError}</div>}
+              {/* Subtle scope / legal note at the bottom */}
+              {executionNotice && (executionNotice.scope || executionNotice.limitations) && (
+                <div className="bw-notice bw-notice-subtle">
+                  <strong>Escopo e observações deste time</strong>
+                  {executionNotice.scope && <p>{executionNotice.scope}</p>}
+                  {executionNotice.limitations && <p>{executionNotice.limitations}</p>}
+                </div>
+              )}
             </ChatWorkspace>
           )}
 
@@ -2440,17 +2593,6 @@ function SpaceContent() {
             </Suspense>
           )}
         </div>
-
-      {/* ── Right panel: live agent activity during execution ── */}
-      {view === 'execution' && activeTeam && (
-        <AgentLivePanel
-          executionId={liveExecutionId}
-          team={activeTeam}
-          tokenPercent={tokenPercent}
-          tokensRemaining={profile.tokens_limit - profile.tokens_used}
-          isExecuting={sending}
-        />
-      )}
 
       {/* Integration connect modal */}
       {showWhatsappConnection && auth.userId && (
@@ -2594,17 +2736,3 @@ export default function SpacePage() {
   );
 }
 
-function StructuredResult({ text, team }: { text: string; team: TeamTemplate }) {
-  const sections = text.split(/\n(?=#{1,3}\s)/).filter((s) => s.trim());
-  return (
-    <div className="ms-structured">
-      {sections.map((section, index) => {
-        const lines = section.split('\n');
-        const title = lines[0].replace(/^#+\s*/, '').trim();
-        const body = lines.slice(1).join('\n').trim();
-        return (<div className="ms-result-block" key={index} style={{ ['--accent' as string]: team.accent }}><h4>{title}</h4><p>{body}</p></div>);
-      })}
-      {sections.length === 0 && <p>{text}</p>}
-    </div>
-  );
-}
