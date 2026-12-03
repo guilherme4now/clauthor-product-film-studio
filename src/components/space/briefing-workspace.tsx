@@ -1,18 +1,18 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowLeft,
+  ArrowUp,
   CheckCircle2,
   Paperclip,
   FileText,
   X,
   LoaderCircle,
   AlertCircle,
-  Send,
-  Sparkles,
   Edit3,
   Check,
+  PanelLeft,
+  ListChecks,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
@@ -59,7 +59,7 @@ function buildProductionCards(fields: BriefingField[], currentIndex: number, val
     const answered = (values[field.key] ?? '').trim();
     const status: ProductionCard['status'] = i < currentIndex || answered ? 'done' : i === currentIndex ? 'working' : 'pending';
     const detail = answered
-      ? answered.length > 50 ? answered.slice(0, 50) + '…' : answered
+      ? answered.length > 52 ? answered.slice(0, 52) + '…' : answered
       : field.placeholder || 'Aguardando resposta';
     return { id: field.key, label: field.label, status, detail };
   });
@@ -80,7 +80,11 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
   const [uploadError, setUploadError] = useState('');
   const [fileName, setFileName] = useState('');
   const [filePath, setFilePath] = useState('');
+  const [rosterCollapsed, setRosterCollapsed] = useState(false);
+  const [mobileRosterOpen, setMobileRosterOpen] = useState(false);
+  const [liveDrawerOpen, setLiveDrawerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const initialMessageRef = useRef(false);
 
@@ -99,7 +103,7 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
   );
 
   const answeredCount = fields.filter((f) => (values[f.key] ?? '').trim()).length;
-  const progressPct = Math.round((answeredCount / totalSteps) * 100);
+  const progressPct = Math.round((answeredCount / Math.max(1, totalSteps)) * 100);
 
   useEffect(() => {
     if (initialMessageRef.current) return;
@@ -114,6 +118,14 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
     const el = threadRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages, agentThinking, showSummary]);
+
+  // Smooth auto-height textarea (no ugly browser resize grip)
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.min(132, Math.max(24, ta.scrollHeight))}px`;
+  }, [inputValue, currentIndex]);
 
   const currentField = fields[currentIndex];
   const isFileField = currentField?.type === 'file';
@@ -150,10 +162,10 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
         setMessages((prev) => [...prev, {
           id: 'agent-summary',
           role: 'agent',
-          text: 'Pronto! Revisão do seu briefing abaixo. Confirme para o time começar.',
+          text: 'Pronto! Revise o resumo do seu briefing abaixo e confirme para o time começar.',
         }]);
       }
-    }, 700);
+    }, 520);
   }, [currentIndex, currentField, fields, onChange, totalSteps]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -220,24 +232,54 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
   };
 
   return (
-    <div className="bw bw-3col">
+    <div
+      className={cn(
+        'bw bw-3col bw-briefing-modern',
+        rosterCollapsed && 'is-roster-collapsed',
+        mobileRosterOpen && 'is-mobile-roster-open',
+        liveDrawerOpen && 'is-live-drawer-open',
+      )}
+    >
+      {(mobileRosterOpen || liveDrawerOpen) && (
+        <button
+          type="button"
+          className="bw-mobile-backdrop"
+          aria-label="Fechar painel lateral"
+          onClick={() => {
+            setMobileRosterOpen(false);
+            setLiveDrawerOpen(false);
+          }}
+        />
+      )}
+
       {/* Left column: Agent roster */}
       <aside className="bw-roster" aria-label="Agentes do time">
         <div className="bw-roster-header">
           <p className="bw-roster-label">Agentes</p>
           <span className="bw-roster-count">{rosterAgents.length}</span>
+          <button
+            type="button"
+            className="bw-roster-close-mobile"
+            aria-label="Fechar agentes"
+            onClick={() => setMobileRosterOpen(false)}
+          >
+            <X size={14} />
+          </button>
         </div>
         <div className="bw-roster-list">
           {rosterAgents.map((agent, i) => (
-            <div key={agent.name} className="bw-agent bw-agent-idle">
+            <div key={agent.name} className={cn('bw-agent', i === 0 ? 'is-active' : 'bw-agent-idle')}>
               <div className="bw-agent-glyph">
-                {i === 0 ? <LoaderCircle size={16} className="bw-spinner" /> : <AgentGlyph color={agent.color} size="sm" />}
+                {i === 0 ? <LoaderCircle size={15} className="bw-spinner" /> : <AgentGlyph color={agent.color} size="sm" />}
               </div>
               <div className="bw-agent-info">
                 <strong>{agent.name}</strong>
                 <small>{agent.role}</small>
               </div>
-              <span className="bw-agent-status bw-agent-status-idle">Pronto</span>
+              <span
+                className={cn('bw-agent-dot', i === 0 && 'is-live')}
+                title={i === 0 ? 'Conduzindo briefing' : 'Pronto'}
+              />
             </div>
           ))}
         </div>
@@ -246,99 +288,136 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
       {/* Center column: Conversational briefing */}
       <section className="bw-chat">
         <header className="bw-head">
-          <button type="button" className="bw-back" onClick={onBack}><ArrowLeft size={14} /> Voltar</button>
+          <div className="bw-head-left-group">
+            <button
+              type="button"
+              className="bw-roster-toggle is-desktop"
+              onClick={() => setRosterCollapsed((v) => !v)}
+              title={rosterCollapsed ? 'Mostrar agentes' : 'Recolher agentes'}
+              aria-label={rosterCollapsed ? 'Mostrar agentes' : 'Recolher agentes'}
+            >
+              <PanelLeft size={14} />
+            </button>
+            <button
+              type="button"
+              className="bw-roster-toggle is-mobile"
+              onClick={() => {
+                setLiveDrawerOpen(false);
+                setMobileRosterOpen((v) => !v);
+              }}
+              aria-label="Ver agentes do time"
+            >
+              <PanelLeft size={14} />
+            </button>
+            <button type="button" className="bw-back" onClick={onBack}>
+              <ArrowLeft size={14} /> <span>Voltar</span>
+            </button>
+          </div>
           <div className="bw-head-info">
             <h2>{need.title}</h2>
             <p>{need.description}</p>
           </div>
-          <div className="bw-live-badge">
-            <Sparkles size={12} /> Briefing
+          <div className="bw-head-actions">
+            <span className="bw-step-pill">
+              {showSummary ? 'Revisão' : `${Math.min(currentIndex + 1, totalSteps)}/${totalSteps}`}
+            </span>
+            <button
+              type="button"
+              className="bw-live-drawer-btn"
+              onClick={() => {
+                setMobileRosterOpen(false);
+                setLiveDrawerOpen((v) => !v);
+              }}
+              aria-label="Ver etapas do briefing"
+            >
+              <ListChecks size={14} />
+              <span>Etapas</span>
+            </button>
           </div>
         </header>
 
-        {/* Progress bar */}
-        <div className="bw-progress-bar-wrap">
-          <div className="bw-progress-track"><i style={{ width: `${progressPct}%` }} /></div>
-          <span className="bw-progress-text">
-            {showSummary ? 'Resumo' : `Pergunta ${Math.min(currentIndex + 1, totalSteps)} de ${totalSteps}`}
-          </span>
+        {/* Sleek hairline progress bar */}
+        <div className="bw-progress-line" role="progressbar" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
+          <i style={{ width: `${progressPct}%` }} />
         </div>
 
-        {/* Chat thread */}
+        {/* Internal scrollable chat thread */}
         <div className="bw-thread" ref={threadRef}>
-          <div className="bw-msg bw-msg-agent">
-            <span className="bw-author">{lead.name} · {lead.role}</span>
-            <p>Vou montar o briefing com você. Uma pergunta por vez — é rápido.</p>
-            <div className="bw-trust-line"><CheckCircle2 size={14} /> Você revisa tudo antes da execução.</div>
+          <div className="bw-thread-inner">
+            <div className="bw-msg bw-msg-agent bw-msg-intro">
+              <span className="bw-author">{lead.name} · {lead.role}</span>
+              <p>Vou montar o briefing com você — uma pergunta por vez, bem direto ao ponto.</p>
+              <div className="bw-trust-line"><CheckCircle2 size={13} /> Você revisa tudo antes de o time executar.</div>
+            </div>
+
+            {messages.map((msg, i) => (
+              <div key={msg.id} className={msg.role === 'agent' ? 'bw-msg bw-msg-agent' : 'bw-msg bw-msg-user'}>
+                {msg.role === 'agent' ? (
+                  <>
+                    <span className="bw-author">{lead.name}</span>
+                    <p>{msg.text}</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="bw-msg-user-head">
+                      <span className="bw-author">Você</span>
+                      {msg.fieldKey && (
+                        <button
+                          type="button"
+                          className="bw-msg-edit"
+                          onClick={() => handleEditAnswer(msg.fieldKey!, i)}
+                          title="Editar resposta"
+                        >
+                          <Edit3 size={11} /> Editar
+                        </button>
+                      )}
+                    </div>
+                    <p>{msg.text}</p>
+                  </>
+                )}
+              </div>
+            ))}
+
+            {agentThinking && (
+              <div className="bw-msg bw-msg-agent bw-msg-typing">
+                <span className="bw-author">{lead.name}</span>
+                <div className="bw-typing-dots"><span /><span /><span /></div>
+              </div>
+            )}
+
+            {/* Summary */}
+            {showSummary && (
+              <div className="bw-briefing-summary">
+                <div className="bw-briefing-summary-head">
+                  <CheckCircle2 size={16} />
+                  <strong>Resumo do briefing</strong>
+                </div>
+                {fields.map((field) => {
+                  const val = (values[field.key] ?? '').trim();
+                  const display = field.type === 'file' && val.includes('|') ? val.split('|')[0] : val;
+                  return (
+                    <div key={field.key} className="bw-briefing-summary-row">
+                      <span className="bw-briefing-summary-label">{field.label}</span>
+                      <span className={cn('bw-briefing-summary-value', !display && 'is-empty')}>
+                        {display || 'Não informado'}
+                      </span>
+                    </div>
+                  );
+                })}
+                {need.limitationNotice && <div className="bw-notice">{need.limitationNotice}</div>}
+                {need.legalDisclaimer && <div className="bw-notice bw-notice-legal">{need.legalDisclaimer}</div>}
+                <div className="bw-briefing-summary-actions">
+                  <p><strong>Você receberá:</strong> {need.deliveryPreview}</p>
+                  <button type="button" className="bw-send" onClick={confirmBriefing} disabled={missingRequired}>
+                    Confirmar briefing <ArrowRight size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-
-          {messages.map((msg, i) => (
-            <div key={msg.id} className={msg.role === 'agent' ? 'bw-msg bw-msg-agent' : 'bw-msg bw-msg-user'}>
-              {msg.role === 'agent' ? (
-                <>
-                  <span className="bw-author">{lead.name}</span>
-                  <p>{msg.text}</p>
-                </>
-              ) : (
-                <>
-                  <div className="bw-msg-user-head">
-                    <span className="bw-author">Você</span>
-                    {msg.fieldKey && (
-                      <button
-                        type="button"
-                        className="bw-msg-edit"
-                        onClick={() => handleEditAnswer(msg.fieldKey!, i)}
-                        title="Editar resposta"
-                      >
-                        <Edit3 size={12} /> Editar
-                      </button>
-                    )}
-                  </div>
-                  <p>{msg.text}</p>
-                </>
-              )}
-            </div>
-          ))}
-
-          {agentThinking && (
-            <div className="bw-msg bw-msg-agent bw-msg-typing">
-              <span className="bw-author">{lead.name}</span>
-              <div className="bw-typing-dots"><span /><span /><span /></div>
-            </div>
-          )}
-
-          {/* Summary */}
-          {showSummary && (
-            <div className="bw-briefing-summary">
-              <div className="bw-briefing-summary-head">
-                <CheckCircle2 size={18} />
-                <strong>Resumo do briefing</strong>
-              </div>
-              {fields.map((field) => {
-                const val = (values[field.key] ?? '').trim();
-                const display = field.type === 'file' && val.includes('|') ? val.split('|')[0] : val;
-                return (
-                  <div key={field.key} className="bw-briefing-summary-row">
-                    <span className="bw-briefing-summary-label">{field.label}</span>
-                    <span className={cn('bw-briefing-summary-value', !display && 'is-empty')}>
-                      {display || 'Não informado'}
-                    </span>
-                  </div>
-                );
-              })}
-              {need.limitationNotice && <div className="bw-notice">{need.limitationNotice}</div>}
-              {need.legalDisclaimer && <div className="bw-notice bw-notice-legal">{need.legalDisclaimer}</div>}
-              <div className="bw-briefing-summary-actions">
-                <p><strong>Você receberá:</strong> {need.deliveryPreview}</p>
-                <button type="button" className="bw-send" onClick={confirmBriefing} disabled={missingRequired}>
-                  Confirmar briefing <ArrowRight size={14} />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Composer */}
+        {/* Fixed bottom floating composer */}
         <div className="bw-composer-area">
           {uploadError && <div className="bw-upload-error"><AlertCircle size={12} /> {uploadError}</div>}
           {!showSummary && currentField && (
@@ -357,7 +436,7 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
                     />
                   </label>
                   <div className="bw-composer-hint">
-                    {fileName ? <span className="bw-composer-file"><FileText size={13} /> {fileName}</span> : 'Anexe um arquivo para responder'}
+                    {fileName ? <span className="bw-composer-file-label"><FileText size={13} /> {fileName}</span> : 'Anexe um arquivo para responder'}
                   </div>
                   {!currentField.required && (
                     <button type="button" className="bw-skip-btn" onClick={skipOptional}>Pular</button>
@@ -384,6 +463,7 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
               ) : (
                 <>
                   <textarea
+                    ref={textareaRef}
                     className="bw-composer-textarea"
                     value={inputValue}
                     onChange={(e) => setInputValue(e.target.value)}
@@ -392,43 +472,57 @@ export function BriefingWorkspace({ need, values, onChange, onSubmit, onBack, te
                     rows={1}
                     autoFocus
                   />
-                  <button type="submit" className="bw-send-btn" disabled={!inputValue.trim()} aria-label="Enviar resposta">
-                    <Send size={16} />
-                  </button>
-                  {!currentField.required && (
-                    <button type="button" className="bw-skip-btn" onClick={skipOptional}>Pular</button>
-                  )}
+                  <div className="bw-composer-right">
+                    {!currentField.required && (
+                      <button type="button" className="bw-skip-btn" onClick={skipOptional}>Pular</button>
+                    )}
+                    <button
+                      type="submit"
+                      className="bw-send-btn"
+                      disabled={!inputValue.trim()}
+                      aria-label="Enviar resposta"
+                    >
+                      <ArrowUp size={16} strokeWidth={2.2} />
+                    </button>
+                  </div>
                 </>
               )}
             </form>
           )}
           {showSummary && (
             <div className="bw-composer-summary-note">
-              <Check size={14} /> Briefing montado. Confirme acima para o time começar.
+              <Check size={14} /> Briefing pronto. Clique em <strong>Confirmar briefing</strong> acima para iniciar.
             </div>
           )}
         </div>
       </section>
 
-      {/* Right column: Live production panel (no characters, no Christmas images) */}
-      <aside className="bw-active" aria-label="Atividade ao vivo">
+      {/* Right column: Live steps panel */}
+      <aside className="bw-active" aria-label="Etapas do briefing">
         <div className="bw-active-header">
           <span className="bw-live-tag">
-            <span className="bw-live-tag-dot" /> LIVE
+            <span className="bw-live-tag-dot" /> AO VIVO
           </span>
-          <span className="bw-active-pulse is-on" />
+          <span className="bw-live-progress-pct">{progressPct}%</span>
+          <button
+            type="button"
+            className="bw-live-close-drawer"
+            aria-label="Fechar etapas"
+            onClick={() => setLiveDrawerOpen(false)}
+          >
+            <X size={14} />
+          </button>
         </div>
 
         <div className="bw-live-production">
           <p className="bw-live-production-label">Briefing em construção</p>
           <div className="bw-live-progress">
-            <div className="bw-live-progress-bar"><i style={{ width: `${progressPct}%` }} /></div>
-            <span className="bw-live-progress-pct">{progressPct}%</span>
+            <div className="bw-live-progress-bar" style={{ width: `${progressPct}%` }} />
           </div>
         </div>
 
         <div className="bw-active-body">
-          <div className="bw-live-section-label">Etapas do briefing</div>
+          <div className="bw-live-section-label">Etapas ({answeredCount}/{totalSteps})</div>
           <div className="bw-production-cards">
             {productionCards.map((card, i) => (
               <div

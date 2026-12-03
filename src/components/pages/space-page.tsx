@@ -1219,10 +1219,12 @@ function SpaceContent() {
     </div>
   );
 
+  const isStaticChatWorkspace = view === 'briefing' || view === 'execution';
+
   return (
-    <div className="app-content-wide workspace-surface">
-      {/* Token chip + title (hidden in conversation view because it lives inside the unified chat header) */}
-      {!isConversationView && (
+    <div className={cn('app-content-wide workspace-surface', isStaticChatWorkspace && 'is-static-workspace')}>
+      {/* Token chip + title (hidden in conversation/briefing/execution views because they have unified chat headers) */}
+      {!isConversationView && !isStaticChatWorkspace && (
         <div className="ms-workspace-heading">
           <h1>{headerTitle[view]}</h1>
           <div>{workspaceChips}</div>

@@ -16,9 +16,9 @@
 .ds-btn-sm { min-height:31px; padding:6px 12px; font-size:11px; border-radius:999px; }
 .ds-btn:hover, .auth-primary:hover { opacity:.9; transform:translateY(-1px); }
 .ds-btn-secondary:hover, .ds-btn-ghost:hover { opacity:1; background:var(--surface-2); border-color:var(--border-2); color:var(--text); }
-:where(.app-shell,.auth-page,.bw-3col,.nav-rail) :is(button,a,input,textarea,select,[tabindex]):focus-visible,
+:where(.app-shell,.auth-page,.bw-3col,.nav-rail) :is(button,a,input,select,[tabindex]):focus-visible,
 :where(.ds-btn,.ds-input,.ds-select,.ds-textarea,.ds-tab):focus-visible {
-  outline:2px solid var(--text); outline-offset:3px;
+  outline:2px solid color-mix(in srgb,var(--text) 45%,transparent); outline-offset:2px;
 }
 :where(.app-shell,.auth-page) button:disabled, .ds-btn:disabled, .ds-btn[aria-disabled="true"] {
   opacity:.42; cursor:not-allowed; filter:none; box-shadow:none; transform:none;
