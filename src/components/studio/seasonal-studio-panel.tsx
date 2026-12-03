@@ -4,12 +4,15 @@ import {
   Baby,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   Film,
   Gift,
   Image as ImageIcon,
   LoaderCircle,
+  Maximize2,
   Package,
   PawPrint,
   RefreshCw,
@@ -46,6 +49,7 @@ import {
   type StudioOutputFormat,
   type StudioWorkspaceActivity,
 } from '@/lib/studio/format-export';
+import { dataUrlToUint8Array, downloadZipArchive, type ZipEntry } from '@/lib/studio/zip-export';
 import { saveCreativeItem } from '@/lib/brand-kit-store';
 
 type SubjectCategory = AlbumSubjectType;
@@ -195,6 +199,9 @@ export function SeasonalStudioPanel({
   const [activeAgentIdx, setActiveAgentIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [generatedResults, setGeneratedResults] = useState<GeneratedArtwork[]>([]);
+  const [galleryView, setGalleryView] = useState<'cinema' | 'grid'>('cinema');
+  const [activeResultIdx, setActiveResultIdx] = useState(0);
+  const [lightboxArt, setLightboxArt] = useState<GeneratedArtwork | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
 
@@ -419,6 +426,7 @@ export function SeasonalStudioPanel({
         },
         ...prev,
       ]);
+      setActiveResultIdx(0);
       saveCreativeItem({
         kind: 'scene',
         title: `${scene.title} (${getStudioFormatSpec(targetFormat).shortLabel})`,
@@ -443,6 +451,10 @@ export function SeasonalStudioPanel({
     setErrorMsg('');
     let succeeded = 0;
 
+    onCommandReply?.(
+      `Passo 3 em andamento: criando ${finalQueue.length} cenas do "${activeAlbum?.title ?? 'Álbum'}" em ${activeFormatSpec.label} preservando cada detalhe da sua foto…`,
+    );
+
     for (let index = 0; index < finalQueue.length; index++) {
       if (abortPackRef.current) break;
       const scene = finalQueue[index];
@@ -454,7 +466,7 @@ export function SeasonalStudioPanel({
     setPackProgress(null);
     if (succeeded > 0) {
       onCommandReply?.(
-        `Álbum concluído! Entreguei ${succeeded} de ${finalQueue.length} artes de "${activeAlbum?.title ?? 'Estúdio'}" em ${activeFormatSpec.label}. Você pode baixar em Reels, Stories ou Feed abaixo.`,
+        `Álbum concluído! ${succeeded} de ${finalQueue.length} fotos prontas no palco acima. Arraste o comparador Antes/Depois, navegue pelas miniaturas ou clique em "Baixar álbum completo (.ZIP)" para salvar todas de uma vez.`,
       );
     }
   };
@@ -484,9 +496,20 @@ export function SeasonalStudioPanel({
       const pending = pendingActionRef.current;
       pendingActionRef.current = null;
       if (pending?.type === 'single' && base64) {
-        void executeSceneSwap(pending.scene, base64, file.type, dataUrl);
+        onCommandReply?.(`Foto "${file.name}" recebida! Gerando agora o cenário "${pending.scene.title}"…`);
+        void executeSceneSwap(pending.scene, base64, file.type, dataUrl).then((ok) => {
+          if (ok) {
+            onCommandReply?.(
+              `Foto "${pending.scene.title}" pronta no palco! Gostou? Clique em "Gerar ${selectedPackCount} cenários" para criar o restante do álbum ou baixe direto.`,
+            );
+          }
+        });
       } else if (pending?.type === 'pack' && base64) {
         void runBatchPack(base64, file.type, dataUrl);
+      } else if (base64) {
+        onCommandReply?.(
+          `Foto "${file.name}" recebida com sucesso! Próximo passo: clique em "Gerar ${selectedPackCount} cenários" para produzir o álbum inteiro ou escolha 1 cena abaixo para testar.`,
+        );
       }
     };
     reader.readAsDataURL(file);
@@ -498,7 +521,13 @@ export function SeasonalStudioPanel({
       fileInputRef.current?.click();
       return;
     }
-    void executeSceneSwap(scene, uploadedBase64, uploadedMime, uploadedPreview);
+    void executeSceneSwap(scene, uploadedBase64, uploadedMime, uploadedPreview).then((ok) => {
+      if (ok) {
+        onCommandReply?.(
+          `Cena "${scene.title}" pronta! Veja o Antes/Depois no palco acima ou baixe todas as suas fotos juntas em .ZIP.`,
+        );
+      }
+    });
   };
 
   const handleTriggerFullPack = () => {
@@ -537,13 +566,25 @@ export function SeasonalStudioPanel({
       : [outputFormat];
     setExportingKey('all');
     try {
+      const zipEntries: ZipEntry[] = [];
+      let index = 1;
       for (const art of generatedResults) {
+        const slug = art.scene.id.replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
         for (const fmt of formatsToExport) {
           const formatted = await renderArtworkInFormat(art.imageUrl, fmt);
-          triggerFileDownload(formatted, `clauthor-${art.scene.id}-${fmt}.png`);
-          await new Promise((r) => setTimeout(r, 180));
+          const prefix = String(index).padStart(2, '0');
+          zipEntries.push({
+            filename: `${prefix}-${slug}-${fmt}.png`,
+            data: dataUrlToUint8Array(formatted),
+          });
+          index++;
         }
       }
+      const albumSlug = (activeAlbum?.slug || 'album-clauthor').replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
+      downloadZipArchive(zipEntries, `clauthor-${albumSlug}-${generatedResults.length}-fotos.zip`);
+      onCommandReply?.(
+        `Download em lote iniciado! Arquivo .ZIP pronto com ${zipEntries.length} foto${zipEntries.length > 1 ? 's' : ''} em alta resolução.`,
+      );
     } finally {
       setExportingKey(null);
     }
@@ -850,92 +891,162 @@ export function SeasonalStudioPanel({
 
           {errorMsg && <div className="ms-chat-error">{errorMsg}</div>}
 
-          {/* Generated Album Results with Multi-Format Downloads */}
-          {generatedResults.length > 0 && (
-            <section className="seas-results">
-              <div className="seas-results-head">
-                <div>
-                  <h3>Seu álbum pronto ({generatedResults.length} arte{generatedResults.length > 1 ? 's' : ''})</h3>
-                  <span>Arraste o comparador Antes vs Depois e baixe em Reels, Stories ou Feed.</span>
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-primary ds-btn-sm"
-                    disabled={exportingKey !== null}
-                    onClick={() => void handleDownloadAllArts()}
-                  >
-                    {exportingKey === 'all' ? (
-                      <LoaderCircle size={13} className="ms-spinner" />
-                    ) : (
-                      <Download size={13} />
-                    )}
-                    Baixar todas ({deliverAllFormats ? 'Reels + Stories + Feed' : activeFormatSpec.shortLabel})
-                  </button>
-                  {onOpenReels && (
-                    <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={onOpenReels}>
-                      <Film size={13} /> Animar no Reels IA
+          {/* Generated Album Results — 2040 Spatial Cinema Showcase + 1-Click ZIP */}
+          {generatedResults.length > 0 && (() => {
+            const safeIdx = Math.min(activeResultIdx, generatedResults.length - 1);
+            const focusedArt = generatedResults[safeIdx] ?? generatedResults[0];
+            const focusedSpec = getStudioFormatSpec(focusedArt.format);
+            return (
+              <section className="seas-results seas-cinema-section">
+                <div className="seas-results-head">
+                  <div>
+                    <span className="seas-step-label">GALERIA PRONTA · {generatedResults.length} FOTO{generatedResults.length > 1 ? 'S' : ''}</span>
+                    <h3>Seu álbum em alta resolução</h3>
+                    <span>Compare Antes/Depois no palco interativo ou baixe todas as fotos juntas em um único arquivo .ZIP.</span>
+                  </div>
+                  <div className="seas-results-toolbar">
+                    <div className="seas-view-switch" role="tablist" aria-label="Modo de visualização">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={galleryView === 'cinema'}
+                        className={galleryView === 'cinema' ? 'is-active' : ''}
+                        onClick={() => setGalleryView('cinema')}
+                      >
+                        Palco Cinema
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={galleryView === 'grid'}
+                        className={galleryView === 'grid' ? 'is-active' : ''}
+                        onClick={() => setGalleryView('grid')}
+                      >
+                        Grade ({generatedResults.length})
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-primary ds-btn-sm"
+                      disabled={exportingKey !== null}
+                      onClick={() => void handleDownloadAllArts()}
+                    >
+                      {exportingKey === 'all' ? (
+                        <LoaderCircle size={13} className="ms-spinner" />
+                      ) : (
+                        <Download size={13} />
+                      )}
+                      {exportingKey === 'all'
+                        ? 'Empacotando .ZIP…'
+                        : `Baixar todas (.ZIP · ${generatedResults.length})`}
                     </button>
-                  )}
+                    {onOpenReels && (
+                      <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={onOpenReels}>
+                        <Film size={13} /> Animar no Reels
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="seas-results-grid">
-                {generatedResults.map((res) => {
-                  const resSpec = getStudioFormatSpec(res.format);
-                  return (
-                    <div key={res.id} className="seas-result-card">
-                      <BeforeAfterSlider
-                        beforeSrc={res.beforePreview || res.scene.src}
-                        afterSrc={res.imageUrl}
-                        alt={res.scene.title}
-                        beforeLabel={
-                          res.beforePreview && res.beforePreview !== res.scene.src
-                            ? res.category === 'pet'
-                              ? 'Antes · Seu pet'
-                              : 'Antes · Original'
-                            : 'Cenário base'
-                        }
-                        aspectCss={resSpec.aspectCss}
-                      />
-                      <div className="seas-result-foot">
-                        <div className="seas-result-title-row">
-                          <strong>{res.scene.title}</strong>
-                          <span className="seas-result-format-badge">{resSpec.label}</span>
+
+                {galleryView === 'cinema' ? (
+                  <div className="seas-cinema-stage">
+                    <div className="seas-cinema-ambient" aria-hidden="true">
+                      <img src={focusedArt.imageUrl} alt="" />
+                    </div>
+                    <div className="seas-cinema-layout">
+                      <div className="seas-cinema-viewer">
+                        <BeforeAfterSlider
+                          beforeSrc={focusedArt.beforePreview || focusedArt.scene.src}
+                          afterSrc={focusedArt.imageUrl}
+                          alt={focusedArt.scene.title}
+                          beforeLabel={
+                            focusedArt.beforePreview && focusedArt.beforePreview !== focusedArt.scene.src
+                              ? focusedArt.category === 'pet'
+                                ? 'Antes · Seu pet'
+                                : 'Antes · Original'
+                              : 'Cenário base'
+                          }
+                          aspectCss={focusedSpec.aspectCss}
+                        />
+                        <div className="seas-cinema-nav-row">
+                          <button
+                            type="button"
+                            className="seas-cinema-arrow"
+                            disabled={generatedResults.length <= 1}
+                            onClick={() =>
+                              setActiveResultIdx((i) => (i - 1 + generatedResults.length) % generatedResults.length)
+                            }
+                            aria-label="Foto anterior"
+                          >
+                            <ChevronLeft size={15} />
+                          </button>
+                          <span className="seas-cinema-counter">
+                            {String(safeIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')}
+                          </span>
+                          <button
+                            type="button"
+                            className="seas-cinema-arrow"
+                            disabled={generatedResults.length <= 1}
+                            onClick={() => setActiveResultIdx((i) => (i + 1) % generatedResults.length)}
+                            aria-label="Próxima foto"
+                          >
+                            <ChevronRight size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="seas-cinema-arrow"
+                            onClick={() => setLightboxArt(focusedArt)}
+                            aria-label="Ampliar em tela cheia"
+                            title="Ampliar em tela cheia"
+                          >
+                            <Maximize2 size={14} />
+                          </button>
                         </div>
-                        <div className="seas-result-format-downloads">
-                          {STUDIO_OUTPUT_FORMATS.map((fmt) => {
-                            const dlKey = `${res.id}-${fmt.id}`;
-                            return (
-                              <button
-                                key={fmt.id}
-                                type="button"
-                                className={`seas-fmt-dl-btn ${fmt.id === res.format ? 'is-primary' : ''}`}
-                                disabled={exportingKey === dlKey}
-                                onClick={() => void handleDownloadFormatted(res, fmt.id)}
-                                title={`Baixar PNG ${fmt.width}×${fmt.height}`}
-                              >
-                                {exportingKey === dlKey ? (
-                                  <LoaderCircle size={11} className="ms-spinner" />
-                                ) : (
-                                  <Download size={11} />
-                                )}
-                                {fmt.shortLabel}
-                              </button>
-                            );
-                          })}
+                      </div>
+
+                      <div className="seas-cinema-meta">
+                        <span className="seas-cinema-badge">{focusedSpec.label}</span>
+                        <h4>{focusedArt.scene.title}</h4>
+                        <p>{focusedArt.scene.alt}</p>
+
+                        <div className="seas-cinema-downloads-block">
+                          <span className="seas-step-label">BAIXAR ESTA FOTO EM FORMATO</span>
+                          <div className="seas-result-format-downloads">
+                            {STUDIO_OUTPUT_FORMATS.map((fmt) => {
+                              const dlKey = `${focusedArt.id}-${fmt.id}`;
+                              return (
+                                <button
+                                  key={fmt.id}
+                                  type="button"
+                                  className={`seas-fmt-dl-btn ${fmt.id === focusedArt.format ? 'is-primary' : ''}`}
+                                  disabled={exportingKey === dlKey}
+                                  onClick={() => void handleDownloadFormatted(focusedArt, fmt.id)}
+                                  title={`Baixar PNG ${fmt.width}×${fmt.height}`}
+                                >
+                                  {exportingKey === dlKey ? (
+                                    <LoaderCircle size={11} className="ms-spinner" />
+                                  ) : (
+                                    <Download size={11} />
+                                  )}
+                                  {fmt.shortLabel}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
+
                         <div className="seas-result-actions">
                           <button
                             type="button"
                             className="ds-btn ds-btn-secondary ds-btn-sm"
                             onClick={() => {
-                              const caption = buildReadyCaption(res.scene.title, res.category, res.format);
+                              const caption = buildReadyCaption(focusedArt.scene.title, focusedArt.category, focusedArt.format);
                               navigator.clipboard?.writeText(caption).catch(() => {});
-                              setCopiedId(res.id);
-                              setTimeout(() => setCopiedId((cur) => (cur === res.id ? null : cur)), 2500);
+                              setCopiedId(focusedArt.id);
+                              setTimeout(() => setCopiedId((cur) => (cur === focusedArt.id ? null : cur)), 2500);
                             }}
                           >
-                            {copiedId === res.id ? (
+                            {copiedId === focusedArt.id ? (
                               <>
                                 <Check size={12} /> Legenda copiada!
                               </>
@@ -949,17 +1060,161 @@ export function SeasonalStudioPanel({
                             type="button"
                             className="ds-btn ds-btn-ghost ds-btn-sm"
                             disabled={isBusy}
-                            onClick={() => handleGenerateOneClick(res.scene)}
+                            onClick={() => handleGenerateOneClick(focusedArt.scene)}
                           >
-                            <RefreshCw size={12} /> Refazer
+                            <RefreshCw size={12} /> Refazer cena
                           </button>
                         </div>
                       </div>
                     </div>
-                  );
-                })}
+
+                    {/* Interactive Filmstrip Contact Sheet */}
+                    {generatedResults.length > 1 && (
+                      <div className="seas-filmstrip" role="listbox" aria-label="Miniaturas do álbum gerado">
+                        {generatedResults.map((item, idx) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="option"
+                            aria-selected={idx === safeIdx}
+                            className={`seas-filmstrip-item ${idx === safeIdx ? 'is-active' : ''}`}
+                            onClick={() => setActiveResultIdx(idx)}
+                          >
+                            <img src={item.imageUrl} alt={item.scene.title} loading="lazy" />
+                            <span>{String(idx + 1).padStart(2, '0')}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="seas-results-grid">
+                    {generatedResults.map((res, idx) => {
+                      const resSpec = getStudioFormatSpec(res.format);
+                      return (
+                        <div key={res.id} className="seas-result-card">
+                          <BeforeAfterSlider
+                            beforeSrc={res.beforePreview || res.scene.src}
+                            afterSrc={res.imageUrl}
+                            alt={res.scene.title}
+                            beforeLabel={
+                              res.beforePreview && res.beforePreview !== res.scene.src
+                                ? res.category === 'pet'
+                                  ? 'Antes · Seu pet'
+                                  : 'Antes · Original'
+                                : 'Cenário base'
+                            }
+                            aspectCss={resSpec.aspectCss}
+                          />
+                          <div className="seas-result-foot">
+                            <div className="seas-result-title-row">
+                              <strong>{res.scene.title}</strong>
+                              <button
+                                type="button"
+                                className="seas-cinema-arrow"
+                                style={{ width: 26, height: 26 }}
+                                onClick={() => {
+                                  setActiveResultIdx(idx);
+                                  setLightboxArt(res);
+                                }}
+                                aria-label="Ampliar foto"
+                              >
+                                <Maximize2 size={12} />
+                              </button>
+                            </div>
+                            <div className="seas-result-format-downloads">
+                              {STUDIO_OUTPUT_FORMATS.map((fmt) => {
+                                const dlKey = `${res.id}-${fmt.id}`;
+                                return (
+                                  <button
+                                    key={fmt.id}
+                                    type="button"
+                                    className={`seas-fmt-dl-btn ${fmt.id === res.format ? 'is-primary' : ''}`}
+                                    disabled={exportingKey === dlKey}
+                                    onClick={() => void handleDownloadFormatted(res, fmt.id)}
+                                    title={`Baixar PNG ${fmt.width}×${fmt.height}`}
+                                  >
+                                    {exportingKey === dlKey ? (
+                                      <LoaderCircle size={11} className="ms-spinner" />
+                                    ) : (
+                                      <Download size={11} />
+                                    )}
+                                    {fmt.shortLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div className="seas-result-actions">
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-secondary ds-btn-sm"
+                                onClick={() => {
+                                  const caption = buildReadyCaption(res.scene.title, res.category, res.format);
+                                  navigator.clipboard?.writeText(caption).catch(() => {});
+                                  setCopiedId(res.id);
+                                  setTimeout(() => setCopiedId((cur) => (cur === res.id ? null : cur)), 2500);
+                                }}
+                              >
+                                {copiedId === res.id ? (
+                                  <>
+                                    <Check size={12} /> Legenda copiada!
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy size={12} /> Copiar legenda
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-ghost ds-btn-sm"
+                                disabled={isBusy}
+                                onClick={() => handleGenerateOneClick(res.scene)}
+                              >
+                                <RefreshCw size={12} /> Refazer
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
+
+          {/* Fullscreen Optical Lightbox */}
+          {lightboxArt && (
+            <div
+              className="seas-lightbox-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-label={lightboxArt.scene.title}
+              onClick={() => setLightboxArt(null)}
+            >
+              <div className="seas-lightbox-panel" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className="seas-lightbox-close"
+                  onClick={() => setLightboxArt(null)}
+                  aria-label="Fechar visualização"
+                >
+                  <X size={18} />
+                </button>
+                <img src={lightboxArt.imageUrl} alt={lightboxArt.scene.title} className="seas-lightbox-img" />
+                <div className="seas-lightbox-bar">
+                  <strong>{lightboxArt.scene.title}</strong>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-primary ds-btn-sm"
+                    onClick={() => void handleDownloadFormatted(lightboxArt, lightboxArt.format)}
+                  >
+                    <Download size={13} /> Baixar em HD
+                  </button>
+                </div>
               </div>
-            </section>
+            </div>
           )}
 
           {/* Step 4: Interactive Prompt / Scene Grid */}

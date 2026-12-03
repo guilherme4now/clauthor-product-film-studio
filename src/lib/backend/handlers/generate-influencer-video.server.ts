@@ -45,18 +45,15 @@ function buildPrompt(plan: Record<string, unknown> | null, brief: Record<string,
     .map((scene) => `${scene['acao'] ?? ""}${scene['fala'] ? ` Speaks naturally to camera in Brazilian Portuguese: "${scene['fala']}"` : ""}. Expression: ${scene['expressao'] ?? "warm, natural, engaging"}.`)
     .join(" ");
   const prompt = [
-    `Create an ultra-realistic, authentic ${durationSeconds}-second ${brief?.['format'] === "horizontal" ? "horizontal 16:9" : "vertical 9:16"} handheld UGC / creator vlog video shot on a flagship 8K cinema / ProRAW smartphone sensor.`,
-    "REALISM & TEXTURE: Real human skin texture with pores and natural micro-imperfections, 35mm f/1.8 natural lens depth of field, authentic window/daylight, crisp organic motion, zero CGI gloss, zero waxy skin.",
-    "STYLE: Authentic smartphone creator vlog / 'yap' talking-to-camera product recommendation. Natural eye contact with the lens, subtle organic handheld camera micro-movement, natural hair movement, genuine enthusiasm and lip-synced Brazilian Portuguese speech.",
-    "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: begin with or naturally bring into frame the exact physical product from the supplied reference image. Preserve its exact packaging shape, proportions, colors, label and printed branding; never redesign, rename, replace or morph it.",
-    "Keep the same adult creator's identity, face, voice, wardrobe and natural hand anatomy throughout. Realistic fingers gripping the product, natural blinking, expressive eyebrows and conversational hand gestures; zero waxy skin, zero robotic posture.",
-    "Do not generate subtitles, captions, titles, usernames, watermarks or floating UI text. The only readable text allowed is the original label printed on the referenced product packaging.",
-    criadora ? `Creator persona: ${criadora['nome']}, ${criadora['aparencia']}. Vibe: ${criadora['personalidade']}.` : "",
-    brief?.['description'] ? `Creative direction: ${String(brief['description'])}.` : "",
-    roteiro?.['gancho'] ? `Opening hook action: ${String(roteiro['gancho'])}` : "",
+    `Create a pure, clean, full-frame ${durationSeconds}-second ${brief?.['format'] === "horizontal" ? "horizontal 16:9" : "vertical 9:16"} raw camera video of an adult presenter speaking naturally to camera while presenting the exact product from the reference photo.`,
+    "PURE CLEAN FRAME — ABSOLUTE RULE: Render ONLY raw, clean, full-bleed camera footage of the person and the physical product. NEVER add ANY text, subtitles, captions, banners, lower-thirds, floating icons, social media buttons, heart/like icons, badges, stickers, price tags, picture-in-picture frames, borders, split-screens, or graphic overlays around or over the video. The ONLY readable text allowed anywhere in the frame is the original printed label on the physical product itself.",
+    "REALISM & OPTICS: Real human skin texture with natural pores, 35mm f/1.8 natural depth of field, soft natural daylight, authentic eye contact with the lens, subtle natural handheld camera feel, realistic blinking and hand anatomy, natural lip-synced Brazilian Portuguese audio, zero CGI gloss.",
+    "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: naturally hold or bring into frame the exact physical product from the supplied reference image. Preserve its exact packaging shape, proportions, colors, label, and printed branding; never redesign, rename, replace, or morph it.",
+    criadora ? `Presenter persona: ${criadora['nome']}, ${criadora['aparencia']}. Personality: ${criadora['personalidade']}.` : "",
+    brief?.['description'] ? `Scene direction: ${String(brief['description'])}.` : "",
+    roteiro?.['gancho'] ? `Opening action: ${String(roteiro['gancho'])}` : "",
     sceneText,
-    brief?.['style'] ? `Visual mood: ${String(brief['style'])}.` : "",
-    "Natural depth of field, crisp studio/window key light, clear conversational Brazilian Portuguese audio and authentic product sales energy.",
+    "Clean background with soft natural bokeh, zero UI graphics, zero borders, pure studio-grade camera video.",
   ].filter(Boolean).join(" ");
   return prompt.slice(0, 3500);
 }
@@ -77,7 +74,16 @@ function videoGatewayError(error: unknown, fallback: string): Error {
   return error instanceof Error ? error : new Error(fallback);
 }
 
-function inferImageMime(path: string, blobType?: string): string {
+function detectImageMimeFromBytes(bytes: Uint8Array, path: string, blobType?: string): string {
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return "image/png";
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45) {
+    return "image/webp";
+  }
   if (blobType && blobType.startsWith("image/")) return blobType;
   const ext = path.split(".").pop()?.toLowerCase();
   if (ext === "png") return "image/png";
@@ -89,13 +95,14 @@ async function readReferenceImage(admin: Admin, userId: string, path: string | n
   if (!path || !path.startsWith(`${userId}/`)) return null;
   const { data, error } = await admin.storage.from("squad-attachments").download(path);
   if (error || !data) return null;
-  const mime = inferImageMime(path, data.type);
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  const mime = detectImageMimeFromBytes(bytes, path, data.type);
   if (mime !== "image/jpeg" && mime !== "image/png") {
-    throw new Error("A foto enviada está em um formato que o vídeo não aceita (ex.: WebP). Troque a foto do produto e tente de novo — ela será convertida automaticamente.");
+    throw new Error("A foto enviada está em WebP. Reenvie a foto do produto (JPG ou PNG) para gerar o vídeo.");
   }
   return {
-    bytesBase64Encoded: Buffer.from(await data.arrayBuffer()).toString("base64"),
-    mimeType: inferImageMime(path, data.type),
+    bytesBase64Encoded: Buffer.from(bytes).toString("base64"),
+    mimeType: mime,
   };
 }
 
@@ -108,10 +115,10 @@ function toHiggsfieldImage(img: VeoInlineMedia | null): { base64: string; mimeTy
 async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia): Promise<string> {
   const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
   const negativePrompt =
-    "subtitles, captions, on-screen text, misspelled text, watermarks, changed packaging, changed logo, deformed hands, extra fingers, face morphing, identity changes, waxy skin, mannequin, static portrait, jitter, abrupt cuts";
+    "text, subtitles, captions, titles, banners, ribbons, lower thirds, UI overlays, social media icons, TikTok icons, Instagram buttons, heart icons, emojis, stickers, floating badges, price tags, picture-in-picture, frames, borders, split screen, graphic design elements, watermarks, changed packaging, changed logo, deformed hands, extra fingers, face morphing, identity changes, waxy skin, mannequin, jitter, abrupt cuts";
 
-  const attempts: Array<{ model: "google/veo-3.1-fast" | "google/veo-3.1-lite"; resolution: "1080p" | "720p"; enhancePrompt?: boolean }> = [
-    { model: VEO_MODEL, resolution: durationSeconds === 8 ? "1080p" : "720p", enhancePrompt: true },
+  const attempts: Array<{ model: "google/veo-3.1-fast" | "google/veo-3.1-lite"; resolution: "1080p" | "720p" }> = [
+    { model: VEO_MODEL, resolution: durationSeconds === 8 ? "1080p" : "720p" },
     { model: VEO_MODEL, resolution: "720p" },
     { model: "google/veo-3.1-lite", resolution: "720p" },
   ];
@@ -129,7 +136,6 @@ async function startVeoJob(prompt: string, durationSeconds: number, format: stri
           personGeneration: "allow_adult",
           sampleCount: 1,
           generateAudio: true,
-          ...(attempt.enhancePrompt ? { enhancePrompt: true } : {}),
           negativePrompt,
         },
       });

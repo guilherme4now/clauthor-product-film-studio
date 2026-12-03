@@ -421,6 +421,33 @@ function SpaceContent() {
     setConversationMessages((current) => appendConversationMessage(current, role, text));
   }, []);
 
+  const lastInfluencerMilestoneRef = useRef<string>('');
+  useEffect(() => {
+    if (view !== 'influencer') {
+      lastInfluencerMilestoneRef.current = '';
+      return;
+    }
+    let key = '';
+    let msg = '';
+    if (influencerActivity.video?.state === 'completed') {
+      key = 'video-done';
+      msg = 'Vídeo da Influencer IA pronto! Tela limpa (sem faixas ou textos sobre a imagem) — ative a marca d’água discreta se quiser e baixe o MP4 acima.';
+    } else if (influencerActivity.video?.state === 'generating') {
+      key = 'video-generating';
+      msg = 'Gerando o vídeo limpo da sua apresentadora segurando o produto real… O player aparecerá aqui automaticamente assim que finalizar.';
+    } else if (influencerStep === 2) {
+      key = 'step-2';
+      msg = 'Passo 2 de 3 · Ajuste a apresentadora se desejar e clique em avançar para revisar o roteiro.';
+    } else if (influencerStep === 3) {
+      key = 'step-3';
+      msg = 'Passo 3 de 3 · Revise o roteiro curto e aprove para iniciar a gravação do vídeo limpo (sem textos nem ícones na tela).';
+    }
+    if (key && key !== lastInfluencerMilestoneRef.current) {
+      lastInfluencerMilestoneRef.current = key;
+      addConversationMessage('assistant', msg);
+    }
+  }, [view, influencerStep, influencerActivity.video?.state, addConversationMessage]);
+
   const HOME_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
   const handleHomeFileUpload = async (files: FileList | File[] | null) => {

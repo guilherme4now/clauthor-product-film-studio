@@ -14,6 +14,7 @@ import {
 } from '@/lib/influencer-campaign';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
+import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 
 interface Props {
   campaignId: string;
@@ -46,10 +47,12 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const [generations, setGenerations] = useState<VideoGeneration[]>([]);
   const [duration, setDuration] = useState<number>(initialDuration);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [showWatermark, setShowWatermark] = useState(false);
   const [failure, setFailure] = useState('');
   const [timing, setTiming] = useState<Timing | null>(null);
   const mountedRef = useRef(true);
   const autoStartedRef = useRef(false);
+  const watermarkText = loadGlobalBrandKit().handle || 'clauthor';
 
   useEffect(() => {
     if (!onActivityChange) return;
@@ -237,29 +240,41 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
 
   if (phase === 'done' && videoUrl && timing) {
     const result = (
-      <div className="infl-step">
-        <div className="infl-plan-banner" style={{ color: 'var(--success)' }}>
-          <CheckCircle2 size={18} />
-          <span>Seu vídeo ficou pronto e já está no chat.</span>
+      <div className="infl-step infl-clean-video-step">
+        <div className="infl-clean-video-stage">
+          <video
+            src={videoUrl}
+            controls
+            playsInline
+            className="infl-chat-video infl-pure-video"
+          />
+          {showWatermark && (
+            <span className="infl-subtle-watermark" aria-hidden="true">
+              {watermarkText}
+            </span>
+          )}
         </div>
 
-        <video
-          src={videoUrl}
-          controls
-          playsInline
-          className="infl-chat-video"
-        />
-
-        <div className="infl-actions">
-          <a className="btn-ghost" href={videoUrl} download="video-influencer.mp4" target="_blank" rel="noreferrer">
-            <Download size={15} /> Baixar vídeo
-          </a>
-          <button className="btn-ghost" onClick={() => { setPhase('pick'); setVideoUrl(null); setTiming(null); }}>
-            Gerar outro vídeo
-          </button>
-          <button className="btn-primary" onClick={onDone}>
-            Concluir
-          </button>
+        <div className="infl-clean-video-controls">
+          <label className="infl-watermark-toggle">
+            <input
+              type="checkbox"
+              checked={showWatermark}
+              onChange={(e) => setShowWatermark(e.target.checked)}
+            />
+            <span>Marca d&apos;água discreta ({watermarkText})</span>
+          </label>
+          <div className="infl-actions">
+            <a className="btn-primary" href={videoUrl} download="influencer-clauthor.mp4" target="_blank" rel="noreferrer">
+              <Download size={14} /> Baixar vídeo MP4
+            </a>
+            <button className="btn-ghost" onClick={() => { setPhase('pick'); setVideoUrl(null); setTiming(null); }}>
+              Gerar outro vídeo
+            </button>
+            <button className="btn-ghost" onClick={onDone}>
+              Concluir
+            </button>
+          </div>
         </div>
       </div>
     );
