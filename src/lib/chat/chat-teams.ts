@@ -279,26 +279,62 @@ export function buildChatTeamCatalog(
   return [...CORE_CHAT_TEAMS, ...extra];
 }
 
-/** Generates a warm, intuitive arrival message when a team joins the chat to help the user create. */
+/** Generates a clear, structured Manus-style arrival briefing when a team joins the chat. */
 export function buildTeamArrivalMessage(
   team: Pick<ChatTeamItem, 'name' | 'specialty' | 'mode' | 'albumId'>,
 ): string {
   if (team.mode === 'ad-team') {
-    return 'Opa! O Time Publicitário chegou aqui para te ajudar. Vamos analisar seu produto, escolher o melhor estilo e criar roteiro, storyboard e vídeo comercial — envie a foto do produto ou descreva sua ideia.';
+    return [
+      '### Time Publicitário pronto',
+      'Vamos transformar seu produto em uma campanha completa com roteiro, storyboard e vídeo comercial.',
+      '1. Envie a foto do produto ou descreva a ideia principal.',
+      '2. Definimos estilo visual, gancho e cenas do storyboard.',
+      '3. Você revisa e aprova antes da produção final.',
+    ].join('\n');
   }
   if (team.mode === 'influencer') {
-    return 'Opa! O Time de Influencer IA chegou aqui para te ajudar. Vamos criar a foto ou vídeo do influenciador apresentando seu produto real com naturalidade — comece enviando a foto do produto abaixo.';
+    return [
+      '### Time de Influencer IA pronto',
+      'Vamos criar um vídeo limpo e natural do apresentador mostrando seu produto real.',
+      '1. Envie a foto de referência do produto abaixo.',
+      '2. Revise e aprove o roteiro de fala sugerido.',
+      '3. Geramos o vídeo final pronto para baixar.',
+    ].join('\n');
   }
   if (team.mode === 'studio') {
     if (team.albumId === PET_ALBUM_ID) {
-      return 'Opa! O Álbum de Pets chegou aqui para te ajudar. Escolha qualquer cenário abaixo e envie 1 foto do seu gato ou cachorro — todos os prompts já estão prontos para preservar a pelagem e a expressão do seu pet.';
+      return [
+        '### Álbum de Pets pronto',
+        'Todos os cenários preservam a pelagem, as cores e a expressão original do seu gato ou cachorro.',
+        '1. Envie 1 foto nítida do seu pet abaixo.',
+        '2. Escolha os cenários desejados (ou deixe todos selecionados).',
+        '3. Gere as fotos e baixe todas juntas em `.ZIP`.',
+      ].join('\n');
     }
-    return `Opa! ${team.name} chegou aqui para te ajudar. Escolha o formato (Reels, Stories ou Feed), envie sua foto e gere artes prontas em 1 clique.`;
+    return [
+      `### ${team.name} pronto`,
+      'Vamos produzir o ensaio fotográfico completo preservando cada detalhe real do seu produto.',
+      '1. Envie a foto principal do produto abaixo.',
+      '2. Selecione o formato ideal e ajuste as cenas se quiser.',
+      '3. Gere o álbum e baixe todas as fotos em 1 clique.',
+    ].join('\n');
   }
   if (team.mode === 'reels') {
-    return 'Opa! O Time de Conteúdo (Reels) chegou aqui para te ajudar. Vamos montar roteiros e vídeos verticais 9:16 com a identidade da sua marca — suba suas mídias ou diga o tema.';
+    return [
+      '### Time de Conteúdo (Reels) pronto',
+      'Vamos montar roteiros e vídeos verticais `9:16` alinhados à identidade da sua marca.',
+      '1. Suba suas mídias ou conte o tema central da campanha.',
+      '2. Revise os roteiros estruturados aqui na conversa.',
+      '3. Aprove para exportar os Reels prontos.',
+    ].join('\n');
   }
-  return `Opa! O ${team.name} chegou aqui para te ajudar (${team.specialty}). Me diga o que você quer criar abaixo e o time entra em ação.`;
+  return [
+    `### ${team.name} pronto`,
+    `Especialidade: **${team.specialty}**.`,
+    '1. Descreva o objetivo ou anexe materiais de referência abaixo.',
+    '2. O time organiza o plano e executa cada etapa ao vivo.',
+    '3. Você acompanha e aprova tudo neste mesmo chat.',
+  ].join('\n');
 }
 
 function normalize(raw: string): string {

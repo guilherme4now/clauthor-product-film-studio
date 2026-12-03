@@ -548,6 +548,16 @@
   margin-top: 2px;
 }
 
+.ms-home-workspace.is-live-popover .ms-conversation-message.is-assistant .ms-msg-avatar.is-orb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  margin-top: 1px;
+}
+
 .ms-home-workspace.is-live-popover .ms-conversation-message.is-assistant > .ms-msg-bubble {
   flex: 1 1 auto;
   min-width: 0;
@@ -558,12 +568,15 @@
 }
 
 .ms-msg-author {
-  display: block;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sora), sans-serif;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--text-2);
-  margin-bottom: 4px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  margin-bottom: 6px;
 }
 
 .ms-home-workspace.is-live-popover .ms-conversation-message.is-assistant > .ms-msg-bubble p {
@@ -579,6 +592,345 @@
   gap: 8px;
   color: var(--text-2) !important;
   font-size: 14px !important;
+}
+
+/* ══ 2040 Living Orbital Emblem & Minimalist Animated Agent Glyphs ══ */
+.cl-living-orb {
+  display: inline-grid;
+  place-items: center;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.cl-living-orb svg {
+  overflow: visible;
+}
+
+.cl-orb-orbit {
+  transform-box: view-box;
+  transform-origin: 14px 14px;
+  animation: cl-orbit-spin 11s linear infinite;
+}
+
+.cl-orb-core {
+  transform-box: view-box;
+  transform-origin: 14px 14px;
+  animation: cl-core-breathe 3.8s ease-in-out infinite;
+}
+
+.cl-living-orb.is-thinking .cl-orb-orbit {
+  animation-duration: 1.85s;
+}
+
+.cl-living-orb.is-thinking .cl-orb-core {
+  animation: cl-core-thinking 1.2s ease-in-out infinite;
+}
+
+.cl-agent-glyph {
+  display: block;
+  overflow: visible;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+}
+
+.cl-agent-glyph .cl-g-spin-slow {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: cl-orbit-spin 14s linear infinite;
+}
+
+.cl-agent-glyph.is-active .cl-g-spin-slow {
+  animation-duration: 3.2s;
+}
+
+.cl-agent-glyph .cl-g-breathe {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: cl-core-breathe 3.4s ease-in-out infinite;
+}
+
+.cl-agent-glyph.is-active .cl-g-breathe {
+  animation-duration: 1.35s;
+}
+
+.cl-agent-glyph .cl-g-pulse-line {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 0;
+  animation: cl-line-trace 4.8s ease-in-out infinite;
+}
+
+.cl-agent-glyph.is-active .cl-g-pulse-line {
+  animation-duration: 1.9s;
+}
+
+.cl-agent-glyph .cl-g-bar-1,
+.cl-agent-glyph .cl-g-bar-2,
+.cl-agent-glyph .cl-g-bar-3,
+.cl-agent-glyph .cl-g-bar-4 {
+  transform-box: view-box;
+  transform-origin: 12px 19px;
+  animation: cl-bar-pulse 3.6s ease-in-out infinite;
+}
+
+.cl-agent-glyph .cl-g-bar-2 { animation-delay: 0.35s; }
+.cl-agent-glyph .cl-g-bar-3 { animation-delay: 0.7s; }
+.cl-agent-glyph .cl-g-bar-4 { animation-delay: 1.05s; }
+
+.cl-agent-glyph.is-active .cl-g-bar-1,
+.cl-agent-glyph.is-active .cl-g-bar-2,
+.cl-agent-glyph.is-active .cl-g-bar-3,
+.cl-agent-glyph.is-active .cl-g-bar-4 {
+  animation-duration: 1.35s;
+}
+
+.cl-agent-glyph .cl-g-blink,
+.cl-agent-glyph .cl-g-blink-2,
+.cl-agent-glyph .cl-g-blink-3 {
+  animation: cl-dot-blink 2.8s ease-in-out infinite;
+}
+
+.cl-agent-glyph .cl-g-blink-2 { animation-delay: 0.28s; }
+.cl-agent-glyph .cl-g-blink-3 { animation-delay: 0.56s; }
+
+.cl-agent-glyph.is-active .cl-g-blink,
+.cl-agent-glyph.is-active .cl-g-blink-2,
+.cl-agent-glyph.is-active .cl-g-blink-3 {
+  animation-duration: 1.15s;
+}
+
+.cl-agent-glyph .cl-g-float {
+  animation: cl-layer-float 3.8s ease-in-out infinite;
+}
+
+.cl-agent-glyph.is-active .cl-g-float {
+  animation-duration: 1.6s;
+}
+
+@keyframes cl-orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes cl-core-breathe {
+  0%, 100% { transform: scale(0.92); opacity: 0.78; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+
+@keyframes cl-core-thinking {
+  0%, 100% { transform: scale(0.84); opacity: 0.65; }
+  50% { transform: scale(1.24); opacity: 1; }
+}
+
+@keyframes cl-line-trace {
+  0%, 100% { stroke-dashoffset: 0; opacity: 1; }
+  45% { stroke-dashoffset: 10; opacity: 0.72; }
+  65% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes cl-bar-pulse {
+  0%, 100% { transform: scaleY(0.82); opacity: 0.76; }
+  50% { transform: scaleY(1.06); opacity: 1; }
+}
+
+@keyframes cl-dot-blink {
+  0%, 100% { opacity: 0.32; }
+  50% { opacity: 1; }
+}
+
+@keyframes cl-layer-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.25px); }
+}
+
+/* ══ ChatGPT / Manus Structured Assistant Prose ══ */
+.ms-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text);
+}
+
+.ms-prose-heading {
+  margin: 2px 0 0;
+  font-family: var(--font-sora), sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.ms-prose-p {
+  margin: 0;
+  font-size: 14.75px;
+  line-height: 1.68;
+  color: color-mix(in srgb, var(--text) 90%, var(--text-2));
+}
+
+.ms-prose-p strong,
+.ms-prose-steps strong,
+.ms-prose-bullets strong,
+.ms-prose-status strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ms-prose-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+}
+
+.ms-prose-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-family: var(--font-mono), monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.ms-prose-status-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--signal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 18%, transparent);
+}
+
+.ms-prose-status p {
+  margin: 0;
+  font-size: 14px !important;
+  line-height: 1.58 !important;
+  color: var(--text);
+}
+
+.ms-prose-steps {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ms-prose-steps li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--text) 92%, var(--text-2));
+}
+
+.ms-prose-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  font-family: var(--font-mono), monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.ms-prose-bullets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ms-prose-bullets li {
+  position: relative;
+  padding-left: 15px;
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: color-mix(in srgb, var(--text) 90%, var(--text-2));
+}
+
+.ms-prose-bullets li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.68em;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--text-3);
+}
+
+.ms-inline-code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 75%, transparent);
+  font-family: var(--font-mono), monospace;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.ms-prose-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.ms-conversation-message.is-assistant:hover .ms-prose-actions,
+.ms-conversation-message.is-assistant:focus-within .ms-prose-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ms-prose-actions {
+    opacity: 0.78;
+  }
+}
+
+.ms-prose-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ms-prose-copy-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.ms-user-text {
+  margin: 0;
+  white-space: pre-wrap;
 }
 
 /* Empty welcome state: Grok / ChatGPT / Linear zero-overlap vertical rhythm */

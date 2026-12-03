@@ -7,18 +7,7 @@ import {
   PanelLeftOpen,
   X,
 } from 'lucide-react';
-import {
-  IconBalanceBars,
-  IconDialogue,
-  IconDirectorMark,
-  IconFrame,
-  IconGrowthVector,
-  IconOrchestStack,
-  IconPrecisionStar,
-  IconQualitySeal,
-  IconScriptLine,
-  IconSystemNode,
-} from '@/components/studio/studio-icons';
+import { AnimatedAgentGlyph, type AnimatedAgentKind } from '@/components/space/animated-agent-icon';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents as defaultAgents, workflowFlow } from '@/lib/orchestration-data';
 import { cn } from '@/lib/utils';
@@ -49,7 +38,7 @@ function getAgentMeta(agent: AgentSceneAgent): {
   badge: string;
   cleanName: string;
   shortRole: string;
-  kind: 'director' | 'creative' | 'marketing' | 'finance' | 'tech' | 'data' | 'copy' | 'plan' | 'context' | 'reply' | 'review';
+  kind: AnimatedAgentKind;
 } {
   const combined = `${agent.name} ${agent.role}`.toLowerCase();
   const cleanName = agent.name.replace(/\s*\((CEO|CDO|CMO|CFO|CTO|CIO)\)\s*/gi, '').trim();
@@ -91,32 +80,8 @@ function getAgentMeta(agent: AgentSceneAgent): {
   return { badge: 'ESPECIALISTA', cleanName, shortRole, kind: 'plan' };
 }
 
-function MinimalistRoleIcon({ kind, active }: { kind: ReturnType<typeof getAgentMeta>['kind']; active: boolean }) {
-  const size = 15;
-  const strokeWidth = 1.45;
-  switch (kind) {
-    case 'director':
-      return <IconDirectorMark size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} />;
-    case 'creative':
-      return <IconFrame size={size} strokeWidth={strokeWidth} className={active ? 'animate-pulse' : ''} />;
-    case 'marketing':
-      return <IconGrowthVector size={size} strokeWidth={strokeWidth} />;
-    case 'finance':
-      return <IconBalanceBars size={size} strokeWidth={strokeWidth} />;
-    case 'tech':
-      return <IconSystemNode size={size} strokeWidth={strokeWidth} />;
-    case 'copy':
-      return <IconScriptLine size={size} strokeWidth={strokeWidth} />;
-    case 'plan':
-      return <IconPrecisionStar size={size} strokeWidth={strokeWidth} />;
-    case 'context':
-      return <IconOrchestStack size={size} strokeWidth={strokeWidth} />;
-    case 'reply':
-      return <IconDialogue size={size} strokeWidth={strokeWidth} />;
-    case 'data':
-    case 'review':
-      return <IconQualitySeal size={size} strokeWidth={strokeWidth} />;
-  }
+function MinimalistRoleIcon({ kind, active }: { kind: AnimatedAgentKind; active: boolean }) {
+  return <AnimatedAgentGlyph kind={kind} active={active} size={16} />;
 }
 
 function AgentStatusIcon({ status }: { status: 'ready' | 'queued' | 'working' | 'done' }) {

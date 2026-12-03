@@ -53,6 +53,8 @@ import { VideoProgressPanel } from '@/components/landing/influencer-video-progre
 import { SEASONAL_STUDIO_AGENTS, type StudioWorkspaceActivity } from '@/lib/studio/format-export';
 import { AD_STUDIO_AGENTS } from '@/lib/ad-studio/types';
 import { ChatTeamSelector } from '@/components/space/chat-team-selector';
+import { ClauthorLivingOrb } from '@/components/space/animated-agent-icon';
+import { ChatMessageBody } from '@/components/space/chat-message-renderer';
 import {
   buildChatTeamCatalog,
   buildTeamArrivalMessage,
@@ -1285,25 +1287,36 @@ function SpaceContent() {
             <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
               {(conversationMessages.length > 0 || view !== 'home') && (
                 <div className="ms-conversation-thread" ref={attachThread} role="log" aria-label="Conversa com os agentes" aria-live="polite">
-                  {conversationMessages.map((message) => (
-                    <div key={message.id} className={cn('ms-conversation-message', `is-${message.role}`)}>
-                      <span className="ms-msg-avatar" aria-hidden="true">{message.role === 'user' ? <UserRound size={15} /> : <Zap size={15} />}</span>
-                      <div className="ms-msg-bubble">
-                        <span className={message.role === 'assistant' ? 'ms-msg-author' : 'sr-only'}>
-                          {message.role === 'user' ? 'Você' : 'Clauthor'}
-                        </span>
-                        <p>{message.text}</p>
+                  {conversationMessages.map((message, idx) => {
+                    const isLatestAssistant =
+                      message.role === 'assistant' &&
+                      idx === conversationMessages.length - 1 &&
+                      conversationActivity.state === 'working';
+                    return (
+                      <div key={message.id} className={cn('ms-conversation-message', `is-${message.role}`)}>
+                        {message.role === 'assistant' && (
+                          <span className="ms-msg-avatar is-orb" aria-hidden="true">
+                            <ClauthorLivingOrb thinking={isLatestAssistant} size={24} />
+                          </span>
+                        )}
+                        <div className="ms-msg-bubble">
+                          <span className={message.role === 'assistant' ? 'ms-msg-author' : 'sr-only'}>
+                            {message.role === 'user' ? 'Você' : 'Clauthor'}
+                          </span>
+                          <ChatMessageBody text={message.text} role={message.role} />
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                   {routing && (
                     <div className="ms-conversation-message is-assistant is-thinking">
-                      <span className="ms-msg-avatar" aria-hidden="true"><Zap size={15} /></span>
+                      <span className="ms-msg-avatar is-orb" aria-hidden="true">
+                        <ClauthorLivingOrb thinking size={24} />
+                      </span>
                       <div className="ms-msg-bubble">
                         <span className="ms-msg-author">Clauthor</span>
                         <p className="ms-thinking-line">
-                          <LoaderCircle size={14} className="ms-spinner" />
-                          <span>Escolhendo o melhor time para seu pedido…</span>
+                          <span>Organizando o melhor time para o seu pedido…</span>
                         </p>
                       </div>
                     </div>

@@ -136,16 +136,17 @@ describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => 
       mode: 'studio',
       albumId: PET_ALBUM_ID,
     });
-    expect(petArrival).toContain('Opa!');
+    expect(petArrival).toContain('### Álbum de Pets');
     expect(petArrival).toContain('gato ou cachorro');
+    expect(petArrival).toContain('1.');
 
     const adArrival = buildTeamArrivalMessage({
       name: 'Time Publicitário',
       specialty: 'Vídeos publicitários',
       mode: 'ad-team',
     });
-    expect(adArrival).toContain('Opa!');
-    expect(adArrival).toContain('Time Publicitário');
+    expect(adArrival).toContain('### Time Publicitário');
+    expect(adArrival).toContain('1.');
   });
 
   it('resolve a nova aba albums no Admin', () => {

@@ -18,8 +18,8 @@ import {
   Sparkles,
   Users,
   X,
-  Zap,
 } from 'lucide-react';
+import { ClauthorLivingOrb } from '@/components/space/animated-agent-icon';
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents, workflowFlow } from '@/lib/orchestration-data';
 import { cn } from '@/lib/utils';
@@ -354,7 +354,7 @@ export function AgentOrchestrationChat({ title, description, onBack, children, f
             {activeTab === 'chat' ? (
               <>
                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex gap-3 rounded-2xl border border-[#FF1838]/15 bg-[#FF1838]/[0.045] p-4">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF1838]/15 text-[#FF6B7E]"><Zap className="h-4 w-4" aria-hidden="true" /></span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#FF6B7E]"><ClauthorLivingOrb size={24} /></span>
                   <div>
                     <p className="text-xs font-semibold text-white">Orquestrador</p>
                     <p className="mt-1 text-sm leading-relaxed text-zinc-300">Distribuí o pedido entre os agentes. Eles vão apresentar cada entrega aqui para sua aprovação.</p>
