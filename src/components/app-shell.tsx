@@ -83,9 +83,9 @@ const SIDEBAR_NEWS = [
   {
     tag: 'NATAL',
     title: 'Álbum de Natal',
-    desc: '1 foto do produto ou da família gera ensaios prontos para postar.',
-    href: '/space?view=studio&album=album-natal',
-    thumb: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp',
+    desc: '25 cenários exclusivos para substituir pelo seu produto em 1 clique.',
+    href: '/space?view=studio&album=album-natal-produtos',
+    thumb: '/images/christmas/natal-produto-globo-cristal-neve.jpg',
   },
   {
     tag: 'PETS',
@@ -331,7 +331,16 @@ export function AppShell({
 
       <aside className={`app-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="app-sidebar-brand">
-          <Link href={variant === 'admin' ? '/admin' : '/space'} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Link
+            href={variant === 'admin' ? '/admin' : '/space?view=home'}
+            style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+            onClick={() => {
+              closeMobile();
+              if (variant !== 'admin' && typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
+              }
+            }}
+          >
             {!logoError ? (
               <>
                 <span className="app-sidebar-logo-mark">
@@ -365,7 +374,12 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 className={`app-sidebar-item ${active ? 'is-active' : ''}`}
-                onClick={closeMobile}
+                onClick={() => {
+                  closeMobile();
+                  if (item.href === '/space?view=home' && typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
+                  }
+                }}
               >
                 <Icon size={18} strokeWidth={1.5} />
                 <span>{item.label}</span>

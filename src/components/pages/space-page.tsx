@@ -17,7 +17,7 @@ import { REELS_AGENTS } from '@/lib/reels/reels-types';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
-  AlertCircle, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
+  AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
   Clapperboard, Clock, Coins, Compass,
   CreditCard, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
@@ -525,17 +525,46 @@ function SpaceContent() {
   );
   const activeTeam = useMemo(() => allTeams.find((s) => s.id === activeTeamId) ?? null, [allTeams, activeTeamId]);
 
+  const resetChatHome = useCallback(() => {
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setAdTeamActivatedNotice(false);
+    setConversationMessages([]);
+    setSelectedNeed(null);
+    setBriefingValues({});
+    setRoutedText('');
+    setRoutedTeamId('');
+    setDisambiguation(null);
+    setError('');
+    setViewState('home');
+    router.replace('/space?view=home');
+  }, [router]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onReset = () => resetChatHome();
+    window.addEventListener('clauthor:reset-chat-home', onReset);
+    return () => window.removeEventListener('clauthor:reset-chat-home', onReset);
+  }, [resetChatHome]);
+
   useEffect(() => {
     const teamParam = searchParams.get('team');
     const albumParam = searchParams.get('album');
+    const viewParam = searchParams.get('view');
     if (teamParam === CHAT_TEAM_AD_ID) {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       setViewState('ad-video');
     } else if (albumParam) {
-      setActiveStudioAlbumId(albumParam);
-      if (albumParam === PET_ALBUM_ID) setActiveChatTeamId(CHAT_TEAM_PET_ALBUM_ID);
+      const normalizedAlbumId =
+        albumParam === 'album-natal' || albumParam === 'natal' ? NATAL_ALBUM_ID : albumParam;
+      setActiveStudioAlbumId(normalizedAlbumId);
+      setActiveChatTeamId(
+        normalizedAlbumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio',
+      );
       setViewState('studio');
+    } else if (viewParam === 'home' && !teamParam && !albumParam) {
+      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+      setAdTeamActivatedNotice(false);
     }
   }, [searchParams]);
 
@@ -757,8 +786,7 @@ function SpaceContent() {
     }
 
     if (team.mode === 'general') {
-      setAdTeamActivatedNotice(false);
-      setView('home');
+      resetChatHome();
       return;
     }
 
@@ -1226,6 +1254,18 @@ function SpaceContent() {
               }
               headerLeft={
                 <div className="cts-header-group">
+                  {(view !== 'home' || conversationMessages.length > 0 || activeChatTeamId !== CHAT_TEAM_GENERAL_ID) && (
+                    <button
+                      type="button"
+                      className="cts-trigger is-compact"
+                      onClick={resetChatHome}
+                      title="Voltar para a tela inicial do Chat e escolher outros times"
+                      aria-label="Voltar para outros times"
+                    >
+                      <ArrowLeft size={13} strokeWidth={1.8} />
+                      <span className="cts-trigger-name">Outros times</span>
+                    </button>
+                  )}
                   <ChatTeamSelector
                     teams={chatTeamsCatalog}
                     selectedTeamId={activeChatTeamId}
