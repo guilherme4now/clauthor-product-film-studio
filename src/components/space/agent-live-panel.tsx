@@ -4,6 +4,7 @@ import { Check, LoaderCircle, Zap, Play, Clock, AlertCircle } from 'lucide-react
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
+import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 
 type LiveRun = {
@@ -84,7 +85,6 @@ export function AgentLivePanel({
   const [activities, setActivities] = useState<ActivityEntry[]>([]);
   const [elapsed, setElapsed] = useState(0);
   const seenTaskIds = useRef<Set<string>>(new Set());
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const completedRef = useRef(false);
 
@@ -103,23 +103,26 @@ export function AgentLivePanel({
     const startTime = Date.now();
     timerRef.current = setInterval(() => setElapsed(Math.floor((Date.now() - startTime) / 1000)), 1000);
 
-    const poll = async () => {
+    const stopPoll = startAdaptivePoll(async () => {
       const [runRes, tasksRes] = await Promise.all([
         supabase.from('squad_runs').select('id, status, current_step, plan, total_tokens, final_output, error_message, squad_config_id').eq('id', executionId).maybeSingle(),
         supabase.from('squad_tasks').select('id, agent_id, agent_name, task_type, description, status, output_data, tokens_used, step_order, started_at, completed_at, error').eq('execution_id', executionId).order('step_order', { ascending: true }),
       ]);
 
+      let isTerminal = false;
       if (runRes.data) {
         const newRun = runRes.data as LiveRun;
         setRun(newRun);
 
         const terminalStatuses = ['completed', 'failed', 'cancelled', 'timed_out'];
-        if (terminalStatuses.includes(newRun.status) && !completedRef.current) {
-          completedRef.current = true;
-          if (pollRef.current) clearInterval(pollRef.current);
-          if (timerRef.current) clearInterval(timerRef.current);
-          const finalTasks = (tasksRes.data as LiveTask[]) ?? [];
-          onCompleted?.(newRun, finalTasks);
+        if (terminalStatuses.includes(newRun.status)) {
+          isTerminal = true;
+          if (!completedRef.current) {
+            completedRef.current = true;
+            if (timerRef.current) clearInterval(timerRef.current);
+            const finalTasks = (tasksRes.data as LiveTask[]) ?? [];
+            onCompleted?.(newRun, finalTasks);
+          }
         }
       }
 
@@ -158,13 +161,12 @@ export function AgentLivePanel({
           }
         }
       }
-    };
 
-    poll();
-    pollRef.current = setInterval(poll, 1500);
+      return isTerminal;
+    });
 
     return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
+      stopPoll();
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [executionId, team.id, onCompleted]);

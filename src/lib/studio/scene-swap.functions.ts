@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { getStudioFormatSpec } from '@/lib/studio/format-export';
 import { storageProvider } from '@/lib/ai/providers.server';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
+import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 
 const sceneSwapSchema = z.object({
   sceneImageUrl: z.string().min(1),
@@ -92,7 +93,19 @@ function rememberSceneDataUrl(key: string, value: string): void {
 export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => sceneSwapSchema.parse(input))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const quota = await acquireAiQuota(context.userId, 'scene_swap');
+    if (!quota.ok) {
+      return {
+        ok: false as const,
+        code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : ('rate_limited' as const),
+        notConfigured: false,
+        message: quota.message,
+      };
+    }
+
+    let settled = false;
+    try {
     let sceneDataUrl = '';
 
     if (isAllowedAdminScenePath(data.sceneStoragePath)) {
@@ -194,6 +207,8 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     });
 
     if (result.ok) {
+      settled = true;
+      await settleAiQuota(quota.reservation);
       return {
         ok: true as const,
         imageDataUrl: result.imageDataUrl,
@@ -207,4 +222,9 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       notConfigured: false,
       message: result.error,
     };
+    } finally {
+      if (!settled) {
+        await releaseAiQuota(quota.reservation);
+      }
+    }
   });

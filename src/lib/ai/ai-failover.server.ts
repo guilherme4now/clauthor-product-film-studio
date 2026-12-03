@@ -151,14 +151,51 @@ function isQuotaStatus(status: number): boolean {
   return status === 402 || status === 429 || status === 403;
 }
 
+/** Computes bounded exponential backoff with jitter to smooth out 1,000-user 429 bursts. */
+export function computeBackoffDelayMs(attempt: number, baseMs = 1100): number {
+  const exp = baseMs * Math.pow(2, Math.max(0, attempt));
+  const capped = Math.min(exp, 4500);
+  const jitter = Math.round(capped * (0.15 + Math.random() * 0.25));
+  return capped + jitter;
+}
+
+function clearShortRateLimitCooldowns(prefixList: string[]): void {
+  const now = Date.now();
+  for (const id of prefixList) {
+    const until = providerCooldownUntil.get(id);
+    // Only clear short 429 cooldowns (<= 60s), never 10-minute 402 payment cooldowns
+    if (until && until - now <= 60_000) {
+      providerCooldownUntil.delete(id);
+    }
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
- * Generates an image using cascading sequential failover:
+ * Generates an image using cascading sequential failover + automatic 429 backoff retry:
  * 1. Lovable AI Gateway (primary)
  * 2. Google Gemini Direct API (GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY / Admin)
  * 3. OpenRouter Image API (OPENROUTER_API_KEY / Admin)
  * 4. OpenAI GPT Image API (OPENAI_API_KEY / Admin)
  */
 export async function generateImageWithFailover(input: {
+  prompt: string;
+  referenceImageDataUrls?: string[];
+  aspectRatio?: ImageAspectRatio;
+}): Promise<FailoverImageResult> {
+  let result = await generateImagePassOnce(input);
+  for (let attempt = 0; attempt < 2 && !result.ok && result.code === 'rate_limited'; attempt++) {
+    await sleep(computeBackoffDelayMs(attempt, 1100));
+    clearShortRateLimitCooldowns(['lovable_image', 'google_gemini_image', 'openrouter_image', 'openai_image']);
+    result = await generateImagePassOnce(input);
+  }
+  return result;
+}
+
+async function generateImagePassOnce(input: {
   prompt: string;
   referenceImageDataUrls?: string[];
   aspectRatio?: ImageAspectRatio;
@@ -440,7 +477,7 @@ export async function generateImageWithFailover(input: {
 }
 
 /**
- * Generates text/chat/JSON using cascading sequential failover:
+ * Generates text/chat/JSON using cascading sequential failover + automatic 429 backoff retry:
  * 1. Lovable AI Gateway (primary)
  * 2. Google Gemini Direct API
  * 3. OpenAI
@@ -449,6 +486,28 @@ export async function generateImageWithFailover(input: {
  * 6. Groq
  */
 export async function generateChatWithFailover(input: {
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+  maxTokens?: number;
+  temperature?: number;
+  jsonMode?: boolean;
+}): Promise<FailoverChatResult> {
+  let result = await generateChatPassOnce(input);
+  for (let attempt = 0; attempt < 2 && !result.ok && result.code === 'rate_limited'; attempt++) {
+    await sleep(computeBackoffDelayMs(attempt, 950));
+    clearShortRateLimitCooldowns([
+      'lovable_chat',
+      'google_gemini_chat',
+      'openai_chat',
+      'openrouter_chat',
+      'deepseek_chat',
+      'groq_chat',
+    ]);
+    result = await generateChatPassOnce(input);
+  }
+  return result;
+}
+
+async function generateChatPassOnce(input: {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   maxTokens?: number;
   temperature?: number;

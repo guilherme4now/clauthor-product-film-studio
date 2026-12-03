@@ -1,0 +1,184 @@
+import { createServiceClient } from '@/lib/backend/clients.server';
+
+export type AiQuotaKind =
+  | 'scene_swap'
+  | 'album_image'
+  | 'editorial_visual'
+  | 'carousel_copy'
+  | 'general_chat';
+
+export const AI_QUOTA_CONFIG: Record<
+  AiQuotaKind,
+  { reserveTokens: number; minBillTokens: number; maxPerMinute: number; bucket: 'image' | 'chat' }
+> = {
+  scene_swap: { reserveTokens: 2500, minBillTokens: 2500, maxPerMinute: 12, bucket: 'image' },
+  album_image: { reserveTokens: 2500, minBillTokens: 2500, maxPerMinute: 12, bucket: 'image' },
+  editorial_visual: { reserveTokens: 2500, minBillTokens: 2500, maxPerMinute: 12, bucket: 'image' },
+  carousel_copy: { reserveTokens: 1400, minBillTokens: 500, maxPerMinute: 18, bucket: 'chat' },
+  general_chat: { reserveTokens: 2400, minBillTokens: 350, maxPerMinute: 18, bucket: 'chat' },
+};
+
+export interface QuotaReservation {
+  userId: string;
+  kind: AiQuotaKind;
+  reservedTokens: number;
+  bypassed: boolean;
+}
+
+export type AcquireQuotaResult =
+  | { ok: true; reservation: QuotaReservation }
+  | { ok: false; code: 'rate_limited' | 'quota_exceeded'; message: string };
+
+/** In-memory per-user sliding-window timestamps (60s window) to stop bursts before touching AI APIs. */
+const rateWindows = new Map<string, number[]>();
+const WINDOW_MS = 60_000;
+const MAX_TRACKED_KEYS = 2000;
+
+export function checkSlidingRateLimit(
+  key: string,
+  maxPerMinute: number,
+  now = Date.now(),
+): { allowed: true } | { allowed: false; retryAfterSec: number } {
+  const cutoff = now - WINDOW_MS;
+  const existing = (rateWindows.get(key) ?? []).filter((ts) => ts > cutoff);
+
+  if (existing.length >= maxPerMinute) {
+    const oldest = existing[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + WINDOW_MS - now) / 1000));
+    rateWindows.set(key, existing);
+    return { allowed: false, retryAfterSec };
+  }
+
+  existing.push(now);
+  if (rateWindows.size >= MAX_TRACKED_KEYS && !rateWindows.has(key)) {
+    const firstKey = rateWindows.keys().next().value;
+    if (firstKey) rateWindows.delete(firstKey);
+  }
+  rateWindows.set(key, existing);
+  return { allowed: true };
+}
+
+export function clearRateLimitWindows(): void {
+  rateWindows.clear();
+}
+
+/** Short-lived cache of admin role lookups so 7-image albums don't re-query user_roles 7 times. */
+const adminRoleCache = new Map<string, { isAdmin: boolean; expiresAt: number }>();
+
+async function isAdminUser(userId: string): Promise<boolean> {
+  const cached = adminRoleCache.get(userId);
+  if (cached && Date.now() < cached.expiresAt) return cached.isAdmin;
+
+  try {
+    const admin = createServiceClient();
+    const { data } = await admin
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .eq('role', 'admin')
+      .limit(1);
+    const isAdmin = Array.isArray(data) && data.length > 0;
+    adminRoleCache.set(userId, { isAdmin, expiresAt: Date.now() + 60_000 });
+    return isAdmin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Guards every signed-in AI server function against burst abuse and drains:
+ * 1. Sliding-window rate limit per user per minute.
+ * 2. Atomic token reservation via Supabase RPC `reserve_agent_tokens`.
+ */
+export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise<AcquireQuotaResult> {
+  const cfg = AI_QUOTA_CONFIG[kind];
+
+  if (await isAdminUser(userId)) {
+    return {
+      ok: true,
+      reservation: { userId, kind, reservedTokens: 0, bypassed: true },
+    };
+  }
+
+  const rate = checkSlidingRateLimit(`${userId}:${cfg.bucket}`, cfg.maxPerMinute);
+  if (!rate.allowed) {
+    return {
+      ok: false,
+      code: 'rate_limited',
+      message: `Limite temporário de criações por minuto atingido. Aguarde ${rate.retryAfterSec}s e tente novamente.`,
+    };
+  }
+
+  try {
+    const admin = createServiceClient();
+    const { error } = await admin.rpc('reserve_agent_tokens', {
+      p_user_id: userId,
+      p_tokens: cfg.reserveTokens,
+    });
+    if (error) {
+      return {
+        ok: false,
+        code: 'quota_exceeded',
+        message:
+          'Seus tokens deste ciclo acabaram. Recarregue tokens em Minha Conta → Tokens para continuar criando.',
+      };
+    }
+
+    return {
+      ok: true,
+      reservation: {
+        userId,
+        kind,
+        reservedTokens: cfg.reserveTokens,
+        bypassed: false,
+      },
+    };
+  } catch (err) {
+    console.error('[usage-guard] reserve_agent_tokens failed', err);
+    return {
+      ok: false,
+      code: 'quota_exceeded',
+      message: 'Não foi possível validar sua cota de tokens agora. Tente novamente em instantes.',
+    };
+  }
+}
+
+/** Finalizes actual token consumption (clamped between minBillTokens and reservedTokens). */
+export async function settleAiQuota(
+  reservation: QuotaReservation,
+  actualTokens?: number,
+): Promise<void> {
+  if (reservation.bypassed || reservation.reservedTokens <= 0) return;
+  const cfg = AI_QUOTA_CONFIG[reservation.kind];
+  const billable = Math.max(
+    cfg.minBillTokens,
+    Math.min(
+      reservation.reservedTokens,
+      typeof actualTokens === 'number' && actualTokens > 0 ? Math.round(actualTokens) : cfg.minBillTokens,
+    ),
+  );
+  try {
+    const admin = createServiceClient();
+    await admin.rpc('finalize_agent_tokens', {
+      p_user_id: reservation.userId,
+      p_reserved: reservation.reservedTokens,
+      p_actual: billable,
+    });
+  } catch (err) {
+    console.error('[usage-guard] finalize_agent_tokens failed', err);
+  }
+}
+
+/** Releases 100% of reserved tokens if an AI request fails. */
+export async function releaseAiQuota(reservation: QuotaReservation): Promise<void> {
+  if (reservation.bypassed || reservation.reservedTokens <= 0) return;
+  try {
+    const admin = createServiceClient();
+    await admin.rpc('release_agent_tokens', {
+      p_user_id: reservation.userId,
+      p_reserved: reservation.reservedTokens,
+    });
+  } catch (err) {
+    console.error('[usage-guard] release_agent_tokens failed', err);
+  }
+}

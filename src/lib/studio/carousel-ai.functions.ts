@@ -1,16 +1,47 @@
 import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { carouselCopyRequestSchema, editorialVisualRequestSchema } from './carousel-ai';
 import { createCarouselCopy, createEditorialVisual } from './carousel-ai.server';
 
-/** Signed-in only: generates real AI editorial carousel slides and visual prompts. */
+/** Signed-in only: generates real AI editorial carousel slides and visual prompts with token quota guard. */
 export const generateCarouselCopy = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => carouselCopyRequestSchema.parse(input))
-  .handler(async ({ data }) => createCarouselCopy(data));
+  .handler(async ({ data, context }) => {
+    const quota = await acquireAiQuota(context.userId, 'carousel_copy');
+    if (!quota.ok) return { ok: false as const, error: quota.message };
+    try {
+      const res = await createCarouselCopy(data);
+      if (res.ok) {
+        await settleAiQuota(quota.reservation);
+      } else {
+        await releaseAiQuota(quota.reservation);
+      }
+      return res;
+    } catch (err) {
+      await releaseAiQuota(quota.reservation);
+      throw err;
+    }
+  });
 
-/** Signed-in only: generates magazine-grade editorial photography for a slide or ad creative. */
+/** Signed-in only: generates magazine-grade editorial photography for a slide or ad creative with token quota guard. */
 export const generateEditorialVisual = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => editorialVisualRequestSchema.parse(input))
-  .handler(async ({ data }) => createEditorialVisual(data));
+  .handler(async ({ data, context }) => {
+    const quota = await acquireAiQuota(context.userId, 'editorial_visual');
+    if (!quota.ok) return { ok: false as const, error: quota.message };
+    try {
+      const res = await createEditorialVisual(data);
+      if (res.ok) {
+        await settleAiQuota(quota.reservation);
+      } else {
+        await releaseAiQuota(quota.reservation);
+      }
+      return res;
+    } catch (err) {
+      await releaseAiQuota(quota.reservation);
+      throw err;
+    }
+  });

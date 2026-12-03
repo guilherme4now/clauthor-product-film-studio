@@ -78,6 +78,7 @@ import {
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
+import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
@@ -699,25 +700,22 @@ function SpaceContent() {
   useEffect(() => {
     if (!liveExecutionId) return;
     let active = true;
-    const poll = async () => {
+    const stop = startAdaptivePoll(async () => {
       const { data } = await supabase
         .from('squad_tasks')
         .select('agent_name, status, description, output_data')
         .eq('execution_id', liveExecutionId)
         .order('step_order', { ascending: true });
-      if (!data || !active) return;
+      if (!data || !active) return false;
       setLiveTasks(data as typeof liveTasks);
-      const allSettled = data.length > 0 && data.every((t) => t.status === 'completed' || t.status === 'failed');
-      if (allSettled) clearInterval(interval);
-    };
-    const interval = setInterval(poll, 1500);
-    void poll();
-    return () => { active = false; clearInterval(interval); };
+      return data.length > 0 && data.every((t) => t.status === 'completed' || t.status === 'failed');
+    });
+    return () => { active = false; stop(); };
   }, [liveExecutionId]);
 
   useEffect(() => {
     if (!sending || liveExecutionId || !executionSince) return;
-    const findRun = async () => {
+    return startAdaptivePoll(async () => {
       const { data } = await supabase
         .from('squad_runs')
         .select('id')
@@ -726,11 +724,12 @@ function SpaceContent() {
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (data?.id) setLiveExecutionId(data.id as string);
-    };
-    void findRun();
-    const interval = setInterval(findRun, 1500);
-    return () => clearInterval(interval);
+      if (data?.id) {
+        setLiveExecutionId(data.id as string);
+        return true;
+      }
+      return false;
+    });
   }, [sending, liveExecutionId, executionSince]);
 
   const selectNeed = (need: NeedConfig) => {
