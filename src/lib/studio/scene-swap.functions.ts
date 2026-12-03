@@ -244,6 +244,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         if (error instanceof RateLimitError) {
           return {
             ok: false as const,
+            code: 'rate_limited' as const,
             notConfigured: false,
             message: 'Muitas imagens ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
           };
@@ -251,8 +252,10 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         if (error instanceof PaymentRequiredError) {
           return {
             ok: false as const,
+            code: 'payment_required' as const,
             notConfigured: false,
-            message: 'A geração de imagens está temporariamente pausada no gateway.',
+            message:
+              'Os créditos de IA do Lovable AI Gateway acabaram neste workspace. Recarregue seu saldo de AI/Cloud no painel do Lovable para voltar a gerar imagens e vídeos.',
           };
         }
         if (error instanceof GatewayError) {
@@ -267,6 +270,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
     return {
       ok: false as const,
+      code: 'error' as const,
       notConfigured: false,
       message: `Não foi possível gerar esta cena agora (${lastError || 'tente novamente'}).`,
     };

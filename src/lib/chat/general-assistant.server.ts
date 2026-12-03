@@ -108,7 +108,8 @@ export async function runGeneralChatAssistantServer(
       if (error instanceof PaymentRequiredError) {
         return {
           ok: false,
-          error: 'Os créditos de IA estão temporariamente indisponíveis no gateway.',
+          error:
+            'Os créditos de IA do Lovable AI Gateway acabaram neste workspace. Recarregue o saldo de AI/Cloud no painel do Lovable para continuar.',
         };
       }
       if (error instanceof GatewayError) {

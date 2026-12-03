@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
+  ArrowDown,
   Baby,
   Check,
   CheckCircle2,
@@ -67,8 +68,80 @@ type DarkroomSlot = {
   imageUrl?: string;
 };
 
+type GuidedTarget = 'format' | 'upload' | 'launch' | 'darkroom' | 'results' | null;
+
 const MAX_UPLOAD_EDGE = 1280;
-const BATCH_CONCURRENCY = 3;
+const BATCH_CONCURRENCY = 2;
+
+/** Minimalist 2040 circular reload progress ring with smooth arc fill + orbiting halo. */
+function CircularProgressRing({
+  percent,
+  size = 50,
+  spinning = true,
+  label,
+}: {
+  percent: number;
+  size?: number;
+  spinning?: boolean;
+  label?: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  const strokeWidth = size >= 44 ? 2.6 : 2.2;
+  const radius = (size - strokeWidth * 2 - 4) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (clamped / 100) * circumference;
+  const center = size / 2;
+
+  return (
+    <div
+      className={`seas-progress-ring${spinning ? ' is-spinning' : ''}`}
+      style={{ width: size, height: size }}
+      aria-label={`Progresso ${clamped}%`}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} fill="none">
+        {/* Precision track */}
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth={strokeWidth}
+        />
+        {/* Live orbiting reload halo */}
+        {spinning && (
+          <circle
+            className="seas-ring-reload-arc"
+            cx={center}
+            cy={center}
+            r={radius}
+            stroke="rgba(255,255,255,0.42)"
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={`${Math.max(10, circumference * 0.22)} ${circumference}`}
+          />
+        )}
+        {/* Exact progress arc */}
+        <circle
+          className="seas-ring-fill-arc"
+          cx={center}
+          cy={center}
+          r={radius}
+          stroke="#ffffff"
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          transform={`rotate(-90 ${center} ${center})`}
+        />
+      </svg>
+      {label !== undefined ? (
+        <span className="seas-ring-label">{label}</span>
+      ) : (
+        <span className="seas-ring-label">{clamped}%</span>
+      )}
+    </div>
+  );
+}
 
 /** Compresses large phone photos client-side to max 1280px JPEG so parallel AI requests fly 3x faster. */
 function optimizeReferencePhoto(
@@ -259,6 +332,11 @@ export function SeasonalStudioPanel({
   const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const runSceneSwap = useServerFn(generateSceneSwap);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const formatRef = useRef<HTMLDivElement | null>(null);
+  const uploadCardRef = useRef<HTMLDivElement | null>(null);
+  const launcherRef = useRef<HTMLDivElement | null>(null);
+  const darkroomRef = useRef<HTMLElement | null>(null);
+  const resultsRef = useRef<HTMLElement | null>(null);
   const pendingActionRef = useRef<{ type: 'single'; scene: SceneCard } | { type: 'pack' } | null>(null);
   const abortPackRef = useRef(false);
   const lastCommandIdRef = useRef(0);
@@ -286,6 +364,8 @@ export function SeasonalStudioPanel({
   const [packProgress, setPackProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
   const [darkroomSlots, setDarkroomSlots] = useState<DarkroomSlot[]>([]);
   const [stagePreviewFormat, setStagePreviewFormat] = useState<StudioOutputFormat | null>(null);
+  const [guidedTarget, setGuidedTarget] = useState<GuidedTarget>('upload');
+  const [renderPulseTick, setRenderPulseTick] = useState(0);
   const [activeAgentIdx, setActiveAgentIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [generatedResults, setGeneratedResults] = useState<GeneratedArtwork[]>([]);
@@ -294,6 +374,49 @@ export function SeasonalStudioPanel({
   const [lightboxArt, setLightboxArt] = useState<GeneratedArtwork | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+
+  /** Smoothly scrolls the user straight to the exact next step and illuminates it. */
+  const guideTo = (target: GuidedTarget, shouldScroll = true) => {
+    setGuidedTarget(target);
+    if (!shouldScroll || !target) return;
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const el =
+          target === 'format'
+            ? formatRef.current
+            : target === 'upload'
+              ? uploadCardRef.current
+              : target === 'launch'
+                ? launcherRef.current
+                : target === 'darkroom'
+                  ? darkroomRef.current
+                  : resultsRef.current;
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 90);
+    });
+  };
+
+  // Gentle auto-scroll on first open if user hasn't uploaded a photo yet
+  useEffect(() => {
+    if (uploadedBase64 || generatedResults.length > 0) return;
+    const timer = setTimeout(() => {
+      guideTo('upload', true);
+    }, 360);
+    return () => clearTimeout(timer);
+    // Only on initial mount / album switch when no photo is uploaded
+  }, [initialAlbumId]);
+
+  // Smooth micro-progression ticker for the circular reload ring while images are rendering
+  useEffect(() => {
+    if (darkroomSlots.length === 0) {
+      setRenderPulseTick(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setRenderPulseTick((t) => Math.min(t + 1, 90));
+    }, 650);
+    return () => clearInterval(timer);
+  }, [darkroomSlots.length]);
 
   // Sync albums dynamically with Admin-created & published albums
   useEffect(() => {
@@ -483,11 +606,13 @@ export function SeasonalStudioPanel({
     previewUrl: string,
     formatOverride?: StudioOutputFormat,
     options?: { silentBusy?: boolean },
-  ): Promise<GeneratedArtwork | null> => {
+  ): Promise<{ artwork: GeneratedArtwork | null; fatalGatewayError?: boolean }> => {
     const targetFormat = formatOverride ?? outputFormat;
     if (!options?.silentBusy) {
       setGeneratingScene(scene);
       setDarkroomSlots([{ scene, status: 'rendering' }]);
+      setRenderPulseTick(0);
+      guideTo('darkroom', true);
     }
     setErrorMsg('');
     try {
@@ -510,7 +635,10 @@ export function SeasonalStudioPanel({
         if (!options?.silentBusy) {
           setDarkroomSlots([]);
         }
-        return null;
+        return {
+          artwork: null,
+          fatalGatewayError: 'code' in res && res.code === 'payment_required',
+        };
       }
       const created: GeneratedArtwork = {
         id: `${scene.id}-${targetFormat}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -531,14 +659,15 @@ export function SeasonalStudioPanel({
       });
       if (!options?.silentBusy) {
         setDarkroomSlots([]);
+        guideTo('results', true);
       }
-      return created;
+      return { artwork: created };
     } catch {
       setErrorMsg('Não foi possível gerar esta cena agora. Tente novamente.');
       if (!options?.silentBusy) {
         setDarkroomSlots([]);
       }
-      return null;
+      return { artwork: null };
     } finally {
       if (!options?.silentBusy) {
         setGeneratingScene(null);
@@ -556,11 +685,13 @@ export function SeasonalStudioPanel({
     abortPackRef.current = false;
     setErrorMsg('');
 
+    setRenderPulseTick(0);
     setDarkroomSlots(finalQueue.map((scene) => ({ scene, status: 'queued' })));
     setPackProgress({ current: 0, total: finalQueue.length, currentTitle: finalQueue[0].title });
+    guideTo('darkroom', true);
 
     onCommandReply?.(
-      `Passo 3 em andamento · Revelando ${finalQueue.length} cenas do "${activeAlbum?.title ?? 'Álbum'}" em **${batchSpec.label}** em paralelo para acelerar a entrega…`,
+      `Passo 3 em andamento · Revelando ${finalQueue.length} cenas do "${activeAlbum?.title ?? 'Álbum'}" em **${batchSpec.label}** em paralelo…`,
     );
 
     let nextIndex = 0;
@@ -577,9 +708,18 @@ export function SeasonalStudioPanel({
           prev.map((slot, idx) => (idx === myIndex ? { ...slot, status: 'rendering' } : slot)),
         );
 
-        const created = await executeSceneSwap(scene, base64, mime, previewUrl, batchFormat, {
-          silentBusy: true,
-        });
+        const { artwork: created, fatalGatewayError } = await executeSceneSwap(
+          scene,
+          base64,
+          mime,
+          previewUrl,
+          batchFormat,
+          { silentBusy: true },
+        );
+
+        if (fatalGatewayError) {
+          abortPackRef.current = true;
+        }
 
         completedCount++;
         if (created) succeededCount++;
@@ -610,6 +750,7 @@ export function SeasonalStudioPanel({
     setPackProgress(null);
     setDarkroomSlots([]);
     if (succeededCount > 0) {
+      guideTo('results', true);
       onCommandReply?.(
         `### Álbum pronto em ${batchSpec.label}\n${succeededCount} de ${finalQueue.length} fotos reveladas no palco acima.\n1. Arraste o comparador **Antes / Depois** para conferir os detalhes.\n2. Navegue pelas miniaturas ou amplie em tela cheia.\n3. Clique em **Baixar todas (.ZIP)** para salvar todas juntas.`,
       );
@@ -638,18 +779,19 @@ export function SeasonalStudioPanel({
         pendingActionRef.current = null;
         if (pending?.type === 'single' && base64) {
           onCommandReply?.(`Passo 2 de 3 · Foto "${file.name}" recebida. Revelando o cenário **${pending.scene.title}** em ${activeFormatSpec.label}…`);
-          void executeSceneSwap(pending.scene, base64, mime, dataUrl).then((created) => {
-            if (created) {
+          void executeSceneSwap(pending.scene, base64, mime, dataUrl).then(({ artwork }) => {
+            if (artwork) {
               onCommandReply?.(
-                `Passo 3 de 3 · **${pending.scene.title}** pronta no palco! Clique em **Gerar ${selectedPackCount} cenários** para criar o álbum inteiro em paralelo ou baixe direto.`,
+                `Passo 3 de 3 · **${pending.scene.title}** pronta no palco! Clique em **Gerar ${selectedPackCount} cenários** para criar o álbum inteiro ou baixe direto.`,
               );
             }
           });
         } else if (pending?.type === 'pack' && base64) {
           void runBatchPack(base64, mime, dataUrl);
         } else if (base64) {
+          guideTo('launch', true);
           onCommandReply?.(
-            `Passo 2 de 3 · Foto "${file.name}" otimizada e pronta. Clique em **Gerar ${selectedPackCount} cenários** para revelar o álbum completo em paralelo ou teste 1 cena abaixo.`,
+            `Passo 2 de 3 · Foto "${file.name}" pronta! Agora clique em **Gerar ${selectedPackCount} cenários** destacado abaixo para revelar o álbum completo.`,
           );
         }
       })
@@ -661,11 +803,12 @@ export function SeasonalStudioPanel({
   const handleGenerateOneClick = (scene: SceneCard) => {
     if (!uploadedBase64) {
       pendingActionRef.current = { type: 'single', scene };
+      guideTo('upload', true);
       fileInputRef.current?.click();
       return;
     }
-    void executeSceneSwap(scene, uploadedBase64, uploadedMime, uploadedPreview).then((ok) => {
-      if (ok) {
+    void executeSceneSwap(scene, uploadedBase64, uploadedMime, uploadedPreview).then(({ artwork }) => {
+      if (artwork) {
         onCommandReply?.(
           `Cena "${scene.title}" pronta! Veja o Antes/Depois no palco acima ou baixe todas as suas fotos juntas em .ZIP.`,
         );
@@ -676,6 +819,7 @@ export function SeasonalStudioPanel({
   const handleTriggerFullPack = () => {
     if (!uploadedBase64) {
       pendingActionRef.current = { type: 'pack' };
+      guideTo('upload', true);
       fileInputRef.current?.click();
       return;
     }
@@ -735,6 +879,55 @@ export function SeasonalStudioPanel({
 
   const selectedPackCount = selectedSceneIds.length || Math.min(albumScenes.length, 7);
   const isPetMode = subject === 'pet';
+  const darkroomDoneCount = darkroomSlots.filter((s) => s.status === 'done').length;
+  const darkroomTotal = darkroomSlots.length;
+  const darkroomBasePct = darkroomTotal > 0 ? (darkroomDoneCount / darkroomTotal) * 100 : 0;
+  const darkroomStepSpan = darkroomTotal > 0 ? 100 / darkroomTotal : 100;
+  const darkroomPercent =
+    darkroomTotal === 0
+      ? 0
+      : darkroomDoneCount >= darkroomTotal
+        ? 100
+        : Math.min(
+            96,
+            Math.max(
+              6,
+              Math.round(darkroomBasePct + (1 - Math.exp(-renderPulseTick / 12)) * darkroomStepSpan * 0.85),
+            ),
+          );
+
+  const companionGuide = darkroomSlots.length > 0
+    ? {
+        step: `Revelando · ${darkroomPercent}%`,
+        text: `Acompanhe ao vivo: ${darkroomDoneCount} de ${darkroomTotal} fotos prontas em ${activeFormatSpec.label}.`,
+        cta: 'Ver círculo de progresso',
+        action: () => guideTo('darkroom', true),
+      }
+    : !uploadedBase64
+      ? {
+          step: 'Próximo passo · Enviar foto',
+          text: isPetMode
+            ? 'Escolha o formato e coloque 1 foto nítida do seu pet na área destacada abaixo.'
+            : 'Escolha o formato e coloque 1 foto do seu produto na área destacada abaixo.',
+          cta: 'Ir para envio da foto',
+          action: () => guideTo('upload', true),
+        }
+      : generatedResults.length === 0
+        ? {
+            step: 'Tudo pronto · Gerar álbum',
+            text: `Foto carregada! Clique no botão destacado para revelar ${selectedPackCount} cenas em ${activeFormatSpec.label}.`,
+            cta: `Gerar ${selectedPackCount} cenas`,
+            action: () => {
+              guideTo('launch', true);
+              handleTriggerFullPack();
+            },
+          }
+        : {
+            step: `Álbum pronto · ${generatedResults.length} foto${generatedResults.length > 1 ? 's' : ''}`,
+            text: 'Compare Antes/Depois no palco interativo ou baixe todas juntas em .ZIP.',
+            cta: 'Ver fotos prontas',
+            action: () => guideTo('results', true),
+          };
 
   return (
     <div className={`seas-studio ${embedded ? 'is-embedded' : ''}`} data-tour="studio-pack">
@@ -768,25 +961,65 @@ export function SeasonalStudioPanel({
           </p>
         </div>
 
-        {/* Live 3-step visual journey tracker */}
+        {/* Clickable 3-step visual journey tracker */}
         <div className="seas-journey-bar" aria-label="Etapas do álbum">
-          <div className="seas-journey-step is-done">
+          <button
+            type="button"
+            className="seas-journey-step is-done is-clickable"
+            onClick={() => guideTo('format', true)}
+          >
             <span className="seas-journey-badge"><Check size={11} /></span>
-            <span><strong>1. Álbum:</strong> {activeAlbum?.title ?? 'Selecionado'}</span>
-          </div>
+            <span><strong>1. Formato:</strong> {activeFormatSpec.shortLabel}</span>
+          </button>
           <span className="seas-journey-line" aria-hidden="true" />
-          <div className={`seas-journey-step ${uploadedBase64 ? 'is-done' : 'is-current'}`}>
+          <button
+            type="button"
+            className={`seas-journey-step is-clickable ${uploadedBase64 ? 'is-done' : 'is-current'}`}
+            onClick={() => guideTo('upload', true)}
+          >
             <span className="seas-journey-badge">{uploadedBase64 ? <Check size={11} /> : '2'}</span>
-            <span><strong>2. Sua foto:</strong> {uploadedBase64 ? 'Pronta' : 'Envie 1 foto'}</span>
-          </div>
+            <span><strong>2. Sua foto:</strong> {uploadedBase64 ? 'Pronta' : 'Coloque aqui'}</span>
+          </button>
           <span className="seas-journey-line" aria-hidden="true" />
-          <div className={`seas-journey-step ${generatedResults.length > 0 ? 'is-done' : uploadedBase64 ? 'is-current' : ''}`}>
+          <button
+            type="button"
+            className={`seas-journey-step is-clickable ${generatedResults.length > 0 ? 'is-done' : uploadedBase64 ? 'is-current' : ''}`}
+            onClick={() =>
+              guideTo(
+                darkroomSlots.length > 0
+                  ? 'darkroom'
+                  : generatedResults.length > 0
+                    ? 'results'
+                    : 'launch',
+                true,
+              )
+            }
+          >
             <span className="seas-journey-badge">{generatedResults.length > 0 ? <Check size={11} /> : '3'}</span>
             <span>
               <strong>3. Resultado:</strong>{' '}
               {generatedResults.length > 0 ? `${generatedResults.length} pronta${generatedResults.length > 1 ? 's' : ''}` : 'Compare e baixe'}
             </span>
+          </button>
+        </div>
+
+        {/* Guided Live Next-Step Companion Pill */}
+        <div className="seas-guide-companion" role="region" aria-label="Guia do próximo passo">
+          <div className="seas-guide-companion-copy">
+            <ClauthorLivingOrb thinking={darkroomSlots.length > 0} size={18} />
+            <div>
+              <em>{companionGuide.step}</em>
+              <span>{companionGuide.text}</span>
+            </div>
           </div>
+          <button
+            type="button"
+            className="seas-guide-companion-btn"
+            onClick={companionGuide.action}
+          >
+            <span>{companionGuide.cta}</span>
+            <ArrowDown size={12} />
+          </button>
         </div>
       </div>
 
@@ -820,7 +1053,12 @@ export function SeasonalStudioPanel({
           </div>
 
           {/* Step 1: Delivery Format Selector */}
-          <div className="seas-format-bar" role="region" aria-label="Formato de entrega das artes">
+          <div
+            ref={formatRef}
+            className={`seas-format-bar ${guidedTarget === 'format' ? 'seas-guided-focus' : ''}`}
+            role="region"
+            aria-label="Formato de entrega das artes"
+          >
             <div className="seas-format-bar-head">
               <span className="seas-step-label">1. EM QUAL FORMATO VOCÊ QUER AS ARTES?</span>
               <label className="seas-all-formats-toggle">
@@ -841,7 +1079,14 @@ export function SeasonalStudioPanel({
                     key={fmt.id}
                     type="button"
                     className={`seas-format-card ${active ? 'is-active' : ''}`}
-                    onClick={() => setOutputFormat(fmt.id)}
+                    onClick={() => {
+                      setOutputFormat(fmt.id);
+                      if (!uploadedBase64) {
+                        guideTo('upload', true);
+                      } else {
+                        guideTo('launch', true);
+                      }
+                    }}
                   >
                     <span className={`seas-format-frame ratio-${fmt.id}`} aria-hidden="true">
                       <Icon size={13} />
@@ -879,6 +1124,7 @@ export function SeasonalStudioPanel({
                           const prodAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
                           if (prodAlbum) setSelectedAlbumId(prodAlbum.id);
                         }
+                        if (!uploadedBase64) guideTo('upload', true);
                       }}
                     >
                       <Icon size={16} strokeWidth={1.7} />
@@ -905,7 +1151,18 @@ export function SeasonalStudioPanel({
               </label>
             </div>
 
-            <div className="seas-card">
+            <div
+              ref={uploadCardRef}
+              className={`seas-card ${guidedTarget === 'upload' && !uploadedPreview ? 'seas-guided-focus' : ''}`}
+            >
+              {guidedTarget === 'upload' && !uploadedPreview && (
+                <div className="seas-guide-beacon" role="note">
+                  <ArrowDown size={12} />
+                  <span>
+                    {isPetMode ? 'Coloque a foto do seu pet aqui' : 'Coloque a foto do seu produto aqui'}
+                  </span>
+                </div>
+              )}
               <span className="seas-step-label">
                 {isPetMode ? '3. FOTO DO SEU PET (GATO OU CACHORRO)' : '3. FOTO DE REFERÊNCIA · DISPARO EM LOTE'}
               </span>
@@ -932,6 +1189,7 @@ export function SeasonalStudioPanel({
                           setUploadedPreview('');
                           setUploadedBase64('');
                           setUploadedName('');
+                          guideTo('upload', false);
                         }}
                       >
                         <X size={13} /> Remover
@@ -943,7 +1201,7 @@ export function SeasonalStudioPanel({
                 <div
                   role="button"
                   tabIndex={0}
-                  className="seas-upload-drop"
+                  className={`seas-upload-drop ${guidedTarget === 'upload' ? 'is-guided-target' : ''}`}
                   onClick={() => {
                     pendingActionRef.current = null;
                     fileInputRef.current?.click();
@@ -975,7 +1233,16 @@ export function SeasonalStudioPanel({
               )}
 
               {/* Primary 1-Click Batch Trigger for the active album */}
-              <div className="seas-pack-launcher">
+              <div
+                ref={launcherRef}
+                className={`seas-pack-launcher ${guidedTarget === 'launch' && uploadedPreview && !isBusy ? 'seas-guided-focus' : ''}`}
+              >
+                {guidedTarget === 'launch' && uploadedPreview && !isBusy && (
+                  <div className="seas-guide-beacon is-launch" role="note">
+                    <ArrowDown size={12} />
+                    <span>Foto pronta! Clique aqui para gerar o álbum</span>
+                  </div>
+                )}
                 <div className="seas-pack-launcher-info">
                   <strong>
                     <IconFrame size={13} /> Pacote em lote ({selectedPackCount} cenários selecionados)
@@ -1011,20 +1278,24 @@ export function SeasonalStudioPanel({
             </div>
           </div>
 
-          {/* 2040 Spatial Darkroom Contact Sheet — Zero clunky progress bar */}
+          {/* 2040 Spatial Darkroom Contact Sheet with Circular Reload Progress Ring */}
           {darkroomSlots.length > 0 && (
-            <section className="seas-darkroom" role="status" aria-live="polite">
+            <section
+              ref={darkroomRef}
+              className={`seas-darkroom ${guidedTarget === 'darkroom' ? 'seas-guided-focus' : ''}`}
+              role="status"
+              aria-live="polite"
+            >
               <div className="seas-darkroom-head">
                 <div className="seas-darkroom-status">
-                  <ClauthorLivingOrb thinking size={22} />
+                  <CircularProgressRing percent={darkroomPercent} size={52} spinning />
                   <div>
                     <strong>
-                      Revelando {darkroomSlots.length} {darkroomSlots.length === 1 ? 'cena' : 'cenas'} em{' '}
+                      Revelando {darkroomTotal} {darkroomTotal === 1 ? 'cena' : 'cenas'} em{' '}
                       {activeFormatSpec.label}
                     </strong>
                     <span>
-                      {darkroomSlots.filter((s) => s.status === 'done').length} / {darkroomSlots.length} prontas ·{' '}
-                      processamento paralelo em alta resolução
+                      {darkroomDoneCount} / {darkroomTotal} prontas · acompanhe cada arte revelando em tempo real
                     </span>
                   </div>
                 </div>
@@ -1055,6 +1326,7 @@ export function SeasonalStudioPanel({
                       if (foundIdx >= 0) {
                         setActiveResultIdx(foundIdx);
                         setGalleryView('cinema');
+                        guideTo('results', true);
                       }
                     }}
                   >
@@ -1079,12 +1351,21 @@ export function SeasonalStudioPanel({
                         />
                         <span className="seas-darkroom-scan" aria-hidden="true" />
                         <div className="seas-darkroom-center">
-                          <ClauthorLivingOrb thinking={slot.status === 'rendering'} size={20} />
+                          {slot.status === 'rendering' ? (
+                            <CircularProgressRing
+                              percent={Math.min(88, 18 + (renderPulseTick % 14) * 5)}
+                              size={36}
+                              spinning
+                              label=""
+                            />
+                          ) : (
+                            <ClauthorLivingOrb thinking={false} size={20} />
+                          )}
                           <span>
                             {slot.status === 'rendering'
                               ? 'Revelando'
                               : slot.status === 'error'
-                                ? 'Falhou'
+                                ? 'Pausada'
                                 : 'Na fila'}
                           </span>
                         </div>
@@ -1109,7 +1390,10 @@ export function SeasonalStudioPanel({
             const activeStageFormat = stagePreviewFormat ?? focusedArt.format;
             const focusedSpec = getStudioFormatSpec(activeStageFormat);
             return (
-              <section className="seas-results seas-cinema-section">
+              <section
+                ref={resultsRef}
+                className={`seas-results seas-cinema-section ${guidedTarget === 'results' ? 'seas-guided-focus' : ''}`}
+              >
                 <div className="seas-results-head">
                   <div>
                     <span className="seas-step-label">GALERIA PRONTA · {generatedResults.length} FOTO{generatedResults.length > 1 ? 'S' : ''}</span>

@@ -34,7 +34,13 @@ export async function createAlbumImage(req: AlbumImageRequest): Promise<AlbumIma
     return { ok: true, image };
   } catch (error) {
     if (error instanceof RateLimitError) return { ok: false, error: 'Muitas imagens ao mesmo tempo. Espere um minuto.' };
-    if (error instanceof PaymentRequiredError) return { ok: false, error: 'A criação de imagens está pausada no momento.' };
+    if (error instanceof PaymentRequiredError) {
+      return {
+        ok: false,
+        error:
+          'Os créditos de IA do Lovable AI Gateway acabaram neste workspace. Recarregue o saldo de AI/Cloud no painel do Lovable para gerar imagens.',
+      };
+    }
     if (error instanceof GatewayError) console.error('[album-image]', error.code, error.httpStatus, error.ids);
     else console.error('[album-image]', error);
     return { ok: false, error: 'Não foi possível criar esta imagem agora.' };

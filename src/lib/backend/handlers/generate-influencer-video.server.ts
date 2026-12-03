@@ -66,7 +66,11 @@ type GatewayVideoJob = {
 
 function videoGatewayError(error: unknown, fallback: string): Error {
   if (error instanceof RateLimitError) return new Error("Muitos vídeos sendo gerados ao mesmo tempo. Espere um pouco e tente de novo.");
-  if (error instanceof PaymentRequiredError) return new Error("Créditos do gateway de vídeo esgotados no servidor. Verifique a conta.");
+  if (error instanceof PaymentRequiredError) {
+    return new Error(
+      "Os créditos de IA do Lovable AI Gateway acabaram neste workspace. Recarregue o saldo de AI/Cloud no painel do Lovable para gerar vídeos (seus créditos do app foram estornados).",
+    );
+  }
   if (error instanceof GatewayError) {
     console.error("generate-influencer-video gateway error", error.code, error.httpStatus, error.ids, error.message);
     return new Error(error.message ? `${fallback} (${error.message.slice(0, 140)})` : fallback);
