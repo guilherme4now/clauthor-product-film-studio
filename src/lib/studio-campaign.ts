@@ -178,7 +178,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Clima de encantamento com luzes, neve e aconchego natalino.',
     style: 'Cinematográfico',
     suggestedCount: 8,
-    demoImages: ['/__l5e/assets-v1/94fb229e-42f3-4e13-a5bd-eb66c883da5c/papai_noel_painel_relogio.webp', '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'],
+    demoImages: ['/__l5e/assets-v1/94fb229e-42f3-4e13-a5bd-eb66c883da5c/papai_noel_painel_relogio.webp', '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp', '/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp'],
   },
   {
     id: 'natal-engracado',
@@ -186,7 +186,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Cenas divertidas e espontâneas com espírito natalino.',
     style: 'Divertido',
     suggestedCount: 6,
-    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp'],
+    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.webp', '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp'],
   },
   {
     id: 'ano-novo',
@@ -234,7 +234,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Composição sofisticada com iluminação de estúdio.',
     style: 'Elegante',
     suggestedCount: 6,
-    demoImages: ['/images/gallery/a775fcb4-7a77-4015-9d31-31bc5e0532d6.png', '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp'],
+    demoImages: ['/images/gallery/a775fcb4-7a77-4015-9d31-31bc5e0532d6.webp', '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp'],
   },
   {
     id: 'foto-catalogo',
@@ -250,7 +250,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Seu animal em cenas fofas e cheias de personalidade.',
     style: 'Divertido',
     suggestedCount: 6,
-    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp'],
+    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.webp', '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp'],
   },
   {
     id: 'cao-bravo',
@@ -258,7 +258,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Expressões dramáticas (e engraçadas) do seu cão.',
     style: 'Divertido',
     suggestedCount: 6,
-    demoImages: ['/images/christmas/Confronto_Natalino_na_Floresta_Nevada.webp', '/images/gallery/Embalagem_Funko_Casal_Natalino.png'],
+    demoImages: ['/images/christmas/Confronto_Natalino_na_Floresta_Nevada.webp', '/images/gallery/Embalagem_Funko_Casal_Natalino.webp'],
   },
   {
     id: 'familia',
@@ -266,7 +266,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Cenas calorosas com a família reunida.',
     style: 'Realista',
     suggestedCount: 8,
-    demoImages: ['/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp', '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png'],
+    demoImages: ['/__l5e/assets-v1/b3dae61c-f6ce-403b-9918-c35affb0480f/hidratante_gorro_cachecol.webp', '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp'],
   },
   {
     id: 'aniversario',
@@ -274,7 +274,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Festa, bolo e comemoração em cada imagem.',
     style: 'Divertido',
     suggestedCount: 6,
-    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.png', '/__l5e/assets-v1/94fb229e-42f3-4e13-a5bd-eb66c883da5c/papai_noel_painel_relogio.webp'],
+    demoImages: ['/images/gallery/Embalagem_Funko_Casal_Natalino.webp', '/__l5e/assets-v1/94fb229e-42f3-4e13-a5bd-eb66c883da5c/papai_noel_painel_relogio.webp'],
   },
   {
     id: 'presente-tematico',
@@ -282,7 +282,7 @@ export const CAMPAIGN_THEMES: CampaignTheme[] = [
     description: 'Embala sua imagem como um presente inesquecível.',
     style: 'Elegante',
     suggestedCount: 6,
-    demoImages: ['/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png', '/images/gallery/Embalagem_Funko_Casal_Natalino.png'],
+    demoImages: ['/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp', '/images/gallery/Embalagem_Funko_Casal_Natalino.webp'],
   },
   {
     id: 'instagram-feed',

@@ -20,6 +20,23 @@ export const EMPTY_AUTH: AuthResult = {
   onboardingCompleted: null,
 };
 
+let cachedAuth: { result: AuthResult; ts: number } | null = null;
+const AUTH_CACHE_TTL_MS = 60_000;
+
+if (typeof window !== 'undefined') {
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+      cachedAuth = null;
+    }
+  });
+}
+
+function getFreshCachedAuth(): AuthResult | null {
+  if (!cachedAuth) return null;
+  if (Date.now() - cachedAuth.ts > AUTH_CACHE_TTL_MS) return null;
+  return cachedAuth.result;
+}
+
 /**
  * Loads session + profile and returns the auth state.
  * Does NOT redirect — callers decide what to do with the result.
@@ -27,6 +44,7 @@ export const EMPTY_AUTH: AuthResult = {
 export async function resolveAuth(): Promise<AuthResult> {
   const { data: sessionData } = await supabase.auth.getSession();
   if (!sessionData.session) {
+    cachedAuth = null;
     return { state: 'unauthenticated', userId: null, role: null, onboardingCompleted: null };
   }
   const userId = sessionData.session.user.id;
@@ -36,12 +54,14 @@ export async function resolveAuth(): Promise<AuthResult> {
     .eq('id', userId)
     .maybeSingle();
 
-  return {
+  const result: AuthResult = {
     state: 'authenticated',
     userId,
     role: (profile?.role as UserRole) ?? 'member',
     onboardingCompleted: profile?.onboarding_completed ?? null,
   };
+  cachedAuth = { result, ts: Date.now() };
+  return result;
 }
 
 /**
@@ -57,12 +77,18 @@ export function resolveDestination(auth: AuthResult): string | null {
 
 /**
  * Hook for pages that require authentication.
- * Returns auth state and redirects if needed.
+ * Returns auth state immediately from short-lived memory cache when valid and revalidates in background.
  * @param requiredRole 'admin' | 'user' | null (null = any authenticated user)
  */
 export function useAuthGuard(requiredRole: 'admin' | 'user' | null = null) {
   const router = useRouter();
-  const [auth, setAuth] = useState<AuthResult>(EMPTY_AUTH);
+  const [auth, setAuth] = useState<AuthResult>(() => {
+    const cached = getFreshCachedAuth();
+    if (!cached || cached.state !== 'authenticated') return EMPTY_AUTH;
+    if (requiredRole === 'admin' && cached.role !== 'admin') return EMPTY_AUTH;
+    if (requiredRole === 'user' && cached.role === 'admin') return EMPTY_AUTH;
+    return cached;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -71,6 +97,7 @@ export function useAuthGuard(requiredRole: 'admin' | 'user' | null = null) {
       if (cancelled) return;
 
       if (result.state === 'unauthenticated') {
+        setAuth(result);
         router.replace('/login');
         return;
       }

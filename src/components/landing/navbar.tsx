@@ -1,5 +1,6 @@
 
 import Image from '@/lib/next-compat/image';
+import Link from '@/lib/next-compat/link';
 import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { localizedPath } from '@/lib/i18n/config';
@@ -13,24 +14,30 @@ export function Navbar() {
   const loginHref = localizedPath(locale, '/login');
 
   const links = [
-    { label: t('nav.times'), href: `${home}#times` },
-    { label: t('nav.howItWorks'), href: `${home}#como-funciona` },
-    { label: t('nav.plans'), href: `${home}#planos` },
-    { label: 'Estúdio', href: '/estudio' },
+    { label: t('nav.times'), href: `${home}#times`, isRoute: false },
+    { label: t('nav.howItWorks'), href: `${home}#como-funciona`, isRoute: false },
+    { label: t('nav.plans'), href: `${home}#planos`, isRoute: false },
+    { label: 'Estúdio', href: '/estudio', isRoute: true },
   ];
 
   return (
     <header className="nav">
       <div className="nav-inner">
-        <a href={home} className="nav-brand" aria-label="clauthor">
+        <Link href={home} className="nav-brand" aria-label="clauthor">
           <Image src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="clauthor" width={96} height={32} priority />
-        </a>
+        </Link>
         <nav className="nav-links">
-          {links.map((l) => (<a key={l.href} href={l.href}>{l.label}</a>))}
+          {links.map((l) =>
+            l.isRoute ? (
+              <Link key={l.href} href={l.href}>{l.label}</Link>
+            ) : (
+              <a key={l.href} href={l.href}>{l.label}</a>
+            ),
+          )}
         </nav>
         <div className="nav-actions">
           <LanguageSwitcher />
-          <a href={loginHref} className="nav-cta">{t('nav.login')}</a>
+          <Link href={loginHref} className="nav-cta">{t('nav.login')}</Link>
         </div>
         <button className="nav-burger" onClick={() => setOpen(!open)} aria-label={t('nav.menu')} aria-expanded={open}>
           {open ? <X size={18} /> : <Menu size={18} />}
@@ -38,8 +45,14 @@ export function Navbar() {
       </div>
       {open && (
         <div className="nav-mobile">
-          {links.map((l) => (<a key={l.href} href={l.href} onClick={() => setOpen(false)}>{l.label}</a>))}
-          <a href={loginHref} onClick={() => setOpen(false)}>{t('nav.login')}</a>
+          {links.map((l) =>
+            l.isRoute ? (
+              <Link key={l.href} href={l.href} onClick={() => setOpen(false)}>{l.label}</Link>
+            ) : (
+              <a key={l.href} href={l.href} onClick={() => setOpen(false)}>{l.label}</a>
+            ),
+          )}
+          <Link href={loginHref} onClick={() => setOpen(false)}>{t('nav.login')}</Link>
           <LanguageSwitcher variant="inline" />
         </div>
       )}

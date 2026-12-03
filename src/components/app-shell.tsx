@@ -85,7 +85,7 @@ const SIDEBAR_NEWS = [
     title: 'Álbum de Natal',
     desc: '1 foto do produto ou da família gera ensaios prontos para postar.',
     href: '/space?view=studio&album=album-natal',
-    thumb: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png',
+    thumb: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp',
   },
   {
     tag: 'PETS',
@@ -99,7 +99,7 @@ const SIDEBAR_NEWS = [
     title: 'Time Publicitário',
     desc: 'Storyboard e vídeo comercial direto na conversa.',
     href: '/space?view=home&team=time-publicitario',
-    thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.png',
+    thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
   },
 ];
 

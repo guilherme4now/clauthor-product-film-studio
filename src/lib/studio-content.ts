@@ -91,7 +91,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
   {
     id: 'papai-noel-saco',
-    src: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png',
+    src: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp',
     title: 'Papai Noel espiando o saco de presentes',
     alt: 'Retrato natalino com sorriso caloroso, olhando por dentro de um saco de veludo vermelho cheio de presentes',
     categories: ['Natal', 'Luxo'],
@@ -100,7 +100,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
   {
     id: 'rena-editorial',
-    src: '/images/gallery/a775fcb4-7a77-4015-9d31-31bc5e0532d6.png',
+    src: '/images/gallery/a775fcb4-7a77-4015-9d31-31bc5e0532d6.webp',
     title: 'Editorial com rena',
     alt: 'Retrato de corpo inteiro em fundo vermelho intenso ao lado de uma rena com cachecol natalino',
     categories: ['Editorial', 'Natal'],
@@ -118,7 +118,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
   {
     id: 'funko-casal',
-    src: '/images/gallery/Embalagem_Funko_Casal_Natalino.png',
+    src: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
     title: 'Casal natalino em embalagem colecionável',
     alt: 'Duas figuras colecionáveis personalizadas dentro de caixa temática de Natal',
     categories: ['Natal', 'Lifestyle'],

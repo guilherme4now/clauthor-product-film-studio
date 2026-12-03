@@ -1,12 +1,19 @@
 
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ArrowRight, ChevronRight, Clock, Play } from 'lucide-react';
 import { IconOrchestStack } from '@/components/studio/studio-icons';
 import { buildTeamTemplates, type TeamCopy, type TeamTemplate } from '@/lib/product-squads-data';
 import { useI18n } from '@/lib/i18n/provider';
-import { TimeDetailModal } from './time-detail-modal';
-import { TimeExecutionModal } from './time-execution-modal';
-import { InfluencerWizard } from './influencer-wizard';
+
+const TimeDetailModal = lazy(() =>
+  import('./time-detail-modal').then((m) => ({ default: m.TimeDetailModal })),
+);
+const TimeExecutionModal = lazy(() =>
+  import('./time-execution-modal').then((m) => ({ default: m.TimeExecutionModal })),
+);
+const InfluencerWizard = lazy(() =>
+  import('./influencer-wizard').then((m) => ({ default: m.InfluencerWizard })),
+);
 
 const COMING_SOON_ACCENT = '#b91c1c';
 
@@ -143,28 +150,34 @@ export function TimeShowcase() {
       </div>
 
       {detailTeam && (
-        <TimeDetailModal
-          team={detailTeam}
-          onClose={() => setDetailTeam(null)}
-          onUseTeam={(s) => {
-            setDetailTeam(null);
-            openTeam(s);
-          }}
-        />
+        <Suspense fallback={null}>
+          <TimeDetailModal
+            team={detailTeam}
+            onClose={() => setDetailTeam(null)}
+            onUseTeam={(s) => {
+              setDetailTeam(null);
+              openTeam(s);
+            }}
+          />
+        </Suspense>
       )}
 
       {executionTeam && (
-        <TimeExecutionModal
-          team={executionTeam}
-          onClose={() => setExecutionTeam(null)}
-        />
+        <Suspense fallback={null}>
+          <TimeExecutionModal
+            team={executionTeam}
+            onClose={() => setExecutionTeam(null)}
+          />
+        </Suspense>
       )}
 
       {wizardTeam && (
-        <InfluencerWizard
-          team={wizardTeam}
-          onClose={() => setWizardTeam(null)}
-        />
+        <Suspense fallback={null}>
+          <InfluencerWizard
+            team={wizardTeam}
+            onClose={() => setWizardTeam(null)}
+          />
+        </Suspense>
       )}
     </section>
   );

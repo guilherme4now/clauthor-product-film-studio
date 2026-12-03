@@ -34,6 +34,7 @@ export default function Image({
     <img
       src={resolved}
       loading={priority ? "eager" : (loading ?? "lazy")}
+      fetchPriority={priority ? "high" : undefined}
       decoding="async"
       style={{ ...fillStyle, ...style }}
       {...rest}

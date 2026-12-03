@@ -298,7 +298,7 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     theme: 'Natal',
     badge: 'Sazonal',
     subjectType: 'produto',
-    coverSrc: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png',
+    coverSrc: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp',
     showInEstudio: true,
     showInChat: true,
     isPublished: true,

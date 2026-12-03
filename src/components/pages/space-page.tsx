@@ -1568,16 +1568,18 @@ function SpaceContent() {
                       >
                         <div className="ms-photo-fan" aria-hidden="true">
                           <img
-                            src="/images/gallery/Embalagem_Funko_Casal_Natalino.png"
+                            src="/images/gallery/Embalagem_Funko_Casal_Natalino.webp"
                             alt=""
                             className="ms-photo-fan-back"
                             loading="lazy"
+                            decoding="async"
                           />
                           <img
-                            src="/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png"
+                            src="/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp"
                             alt=""
                             className="ms-photo-fan-front"
                             loading="lazy"
+                            decoding="async"
                           />
                         </div>
                         <div className="ms-visual-studio-meta">

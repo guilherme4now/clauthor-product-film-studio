@@ -8,7 +8,7 @@ const CHRISTMAS_SHOTS = [
     className: 'col-span-2 aspect-[4/3]',
   },
   {
-    src: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.png',
+    src: '/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp',
     alt: 'Retrato natalino caloroso dentro de um saco de presentes',
     className: 'aspect-[3/4]',
   },
