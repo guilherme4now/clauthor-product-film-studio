@@ -39,57 +39,67 @@ export type EditorialArtwork = {
   category: string;
   url: string;
   isLight?: boolean;
+  isGraphicPoster?: boolean;
 };
 
 export const EDITORIAL_ARTWORKS: EditorialArtwork[] = [
   {
-    id: 'obsidian-pedestal',
-    label: 'Pedestal Obsidian',
-    category: 'Luxo & Arquitetura',
-    url: '/images/carousel/carousel-obsidian-pedestal.jpg',
+    id: 'growth-ceo',
+    label: 'Escala CEO',
+    category: 'Dashboard & ROI',
+    url: '/images/carousel/carousel-ad-growth-ceo.jpg',
+    isGraphicPoster: true,
   },
   {
-    id: 'titanium-halo',
-    label: 'Eclipse Titanium',
-    category: 'Apple Keynote',
-    url: '/images/carousel/carousel-titanium-halo.jpg',
+    id: 'neon-manifesto',
+    label: 'Impacto Neon',
+    category: 'Publicidade Ousada',
+    url: '/images/carousel/carousel-ad-neon-manifesto.jpg',
+    isGraphicPoster: true,
   },
   {
-    id: 'champagne-silk',
-    label: 'Seda Champagne',
-    category: 'Alta Costura',
-    url: '/images/carousel/carousel-champagne-silk.jpg',
+    id: 'versus-split',
+    label: 'Antes × Depois',
+    category: 'Comparativo Viral',
+    url: '/images/carousel/carousel-ad-versus-split.jpg',
+    isGraphicPoster: true,
   },
   {
-    id: 'luxury-glass',
-    label: 'Cristal & Bronze',
-    category: 'Estúdio Macro',
-    url: '/images/carousel/carousel-luxury-glass-studio.jpg',
+    id: 'funnel-blueprint',
+    label: 'Funil & Método',
+    category: 'Estratégia CEO',
+    url: '/images/carousel/carousel-ad-funnel-blueprint.jpg',
+    isGraphicPoster: true,
   },
   {
-    id: 'crimson-noir',
-    label: 'Noir Crimson',
-    category: 'Cinema Rubi',
-    url: '/images/carousel/carousel-crimson-noir-aura.jpg',
+    id: 'viral-reach',
+    label: 'Alcance Viral',
+    category: 'Prova & Métricas',
+    url: '/images/carousel/carousel-ad-viral-reach.jpg',
+    isGraphicPoster: true,
   },
   {
-    id: 'cobalt-monolith',
-    label: 'Monólito Cobalto',
-    category: 'Tech & Escala',
-    url: '/images/carousel/carousel-cobalt-monolith.jpg',
-  },
-  {
-    id: 'emerald-velvet',
-    label: 'Esmeralda & Ouro',
-    category: 'Atelier Premium',
-    url: '/images/carousel/carousel-emerald-velvet.jpg',
-  },
-  {
-    id: 'porcelain-architect',
-    label: 'Porcelana Suíça',
-    category: 'Editorial Claro',
-    url: '/images/carousel/carousel-porcelain-architect.jpg',
+    id: 'swiss-agency',
+    label: 'Agência Suíça',
+    category: 'Publicidade Editorial',
+    url: '/images/carousel/carousel-ad-swiss-agency.jpg',
     isLight: true,
+    isGraphicPoster: true,
+  },
+  {
+    id: 'creative-director',
+    label: 'Estúdio Criativo',
+    category: 'Direção de Arte',
+    url: '/images/carousel/carousel-ad-creative-director.jpg',
+    isGraphicPoster: true,
+  },
+  {
+    id: 'authority-card',
+    label: 'Visão CEO',
+    category: 'Autoridade Executiva',
+    url: '/images/carousel/carousel-ad-authority-card.jpg',
+    isLight: true,
+    isGraphicPoster: true,
   },
 ];
 
@@ -191,9 +201,9 @@ const THEMES: StudioTheme[] = [
 ];
 
 const EDITORIAL_LAYOUTS: Array<{ id: EditorialLayout; label: string; hint: string }> = [
-  { id: 'full-bleed', label: 'Foto Editorial', hint: 'Imagem em tela cheia + tipografia' },
-  { id: 'split-gallery', label: 'Galeria Split', hint: 'Janela de foto no topo + texto abaixo' },
-  { id: 'swiss-minimal', label: 'Suíço Minimal', hint: 'Tipografia limpa + foto em destaque' },
+  { id: 'full-bleed', label: 'Poster Editorial', hint: 'Arte criativa em tela cheia + tipografia' },
+  { id: 'split-gallery', label: 'Galeria Split', hint: 'Janela de arte no topo + texto abaixo' },
+  { id: 'swiss-minimal', label: 'Suíço Minimal', hint: 'Tipografia limpa + arte em destaque' },
 ];
 
 type CarouselSlide = {
@@ -205,11 +215,11 @@ type CarouselSlide = {
 };
 
 const DEFAULT_EDITORIAL_PHOTOS = [
-  EDITORIAL_ARTWORKS[0].url, // Pedestal Obsidian
-  EDITORIAL_ARTWORKS[3].url, // Cristal & Bronze
-  EDITORIAL_ARTWORKS[1].url, // Eclipse Titanium
-  EDITORIAL_ARTWORKS[2].url, // Seda Champagne
-  EDITORIAL_ARTWORKS[4].url, // Noir Crimson
+  EDITORIAL_ARTWORKS[1].url, // Impacto Neon
+  EDITORIAL_ARTWORKS[2].url, // Antes × Depois
+  EDITORIAL_ARTWORKS[3].url, // Funil & Método
+  EDITORIAL_ARTWORKS[0].url, // Escala CEO
+  EDITORIAL_ARTWORKS[4].url, // Alcance Viral
 ];
 
 const NATAL_LUXURY_PHOTOS = [
@@ -223,84 +233,84 @@ const NATAL_LUXURY_PHOTOS = [
 const CAROUSEL_PRESETS: Array<{ id: string; label: string; topic: string; slides: CarouselSlide[] }> = [
   {
     id: 'vendas',
-    label: 'Vendas & Conversão',
-    topic: 'Por que seu produto não vende todo dia (e como destravar em 3 passos)',
+    label: 'Empresários & Escala',
+    topic: 'Por que sua empresa não vende todo dia (e como destravar em 3 passos)',
     slides: [
       {
-        kicker: '01 · CAPA EDITORIAL',
-        headline: 'Você não tem problema de tráfego. Você tem problema de clareza visual.',
-        body: 'Arraste para ver os 3 ajustes de direção de arte que multiplicam sua conversão.',
-        imagePrompt: 'Minimalist luxury product photography on obsidian pedestal with dramatic directional softbox lighting, architectural shadow lines',
-        imageUrl: EDITORIAL_ARTWORKS[0].url,
-      },
-      {
-        kicker: '02 · O ERRO COMUM',
-        headline: 'Mostrar o produto sem contexto destrói o valor percebido',
-        body: 'As pessoas não compram especificações técnicas. Elas compram o desejo que a cena desperta em 2 segundos.',
-        imagePrompt: 'Close-up editorial photograph of luxury packaging held gently in warm golden studio light, dark moody background, 85mm shallow depth of field',
-        imageUrl: EDITORIAL_ARTWORKS[3].url,
-      },
-      {
-        kicker: '03 · A VIRADA',
-        headline: 'Prova visual cinematográfica nos primeiros 3 segundos',
-        body: 'Iluminação de estúdio, composição limpa e uma promessa direta elevam o interesse em até 3x.',
-        imagePrompt: 'High-fashion editorial studio portrait with dramatic warm rim light and architectural minimalism, clean negative space at bottom',
+        kicker: '01 · CAPA PUBLICITÁRIA',
+        headline: 'Você não tem problema de tráfego. Você tem problema de posicionamento.',
+        body: 'Arraste para ver os 3 ajustes criativos que transformam atenção em faturamento.',
+        imagePrompt: 'Modern creative advertising agency neon editorial poster with bold high-contrast design for entrepreneurs',
         imageUrl: EDITORIAL_ARTWORKS[1].url,
       },
       {
-        kicker: '04 · O MÉTODO',
-        headline: 'Alinhe estética, oferta clara e prova real na mesma peça',
-        body: 'Quando o design comunica autoridade antes mesmo da primeira frase, o cliente confia instantaneamente.',
-        imagePrompt: 'Sculptural champagne silk fabric and dark marble luxury studio scene with soft rim lighting',
+        kicker: '02 · O COMPARATIVO',
+        headline: 'Post genérico compete por preço. Marca forte cobra 3× mais.',
+        body: 'As pessoas não compram especificações técnicas. Elas compram a percepção de valor nos primeiros 2 segundos.',
+        imagePrompt: 'High-contrast advertising before and after comparison card on sleek dark studio canvas',
         imageUrl: EDITORIAL_ARTWORKS[2].url,
       },
       {
+        kicker: '03 · O FUNIL REAL',
+        headline: 'Atenção magnética, autoridade e oferta óbvia na mesma jornada',
+        body: 'Quando cada slide conduz o cliente com lógica e estética, a decisão de compra acontece sem esforço.',
+        imagePrompt: 'Sleek executive 3-step sales funnel architecture blueprint on dark midnight grid',
+        imageUrl: EDITORIAL_ARTWORKS[3].url,
+      },
+      {
+        kicker: '04 · ESCALA DE RESULTADO',
+        headline: 'Direção criativa consistente multiplica o retorno sobre cada campanha',
+        body: 'Empresas que padronizam seu nível visual reduzem custo por lead e elevam a conversão mês após mês.',
+        imagePrompt: 'Executive SaaS growth dashboard with upward emerald revenue trajectory on dark bento card',
+        imageUrl: EDITORIAL_ARTWORKS[0].url,
+      },
+      {
         kicker: '05 · SALVE & APLIQUE',
-        headline: 'Salve este guia visual e aplique na sua próxima campanha',
-        body: 'Envie para o seu time e transforme a direção de arte da sua vitrine ainda hoje.',
-        imagePrompt: 'Minimalist dark architectural studio with sculptural crimson light reflection, refined luxury composition',
+        headline: 'Salve este guia estratégico e aplique na sua próxima campanha',
+        body: 'Compartilhe com o seu time comercial e eleve o padrão publicitário da sua marca hoje.',
+        imagePrompt: 'Modern organic viral reach analytics card with glowing crimson and violet bars',
         imageUrl: EDITORIAL_ARTWORKS[4].url,
       },
     ],
   },
   {
     id: 'autoridade',
-    label: 'Autoridade & Marca',
-    topic: '5 sinais de uma marca que pode cobrar 3x mais',
+    label: 'Autoridade & CEO',
+    topic: '5 sinais de uma marca empresarial que domina o mercado',
     slides: [
       {
-        kicker: '01 · POSICIONAMENTO',
-        headline: 'Marcas comuns competem por preço. Marcas icônicas competem por desejo.',
-        body: 'Os 4 pilares visuais que elevam o valor percebido da sua empresa imediatamente.',
-        imagePrompt: 'Sculptural minimalist titanium optical halo in dark gallery architecture, luxury brand editorial photography',
-        imageUrl: EDITORIAL_ARTWORKS[1].url,
+        kicker: '01 · POSICIONAMENTO CEO',
+        headline: 'Empresas comuns disputam atenção. Marcas líderes criam categoria.',
+        body: 'Os 4 pilares criativos que elevam o valor percebido do seu negócio imediatamente.',
+        imagePrompt: 'Executive authority editorial monolith card on warm ivory architectural grid',
+        imageUrl: EDITORIAL_ARTWORKS[7].url,
       },
       {
-        kicker: '02 · ESTÉTICA',
-        headline: 'Minimalismo cirúrgico comunica confiança antes do texto',
-        body: 'Respiro visual, fotografia de estúdio e tipografia limpa fazem sua oferta parecer incomparável.',
-        imagePrompt: 'Overhead editorial still life of luxury crystal prisms and bronze on matte charcoal slate, soft studio key light',
-        imageUrl: EDITORIAL_ARTWORKS[3].url,
-      },
-      {
-        kicker: '03 · CONSISTÊNCIA',
-        headline: 'Cada post precisa parecer parte do mesmo universo',
-        body: 'Quando luz, paleta e linguagem conversam entre si, seu público reconhece sua marca sem ler o @.',
-        imagePrompt: 'Minimalist cobalt architectural light monolith in dark studio, crisp anamorphic reflection',
+        kicker: '02 · DIREÇÃO DE ARTE',
+        headline: 'Publicidade moderna comunica confiança antes da primeira frase',
+        body: 'Grid limpo, contraste ousado e mensagem direta fazem sua oferta parecer incomparável.',
+        imagePrompt: 'Cannes Lions Swiss editorial graphic design poster with bold vermilion and matte black card',
         imageUrl: EDITORIAL_ARTWORKS[5].url,
       },
       {
-        kicker: '04 · PROVA REAL',
-        headline: 'Mostre detalhes reais que nenhuma promessa genérica substitui',
-        body: 'Texturas nítidas, direção cinematográfica e acabamento impecável fecham a venda no silêncio.',
-        imagePrompt: 'Deep emerald velvet studio lighting with warm golden specular arc, high-craft luxury aesthetic',
+        kicker: '03 · ESTÚDIO CRIATIVO',
+        headline: 'Cada peça precisa parecer parte de uma grande campanha',
+        body: 'Quando identidade, narrativa e oferta falam a mesma língua, o público reconhece sua marca sem ler o @.',
+        imagePrompt: 'Creative agency viewfinder studio moodboard with warm gold and crimson swatches',
         imageUrl: EDITORIAL_ARTWORKS[6].url,
       },
       {
+        kicker: '04 · PROVA EM NÚMEROS',
+        headline: 'Dados claros convencem empresários muito mais rápido que adjetivos',
+        body: 'Substitua promessas genéricas por método visível, contraste real e resultados concretos.',
+        imagePrompt: 'Executive revenue scale dashboard with KPI cards on dark architectural backdrop',
+        imageUrl: EDITORIAL_ARTWORKS[0].url,
+      },
+      {
         kicker: '05 · PRÓXIMO PASSO',
-        headline: 'Pronto para elevar o padrão visual da sua marca?',
-        body: 'Salve este carrossel como referência e compartilhe com quem cuida do seu marketing.',
-        imagePrompt: 'Minimalist champagne silk over dark obsidian marble, calm luxury aesthetic',
+        headline: 'Pronto para elevar o nível visual da sua empresa?',
+        body: 'Salve este carrossel como referência e compartilhe com quem lidera o seu marketing.',
+        imagePrompt: 'High-contrast modern advertising versus card comparing amateur vs high-standard brand',
         imageUrl: EDITORIAL_ARTWORKS[2].url,
       },
     ],
@@ -475,27 +485,35 @@ async function renderEditorialCardToPng(options: {
   const isFullBleed = layout === 'full-bleed' && Boolean(loadedPhoto);
   const isSplit = layout === 'split-gallery' && Boolean(loadedPhoto);
   const isSwiss = layout === 'swiss-minimal';
-  const isLightFullBleed =
-    isFullBleed && Boolean(options.photoUrl && EDITORIAL_ARTWORKS.some((a) => a.url === options.photoUrl && a.isLight));
+  const matchedArt = options.photoUrl ? EDITORIAL_ARTWORKS.find((a) => a.url === options.photoUrl) : undefined;
+  const isLightFullBleed = isFullBleed && Boolean(matchedArt?.isLight);
+  const isGraphicPoster = isFullBleed && Boolean(matchedArt?.isGraphicPoster);
 
   // Photo composition per layout
   if (isFullBleed && loadedPhoto) {
     drawCoverImage(ctx, loadedPhoto, 0, 0, W, H, 0);
     if (isLightFullBleed) {
-      const botScrim = ctx.createLinearGradient(0, H * 0.44, 0, H);
-      botScrim.addColorStop(0, 'rgba(247,246,242,0)');
-      botScrim.addColorStop(0.65, 'rgba(247,246,242,0.74)');
-      botScrim.addColorStop(1, 'rgba(247,246,242,0.94)');
+      const botScrim = ctx.createLinearGradient(0, H * 0.56, 0, H);
+      botScrim.addColorStop(0, 'rgba(243,241,234,0)');
+      botScrim.addColorStop(0.55, 'rgba(243,241,234,0.82)');
+      botScrim.addColorStop(1, 'rgba(243,241,234,0.98)');
       ctx.fillStyle = botScrim;
-      ctx.fillRect(0, H * 0.44, W, H * 0.56);
+      ctx.fillRect(0, H * 0.56, W, H * 0.44);
+    } else if (isGraphicPoster) {
+      // Preserve crisp executive graphic in upper 55%; gentle clean fade only for bottom typography
+      const botScrim = ctx.createLinearGradient(0, H * 0.54, 0, H);
+      botScrim.addColorStop(0, 'rgba(6,6,8,0)');
+      botScrim.addColorStop(0.45, 'rgba(6,6,8,0.74)');
+      botScrim.addColorStop(1, theme.scrimBottom);
+      ctx.fillStyle = botScrim;
+      ctx.fillRect(0, H * 0.54, W, H * 0.46);
     } else {
-      // Top subtle readability scrim
+      // Top subtle readability scrim for full-frame photos
       const topScrim = ctx.createLinearGradient(0, 0, 0, 320);
       topScrim.addColorStop(0, theme.scrimTop);
       topScrim.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = topScrim;
       ctx.fillRect(0, 0, W, 320);
-      // Cinema bottom gradient scrim for razor-sharp typography legibility
       const botScrim = ctx.createLinearGradient(0, H * 0.36, 0, H);
       botScrim.addColorStop(0, 'rgba(0,0,0,0)');
       botScrim.addColorStop(0.55, 'rgba(6,6,8,0.68)');
@@ -695,7 +713,7 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
   const [adSubtitle, setAdSubtitle] = useState('Direção de arte cinematográfica pronta para publicar no Feed e Carrossel.');
   const [adPrice, setAdPrice] = useState('R$ 149,90');
   const [adEditorialNote, setAdEditorialNote] = useState('');
-  const [adImageUrl, setAdImageUrl] = useState<string | null>(EDITORIAL_ARTWORKS[2].url);
+  const [adImageUrl, setAdImageUrl] = useState<string | null>(EDITORIAL_ARTWORKS[0].url);
   const [referenceDataUrl, setReferenceDataUrl] = useState<string | null>(null);
 
   const [generatingCopy, setGeneratingCopy] = useState(false);
@@ -738,14 +756,16 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
     }
     if (art.isLight) {
       setThemeId('porcelain-editorial');
-    } else if (art.id === 'crimson-noir') {
+    } else if (art.id === 'versus-split' || art.id === 'viral-reach') {
       setThemeId('noir-crimson');
-    } else if (art.id === 'champagne-silk' || art.id === 'luxury-glass') {
+    } else if (art.id === 'creative-director') {
       setThemeId('champagne-studio');
-    } else if (art.id === 'emerald-velvet') {
+    } else if (art.id === 'growth-ceo') {
       setThemeId('emerald-atelier');
-    } else if (art.id === 'cobalt-monolith') {
+    } else if (art.id === 'funnel-blueprint') {
       setThemeId('cobalt-studio');
+    } else {
+      setThemeId('obsidian-cinema');
     }
   };
 
@@ -1079,7 +1099,7 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
             </div>
             <div className="cps-artwork-gallery">
               <div className="cps-row-between">
-                <span className="cps-kicker">ARTES DE ESTÚDIO PRONTAS · 1 CLIQUE</span>
+                <span className="cps-kicker">EMPRESÁRIOS &amp; PUBLICIDADE · 1 CLIQUE</span>
                 <span style={{ fontSize: 11, color: 'var(--text-3)' }}>Sem gastar tokens</span>
               </div>
               <div className="cps-artwork-strip">
@@ -1459,7 +1479,7 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
                 : theme.border,
             }}
           >
-            {/* Full-Bleed Photography Layer */}
+            {/* Full-Bleed Photography / Poster Layer */}
             {isFullBleedPreview && activePhotoUrl && (
               <>
                 <img src={activePhotoUrl} alt="" className="cps-card-bg-photo" />
@@ -1467,8 +1487,10 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
                   className="cps-card-scrim"
                   style={{
                     background: isLightFullBleedPreview
-                      ? 'linear-gradient(180deg, rgba(247,246,242,0) 40%, rgba(247,246,242,0.74) 74%, rgba(247,246,242,0.95) 100%)'
-                      : `linear-gradient(180deg, ${theme.scrimTop} 0%, rgba(0,0,0,0.06) 36%, rgba(6,6,8,0.68) 64%, ${theme.scrimBottom} 100%)`,
+                      ? 'linear-gradient(180deg, rgba(243,241,234,0) 54%, rgba(243,241,234,0.82) 78%, rgba(243,241,234,0.98) 100%)'
+                      : EDITORIAL_ARTWORKS.some((a) => a.url === activePhotoUrl && a.isGraphicPoster)
+                        ? `linear-gradient(180deg, rgba(0,0,0,0) 52%, rgba(6,6,8,0.74) 76%, ${theme.scrimBottom} 100%)`
+                        : `linear-gradient(180deg, ${theme.scrimTop} 0%, rgba(0,0,0,0.06) 36%, rgba(6,6,8,0.68) 64%, ${theme.scrimBottom} 100%)`,
                   }}
                 />
               </>
