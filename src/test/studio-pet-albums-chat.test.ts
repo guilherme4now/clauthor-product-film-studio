@@ -46,9 +46,9 @@ describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => 
     }
   });
 
-  it('inclui os 15 cenários exclusivos de produtos no Álbum de Natal em public/images/christmas com prompts sob medida', () => {
+  it('inclui os 22 cenários exclusivos de produtos no Álbum de Natal em public/images/christmas com prompts sob medida', () => {
     const productScenes = BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'produto');
-    expect(productScenes).toHaveLength(15);
+    expect(productScenes).toHaveLength(22);
 
     const seenSrcs = new Set<string>();
     const seenIds = new Set<string>();
@@ -67,6 +67,12 @@ describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => 
       expect(scene.swapPrompt.length).toBeGreaterThan(140);
       expect(scene.swapPrompt).toContain('EXACT product from Image 2');
     }
+
+    const santaLap = BUILTIN_NATAL_SCENES.find((s) => s.id === 'natal-familia-colo-papai-noel');
+    expect(santaLap).toBeDefined();
+    expect(santaLap?.subjectType).toBe('familia');
+    const santaLapPath = path.resolve(process.cwd(), 'public', santaLap!.src.replace(/^\/+/, ''));
+    expect(fs.existsSync(santaLapPath)).toBe(true);
   });
 
   it('gera prompts automáticos prontos para pets (gato e cachorro) e produtos', () => {
