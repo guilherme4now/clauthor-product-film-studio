@@ -49,15 +49,20 @@ async function verifyStripeSignature(rawBody: string, signatureHeader: string | 
 async function loadStripeWebhookSecret(): Promise<string | null> {
   const envSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   if (envSecret) return envSecret;
-  const admin = createServiceClient();
-  const { data } = await admin
-    .from("api_keys_config")
-    .select("config_data")
-    .eq("id", "stripe")
-    .maybeSingle();
-  const cfg = (data?.config_data ?? {}) as Record<string, unknown>;
-  const dbSecret = typeof cfg.webhook_secret === "string" ? cfg.webhook_secret.trim() : "";
-  return dbSecret || null;
+  try {
+    const admin = createServiceClient();
+    const { data } = await admin
+      .from("api_keys_config")
+      .select("config_data")
+      .eq("id", "stripe")
+      .maybeSingle();
+    const cfg = (data?.config_data ?? {}) as Record<string, unknown>;
+    const dbSecret = typeof cfg.webhook_secret === "string" ? cfg.webhook_secret.trim() : "";
+    return dbSecret || null;
+  } catch (err) {
+    console.error("[stripe-webhook] failed to load webhook secret", err);
+    return null;
+  }
 }
 
 type StripeCheckoutSession = {
@@ -87,6 +92,11 @@ export async function handler(req: Request): Promise<Response> {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
   }
 
+  const signatureHeader = req.headers.get("stripe-signature");
+  if (!signatureHeader) {
+    return Response.json({ error: "Missing Stripe signature" }, { status: 400 });
+  }
+
   const webhookSecret = await loadStripeWebhookSecret();
   if (!webhookSecret) {
     return Response.json({ error: "Stripe webhook secret not configured" }, { status: 503 });
@@ -97,7 +107,7 @@ export async function handler(req: Request): Promise<Response> {
     return Response.json({ error: "Payload too large" }, { status: 413 });
   }
 
-  const sigValid = await verifyStripeSignature(rawBody, req.headers.get("stripe-signature"), webhookSecret);
+  const sigValid = await verifyStripeSignature(rawBody, signatureHeader, webhookSecret);
   if (!sigValid) {
     return Response.json({ error: "Invalid Stripe signature" }, { status: 401 });
   }
