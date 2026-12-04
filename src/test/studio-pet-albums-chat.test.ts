@@ -24,8 +24,8 @@ import {
 import { resolveAdminTab } from '@/lib/admin/admin-metrics';
 
 describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => {
-  it('inclui 9 cenas exclusivas de pets (sem imagens repetidas) em public/images/pets com prompts para gato e cachorro', () => {
-    expect(BUILTIN_PET_SCENES).toHaveLength(9);
+  it('inclui 10 cenas exclusivas de pets (sem imagens repetidas) em public/images/pets com prompts para gato e cachorro', () => {
+    expect(BUILTIN_PET_SCENES).toHaveLength(10);
 
     const seenSrcs = new Set<string>();
     const seenIds = new Set<string>();
@@ -46,9 +46,9 @@ describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => 
     }
   });
 
-  it('inclui os 25 cenários exclusivos de produtos no Álbum de Natal em public/images/christmas com prompts sob medida', () => {
+  it('inclui os 39 cenários exclusivos de produtos e criativos no Álbum de Natal em public/images/christmas com prompts sob medida', () => {
     const productScenes = BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'produto');
-    expect(productScenes).toHaveLength(25);
+    expect(productScenes).toHaveLength(39);
 
     const seenSrcs = new Set<string>();
     const seenIds = new Set<string>();

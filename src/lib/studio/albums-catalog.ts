@@ -263,6 +263,19 @@ export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
     height: 1024,
     isBuiltIn: true,
   },
+  {
+    id: 'pet-bola-dourada-cachorro',
+    title: 'Bola Dourada na Árvore · Selfie Pet',
+    alt: 'Pet sorridente usando suéter vermelho natalino visto dentro de uma bola de Natal dourada pendurada com laço de veludo vermelho na árvore iluminada.',
+    src: '/images/pets/pet-bola-dourada-cachorro.png',
+    swapPrompt:
+      'Replace ONLY the black-and-white dog inside the golden Christmas tree ornament in Image 1 with the exact pet (dog or cat) from Image 2 wearing the red Nordic knit holiday sweater with a joyful expression inside the reflective golden glass bauble. Preserve 100% of the uploaded pet’s real species, breed, coat colors, markings, eyes and expression. Keep the golden bauble rim, crimson velvet bow with gold trim, evergreen pine branches and warm golden bokeh lights from Image 1.',
+    subjectType: 'pet',
+    petSpecies: 'both',
+    referenceSpecies: 'dog',
+    categories: ['Pets', 'Natal', 'Luxo'],
+    isBuiltIn: true,
+  },
 ];
 
 const NATAL_PRODUCT_SWAP_PROMPTS: Record<string, string> = {
@@ -411,7 +424,165 @@ export const BUILTIN_NATAL_PERSON_SCENES: StudioAlbumScene[] = [
   },
 ];
 
+export const BUILTIN_NATAL_CREATIVE_PRODUCT_SCENES: StudioAlbumScene[] = [
+  {
+    id: 'natal-produto-balm-cachecol',
+    title: 'Cosmético na Neve · Cachecol Tricô',
+    alt: 'Produto cosmético em tubo na neve com cachecol de tricô creme e pompons ao sol de inverno.',
+    src: '/images/christmas/natal-produto-balm-cachecol.jpg',
+    swapPrompt:
+      'Replace ONLY the coral-pink tube labeled "SUA MARCA AQUI" in Image 1 with the EXACT product from Image 2 standing upright in the sunlit fluffy snow, wrapped snugly with the cream knitted wool scarf and pompoms without covering the main brand label. Remove all "SUA MARCA AQUI" placeholder text completely and preserve 100% of the uploaded product’s exact shape, cap, colors, label typography and logo. Keep the snowy alpine pines, crisp winter sunlight and shallow depth of field of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Beleza'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-batom-fita',
+    title: 'Luxo Flutuante · Fita de Cetim',
+    alt: 'Produto cosmético flutuando acima de pedestal de mármore e ouro envolvido por fita de cetim vermelha, pinha e bolas de Natal.',
+    src: '/images/christmas/natal-produto-batom-fita.jpg',
+    swapPrompt:
+      'Replace ONLY the floating lipstick and cap labeled "SUA MARCA AQUI" in Image 1 with the EXACT product from Image 2 floating heroically above the marble-and-gold pedestal, gracefully encircled by the swirling crimson satin ribbon. Remove all "SUA MARCA AQUI" placeholder text completely and preserve 100% of the uploaded product’s real silhouette, materials, reflections, label typography and logo. Keep the emerald backdrop, golden star, pinecone, baubles and warm luxury studio lighting of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Luxo'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-esmalte-natal',
+    title: 'Beleza Natalina · Trilha Dourada',
+    alt: 'Frasco de esmalte bordô flutuando sobre pedestal de mármore e ouro cercado por trilha de luz dourada e enfeites de Natal.',
+    src: '/images/christmas/natal-produto-esmalte-natal.jpg',
+    swapPrompt:
+      'Replace ONLY the floating burgundy bottle labeled "SUA MARCA AQUI" in Image 1 with the EXACT product from Image 2 floating cleanly above the marble-and-gold pedestal surrounded by the delicate glowing golden light trail, mini gift box, gold star, pinecone and baubles. Remove all "SUA MARCA AQUI" placeholder text completely and preserve 100% of the uploaded product’s exact shape, cap, colors, label typography and logo. Keep the warm beauty studio lighting and background of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Beleza'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-suplemento-noel',
+    title: 'Suplementos · Noel de Proteína',
+    alt: 'Pote preto fosco de suplemento ao lado de scoop metálico com Papai Noel musculoso formado por pó de proteína.',
+    src: '/images/christmas/natal-produto-suplemento-noel.jpg',
+    swapPrompt:
+      'Replace ONLY the matte black supplement tub labeled "SUA MARCA AQUI" on the left of Image 1 with the EXACT product from Image 2 standing in the same foreground position beside the metal scoop and the muscular Santa Claus sculpted out of powder. Remove all "SUA MARCA AQUI" placeholder text completely and preserve 100% of the uploaded product’s real container shape, cap, label typography, logo and colors. Keep the dark emerald backdrop, powder particles and dramatic studio lighting of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Fitness'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-sorvete-noel',
+    title: 'Sorvete & Sobremesa · Noel Cremoso',
+    alt: 'Papai Noel feito de sorvete cremoso e biscoito usando copo vermelho como gorro sobre fundo vermelho vibrante.',
+    src: '/images/christmas/natal-produto-sorvete-noel.jpg',
+    swapPrompt:
+      'Replace ONLY the red cup hat labeled "SUA MARCA AQUI" with the EXACT product from Image 2 (or integrate the uploaded brand/product packaging as the festive red cup/hat) atop the swirled vanilla ice cream and cookie Santa Claus face in Image 1. Remove all "SUA MARCA AQUI" placeholder text completely and preserve 100% of the uploaded product/logo colors and branding cleanly. Keep the swirled cream beard, cookie face, rosy sugar cheeks and rich crimson studio backdrop of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Food'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-arvore-latas',
+    title: 'Geladeira Nevando · Árvore de Latas',
+    alt: 'Pirâmide de latas verdes geladas formando uma árvore de Natal com estrela dourada dentro de geladeira vintage com gelo.',
+    src: '/images/christmas/natal-produto-arvore-latas.jpg',
+    swapPrompt:
+      'Replace the stacked green cans forming the Christmas tree inside the frosted refrigerator in Image 1 with the EXACT product from Image 2 arranged neatly in the same Christmas-tree pyramid topped with the golden star. Preserve 100% of the uploaded product’s real colors, branding and material reflections with realistic cold condensation. Keep the frosted vintage fridge interior, icy shelves and warm overhead fridge lamp of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Bebidas'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-cafeteria-rena',
+    title: 'Cafeteria · Vapor Mágico de Rena',
+    alt: 'Xícara artesanal de latte com vapor iluminado formando o trenó e a rena do Papai Noel em fundo verde escuro.',
+    src: '/images/christmas/natal-produto-cafeteria-rena.jpg',
+    swapPrompt:
+      'Replace ONLY the speckled ceramic coffee mug in Image 1 with the EXACT product from Image 2 resting on the warm rustic table while the magical glowing steam rises into the silhouette of Santa’s sleigh and reindeer. Preserve 100% of the uploaded product’s exact shape, colors, logo and label typography. Keep the dark forest-green background, cozy knit blanket and warm golden side lighting of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Food'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-confeitaria-bolo',
+    title: 'Confeitaria · Fatia Árvore de Natal',
+    alt: 'Fatia alta de bolo de chocolate em formato de árvore de Natal com calda de caramelo e estrela dourada no topo.',
+    src: '/images/christmas/natal-produto-confeitaria-bolo.jpg',
+    swapPrompt:
+      'Replace ONLY the chocolate cake slice on the ceramic plate in Image 1 with the EXACT product from Image 2 presented heroically on the plate with the tiny golden Christmas star topper. Preserve 100% of the uploaded food/product’s real texture, frosting, details and presentation. Keep the rich chocolate-brown studio backdrop, warm editorial food lighting and shallow depth of field of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Food'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-joalheria-veludo',
+    title: 'Joalheria · Veludo Terracota',
+    alt: 'Relógio dourado, argola e anel solitário alinhados verticalmente sobre veludo vermelho-terracota luxuoso.',
+    src: '/images/christmas/natal-produto-joalheria-veludo.jpg',
+    swapPrompt:
+      'Replace the featured gold jewelry pieces on the deep crimson-terracotta velvet fabric in Image 1 with the EXACT product from Image 2 arranged cleanly with balanced editorial spacing. Preserve 100% of the uploaded piece’s exact metal tone, gemstones, dial, clasp and proportions. Keep the soft velvet folds, warm directional studio light and luxury shadows of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Luxo'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-duendes-celular',
+    title: 'Oficina dos Duendes · Tech & Celular',
+    alt: 'Três duendes de Natal polindo e inspecionando um smartphone sobre bancada verde com luminária e lupa diante da árvore.',
+    src: '/images/christmas/natal-produto-duendes-celular.jpg',
+    swapPrompt:
+      'Replace ONLY the upright black smartphone on the green repair workbench in Image 1 with the EXACT product from Image 2 while the three charming Christmas elves shine the lamp, polish its surface and inspect it carefully. Preserve 100% of the uploaded product’s real silhouette, screen, cameras, logo and finish. Keep the elves, green workbench mat, warm Christmas tree bokeh and cinematic lighting of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Tech'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-carro-madeira',
+    title: 'Pedestal Mármore · Brinquedo & Presente',
+    alt: 'Carrinho de madeira verde flutuando acima de pedestal de mármore com aro dourado cercado por presentes, pinhas e bola dourada.',
+    src: '/images/christmas/natal-produto-carro-madeira.jpg',
+    swapPrompt:
+      'Replace ONLY the floating green wooden toy car above the marble-and-gold pedestal in Image 1 with the EXACT product from Image 2 floating cleanly in the same center hero position. Preserve 100% of the uploaded product’s exact shape, colors, label typography, logo and realistic reflections. Keep the marble pedestal, floating wrapped gifts, pinecones, golden star, bauble, pine sprigs and dark emerald studio lighting of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Estúdio'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-carteira-carro',
+    title: 'Automotivo & Executivo · Pedestal Ouro',
+    alt: 'Carteira de couro bordô, chaves e miniatura de carro flutuando sobre pedestal dourado com fitas e bolas de Natal.',
+    src: '/images/christmas/natal-produto-carteira-carro.jpg',
+    swapPrompt:
+      'Replace the central leather portfolio/vehicle centerpiece floating above the brushed gold pedestal in Image 1 with the EXACT product from Image 2 presented heroically in the same floating luxury studio composition. Preserve 100% of the uploaded product’s real design, branding, colors and proportions. Keep the brushed gold pedestal, dark green studio backdrop, gold ribbons, red and gold Christmas baubles and warm luxury lighting of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Luxo'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-contabilidade-livro',
+    title: 'Corporativo & Escritório · Laço de Fita',
+    alt: 'Livro de couro verde escuro amarrado com laço feito de bobina de calculadora sobre mesa de madeira com calculadora clássica.',
+    src: '/images/christmas/natal-produto-contabilidade-livro.jpg',
+    swapPrompt:
+      'Replace ONLY the dark green leather book wrapped with the receipt-paper bow in Image 1 with the EXACT product from Image 2 wrapped cleanly with the festive ribbon bow on the wooden desk beside the vintage calculator. Preserve 100% of the uploaded product’s real shape, logo, label typography and colors. Keep the dark green backdrop, pine corner and moody editorial lighting of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Corporativo'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-produto-construcao-noel',
+    title: 'Construção & Reforma · Noel na Parede',
+    alt: 'Rosto sorridente do Papai Noel esculpido em argamassa sobre parede de tijolos aparentes com desempenadeira metálica.',
+    src: '/images/christmas/natal-produto-construcao-noel.jpg',
+    swapPrompt:
+      'Integrate the EXACT product from Image 2 naturally into the foreground of this creative brick-wall Christmas scene in Image 1 alongside the sculpted mortar Santa Claus face (preserving the uploaded product’s exact shape, colors, logo and label typography with realistic dust and warm directional lighting). Keep the red brick wall, sculpted smiling plaster Santa and authentic artisanal texture of Image 1.',
+    subjectType: 'produto',
+    categories: ['Produtos', 'Criativos', 'Natal', 'Criativo'],
+    isBuiltIn: true,
+  },
+];
+
 export const BUILTIN_NATAL_SCENES: StudioAlbumScene[] = [
+  ...BUILTIN_NATAL_CREATIVE_PRODUCT_SCENES,
   ...BUILTIN_NATAL_PERSON_SCENES,
   ...GALLERY_ITEMS.map((item) => {
     const isProduct = item.categories.includes('Produtos');
