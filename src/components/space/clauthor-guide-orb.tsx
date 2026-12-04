@@ -1,6 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Compass, Film, Gift, Play, UserCheck, X } from "lucide-react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  ArrowRight,
+  Bot,
+  Check,
+  Compass,
+  Film,
+  Gift,
+  Loader2,
+  Play,
+  Send,
+  Sparkles,
+  UserCheck,
+  X,
+} from "lucide-react";
 import { ClauthorInteractiveTour } from "./clauthor-interactive-tour";
+import { runGeneralChatAssistant } from "@/lib/chat/general-assistant.functions";
+import {
+  GUIDE_QUICK_QUESTIONS,
+  resolveGuideAgentAnswer,
+  type GuideAgentAction,
+} from "@/lib/space/guide-agent";
 
 const TOUR_SEEN_KEY = "clauthor_spotlight_tour_seen_v2";
 const MISSIONS_KEY = "clauthor_user_missions_v1";
@@ -191,9 +211,28 @@ export function ClauthorGuideOrb({
   onOpenSegment,
 }: ClauthorGuideOrbProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<"support" | "tour">("support");
   const [tourActive, setTourActive] = useState(false);
   const [inviteVisible, setInviteVisible] = useState(false);
   const [visited, setVisited] = useState<Record<string, boolean>>(() => readVisitedViews());
+  const [agentInput, setAgentInput] = useState("");
+  const [agentThinking, setAgentThinking] = useState(false);
+  const [agentMessages, setAgentMessages] = useState<
+    Array<{
+      id: string;
+      role: "user" | "assistant";
+      text: string;
+      steps?: string[];
+      actions?: GuideAgentAction[];
+    }>
+  >([]);
+  const agentListRef = useRef<HTMLDivElement | null>(null);
+  const askLiveAssistant = useServerFn(runGeneralChatAssistant);
+
+  useEffect(() => {
+    if (!drawerOpen || drawerTab !== "support" || !agentListRef.current) return;
+    agentListRef.current.scrollTop = agentListRef.current.scrollHeight;
+  }, [agentMessages, drawerOpen, drawerTab, agentThinking]);
 
   const help = VIEW_HELP[currentView] ?? VIEW_HELP.home;
   const recommendations = useMemo(
@@ -264,6 +303,87 @@ export function ClauthorGuideOrb({
     window.setTimeout(() => setTourActive(true), 50);
   };
 
+  const executeGuideAction = (action: GuideAgentAction) => {
+    if (action.launchTour) {
+      launchTour();
+      return;
+    }
+    if (action.samplePrompt && onTrySamplePrompt) {
+      setDrawerOpen(false);
+      onTrySamplePrompt(action.samplePrompt);
+      return;
+    }
+    if (action.targetView) {
+      setDrawerOpen(false);
+      onSelectView(action.targetView);
+    }
+  };
+
+  const handleAskGuideAgent = async (rawQuestion: string) => {
+    const question = rawQuestion.trim();
+    if (!question || agentThinking) return;
+    setAgentInput("");
+    setDrawerTab("support");
+
+    const userId = `guide-u-${Date.now()}`;
+    setAgentMessages((prev) => [...prev, { id: userId, role: "user", text: question }]);
+
+    const instant = resolveGuideAgentAnswer(question, currentView);
+    if (!instant.needsLiveAi) {
+      setAgentMessages((prev) => [
+        ...prev,
+        {
+          id: `guide-a-${Date.now()}`,
+          role: "assistant",
+          text: instant.text,
+          steps: instant.steps,
+          actions: instant.actions,
+        },
+      ]);
+      return;
+    }
+
+    setAgentThinking(true);
+    try {
+      const res = await askLiveAssistant({
+        data: {
+          message: `Você é o Agente Guia e Suporte Inteligente do Clauthor. O usuário está na tela "${help.title}" e perguntou: "${question}". Responda em português de forma curta, direta e amigável em no máximo 3 passos claros de como fazer isso na plataforma.`,
+          history: [],
+        },
+      });
+      const replyText =
+        res && "reply" in res && typeof res.reply === "string" && res.reply.trim()
+          ? res.reply.trim()
+          : instant.text;
+      setAgentMessages((prev) => [
+        ...prev,
+        {
+          id: `guide-a-${Date.now()}`,
+          role: "assistant",
+          text: replyText,
+          actions: instant.actions,
+        },
+      ]);
+    } catch {
+      setAgentMessages((prev) => [
+        ...prev,
+        {
+          id: `guide-a-${Date.now()}`,
+          role: "assistant",
+          text: instant.text,
+          actions: instant.actions,
+        },
+      ]);
+    } finally {
+      setAgentThinking(false);
+    }
+  };
+
+  const handleAgentFormSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void handleAskGuideAgent(agentInput);
+  };
+
   const missions: MissionItem[] = [
     {
       id: "segment",
@@ -328,7 +448,7 @@ export function ClauthorGuideOrb({
         {!drawerOpen && !tourActive && inviteVisible && (
           <div className="cguide-invite" role="status" aria-live="polite">
             <div className="cguide-invite-top">
-              <span className="cguide-invite-badge">Tour rápido · 45s</span>
+              <span className="cguide-invite-badge">Agente Guia · 45s</span>
               <button
                 type="button"
                 className="cguide-close-mini"
@@ -338,151 +458,265 @@ export function ClauthorGuideOrb({
                 <X size={12} strokeWidth={1.8} />
               </button>
             </div>
-            <strong>Conheça o Chat do ClauThor</strong>
-            <p>7 passos visuais para dominar times, álbuns, vídeos e sua Biblioteca.</p>
+            <strong>Precisa de ajuda ou quer um tour?</strong>
+            <p>
+              Pergunte qualquer coisa ao Agente Guia ou faça o tour visual de 7 passos pela
+              plataforma.
+            </p>
             <div className="cguide-invite-actions">
-              <button type="button" className="cguide-btn-ghost" onClick={() => markTourSeen(true)}>
-                Agora não
+              <button
+                type="button"
+                className="cguide-btn-ghost"
+                onClick={() => {
+                  markTourSeen(true);
+                  setDrawerTab("support");
+                  setDrawerOpen(true);
+                }}
+              >
+                Chamar agente
               </button>
               <button type="button" className="cguide-btn-primary" onClick={launchTour}>
-                <Play size={10} fill="currentColor" /> Começar
+                <Play size={10} fill="currentColor" /> Tour visual
               </button>
             </div>
           </div>
         )}
 
-        {/* Mission Coach & Smart Guide Drawer */}
+        {/* Intelligent Support Agent & Guided Tour Drawer */}
         {drawerOpen && !tourActive && (
           <aside
             className="cguide-drawer"
             role="dialog"
-            aria-label="Guia interativo e missões Clauthor"
+            aria-label="Agente Guia e Suporte Inteligente Clauthor"
           >
             <div className="cguide-drawer-head">
               <div className="cguide-drawer-title">
                 <span className="cguide-orb-dot" aria-hidden="true">
-                  <Compass size={13} strokeWidth={1.7} />
+                  <Bot size={13} strokeWidth={1.8} />
                 </span>
                 <div>
-                  <strong>{help.title}</strong>
-                  <span>
-                    {completedMissions} de {missions.length} concluídas
-                  </span>
+                  <strong>Agente Guia · Suporte IA</strong>
+                  <span>{help.title}</span>
                 </div>
               </div>
               <button
                 type="button"
                 className="cguide-close-mini"
                 onClick={() => setDrawerOpen(false)}
-                aria-label="Fechar guia"
+                aria-label="Fechar suporte"
               >
                 <X size={13} strokeWidth={1.8} />
               </button>
             </div>
 
-            <div className="cguide-drawer-body">
-              {/* Primary 1-Click Interactive Spotlight Tour CTA */}
-              <button type="button" className="cguide-tour-launch" onClick={launchTour}>
-                <span className="cguide-tour-launch-icon">
-                  <Play size={11} fill="currentColor" />
-                </span>
-                <div>
-                  <strong>Iniciar tour interativo</strong>
-                  <span>7 passos visuais direto na tela · 45s</span>
-                </div>
-                <ArrowRight size={14} strokeWidth={1.8} />
-              </button>
-
-              {/* Interactive Mission Progress Checklist */}
-              <div className="cguide-section">
-                <div className="cguide-section-head">
-                  <span>JORNADA RÁPIDA</span>
-                  <strong>{missionPct}%</strong>
-                </div>
-                <div className="cguide-progress-bar">
-                  <i style={{ width: `${missionPct}%` }} />
-                </div>
-                <div className="cguide-mission-list">
-                  {missions.map((mission) => (
-                    <button
-                      key={mission.id}
-                      type="button"
-                      className={`cguide-mission-item ${mission.done ? "is-done" : ""}`}
-                      onClick={mission.action}
-                    >
-                      <span className="cguide-mission-check">
-                        {mission.done ? <Check size={10} strokeWidth={2.4} /> : null}
-                      </span>
-                      <div>
-                        <strong>{mission.title}</strong>
-                        <span>{mission.subtitle}</span>
-                      </div>
-                      <ArrowRight size={12} className="cguide-mission-arrow" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Contextual Help for Current View */}
-              <div className="cguide-context-box">
-                <p>{help.tip}</p>
-                <ol>
-                  {help.steps.map((s) => (
-                    <li key={s}>{s}</li>
-                  ))}
-                </ol>
-              </div>
-
-              {/* Quick Jump Recommendations */}
-              <div className="cguide-section">
-                <div className="cguide-section-head">
-                  <span>ATALHOS</span>
-                </div>
-                <div className="cguide-rec-list">
-                  {recommendations.map((rec) => {
-                    const Icon = rec.icon;
-                    return (
-                      <button
-                        key={rec.id}
-                        type="button"
-                        className="cguide-rec-card"
-                        onClick={() => {
-                          onSelectView(rec.id);
-                          setDrawerOpen(false);
-                        }}
-                      >
-                        <span className="cguide-rec-icon">
-                          <Icon size={13} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <div className="cguide-rec-title">
-                            <strong>{rec.title}</strong>
-                            <em>{rec.badge}</em>
-                          </div>
-                          <span>{rec.reason}</span>
-                        </div>
-                        <ArrowRight size={12} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
+            <div className="cguide-tabs" role="tablist" aria-label="Modo de ajuda">
               <button
                 type="button"
-                className="cguide-explore-btn"
-                onClick={() => {
-                  onSelectView("explore");
-                  setDrawerOpen(false);
-                }}
+                role="tab"
+                aria-selected={drawerTab === "support"}
+                className={`cguide-tab ${drawerTab === "support" ? "is-active" : ""}`}
+                onClick={() => setDrawerTab("support")}
               >
-                <Compass size={13} strokeWidth={1.7} /> Explorar Times de IA
+                <Sparkles size={12} aria-hidden="true" />
+                Suporte IA
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === "tour"}
+                className={`cguide-tab ${drawerTab === "tour" ? "is-active" : ""}`}
+                onClick={() => setDrawerTab("tour")}
+              >
+                <Compass size={12} aria-hidden="true" />
+                Tour & Jornada
               </button>
             </div>
+
+            {drawerTab === "support" ? (
+              <div className="cguide-agent-chat">
+                <div ref={agentListRef} className="cguide-agent-messages">
+                  <div className="cguide-agent-welcome">
+                    <strong>Como posso te direcionar agora?</strong>
+                    <span>{help.tip}</span>
+                    {agentMessages.length === 0 && (
+                      <div className="cguide-agent-chips">
+                        {GUIDE_QUICK_QUESTIONS.map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            className="cguide-agent-chip"
+                            onClick={() => void handleAskGuideAgent(q)}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {agentMessages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`cguide-agent-bubble ${msg.role === "user" ? "is-user" : "is-assistant"}`}
+                    >
+                      <p>{msg.text}</p>
+                      {msg.steps && msg.steps.length > 0 && (
+                        <ol className="cguide-agent-steps">
+                          {msg.steps.map((step) => (
+                            <li key={step}>{step}</li>
+                          ))}
+                        </ol>
+                      )}
+                      {msg.actions && msg.actions.length > 0 && (
+                        <div className="cguide-agent-actions">
+                          {msg.actions.map((action) => (
+                            <button
+                              key={action.label}
+                              type="button"
+                              className="cguide-agent-action-btn"
+                              onClick={() => executeGuideAction(action)}
+                            >
+                              {action.label}
+                              <ArrowRight size={11} aria-hidden="true" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  {agentThinking && (
+                    <div className="cguide-agent-bubble is-assistant">
+                      <p style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <Loader2 size={12} className="ms-spinner" aria-hidden="true" />
+                        Consultando o melhor caminho para você…
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <form className="cguide-agent-form" onSubmit={handleAgentFormSubmit}>
+                  <input
+                    type="text"
+                    value={agentInput}
+                    onChange={(e) => setAgentInput(e.target.value)}
+                    placeholder="Pergunte como fazer qualquer coisa…"
+                    aria-label="Perguntar ao Agente Guia"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!agentInput.trim() || agentThinking}
+                    aria-label="Enviar dúvida ao Agente Guia"
+                  >
+                    <Send size={13} />
+                  </button>
+                </form>
+              </div>
+            ) : (
+              <div className="cguide-drawer-body">
+                {/* Primary 1-Click Interactive Spotlight Tour CTA */}
+                <button type="button" className="cguide-tour-launch" onClick={launchTour}>
+                  <span className="cguide-tour-launch-icon">
+                    <Play size={11} fill="currentColor" />
+                  </span>
+                  <div>
+                    <strong>Iniciar tour interativo</strong>
+                    <span>7 passos visuais direto na tela · 45s</span>
+                  </div>
+                  <ArrowRight size={14} strokeWidth={1.8} />
+                </button>
+
+                {/* Interactive Mission Progress Checklist */}
+                <div className="cguide-section">
+                  <div className="cguide-section-head">
+                    <span>JORNADA RÁPIDA</span>
+                    <strong>{missionPct}%</strong>
+                  </div>
+                  <div className="cguide-progress-bar">
+                    <i style={{ width: `${missionPct}%` }} />
+                  </div>
+                  <div className="cguide-mission-list">
+                    {missions.map((mission) => (
+                      <button
+                        key={mission.id}
+                        type="button"
+                        className={`cguide-mission-item ${mission.done ? "is-done" : ""}`}
+                        onClick={mission.action}
+                      >
+                        <span className="cguide-mission-check">
+                          {mission.done ? <Check size={10} strokeWidth={2.4} /> : null}
+                        </span>
+                        <div>
+                          <strong>{mission.title}</strong>
+                          <span>{mission.subtitle}</span>
+                        </div>
+                        <ArrowRight size={12} className="cguide-mission-arrow" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Contextual Help for Current View */}
+                <div className="cguide-context-box">
+                  <p>{help.tip}</p>
+                  <ol>
+                    {help.steps.map((s) => (
+                      <li key={s}>{s}</li>
+                    ))}
+                  </ol>
+                </div>
+
+                {/* Quick Jump Recommendations */}
+                <div className="cguide-section">
+                  <div className="cguide-section-head">
+                    <span>ATALHOS</span>
+                  </div>
+                  <div className="cguide-rec-list">
+                    {recommendations.map((rec) => {
+                      const Icon = rec.icon;
+                      return (
+                        <button
+                          key={rec.id}
+                          type="button"
+                          className="cguide-rec-card"
+                          onClick={() => {
+                            onSelectView(rec.id);
+                            setDrawerOpen(false);
+                          }}
+                        >
+                          <span className="cguide-rec-icon">
+                            <Icon size={13} strokeWidth={1.7} />
+                          </span>
+                          <div>
+                            <div className="cguide-rec-title">
+                              <strong>{rec.title}</strong>
+                              <em>{rec.badge}</em>
+                            </div>
+                            <span>{rec.reason}</span>
+                          </div>
+                          <ArrowRight size={12} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="cguide-explore-btn"
+                  onClick={() => {
+                    onSelectView("explore");
+                    setDrawerOpen(false);
+                  }}
+                >
+                  <Compass size={13} strokeWidth={1.7} /> Explorar Times de IA
+                </button>
+              </div>
+            )}
           </aside>
         )}
 
-        {/* Whisper-Quiet Apple-Style Minimalist Floating Guide Pill */}
+        {/* Whisper-Quiet Floating Intelligent Guide & Support Pill */}
         {!tourActive && (
           <button
             type="button"
@@ -491,8 +725,8 @@ export function ClauthorGuideOrb({
               setInviteVisible(false);
               setDrawerOpen((v) => !v);
             }}
-            aria-label="Abrir guia interativo ClauThor"
-            title="Tour guiado e atalhos"
+            aria-label="Abrir Agente Guia e Suporte Inteligente ClauThor"
+            title="Suporte inteligente e tour guiado"
           >
             <span className="cguide-trigger-ring" aria-hidden="true">
               <svg viewBox="0 0 20 20" width="16" height="16">
@@ -510,18 +744,18 @@ export function ClauthorGuideOrb({
                   cy="10"
                   r="7.5"
                   fill="none"
-                  stroke={completedMissions >= missions.length ? "#34d399" : "currentColor"}
+                  stroke={completedMissions >= missions.length ? "#34d399" : "#e5484d"}
                   strokeWidth="1.75"
                   strokeLinecap="round"
                   strokeDasharray={47.12}
                   strokeDashoffset={
-                    47.12 * (1 - Math.max(0.18, completedMissions / missions.length))
+                    47.12 * (1 - Math.max(0.22, completedMissions / missions.length))
                   }
                   transform="rotate(-90 10 10)"
                 />
               </svg>
             </span>
-            <span className="cguide-trigger-label">{drawerOpen ? "Fechar" : "Tour"}</span>
+            <span className="cguide-trigger-label">{drawerOpen ? "Fechar" : "Agente Guia"}</span>
           </button>
         )}
       </div>

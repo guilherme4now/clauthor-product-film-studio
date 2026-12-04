@@ -464,52 +464,43 @@ export const videoGenerationProvider: VideoGenerationProvider = {
     ];
 
     let lastError: unknown = null;
-    for (const attempt of attempts) {
-      try {
-        const job = await generateVideo({
-          model: attempt.model,
-          instances: [
-            attempt.includeImage && request.productImage
-              ? { prompt: request.prompt.slice(0, 3500), image: request.productImage }
-              : { prompt: request.prompt.slice(0, 3500) },
-          ],
-          parameters: {
-            aspectRatio: request.aspectRatio,
-            durationSeconds: attempt.durationSeconds,
-            resolution: attempt.resolution,
-            personGeneration: 'allow_adult',
-            sampleCount: 1,
-            ...(attempt.generateAudio ? { generateAudio: true } : {}),
-            ...(attempt.enhancePrompt ? { enhancePrompt: true } : {}),
-            negativePrompt: baseNegative,
-          },
+    try {
+      const { submitOmniFirstVideo } = await import('@/lib/ai/omni-video.server');
+      const submitted = await submitOmniFirstVideo({
+        prompt: request.prompt.slice(0, 3500),
+        aspectRatio: request.aspectRatio,
+        durationSeconds: request.durationSeconds,
+        imageBase64: request.productImage?.bytesBase64Encoded,
+        imageMimeType: request.productImage?.mimeType ?? 'image/jpeg',
+        negativePrompt: baseNegative,
+        preferHighRes: true,
+      });
+      return {
+        ok: true,
+        jobId: submitted.jobId,
+        provider: 'Clauthor Omni Cinema Engine',
+        model: submitted.model,
+      };
+    } catch (error) {
+      console.error('[videoGenerationProvider.startVideo] Omni Flash chain failed', error);
+      if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
+        const directJobId = await startDirectGoogleVeoJob({
+          prompt: request.prompt,
+          aspectRatio: request.aspectRatio,
+          durationSeconds: request.durationSeconds,
+          productImage: request.productImage ?? null,
+          negativePrompt: baseNegative,
         });
-        if (!job.id) {
-          lastError = new Error('O motor de vídeo não retornou identificador do trabalho.');
-          continue;
+        if (directJobId) {
+          return { ok: true, jobId: directJobId, provider: 'Google Direct Cinema Engine', model: 'veo-direct' };
         }
-        return { ok: true, jobId: job.id, provider: 'Clauthor Cinema Engine', model: attempt.model };
-      } catch (error) {
-        console.error('[videoGenerationProvider.startVideo] attempt failed', attempt.model, attempt.resolution, error);
-        if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
-          const directJobId = await startDirectGoogleVeoJob({
-            prompt: request.prompt,
-            aspectRatio: request.aspectRatio,
-            durationSeconds: request.durationSeconds,
-            productImage: request.productImage ?? null,
-            negativePrompt: baseNegative,
-          });
-          if (directJobId) {
-            return { ok: true, jobId: directJobId, provider: 'Google Direct Cinema Engine', model: 'veo-direct' };
-          }
-          return {
-            ok: false,
-            code: error instanceof RateLimitError ? 'rate_limit' : 'payment_required',
-            error: formatGatewayError(error, 'Créditos de vídeo'),
-          };
-        }
-        lastError = error;
+        return {
+          ok: false,
+          code: error instanceof RateLimitError ? 'rate_limit' : 'payment_required',
+          error: formatGatewayError(error, 'Créditos de vídeo'),
+        };
       }
+      lastError = error;
     }
 
     return {

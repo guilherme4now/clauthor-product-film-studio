@@ -824,3 +824,195 @@
     flex-wrap: wrap;
   }
 }
+
+/* ── Intelligent Guide & Support Agent (replaces passive Tour pill) ─────── */
+.cguide-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.cguide-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cguide-tab.is-active {
+  background: rgba(229, 72, 77, 0.18);
+  color: #fff;
+}
+
+.cguide-agent-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  max-height: 390px;
+}
+
+.cguide-agent-messages {
+  flex: 1;
+  min-height: 180px;
+  max-height: 270px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-right: 2px;
+}
+
+.cguide-agent-welcome {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+  line-height: 1.48;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.cguide-agent-welcome strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #fff;
+}
+
+.cguide-agent-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cguide-agent-chip {
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  color: #e4e4e7;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cguide-agent-chip:hover {
+  background: rgba(229, 72, 77, 0.14);
+  border-color: rgba(229, 72, 77, 0.4);
+  color: #fff;
+}
+
+.cguide-agent-bubble {
+  max-width: 92%;
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.46;
+}
+
+.cguide-agent-bubble.is-user {
+  align-self: flex-end;
+  background: #e5484d;
+  color: #fff;
+}
+
+.cguide-agent-bubble.is-assistant {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #e4e4e7;
+}
+
+.cguide-agent-bubble p {
+  margin: 0;
+}
+
+.cguide-agent-steps {
+  margin: 7px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.cguide-agent-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cguide-agent-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(229, 72, 77, 0.45);
+  background: rgba(229, 72, 77, 0.16);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.cguide-agent-action-btn:hover {
+  background: #e5484d;
+}
+
+.cguide-agent-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cguide-agent-form input {
+  flex: 1;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  padding: 0 10px;
+  font-size: 12px;
+  outline: none;
+}
+
+.cguide-agent-form input:focus {
+  border-color: rgba(229, 72, 77, 0.65);
+}
+
+.cguide-agent-form button {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: #e5484d;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cguide-agent-form button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

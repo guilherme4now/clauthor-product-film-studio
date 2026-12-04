@@ -109,39 +109,21 @@ async function startVeoJob(prompt: string, durationSeconds: number, format: stri
   const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
   const negativePrompt = INFLUENCER_VIDEO_NEGATIVE_PROMPT;
 
-  const attempts: Array<{ model: "google/veo-3.1-fast" | "google/veo-3.1-lite"; resolution: "1080p" | "720p" }> = [
-    { model: VEO_MODEL, resolution: durationSeconds === 8 ? "1080p" : "720p" },
-    { model: VEO_MODEL, resolution: "720p" },
-    { model: "google/veo-3.1-lite", resolution: "720p" },
-  ];
-
-  let lastError: unknown = null;
-  for (const attempt of attempts) {
-    try {
-      const job = await generateVideo({
-        model: attempt.model,
-        instances: [{ prompt, image: productImage }],
-        parameters: {
-          aspectRatio,
-          durationSeconds,
-          resolution: attempt.resolution,
-          personGeneration: "allow_adult",
-          sampleCount: 1,
-          generateAudio: true,
-          negativePrompt,
-        },
-      });
-      if (job.id) return job.id;
-      lastError = new Error("A IA de vídeo não retornou um identificador de geração.");
-    } catch (error) {
-      if (error instanceof RateLimitError || error instanceof PaymentRequiredError) {
-        throw videoGatewayError(error, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
-      }
-      console.error("startVeoJob attempt failed", attempt.model, attempt.resolution, error);
-      lastError = error;
-    }
+  try {
+    const { submitOmniFirstVideo } = await import("@/lib/ai/omni-video.server");
+    const submitted = await submitOmniFirstVideo({
+      prompt,
+      aspectRatio,
+      durationSeconds,
+      imageBase64: productImage.bytesBase64Encoded,
+      imageMimeType: productImage.mimeType ?? "image/jpeg",
+      negativePrompt,
+      preferHighRes: true,
+    });
+    return submitted.jobId;
+  } catch (error) {
+    throw videoGatewayError(error, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
   }
-  throw videoGatewayError(lastError, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
 }
 
 async function fetchVeoJob(jobId: string): Promise<GatewayVideoJob> {

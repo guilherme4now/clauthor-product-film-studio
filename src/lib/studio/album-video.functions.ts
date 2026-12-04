@@ -277,51 +277,29 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
     }
 
     if (!jobId) {
-      const gatewayAttempts: Array<{
-        model: 'google/veo-3.1-fast' | 'google/veo-3.1-lite';
-        durationSeconds: number;
-        resolution: '720p' | '1080p';
-      }> = [
-        { model: 'google/veo-3.1-fast', durationSeconds: 6, resolution: '720p' },
-        { model: 'google/veo-3.1-lite', durationSeconds: 6, resolution: '720p' },
-        { model: 'google/veo-3.1-fast', durationSeconds: 8, resolution: '720p' },
-      ];
-
-      for (const attempt of gatewayAttempts) {
-        try {
-          const job = await generateVideo({
-            model: attempt.model,
-            instances: [{ prompt, image }],
-            parameters: {
-              aspectRatio: data.aspectRatio,
-              durationSeconds: attempt.durationSeconds,
-              resolution: attempt.resolution,
-              personGeneration: 'allow_adult',
-              sampleCount: 1,
-              generateAudio: false,
-              negativePrompt,
-            },
-          });
-          if (job.id) {
-            jobId = job.id;
-            break;
-          }
-        } catch (err) {
-          if (err instanceof PaymentRequiredError) {
-            sawPaymentOrRateLimit = true;
-            lastError = 'Os créditos de vídeo do gateway principal pausaram temporariamente.';
-            break;
-          }
-          if (err instanceof RateLimitError) {
-            sawPaymentOrRateLimit = true;
-            lastError = 'Muitos vídeos sendo animados ao mesmo tempo. Tentando provedor reserva…';
-            break;
-          }
-          if (err instanceof GatewayError) {
-            lastError = err.message || lastError;
-          } else if (err instanceof Error) {
-            lastError = err.message;
-          }
+      try {
+        const { submitOmniFirstVideo } = await import('@/lib/ai/omni-video.server');
+        const submitted = await submitOmniFirstVideo({
+          prompt,
+          aspectRatio: data.aspectRatio,
+          durationSeconds: 6,
+          imageBase64: image.bytesBase64Encoded,
+          imageMimeType: image.mimeType ?? 'image/jpeg',
+          negativePrompt,
+          preferHighRes: true,
+        });
+        jobId = submitted.jobId;
+      } catch (err) {
+        if (err instanceof PaymentRequiredError) {
+          sawPaymentOrRateLimit = true;
+          lastError = 'Os créditos de vídeo do gateway principal pausaram temporariamente.';
+        } else if (err instanceof RateLimitError) {
+          sawPaymentOrRateLimit = true;
+          lastError = 'Muitos vídeos sendo animados ao mesmo tempo. Tentando provedor reserva…';
+        } else if (err instanceof GatewayError) {
+          lastError = err.message || lastError;
+        } else if (err instanceof Error) {
+          lastError = err.message;
         }
       }
     }
