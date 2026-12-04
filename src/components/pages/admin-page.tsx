@@ -32,6 +32,7 @@ import {
 import { AdminAssistant } from "@/components/admin/admin-assistant";
 import { TechnicalMonitoring } from "@/components/admin/technical-monitoring";
 import { TokenReservePanel } from "@/components/admin/token-reserve-panel";
+import { AdminCreditSoundMonitor } from "@/components/admin/admin-credit-sound-monitor";
 import { AdminDashboardCockpit } from "@/components/admin/admin-dashboard-cockpit";
 import { AdminProductionPanel } from "@/components/admin/admin-production-panel";
 import { AdminClientsPanel } from "@/components/admin/admin-clients-panel";
@@ -667,6 +668,8 @@ function AdminContent() {
           </button>
         </div>
       </div>
+
+      <AdminCreditSoundMonitor onOpenReserve={() => router.push("/admin?tab=tokens")} />
 
       {error && (
         <div

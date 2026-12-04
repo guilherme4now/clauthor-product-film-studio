@@ -3145,6 +3145,130 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   transform:translateX(2px);
 }
 
+/* ── Admin audible API credit alert banner ── */
+.admin-credit-alert {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+  padding:12px 16px;
+  border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--warning) 42%,var(--border));
+  background:color-mix(in srgb,var(--warning) 10%,var(--surface));
+  margin-bottom:14px;
+}
+
+.admin-credit-alert.is-critical {
+  border-color:color-mix(in srgb,var(--signal) 48%,var(--border));
+  background:color-mix(in srgb,var(--signal) 10%,var(--surface));
+}
+
+.admin-credit-alert-body {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  color:var(--text);
+}
+
+.admin-credit-alert-body svg {
+  flex-shrink:0;
+  color:var(--warning);
+}
+
+.admin-credit-alert.is-critical .admin-credit-alert-body svg {
+  color:var(--signal);
+}
+
+.admin-credit-alert-body strong {
+  display:block;
+  font-size:12.5px;
+  font-weight:600;
+}
+
+.admin-credit-alert-body span {
+  display:block;
+  font-size:11.5px;
+  color:var(--text-2);
+}
+
+.admin-credit-alert-actions {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+
+/* ── Gentle, soft low-credit notification for signed-in users ── */
+.ms-soft-credit-toast {
+  position:fixed;
+  right:20px;
+  bottom:20px;
+  z-index:45;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  max-width:min(420px,calc(100vw - 32px));
+  padding:12px 14px;
+  border:1px solid var(--border-2);
+  border-radius:14px;
+  background:color-mix(in srgb,var(--surface) 94%,transparent);
+  backdrop-filter:blur(14px);
+  box-shadow:0 14px 36px rgba(0,0,0,.2);
+}
+
+.ms-soft-credit-dot {
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  flex-shrink:0;
+  background:var(--warning);
+}
+
+.ms-soft-credit-toast.is-critical .ms-soft-credit-dot {
+  background:var(--signal);
+}
+
+.ms-soft-credit-copy {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+  flex:1;
+}
+
+.ms-soft-credit-copy strong {
+  font-size:12px;
+  font-weight:600;
+  color:var(--text);
+}
+
+.ms-soft-credit-copy span {
+  font-size:11px;
+  line-height:1.4;
+  color:var(--text-3);
+}
+
+.ms-soft-credit-close {
+  display:grid;
+  place-items:center;
+  width:26px;
+  height:26px;
+  flex-shrink:0;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--text-3);
+  cursor:pointer;
+}
+
+.ms-soft-credit-close:hover {
+  background:var(--surface-2);
+  color:var(--text);
+}
+
+
 
 
 

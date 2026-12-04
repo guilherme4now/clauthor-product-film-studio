@@ -90,5 +90,46 @@ describe("suggestChatActions", () => {
 
     const brandKit = suggestChatActions("Onde salvo meu logo e brand kit?");
     expect(brandKit.some((a) => a.target === "account")).toBe(true);
+
+    const support = suggestChatActions("Preciso falar com o suporte sobre um chamado");
+    expect(support.some((a) => a.target === "support")).toBe(true);
+
+    // Excludes the view the user is already on
+    const alreadyInAccount = suggestChatActions("Onde salvo meu brand kit?", "", "account");
+    expect(alreadyInAccount.some((a) => a.target === "account")).toBe(false);
+  });
+});
+
+describe("credit-alerts evaluators", () => {
+  it("evaluates Admin API reserve warning and critical thresholds accurately", async () => {
+    const { evaluateAdminReserveStatus, evaluateUserCreditStatus } =
+      await import("@/lib/alerts/credit-alerts");
+
+    expect(
+      evaluateAdminReserveStatus({
+        reserveTotal: 1_000_000,
+        consumedTotal: 500_000,
+        available: 500_000,
+      }).level,
+    ).toBe("ok");
+    expect(
+      evaluateAdminReserveStatus({
+        reserveTotal: 1_000_000,
+        consumedTotal: 850_000,
+        available: 150_000,
+      }).level,
+    ).toBe("warning");
+    expect(
+      evaluateAdminReserveStatus({
+        reserveTotal: 1_000_000,
+        consumedTotal: 980_000,
+        available: 20_000,
+      }).level,
+    ).toBe("critical");
+
+    expect(evaluateUserCreditStatus({ tokenPercent: 50, credits: 5 }).level).toBe("ok");
+    expect(evaluateUserCreditStatus({ tokenPercent: 85, credits: 5 }).level).toBe("warning");
+    expect(evaluateUserCreditStatus({ tokenPercent: 97, credits: 5 }).level).toBe("critical");
+    expect(evaluateUserCreditStatus({ tokenPercent: 20, credits: 1 }).level).toBe("warning");
   });
 });

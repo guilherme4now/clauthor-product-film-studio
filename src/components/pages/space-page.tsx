@@ -87,6 +87,7 @@ import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions'
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
 import { suggestChatActions, type ChatActionTarget } from '@/lib/chat/chat-action-suggestions';
+import { evaluateUserCreditStatus } from '@/lib/alerts/credit-alerts';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
@@ -305,6 +306,7 @@ function SpaceContent() {
   const [homeUploading, setHomeUploading] = useState(false);
   const [homeUploadError, setHomeUploadError] = useState('');
   const [hiringError, setHiringError] = useState('');
+  const [softCreditAlertDismissed, setSoftCreditAlertDismissed] = useState(false);
   const [supportError, setSupportError] = useState('');
   const [ticketSuccess, setTicketSuccess] = useState(false);
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
@@ -1385,8 +1387,8 @@ function SpaceContent() {
                         ? conversationMessages[idx - 1].text
                         : '';
                     const guidedActions =
-                      message.role === 'assistant' && view === 'home'
-                        ? suggestChatActions(prevUserText, message.text)
+                      message.role === 'assistant'
+                        ? suggestChatActions(prevUserText, message.text, view)
                         : [];
                     const runGuidedAction = (target: ChatActionTarget) => {
                       if (target === 'studio-natal') { openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos'); return; }
@@ -1396,6 +1398,7 @@ function SpaceContent() {
                       if (target === 'reels') { openReelsInChat(); return; }
                       if (target === 'ad-video') { openAdTeamInChat(); return; }
                       if (target === 'whatsapp') { setShowWhatsappConnection(true); return; }
+                      if (target === 'support') { setShowSupport(true); return; }
                       setView(target);
                     };
                     return (
@@ -2640,6 +2643,47 @@ function SpaceContent() {
           </div>
         </div>
       )}
+      {(() => {
+        const userCreditAlert = evaluateUserCreditStatus({
+          tokenPercent,
+          credits: profile.credits,
+        });
+        if (softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account') {
+          return null;
+        }
+        return (
+          <aside
+            className={cn('ms-soft-credit-toast', `is-${userCreditAlert.level}`)}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="ms-soft-credit-dot" aria-hidden="true" />
+            <div className="ms-soft-credit-copy">
+              <strong>{userCreditAlert.title}</strong>
+              <span>{userCreditAlert.detail}</span>
+            </div>
+            <button
+              type="button"
+              className="teams-dir-cta is-outline"
+              onClick={() => {
+                setSoftCreditAlertDismissed(true);
+                setView('account');
+              }}
+            >
+              Recarregar
+            </button>
+            <button
+              type="button"
+              className="ms-soft-credit-close"
+              aria-label="Dispensar aviso"
+              onClick={() => setSoftCreditAlertDismissed(true)}
+            >
+              <X size={14} />
+            </button>
+          </aside>
+        );
+      })()}
+
       <ClauthorGuideOrb
         currentView={view}
         companyName={profile.company_name ?? ''}
