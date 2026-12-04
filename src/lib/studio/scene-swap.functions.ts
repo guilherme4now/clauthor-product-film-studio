@@ -5,13 +5,14 @@ import { getStudioFormatSpec } from '@/lib/studio/format-export';
 import { storageProvider } from '@/lib/ai/providers.server';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
+import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
 
 const sceneSwapSchema = z.object({
   sceneImageUrl: z.string().min(1),
   sceneStoragePath: z.string().max(400).optional(),
   sceneTitle: z.string().min(1).max(180),
   scenePrompt: z.string().min(1).max(2400),
-  subjectCategory: z.enum(['produto', 'familia', 'bebe', 'pet']),
+  subjectCategory: z.enum(['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet']),
   subjectImageBase64: z.string().min(20),
   subjectMimeType: z.string().min(3).max(60),
   outputFormat: z.enum(['reels', 'stories', 'feed-4-5', 'feed-1-1']).optional(),
@@ -19,9 +20,13 @@ const sceneSwapSchema = z.object({
   originUrl: z.string().url(),
 });
 
-const CATEGORY_DIRECTIVE: Record<'produto' | 'familia' | 'bebe' | 'pet', string> = {
+const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet', string> = {
   produto:
-    'Replace ONLY the featured product in Image 1 with the EXACT product from Image 2, preserving its label, typography, logo, shape, colors, cap/packaging and proportions faithfully.',
+    'Replace ONLY the featured product in Image 1 with the EXACT product from Image 2, preserving its label, typography, logo, shape, colors, cap/packaging, material reflections and proportions with 100% photographic fidelity.',
+  mulher:
+    'Replace ONLY the woman in Image 1 with the EXACT woman from Image 2. Strictly preserve her recognizable facial identity, facial structure, age, skin tone, eyes, natural skin microdetail, hairstyle and expression while fitting her naturally into the pose, wardrobe, lighting and composition of Image 1.',
+  homem:
+    'Replace ONLY the man in Image 1 with the EXACT man from Image 2. Strictly preserve his recognizable facial identity, facial structure, age, skin tone, eyes, beard/stubble (if any), natural skin microdetail, hairstyle and expression while fitting him naturally into the pose, wardrobe, lighting and composition of Image 1.',
   familia:
     'Place the exact people/family from Image 2 naturally into the scene of Image 1, preserving facial identity, expressions, lighting and composition.',
   bebe: 'Place the exact baby from Image 2 gently and naturally into the scene of Image 1, preserving facial features, lighting and soft studio aesthetics.',
@@ -187,18 +192,20 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     const aspectRatio = FORMAT_TO_ASPECT[targetFormat];
 
     const prompt = [
-      'You are the Clauthor Studio Creation Team (Art Director + Studio Lighting + Identity Preservation).',
+      'You are the Clauthor Studio Creation Team (Art Director + Studio Lighting + Strict Identity & Product Preservation).',
       `Image 1 is the target reference scene: "${data.sceneTitle}".`,
       `Scene art direction & swap instructions: ${data.scenePrompt}`,
       'Image 2 is the customer’s real uploaded photo.',
+      'REFERENCE IMAGE — STRICT PRESERVATION: Preserve the exact recognizable identity, facial structure, age, skin tone, hairstyle, expression, or product packaging/label from Image 2. Do not reshape faces, beautify into a different person, or invent new features.',
       'Keep the art direction, atmosphere, props, lighting, shadows, reflections and studio elegance of Image 1.',
       CATEGORY_DIRECTIVE[data.subjectCategory],
+      UNIVERSAL_PHOTOREALISM_DIRECTIVE,
       `CRITICAL ASPECT RATIO REQUIREMENT: Output MUST be natively framed in ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}). Extend or recompose the background/foreground naturally to fill the full ${aspectRatio} frame edge-to-edge without black bars, borders, or letterbox padding. ${formatSpec.promptDirective}`,
       data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
-      'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a photorealistic luxury studio artwork.',
+      'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a candid, high-resolution, physically plausible real photograph.',
     ]
       .filter(Boolean)
-      .join('\n');
+      .join('\n\n');
 
     const result = await generateImageWithFailover({
       prompt,

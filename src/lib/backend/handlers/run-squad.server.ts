@@ -630,7 +630,7 @@ Regras:
       });
       await insertRow(db, "agent_runs", {
         user_id: userId,
-        agent_slug: "squad",
+        agent_slug: squadId,
         input_preview: fullMessage.substring(0, 500),
         output_text: finalOutput.substring(0, 500),
         tokens_used: totalTokensUsed,

@@ -39,6 +39,8 @@ import {
 const SUBJECT_LABELS: Record<AlbumSubjectType, string> = {
   pet: 'Pets (Gato & Cachorro)',
   produto: 'Produto / Marca',
+  mulher: 'Mulher',
+  homem: 'Homem',
   familia: 'Família / Casal',
   bebe: 'Bebê / Infantil',
 };

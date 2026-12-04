@@ -1,4 +1,5 @@
 import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
+import { gatherLiveWebContext } from '@/lib/ai/web-search.server';
 import type { GeneralChatRequest, GeneralChatResult } from './general-assistant';
 
 function detectDeliverableCategory(message: string): string {
@@ -14,7 +15,20 @@ function detectDeliverableCategory(message: string): string {
   return 'geral';
 }
 
-function buildSystemPrompt(req: GeneralChatRequest): string {
+function buildAttachmentsBlock(req: GeneralChatRequest): string {
+  if (req.attachments && req.attachments.length > 0) {
+    const sections = req.attachments.map(
+      (att) => `--- CONTEÚDO DO ARQUIVO ANEXADO: ${att.name} ---\n${att.content.slice(0, 12_000)}`,
+    );
+    return `\nARQUIVOS ANEXADOS COM CONTEÚDO EXTRAÍDO (ANALISE O TEXTO REAL ABAIXO):\n${sections.join('\n\n')}`;
+  }
+  if (req.attachmentNames && req.attachmentNames.length > 0) {
+    return `\nARQUIVOS ANEXADOS NESTA CONVERSA:\n${req.attachmentNames.map((n) => `- ${n}`).join('\n')}`;
+  }
+  return '';
+}
+
+function buildSystemPrompt(req: GeneralChatRequest, webContextBlock: string): string {
   const brandLines = [
     req.brandContext?.brandName ? `Marca do usuário: ${req.brandContext.brandName}` : '',
     req.brandContext?.instagramHandle ? `Assinatura/Instagram: ${req.brandContext.instagramHandle}` : '',
@@ -43,9 +57,8 @@ function buildSystemPrompt(req: GeneralChatRequest): string {
     '- Nunca diga que não consegue ajudar com propostas, apresentações, textos ou estratégias — entregue o melhor material possível já na primeira resposta e ofereça 2 ajustes rápidos ao final se o usuário quiser personalizar.',
     '- Se o usuário também puder usar um estúdio visual da plataforma (ex.: criar fotos de produto no Álbum, Reels 9:16 ou Vídeo Publicitário), mencione em no máximo 1 linha discreta ao final apenas se fizer sentido real.',
     brandLines ? `\nCONTEXTO DA MARCA DO CLIENTE:\n${brandLines}` : '',
-    req.attachmentNames?.length
-      ? `\nARQUIVOS ANEXADOS NESTA CONVERSA:\n${req.attachmentNames.map((n) => `- ${n}`).join('\n')}`
-      : '',
+    buildAttachmentsBlock(req),
+    webContextBlock ? `\n${webContextBlock}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -55,7 +68,10 @@ export async function runGeneralChatAssistantServer(
   req: GeneralChatRequest,
 ): Promise<GeneralChatResult> {
   const category = detectDeliverableCategory(req.message);
-  const systemPrompt = buildSystemPrompt(req);
+  const webContext = await gatherLiveWebContext(req.message, {
+    forceWebSearch: req.webSearch,
+  });
+  const systemPrompt = buildSystemPrompt(req, webContext.contextBlock);
 
   const historyMessages = (req.history ?? [])
     .slice(-10)
@@ -77,7 +93,19 @@ export async function runGeneralChatAssistantServer(
 
   const res = await generateChatWithFailover({ messages });
   if (res.ok) {
-    return { ok: true, reply: res.text, category };
+    const sources = webContext.sources.map((s) => ({ title: s.title, url: s.url }));
+    let reply = res.text;
+    if (sources.length > 0 && !/fontes consultadas/i.test(reply)) {
+      const sourceLines = sources.map((s) => `- [${s.title}](${s.url})`).join('\n');
+      reply = `${reply}\n\n---\n### Fontes consultadas\n${sourceLines}`;
+    }
+    return {
+      ok: true,
+      reply,
+      category,
+      sources: sources.length > 0 ? sources : undefined,
+      usedWebSearch: sources.length > 0,
+    };
   }
   return { ok: false, error: res.error };
 }

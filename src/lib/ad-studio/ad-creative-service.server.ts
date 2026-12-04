@@ -9,6 +9,10 @@ import {
 } from '@/lib/ai/providers.server';
 import { clauthorKnowledgeService } from '@/lib/knowledge/knowledge-service.server';
 import {
+  INFLUENCER_VIDEO_NEGATIVE_PROMPT,
+  UNIVERSAL_PHOTOREALISM_DIRECTIVE,
+} from '@/lib/influencer-photorealism-prompt';
+import {
   BUILTIN_AD_PRESETS,
   EMPTY_AD_STUDIO_STORE,
   getAdFormatSpec,
@@ -632,11 +636,13 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     const formatSpec = getAdFormatSpec(project.briefing.formatId);
     const prompt = [
       project.briefing.videoPrompts[0] || '',
-      'STRICT PRODUCT FIDELITY: Preserve exact original product shape, colors, logo, packaging and printed label.',
+      'STRICT PRODUCT & IDENTITY FIDELITY: Preserve exact original product shape, colors, logo, packaging and printed label. If a human presenter or UGC creator appears, preserve believable facial structure, natural skin microdetail (subtle pores, realistic under-eye texture, never plastic/waxy/airbrushed), and anatomically natural eyes with realistic catchlights.',
+      UNIVERSAL_PHOTOREALISM_DIRECTIVE,
       'No generated on-screen subtitles, captions, watermarks or gibberish text.',
     ]
       .filter(Boolean)
-      .join(' ');
+      .join(' ')
+      .slice(0, 3800);
 
     // Load product reference image (infer JPEG/PNG via magic bytes or extension since storage may return octet-stream)
     let productImage: { bytesBase64Encoded: string; mimeType: string } | null = null;
@@ -680,6 +686,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       aspectRatio: formatSpec.veoAspectRatio,
       durationSeconds: veoDuration,
       productImage,
+      negativePrompt: INFLUENCER_VIDEO_NEGATIVE_PROMPT,
     });
 
     const now = nowIso();

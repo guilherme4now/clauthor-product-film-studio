@@ -1,6 +1,6 @@
 import { GALLERY_ITEMS } from '@/lib/studio-content';
 
-export type AlbumSubjectType = 'pet' | 'produto' | 'familia' | 'bebe';
+export type AlbumSubjectType = 'pet' | 'produto' | 'mulher' | 'homem' | 'familia' | 'bebe';
 export type PetSpeciesTag = 'both' | 'dog' | 'cat';
 
 export type StudioAlbumScene = {
@@ -97,6 +97,20 @@ export function buildDefaultSwapPrompt(input: {
       `Replace ONLY the featured product in Image 1 with the EXACT product from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
       'Preserve label typography, logo, shape, cap, colors, reflections and proportions with 100% fidelity.',
       'Keep the exact composition, lighting, shadows, props and commercial luxury art direction of Image 1. Photorealistic studio advertising photo, no watermarks.',
+    ].join(' ');
+  }
+
+  if (input.subjectType === 'mulher') {
+    return [
+      `Replace ONLY the woman in Image 1 with the EXACT woman from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Strictly preserve her recognizable identity, facial structure, age, skin tone, eyes, natural skin microdetail, hairstyle and expression while keeping the exact wardrobe, pose, lighting, props and editorial composition of Image 1.',
+    ].join(' ');
+  }
+
+  if (input.subjectType === 'homem') {
+    return [
+      `Replace ONLY the man in Image 1 with the EXACT man from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Strictly preserve his recognizable identity, facial structure, age, skin tone, eyes, beard/stubble (if any), natural skin microdetail, hairstyle and expression while keeping the exact wardrobe, pose, lighting, props and editorial composition of Image 1.',
     ].join(' ');
   }
 
@@ -306,29 +320,123 @@ const NATAL_PRODUCT_SWAP_PROMPTS: Record<string, string> = {
     'Replace ONLY the smiling boy sitting on Santa Claus’s lap in Image 1 with the exact person/child from Image 2 seated naturally and comfortably on Santa Claus’s lap in the brown velvet wingback armchair. Preserve 100% of the uploaded person’s real facial identity, hair, skin tone, smile and natural proportions while matching the warm golden holiday lighting and cozy shadows of Image 1. Keep Santa Claus’s joyful face, glasses, white beard, red velvet suit, white gloves, the decorated glowing Christmas tree, fireplace with stockings, wrapped gifts and cozy living room rug from Image 1 intact.',
 };
 
-export const BUILTIN_NATAL_SCENES: StudioAlbumScene[] = GALLERY_ITEMS.map((item) => {
-  const isProduct = item.categories.includes('Produtos');
-  const subjectType: AlbumSubjectType = isProduct ? 'produto' : 'familia';
-  return {
-    id: item.id,
-    title: item.title,
-    alt: item.alt,
-    src: item.src,
+export const BUILTIN_NATAL_PERSON_SCENES: StudioAlbumScene[] = [
+  {
+    id: 'natal-mulher-presentes-vermelho',
+    title: 'Editorial Vermelho · Pilha de Presentes',
+    alt: 'Mulher caminhando em estúdio vermelho natalino segurando pilha de presentes com laço de cetim e cercada por bolas de Natal gigantes.',
+    src: '/images/christmas/natal-mulher-presentes-vermelho.jpg',
     swapPrompt:
-      NATAL_PRODUCT_SWAP_PROMPTS[item.id] ??
-      buildDefaultSwapPrompt({
-        title: item.title,
-        alt: item.alt,
-        subjectType,
-        theme: 'Natal',
-      }),
-    subjectType,
-    categories: [...item.categories],
-    width: item.width,
-    height: item.height,
+      'Replace ONLY the woman in Image 1 with the EXACT woman from Image 2, keeping the exact walking pose holding the stacked cream gift boxes tied with crimson satin ribbon, wearing the crisp white blouse, red-and-cream striped trousers and nude heels. Strictly preserve the uploaded woman’s recognizable facial identity, facial structure, age, skin tone, natural skin microdetail, realistic eyes and hairstyle. Keep the vibrant crimson studio backdrop, giant red, gold glitter and pearl Christmas ornaments and dramatic studio lighting of Image 1.',
+    subjectType: 'mulher',
+    categories: ['Mulher', 'Natal', 'Editorial'],
     isBuiltIn: true,
-  };
-});
+  },
+  {
+    id: 'natal-mulher-poltrona-verde',
+    title: 'Editorial Esmeralda · Poltrona de Veludo',
+    alt: 'Mulher sentada em poltrona verde esmeralda com look natalino listrado e bolas gigantes pérola e veludo vermelho.',
+    src: '/images/christmas/natal-mulher-poltrona-verde.jpg',
+    swapPrompt:
+      'Replace ONLY the woman seated in the emerald velvet armchair in Image 1 with the EXACT woman from Image 2, preserving the confident seated pose, white shirt under red-and-white striped corset jumpsuit and nude heels. Strictly preserve the uploaded woman’s recognizable facial identity, facial structure, age, skin tone, natural skin microdetail, realistic eyes and hairstyle. Keep the deep emerald green studio background, giant red velvet ornament behind the chair, glossy pearl ornaments on the floor and rich editorial portrait lighting of Image 1.',
+    subjectType: 'mulher',
+    categories: ['Mulher', 'Natal', 'Luxo'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-mulher-miniaturas-arvore',
+    title: 'Magia de Natal · Miniaturas na Árvore',
+    alt: 'Mulher sentada no tapete com gorro de Papai Noel e suéter vermelho cercada por miniaturas mágicas dela mesma decorando a árvore e presentes.',
+    src: '/images/christmas/natal-mulher-miniaturas-arvore.jpg',
+    swapPrompt:
+      'Replace the central woman in Image 1 AND adapt the surrounding adorable miniature figurine versions of her to match the EXACT woman from Image 2 (preserving her real facial identity, hair color/style, skin tone and warm smile). Keep the cozy seated pose in red knit sweater, jeans, white sneakers and Santa hat in front of the glowing Christmas tree, fireplace with stockings, wrapped gifts and warm golden holiday lighting of Image 1.',
+    subjectType: 'mulher',
+    categories: ['Mulher', 'Natal', 'Criativo'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-mulher-grade-16-poses',
+    title: 'Mosaico 16 Poses Natalinas',
+    alt: 'Grade 4x4 com 16 retratos natalinos da mesma mulher usando suéter verde escuro com caneca, presentes, biscoito, guirlanda, luzes e neve.',
+    src: '/images/christmas/natal-mulher-grade-16-poses.jpg',
+    swapPrompt:
+      'Replace the woman in ALL 16 panels of the 4x4 Christmas portrait grid in Image 1 with the EXACT same woman from Image 2, maintaining strict facial identity consistency across every single panel while keeping each panel’s exact festive prop and pose (Santa hat, wrapped gift, hot cocoa mug, sunglasses, mini tree, reindeer antlers, gingerbread cookie, vinyl record, wreath, fairy lights, plaid scarf, vintage camera, gold ornament, stacked gifts, candy cane and falling snow). Keep the dark forest-green knit sweater and clean white grid dividers of Image 1.',
+    subjectType: 'mulher',
+    categories: ['Mulher', 'Natal', 'Estúdio'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-homem-enfeite-arvore',
+    title: 'Enfeite Natalino na Árvore',
+    alt: 'Homem transformado em enfeite natalino pendurado no galho da árvore com suéter de renas e luzes douradas ao fundo.',
+    src: '/images/christmas/natal-homem-enfeite-arvore.png',
+    swapPrompt:
+      'Replace ONLY the man’s face/head on the hanging Christmas tree ornament figurine in Image 1 with the EXACT man from Image 2, strictly preserving his recognizable facial identity, facial structure, age, skin tone, eyes, hair, beard/stubble (if any) and warm smile. Keep the playful bobblehead ornament proportions, golden hanging loop attached to the evergreen pine branch, red reindeer knit sweater, khaki pants, white sneakers, sparkling red/gold baubles, plaid bow and warm golden bokeh lights of Image 1.',
+    subjectType: 'homem',
+    categories: ['Homem', 'Natal', 'Criativo'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-homem-globo-neve',
+    title: 'Globo de Neve Natalino',
+    alt: 'Homem em miniatura dentro de um globo de neve iluminado com árvore de Natal, boneco de neve e presentes.',
+    src: '/images/christmas/natal-homem-globo-neve.png',
+    swapPrompt:
+      'Replace ONLY the man inside the glass Christmas snow globe in Image 1 with the EXACT man from Image 2, strictly preserving his recognizable facial identity, facial structure, age, skin tone, eyes, hair, beard/stubble (if any) and joyful expression. Keep the red reindeer knit sweater, dark jeans, white sneakers, crystal snow globe dome with falling snowflakes, lit Christmas tree, cheerful snowman, wrapped red and gold gifts and festive pine-and-ribbon wooden base of Image 1 (replace or remove the engraved plaque name if the user specifies another name, otherwise keep clean festive gold plaque without invented text).',
+    subjectType: 'homem',
+    categories: ['Homem', 'Natal', 'Criativo'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-homem-selfie-grinch',
+    title: 'Selfie Divertida · Modo Grinch',
+    alt: 'Selfie natalina bem-humorada de homem com gorro vermelho Grinch Mode entre um cavalo e o Grinch em frente à árvore branca iluminada.',
+    src: '/images/christmas/natal-homem-selfie-grinch.jpg',
+    swapPrompt:
+      'Replace ONLY the laughing man in the center of Image 1 with the EXACT man from Image 2, strictly preserving his recognizable facial identity, facial structure, age, skin tone, eyes, natural skin microdetail, teeth/smile and beard/stubble (if any). Keep the exact fun holiday selfie composition wearing the red "GRINCH MODE" beanie and cream sherpa hoodie with leather straps, flanked by the brown horse with tongue out on the left, the furry green Grinch in a cream hood on the right, and the glowing white Christmas tree behind them from Image 1.',
+    subjectType: 'homem',
+    categories: ['Homem', 'Natal', 'Divertido'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-casal-dupla-vermelho',
+    title: 'Retrato Natalino em Dupla',
+    alt: 'Retrato natalino de estúdio em dupla usando gorros de Papai Noel e suéteres vermelhos de renas combinando em fundo vermelho.',
+    src: '/images/christmas/natal-casal-dupla-vermelho.png',
+    swapPrompt:
+      'Replace the couple/people in Image 1 with the EXACT people from Image 2, strictly preserving each person’s recognizable facial identity, facial structure, age, skin tone, natural skin microdetail, realistic eyes, hair and warm holiday expressions. Keep the matching red reindeer Christmas knit sweaters, plush red-and-white Santa hats, warm studio portrait lighting and rich crimson backdrop of Image 1.',
+    subjectType: 'familia',
+    categories: ['Família', 'Natal', 'Estúdio'],
+    isBuiltIn: true,
+  },
+];
+
+export const BUILTIN_NATAL_SCENES: StudioAlbumScene[] = [
+  ...BUILTIN_NATAL_PERSON_SCENES,
+  ...GALLERY_ITEMS.map((item) => {
+    const isProduct = item.categories.includes('Produtos');
+    const subjectType: AlbumSubjectType = isProduct ? 'produto' : 'familia';
+    return {
+      id: item.id,
+      title: item.title,
+      alt: item.alt,
+      src: item.src,
+      swapPrompt:
+        NATAL_PRODUCT_SWAP_PROMPTS[item.id] ??
+        buildDefaultSwapPrompt({
+          title: item.title,
+          alt: item.alt,
+          subjectType,
+          theme: 'Natal',
+        }),
+      subjectType,
+      categories: [...item.categories],
+      width: item.width,
+      height: item.height,
+      isBuiltIn: true,
+    };
+  }),
+];
 
 export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
   {
@@ -351,7 +459,7 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     id: NATAL_ALBUM_ID,
     slug: 'natal-produtos',
     title: 'Álbum de Natal & Produtos',
-    subtitle: '25 cenários exclusivos de campanha natalina para substituir pelo seu produto + 5 retratos de família',
+    subtitle: 'Cenários exclusivos de Natal para Produtos, Mulher, Homem e Família com fotorrealismo extremo',
     theme: 'Natal',
     badge: 'Sazonal',
     subjectType: 'produto',
@@ -361,7 +469,7 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     isPublished: true,
     isBuiltIn: true,
     scenes: BUILTIN_NATAL_SCENES,
-    updatedAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-04T00:00:00.000Z',
   },
 ];
 

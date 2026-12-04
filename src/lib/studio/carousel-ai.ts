@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
 
 export const carouselCopyRequestSchema = z.object({
   topic: z.string().trim().min(2).max(280),
@@ -43,19 +44,19 @@ export function buildEditorialVisualPrompt(req: EditorialVisualRequest): string 
           : 'ultra-clean obsidian architectural minimalism, soft directional studio light, Apple and Leica industrial editorial photography';
 
   const base = [
-    `Create a vertical 4:5 editorial photograph for an Instagram carousel slide.`,
+    `Create an exceptionally photorealistic vertical 4:5 editorial photograph for an Instagram carousel slide.`,
     `Subject & scene: ${req.prompt}.`,
     `Art direction: ${styleCue}.`,
     `Composition: leave clean negative space in the lower third for editorial typography overlay.`,
     `CRITICAL RULE: ZERO text, ZERO letters, ZERO words, ZERO watermarks, ZERO logos rendered inside the image.`,
-    `Photorealistic, razor-sharp optics, 85mm lens depth of field, magazine-grade color grading.`,
+    UNIVERSAL_PHOTOREALISM_DIRECTIVE,
   ];
 
   if (req.referenceImage) {
     base.push(
-      `Use the attached reference photo as the exact real hero product/subject in the scene, preserving its exact shape, colors, label, and identity.`,
+      `REFERENCE IMAGE — STRICT PRESERVATION: Use the attached reference photo as the exact real hero product or person in the scene, strictly preserving facial identity, skin tone, hair, product shape, colors, label, and proportions without reshaping or inventing details.`,
     );
   }
 
-  return base.join(' ');
+  return base.join('\n\n');
 }

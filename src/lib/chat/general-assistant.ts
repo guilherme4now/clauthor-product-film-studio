@@ -5,6 +5,11 @@ export const generalChatHistoryItemSchema = z.object({
   text: z.string().min(1).max(6000),
 });
 
+export const generalChatAttachmentSchema = z.object({
+  name: z.string().min(1).max(160),
+  content: z.string().min(1).max(14_000),
+});
+
 export const generalChatRequestSchema = z.object({
   message: z.string().min(1).max(6000),
   history: z.array(generalChatHistoryItemSchema).max(16).optional(),
@@ -16,10 +21,18 @@ export const generalChatRequestSchema = z.object({
     })
     .optional(),
   attachmentNames: z.array(z.string().max(160)).max(8).optional(),
+  attachments: z.array(generalChatAttachmentSchema).max(6).optional(),
+  webSearch: z.boolean().optional(),
 });
 
 export type GeneralChatRequest = z.infer<typeof generalChatRequestSchema>;
 
 export type GeneralChatResult =
-  | { ok: true; reply: string; category: string }
+  | {
+      ok: true;
+      reply: string;
+      category: string;
+      sources?: Array<{ title: string; url: string }>;
+      usedWebSearch?: boolean;
+    }
   | { ok: false; error: string };

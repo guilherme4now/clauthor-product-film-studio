@@ -1,7 +1,10 @@
 
 import { useEffect, useState } from 'react';
-import { BookmarkCheck, Plus, Trash2, UserCheck } from 'lucide-react';
+import { useServerFn } from '@tanstack/react-start';
+import { BookmarkCheck, Camera, Check, Download, LoaderCircle, Plus, Trash2, UserCheck } from 'lucide-react';
 import type { InfluencerAnswers } from '@/lib/influencer-draft';
+import { supabase } from '@/lib/supabase';
+import { generateInfluencerPortrait } from '@/lib/studio/influencer-portrait.functions';
 import { InfluencerImageField } from './influencer-image-field';
 import { TextAreaField, TextField } from './influencer-fields';
 
@@ -24,6 +27,16 @@ interface Props {
 export function InfluencerProfileStep({ value, referencePath, onChange, onReferenceChange }: Props) {
   const [savedList, setSavedList] = useState<SavedInfluencer[]>([]);
   const [savedNotice, setSavedNotice] = useState('');
+  const runPortraitGen = useServerFn(generateInfluencerPortrait);
+  const [portraitScene, setPortraitScene] = useState('');
+  const [portraitLighting, setPortraitLighting] = useState('soft daylight');
+  const [portraitFraming, setPortraitFraming] = useState('head-and-shoulders');
+  const [portraitStyle, setPortraitStyle] = useState('editorial portrait');
+  const [portraitDetail, setPortraitDetail] = useState('high');
+  const [generatingPortrait, setGeneratingPortrait] = useState(false);
+  const [portraitPreview, setPortraitPreview] = useState<string | null>(null);
+  const [portraitError, setPortraitError] = useState('');
+  const [applyingPortrait, setApplyingPortrait] = useState(false);
 
   useEffect(() => {
     try {
@@ -167,6 +180,180 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
           if (!path) set('realPersonAuthorized', false);
         }}
       />
+
+      <div className="infl-saved-box" style={{ gap: 10 }}>
+        <div className="infl-saved-head">
+          <div>
+            <strong style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Camera size={14} /> Foto hiper-realista da Influencer (85mm)
+            </strong>
+            <p style={{ fontSize: 11, margin: '2px 0 0', opacity: 0.78 }}>
+              {referencePath
+                ? 'Preserva rigorosamente o rosto, pele e identidade da imagem enviada.'
+                : 'Modo automático: gera uma influencer realista com poros sutis, olhar natural e iluminação fotográfica.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="ds-btn ds-btn-primary ds-btn-sm"
+            disabled={generatingPortrait}
+            onClick={async () => {
+              setGeneratingPortrait(true);
+              setPortraitError('');
+              try {
+                let referenceImageDataUrl: string | undefined;
+                if (referencePath) {
+                  const { data: blob } = await supabase.storage.from('squad-attachments').download(referencePath);
+                  if (blob) {
+                    referenceImageDataUrl = await new Promise<string>((resolve, reject) => {
+                      const reader = new FileReader();
+                      reader.onload = () => resolve(String(reader.result || ''));
+                      reader.onerror = () => reject(new Error('Falha ao ler imagem de referência.'));
+                      reader.readAsDataURL(blob);
+                    });
+                  }
+                }
+                const personaParts = [
+                  value.gender === 'woman' ? 'mulher adulta' : value.gender === 'man' ? 'homem adulto' : 'criador(a) adulto(a) natural',
+                  value.age ? `${value.age} anos` : '',
+                  value.skinTone ? `tom de pele ${value.skinTone}` : '',
+                  value.hair ? `cabelo ${value.hair}` : '',
+                  value.eyes ? `olhos ${value.eyes}` : '',
+                  value.appearance || '',
+                  value.clothing ? `vestindo ${value.clothing}` : '',
+                  value.extraDetails || '',
+                ].filter(Boolean);
+                const res = await runPortraitGen({
+                  data: {
+                    referenceImageDataUrl,
+                    personaDescription: personaParts.join(', ') || undefined,
+                    scene: portraitScene.trim() || undefined,
+                    lighting: portraitLighting,
+                    cameraFraming: portraitFraming,
+                    imageStyle: portraitStyle,
+                    detailLevel: portraitDetail,
+                    aspectRatio: '4:5',
+                  },
+                });
+                if (!res.ok) {
+                  setPortraitError(res.error);
+                  return;
+                }
+                setPortraitPreview(res.image);
+              } catch (err) {
+                setPortraitError(err instanceof Error ? err.message : 'Não foi possível gerar a foto agora.');
+              } finally {
+                setGeneratingPortrait(false);
+              }
+            }}
+          >
+            {generatingPortrait ? <><LoaderCircle size={13} className="ms-spinner" /> Gerando…</> : <><Camera size={13} /> Gerar foto realista</>}
+          </button>
+        </div>
+
+        <details className="infl-advanced" style={{ marginTop: 2 }}>
+          <summary>Ajustar cenário, luz e lente <span>opcional</span></summary>
+          <div className="infl-advanced-body">
+            <TextField
+              label="Cenário / roupa / estilo"
+              value={portraitScene}
+              onChange={setPortraitScene}
+              placeholder={referencePath ? 'Deixe vazio para preservar a foto enviada' : 'Ex.: quarto iluminado, café moderno ou estúdio clean'}
+              optional
+            />
+            <div className="infl-grid">
+              <label className="time-exec-label">
+                <span>Iluminação</span>
+                <select value={portraitLighting} onChange={(e) => setPortraitLighting(e.target.value)}>
+                  <option value="soft daylight">Luz natural suave (soft daylight)</option>
+                  <option value="golden hour">Golden hour</option>
+                  <option value="studio softbox">Estúdio softbox</option>
+                  <option value="window natural light">Luz natural de janela</option>
+                  <option value="warm indoor ambient">Ambiente interno acolhedor</option>
+                </select>
+              </label>
+              <label className="time-exec-label">
+                <span>Enquadramento</span>
+                <select value={portraitFraming} onChange={(e) => setPortraitFraming(e.target.value)}>
+                  <option value="head-and-shoulders">Rosto e ombros</option>
+                  <option value="close-up">Close-up</option>
+                  <option value="medium portrait">Plano médio</option>
+                  <option value="full body">Corpo inteiro</option>
+                </select>
+              </label>
+              <label className="time-exec-label">
+                <span>Estilo fotográfico</span>
+                <select value={portraitStyle} onChange={(e) => setPortraitStyle(e.target.value)}>
+                  <option value="editorial portrait">Retrato editorial</option>
+                  <option value="lifestyle photo">Foto lifestyle</option>
+                  <option value="beauty campaign">Campanha de beleza</option>
+                  <option value="candid selfie">Selfie natural</option>
+                </select>
+              </label>
+              <label className="time-exec-label">
+                <span>Nível de detalhe</span>
+                <select value={portraitDetail} onChange={(e) => setPortraitDetail(e.target.value)}>
+                  <option value="high">Alto (recomendado)</option>
+                  <option value="natural">Natural</option>
+                  <option value="extreme but realistic">Extremo mas realista</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        {portraitError && <small style={{ color: 'var(--signal)', fontSize: 11.5 }}>{portraitError}</small>}
+
+        {portraitPreview && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 4 }}>
+            <img
+              src={portraitPreview}
+              alt="Prévia hiper-realista da Influencer de IA"
+              style={{ width: '100%', maxWidth: 280, borderRadius: 14, border: '1px solid var(--border)', objectFit: 'cover' }}
+            />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                className="ds-btn ds-btn-primary ds-btn-sm"
+                disabled={applyingPortrait}
+                onClick={async () => {
+                  setApplyingPortrait(true);
+                  setPortraitError('');
+                  try {
+                    const { data: sessionData } = await supabase.auth.getSession();
+                    const userId = sessionData.session?.user?.id;
+                    if (!userId) throw new Error('Faça login para salvar a foto da influencer.');
+                    const blob = await (await fetch(portraitPreview)).blob();
+                    const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+                    const storagePath = `${userId}/influencer-ref-${Date.now()}.${ext}`;
+                    const { error: uploadErr } = await supabase.storage
+                      .from('squad-attachments')
+                      .upload(storagePath, blob, { contentType: blob.type || 'image/png', upsert: false });
+                    if (uploadErr) throw new Error('Não foi possível salvar a foto gerada.');
+                    onReferenceChange(storagePath);
+                    set('realPersonAuthorized', true);
+                    setSavedNotice('Foto hiper-realista definida como rosto oficial da Influencer!');
+                    setTimeout(() => setSavedNotice(''), 3500);
+                  } catch (err) {
+                    setPortraitError(err instanceof Error ? err.message : 'Erro ao aplicar foto.');
+                  } finally {
+                    setApplyingPortrait(false);
+                  }
+                }}
+              >
+                {applyingPortrait ? <LoaderCircle size={12} className="ms-spinner" /> : <Check size={12} />} Usar como rosto oficial
+              </button>
+              <a
+                href={portraitPreview}
+                download="influencer-ia-clauthor.png"
+                className="ds-btn ds-btn-secondary ds-btn-sm"
+              >
+                <Download size={12} /> Baixar foto
+              </a>
+            </div>
+          </div>
+        )}
+      </div>
 
       {referencePath && (
         <label className="infl-check">

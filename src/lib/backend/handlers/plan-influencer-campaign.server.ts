@@ -43,7 +43,8 @@ Regras obrigatórias:
 - Para 4s: apenas 1 cena e no maximo 7 palavras faladas no total. Para 6s: no maximo 2 cenas e 11 palavras. Para 8s: no maximo 2 cenas e 15 palavras.
 - A soma das duracoes das cenas precisa ser exatamente a duracao escolhida. Prefira uma tomada continua, gestos naturais e uma acao de produto clara.
 - Nao proponha legendas, textos na tela, nomes sobrepostos ou logotipos gerados. A chamada final sera usada na legenda da publicacao, nao como texto no video.
-- Descreva aparencia natural, pele realista, maos anatomicamente corretas e movimento suave; evite poses estaticas, cortes abruptos e mudancas de identidade ou embalagem.
+- Descreva aparencia fotografica hiper-realista (como retrato profissional 85mm full-frame): pele humana autentica com poros sutis, textura natural sob os olhos, olhos anatomicamente naturais com iris detalhada e brilho plausivel, cabelos/cilios reais, maos anatomicamente corretas e movimento suave; nunca estética plastica, airbrushed, filtro de beleza ou CGI.
+- Quando houver imagem de referencia da influenciadora anexada, preserve rigorosamente a identidade reconhecivel, estrutura facial, idade, tom de pele, cabelo e caracteristicas naturais da pessoa enviada, sem remodelar o rosto nem transforma-la em outra pessoa.
 - O roteiro deve ser aprovado pelo usuario antes de gerar o video.
 - O campo de perfil informa apenas uma preferencia: se estiver como auto, os agentes devem escolher a melhor identidade para o produto e o publico; se estiver como mulher ou homem, respeite essa escolha.
 - Nome, idade e detalhes visuais vazios devem ser criados pelos agentes de forma coerente, sem pedir ao usuario para preencher mais campos.

@@ -12,7 +12,7 @@ import {
   upsertStudioAlbumServer,
 } from './albums-catalog.server';
 
-const subjectEnum = z.enum(['pet', 'produto', 'familia', 'bebe']);
+const subjectEnum = z.enum(['pet', 'produto', 'mulher', 'homem', 'familia', 'bebe']);
 const petSpeciesEnum = z.enum(['both', 'dog', 'cat']);
 
 export const getPublishedStudioAlbums = createServerFn({ method: 'GET' })

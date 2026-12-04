@@ -18,6 +18,10 @@ import {
   startDirectGoogleVeoJob,
 } from '@/lib/ai/ai-failover.server';
 import {
+  INFLUENCER_VIDEO_NEGATIVE_PROMPT,
+  UNIVERSAL_PHOTOREALISM_DIRECTIVE,
+} from '@/lib/influencer-photorealism-prompt';
+import {
   ALBUM_VIDEO_CREDITS_COST,
   INFLUENCER_VIDEO_CREDITS_COST,
 } from '@/lib/billing/pricing-catalog';
@@ -154,7 +158,7 @@ function parseDataUrl(dataUrl: string): VeoInlineMedia | null {
 
 export function buildAlbumVideoPrompt(input: {
   sceneTitle: string;
-  subjectCategory: 'produto' | 'familia' | 'bebe' | 'pet';
+  subjectCategory: 'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet';
   motionStyle: AlbumMotionStyle;
   customNote?: string;
 }): string {
@@ -167,15 +171,16 @@ export function buildAlbumVideoPrompt(input: {
         : 'Preserve 100% of facial identities, expressions and natural human proportions with gentle realistic movement.';
 
   return [
-    `Animate this exact reference photograph ("${input.sceneTitle}") into a fluid, photorealistic luxury commercial video starting directly from the supplied image.`,
+    `Animate this exact reference photograph ("${input.sceneTitle}") into an exceptionally photorealistic, fluid luxury commercial video starting directly from the supplied image.`,
     preset.directive,
     subjectLock,
     'PURE CLEAN FRAME: Never add text overlays, subtitles, watermarks, borders, logos or UI icons. Keep natural optics, smooth 24fps cinema cadence and realistic shadows.',
+    UNIVERSAL_PHOTOREALISM_DIRECTIVE,
     input.customNote?.trim() ? `Extra direction: ${input.customNote.trim()}` : '',
   ]
     .filter(Boolean)
     .join(' ')
-    .slice(0, 2400);
+    .slice(0, 3400);
 }
 
 export const getAlbumVideoBalance = createServerFn({ method: 'GET' })
@@ -198,7 +203,7 @@ export const getAlbumVideoBalance = createServerFn({ method: 'GET' })
 const startSchema = z.object({
   imageDataUrl: z.string().min(40).max(16_000_000),
   sceneTitle: z.string().min(1).max(180),
-  subjectCategory: z.enum(['produto', 'familia', 'bebe', 'pet']),
+  subjectCategory: z.enum(['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet']),
   aspectRatio: z.enum(['9:16', '16:9']).default('9:16'),
   motionStyle: z.enum(['magic-christmas', 'cinematic', 'studio-orbit', 'reveal']).default('magic-christmas'),
   customNote: z.string().max(240).optional(),
@@ -244,8 +249,7 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
       motionStyle: data.motionStyle,
       customNote: data.customNote,
     });
-    const negativePrompt =
-      'text, subtitles, captions, watermark, border, frame, UI overlay, morphed product, unreadable distorted label, changed packaging, glitch, jitter, abrupt cut';
+    const negativePrompt = INFLUENCER_VIDEO_NEGATIVE_PROMPT;
 
     let jobId: string | null = null;
     let lastError = 'Não foi possível iniciar a animação de vídeo agora.';

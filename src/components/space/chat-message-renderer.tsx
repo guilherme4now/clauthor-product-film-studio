@@ -1,9 +1,14 @@
 import { useState, type ReactNode } from 'react';
-import { Check, Copy, Download } from 'lucide-react';
+import { Check, Copy, FileSpreadsheet, FileText, Printer } from 'lucide-react';
+import {
+  exportDeliverableAsExcel,
+  exportDeliverableAsPdf,
+  exportDeliverableAsWord,
+} from '@/lib/chat/export-deliverable';
 
 function renderInline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const regex = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|`[^`]+`)/g;
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -13,7 +18,24 @@ function renderInline(text: string): ReactNode[] {
       parts.push(text.slice(lastIdx, match.index));
     }
     const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (token.startsWith('[')) {
+      const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+      if (linkMatch) {
+        parts.push(
+          <a
+            key={key++}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: 'var(--text)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+          >
+            {linkMatch[1]}
+          </a>,
+        );
+      } else {
+        parts.push(token);
+      }
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
     } else if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(<code key={key++} className="ms-inline-code">{token.slice(1, -1)}</code>);
@@ -159,26 +181,6 @@ export function parseMessageBlocks(raw: string): ParsedBlock[] {
   return blocks;
 }
 
-function downloadMarkdownDeliverable(raw: string): void {
-  const firstHeading = raw.match(/^#{1,4}\s+(.+)$/m)?.[1] ?? 'documento-clauthor';
-  const slug = firstHeading
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 48) || 'documento-clauthor';
-  const blob = new Blob([raw], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${slug}.md`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
 /**
  * ChatGPT / Manus-grade structured message renderer with clean headings,
  * step timelines, tables, callouts, slide dividers, copy & 1-click export.
@@ -301,16 +303,38 @@ export function ChatMessageBody({
           <span>{copied ? 'Copiado' : 'Copiar'}</span>
         </button>
         {isExportableDocument && (
-          <button
-            type="button"
-            className="ms-prose-copy-btn"
-            onClick={() => downloadMarkdownDeliverable(text)}
-            aria-label="Baixar documento em Markdown"
-            title="Baixar documento (.md)"
-          >
-            <Download size={12} />
-            <span>Baixar documento</span>
-          </button>
+          <>
+            <button
+              type="button"
+              className="ms-prose-copy-btn"
+              onClick={() => exportDeliverableAsPdf(text)}
+              aria-label="Exportar como PDF"
+              title="Salvar / imprimir como PDF"
+            >
+              <Printer size={12} />
+              <span>PDF</span>
+            </button>
+            <button
+              type="button"
+              className="ms-prose-copy-btn"
+              onClick={() => exportDeliverableAsWord(text)}
+              aria-label="Exportar como Word"
+              title="Baixar documento Word (.doc)"
+            >
+              <FileText size={12} />
+              <span>Word</span>
+            </button>
+            <button
+              type="button"
+              className="ms-prose-copy-btn"
+              onClick={() => exportDeliverableAsExcel(text)}
+              aria-label="Exportar como Excel"
+              title="Baixar planilha Excel (.csv)"
+            >
+              <FileSpreadsheet size={12} />
+              <span>Excel</span>
+            </button>
+          </>
         )}
       </div>
     </div>

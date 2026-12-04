@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
 
 /** Max product photo size accepted for album image generation (data URL chars). */
 export const MAX_PRODUCT_DATA_URL = 7_000_000;
@@ -34,17 +35,18 @@ const SCENES = [
   'cena noturna sofisticada com reflexos e brilho',
 ];
 
-/** Prompt for one album scene; always keeps the uploaded product identical. */
+/** Prompt for one album scene; always keeps the uploaded product/subject identical with ultra-photorealism. */
 export function buildAlbumScenePrompt(req: AlbumImageRequest): string {
   const scene = req.sceneHint?.trim() || SCENES[req.sceneIndex % SCENES.length];
   const formatLine = FORMAT_PROMPT_LABEL[req.outputFormat ?? 'feed-4-5'];
   return [
-    `Crie uma foto publicitária profissional, ${formatLine}, usando EXATAMENTE o produto da imagem enviada.`,
-    'Preserve fielmente forma, cores, rótulo, logotipo e proporções do produto. Não invente outro produto nem altere textos da embalagem.',
-    `Cena ${req.sceneIndex + 1} de ${req.sceneCount}: ${scene}.`,
+    `Crie uma fotografia editorial/publicitária excepcionalmente fotorrealista, ${formatLine}, usando EXATAMENTE o produto ou pessoa da imagem de referência enviada.`,
+    'REFERENCE IMAGE — STRICT PRESERVATION: Preserve fielmente identidade, estrutura facial (se houver pessoa), forma, cores, rótulo, logotipo, textura e proporções exatas da imagem enviada. Nunca invente outro produto, não altere textos da embalagem e não deforme rostos ou mãos.',
+    `SCENE (${req.sceneIndex + 1} de ${req.sceneCount}): ${scene}.`,
     req.theme ? `Tema visual: ${req.theme}.` : '',
     req.style ? `Estilo: ${req.style}.` : '',
     req.instruction ? `Pedido do cliente: ${req.instruction}.` : '',
-    'Sem texto sobreposto, sem marca d’água. Qualidade de campanha de marca premium.',
-  ].filter(Boolean).join('\n');
+    UNIVERSAL_PHOTOREALISM_DIRECTIVE,
+    'Sem texto sobreposto, sem marca d’água. Qualidade de fotografia real capturada por fotógrafo profissional.',
+  ].filter(Boolean).join('\n\n');
 }

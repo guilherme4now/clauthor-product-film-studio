@@ -55,6 +55,14 @@ import { AD_STUDIO_AGENTS } from '@/lib/ad-studio/types';
 import { ChatTeamSelector } from '@/components/space/chat-team-selector';
 import { ClauthorLivingOrb } from '@/components/space/animated-agent-icon';
 import { ChatMessageBody } from '@/components/space/chat-message-renderer';
+import { TeamsDirectoryView } from '@/components/space/teams-directory-view';
+import {
+  HistoryRunsView,
+  mergeHistoryRuns,
+  type AgentRunRow,
+  type HistoryRun,
+  type SquadRunRow,
+} from '@/components/space/history-runs-view';
 import {
   buildChatTeamCatalog,
   buildTeamArrivalMessage,
@@ -77,6 +85,7 @@ import {
 } from '@/lib/studio/albums-catalog';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
+import { extractAttachmentText } from '@/lib/chat/attachment-extract';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
@@ -130,7 +139,7 @@ type Profile = {
   full_name: string; company_name: string; company_segment: string; company_size: string;
   role: 'member' | 'admin'; plan: string; tokens_used: number; tokens_limit: number; credits: number;
 };
-type Run = { id: string; agent_slug: string; status: string; created_at: string; input_preview?: string | null };
+type Run = HistoryRun;
 type TeamStepResult = { agentSlug: string; agentName: string; output: string; tokensUsed: number; status: string };
 type RunTeamResponse = {
   executionId?: string; squadId?: string; squadName?: string; status?: string;
@@ -171,14 +180,6 @@ const readView = (raw: string | null): View => {
 };
 
 type AgentCategory = 'all' | 'active' | 'creative' | 'marketing' | 'legal';
-
-const AGENT_CATEGORY_FILTERS: Array<{ id: AgentCategory; label: string }> = [
-  { id: 'all', label: 'Todos' },
-  { id: 'active', label: 'Meus Ativos' },
-  { id: 'creative', label: 'Criação & Vídeo' },
-  { id: 'marketing', label: 'Vendas & Ads' },
-  { id: 'legal', label: 'Jurídico & Gestão' },
-];
 
 const CREATIVE_TEAM_IDS = new Set([
   'squad-seasonal-studio', 'squad-influencer-ia', 'squad-reels-ia', 'squad-videos',
@@ -299,7 +300,7 @@ function SpaceContent() {
   const [liveTasks, setLiveTasks] = useState<Array<{ agent_name: string; status: string; description: string; output_data: string | null }>>([]);
   const [copiedResult, setCopiedResult] = useState(false);
   const [homeDragOver, setHomeDragOver] = useState(false);
-  const [homeAttachments, setHomeAttachments] = useState<Array<{ name: string; path: string; size: number; preview?: string; kind?: 'image' | 'video' | 'file' }>>([]);
+  const [homeAttachments, setHomeAttachments] = useState<Array<{ name: string; path: string; size: number; preview?: string; kind?: 'image' | 'video' | 'file'; extractedText?: string }>>([]);
   const [homeUploading, setHomeUploading] = useState(false);
   const [homeUploadError, setHomeUploadError] = useState('');
   const [hiringError, setHiringError] = useState('');
@@ -492,7 +493,8 @@ function SpaceContent() {
       const { error } = await supabase.storage.from('squad-attachments').upload(path, file, { contentType: file.type, upsert: false });
       if (error) throw new Error('Não foi possível enviar o arquivo. Tente novamente.');
       const kind = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : 'file';
-      setHomeAttachments((prev) => [...prev, { name: file.name, path, size: file.size, kind, preview: kind === 'file' ? undefined : URL.createObjectURL(file) }]);
+      const extractedText = kind === 'file' ? await extractAttachmentText(file).catch(() => '') : '';
+      setHomeAttachments((prev) => [...prev, { name: file.name, path, size: file.size, kind, preview: kind === 'file' ? undefined : URL.createObjectURL(file), extractedText: extractedText || undefined }]);
     } catch (err) {
       setHomeUploadError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
     } finally {
@@ -575,9 +577,10 @@ function SpaceContent() {
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData.session) { navigate('/login'); return; }
     const userId = sessionData.session.user.id;
-    const [profileResult, runsResult, teamSettingsResult, subsResult, whatsappResult, accessResult] = await Promise.all([
+    const [profileResult, squadRunsResult, agentRunsResult, teamSettingsResult, subsResult, whatsappResult, accessResult] = await Promise.all([
       supabase.from('company_profiles').select('full_name, company_name, company_segment, company_size, role, plan, tokens_used, tokens_limit, credits').eq('id', userId).maybeSingle(),
-      supabase.from('agent_runs').select('id, agent_slug, status, created_at, input_preview').eq('user_id', userId).order('created_at', { ascending: false }).limit(20),
+      supabase.from('squad_runs').select('id, squad_config_id, status, created_at, request_text, final_output, error_message, total_tokens').eq('user_id', userId).order('created_at', { ascending: false }).limit(30),
+      supabase.from('agent_runs').select('id, agent_slug, status, created_at, input_preview, output_text, tokens_used').eq('user_id', userId).order('created_at', { ascending: false }).limit(30),
       supabase.from('squad_settings').select('squad_id, is_active'),
       supabase.from('user_squad_subscriptions').select('squad_id, status').eq('user_id', userId),
       supabase.from('whatsapp_connections').select('status').eq('user_id', userId).maybeSingle(),
@@ -586,7 +589,12 @@ function SpaceContent() {
     if (accessResult) setWorkspaceAccess(accessResult);
     if (profileResult.error) { setError('Não foi possível carregar seu espaço agora.'); setLoading(false); return; }
     setProfile(profileResult.data as Profile | null);
-    setRuns((runsResult.data as Run[]) ?? []);
+    setRuns(
+      mergeHistoryRuns(
+        (squadRunsResult.data as SquadRunRow[] | null) ?? [],
+        (agentRunsResult.data as AgentRunRow[] | null) ?? [],
+      ),
+    );
     setTeamSettings((teamSettingsResult.data as TeamSetting[]) ?? []);
     setTeamSubs((subsResult.data as TeamSubscription[]) ?? []);
     const { data: customRows } = await supabase
@@ -991,9 +999,13 @@ function SpaceContent() {
             defaultCta: brandKit.defaultCta || undefined,
           },
           attachmentNames: homeAttachments.map((a) => a.name),
+          attachments: homeAttachments
+            .filter((a) => a.extractedText && a.extractedText.trim().length > 0)
+            .map((a) => ({ name: a.name, content: a.extractedText! })),
         },
       });
       if (res.ok && res.reply) {
+        setHomeAttachments([]);
         addConversationMessage('assistant', res.reply);
         return;
       }
@@ -1737,33 +1749,27 @@ function SpaceContent() {
                       <button
                         type="button"
                         className="ms-visual-studio-card"
-                        onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')}
-                        title="Substituir pelo seu gato ou cachorro em 9 cenários exclusivos"
+                        onClick={openInfluencerInChat}
+                        title="Crie sua Influencer de IA hiper-realista com foto de referência ou no automático"
                       >
-                        <div className="ms-photo-fan" aria-hidden="true">
+                        <div className="ms-photo-portrait" aria-hidden="true">
                           <img
-                            src="/images/pets/pet-bolas-natal-gato.jpg"
+                            src="/images/influencer/influencer-destaque.png"
                             alt=""
-                            className="ms-photo-fan-back"
                             loading="lazy"
-                          />
-                          <img
-                            src="/images/pets/pet-bengalas-neve-cachorro.jpg"
-                            alt=""
-                            className="ms-photo-fan-front"
-                            loading="lazy"
+                            decoding="async"
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">9 CENÁRIOS</span>
-                          <strong>Álbum de Pets</strong>
-                          <span>Seu gato ou cachorro em cenários de estúdio</span>
+                          <span className="ms-visual-studio-kicker">ULTRA REALISMO</span>
+                          <strong>Influencer de IA</strong>
+                          <span>Com sua foto ou no automático — pele e olhar reais</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
                     </div>
 
-                    {/* Crisp tactile creation dock for Video, Carrossel IA, Reels, Influencer and extra albums */}
+                    {/* Crisp tactile creation dock for Video, Carrossel IA, Reels, Pets and extra albums */}
                     <div className="ms-create-dock" role="group" aria-label="Criar agora no chat">
                       <button type="button" className="ms-create-chip" onClick={openCreativesInChat} title="Criar carrosséis com fotografia IA, anúncios e cards editoriais">
                         <IconGridCanvas size={14} strokeWidth={1.55} />
@@ -1777,9 +1783,9 @@ function SpaceContent() {
                         <IconContactSheet size={14} strokeWidth={1.55} />
                         <span>Reels 9:16</span>
                       </button>
-                      <button type="button" className="ms-create-chip" onClick={openInfluencerInChat} title="Criar foto ou vídeo com apresentador Influencer IA">
-                        <IconIdentityMark size={14} strokeWidth={1.55} />
-                        <span>Influencer IA</span>
+                      <button type="button" className="ms-create-chip" onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')} title="Seu gato ou cachorro em 9 cenários exclusivos">
+                        <IconPetMark size={14} strokeWidth={1.55} />
+                        <span>Álbum de Pets</span>
                       </button>
                       {extraAdminAlbums.slice(0, 3).map((album) => (
                         <button
@@ -2068,87 +2074,21 @@ function SpaceContent() {
             </Suspense>
           )}
 
-          {/* ── Unified Times de IA view (Agentes + Explorar) ── */}
+          {/* ── Minimalist Times de IA directory ── */}
           {view === 'agents' && (
-            <div className="ms-agents-view">
-              {checkoutFeedback && (
-                <div className={checkoutFeedback.type === 'success' ? 'auth-success' : 'ms-chat-error'} style={{ marginBottom: 14 }}>
-                  {checkoutFeedback.text}
-                </div>
-              )}
-              <div className="ms-agents-toolbar">
-                <div className="ms-agents-search">
-                  <Search size={15} aria-hidden="true" />
-                  <input type="text" aria-label="Buscar times ou especialidades" placeholder="Buscar times ou especialidades..." value={agentSearch} onChange={(e) => setAgentSearch(e.target.value)} />
-                </div>
-                <div className="ms-agents-filters" role="tablist" aria-label="Filtrar times por categoria">
-                  {AGENT_CATEGORY_FILTERS.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={agentCategory === cat.id}
-                      className={cn('ms-agents-filter-pill', agentCategory === cat.id && 'is-active')}
-                      onClick={() => setAgentCategory(cat.id)}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="ms-agents-grid">
-                {allTeams.map((team) => {
-                  const need = needs.find((n) => n.squadId === team.id);
-                  const isSubscribed = subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio);
-                  const soon = Boolean(team.comingSoon) && !hasFullAccess;
-                  const Icon = team.icon;
-                  const teamCat = getTeamCategory(team.id);
-                  if (agentCategory === 'active' && !isSubscribed) return null;
-                  if (agentCategory !== 'all' && agentCategory !== 'active' && teamCat !== agentCategory) return null;
-                  const searchLower = agentSearch.toLowerCase();
-                  const matchesSearch = !agentSearch ||
-                    team.name.toLowerCase().includes(searchLower) ||
-                    (need?.title ?? '').toLowerCase().includes(searchLower) ||
-                    (need?.description ?? '').toLowerCase().includes(searchLower) ||
-                    team.agents.some((a) => a.name.toLowerCase().includes(searchLower) || a.role.toLowerCase().includes(searchLower));
-                  if (!matchesSearch) return null;
-                  return (
-                    <div key={team.id} className={cn('ms-agent-card', !isSubscribed && 'is-locked', soon && 'is-soon')} style={{ ['--agent-accent' as string]: team.accent }}>
-                      <div className="ms-agent-card-head">
-                        <span className="ms-agent-card-icon"><Icon size={18} /></span>
-                        <div className="ms-agent-card-info">
-                          <h3>{need?.title ?? team.name}</h3>
-                          <span className="ms-agent-card-status">{soon ? <><Clock size={11} /> Em breve</> : isSubscribed ? <><CheckCircle2 size={11} /> Ativo</> : <><Lock size={11} /> Não contratado</>}</span>
-                        </div>
-                      </div>
-                      <p className="ms-agent-card-desc">{need?.description ?? team.description}</p>
-                      <div className="ms-agent-card-roster">
-                        {team.agents.slice(0, 6).map((a) => (
-                          <span key={a.name} className="ms-agent-card-chip" title={a.role}>{a.name}</span>
-                        ))}
-                        {team.agents.length > 6 && <span className="ms-agent-card-chip">+{team.agents.length - 6}</span>}
-                      </div>
-                      <div className="ms-agent-card-footer">
-                        <span className="ms-agent-card-meta">{team.usesReelsStudio ? `${team.agents.length} agentes · Disponível para teste` : soon ? `${team.agents.length} agentes · Em breve` : `${team.agents.length} agentes · R$ ${team.price}/mês`}</span>
-                        {soon ? (
-                          <button className="ms-agent-card-btn ms-agent-card-btn-outline" disabled>
-                            <Clock size={13} /> Em breve
-                          </button>
-                        ) : isSubscribed ? (
-                          <button className="ms-agent-card-btn" onClick={() => openTeam(team)}>
-                            Iniciar <ArrowRight size={13} />
-                          </button>
-                        ) : (
-                          <button className="ms-agent-card-btn ms-agent-card-btn-outline" onClick={() => setHiringTeam(team)}>
-                            Ativar trial
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <TeamsDirectoryView
+              teams={allTeams}
+              subscribedTeamIds={subscribedTeamIds}
+              hasFullAccess={hasFullAccess}
+              search={agentSearch}
+              onSearchChange={setAgentSearch}
+              category={agentCategory}
+              onCategoryChange={setAgentCategory}
+              getTeamCategory={getTeamCategory}
+              onOpenTeam={openTeam}
+              onHireTeam={(team) => setHiringTeam(team)}
+              checkoutFeedback={checkoutFeedback}
+            />
           )}
 
           {/* ── History + Unified Creatives Library & Global Brand Kit view ── */}
@@ -2212,55 +2152,17 @@ function SpaceContent() {
                   onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }}
                 />
               ) : (
-                <>
-                  <div className="ms-history-search">
-                    <Search size={15} aria-hidden="true" />
-                    <input type="text" aria-label="Buscar conversas" placeholder="Buscar por assunto ou time..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />
-                  </div>
-                  {runs.length === 0 ? (
-                    <div className="ms-recent-empty" style={{ padding: '44px 16px' }}>
-                      <MessageSquare size={22} />
-                      <p>Nenhuma conversa ainda. Volte ao chat e envie sua primeira solicitação.</p>
-                      <button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('home')}>Ir para o chat</button>
-                    </div>
-                  ) : (
-                    <div className="ms-history-list">
-                      {runs
-                        .filter((r) => {
-                          if (!historySearch.trim()) return true;
-                          const team = allTeams.find((s) => s.id === r.agent_slug);
-                          const need = needs.find((n) => n.squadId === r.agent_slug);
-                          const haystack = `${need?.title ?? ''} ${team?.name ?? ''} ${r.input_preview ?? ''} ${r.agent_slug}`.toLowerCase();
-                          return haystack.includes(historySearch.toLowerCase());
-                        })
-                        .map((run) => {
-                          const team = allTeams.find((s) => s.id === run.agent_slug);
-                          const need = needs.find((n) => n.squadId === run.agent_slug);
-                          const Icon = team?.icon ?? MessageSquare;
-                          const preview = run.input_preview ?? need?.title ?? run.agent_slug;
-                          const statusLabel = run.status === 'completed' ? 'Concluído' : run.status === 'error' ? 'Erro' : run.status === 'running' ? 'Em andamento' : run.status;
-                          return (
-                            <div key={run.id} className="ms-history-item">
-                              <span className="ms-history-icon" style={{ ['--accent' as string]: team?.accent ?? '#a1a1aa' }}><Icon size={15} /></span>
-                              <div className="ms-history-body">
-                                <div className="ms-history-top">
-                                  <strong>{need?.title ?? team?.name ?? run.agent_slug}</strong>
-                                  <span className={cn('ms-history-status', run.status === 'completed' && 'is-done', run.status === 'error' && 'is-error')}>{statusLabel}</span>
-                                </div>
-                                <span className="ms-history-preview">{preview.length > 100 ? preview.slice(0, 100) + '…' : preview}</span>
-                                <span className="ms-history-time">{formatRelative(run.created_at)} · {new Date(run.created_at).toLocaleDateString('pt-BR')}</span>
-                              </div>
-                              {need && subscribedTeamIds.has(need.squadId) && (
-                                <button className="ms-history-continue" onClick={() => selectNeed(need)}>
-                                  <RefreshCw size={12} /> Continuar
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                    </div>
-                  )}
-                </>
+                <HistoryRunsView
+                  runs={runs}
+                  search={historySearch}
+                  onSearchChange={setHistorySearch}
+                  allTeams={allTeams}
+                  needs={needs}
+                  subscribedTeamIds={subscribedTeamIds}
+                  onOpenTeam={openTeam}
+                  onSelectNeed={selectNeed}
+                  onGoToChat={() => setView('home')}
+                />
               )}
             </div>
           )}

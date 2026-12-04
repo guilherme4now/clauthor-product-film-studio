@@ -21,6 +21,7 @@ import {
   Smartphone,
   Square,
   SquareStop,
+  User,
   Users,
   Video,
   X,
@@ -242,9 +243,11 @@ const SUBJECT_OPTIONS: Array<{
   hint: string;
   icon: typeof Package;
 }> = [
-  { id: 'pet', label: 'Pets (Gato ou Cachorro)', hint: 'Substitui pelo seu pet mantendo cada detalhe', icon: PawPrint },
   { id: 'produto', label: 'Produto (Pacote Completo)', hint: 'Dispara todos os cenários com seu produto', icon: Package },
-  { id: 'familia', label: 'Família', hint: 'Casais, pais e filhos, retratos', icon: Users },
+  { id: 'mulher', label: 'Mulher (Ensaio Natal)', hint: 'Substitui pela sua foto nos cenários femininos', icon: User },
+  { id: 'homem', label: 'Homem (Ensaio Natal)', hint: 'Substitui pela sua foto nos cenários masculinos', icon: User },
+  { id: 'familia', label: 'Família / Casal', hint: 'Casais, pais e filhos, retratos', icon: Users },
+  { id: 'pet', label: 'Pets (Gato ou Cachorro)', hint: 'Substitui pelo seu pet mantendo cada detalhe', icon: PawPrint },
   { id: 'bebe', label: 'Bebê', hint: 'Ensaio temático e campanhas infantis', icon: Baby },
 ];
 
@@ -264,6 +267,8 @@ function buildReadyCaption(sceneTitle: string, category: SubjectCategory, format
   };
   const hookByCat: Record<SubjectCategory, string> = {
     produto: `Campanha especial: ${sceneTitle}.`,
+    mulher: `Ensaio especial de Natal — ${sceneTitle}.`,
+    homem: `Ensaio especial de Natal — ${sceneTitle}.`,
     familia: `Momentos que merecem ficar para sempre — ${sceneTitle}.`,
     bebe: `Um registro cheio de carinho e delicadeza: ${sceneTitle}.`,
     pet: `Quem resiste a essa fofura em ${sceneTitle}?`,
@@ -398,7 +403,7 @@ export function SeasonalStudioPanel({
     initialAlbumId === NATAL_ALBUM_ID ? 'produto' : 'pet',
   );
   const [petFilter, setPetFilter] = useState<'all' | 'dog' | 'cat'>('all');
-  const [natalFilter, setNatalFilter] = useState<'produto' | 'familia' | 'all'>('produto');
+  const [natalFilter, setNatalFilter] = useState<'produto' | 'mulher' | 'homem' | 'familia' | 'all'>('produto');
   const [outputFormat, setOutputFormat] = useState<StudioOutputFormat>('reels');
   const [deliverAllFormats, setDeliverAllFormats] = useState(false);
 
@@ -618,9 +623,12 @@ export function SeasonalStudioPanel({
       return albumScenes.filter((scene) => !scene.referenceSpecies || scene.referenceSpecies === petFilter);
     }
     if (activeAlbum?.id === NATAL_ALBUM_ID && natalFilter !== 'all') {
-      return albumScenes.filter((scene) =>
-        natalFilter === 'produto' ? scene.subjectType === 'produto' : scene.subjectType !== 'produto',
-      );
+      return albumScenes.filter((scene) => {
+        if (natalFilter === 'produto') return scene.subjectType === 'produto';
+        if (natalFilter === 'mulher') return scene.subjectType === 'mulher';
+        if (natalFilter === 'homem') return scene.subjectType === 'homem';
+        return scene.subjectType === 'familia' || scene.subjectType === 'bebe';
+      });
     }
     return albumScenes;
   }, [activeAlbum?.id, activeAlbum?.subjectType, albumScenes, natalFilter, petFilter]);
@@ -1282,6 +1290,14 @@ export function SeasonalStudioPanel({
                           const prodAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
                           if (prodAlbum) setSelectedAlbumId(prodAlbum.id);
                           setNatalFilter('produto');
+                        } else if (opt.id === 'mulher') {
+                          const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID);
+                          if (natalAlbum) setSelectedAlbumId(natalAlbum.id);
+                          setNatalFilter('mulher');
+                        } else if (opt.id === 'homem') {
+                          const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID);
+                          if (natalAlbum) setSelectedAlbumId(natalAlbum.id);
+                          setNatalFilter('homem');
                         } else {
                           const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID);
                           if (natalAlbum) setSelectedAlbumId(natalAlbum.id);
@@ -1308,7 +1324,9 @@ export function SeasonalStudioPanel({
                   placeholder={
                     isPetMode
                       ? 'Ex.: é um gato siamês, manter olhos azuis e coleira vermelha...'
-                      : 'Ex.: luz dourada de Natal, manter rótulo nítido, clima premium...'
+                      : subject === 'homem' || subject === 'mulher'
+                        ? 'Ex.: manter sorriso natural, cabelo e traços exatos da foto enviada...'
+                        : 'Ex.: luz dourada de Natal, manter rótulo nítido, clima premium...'
                   }
                 />
               </label>
@@ -1322,7 +1340,13 @@ export function SeasonalStudioPanel({
                 <div className="seas-guide-beacon" role="note">
                   <ArrowDown size={12} />
                   <span>
-                    {isPetMode ? 'Coloque a foto do seu pet aqui' : 'Coloque a foto do seu produto aqui'}
+                    {isPetMode
+                      ? 'Coloque a foto do seu pet aqui'
+                      : subject === 'homem'
+                        ? 'Coloque a foto do homem aqui'
+                        : subject === 'mulher'
+                          ? 'Coloque a foto da mulher aqui'
+                          : 'Coloque a foto do seu produto aqui'}
                   </span>
                 </div>
               )}
@@ -2098,8 +2122,16 @@ export function SeasonalStudioPanel({
                         label: `Produtos (${albumScenes.filter((s) => s.subjectType === 'produto').length})`,
                       },
                       {
+                        id: 'mulher',
+                        label: `Mulher (${albumScenes.filter((s) => s.subjectType === 'mulher').length})`,
+                      },
+                      {
+                        id: 'homem',
+                        label: `Homem (${albumScenes.filter((s) => s.subjectType === 'homem').length})`,
+                      },
+                      {
                         id: 'familia',
-                        label: `Família (${albumScenes.filter((s) => s.subjectType !== 'produto').length})`,
+                        label: `Família (${albumScenes.filter((s) => s.subjectType === 'familia' || s.subjectType === 'bebe').length})`,
                       },
                       { id: 'all', label: `Todos (${albumScenes.length})` },
                     ] as const
@@ -2110,7 +2142,10 @@ export function SeasonalStudioPanel({
                       role="tab"
                       aria-selected={natalFilter === f.id}
                       className={`seas-filter-chip ${natalFilter === f.id ? 'is-active' : ''}`}
-                      onClick={() => setNatalFilter(f.id)}
+                      onClick={() => {
+                        setNatalFilter(f.id);
+                        if (f.id !== 'all') setSubject(f.id);
+                      }}
                     >
                       {f.label}
                     </button>

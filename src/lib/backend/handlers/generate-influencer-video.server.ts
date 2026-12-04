@@ -8,6 +8,10 @@ import {
   pollDirectGoogleVeoJob,
   startDirectGoogleVeoJob,
 } from "@/lib/ai/ai-failover.server";
+import {
+  buildInfluencerVideoPrompt,
+  INFLUENCER_VIDEO_NEGATIVE_PROMPT,
+} from "@/lib/influencer-photorealism-prompt";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -41,27 +45,6 @@ function json(body: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-}
-
-function buildPrompt(plan: Record<string, unknown> | null, brief: Record<string, unknown> | null, durationSeconds: number): string {
-  const criadora = plan?.['criadora'] as Record<string, string> | undefined;
-  const roteiro = plan?.['roteiro'] as Record<string, unknown> | undefined;
-  const scenes = (roteiro?.['cenas'] as Record<string, string>[]) ?? [];
-  const sceneText = scenes
-    .map((scene) => `${scene['acao'] ?? ""}${scene['fala'] ? ` Speaks naturally to camera in Brazilian Portuguese: "${scene['fala']}"` : ""}. Expression: ${scene['expressao'] ?? "warm, natural, engaging"}.`)
-    .join(" ");
-  const prompt = [
-    `Create a pure, clean, full-frame ${durationSeconds}-second ${brief?.['format'] === "horizontal" ? "horizontal 16:9" : "vertical 9:16"} raw camera video of an adult presenter speaking naturally to camera while presenting the exact product from the reference photo.`,
-    "PURE CLEAN FRAME — ABSOLUTE RULE: Render ONLY raw, clean, full-bleed camera footage of the person and the physical product. NEVER add ANY text, subtitles, captions, banners, lower-thirds, floating icons, social media buttons, heart/like icons, badges, stickers, price tags, picture-in-picture frames, borders, split-screens, or graphic overlays around or over the video. The ONLY readable text allowed anywhere in the frame is the original printed label on the physical product itself.",
-    "REALISM & OPTICS: Real human skin texture with natural pores, 35mm f/1.8 natural depth of field, soft natural daylight, authentic eye contact with the lens, subtle natural handheld camera feel, realistic blinking and hand anatomy, natural lip-synced Brazilian Portuguese audio, zero CGI gloss.",
-    "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: naturally hold or bring into frame the exact physical product from the supplied reference image. Preserve its exact packaging shape, proportions, colors, label, and printed branding; never redesign, rename, replace, or morph it.",
-    criadora ? `Presenter persona: ${criadora['nome']}, ${criadora['aparencia']}. Personality: ${criadora['personalidade']}.` : "",
-    brief?.['description'] ? `Scene direction: ${String(brief['description'])}.` : "",
-    roteiro?.['gancho'] ? `Opening action: ${String(roteiro['gancho'])}` : "",
-    sceneText,
-    "Clean background with soft natural bokeh, zero UI graphics, zero borders, pure studio-grade camera video.",
-  ].filter(Boolean).join(" ");
-  return prompt.slice(0, 3500);
 }
 
 type GatewayVideoJob = {
@@ -124,8 +107,7 @@ function toHiggsfieldImage(img: VeoInlineMedia | null): { base64: string; mimeTy
 
 async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia): Promise<string> {
   const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
-  const negativePrompt =
-    "text, subtitles, captions, titles, banners, ribbons, lower thirds, UI overlays, social media icons, TikTok icons, Instagram buttons, heart icons, emojis, stickers, floating badges, price tags, picture-in-picture, frames, borders, split screen, graphic design elements, watermarks, changed packaging, changed logo, deformed hands, extra fingers, face morphing, identity changes, waxy skin, mannequin, jitter, abrupt cuts";
+  const negativePrompt = INFLUENCER_VIDEO_NEGATIVE_PROMPT;
 
   const attempts: Array<{ model: "google/veo-3.1-fast" | "google/veo-3.1-lite"; resolution: "1080p" | "720p" }> = [
     { model: VEO_MODEL, resolution: durationSeconds === 8 ? "1080p" : "720p" },
@@ -262,11 +244,12 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
     created_at: new Date().toISOString(),
   };
 
-  const prompt = buildPrompt(
-    campaign.plan as Record<string, unknown> | null,
-    campaign.brief as Record<string, unknown> | null,
+  const prompt = buildInfluencerVideoPrompt({
+    plan: campaign.plan as Record<string, unknown> | null,
+    brief: campaign.brief as Record<string, unknown> | null,
     durationSeconds,
-  );
+    hasInfluencerReference: Boolean(influencerFaceImage),
+  });
   const format = String((campaign.brief as Record<string, unknown> | null)?.['format'] ?? "vertical");
 
   try {

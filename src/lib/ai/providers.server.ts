@@ -19,6 +19,7 @@ import {
   shouldPreferGoogleAIStudio,
   startDirectGoogleVeoJob,
 } from '@/lib/ai/ai-failover.server';
+import { INFLUENCER_VIDEO_NEGATIVE_PROMPT } from '@/lib/influencer-photorealism-prompt';
 
 export type ProviderAvailability = {
   text: { ready: boolean; provider: string; model: string };
@@ -425,9 +426,7 @@ export const videoGenerationProvider: VideoGenerationProvider = {
       };
     }
 
-    const baseNegative =
-      request.negativePrompt ||
-      'distorted product logo, altered packaging, misspelled brand label, watermarks, low quality, deformed hands, jitter';
+    const baseNegative = request.negativePrompt || INFLUENCER_VIDEO_NEGATIVE_PROMPT;
 
     // 1080p on Veo 3.1 strictly requires 8s; 720p works reliably across all durations & aspect ratios.
     const primaryResolution: '720p' | '1080p' = request.durationSeconds === 8 ? '1080p' : '720p';
