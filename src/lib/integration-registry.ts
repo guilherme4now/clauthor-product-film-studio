@@ -78,7 +78,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Google AI Studio (Gemini — Fotos, Chat & Vídeos)',
     category: 'ai',
     description:
-      'Conecte sua chave do Google AI Studio (aistudio.google.com) para usar chat/roteiros no tier grátis (Gemini Flash) e fotos Nano Banana (~US$ 0,03/foto) como motor PRINCIPAL — sem depender dos tokens do Lovable.',
+      'Conecte sua chave do Google AI Studio (aistudio.google.com) para usar chat/roteiros e fotos em alta definição como motor PRINCIPAL — economizando os créditos do motor padrão ClauThor.',
     icon: 'sparkles',
     docsUrl: 'https://aistudio.google.com/apikey',
     fields: [
@@ -90,7 +90,7 @@ export const integrationRegistry: IntegrationDef[] = [
         isSecret: true,
         placeholder: 'AIza...',
         helpText:
-          'Crie em aistudio.google.com/apikey. Texto/Chat/Roteiros rodam grátis no Gemini Flash; para fotos (Nano Banana) e Veo via API, ative o faturamento (Billing) na sua conta AI Studio.',
+          'Crie em aistudio.google.com/apikey. Texto/Chat/Roteiros rodam grátis; para fotos e vídeos via API própria, ative o faturamento (Billing) na sua conta AI Studio.',
       },
       {
         key: 'routing_mode',
@@ -101,15 +101,15 @@ export const integrationRegistry: IntegrationDef[] = [
         options: [
           {
             value: 'primary',
-            label: 'Google AI Studio como PRINCIPAL (economiza tokens Lovable)',
+            label: 'Google AI Studio como PRINCIPAL (economiza créditos do motor padrão)',
           },
           {
             value: 'backup',
-            label: 'Lovable AI Gateway primeiro e Google AI Studio como reserva',
+            label: 'Motor ClauThor Padrão primeiro e Google AI Studio como reserva',
           },
         ],
         helpText:
-          'No modo PRINCIPAL, fotos de álbuns, chat, propostas, Reels e vídeos vão primeiro para o Google AI Studio; o Lovable entra apenas como rede de segurança automática.',
+          'No modo PRINCIPAL, fotos de álbuns, chat, propostas, Reels e vídeos vão primeiro para o Google AI Studio; o Motor ClauThor Padrão entra apenas como rede de segurança automática.',
       },
       {
         key: 'image_model',
@@ -172,7 +172,7 @@ export const integrationRegistry: IntegrationDef[] = [
     edgeFunction: 'run-squad',
     implemented: true,
     notes:
-      'Ao salvar sua API Key do Google AI Studio em modo PRINCIPAL, o app passa a usar sua chave diretamente para fotos, chat, roteiros e vídeos — com failover automático para Groq/OpenRouter/Lovable se houver pico.',
+      'Ao salvar sua API Key do Google AI Studio em modo PRINCIPAL, o app passa a usar sua chave diretamente para fotos, chat, roteiros e vídeos — com failover automático para Groq/OpenRouter/Motor Padrão se houver pico.',
   },
   {
     id: 'higgsfield_video',
@@ -194,7 +194,7 @@ export const integrationRegistry: IntegrationDef[] = [
           { value: 'seedance-2.5', label: 'Seedance 2.5 (Realismo + Lip-Sync / Vlog)' },
           { value: 'kling-2.5', label: 'Kling 2.5 (Movimento Cinematográfico)' },
           { value: 'genjutsu', label: 'Higgsfield Genjutsu (Ultra Realista)' },
-          { value: 'veo-fallback', label: 'Manter Veo 3.1 (Google) como padrão' },
+          { value: 'veo-fallback', label: 'Manter Motor de Vídeo ClauThor como padrão' },
         ],
         helpText: 'Modelo usado automaticamente pelo Time de Influencer IA quando a chave estiver ativa.',
       },
@@ -218,7 +218,7 @@ export const integrationRegistry: IntegrationDef[] = [
     envVars: ['OPENAI_API_KEY'],
     edgeFunction: 'manage-integration',
     implemented: true,
-    notes: 'Entra automaticamente na sequência de failover (Lovable → Google Gemini → OpenAI → OpenRouter → DeepSeek → Groq).',
+    notes: 'Entra automaticamente na sequência de failover (Motor Padrão → Google Gemini → OpenAI → OpenRouter → DeepSeek → Groq).',
   },
   {
     id: 'openrouter',

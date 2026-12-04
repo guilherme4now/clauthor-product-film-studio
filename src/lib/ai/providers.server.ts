@@ -683,18 +683,18 @@ export function getProvidersAvailability(): ProviderAvailability {
   const hasGatewayKey = Boolean(process.env.LOVABLE_API_KEY?.trim());
   const hasGoogleKey = Boolean(process.env.GOOGLE_AI_STUDIO_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim());
   return {
-    text: { ready: hasGatewayKey, provider: 'Lovable AI Gateway · Google Gemini', model: TEXT_MODEL },
-    vision: { ready: hasGatewayKey, provider: 'Lovable AI Gateway · Gemini Vision & OCR', model: VISION_MODEL },
-    embeddings: { ready: hasGatewayKey, provider: 'Lovable AI Gateway · Gemini Embedding', model: EMBEDDING_MODEL },
+    text: { ready: hasGatewayKey, provider: 'Clauthor AI Engine · Texto', model: TEXT_MODEL },
+    vision: { ready: hasGatewayKey, provider: 'Clauthor AI Engine · Visão & OCR', model: VISION_MODEL },
+    embeddings: { ready: hasGatewayKey, provider: 'Clauthor AI Engine · Memória Semântica', model: EMBEDDING_MODEL },
     video: {
       ready: hasGatewayKey,
       provider: 'Clauthor Cinema Engine',
       model: VIDEO_MODEL,
       note: hasGatewayKey
         ? 'Pronto para renderizar vídeos comerciais (9:16 e 16:9 com áudio nativo).'
-        : 'Configure LOVABLE_API_KEY no servidor para habilitar renderização real de vídeo.',
+        : 'Motor de renderização de vídeo aguardando ativação no servidor.',
     },
-    speech: { ready: hasGatewayKey, provider: 'Lovable AI Gateway · Gemini TTS', model: SPEECH_MODEL },
+    speech: { ready: hasGatewayKey, provider: 'Clauthor AI Engine · Voz', model: SPEECH_MODEL },
     music: musicProvider.getStatus(),
     storage: { ready: Boolean(process.env.SUPABASE_URL), bucket: STORAGE_BUCKET },
     googleAiStudioKeyConfigured: hasGoogleKey,

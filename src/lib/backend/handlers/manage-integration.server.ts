@@ -241,7 +241,7 @@ export async function handler(req: Request): Promise<Response> {
             resetProviderCooldowns();
             const modeLabel =
               routingMode === "backup"
-                ? "Reserva automática (Lovable primeiro)"
+                ? "Reserva automática (Motor ClauThor Padrão primeiro)"
                 : "PRINCIPAL (fotos, chat, roteiros e vídeos priorizam Google AI Studio)";
             const msg = `Google AI Studio conectado e validado! Modo ativo: ${modeLabel}.`;
             await markIntegrationConfigured(integrationId);
@@ -263,7 +263,7 @@ export async function handler(req: Request): Promise<Response> {
         }
 
         if (lovableGatewayKey) {
-          const msg = "Sem chave própria do Google AI Studio — operando via Lovable AI Gateway. Cole sua API Key de aistudio.google.com/apikey acima para usar Google AI Studio como principal.";
+          const msg = "Sem chave própria do Google AI Studio — operando via Motor ClauThor Padrão. Cole sua API Key de aistudio.google.com/apikey acima para usar Google AI Studio como principal.";
           await markIntegrationConfigured(integrationId);
           await userClient.rpc("update_integration_test_result", {
             p_id: integrationId, p_status: "success", p_message: msg,
@@ -273,7 +273,7 @@ export async function handler(req: Request): Promise<Response> {
           });
         }
 
-        const msg = "Cole uma API Key do Google AI Studio (aistudio.google.com/apikey) ou configure LOVABLE_API_KEY no servidor.";
+        const msg = "Cole uma API Key do Google AI Studio (aistudio.google.com/apikey) ou ative o Motor ClauThor Padrão no servidor.";
         await userClient.rpc("update_integration_test_result", {
           p_id: integrationId, p_status: "failed", p_message: msg,
         });

@@ -57,7 +57,7 @@ function videoGatewayError(error: unknown, fallback: string): Error {
   if (error instanceof RateLimitError) return new Error("Muitos vídeos sendo gerados ao mesmo tempo. Espere um pouco e tente de novo.");
   if (error instanceof PaymentRequiredError) {
     return new Error(
-      "Os créditos de IA do Lovable AI Gateway acabaram neste workspace. Recarregue o saldo de AI/Cloud no painel do Lovable para gerar vídeos (seus créditos do app foram estornados).",
+      "O motor de vídeo atingiu o limite temporário de processamento. Seus créditos foram estornados automaticamente — tente novamente em instantes ou fale com o suporte.",
     );
   }
   if (error instanceof GatewayError) {

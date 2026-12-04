@@ -640,7 +640,7 @@ async function generateImagePassOnce(input: {
       ok: false,
       code: 'payment_required',
       error: hasAnyBackup
-        ? `Os provedores de imagem configurados atingiram o limite ou precisam de faturamento ativo (${state.lastError || 'verifique Google AI Studio / Lovable em Admin → Integrações'}).`
+        ? `Os motores de imagem atingiram o limite temporário ou precisam de faturamento ativo (${state.lastError || 'verifique os motores de IA em Admin → Integrações'}).`
         : 'Os créditos de IA acabaram e nenhuma chave reserva (Google AI Studio, OpenRouter ou OpenAI) está ativa. Salve sua chave do Google AI Studio em Admin → Integrações.',
     };
   }
@@ -733,7 +733,7 @@ async function tryLovableChat(
         state.lastError = error.message;
         break;
       }
-      state.lastError = error instanceof Error ? error.message : 'erro Lovable Gateway';
+      state.lastError = error instanceof Error ? error.message : 'erro no motor principal de IA';
     }
   }
   return null;
