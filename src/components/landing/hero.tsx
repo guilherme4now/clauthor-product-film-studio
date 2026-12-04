@@ -344,9 +344,17 @@ export function Hero() {
         </div>
 
         <div className="hero-solutions-layout">
-          {/* Left: steady copy + CTA (zero vertical shifting) */}
-          <div className="hero-solutions-copy">
-            <p className="hero-eyebrow">{variant.eyebrow}</p>
+          {/* Left: steady copy + CTA with subtle minimalist entrance */}
+          <motion.div
+            className="hero-solutions-copy"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <p className="hero-eyebrow hero-eyebrow-pill">
+              <span className="hero-eyebrow-dot" aria-hidden="true" />
+              {variant.eyebrow}
+            </p>
             <h1 className="hero-solutions-title">
               {variant.title[0]}
               <br />
@@ -364,10 +372,15 @@ export function Hero() {
             </div>
 
             <p className="hero-solutions-disclaimer">{bundle.ui.disclaimer}</p>
-          </div>
+          </motion.div>
 
           {/* Right: team artwork above the compact fixed-height simulation panel */}
-          <div className="hero-solutions-visual-stack">
+          <motion.div
+            className="hero-solutions-visual-stack"
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+          >
             <div className="hero-solutions-team-visual public-dark-section" aria-hidden="true">
               <img src={solutionsTeamImage.url} alt="" />
             </div>
@@ -448,7 +461,7 @@ export function Hero() {
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 

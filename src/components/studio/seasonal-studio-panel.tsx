@@ -276,6 +276,30 @@ function buildReadyCaption(sceneTitle: string, category: SubjectCategory, format
   return `${hookByCat[category]}\n\nChame no direct ou no WhatsApp para saber mais!\n\n${formatTag[format]}`;
 }
 
+/** Picks up to `max` unique, non-repeating scenes (deduplicated by id, image src, and normalized title). */
+function selectUniqueBestScenes<T extends { id: string; src: string; title: string }>(
+  scenes: T[],
+  max = 15,
+): T[] {
+  const seenIds = new Set<string>();
+  const seenSrcs = new Set<string>();
+  const seenTitles = new Set<string>();
+  const unique: T[] = [];
+
+  for (const scene of scenes) {
+    const normTitle = scene.title.trim().toLowerCase();
+    if (seenIds.has(scene.id) || seenSrcs.has(scene.src) || seenTitles.has(normTitle)) {
+      continue;
+    }
+    seenIds.add(scene.id);
+    seenSrcs.add(scene.src);
+    seenTitles.add(normTitle);
+    unique.push(scene);
+    if (unique.length >= max) break;
+  }
+  return unique;
+}
+
 function BeforeAfterSlider({
   beforeSrc,
   afterSrc,
@@ -283,6 +307,7 @@ function BeforeAfterSlider({
   beforeLabel,
   format,
   mode = 'stage',
+  onExpand,
 }: {
   beforeSrc: string;
   afterSrc: string;
@@ -290,8 +315,10 @@ function BeforeAfterSlider({
   beforeLabel: string;
   format: StudioOutputFormat;
   mode?: 'stage' | 'card';
+  onExpand?: () => void;
 }) {
   const [pos, setPos] = useState(50);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const spec = getStudioFormatSpec(format);
   const isMobileVertical = format === 'reels' || format === 'stories';
 
@@ -342,10 +369,37 @@ function BeforeAfterSlider({
           min={5}
           max={95}
           value={pos}
+          onPointerDown={(e) => {
+            pointerStartRef.current = { x: e.clientX, y: e.clientY };
+          }}
+          onPointerUp={(e) => {
+            const start = pointerStartRef.current;
+            pointerStartRef.current = null;
+            if (start && onExpand) {
+              const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+              if (moved < 6) {
+                onExpand();
+              }
+            }
+          }}
           onChange={(e) => setPos(Number(e.target.value))}
-          aria-label="Arrastar comparador Antes e Depois"
-          className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
+          aria-label="Arrastar comparador Antes e Depois ou clicar para ampliar"
+          className="absolute inset-0 h-full w-full cursor-zoom-in opacity-0"
         />
+        {onExpand && (
+          <button
+            type="button"
+            className="seas-stage-expand-pill"
+            onClick={(e) => {
+              e.stopPropagation();
+              onExpand();
+            }}
+            aria-label="Abrir imagem inteira em popup"
+            title="Abrir imagem inteira"
+          >
+            <Maximize2 size={12} /> Ampliar
+          </button>
+        )}
       </div>
     </div>
   );
@@ -424,9 +478,27 @@ export function SeasonalStudioPanel({
   const [generatedResults, setGeneratedResults] = useState<GeneratedArtwork[]>([]);
   const [galleryView, setGalleryView] = useState<'cinema' | 'grid'>('cinema');
   const [activeResultIdx, setActiveResultIdx] = useState(0);
-  const [lightboxArt, setLightboxArt] = useState<GeneratedArtwork | null>(null);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const lightboxTouchStartX = useRef<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (lightboxIdx === null || generatedResults.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setLightboxIdx(null);
+      } else if (event.key === 'ArrowRight') {
+        setLightboxIdx((i) => (i === null ? 0 : (i + 1) % generatedResults.length));
+      } else if (event.key === 'ArrowLeft') {
+        setLightboxIdx((i) =>
+          i === null ? 0 : (i - 1 + generatedResults.length) % generatedResults.length,
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIdx, generatedResults.length]);
 
   // Album Photo → Animated Video (Veo 3.1 + Video Credits)
   const [videoCredits, setVideoCredits] = useState<{ credits: number; isAdmin: boolean; loaded: boolean }>({
@@ -636,7 +708,7 @@ export function SeasonalStudioPanel({
   const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
 
   useEffect(() => {
-    setSelectedSceneIds(filteredScenes.slice(0, 15).map((s) => s.id));
+    setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
   }, [activeAlbum?.id, filteredScenes]);
 
   const isBusy = Boolean(generatingScene || packProgress);
@@ -814,7 +886,10 @@ export function SeasonalStudioPanel({
         category: subject,
         format: targetFormat,
       };
-      setGeneratedResults((prev) => [created, ...prev]);
+      setGeneratedResults((prev) => [
+        created,
+        ...prev.filter((item) => item.scene.id !== scene.id),
+      ]);
       setActiveResultIdx(0);
       setStagePreviewFormat(null);
       saveCreativeItem({
@@ -843,7 +918,7 @@ export function SeasonalStudioPanel({
 
   const runBatchPack = async (base64: string, mime: string, previewUrl: string) => {
     const queue = filteredScenes.filter((scene) => selectedSceneIds.includes(scene.id));
-    const finalQueue = queue.length > 0 ? queue : filteredScenes.slice(0, 15);
+    const finalQueue = selectUniqueBestScenes(queue.length > 0 ? queue : filteredScenes, 15);
     if (finalQueue.length === 0) return;
 
     const batchFormat = outputFormat;
@@ -1610,24 +1685,11 @@ export function SeasonalStudioPanel({
                     </div>
                     <button
                       type="button"
-                      className="ds-btn ds-btn-primary ds-btn-sm"
-                      disabled={exportingKey !== null}
-                      onClick={() => void handleDownloadAllArts()}
+                      className="ds-btn ds-btn-secondary ds-btn-sm"
+                      onClick={() => setLightboxIdx(safeIdx)}
                     >
-                      {exportingKey === 'all' ? (
-                        <LoaderCircle size={13} className="ms-spinner" />
-                      ) : (
-                        <Download size={13} />
-                      )}
-                      {exportingKey === 'all'
-                        ? 'Empacotando .ZIP…'
-                        : `Baixar todas (.ZIP · ${generatedResults.length})`}
+                      <Maximize2 size={13} /> Ver em tela cheia
                     </button>
-                    {onOpenReels && (
-                      <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={onOpenReels}>
-                        <Film size={13} /> Animar no Reels
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -1651,6 +1713,7 @@ export function SeasonalStudioPanel({
                           }
                           format={activeStageFormat}
                           mode="stage"
+                          onExpand={() => setLightboxIdx(safeIdx)}
                         />
                         <div className="seas-cinema-nav-row">
                           <button
@@ -1683,7 +1746,7 @@ export function SeasonalStudioPanel({
                           <button
                             type="button"
                             className="seas-cinema-arrow"
-                            onClick={() => setLightboxArt({ ...focusedArt, format: activeStageFormat })}
+                            onClick={() => setLightboxIdx(safeIdx)}
                             aria-label="Ampliar em tela cheia"
                             title="Ampliar em tela cheia"
                           >
@@ -1940,6 +2003,10 @@ export function SeasonalStudioPanel({
                             }
                             format={res.format}
                             mode="card"
+                            onExpand={() => {
+                              setActiveResultIdx(idx);
+                              setLightboxIdx(idx);
+                            }}
                           />
                           <div className="seas-result-foot">
                             <div className="seas-result-title-row">
@@ -1950,7 +2017,7 @@ export function SeasonalStudioPanel({
                                 style={{ width: 26, height: 26 }}
                                 onClick={() => {
                                   setActiveResultIdx(idx);
-                                  setLightboxArt(res);
+                                  setLightboxIdx(idx);
                                 }}
                                 aria-label="Ampliar foto"
                               >
@@ -2027,52 +2094,159 @@ export function SeasonalStudioPanel({
                     })}
                   </div>
                 )}
+
+                {/* Bottom Download Bar — easy reach, never clipped by top header */}
+                <div className="seas-results-footer-bar">
+                  <div className="seas-results-footer-copy">
+                    <strong>
+                      {generatedResults.length} criativo{generatedResults.length > 1 ? 's' : ''} único{generatedResults.length > 1 ? 's' : ''} em alta resolução
+                    </strong>
+                    <span>Clique em qualquer foto para ampliar e navegar lado a lado, ou baixe tudo de uma vez.</span>
+                  </div>
+                  <div className="seas-results-footer-actions">
+                    {onOpenReels && (
+                      <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={onOpenReels}>
+                        <Film size={14} /> Animar no Reels
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-primary"
+                      disabled={exportingKey !== null}
+                      onClick={() => void handleDownloadAllArts()}
+                    >
+                      {exportingKey === 'all' ? (
+                        <LoaderCircle size={14} className="ms-spinner" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                      {exportingKey === 'all'
+                        ? 'Empacotando .ZIP…'
+                        : `Baixar todas (.ZIP · ${generatedResults.length})`}
+                    </button>
+                  </div>
+                </div>
               </section>
             );
           })()}
 
-          {/* Fullscreen Optical Lightbox */}
-          {lightboxArt && (() => {
-            const lbSpec = getStudioFormatSpec(lightboxArt.format);
-            const lbIsMobile = lightboxArt.format === 'reels' || lightboxArt.format === 'stories';
+          {/* Fullscreen Optical Lightbox — uncropped full view + side arrows + keyboard + swipe + filmstrip */}
+          {lightboxIdx !== null && generatedResults.length > 0 && (() => {
+            const safeLbIdx = Math.max(0, Math.min(lightboxIdx, generatedResults.length - 1));
+            const currentLbArt = generatedResults[safeLbIdx];
+            const lbFormat = stagePreviewFormat ?? currentLbArt.format;
+            const lbSpec = getStudioFormatSpec(lbFormat);
+            const hasMany = generatedResults.length > 1;
+            const goPrev = () =>
+              setLightboxIdx((safeLbIdx - 1 + generatedResults.length) % generatedResults.length);
+            const goNext = () =>
+              setLightboxIdx((safeLbIdx + 1) % generatedResults.length);
+
             return (
               <div
                 className="seas-lightbox-overlay"
                 role="dialog"
                 aria-modal="true"
-                aria-label={lightboxArt.scene.title}
-                onClick={() => setLightboxArt(null)}
+                aria-label={currentLbArt.scene.title}
+                onClick={() => setLightboxIdx(null)}
+                onTouchStart={(e) => {
+                  lightboxTouchStartX.current = e.touches[0]?.clientX ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  const startX = lightboxTouchStartX.current;
+                  lightboxTouchStartX.current = null;
+                  const endX = e.changedTouches[0]?.clientX;
+                  if (startX === null || endX === undefined || !hasMany) return;
+                  const delta = endX - startX;
+                  if (Math.abs(delta) > 48) {
+                    if (delta > 0) goPrev();
+                    else goNext();
+                  }
+                }}
               >
                 <div className="seas-lightbox-panel" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className="seas-lightbox-close"
-                    onClick={() => setLightboxArt(null)}
-                    aria-label="Fechar visualização"
-                  >
-                    <X size={18} />
-                  </button>
-                  <div
-                    className={`seas-lightbox-frame${lbIsMobile ? ' is-mobile-bezel' : ''}`}
-                    style={{ aspectRatio: lbSpec.aspectCss }}
-                  >
-                    <img src={lightboxArt.imageUrl} alt={lightboxArt.scene.title} className="seas-lightbox-img" />
+                  <div className="seas-lightbox-top">
+                    <span className="seas-lightbox-counter">
+                      {String(safeLbIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')}
+                    </span>
+                    <button
+                      type="button"
+                      className="seas-lightbox-close"
+                      onClick={() => setLightboxIdx(null)}
+                      aria-label="Fechar visualização"
+                    >
+                      <X size={18} />
+                    </button>
                   </div>
+
+                  <div className="seas-lightbox-stage">
+                    {hasMany && (
+                      <button
+                        type="button"
+                        className="seas-lightbox-nav is-prev"
+                        onClick={goPrev}
+                        aria-label="Foto anterior"
+                      >
+                        <ChevronLeft size={22} />
+                      </button>
+                    )}
+
+                    <div className="seas-lightbox-frame">
+                      <img
+                        src={currentLbArt.imageUrl}
+                        alt={currentLbArt.scene.title}
+                        className="seas-lightbox-img"
+                      />
+                    </div>
+
+                    {hasMany && (
+                      <button
+                        type="button"
+                        className="seas-lightbox-nav is-next"
+                        onClick={goNext}
+                        aria-label="Próxima foto"
+                      >
+                        <ChevronRight size={22} />
+                      </button>
+                    )}
+                  </div>
+
                   <div className="seas-lightbox-bar">
                     <div>
-                      <strong>{lightboxArt.scene.title}</strong>
-                      <span style={{ display: 'block', fontSize: 11, opacity: 0.68 }}>
-                        {lbSpec.label} · {lbSpec.width}×{lbSpec.height}
+                      <strong>{currentLbArt.scene.title}</strong>
+                      <span style={{ display: 'block', fontSize: 11, opacity: 0.72 }}>
+                        {lbSpec.label} · {lbSpec.width}×{lbSpec.height} · Use as setas ← → para navegar
                       </span>
                     </div>
                     <button
                       type="button"
                       className="ds-btn ds-btn-primary ds-btn-sm"
-                      onClick={() => void handleDownloadFormatted(lightboxArt, lightboxArt.format)}
+                      onClick={() => void handleDownloadFormatted(currentLbArt, lbFormat)}
                     >
                       <Download size={13} /> Baixar em HD ({lbSpec.shortLabel})
                     </button>
                   </div>
+
+                  {hasMany && (
+                    <div className="seas-lightbox-strip" role="listbox" aria-label="Miniaturas do álbum">
+                      {generatedResults.map((item, idx) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="option"
+                          aria-selected={idx === safeLbIdx}
+                          className={`seas-lightbox-thumb ${idx === safeLbIdx ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setLightboxIdx(idx);
+                            setActiveResultIdx(idx);
+                          }}
+                          title={item.scene.title}
+                        >
+                          <img src={item.imageUrl} alt={item.scene.title} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             );

@@ -800,3 +800,148 @@ section.whatsapp-agent-cta p { color: var(--text-2); }
 .time-card-coming .time-custom-badge, .time-card-coming .time-price-label, .time-card-coming .time-price-tokens, .time-card-coming .time-coming-soon-text { color: var(--text-2); }
 .time-card-coming .time-product-icon { border-color: var(--border-2); }
 .time-card-btn-soon, .time-modal-soon { opacity: .85; }
+
+/* ── Minimalist Elevated Top Navbar & Subtle Hero Motion ─────────────────── */
+.nav {
+  transition: background 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.nav.is-scrolled {
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  box-shadow: 0 12px 34px -22px rgba(0, 0, 0, 0.55);
+}
+
+.nav.is-scrolled .nav-inner {
+  min-height: 62px;
+  transition: min-height 200ms ease;
+}
+
+.nav-links {
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+
+.nav-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.nav-links a:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.nav-link-studio {
+  color: var(--text) !important;
+  font-weight: 500 !important;
+}
+
+.nav-live-dot,
+.hero-eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #e5484d;
+  box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.55);
+  animation: cl-dot-pulse 2.6s ease-in-out infinite;
+}
+
+.nav-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  transition: transform 180ms ease, opacity 180ms ease, box-shadow 180ms ease;
+}
+
+.nav-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.45);
+}
+
+.nav-cta-arrow {
+  transition: transform 180ms ease;
+}
+
+.nav-cta:hover .nav-cta-arrow {
+  transform: translate(1.5px, -1.5px);
+}
+
+.hero-eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 95%, transparent);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.hero-solutions-glow-1 {
+  animation: cl-aura-breathe 11s ease-in-out infinite alternate;
+}
+
+.hero-solutions-glow-2 {
+  animation: cl-aura-breathe 14s ease-in-out infinite alternate-reverse;
+}
+
+.hero-solutions-cta {
+  position: relative;
+  overflow: hidden;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease;
+}
+
+.hero-solutions-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.22) 50%, transparent 75%);
+  transform: translateX(-120%);
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.hero-solutions-cta:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 14px 32px -14px rgba(229, 72, 77, 0.45);
+}
+
+.hero-solutions-cta:hover::after {
+  transform: translateX(120%);
+}
+
+@keyframes cl-dot-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(229, 72, 77, 0);
+  }
+}
+
+@keyframes cl-aura-breathe {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(18px, -12px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-live-dot,
+  .hero-eyebrow-dot,
+  .hero-solutions-glow-1,
+  .hero-solutions-glow-2 {
+    animation: none !important;
+  }
+}
