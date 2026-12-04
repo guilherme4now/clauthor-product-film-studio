@@ -78,3 +78,17 @@ describe("export-deliverable helpers", () => {
     expect(html).toContain('href="https://clauthor.com"');
   });
 });
+
+describe("suggestChatActions", () => {
+  it("guides users to the right ClauThor tool with 1-click cards", async () => {
+    const { suggestChatActions } = await import("@/lib/chat/chat-action-suggestions");
+    const carrossel = suggestChatActions("Quero criar um carrossel de vendas");
+    expect(carrossel.some((a) => a.target === "creatives")).toBe(true);
+
+    const whatsapp = suggestChatActions("Como conectar meu WhatsApp nos agentes?");
+    expect(whatsapp.some((a) => a.target === "whatsapp")).toBe(true);
+
+    const brandKit = suggestChatActions("Onde salvo meu logo e brand kit?");
+    expect(brandKit.some((a) => a.target === "account")).toBe(true);
+  });
+});

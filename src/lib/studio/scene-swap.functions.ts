@@ -22,7 +22,7 @@ const sceneSwapSchema = z.object({
 
 const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet', string> = {
   produto:
-    'Replace ONLY the featured product in Image 1 with the EXACT product from Image 2, preserving its label, typography, logo, shape, colors, cap/packaging, material reflections and proportions with 100% photographic fidelity.',
+    'CROSS-CATEGORY PRODUCT REPLACEMENT & PROP CLEANUP: Replace the featured placeholder product in Image 1 with the EXACT product from Image 2 (even if Image 2 is a completely different product category, such as placing an iPod/electronics/watch/sneaker inside a perfume or coffee scene). Keep the studio/Christmas set, background, lighting, pedestal, snow, ornaments, pine branches, ribbons, and camera angle from Image 1, BUT COMPLETELY REMOVE the old placeholder product AND any niche-specific secondary props that only belong to the old product category (for example: remove coffee beans, spilled coffee, cinnamon sticks, lipstick smears, protein powder scoops/splashes, old bottle caps, or perfume mist if they do not match the uploaded product in Image 2). Preserve 100% of the uploaded product’s exact label, typography, logo, shape, colors, packaging, material reflections, and proportions with physically plausible shadows.',
   mulher:
     'Replace ONLY the woman in Image 1 with the EXACT woman from Image 2. Strictly preserve her recognizable facial identity, facial structure, age, skin tone, eyes, natural skin microdetail, hairstyle and expression while fitting her naturally into the pose, wardrobe, lighting and composition of Image 1.',
   homem:

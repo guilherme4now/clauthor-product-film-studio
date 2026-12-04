@@ -86,6 +86,7 @@ import {
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
+import { suggestChatActions, type ChatActionTarget } from '@/lib/chat/chat-action-suggestions';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
@@ -392,13 +393,14 @@ function SpaceContent() {
   useEffect(() => {
     const thread = conversationThreadRef.current;
     if (!thread) return;
-    const lastMsg = conversationMessages[conversationMessages.length - 1];
-    const hasNewUserMsg = conversationMessages.length > prevMsgCountRef.current && lastMsg?.role === 'user';
+    const hasNewMsg = conversationMessages.length > prevMsgCountRef.current;
     prevMsgCountRef.current = conversationMessages.length;
 
     if (view === 'home' || view === 'reels') {
-      if (hasNewUserMsg || isNearBottomRef.current) {
-        thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+      if (hasNewMsg || isNearBottomRef.current) {
+        requestAnimationFrame(() => {
+          thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+        });
       }
       return;
     }
@@ -1378,6 +1380,24 @@ function SpaceContent() {
                       message.role === 'assistant' &&
                       idx === conversationMessages.length - 1 &&
                       conversationActivity.state === 'working';
+                    const prevUserText =
+                      message.role === 'assistant' && idx > 0 && conversationMessages[idx - 1]?.role === 'user'
+                        ? conversationMessages[idx - 1].text
+                        : '';
+                    const guidedActions =
+                      message.role === 'assistant' && view === 'home'
+                        ? suggestChatActions(prevUserText, message.text)
+                        : [];
+                    const runGuidedAction = (target: ChatActionTarget) => {
+                      if (target === 'studio-natal') { openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos'); return; }
+                      if (target === 'studio-pets') { openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets'); return; }
+                      if (target === 'influencer') { openInfluencerInChat(); return; }
+                      if (target === 'creatives') { openCreativesInChat(); return; }
+                      if (target === 'reels') { openReelsInChat(); return; }
+                      if (target === 'ad-video') { openAdTeamInChat(); return; }
+                      if (target === 'whatsapp') { setShowWhatsappConnection(true); return; }
+                      setView(target);
+                    };
                     return (
                       <div key={message.id} className={cn('ms-conversation-message', `is-${message.role}`)}>
                         {message.role === 'assistant' && (
@@ -1390,6 +1410,27 @@ function SpaceContent() {
                             {message.role === 'user' ? 'Você' : 'Clauthor'}
                           </span>
                           <ChatMessageBody text={message.text} role={message.role} />
+                          {guidedActions.length > 0 && (
+                            <div className="ms-guided-actions" role="group" aria-label="Caminho recomendado">
+                              <span className="ms-guided-actions-kicker">Ir direto para</span>
+                              <div className="ms-guided-actions-grid">
+                                {guidedActions.map((act) => (
+                                  <button
+                                    key={act.target}
+                                    type="button"
+                                    className="ms-guided-action-card"
+                                    onClick={() => runGuidedAction(act.target)}
+                                  >
+                                    <div>
+                                      <strong>{act.label}</strong>
+                                      <span>{act.hint}</span>
+                                    </div>
+                                    <ArrowRight size={14} aria-hidden="true" />
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );

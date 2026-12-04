@@ -42,6 +42,7 @@ export function buildAlbumScenePrompt(req: AlbumImageRequest): string {
   return [
     `Crie uma fotografia editorial/publicitária excepcionalmente fotorrealista, ${formatLine}, usando EXATAMENTE o produto ou pessoa da imagem de referência enviada.`,
     'REFERENCE IMAGE — STRICT PRESERVATION: Preserve fielmente identidade, estrutura facial (se houver pessoa), forma, cores, rótulo, logotipo, textura e proporções exatas da imagem enviada. Nunca invente outro produto, não altere textos da embalagem e não deforme rostos ou mãos.',
+    'CROSS-CATEGORY CLEANUP: Mantenha apenas o cenário, iluminação, pedestal e atmosfera do tema; remova ou evite quaisquer elementos secundários de nicho que não combinem com o produto real enviado (ex.: grãos de café, respingos de líquido, pós ou acessórios de outro produto).',
     `SCENE (${req.sceneIndex + 1} de ${req.sceneCount}): ${scene}.`,
     req.theme ? `Tema visual: ${req.theme}.` : '',
     req.style ? `Estilo: ${req.style}.` : '',
