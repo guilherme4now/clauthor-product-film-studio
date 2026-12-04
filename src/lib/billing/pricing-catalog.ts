@@ -2,7 +2,7 @@ export const TOKENS_PER_ALBUM_PHOTO = 50_000;
 export const ALBUM_VIDEO_CREDITS_COST = 2;
 export const INFLUENCER_VIDEO_CREDITS_COST = 3;
 
-export type GlobalPlanId = 'essential' | 'scale' | 'enterprise';
+export type GlobalPlanId = "essential" | "scale" | "enterprise";
 
 export type GlobalPlanSpec = {
   id: GlobalPlanId;
@@ -23,10 +23,10 @@ export type GlobalPlanSpec = {
 
 export const GLOBAL_PLANS: GlobalPlanSpec[] = [
   {
-    id: 'essential',
-    name: 'Essencial',
-    studioName: 'Álbum Essencial',
-    tagline: 'Para lançar sua primeira campanha com fotos de estúdio e 1 vídeo animado incluído.',
+    id: "essential",
+    name: "Essencial",
+    studioName: "Álbum Essencial",
+    tagline: "Para lançar sua primeira campanha com fotos de estúdio e 1 vídeo animado incluído.",
     monthlyPriceBrl: 97,
     annualPriceBrl: 78,
     tokensLimit: 1_000_000,
@@ -35,25 +35,26 @@ export const GLOBAL_PLANS: GlobalPlanSpec[] = [
     approxAlbumVideos: 1,
     approxInfluencerVideos: 1,
     features: [
-      '1.000.000 tokens/mês (até 20 fotos de álbum + agentes)',
-      '3 créditos de vídeo incluídos (1 vídeo animado ou Influencer IA)',
-      'Álbum de Natal (15 cenas) e Álbum de Pets (9 cenas)',
-      'Entrega em Reels 9:16, Stories, Feed 4:5 e Quadrado 1:1',
-      'Recarregue créditos de vídeo extras quando quiser',
+      "1.000.000 tokens/mês (até 20 fotos de álbum + agentes)",
+      "3 créditos de vídeo incluídos (1 vídeo animado ou Influencer IA)",
+      "Álbum de Natal (15 cenas) e Álbum de Pets (9 cenas)",
+      "Entrega em Reels 9:16, Stories, Feed 4:5 e Quadrado 1:1",
+      "Recarregue créditos de vídeo extras quando quiser",
     ],
     studioFeatures: [
-      'Até 20 fotos de álbum em alta definição (1M tokens)',
-      '1 vídeo animado em HD incluído (3 créditos de vídeo)',
-      'Acesso completo ao Álbum de Natal e Álbum de Pets',
-      'Download individual e pacote completo em .ZIP',
-      'Adicione créditos extras de vídeo sob demanda',
+      "Até 20 fotos de álbum em alta definição (1M tokens)",
+      "1 vídeo animado em HD incluído (3 créditos de vídeo)",
+      "Acesso completo ao Álbum de Natal e Álbum de Pets",
+      "Download individual e pacote completo em .ZIP",
+      "Adicione créditos extras de vídeo sob demanda",
     ],
   },
   {
-    id: 'scale',
-    name: 'Profissional',
-    studioName: 'Álbum Profissional',
-    tagline: 'O mais escolhido por marcas e lojistas para rodar múltiplas campanhas com foto e vídeo.',
+    id: "scale",
+    name: "Profissional",
+    studioName: "Álbum Profissional",
+    tagline:
+      "O mais escolhido por marcas e lojistas para rodar múltiplas campanhas com foto e vídeo.",
     monthlyPriceBrl: 197,
     annualPriceBrl: 157,
     tokensLimit: 3_000_000,
@@ -63,25 +64,25 @@ export const GLOBAL_PLANS: GlobalPlanSpec[] = [
     approxInfluencerVideos: 3,
     highlighted: true,
     features: [
-      '3.000.000 tokens/mês (até 60 fotos de álbum + agentes)',
-      '9 créditos de vídeo incluídos (até 4 vídeos animados ou 3 Influencer IA)',
-      'Todos os times ativos + Estúdio Reels & Dualidade 50/50',
-      'Preservação fiel de rótulo, embalagem e identidade',
-      'Integração WhatsApp & suporte prioritário',
+      "3.000.000 tokens/mês (até 60 fotos de álbum + agentes)",
+      "9 créditos de vídeo incluídos (até 4 vídeos animados ou 3 Influencer IA)",
+      "Todos os times ativos + Estúdio Reels & Dualidade 50/50",
+      "Preservação fiel de rótulo, embalagem e identidade",
+      "Integração WhatsApp & suporte prioritário",
     ],
     studioFeatures: [
-      'Até 60 fotos de álbum por ciclo (3M tokens)',
-      'Até 4 vídeos animados incluídos (9 créditos de vídeo)',
-      'Ideal para 3 a 4 produtos com campanha completa de Natal',
-      'Todos os formatos: Reels 9:16, Stories, Feed 4:5 e 1:1',
-      'Recarga instantânea de créditos extras via Stripe',
+      "Até 60 fotos de álbum por ciclo (3M tokens)",
+      "Até 4 vídeos animados incluídos (9 créditos de vídeo)",
+      "Ideal para 3 a 4 produtos com campanha completa de Natal",
+      "Todos os formatos: Reels 9:16, Stories, Feed 4:5 e 1:1",
+      "Recarga instantânea de créditos extras via Stripe",
     ],
   },
   {
-    id: 'enterprise',
-    name: 'Agência',
-    studioName: 'Álbum Agência',
-    tagline: 'Para agências, e-commerces e operações com alto volume de produtos, fotos e vídeos.',
+    id: "enterprise",
+    name: "Agência",
+    studioName: "Álbum Agência",
+    tagline: "Para agências, e-commerces e operações com alto volume de produtos, fotos e vídeos.",
     monthlyPriceBrl: 497,
     annualPriceBrl: 397,
     tokensLimit: 10_000_000,
@@ -90,18 +91,18 @@ export const GLOBAL_PLANS: GlobalPlanSpec[] = [
     approxAlbumVideos: 12,
     approxInfluencerVideos: 8,
     features: [
-      '10.000.000 tokens/mês (até 200 fotos de álbum + agentes)',
-      '25 créditos de vídeo incluídos (até 12 vídeos animados ou 8 Influencer IA)',
-      'Times personalizados e War Room de Anúncios',
-      'Atendimento dedicado, auditoria e prioridade na fila',
-      'Pacotes extras com maior desconto por foto e vídeo',
+      "10.000.000 tokens/mês (até 200 fotos de álbum + agentes)",
+      "25 créditos de vídeo incluídos (até 12 vídeos animados ou 8 Influencer IA)",
+      "Times personalizados e War Room de Anúncios",
+      "Atendimento dedicado, auditoria e prioridade na fila",
+      "Pacotes extras com maior desconto por foto e vídeo",
     ],
     studioFeatures: [
-      'Até 200 fotos de álbum por ciclo (10M tokens)',
-      'Até 12 vídeos animados incluídos (25 créditos de vídeo)',
-      'Produção em escala para catálogos e múltiplos clientes',
-      'Estúdio completo: Álbuns, Reels Dualidade e Influencer IA',
-      'Prioridade máxima na geração e suporte dedicado',
+      "Até 200 fotos de álbum por ciclo (10M tokens)",
+      "Até 12 vídeos animados incluídos (25 créditos de vídeo)",
+      "Produção em escala para catálogos e múltiplos clientes",
+      "Estúdio completo: Álbuns, Reels Dualidade e Influencer IA",
+      "Prioridade máxima na geração e suporte dedicado",
     ],
   },
 ];
@@ -113,37 +114,87 @@ export const PLAN_LIMITS_BY_ID: Record<GlobalPlanId, { tokens: number; credits: 
 };
 
 export const CURRENCY_GUIDE = {
-  'pt-BR': {
-    eyebrow: 'TRANSPARÊNCIA TOTAL · SEM CONFUSÃO',
-    title: 'Entenda a diferença entre Tokens e Créditos de Vídeo',
-    tokensTitle: 'Tokens (Fotos, Álbuns & Agentes)',
-    tokensSummary: 'Usados para gerar fotos de álbum, textos, roteiros, carrosséis e conversar com os times de IA.',
-    tokensRate: '1 foto de álbum = 50.000 tokens · 1M tokens = até 20 fotos',
-    creditsTitle: 'Créditos de Vídeo (Animações & Influencer IA)',
-    creditsSummary: 'Exclusivos para transformar qualquer foto do seu álbum em vídeo animado em HD ou gravar vídeo com Influencer IA.',
-    creditsRate: 'Vídeo animado do álbum (6s HD) = 2 créditos · Influencer IA (8s com voz) = 3 créditos',
-    topUpNote: 'Todo plano já inclui créditos de vídeo para começar. Precisou de mais vídeos? Recarregue créditos avulsos em 1 clique sem mudar de plano.',
+  "pt-BR": {
+    eyebrow: "TRANSPARÊNCIA TOTAL · SEM CONFUSÃO",
+    title: "Entenda a diferença entre Tokens e Créditos de Vídeo",
+    tokensTitle: "Tokens (Fotos, Álbuns & Agentes)",
+    tokensSummary:
+      "Usados para gerar fotos de álbum, textos, roteiros, carrosséis e conversar com os times de IA.",
+    tokensRate: "1 foto de álbum = 50.000 tokens · 1M tokens = até 20 fotos",
+    creditsTitle: "Créditos de Vídeo (Animações & Influencer IA)",
+    creditsSummary:
+      "Exclusivos para transformar qualquer foto do seu álbum em vídeo animado em HD ou gravar vídeo com Influencer IA.",
+    creditsRate:
+      "Vídeo animado do álbum (6s HD) = 2 créditos · Influencer IA (8s com voz) = 3 créditos",
+    topUpNote:
+      "Todo plano já inclui créditos de vídeo para começar. Precisou de mais vídeos? Recarregue créditos avulsos em 1 clique sem mudar de plano.",
   },
   en: {
-    eyebrow: 'FULL TRANSPARENCY · ZERO CONFUSION',
-    title: 'Understand the difference between Tokens and Video Credits',
-    tokensTitle: 'Tokens (Photos, Albums & AI Agents)',
-    tokensSummary: 'Used to generate album photos, copy, scripts, carousels, and chat with your AI teams.',
-    tokensRate: '1 album photo = 50,000 tokens · 1M tokens = up to 20 photos',
-    creditsTitle: 'Video Credits (Animated Videos & AI Influencer)',
-    creditsSummary: 'Dedicated to turning any album photo into an HD animated video or generating a spoken AI Influencer video.',
-    creditsRate: 'Animated album video (6s HD) = 2 credits · AI Influencer (8s w/ voice) = 3 credits',
-    topUpNote: 'Every plan already includes video credits to start. Need more videos? Top up extra video credits in 1 click without changing plans.',
+    eyebrow: "FULL TRANSPARENCY · ZERO CONFUSION",
+    title: "Understand the difference between Tokens and Video Credits",
+    tokensTitle: "Tokens (Photos, Albums & AI Agents)",
+    tokensSummary:
+      "Used to generate album photos, copy, scripts, carousels, and chat with your AI teams.",
+    tokensRate: "1 album photo = 50,000 tokens · 1M tokens = up to 20 photos",
+    creditsTitle: "Video Credits (Animated Videos & AI Influencer)",
+    creditsSummary:
+      "Dedicated to turning any album photo into an HD animated video or generating a spoken AI Influencer video.",
+    creditsRate:
+      "Animated album video (6s HD) = 2 credits · AI Influencer (8s w/ voice) = 3 credits",
+    topUpNote:
+      "Every plan already includes video credits to start. Need more videos? Top up extra video credits in 1 click without changing plans.",
   },
   es: {
-    eyebrow: 'TRANSPARENCIA TOTAL · SIN CONFUSIÓN',
-    title: 'Entiende la diferencia entre Tokens y Créditos de Video',
-    tokensTitle: 'Tokens (Fotos, Álbumes y Agentes IA)',
-    tokensSummary: 'Se usan para generar fotos de álbum, textos, guiones, carruseles y conversar con tus equipos de IA.',
-    tokensRate: '1 foto de álbum = 50.000 tokens · 1M tokens = hasta 20 fotos',
-    creditsTitle: 'Créditos de Video (Animaciones e Influencer IA)',
-    creditsSummary: 'Exclusivos para animar cualquier foto de tu álbum en video HD o crear videos con Influencer IA.',
-    creditsRate: 'Video animado del álbum (6s HD) = 2 créditos · Influencer IA (8s con voz) = 3 créditos',
-    topUpNote: 'Todos los planes ya incluyen créditos de video para empezar. ¿Necesitas más videos? Recarga créditos extra en 1 clic sin cambiar de plan.',
+    eyebrow: "TRANSPARENCIA TOTAL · SIN CONFUSIÓN",
+    title: "Entiende la diferencia entre Tokens y Créditos de Video",
+    tokensTitle: "Tokens (Fotos, Álbumes y Agentes IA)",
+    tokensSummary:
+      "Se usan para generar fotos de álbum, textos, guiones, carruseles y conversar con tus equipos de IA.",
+    tokensRate: "1 foto de álbum = 50.000 tokens · 1M tokens = hasta 20 fotos",
+    creditsTitle: "Créditos de Video (Animaciones e Influencer IA)",
+    creditsSummary:
+      "Exclusivos para animar cualquier foto de tu álbum en video HD o crear videos con Influencer IA.",
+    creditsRate:
+      "Video animado del álbum (6s HD) = 2 créditos · Influencer IA (8s con voz) = 3 créditos",
+    topUpNote:
+      "Todos los planes ya incluyen créditos de video para empezar. ¿Necesitas más videos? Recarga créditos extra en 1 clic sin cambiar de plan.",
   },
 } as const;
+
+export interface SingleAlbumOffer {
+  id: string;
+  postsCount: number;
+  priceBrl: number;
+  priceCents: number;
+  paymentMethod: "pix";
+  title: string;
+  priceLabel: string;
+  badge: string;
+  description: string;
+  ctaLabel: string;
+  highlights: readonly string[];
+}
+
+/**
+ * Configurable one-time album unlock offer (independent from monthly subscriptions).
+ * Change `postsCount` or `priceBrl` here to update UI and checkout preparation in one place.
+ */
+export const SINGLE_ALBUM_OFFER: SingleAlbumOffer = {
+  id: "single-album-15-posts",
+  postsCount: 15,
+  priceBrl: 50,
+  priceCents: 5000,
+  paymentMethod: "pix",
+  title: "Comprar somente o álbum",
+  priceLabel: "R$ 50,00",
+  badge: "Pagamento único via Pix · Sem mensalidade",
+  description:
+    "Quer apenas seu álbum? Sem problema! Desbloqueie suas 15 postagens com um pagamento único e continue de onde parou.",
+  ctaLabel: "Comprar somente o álbum",
+  highlights: [
+    "15 postagens liberadas em alta resolução",
+    "Sem assinatura e sem renovação automática",
+    "Pagamento único via Pix",
+    "Continue exatamente de onde parou no seu álbum",
+  ],
+};

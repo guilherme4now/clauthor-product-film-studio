@@ -1,0 +1,289 @@
+import type { GlobalPlanId } from "@/lib/billing/pricing-catalog";
+import { NATAL_ALBUM_ID, PET_ALBUM_ID } from "@/lib/studio/albums-catalog";
+import type { WorkspaceConversationMessage } from "@/lib/workspace-conversation";
+
+export type OnboardingEntrySource = "site" | "album";
+export type PostAlbumOfferState = "pending" | "dismissed" | "chose_plan" | "chose_album";
+
+export interface SelectedPlanDraft {
+  planId: GlobalPlanId;
+  billing: "monthly" | "annual";
+  planName?: string;
+}
+
+export interface StudioAlbumDraftSnapshot {
+  albumId: string;
+  stage?: "config" | "result" | "checkout";
+  step?: string;
+  typeId?: string | null;
+  actionId?: string | null;
+  themeId?: string | null;
+  themeName?: string;
+  typeTitle?: string;
+  imageCount?: number;
+  prompt?: string;
+  uploadedImageDataUrl?: string;
+  uploadedImageName?: string;
+  generatedImages?: Array<{ id: string; title: string; url: string }>;
+  updatedAt: string;
+}
+
+export interface SingleAlbumEntitlementDraft {
+  albumId: string;
+  postsCount: number;
+  status: "none" | "pending_pix" | "paid";
+  updatedAt: string;
+}
+
+export interface UnifiedOnboardingSession {
+  entrySource: OnboardingEntrySource | null;
+  selectedPlan: SelectedPlanDraft | null;
+  albumDraft: StudioAlbumDraftSnapshot | null;
+  conversation: WorkspaceConversationMessage[];
+  offerState: PostAlbumOfferState;
+  albumEntitlement: SingleAlbumEntitlementDraft | null;
+  updatedAt: string;
+}
+
+export const UNIFIED_SESSION_KEY = "clauthor_unified_onboarding_v1";
+export const GUIDED_TOUR_COMPLETED_KEY = "clauthor_spotlight_tour_seen_v2";
+
+const MAX_CONVERSATION_ITEMS = 40;
+const MAX_GENERATED_PREVIEW_ITEMS = 12;
+
+function createEmptySession(): UnifiedOnboardingSession {
+  return {
+    entrySource: null,
+    selectedPlan: null,
+    albumDraft: null,
+    conversation: [],
+    offerState: "pending",
+    albumEntitlement: null,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function loadOnboardingSession(): UnifiedOnboardingSession {
+  if (typeof window === "undefined") return createEmptySession();
+  try {
+    const raw = window.localStorage.getItem(UNIFIED_SESSION_KEY);
+    if (!raw) return createEmptySession();
+    const parsed = JSON.parse(raw) as Partial<UnifiedOnboardingSession>;
+    return {
+      entrySource:
+        parsed.entrySource === "site" || parsed.entrySource === "album" ? parsed.entrySource : null,
+      selectedPlan: parsed.selectedPlan ?? null,
+      albumDraft: parsed.albumDraft ?? null,
+      conversation: Array.isArray(parsed.conversation)
+        ? parsed.conversation.slice(-MAX_CONVERSATION_ITEMS)
+        : [],
+      offerState:
+        parsed.offerState === "dismissed" ||
+        parsed.offerState === "chose_plan" ||
+        parsed.offerState === "chose_album"
+          ? parsed.offerState
+          : "pending",
+      albumEntitlement: parsed.albumEntitlement ?? null,
+      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return createEmptySession();
+  }
+}
+
+export function saveOnboardingSession(session: UnifiedOnboardingSession): void {
+  if (typeof window === "undefined") return;
+  try {
+    const sanitized: UnifiedOnboardingSession = {
+      ...session,
+      conversation: session.conversation.slice(-MAX_CONVERSATION_ITEMS),
+      albumDraft: session.albumDraft
+        ? {
+            ...session.albumDraft,
+            generatedImages: session.albumDraft.generatedImages?.slice(
+              0,
+              MAX_GENERATED_PREVIEW_ITEMS,
+            ),
+          }
+        : null,
+      updatedAt: new Date().toISOString(),
+    };
+    window.localStorage.setItem(UNIFIED_SESSION_KEY, JSON.stringify(sanitized));
+  } catch {
+    // Quota fallback: drop heavy data URL if localStorage is tight, preserving everything else
+    try {
+      const compact: UnifiedOnboardingSession = {
+        ...session,
+        conversation: session.conversation.slice(-20),
+        albumDraft: session.albumDraft
+          ? {
+              ...session.albumDraft,
+              uploadedImageDataUrl: undefined,
+              generatedImages: session.albumDraft.generatedImages?.slice(0, 6),
+            }
+          : null,
+        updatedAt: new Date().toISOString(),
+      };
+      window.localStorage.setItem(UNIFIED_SESSION_KEY, JSON.stringify(compact));
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+}
+
+export function patchOnboardingSession(
+  updater: (current: UnifiedOnboardingSession) => Partial<UnifiedOnboardingSession>,
+): UnifiedOnboardingSession {
+  const current = loadOnboardingSession();
+  const next: UnifiedOnboardingSession = {
+    ...current,
+    ...updater(current),
+    updatedAt: new Date().toISOString(),
+  };
+  saveOnboardingSession(next);
+  return next;
+}
+
+export function saveSitePlanSelection(plan: SelectedPlanDraft): UnifiedOnboardingSession {
+  return patchOnboardingSession(() => ({
+    entrySource: "site",
+    selectedPlan: plan,
+  }));
+}
+
+export function saveStudioAlbumDraft(
+  draft: Omit<StudioAlbumDraftSnapshot, "updatedAt">,
+): UnifiedOnboardingSession {
+  return patchOnboardingSession((current) => ({
+    entrySource: "album",
+    albumDraft: {
+      ...current.albumDraft,
+      ...draft,
+      updatedAt: new Date().toISOString(),
+    },
+  }));
+}
+
+export function appendUnifiedConversation(
+  role: "user" | "assistant",
+  text: string,
+): WorkspaceConversationMessage[] {
+  const trimmed = text.trim();
+  if (!trimmed) return loadOnboardingSession().conversation;
+  const next = patchOnboardingSession((current) => {
+    const last = current.conversation[current.conversation.length - 1];
+    if (last && last.role === role && last.text === trimmed) {
+      return { conversation: current.conversation };
+    }
+    const msg: WorkspaceConversationMessage = {
+      id: `unified-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      role,
+      text: trimmed,
+    };
+    return {
+      conversation: [...current.conversation, msg].slice(-MAX_CONVERSATION_ITEMS),
+    };
+  });
+  return next.conversation;
+}
+
+export function syncUnifiedConversation(messages: WorkspaceConversationMessage[]): void {
+  if (messages.length === 0) return;
+  patchOnboardingSession(() => ({
+    conversation: messages.slice(-MAX_CONVERSATION_ITEMS),
+  }));
+}
+
+export function setPostAlbumOfferState(state: PostAlbumOfferState): UnifiedOnboardingSession {
+  return patchOnboardingSession(() => ({
+    offerState: state,
+  }));
+}
+
+export function mapStudioTypeToAlbumId(typeId?: string | null): string {
+  if (typeId === "pet") return PET_ALBUM_ID;
+  return NATAL_ALBUM_ID;
+}
+
+export function isGuidedTourCompleted(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(GUIDED_TOUR_COMPLETED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function markGuidedTourCompleted(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(GUIDED_TOUR_COMPLETED_KEY, "true");
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Flow A (site): show guided tour on first visit.
+ * Flow B (album): skip generic tour so user resumes their album immediately.
+ */
+export function shouldAutoStartGuidedTour(entrySource: OnboardingEntrySource | null): boolean {
+  if (entrySource === "album") return false;
+  if (isGuidedTourCompleted()) return false;
+  return entrySource === "site";
+}
+
+export function shouldShowPostAlbumOffer(
+  entrySource: OnboardingEntrySource | null,
+  session: UnifiedOnboardingSession,
+): boolean {
+  const isAlbumFlow = entrySource === "album" || Boolean(session.albumDraft);
+  if (!isAlbumFlow) return false;
+  return session.offerState === "pending";
+}
+
+/**
+ * Downscales an image File to a lightweight JPEG data URL for safe localStorage continuity
+ * between /estudio (pre-login) and /space (post-login).
+ */
+export async function createCompactPreviewDataUrl(
+  file: File,
+  maxDimension = 640,
+): Promise<string | undefined> {
+  if (typeof window === "undefined" || !file.type.startsWith("image/")) return undefined;
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve(undefined);
+    reader.onload = () => {
+      const src = typeof reader.result === "string" ? reader.result : "";
+      if (!src) {
+        resolve(undefined);
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(src.length <= 220_000 ? src : undefined);
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, maxDimension / Math.max(img.width || 1, img.height || 1));
+          const width = Math.max(1, Math.round(img.width * scale));
+          const height = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(undefined);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+          resolve(dataUrl.length <= 350_000 ? dataUrl : undefined);
+        } catch {
+          resolve(undefined);
+        }
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}

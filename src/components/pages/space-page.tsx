@@ -47,6 +47,15 @@ import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-
 import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ClauthorGuideOrb } from '@/components/space/clauthor-guide-orb';
+import { PostAlbumOfferModal } from '@/components/space/post-album-offer-modal';
+import {
+  loadOnboardingSession,
+  shouldAutoStartGuidedTour,
+  shouldShowPostAlbumOffer,
+  syncUnifiedConversation,
+  type OnboardingEntrySource,
+} from '@/lib/onboarding/unified-session';
+import { GLOBAL_PLANS } from '@/lib/billing/pricing-catalog';
 import { CreativesLibraryPanel } from '@/components/space/creatives-library-panel';
 import { QuickBrandOnboarding } from '@/components/space/quick-brand-onboarding';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
@@ -320,7 +329,24 @@ function SpaceContent() {
   const startTeamCheckout = useServerFn(createTeamUpgradeCheckoutSession);
   const verifyTeamCheckout = useServerFn(verifyTeamUpgradeAndActivate);
   const [upgradingTeam, setUpgradingTeam] = useState(false);
-  const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>([]);
+  const [onboardingSession] = useState(() => loadOnboardingSession());
+  const urlFromParam = searchParams.get('from');
+  const entrySource: OnboardingEntrySource | null =
+    urlFromParam === 'album' || urlFromParam === 'site'
+      ? urlFromParam
+      : onboardingSession.entrySource;
+  const restoredAlbumDraft = onboardingSession.albumDraft;
+  const preservedPlanId = searchParams.get('plan') || onboardingSession.selectedPlan?.planId || null;
+  const preservedPlanBilling =
+    searchParams.get('billing') === 'monthly' || searchParams.get('billing') === 'annual'
+      ? searchParams.get('billing')
+      : onboardingSession.selectedPlan?.billing ?? 'annual';
+  const [postAlbumOfferOpen, setPostAlbumOfferOpen] = useState<boolean>(() =>
+    shouldShowPostAlbumOffer(entrySource, onboardingSession),
+  );
+  const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>(
+    () => onboardingSession.conversation,
+  );
   const [influencerActivity, setInfluencerActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [influencerStep, setInfluencerStep] = useState(0);
   const [reelsActivity, setReelsActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
@@ -328,7 +354,15 @@ function SpaceContent() {
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
-  const [activeStudioAlbumId, setActiveStudioAlbumId] = useState<string | null>(() => searchParams.get('album'));
+  const [activeStudioAlbumId, setActiveStudioAlbumId] = useState<string | null>(
+    () => searchParams.get('album') ?? restoredAlbumDraft?.albumId ?? null,
+  );
+
+  useEffect(() => {
+    if (conversationMessages.length > 0) {
+      syncUnifiedConversation(conversationMessages);
+    }
+  }, [conversationMessages]);
   const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() =>
     filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
@@ -1520,6 +1554,32 @@ function SpaceContent() {
 
                   {view === 'studio' && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio de Álbuns dentro do chat">
+                      {restoredAlbumDraft && (
+                        <div className="cl-continuity-banner" role="status">
+                          {restoredAlbumDraft.uploadedImageDataUrl && (
+                            <img
+                              src={restoredAlbumDraft.uploadedImageDataUrl}
+                              alt={restoredAlbumDraft.uploadedImageName || 'Imagem enviada no estúdio'}
+                              className="cl-continuity-thumb"
+                            />
+                          )}
+                          <div className="cl-continuity-copy">
+                            <strong>Você retomou exatamente de onde parou</strong>
+                            <span>
+                              {[restoredAlbumDraft.themeName, restoredAlbumDraft.typeTitle, restoredAlbumDraft.uploadedImageName]
+                                .filter(Boolean)
+                                .join(' · ') || 'Seu álbum e conversa foram restaurados com sucesso.'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="cl-continuity-cta"
+                            onClick={() => setPostAlbumOfferOpen(true)}
+                          >
+                            Ver opções de liberação
+                          </button>
+                        </div>
+                      )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
                         <SeasonalStudioPanel
                           embedded
@@ -2524,6 +2584,23 @@ function SpaceContent() {
           {/* ── Account view (Full SaaS Minha Conta Center) ── */}
           {view === 'account' && (
             <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Minha Conta…</p></div>}>
+              {(() => {
+                const chosenPlan = preservedPlanId
+                  ? GLOBAL_PLANS.find((p) => p.id === preservedPlanId)
+                  : null;
+                return chosenPlan ? (
+                  <div className="cl-continuity-banner is-plan" role="status">
+                    <div className="cl-continuity-copy">
+                      <strong>
+                        Plano selecionado: {chosenPlan.name} ({preservedPlanBilling === 'annual' ? `R$ ${chosenPlan.annualPriceBrl}/mês no anual` : `R$ ${chosenPlan.monthlyPriceBrl}/mês`})
+                      </strong>
+                      <span>
+                        Sua escolha foi preservada. Finalize a contratação abaixo ou recarregue tokens/créditos para ativar imediatamente.
+                      </span>
+                    </div>
+                  </div>
+                ) : null;
+              })()}
               <AccountCenter
                 initialTab={accountInitialTab}
                 checkoutFeedback={checkoutFeedback}
@@ -2690,6 +2767,8 @@ function SpaceContent() {
         lastPrompt={lastUserMessage || freeText}
         hasNiche={Boolean(activeNiche)}
         hasSentMessage={conversationMessages.some((m) => m.role === 'user')}
+        suppressAutoInvite={entrySource === 'album'}
+        autoStartTour={shouldAutoStartGuidedTour(entrySource)}
         onSelectView={(next) => setView(next)}
         onTrySamplePrompt={(prompt) => {
           setActiveChatTeamId(CHAT_TEAM_AD_ID);
@@ -2699,6 +2778,17 @@ function SpaceContent() {
           window.setTimeout(() => composerInputRef.current?.focus(), 60);
         }}
         onOpenSegment={() => setSegmentModalOpen(true)}
+      />
+      <PostAlbumOfferModal
+        open={postAlbumOfferOpen}
+        albumId={activeStudioAlbumId ?? restoredAlbumDraft?.albumId ?? 'album-natal-produtos'}
+        albumTitle={restoredAlbumDraft?.themeName ? `o ${restoredAlbumDraft.themeName}` : 'o seu álbum'}
+        onClose={() => setPostAlbumOfferOpen(false)}
+        onChoosePlan={() => {
+          setPostAlbumOfferOpen(false);
+          setAccountInitialTab('overview');
+          setView('account');
+        }}
       />
       <QuickBrandOnboarding
         userId={auth.userId ?? undefined}

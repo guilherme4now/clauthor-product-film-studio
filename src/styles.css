@@ -9,6 +9,7 @@
 @import "./styles/chat-studio.css";
 @import "./styles/landing.css";
 @import "./styles/whatsapp-cta.css";
+@import "./styles/onboarding-unified.css";
 
 @custom-variant dark (&:is(.dark *));
 

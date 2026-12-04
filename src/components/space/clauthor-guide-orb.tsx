@@ -1,18 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  Compass,
-  Film,
-  Gift,
-  Play,
-  UserCheck,
-  X,
-} from 'lucide-react';
-import { ClauthorInteractiveTour } from './clauthor-interactive-tour';
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Check, Compass, Film, Gift, Play, UserCheck, X } from "lucide-react";
+import { ClauthorInteractiveTour } from "./clauthor-interactive-tour";
 
-const TOUR_SEEN_KEY = 'clauthor_spotlight_tour_seen_v2';
-const MISSIONS_KEY = 'clauthor_user_missions_v1';
+const TOUR_SEEN_KEY = "clauthor_spotlight_tour_seen_v2";
+const MISSIONS_KEY = "clauthor_user_missions_v1";
 
 export interface ClauthorGuideOrbProps {
   currentView: string;
@@ -20,13 +11,15 @@ export interface ClauthorGuideOrbProps {
   lastPrompt?: string;
   hasNiche?: boolean;
   hasSentMessage?: boolean;
-  onSelectView: (view: 'home' | 'studio' | 'influencer' | 'reels' | 'explore' | 'account') => void;
+  suppressAutoInvite?: boolean;
+  autoStartTour?: boolean;
+  onSelectView: (view: "home" | "studio" | "influencer" | "reels" | "explore" | "account") => void;
   onTrySamplePrompt?: (prompt: string) => void;
   onOpenSegment?: () => void;
 }
 
 type SquadSuggestion = {
-  id: 'reels' | 'studio' | 'influencer';
+  id: "reels" | "studio" | "influencer";
   title: string;
   badge: string;
   reason: string;
@@ -34,7 +27,7 @@ type SquadSuggestion = {
 };
 
 type MissionItem = {
-  id: 'segment' | 'chat' | 'studio' | 'reels';
+  id: "segment" | "chat" | "studio" | "reels";
   title: string;
   subtitle: string;
   done: boolean;
@@ -43,73 +36,73 @@ type MissionItem = {
 
 const VIEW_HELP: Record<string, { title: string; tip: string; steps: string[] }> = {
   home: {
-    title: 'Central C-Suite · Comando Único',
-    tip: 'Escreva o que quer vender ou criar no chat. Os agentes dividem o trabalho e entregam sem você sair da tela.',
+    title: "Central C-Suite · Comando Único",
+    tip: "Escreva o que quer vender ou criar no chat. Os agentes dividem o trabalho e entregam sem você sair da tela.",
     steps: [
-      'Escolha um atalho 1-clique ou escreva livremente no chat',
-      'Arraste fotos de produtos ou vídeos direto na caixa de texto',
-      'Aprove cada entrega no botão de confirmação na conversa',
+      "Escolha um atalho 1-clique ou escreva livremente no chat",
+      "Arraste fotos de produtos ou vídeos direto na caixa de texto",
+      "Aprove cada entrega no botão de confirmação na conversa",
     ],
   },
-  'ad-video': {
-    title: 'Vídeo Publicitário · 8 Agentes IA',
-    tip: 'Envie seu produto ou escolha na Biblioteca, selecione 1 ou mais presets e revise o briefing + storyboard antes de gerar.',
+  "ad-video": {
+    title: "Vídeo Publicitário · 8 Agentes IA",
+    tip: "Envie seu produto ou escolha na Biblioteca, selecione 1 ou mais presets e revise o briefing + storyboard antes de gerar.",
     steps: [
-      'Suba foto do produto ou selecione um produto/marca salvo na Biblioteca',
+      "Suba foto do produto ou selecione um produto/marca salvo na Biblioteca",
       'Escolha presets (como Cinemático Neon Azul) ou ative "Decidir tudo automaticamente"',
       'Revise o Controle de Qualidade e clique em "Aprovar e gerar vídeo"',
     ],
   },
   library: {
-    title: 'Biblioteca de Conhecimento · RAG',
-    tip: 'Cadastre produtos, marcas, PDFs, URLs e manuais para que todos os agentes do ClauThor respondam com dados oficiais.',
+    title: "Biblioteca de Conhecimento · RAG",
+    tip: "Cadastre produtos, marcas, PDFs, URLs e manuais para que todos os agentes do ClauThor respondam com dados oficiais.",
     steps: [
-      'Adicione documentos por upload, URL, texto ou formulário guiado',
-      'Cadastre Produtos e Marcas com regras de comunicação e palavras proibidas',
-      'Use a aba Busca Semântica (RAG) para auditar fontes e lacunas',
+      "Adicione documentos por upload, URL, texto ou formulário guiado",
+      "Cadastre Produtos e Marcas com regras de comunicação e palavras proibidas",
+      "Use a aba Busca Semântica (RAG) para auditar fontes e lacunas",
     ],
   },
   reels: {
-    title: 'Reels Studio · Dualidade & 9:16',
-    tip: 'Escolha Dualidade 50/50 ou Tela Cheia, personalize o estilo editorial e acompanhe tudo no celular ao vivo.',
+    title: "Reels Studio · Dualidade & 9:16",
+    tip: "Escolha Dualidade 50/50 ou Tela Cheia, personalize o estilo editorial e acompanhe tudo no celular ao vivo.",
     steps: [
-      'Escolha a estrutura da tela e suba seus vídeos ou fotos',
-      'Teste os estilos (Editorial Matte, Glass, Clean) e tags Antes/Depois',
-      'Aprove o roteiro e baixe o vídeo em alta resolução',
+      "Escolha a estrutura da tela e suba seus vídeos ou fotos",
+      "Teste os estilos (Editorial Matte, Glass, Clean) e tags Antes/Depois",
+      "Aprove o roteiro e baixe o vídeo em alta resolução",
     ],
   },
   studio: {
-    title: 'Pacote de Natal & Álbum no Chat',
-    tip: 'Selecione o formato (Reels, Stories ou Feed), suba a foto do produto e dispare todos os cenários de uma vez.',
+    title: "Pacote de Natal & Álbum no Chat",
+    tip: "Selecione o formato (Reels, Stories ou Feed), suba a foto do produto e dispare todos os cenários de uma vez.",
     steps: [
-      'Escolha Reels (9:16), Stories (9:16) ou Feed (4:5 / 1:1)',
+      "Escolha Reels (9:16), Stories (9:16) ou Feed (4:5 / 1:1)",
       'Clique em "Enviar produto e disparar" para gerar o álbum inteiro',
-      'Baixe cada arte ou o pacote completo já nos formatos certos',
+      "Baixe cada arte ou o pacote completo já nos formatos certos",
     ],
   },
   influencer: {
-    title: 'Influencer IA · Vídeos comerciais',
-    tip: 'Suba a foto do seu produto, defina a persona da influenciadora e gere roteiro + vídeo real.',
+    title: "Influencer IA · Vídeos comerciais",
+    tip: "Suba a foto do seu produto, defina a persona da influenciadora e gere roteiro + vídeo real.",
     steps: [
-      'Envie uma foto nítida do produto na etapa 1',
-      'Personalize a influenciadora na etapa 2',
-      'Aprove o roteiro e acompanhe a renderização em tempo real',
+      "Envie uma foto nítida do produto na etapa 1",
+      "Personalize a influenciadora na etapa 2",
+      "Aprove o roteiro e acompanhe a renderização em tempo real",
     ],
   },
   agents: {
-    title: 'Times de IA Especialistas',
-    tip: 'Explore todos os squads disponíveis e abra qualquer time diretamente dentro da sua conversa.',
+    title: "Times de IA Especialistas",
+    tip: "Explore todos os squads disponíveis e abra qualquer time diretamente dentro da sua conversa.",
     steps: [
-      'Filtre por Criação & Vídeo, Vendas ou Jurídico & Gestão',
+      "Filtre por Criação & Vídeo, Vendas ou Jurídico & Gestão",
       'Clique em "Iniciar" para chamar o time no chat',
     ],
   },
   account: {
-    title: 'Minha Conta, Planos & Créditos',
-    tip: 'Gerencie seu plano, recarregue tokens ou créditos de vídeo via Stripe e ajuste sua marca.',
+    title: "Minha Conta, Planos & Créditos",
+    tip: "Gerencie seu plano, recarregue tokens ou créditos de vídeo via Stripe e ajuste sua marca.",
     steps: [
-      'Confira seu saldo na Visão Geral',
-      'Recarregue tokens ou créditos instantaneamente quando precisar',
+      "Confira seu saldo na Visão Geral",
+      "Recarregue tokens ou créditos instantaneamente quando precisar",
     ],
   },
 };
@@ -118,30 +111,32 @@ function recommendSquads(contextText: string): SquadSuggestion[] {
   const q = contextText.toLowerCase();
   const list: SquadSuggestion[] = [];
 
-  if (/natal|foto|produto|ecommerce|e-commerce|loja|catalogo|catálogo|campanha|pet|familia/.test(q)) {
+  if (
+    /natal|foto|produto|ecommerce|e-commerce|loja|catalogo|catálogo|campanha|pet|familia/.test(q)
+  ) {
     list.push({
-      id: 'studio',
-      title: 'Pacote de Natal & Álbum',
-      badge: 'NO CHAT',
-      reason: '1 foto do produto dispara todos os cenários em Reels, Stories e Feed.',
+      id: "studio",
+      title: "Pacote de Natal & Álbum",
+      badge: "NO CHAT",
+      reason: "1 foto do produto dispara todos os cenários em Reels, Stories e Feed.",
       icon: Gift,
     });
   }
   if (/reel|video|vídeo|instagram|tiktok|dualidade|conteudo|conteúdo/.test(q)) {
     list.push({
-      id: 'reels',
-      title: 'Reels Studio & Dualidade',
-      badge: 'NOVO UX',
-      reason: 'Tela dividida editorial com prévia no celular ao vivo e exportação 9:16.',
+      id: "reels",
+      title: "Reels Studio & Dualidade",
+      badge: "NOVO UX",
+      reason: "Tela dividida editorial com prévia no celular ao vivo e exportação 9:16.",
       icon: Film,
     });
   }
   if (/influenc|anuncio|anúncio|venda|ugc|apresentad|comercial/.test(q)) {
     list.push({
-      id: 'influencer',
-      title: 'Time de Influencer IA',
-      badge: 'VÍDEO',
-      reason: 'Apresentadora virtual ultra-realista mostrando seu produto real.',
+      id: "influencer",
+      title: "Time de Influencer IA",
+      badge: "VÍDEO",
+      reason: "Apresentadora virtual ultra-realista mostrando seu produto real.",
       icon: UserCheck,
     });
   }
@@ -149,24 +144,24 @@ function recommendSquads(contextText: string): SquadSuggestion[] {
   if (list.length === 0) {
     return [
       {
-        id: 'studio',
-        title: 'Pacote de Natal & Álbum',
-        badge: 'NO CHAT',
-        reason: '1 foto do produto → álbum completo em Reels, Stories e Feed.',
+        id: "studio",
+        title: "Pacote de Natal & Álbum",
+        badge: "NO CHAT",
+        reason: "1 foto do produto → álbum completo em Reels, Stories e Feed.",
         icon: Gift,
       },
       {
-        id: 'reels',
-        title: 'Reels Studio & Dualidade',
-        badge: 'NOVO UX',
-        reason: 'Dualidade 50/50 editorial com prévia ao vivo e exportação limpa.',
+        id: "reels",
+        title: "Reels Studio & Dualidade",
+        badge: "NOVO UX",
+        reason: "Dualidade 50/50 editorial com prévia ao vivo e exportação limpa.",
         icon: Film,
       },
       {
-        id: 'influencer',
-        title: 'Time de Influencer IA',
-        badge: 'VÍDEO',
-        reason: 'Roteiro + vídeo comercial com influenciadora virtual e seu produto.',
+        id: "influencer",
+        title: "Time de Influencer IA",
+        badge: "VÍDEO",
+        reason: "Roteiro + vídeo comercial com influenciadora virtual e seu produto.",
         icon: UserCheck,
       },
     ];
@@ -186,9 +181,11 @@ function readVisitedViews(): Record<string, boolean> {
 export function ClauthorGuideOrb({
   currentView,
   companyName,
-  lastPrompt = '',
+  lastPrompt = "",
   hasNiche = false,
   hasSentMessage = false,
+  suppressAutoInvite = false,
+  autoStartTour = false,
   onSelectView,
   onTrySamplePrompt,
   onOpenSegment,
@@ -200,13 +197,13 @@ export function ClauthorGuideOrb({
 
   const help = VIEW_HELP[currentView] ?? VIEW_HELP.home;
   const recommendations = useMemo(
-    () => recommendSquads(`${companyName || ''} ${lastPrompt}`),
+    () => recommendSquads(`${companyName || ""} ${lastPrompt}`),
     [companyName, lastPrompt],
   );
 
   // Track organic mission progress silently
   useEffect(() => {
-    if (currentView !== 'studio' && currentView !== 'reels') return;
+    if (currentView !== "studio" && currentView !== "reels") return;
     setVisited((prev) => {
       if (prev[currentView]) return prev;
       const next = { ...prev, [currentView]: true };
@@ -224,29 +221,37 @@ export function ClauthorGuideOrb({
     const onOpenTour = () => {
       setInviteVisible(false);
       setDrawerOpen(false);
-      onSelectView('home');
+      onSelectView("home");
       window.setTimeout(() => setTourActive(true), 60);
     };
-    window.addEventListener('clauthor:open-tour', onOpenTour);
-    return () => window.removeEventListener('clauthor:open-tour', onOpenTour);
+    window.addEventListener("clauthor:open-tour", onOpenTour);
+    return () => window.removeEventListener("clauthor:open-tour", onOpenTour);
   }, [onSelectView]);
 
-  // First-visit non-intrusive tour invitation inside Chat
+  // First-visit tour handling: Flow A auto-starts tour on home, Flow B suppresses generic invite
   useEffect(() => {
+    if (suppressAutoInvite) {
+      setInviteVisible(false);
+      return undefined;
+    }
     try {
-      if (localStorage.getItem(TOUR_SEEN_KEY) === 'true') return;
+      if (localStorage.getItem(TOUR_SEEN_KEY) === "true") return undefined;
+      if (autoStartTour && currentView === "home") {
+        const timer = window.setTimeout(() => setTourActive(true), 700);
+        return () => window.clearTimeout(timer);
+      }
       const timer = window.setTimeout(() => setInviteVisible(true), 1500);
       return () => window.clearTimeout(timer);
     } catch {
       return undefined;
     }
-  }, []);
+  }, [suppressAutoInvite, autoStartTour, currentView]);
 
   const markTourSeen = (persist = true) => {
     setInviteVisible(false);
     if (!persist) return;
     try {
-      localStorage.setItem(TOUR_SEEN_KEY, 'true');
+      localStorage.setItem(TOUR_SEEN_KEY, "true");
     } catch {
       /* ignore */
     }
@@ -255,50 +260,50 @@ export function ClauthorGuideOrb({
   const launchTour = () => {
     setInviteVisible(false);
     setDrawerOpen(false);
-    onSelectView('home');
+    onSelectView("home");
     window.setTimeout(() => setTourActive(true), 50);
   };
 
   const missions: MissionItem[] = [
     {
-      id: 'segment',
-      title: 'Definir segmento da marca',
-      subtitle: 'Personaliza roteiros e direção criativa',
+      id: "segment",
+      title: "Definir segmento da marca",
+      subtitle: "Personaliza roteiros e direção criativa",
       done: Boolean(hasNiche),
       action: () => {
         setDrawerOpen(false);
         if (onOpenSegment) onOpenSegment();
-        else onSelectView('home');
+        else onSelectView("home");
       },
     },
     {
-      id: 'chat',
-      title: 'Enviar 1º pedido no chat',
-      subtitle: 'Deixe a diretoria C-Suite orquestrar',
+      id: "chat",
+      title: "Enviar 1º pedido no chat",
+      subtitle: "Deixe a diretoria C-Suite orquestrar",
       done: Boolean(hasSentMessage),
       action: () => {
         setDrawerOpen(false);
-        onSelectView('home');
+        onSelectView("home");
       },
     },
     {
-      id: 'studio',
-      title: 'Testar Pacote de Natal no chat',
-      subtitle: '1 produto → artes em Reels, Stories e Feed',
+      id: "studio",
+      title: "Testar Pacote de Natal no chat",
+      subtitle: "1 produto → artes em Reels, Stories e Feed",
       done: Boolean(visited.studio),
       action: () => {
         setDrawerOpen(false);
-        onSelectView('studio');
+        onSelectView("studio");
       },
     },
     {
-      id: 'reels',
-      title: 'Abrir Reels Studio & Dualidade',
-      subtitle: 'Monte um vídeo 50/50 com prévia ao vivo',
+      id: "reels",
+      title: "Abrir Reels Studio & Dualidade",
+      subtitle: "Monte um vídeo 50/50 com prévia ao vivo",
       done: Boolean(visited.reels),
       action: () => {
         setDrawerOpen(false);
-        onSelectView('reels');
+        onSelectView("reels");
       },
     },
   ];
@@ -334,9 +339,7 @@ export function ClauthorGuideOrb({
               </button>
             </div>
             <strong>Conheça o Chat do ClauThor</strong>
-            <p>
-              7 passos visuais para dominar times, álbuns, vídeos e sua Biblioteca.
-            </p>
+            <p>7 passos visuais para dominar times, álbuns, vídeos e sua Biblioteca.</p>
             <div className="cguide-invite-actions">
               <button type="button" className="cguide-btn-ghost" onClick={() => markTourSeen(true)}>
                 Agora não
@@ -350,7 +353,11 @@ export function ClauthorGuideOrb({
 
         {/* Mission Coach & Smart Guide Drawer */}
         {drawerOpen && !tourActive && (
-          <aside className="cguide-drawer" role="dialog" aria-label="Guia interativo e missões Clauthor">
+          <aside
+            className="cguide-drawer"
+            role="dialog"
+            aria-label="Guia interativo e missões Clauthor"
+          >
             <div className="cguide-drawer-head">
               <div className="cguide-drawer-title">
                 <span className="cguide-orb-dot" aria-hidden="true">
@@ -358,7 +365,9 @@ export function ClauthorGuideOrb({
                 </span>
                 <div>
                   <strong>{help.title}</strong>
-                  <span>{completedMissions} de {missions.length} concluídas</span>
+                  <span>
+                    {completedMissions} de {missions.length} concluídas
+                  </span>
                 </div>
               </div>
               <button
@@ -398,7 +407,7 @@ export function ClauthorGuideOrb({
                     <button
                       key={mission.id}
                       type="button"
-                      className={`cguide-mission-item ${mission.done ? 'is-done' : ''}`}
+                      className={`cguide-mission-item ${mission.done ? "is-done" : ""}`}
                       onClick={mission.action}
                     >
                       <span className="cguide-mission-check">
@@ -463,7 +472,7 @@ export function ClauthorGuideOrb({
                 type="button"
                 className="cguide-explore-btn"
                 onClick={() => {
-                  onSelectView('explore');
+                  onSelectView("explore");
                   setDrawerOpen(false);
                 }}
               >
@@ -477,7 +486,7 @@ export function ClauthorGuideOrb({
         {!tourActive && (
           <button
             type="button"
-            className={`cguide-trigger ${drawerOpen ? 'is-open' : ''}`}
+            className={`cguide-trigger ${drawerOpen ? "is-open" : ""}`}
             onClick={() => {
               setInviteVisible(false);
               setDrawerOpen((v) => !v);
@@ -501,16 +510,18 @@ export function ClauthorGuideOrb({
                   cy="10"
                   r="7.5"
                   fill="none"
-                  stroke={completedMissions >= missions.length ? '#34d399' : 'currentColor'}
+                  stroke={completedMissions >= missions.length ? "#34d399" : "currentColor"}
                   strokeWidth="1.75"
                   strokeLinecap="round"
                   strokeDasharray={47.12}
-                  strokeDashoffset={47.12 * (1 - Math.max(0.18, completedMissions / missions.length))}
+                  strokeDashoffset={
+                    47.12 * (1 - Math.max(0.18, completedMissions / missions.length))
+                  }
                   transform="rotate(-90 10 10)"
                 />
               </svg>
             </span>
-            <span className="cguide-trigger-label">{drawerOpen ? 'Fechar' : 'Tour'}</span>
+            <span className="cguide-trigger-label">{drawerOpen ? "Fechar" : "Tour"}</span>
           </button>
         )}
       </div>
