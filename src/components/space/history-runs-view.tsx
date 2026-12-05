@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
-  Check,
   ChevronDown,
-  Copy,
-  Download,
+  FileText,
   LoaderCircle,
+  Maximize2,
   MessageSquare,
+  Minimize2,
+  Paperclip,
   Search,
+  Star,
   X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -58,7 +60,29 @@ type SquadTaskDetail = {
   step_order: number;
 };
 
-type StatusFilter = "all" | "done" | "pending" | "error";
+type StatusFilter = "all" | "starred" | "done" | "pending" | "error";
+
+const STARRED_KEY = "clauthor_history_starred_v1";
+
+function loadStarredIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(STARRED_KEY);
+    const parsed = raw ? (JSON.parse(raw) as string[]) : [];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveStarredIds(ids: Set<string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STARRED_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    /* ignore */
+  }
+}
 
 function extractTaskOutput(outputData: unknown): string {
   if (!outputData) return "";
@@ -75,6 +99,67 @@ function extractTaskOutput(outputData: unknown): string {
     }
   }
   return "";
+}
+
+/**
+ * Parses raw concatenated Q&A prompts (e.g. "Qual é o objetivo? ... Anexar o documento foo.pdf")
+ * into clean structured briefing pairs, detected attachment filenames, and a smart human title.
+ */
+function parseStructuredRequest(raw?: string | null): {
+  smartTitle: string;
+  pairs: Array<{ label: string; value: string }>;
+  attachments: string[];
+  plainFallback: string;
+} {
+  const text = (raw ?? "").trim();
+  if (!text) {
+    return { smartTitle: "", pairs: [], attachments: [], plainFallback: "" };
+  }
+
+  // Extract attached filenames (pdf, docx, xlsx, png, jpg, etc.)
+  const attachments: string[] = [];
+  const fileMatches = text.match(/[\w.-]+\.(?:pdf|docx?|xlsx?|csv|txt|png|jpe?g|webp|mp4)/gi);
+  if (fileMatches) {
+    for (const f of fileMatches) {
+      if (!attachments.includes(f)) attachments.push(f);
+    }
+  }
+
+  // Remove trailing "Anexar o documento <filename>" from Q&A parsing
+  const cleanedForQa = text.replace(/Anexar\s+o\s+documento\s+[\w.-]+\.[a-z0-9]+/gi, "").trim();
+
+  // Detect repeated "Question? Answer" segments
+  const pairs: Array<{ label: string; value: string }> = [];
+  const qaRegex = /([^?]{4,90}\?)\s*([^?]+?)(?=(?:[A-ZÁÉÍÓÚÂÊÔÃÕ][^?]{3,90}\?)|$)/g;
+  let match: RegExpExecArray | null;
+  while ((match = qaRegex.exec(cleanedForQa)) !== null) {
+    const q = match[1].trim();
+    const a = match[2].trim();
+    if (q && a) {
+      pairs.push({ label: q, value: a });
+    }
+  }
+
+  // Build smart, human-readable title
+  let smartTitle = "";
+  if (pairs.length > 0) {
+    const firstVal = pairs[0].value;
+    const normalized =
+      firstVal === firstVal.toUpperCase() && firstVal.length > 4
+        ? firstVal.charAt(0).toUpperCase() + firstVal.slice(1).toLowerCase()
+        : firstVal;
+    smartTitle = normalized.slice(0, 68) + (normalized.length > 68 ? "…" : "");
+  } else {
+    const firstLine = cleanedForQa.split("\n")[0]?.trim() ?? text;
+    smartTitle = firstLine.slice(0, 68) + (firstLine.length > 68 ? "…" : "");
+  }
+
+  return {
+    smartTitle,
+    pairs,
+    attachments,
+    plainFallback: cleanedForQa || text,
+  };
 }
 
 export function mergeHistoryRuns(squadRuns: SquadRunRow[], agentRuns: AgentRunRow[]): HistoryRun[] {
@@ -179,48 +264,72 @@ export function HistoryRunsView({
   onGoToChat,
 }: HistoryRunsViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [starredIds, setStarredIds] = useState<Set<string>>(() => loadStarredIds());
   const [selectedRun, setSelectedRun] = useState<HistoryRun | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [expandedReader, setExpandedReader] = useState(false);
+  const [showBriefing, setShowBriefing] = useState(false);
   const [tasks, setTasks] = useState<SquadTaskDetail[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
-  const [copied, setCopied] = useState(false);
+
+  const toggleStar = (runKey: string) => {
+    setStarredIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(runKey)) next.delete(runKey);
+      else next.add(runKey);
+      saveStarredIds(next);
+      return next;
+    });
+  };
 
   const resolveRunMeta = (run: HistoryRun) => {
     const team = allTeams.find((t) => t.id === run.agent_slug);
     const need = needs.find((n) => n.squadId === run.agent_slug);
-    const title =
-      team?.name ??
-      need?.title ??
-      (run.agent_slug === "squad" ? "Execução de Time" : run.agent_slug);
-    return { team, need, title };
+    const parsed = parseStructuredRequest(run.input_preview);
+    const teamLabel = team?.name ?? need?.title ?? "Time de Especialistas";
+    const displayTitle =
+      parsed.smartTitle ||
+      (parsed.attachments[0] ? `Análise · ${parsed.attachments[0]}` : teamLabel);
+    return { team, need, teamLabel, displayTitle, parsed };
   };
 
   const counts = useMemo(() => {
     let done = 0;
     let pending = 0;
     let error = 0;
+    let starred = 0;
     for (const r of runs) {
+      const key = `${r.source}-${r.id}`;
+      if (starredIds.has(key)) starred += 1;
       const t = getStatusInfo(r.status).tone;
       if (t === "done") done += 1;
       else if (t === "pending") pending += 1;
       else error += 1;
     }
-    return { all: runs.length, done, pending, error };
-  }, [runs]);
+    return { all: runs.length, starred, done, pending, error };
+  }, [runs, starredIds]);
 
   const filteredRuns = useMemo(() => {
     const q = search.trim().toLowerCase();
     return runs.filter((r) => {
-      if (statusFilter !== "all" && getStatusInfo(r.status).tone !== statusFilter) return false;
+      const key = `${r.source}-${r.id}`;
+      if (statusFilter === "starred" && !starredIds.has(key)) return false;
+      if (
+        statusFilter !== "all" &&
+        statusFilter !== "starred" &&
+        getStatusInfo(r.status).tone !== statusFilter
+      ) {
+        return false;
+      }
       if (!q) return true;
-      const { team, need, title } = resolveRunMeta(r);
-      return `${title} ${team?.name ?? ""} ${need?.title ?? ""} ${r.input_preview ?? ""} ${r.output_text ?? ""}`
+      const { team, need, teamLabel, displayTitle } = resolveRunMeta(r);
+      return `${displayTitle} ${teamLabel} ${team?.name ?? ""} ${need?.title ?? ""} ${r.input_preview ?? ""} ${r.output_text ?? ""}`
         .toLowerCase()
         .includes(q);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runs, search, statusFilter, allTeams, needs]);
+  }, [runs, search, statusFilter, starredIds, allTeams, needs]);
 
   const groupedRuns = useMemo(() => {
     const groups: Array<{ label: string; items: HistoryRun[] }> = [];
@@ -249,18 +358,21 @@ export function HistoryRunsView({
   }, [selectedRun, filteredRuns]);
 
   useEffect(() => {
-    if (!mobileOpen) return;
+    if (!mobileOpen && !expandedReader) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        setExpandedReader(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mobileOpen]);
+  }, [mobileOpen, expandedReader]);
 
   useEffect(() => {
     setTasks([]);
     setShowSteps(false);
-    setCopied(false);
+    setShowBriefing(false);
     if (!activeRun || activeRun.source !== "squad") return;
     let active = true;
     setLoadingTasks(true);
@@ -280,45 +392,25 @@ export function HistoryRunsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeRun?.id, activeRun?.source]);
 
-  const handleCopy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const handleDownloadTxt = (title: string, prompt: string | null | undefined, output: string) => {
-    const content = [`# ${title}`, "", prompt ? `Pedido:\n${prompt}\n` : "", "Entrega:", output]
-      .filter(Boolean)
-      .join("\n");
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `clauthor-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const renderReader = (run: HistoryRun, closable?: boolean) => {
+  const renderReader = (run: HistoryRun, closable?: boolean, isExpanded?: boolean) => {
+    const runKey = `${run.source}-${run.id}`;
+    const isStarred = starredIds.has(runKey);
     const meta = resolveRunMeta(run);
     const status = getStatusInfo(run.status);
     const primaryOutput = (run.output_text ?? "").trim();
     const canReopenTeam = Boolean(
       meta.team && (subscribedTeamIds.has(meta.team.id) || meta.team.usesReelsStudio),
     );
+    const hasStructuredBriefing = meta.parsed.pairs.length > 0;
 
     return (
-      <div className="min-reader">
+      <div className={cn("min-reader", isExpanded && "is-expanded")}>
         <div className="min-reader-head">
           <div className="min-reader-title">
-            <h3>{meta.title}</h3>
+            <h3>{meta.displayTitle}</h3>
             <span>
               <em className={cn("min-status-dot", `is-${status.tone}`)} />
-              {status.label} ·{" "}
+              {meta.teamLabel} · {status.label} ·{" "}
               {new Date(run.created_at).toLocaleString("pt-BR", {
                 day: "2-digit",
                 month: "short",
@@ -329,33 +421,35 @@ export function HistoryRunsView({
           </div>
 
           <div className="min-reader-actions">
-            {primaryOutput && (
-              <>
-                <button
-                  type="button"
-                  className="min-icon-pill"
-                  onClick={() => void handleCopy(primaryOutput)}
-                  title="Copiar resultado"
-                >
-                  {copied ? <Check size={13} /> : <Copy size={13} />}
-                  <span>{copied ? "Copiado" : "Copiar"}</span>
-                </button>
-                <button
-                  type="button"
-                  className="min-icon-pill"
-                  onClick={() => handleDownloadTxt(meta.title, run.input_preview, primaryOutput)}
-                  title="Baixar .TXT"
-                >
-                  <Download size={13} />
-                </button>
-              </>
+            <button
+              type="button"
+              className={cn("min-icon-btn", isStarred && "is-starred")}
+              onClick={() => toggleStar(runKey)}
+              aria-label={isStarred ? "Remover dos favoritos" : "Favoritar registro"}
+              title={isStarred ? "Favoritado" : "Favoritar"}
+            >
+              <Star size={14} fill={isStarred ? "currentColor" : "none"} />
+            </button>
+            {!closable && (
+              <button
+                type="button"
+                className="min-icon-btn"
+                onClick={() => setExpandedReader((v) => !v)}
+                aria-label={isExpanded ? "Sair da tela cheia" : "Expandir leitura"}
+                title={isExpanded ? "Reduzir" : "Ler em tela cheia"}
+              >
+                {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              </button>
             )}
             {closable && (
               <button
                 type="button"
                 className="min-icon-btn"
                 aria-label="Fechar"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  setMobileOpen(false);
+                  setExpandedReader(false);
+                }}
               >
                 <X size={16} />
               </button>
@@ -364,10 +458,50 @@ export function HistoryRunsView({
         </div>
 
         <div className="min-reader-body">
+          {/* Attachments strip if any */}
+          {meta.parsed.attachments.length > 0 && (
+            <div className="min-attachments">
+              {meta.parsed.attachments.map((file) => (
+                <span key={file} className="min-attachment-chip">
+                  <Paperclip size={11} aria-hidden="true" />
+                  {file}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Clean collapsible Briefing (instead of a raw wall of Q&A text) */}
           {run.input_preview && (
-            <div className="min-reader-prompt">
-              <span className="min-section-label">Pedido</span>
-              <p>{run.input_preview}</p>
+            <div className="min-briefing-box">
+              <button
+                type="button"
+                className="min-briefing-toggle"
+                aria-expanded={showBriefing}
+                onClick={() => setShowBriefing((v) => !v)}
+              >
+                <span className="min-section-label">
+                  <FileText size={11} aria-hidden="true" /> Briefing enviado
+                  {hasStructuredBriefing ? ` (${meta.parsed.pairs.length} respostas)` : ""}
+                </span>
+                <ChevronDown size={13} className={cn("min-chevron", showBriefing && "is-open")} />
+              </button>
+
+              {showBriefing && (
+                <div className="min-briefing-content">
+                  {hasStructuredBriefing ? (
+                    <dl className="min-qa-list">
+                      {meta.parsed.pairs.map((pair) => (
+                        <div key={pair.label} className="min-qa-item">
+                          <dt>{pair.label}</dt>
+                          <dd>{pair.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p>{meta.parsed.plainFallback}</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -378,7 +512,7 @@ export function HistoryRunsView({
           )}
 
           <div className="min-reader-output">
-            <span className="min-section-label">Resultado</span>
+            <span className="min-section-label">Entrega final</span>
             {primaryOutput ? (
               <div className="min-reader-prose">
                 <ChatMessageBody text={primaryOutput} role="assistant" />
@@ -449,10 +583,11 @@ export function HistoryRunsView({
               className="min-primary-btn"
               onClick={() => {
                 setMobileOpen(false);
+                setExpandedReader(false);
                 onOpenTeam(meta.team!);
               }}
             >
-              Abrir {meta.team.name} <ArrowUpRight size={14} />
+              Continuar com {meta.team.name} <ArrowUpRight size={14} />
             </button>
           ) : meta.need ? (
             <button
@@ -460,6 +595,7 @@ export function HistoryRunsView({
               className="min-primary-btn"
               onClick={() => {
                 setMobileOpen(false);
+                setExpandedReader(false);
                 onSelectNeed(meta.need!);
               }}
             >
@@ -471,10 +607,11 @@ export function HistoryRunsView({
               className="min-primary-btn"
               onClick={() => {
                 setMobileOpen(false);
+                setExpandedReader(false);
                 onGoToChat();
               }}
             >
-              Ir para o chat <ArrowUpRight size={14} />
+              Continuar no chat <ArrowUpRight size={14} />
             </button>
           )}
         </div>
@@ -487,7 +624,9 @@ export function HistoryRunsView({
       <header className="min-header">
         <div className="min-header-title">
           <h2>Histórico</h2>
-          <span>{runs.length} registros</span>
+          <span>
+            {runs.length} {runs.length === 1 ? "registro" : "registros"}
+          </span>
         </div>
 
         <div className="min-search">
@@ -495,7 +634,7 @@ export function HistoryRunsView({
           <input
             type="text"
             aria-label="Buscar conversas"
-            placeholder="Buscar no histórico…"
+            placeholder="Buscar por assunto, arquivo ou time…"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
           />
@@ -516,6 +655,7 @@ export function HistoryRunsView({
         {(
           [
             { id: "all", label: "Todas", count: counts.all },
+            { id: "starred", label: "Favoritos", count: counts.starred },
             { id: "done", label: "Concluídas", count: counts.done },
             { id: "pending", label: "Em andamento", count: counts.pending },
             { id: "error", label: "Avisos", count: counts.error },
@@ -545,7 +685,11 @@ export function HistoryRunsView({
         </div>
       ) : filteredRuns.length === 0 ? (
         <div className="min-empty">
-          <p>Nenhum resultado para este filtro.</p>
+          <p>
+            {statusFilter === "starred"
+              ? "Nenhum registro favoritado ainda. Clique na estrela ★ para fixar entregas importantes."
+              : "Nenhum resultado para este filtro."}
+          </p>
           <button
             type="button"
             className="min-text-btn"
@@ -554,7 +698,7 @@ export function HistoryRunsView({
               setStatusFilter("all");
             }}
           >
-            Limpar filtros
+            Mostrar tudo
           </button>
         </div>
       ) : (
@@ -565,14 +709,15 @@ export function HistoryRunsView({
                 <div className="min-section-label">{group.label}</div>
                 <div className="min-rows">
                   {group.items.map((run) => {
+                    const runKey = `${run.source}-${run.id}`;
                     const meta = resolveRunMeta(run);
                     const statusInfo = getStatusInfo(run.status);
                     const isSelected = activeRun?.id === run.id && activeRun?.source === run.source;
-                    const prompt = (run.input_preview ?? "").trim() || "Solicitação sem resumo";
+                    const isStarred = starredIds.has(runKey);
 
                     return (
                       <button
-                        key={`${run.source}-${run.id}`}
+                        key={runKey}
                         type="button"
                         className={cn("min-row", isSelected && "is-selected")}
                         onClick={() => {
@@ -583,11 +728,24 @@ export function HistoryRunsView({
                         <div className="min-row-top">
                           <span className="min-row-title">
                             <em className={cn("min-status-dot", `is-${statusInfo.tone}`)} />
-                            {meta.title}
+                            {meta.displayTitle}
                           </span>
-                          <span className="min-row-time">{formatRelative(run.created_at)}</span>
+                          <span className="min-row-time">
+                            {isStarred && (
+                              <Star
+                                size={10}
+                                fill="currentColor"
+                                style={{ color: "#fbbf24", marginRight: 4, display: "inline" }}
+                              />
+                            )}
+                            {formatRelative(run.created_at)}
+                          </span>
                         </div>
-                        <p className="min-row-prompt">{prompt}</p>
+                        <p className="min-row-prompt">
+                          {meta.parsed.attachments[0]
+                            ? `${meta.teamLabel} · ${meta.parsed.attachments[0]}`
+                            : meta.teamLabel}
+                        </p>
                       </button>
                     );
                   })}
@@ -597,11 +755,27 @@ export function HistoryRunsView({
           </div>
 
           <aside className="min-reader-col" aria-label="Leitor de entrega">
-            {activeRun ? renderReader(activeRun, false) : null}
+            {activeRun ? renderReader(activeRun, false, false) : null}
           </aside>
         </div>
       )}
 
+      {/* Expanded Fullscreen Reader (Desktop) */}
+      {expandedReader && activeRun && (
+        <div
+          className="min-drawer-backdrop is-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Leitura em tela cheia"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setExpandedReader(false);
+          }}
+        >
+          <div className="min-expanded-modal">{renderReader(activeRun, true, true)}</div>
+        </div>
+      )}
+
+      {/* Mobile Fullscreen Drawer */}
       {mobileOpen && activeRun && (
         <div
           className="min-drawer-backdrop is-mobile-only"
@@ -612,7 +786,7 @@ export function HistoryRunsView({
             if (e.target === e.currentTarget) setMobileOpen(false);
           }}
         >
-          <div className="min-drawer is-wide">{renderReader(activeRun, true)}</div>
+          <div className="min-drawer is-wide">{renderReader(activeRun, true, false)}</div>
         </div>
       )}
     </div>
