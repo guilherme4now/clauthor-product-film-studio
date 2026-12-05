@@ -1,24 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
-  Activity,
-  ArrowRight,
+  ArrowUpRight,
   Check,
-  CheckCircle2,
   ChevronDown,
-  Clock,
   Copy,
   Download,
-  LayoutGrid,
-  Layers,
   LoaderCircle,
   MessageSquare,
-  PanelLeft,
-  RefreshCw,
   Search,
-  Sparkles,
   X,
-  Zap,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { TeamTemplate } from "@/lib/product-squads-data";
@@ -87,10 +77,6 @@ function extractTaskOutput(outputData: unknown): string {
   return "";
 }
 
-/**
- * Merges `squad_runs` (rich team executions with real squad_config_id + full output)
- * and `agent_runs` (single-agent or legacy summary rows) into one deduplicated timeline.
- */
 export function mergeHistoryRuns(squadRuns: SquadRunRow[], agentRuns: AgentRunRow[]): HistoryRun[] {
   const fromSquads: HistoryRun[] = squadRuns.map((row) => ({
     id: row.id,
@@ -136,19 +122,17 @@ export function mergeHistoryRuns(squadRuns: SquadRunRow[], agentRuns: AgentRunRo
 function getStatusInfo(status: string): { label: string; tone: "done" | "error" | "pending" } {
   if (status === "completed") return { label: "Concluído", tone: "done" };
   if (status === "failed" || status === "error" || status === "timed_out") {
-    return { label: "Erro", tone: "error" };
+    return { label: "Aviso", tone: "error" };
   }
-  if (status === "waiting_approval") return { label: "Aguardando aprovação", tone: "pending" };
-  if (status === "running" || status === "pending")
-    return { label: "Em andamento", tone: "pending" };
+  if (status === "waiting_approval") return { label: "Aprovação", tone: "pending" };
+  if (status === "running" || status === "pending") return { label: "Rodando", tone: "pending" };
   if (status === "cancelled") return { label: "Cancelado", tone: "error" };
   return { label: status, tone: "pending" };
 }
 
 function formatRelative(iso: string): string {
   const d = new Date(iso);
-  const diffMs = Date.now() - d.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
   if (diffMin < 1) return "agora";
   if (diffMin < 60) return `${diffMin}min`;
   const diffH = Math.floor(diffMin / 60);
@@ -169,23 +153,6 @@ function getDateBucket(iso: string): string {
   if (ts >= startOfYesterday) return "Ontem";
   if (ts >= startOfWeek) return "Últimos 7 dias";
   return "Anteriores";
-}
-
-function formatTokensCompact(tokens?: number | null): string | null {
-  if (!tokens || tokens <= 0) return null;
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
-  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}k`;
-  return String(tokens);
-}
-
-function stripMarkdownPreview(raw?: string | null): string {
-  if (!raw) return "";
-  return raw
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/[#*_`>[\]()]/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 150);
 }
 
 interface HistoryRunsViewProps {
@@ -212,32 +179,12 @@ export function HistoryRunsView({
   onGoToChat,
 }: HistoryRunsViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [layoutMode, setLayoutMode] = useState<"split" | "grid">("split");
   const [selectedRun, setSelectedRun] = useState<HistoryRun | null>(null);
-  const [mobileModalOpen, setMobileModalOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [tasks, setTasks] = useState<SquadTaskDetail[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  const handleDownloadTxt = (title: string, prompt: string | null | undefined, output: string) => {
-    const content = [
-      `# ${title}`,
-      "",
-      prompt ? `Solicitação:\n${prompt}\n` : "",
-      "Entrega:",
-      output,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `clauthor-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   const resolveRunMeta = (run: HistoryRun) => {
     const team = allTeams.find((t) => t.id === run.agent_slug);
@@ -246,11 +193,10 @@ export function HistoryRunsView({
       team?.name ??
       need?.title ??
       (run.agent_slug === "squad" ? "Execução de Time" : run.agent_slug);
-    const accent = team?.accent ?? "#e5484d";
-    return { team, need, title, accent };
+    return { team, need, title };
   };
 
-  const stats = useMemo(() => {
+  const counts = useMemo(() => {
     let done = 0;
     let pending = 0;
     let error = 0;
@@ -260,7 +206,7 @@ export function HistoryRunsView({
       else if (t === "pending") pending += 1;
       else error += 1;
     }
-    return { total: runs.length, done, pending, error };
+    return { all: runs.length, done, pending, error };
   }, [runs]);
 
   const filteredRuns = useMemo(() => {
@@ -269,9 +215,9 @@ export function HistoryRunsView({
       if (statusFilter !== "all" && getStatusInfo(r.status).tone !== statusFilter) return false;
       if (!q) return true;
       const { team, need, title } = resolveRunMeta(r);
-      const haystack =
-        `${title} ${team?.name ?? ""} ${need?.title ?? ""} ${r.input_preview ?? ""} ${r.output_text ?? ""}`.toLowerCase();
-      return haystack.includes(q);
+      return `${title} ${team?.name ?? ""} ${need?.title ?? ""} ${r.input_preview ?? ""} ${r.output_text ?? ""}`
+        .toLowerCase()
+        .includes(q);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runs, search, statusFilter, allTeams, needs]);
@@ -292,7 +238,6 @@ export function HistoryRunsView({
     return groups;
   }, [filteredRuns]);
 
-  // Keep desktop inspector populated with the first visible item automatically
   const activeRun = useMemo(() => {
     if (
       selectedRun &&
@@ -304,13 +249,13 @@ export function HistoryRunsView({
   }, [selectedRun, filteredRuns]);
 
   useEffect(() => {
-    if (!mobileModalOpen) return;
+    if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileModalOpen(false);
+      if (e.key === "Escape") setMobileOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mobileModalOpen]);
+  }, [mobileOpen]);
 
   useEffect(() => {
     setTasks([]);
@@ -332,6 +277,7 @@ export function HistoryRunsView({
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeRun?.id, activeRun?.source]);
 
   const handleCopy = async (text: string) => {
@@ -340,80 +286,76 @@ export function HistoryRunsView({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // ignore clipboard errors
+      /* ignore */
     }
   };
 
-  const renderDetailContent = (run: HistoryRun, showClose?: boolean) => {
+  const handleDownloadTxt = (title: string, prompt: string | null | undefined, output: string) => {
+    const content = [`# ${title}`, "", prompt ? `Pedido:\n${prompt}\n` : "", "Entrega:", output]
+      .filter(Boolean)
+      .join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `clauthor-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const renderReader = (run: HistoryRun, closable?: boolean) => {
     const meta = resolveRunMeta(run);
     const status = getStatusInfo(run.status);
-    const Icon = meta.team?.icon ?? MessageSquare;
-    const tokenLabel = formatTokensCompact(run.tokens_used);
+    const primaryOutput = (run.output_text ?? "").trim();
     const canReopenTeam = Boolean(
       meta.team && (subscribedTeamIds.has(meta.team.id) || meta.team.usesReelsStudio),
     );
-    const primaryOutput = (run.output_text ?? "").trim();
 
     return (
-      <div className="hm-detail-card" style={{ "--hm-accent": meta.accent } as React.CSSProperties}>
-        <div className="hm-detail-head">
-          <div className="hm-detail-identity">
-            <span className="hm-icon-badge is-lg" aria-hidden="true">
-              <Icon size={18} strokeWidth={1.75} />
+      <div className="min-reader">
+        <div className="min-reader-head">
+          <div className="min-reader-title">
+            <h3>{meta.title}</h3>
+            <span>
+              <em className={cn("min-status-dot", `is-${status.tone}`)} />
+              {status.label} ·{" "}
+              {new Date(run.created_at).toLocaleString("pt-BR", {
+                day: "2-digit",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
             </span>
-            <div>
-              <h3>{meta.title}</h3>
-              <div className="hm-detail-meta-row">
-                <span className={cn("hm-status-pill", `is-${status.tone}`)}>
-                  <i aria-hidden="true" />
-                  {status.label}
-                </span>
-                <span>
-                  <Clock size={11} aria-hidden="true" />{" "}
-                  {new Date(run.created_at).toLocaleString("pt-BR", {
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-                {tokenLabel && (
-                  <span className="hm-token-chip">
-                    <Zap size={10} aria-hidden="true" /> {tokenLabel} tokens
-                  </span>
-                )}
-              </div>
-            </div>
           </div>
 
-          <div className="hm-detail-head-actions">
+          <div className="min-reader-actions">
             {primaryOutput && (
               <>
                 <button
                   type="button"
-                  className="hm-action-pill"
+                  className="min-icon-pill"
                   onClick={() => void handleCopy(primaryOutput)}
+                  title="Copiar resultado"
                 >
                   {copied ? <Check size={13} /> : <Copy size={13} />}
-                  {copied ? "Copiado" : "Copiar"}
+                  <span>{copied ? "Copiado" : "Copiar"}</span>
                 </button>
                 <button
                   type="button"
-                  className="hm-action-pill"
+                  className="min-icon-pill"
                   onClick={() => handleDownloadTxt(meta.title, run.input_preview, primaryOutput)}
-                  title="Baixar entrega em .TXT"
+                  title="Baixar .TXT"
                 >
                   <Download size={13} />
-                  .TXT
                 </button>
               </>
             )}
-            {showClose && (
+            {closable && (
               <button
                 type="button"
-                className="hm-close-btn"
-                aria-label="Fechar detalhes"
-                onClick={() => setMobileModalOpen(false)}
+                className="min-icon-btn"
+                aria-label="Fechar"
+                onClick={() => setMobileOpen(false)}
               >
                 <X size={16} />
               </button>
@@ -421,94 +363,72 @@ export function HistoryRunsView({
           </div>
         </div>
 
-        <div className="hm-detail-scroll">
-          {run.source === "squad" && tasks.length > 0 && (
-            <div className="hm-pipeline-bar" aria-label="Fluxo de agentes executados">
-              {tasks.map((task, idx) => (
-                <div key={task.id} className="hm-pipeline-node">
-                  <span className="hm-pipeline-dot">{idx + 1}</span>
-                  <span>{task.agent_name || `Agente ${idx + 1}`}</span>
-                  {idx < tasks.length - 1 && (
-                    <i className="hm-pipeline-arrow" aria-hidden="true">
-                      →
-                    </i>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
+        <div className="min-reader-body">
           {run.input_preview && (
-            <div className="hm-prompt-box">
-              <span className="hm-section-label">SUA SOLICITAÇÃO</span>
+            <div className="min-reader-prompt">
+              <span className="min-section-label">Pedido</span>
               <p>{run.input_preview}</p>
             </div>
           )}
 
           {run.error_message && (
-            <div className="hm-error-box" role="alert">
-              <strong>Ocorreu um aviso durante a execução</strong>
-              <p>{run.error_message}</p>
+            <div className="min-reader-error" role="alert">
+              {run.error_message}
             </div>
           )}
 
-          <div className="hm-output-section">
-            <div className="hm-output-head">
-              <span className="hm-section-label">
-                <Sparkles size={11} aria-hidden="true" /> ENTREGA FINAL
-              </span>
-            </div>
+          <div className="min-reader-output">
+            <span className="min-section-label">Resultado</span>
             {primaryOutput ? (
-              <div className="hm-output-body">
+              <div className="min-reader-prose">
                 <ChatMessageBody text={primaryOutput} role="assistant" />
               </div>
             ) : (
-              <p className="hm-output-empty">
+              <p className="min-muted">
                 {status.tone === "pending"
-                  ? "Esta execução ainda está sendo finalizada pelos agentes."
-                  : "Nenhum texto final foi registrado para esta execução."}
+                  ? "Execução em andamento."
+                  : "Nenhum texto registrado para esta execução."}
               </p>
             )}
           </div>
 
           {run.source === "squad" && (
-            <div className="hm-steps-section">
+            <div className="min-reader-steps">
               <button
                 type="button"
-                className="hm-steps-toggle"
+                className="min-collapse-btn"
                 aria-expanded={showSteps}
                 onClick={() => setShowSteps((v) => !v)}
               >
-                <span className="hm-steps-toggle-left">
-                  <Layers size={13} aria-hidden="true" />
-                  Bastidores dos agentes ({loadingTasks ? "…" : tasks.length})
-                </span>
-                <ChevronDown size={14} className={cn("hm-chevron", showSteps && "is-open")} />
+                <span>Etapas dos agentes ({loadingTasks ? "…" : tasks.length})</span>
+                <ChevronDown size={14} className={cn("min-chevron", showSteps && "is-open")} />
               </button>
 
               {showSteps && (
-                <div className="hm-steps-list">
+                <div className="min-steps-stack">
                   {loadingTasks ? (
-                    <div className="hm-steps-loading">
-                      <LoaderCircle size={14} className="ms-spinner" /> Carregando etapas…
+                    <div
+                      className="min-muted"
+                      style={{ display: "inline-flex", gap: 6, alignItems: "center" }}
+                    >
+                      <LoaderCircle size={13} className="ms-spinner" /> Carregando…
                     </div>
                   ) : tasks.length === 0 ? (
-                    <p className="hm-output-empty">Nenhuma etapa detalhada registrada.</p>
+                    <p className="min-muted">Sem etapas registradas.</p>
                   ) : (
                     tasks.map((task, idx) => {
                       const out = extractTaskOutput(task.output_data);
                       return (
-                        <div key={task.id} className="hm-step-item">
-                          <div className="hm-step-head">
-                            <span className="hm-step-num">{idx + 1}</span>
-                            <strong>{task.agent_name || `Agente ${idx + 1}`}</strong>
-                            <span className="hm-step-status">
-                              {getStatusInfo(task.status).label}
+                        <div key={task.id} className="min-step-row">
+                          <div className="min-step-head">
+                            <span className="min-agent-num">
+                              {String(idx + 1).padStart(2, "0")}
                             </span>
+                            <strong>{task.agent_name || `Agente ${idx + 1}`}</strong>
                           </div>
-                          {task.description && <p className="hm-step-desc">{task.description}</p>}
+                          {task.description && <p className="min-muted">{task.description}</p>}
                           {out && (
-                            <div className="hm-step-output">
+                            <div className="min-step-prose">
                               <ChatMessageBody text={out} role="assistant" />
                             </div>
                           )}
@@ -522,41 +442,39 @@ export function HistoryRunsView({
           )}
         </div>
 
-        <div className="hm-detail-footer">
+        <div className="min-reader-foot">
           {canReopenTeam && meta.team ? (
             <button
               type="button"
-              className="hm-primary-btn"
+              className="min-primary-btn"
               onClick={() => {
-                setMobileModalOpen(false);
+                setMobileOpen(false);
                 onOpenTeam(meta.team!);
               }}
             >
-              <RefreshCw size={13} /> Abrir {meta.team.name} no chat
-              <ArrowRight size={13} />
+              Abrir {meta.team.name} <ArrowUpRight size={14} />
             </button>
           ) : meta.need ? (
             <button
               type="button"
-              className="hm-primary-btn"
+              className="min-primary-btn"
               onClick={() => {
-                setMobileModalOpen(false);
+                setMobileOpen(false);
                 onSelectNeed(meta.need!);
               }}
             >
-              <RefreshCw size={13} /> Executar novamente
-              <ArrowRight size={13} />
+              Executar novamente <ArrowUpRight size={14} />
             </button>
           ) : (
             <button
               type="button"
-              className="hm-primary-btn"
+              className="min-primary-btn"
               onClick={() => {
-                setMobileModalOpen(false);
+                setMobileOpen(false);
                 onGoToChat();
               }}
             >
-              Ir para o chat <ArrowRight size={13} />
+              Ir para o chat <ArrowUpRight size={14} />
             </button>
           )}
         </div>
@@ -565,131 +483,72 @@ export function HistoryRunsView({
   };
 
   return (
-    <div className="hm-page">
-      {/* Top KPI Strip */}
-      <div className="hm-kpi-strip">
-        <div className="hm-kpi-card">
-          <span className="hm-kpi-icon">
-            <Activity size={14} />
-          </span>
-          <div>
-            <strong>{stats.total}</strong>
-            <span>Execuções salvas</span>
-          </div>
+    <div className="min-page hm-page">
+      <header className="min-header">
+        <div className="min-header-title">
+          <h2>Histórico</h2>
+          <span>{runs.length} registros</span>
         </div>
-        <div className="hm-kpi-card">
-          <span className="hm-kpi-icon is-done">
-            <CheckCircle2 size={14} />
-          </span>
-          <div>
-            <strong>{stats.done}</strong>
-            <span>Entregas concluídas</span>
-          </div>
-        </div>
-        <div className="hm-kpi-card">
-          <span className="hm-kpi-icon is-live">
-            <Clock size={14} />
-          </span>
-          <div>
-            <strong>{runs[0] ? formatRelative(runs[0].created_at) : "—"}</strong>
-            <span>Última atividade</span>
-          </div>
-        </div>
-      </div>
 
-      {/* Modern Search + Status Filter Bar */}
-      <div className="hm-toolbar">
-        <div className="hm-search">
-          <Search size={15} strokeWidth={1.75} className="hm-search-icon" aria-hidden="true" />
+        <div className="min-search">
+          <Search size={14} strokeWidth={1.75} className="min-search-icon" aria-hidden="true" />
           <input
             type="text"
             aria-label="Buscar conversas"
-            placeholder="Buscar por assunto, entrega ou time…"
+            placeholder="Buscar no histórico…"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
           />
           {search && (
             <button
               type="button"
-              className="hm-search-clear"
+              className="min-search-clear"
               aria-label="Limpar busca"
               onClick={() => onSearchChange("")}
             >
-              <X size={13} />
+              <X size={12} />
             </button>
           )}
         </div>
+      </header>
 
-        <div className="hm-toolbar-right">
-          <div className="hm-filter-pills" role="tablist" aria-label="Filtrar por status">
-            {(
-              [
-                { id: "all", label: "Todas", count: stats.total },
-                { id: "done", label: "Concluídas", count: stats.done },
-                { id: "pending", label: "Em andamento", count: stats.pending },
-                { id: "error", label: "Avisos", count: stats.error },
-              ] as const
-            ).map((pill) => (
-              <button
-                key={pill.id}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === pill.id}
-                className={cn("hm-filter-pill", statusFilter === pill.id && "is-active")}
-                onClick={() => setStatusFilter(pill.id)}
-              >
-                <span>{pill.label}</span>
-                <em>{pill.count}</em>
-              </button>
-            ))}
-          </div>
-
-          <div className="hm-view-toggle" role="tablist" aria-label="Modo de exibição">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={layoutMode === "split"}
-              className={cn("hm-view-btn", layoutMode === "split" && "is-active")}
-              onClick={() => setLayoutMode("split")}
-              title="Leitor lado a lado"
-            >
-              <PanelLeft size={14} />
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={layoutMode === "grid"}
-              className={cn("hm-view-btn", layoutMode === "grid" && "is-active")}
-              onClick={() => setLayoutMode("grid")}
-              title="Grade visual"
-            >
-              <LayoutGrid size={14} />
-            </button>
-          </div>
-        </div>
-      </div>
+      <nav className="min-tabs" role="tablist" aria-label="Filtrar histórico">
+        {(
+          [
+            { id: "all", label: "Todas", count: counts.all },
+            { id: "done", label: "Concluídas", count: counts.done },
+            { id: "pending", label: "Em andamento", count: counts.pending },
+            { id: "error", label: "Avisos", count: counts.error },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === tab.id}
+            className={cn("min-tab", statusFilter === tab.id && "is-active")}
+            onClick={() => setStatusFilter(tab.id)}
+          >
+            {tab.label}
+            <span>{tab.count}</span>
+          </button>
+        ))}
+      </nav>
 
       {runs.length === 0 ? (
-        <div className="hm-empty">
-          <span className="hm-empty-orb" aria-hidden="true">
-            <MessageSquare size={22} />
-          </span>
-          <h3>Seu histórico criativo começa aqui</h3>
-          <p>
-            Envie sua primeira solicitação no chat central ou rode um time de IA para acompanhar
-            todas as entregas em alta fidelidade por aqui.
-          </p>
-          <button type="button" className="hm-primary-btn" onClick={onGoToChat}>
-            Ir para o chat <ArrowRight size={14} />
+        <div className="min-empty">
+          <MessageSquare size={20} strokeWidth={1.5} />
+          <p>Nenhuma execução registrada ainda.</p>
+          <button type="button" className="min-primary-btn" onClick={onGoToChat}>
+            Ir para o chat <ArrowUpRight size={14} />
           </button>
         </div>
       ) : filteredRuns.length === 0 ? (
-        <div className="hm-empty">
-          <h3>Nenhum resultado encontrado</h3>
-          <p>Não encontramos execuções para os filtros atuais.</p>
+        <div className="min-empty">
+          <p>Nenhum resultado para este filtro.</p>
           <button
             type="button"
-            className="hm-action-pill"
+            className="min-text-btn"
             onClick={() => {
               onSearchChange("");
               setStatusFilter("all");
@@ -699,52 +558,37 @@ export function HistoryRunsView({
           </button>
         </div>
       ) : (
-        <div className={cn("hm-split-layout", layoutMode === "grid" && "is-grid-mode")}>
-          {/* Left: Grouped Timeline */}
-          <div className="hm-timeline-col">
+        <div className="min-split">
+          <div className="min-list-col">
             {groupedRuns.map((group) => (
-              <div key={group.label} className="hm-group">
-                <div className="hm-group-label">
-                  <span>{group.label}</span>
-                  <em>{group.items.length}</em>
-                </div>
-                <div className={cn("hm-group-list", layoutMode === "grid" && "is-grid")}>
+              <div key={group.label} className="min-group">
+                <div className="min-section-label">{group.label}</div>
+                <div className="min-rows">
                   {group.items.map((run) => {
                     const meta = resolveRunMeta(run);
-                    const Icon = meta.team?.icon ?? MessageSquare;
                     const statusInfo = getStatusInfo(run.status);
-                    const promptPreview =
-                      (run.input_preview ?? "").trim() || "Solicitação sem resumo";
-                    const outputExcerpt = stripMarkdownPreview(run.output_text);
                     const isSelected = activeRun?.id === run.id && activeRun?.source === run.source;
+                    const prompt = (run.input_preview ?? "").trim() || "Solicitação sem resumo";
 
                     return (
-                      <article
+                      <button
                         key={`${run.source}-${run.id}`}
-                        className={cn("hm-run-card", isSelected && "is-selected")}
-                        style={{ "--hm-accent": meta.accent } as React.CSSProperties}
+                        type="button"
+                        className={cn("min-row", isSelected && "is-selected")}
                         onClick={() => {
                           setSelectedRun(run);
-                          setMobileModalOpen(true);
+                          setMobileOpen(true);
                         }}
                       >
-                        <div className="hm-run-card-top">
-                          <span className="hm-icon-badge" aria-hidden="true">
-                            <Icon size={15} strokeWidth={1.8} />
+                        <div className="min-row-top">
+                          <span className="min-row-title">
+                            <em className={cn("min-status-dot", `is-${statusInfo.tone}`)} />
+                            {meta.title}
                           </span>
-                          <div className="hm-run-card-title-wrap">
-                            <strong>{meta.title}</strong>
-                            <span className="hm-run-time">{formatRelative(run.created_at)}</span>
-                          </div>
-                          <span className={cn("hm-status-pill", `is-${statusInfo.tone}`)}>
-                            <i aria-hidden="true" />
-                            {statusInfo.label}
-                          </span>
+                          <span className="min-row-time">{formatRelative(run.created_at)}</span>
                         </div>
-
-                        <p className="hm-run-prompt">{promptPreview}</p>
-                        {outputExcerpt && <p className="hm-run-excerpt">{outputExcerpt}</p>}
-                      </article>
+                        <p className="min-row-prompt">{prompt}</p>
+                      </button>
                     );
                   })}
                 </div>
@@ -752,39 +596,23 @@ export function HistoryRunsView({
             ))}
           </div>
 
-          {/* Right: Live Spatial Inspector (Desktop Split Mode) */}
-          {layoutMode === "split" && (
-            <aside className="hm-inspector-col" aria-label="Leitor de entrega">
-              <AnimatePresence mode="wait">
-                {activeRun ? (
-                  <motion.div
-                    key={`${activeRun.source}-${activeRun.id}`}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18 }}
-                  >
-                    {renderDetailContent(activeRun, false)}
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </aside>
-          )}
+          <aside className="min-reader-col" aria-label="Leitor de entrega">
+            {activeRun ? renderReader(activeRun, false) : null}
+          </aside>
         </div>
       )}
 
-      {/* Mobile / Grid Fullscreen Sheet */}
-      {mobileModalOpen && activeRun && (
+      {mobileOpen && activeRun && (
         <div
-          className={cn("hm-mobile-overlay", layoutMode === "grid" && "is-always-visible")}
+          className="min-drawer-backdrop is-mobile-only"
           role="dialog"
           aria-modal="true"
           aria-label="Detalhes da execução"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setMobileModalOpen(false);
+            if (e.target === e.currentTarget) setMobileOpen(false);
           }}
         >
-          <div className="hm-mobile-sheet">{renderDetailContent(activeRun, true)}</div>
+          <div className="min-drawer is-wide">{renderReader(activeRun, true)}</div>
         </div>
       )}
     </div>
