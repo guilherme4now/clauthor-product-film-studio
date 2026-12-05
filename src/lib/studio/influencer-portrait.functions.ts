@@ -24,7 +24,7 @@ export const generateInfluencerPortrait = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => influencerPortraitSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const quota = await acquireAiQuota(context.userId, "influencer_portrait");
+    const quota = await acquireAiQuota(context.userId, "editorial_visual");
     if (!quota.ok) return { ok: false as const, error: quota.message };
 
     const hasReferenceImage = Boolean(data.referenceImageDataUrl?.startsWith("data:image/"));
