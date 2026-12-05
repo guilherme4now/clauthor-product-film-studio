@@ -133,48 +133,27 @@ export function TeamsDirectoryView({
       >
         <div className="min-team-head">
           <span className="min-team-icon" aria-hidden="true">
-            <Icon size={16} strokeWidth={1.65} />
+            <Icon size={17} strokeWidth={1.65} className="min-team-icon-svg" />
           </span>
 
           <div className="min-team-title-col">
             <h3>{team.name}</h3>
             <span className="min-team-meta">
-              {team.agents.length} agentes
               {status === "active" && (
-                <>
-                  {" · "}
-                  <em className="min-dot-active">Ativo</em>
-                </>
+                <span className="min-live-pill">
+                  <i className="min-live-dot" aria-hidden="true" />
+                  Ativo
+                </span>
               )}
-              {status === "available" && team.price && <> · R$ {team.price}/mês</>}
+              {status === "available" && team.price && <span>R$ {team.price}/mês</span>}
               {status === "soon" && (
-                <>
-                  {" · "}
-                  <Clock size={10} style={{ display: "inline", verticalAlign: "-1px" }} /> Em breve
-                </>
+                <span className="min-soon-pill">
+                  <Clock size={10} aria-hidden="true" /> Em breve
+                </span>
               )}
+              <span>· {team.agents.length} agentes</span>
             </span>
           </div>
-
-          {status !== "soon" && (
-            <button
-              type="button"
-              className={cn("min-team-action", status === "active" && "is-primary")}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (status === "active") onOpenTeam(team);
-                else onHireTeam(team);
-              }}
-            >
-              {status === "active" ? (
-                <>
-                  Abrir <ArrowUpRight size={13} />
-                </>
-              ) : (
-                "Ativar"
-              )}
-            </button>
-          )}
         </div>
 
         <p className="min-team-desc">{team.description}</p>
@@ -188,8 +167,28 @@ export function TeamsDirectoryView({
               setInspectTeam(team);
             }}
           >
-            Ver composição do time
+            Ver composição
           </button>
+
+          {status !== "soon" && (
+            <button
+              type="button"
+              className={cn("min-team-action", status === "active" && "is-primary")}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (status === "active") onOpenTeam(team);
+                else onHireTeam(team);
+              }}
+            >
+              {status === "active" ? (
+                <>
+                  Abrir <ArrowUpRight size={13} className="min-action-arrow" />
+                </>
+              ) : (
+                "Ativar"
+              )}
+            </button>
+          )}
         </div>
       </article>
     );
