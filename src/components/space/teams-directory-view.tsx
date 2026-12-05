@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, ChevronDown, Clock, Search, Users, X } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { ArrowRight, ChevronDown, Clock, Search, Sparkles, Users, X, Zap } from "lucide-react";
 import type { TeamTemplate } from "@/lib/product-squads-data";
 import { cn } from "@/lib/utils";
 
@@ -77,7 +77,19 @@ export function TeamsDirectoryView({
     );
   };
 
-  // Counts per category tab (based on usable/non-soon + active, respecting search)
+  const telemetry = useMemo(() => {
+    let activeTeams = 0;
+    let activeAgents = 0;
+    for (const team of teams) {
+      if (isTeamActive(team)) {
+        activeTeams += 1;
+        activeAgents += team.agents.length;
+      }
+    }
+    return { activeTeams, activeAgents };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teams, subscribedTeamIds, hasFullAccess]);
+
   const categoryCounts = useMemo(() => {
     const counts: Record<TeamDirectoryCategory, number> = {
       all: 0,
@@ -117,13 +129,9 @@ export function TeamsDirectoryView({
       if (category === "active" && !teamActive) continue;
       if (category !== "all" && category !== "active" && teamCat !== category) continue;
 
-      if (teamSoon) {
-        soon.push(team);
-      } else if (teamActive) {
-        active.push(team);
-      } else {
-        available.push(team);
-      }
+      if (teamSoon) soon.push(team);
+      else if (teamActive) active.push(team);
+      else available.push(team);
     }
 
     return { activeList: active, availableList: available, comingSoonList: soon };
@@ -136,73 +144,84 @@ export function TeamsDirectoryView({
   const renderCard = (team: TeamTemplate, status: "active" | "available" | "soon") => {
     const Icon = team.icon;
     const catLabel = CATEGORY_LABEL[getTeamCategory(team.id)];
+    const previewAgents = team.agents.slice(0, 3);
+    const remainingAgents = Math.max(0, team.agents.length - previewAgents.length);
 
     return (
       <article
         key={team.id}
+        style={{ "--tm-accent": team.accent || "#e5484d" } as CSSProperties}
         className={cn(
-          "teams-dir-card",
+          "tm-card",
           status === "active" && "is-active",
           status === "soon" && "is-soon",
         )}
       >
-        <div className="teams-dir-card-top">
-          <span className="teams-dir-icon" aria-hidden="true">
-            <Icon size={17} strokeWidth={1.7} />
-          </span>
+        <span className="tm-card-glow" aria-hidden="true" />
+
+        <div className="tm-card-top">
+          <div className="tm-card-icon-wrap">
+            <span className="tm-card-icon" aria-hidden="true">
+              <Icon size={18} strokeWidth={1.75} />
+            </span>
+            <span className="tm-card-cat">{catLabel}</span>
+          </div>
 
           {status === "active" ? (
-            <span className="teams-dir-status is-active">
+            <span className="tm-status-badge is-active">
               <i aria-hidden="true" />
               {team.usesReelsStudio && !subscribedTeamIds.has(team.id) ? "Teste liberado" : "Ativo"}
             </span>
           ) : status === "soon" ? (
-            <span className="teams-dir-status is-soon">
+            <span className="tm-status-badge is-soon">
               <Clock size={11} aria-hidden="true" />
               Em breve
             </span>
           ) : (
-            <span className="teams-dir-price">
-              {team.price ? `R$ ${team.price}/mês` : "Incluso"}
-            </span>
+            <span className="tm-price-pill">{team.price ? `R$ ${team.price}/mês` : "Incluso"}</span>
           )}
         </div>
 
-        <div className="teams-dir-card-body">
-          <h3 className="teams-dir-card-title">{team.name}</h3>
-          <p className="teams-dir-card-desc">{team.description}</p>
+        <div className="tm-card-body">
+          <h3 className="tm-card-title">{team.name}</h3>
+          <p className="tm-card-desc">{team.description}</p>
         </div>
 
-        <div className="teams-dir-card-footer">
-          <button
-            type="button"
-            className="teams-dir-meta-btn"
-            onClick={() => setInspectTeam(team)}
-            title={`Ver ${team.agents.length} especialistas de ${team.name}`}
-          >
-            <Users size={12} strokeWidth={1.75} aria-hidden="true" />
-            <span>{team.agents.length} agentes</span>
-            <span className="teams-dir-meta-sep" aria-hidden="true">
-              ·
-            </span>
-            <span>{catLabel}</span>
+        {/* Inline AI Specialists Preview */}
+        <button
+          type="button"
+          className="tm-agents-strip"
+          onClick={() => setInspectTeam(team)}
+          title={`Ver os ${team.agents.length} especialistas de ${team.name}`}
+        >
+          <div className="tm-agents-chips">
+            {previewAgents.map((agent) => (
+              <span key={agent.name} className="tm-agent-chip">
+                {agent.name}
+              </span>
+            ))}
+            {remainingAgents > 0 && (
+              <span className="tm-agent-chip is-more">+{remainingAgents}</span>
+            )}
+          </div>
+          <span className="tm-agents-count">
+            <Users size={11} aria-hidden="true" />
+            {team.agents.length}
+          </span>
+        </button>
+
+        <div className="tm-card-footer">
+          <button type="button" className="tm-inspect-link" onClick={() => setInspectTeam(team)}>
+            Ver especialistas
           </button>
 
           {status === "active" ? (
-            <button
-              type="button"
-              className="teams-dir-cta is-primary"
-              onClick={() => onOpenTeam(team)}
-            >
-              Usar <ArrowRight size={13} strokeWidth={2} />
+            <button type="button" className="tm-cta is-primary" onClick={() => onOpenTeam(team)}>
+              Abrir time <ArrowRight size={13} strokeWidth={2.1} />
             </button>
           ) : status === "available" ? (
-            <button
-              type="button"
-              className="teams-dir-cta is-outline"
-              onClick={() => onHireTeam(team)}
-            >
-              Ativar
+            <button type="button" className="tm-cta is-outline" onClick={() => onHireTeam(team)}>
+              Ativar <ArrowRight size={13} strokeWidth={1.9} />
             </button>
           ) : null}
         </div>
@@ -219,7 +238,7 @@ export function TeamsDirectoryView({
     : null;
 
   return (
-    <div className="teams-dir">
+    <div className="tm-page">
       {checkoutFeedback && (
         <div
           className={checkoutFeedback.type === "success" ? "auth-success" : "ms-chat-error"}
@@ -229,32 +248,53 @@ export function TeamsDirectoryView({
         </div>
       )}
 
-      <div className="teams-dir-header">
-        <p className="teams-dir-subtitle">
-          Escolha um time pronto para iniciar. Cada time reúne especialistas de IA para uma entrega
-          clara.
-        </p>
+      {/* Modern Hero Banner */}
+      <div className="tm-hero">
+        <div className="tm-hero-copy">
+          <span className="tm-hero-eyebrow">
+            <Sparkles size={12} aria-hidden="true" />
+            SQUADS ESPECIALISTAS DE IA
+          </span>
+          <h2>Escolha um time pronto e opere em escala</h2>
+          <p>
+            Cada time reúne múltiplos agentes treinados para trabalhar em conjunto — do briefing à
+            entrega final direto no seu chat.
+          </p>
+        </div>
+
+        <div className="tm-hero-metrics">
+          <div className="tm-metric-pill">
+            <Zap size={13} aria-hidden="true" />
+            <div>
+              <strong>{telemetry.activeTeams}</strong>
+              <span>Times ativos</span>
+            </div>
+          </div>
+          <div className="tm-metric-pill">
+            <Users size={13} aria-hidden="true" />
+            <div>
+              <strong>{telemetry.activeAgents}</strong>
+              <span>Agentes prontos</span>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div className="teams-dir-toolbar">
-        <div className="teams-dir-search">
-          <Search
-            size={15}
-            strokeWidth={1.75}
-            className="teams-dir-search-icon"
-            aria-hidden="true"
-          />
+      {/* Floating Glass Toolbar */}
+      <div className="tm-toolbar">
+        <div className="hm-search">
+          <Search size={15} strokeWidth={1.75} className="hm-search-icon" aria-hidden="true" />
           <input
             type="text"
             aria-label="Buscar times ou especialidades"
-            placeholder="Buscar time, objetivo ou especialista..."
+            placeholder="Buscar time, objetivo ou especialista…"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
           />
           {search && (
             <button
               type="button"
-              className="teams-dir-search-clear"
+              className="hm-search-clear"
               aria-label="Limpar busca"
               onClick={() => onSearchChange("")}
             >
@@ -263,21 +303,21 @@ export function TeamsDirectoryView({
           )}
         </div>
 
-        <div className="teams-dir-tabs" role="tablist" aria-label="Filtrar times por categoria">
+        <div className="tm-tabs" role="tablist" aria-label="Filtrar times por categoria">
           {CATEGORY_TABS.map((tab) => {
             const count = categoryCounts[tab.id];
-            const active = category === tab.id;
+            const isSelected = category === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
-                aria-selected={active}
-                className={cn("teams-dir-tab", active && "is-active")}
+                aria-selected={isSelected}
+                className={cn("tm-tab", isSelected && "is-active")}
                 onClick={() => onCategoryChange(tab.id)}
               >
                 <span>{tab.label}</span>
-                <span className="teams-dir-tab-count">{count}</span>
+                <em>{count}</em>
               </button>
             );
           })}
@@ -285,81 +325,62 @@ export function TeamsDirectoryView({
       </div>
 
       {totalVisible === 0 ? (
-        <div className="teams-dir-empty">
-          <p className="teams-dir-empty-title">
-            {category === "active" && !trimmedSearch
-              ? "Nenhum time ativo ainda"
-              : "Nenhum time encontrado"}
-          </p>
-          <p className="teams-dir-empty-sub">
+        <div className="hm-empty">
+          <h3>Nenhum time encontrado</h3>
+          <p>
             {trimmedSearch
               ? `Não encontramos resultados para “${search.trim()}”.`
-              : category === "active"
-                ? "Ative um time para começar a produzir com especialistas de IA."
-                : "Nenhum time disponível nesta categoria no momento."}
+              : "Nenhum time disponível nesta categoria."}
           </p>
           <button
             type="button"
-            className="teams-dir-cta is-outline"
+            className="hm-action-pill"
             onClick={() => {
               onSearchChange("");
               onCategoryChange("all");
             }}
           >
-            {category === "active" && !trimmedSearch ? "Ver todos os times" : "Limpar filtros"}
+            Ver todos os times
           </button>
         </div>
       ) : (
-        <div className="teams-dir-sections">
+        <div className="tm-sections">
           {activeList.length > 0 && (
-            <section className="teams-dir-section" aria-label="Times ativos">
-              <div className="teams-dir-section-head">
-                <h2>Prontos para usar</h2>
+            <section className="tm-section" aria-label="Times ativos">
+              <div className="tm-section-head">
+                <h3>Prontos para usar agora</h3>
                 <span>{activeList.length}</span>
               </div>
-              <div className="teams-dir-grid">
-                {activeList.map((team) => renderCard(team, "active"))}
-              </div>
+              <div className="tm-grid">{activeList.map((team) => renderCard(team, "active"))}</div>
             </section>
           )}
 
           {availableList.length > 0 && (
-            <section className="teams-dir-section" aria-label="Times disponíveis para ativar">
-              <div className="teams-dir-section-head">
-                <h2>Disponíveis para ativar</h2>
+            <section className="tm-section" aria-label="Times disponíveis">
+              <div className="tm-section-head">
+                <h3>Disponíveis para ativar</h3>
                 <span>{availableList.length}</span>
               </div>
-              <div className="teams-dir-grid">
+              <div className="tm-grid">
                 {availableList.map((team) => renderCard(team, "available"))}
               </div>
             </section>
           )}
 
           {comingSoonList.length > 0 && (
-            <section
-              className="teams-dir-section teams-dir-section-soon"
-              aria-label="Times em breve"
-            >
+            <section className="tm-section" aria-label="Próximos lançamentos">
               <button
                 type="button"
-                className="teams-dir-soon-toggle"
+                className="tm-soon-toggle"
                 aria-expanded={shouldShowSoon}
-                onClick={() => setShowComingSoon((prev) => !prev)}
+                onClick={() => setShowComingSoon((v) => !v)}
               >
-                <span className="teams-dir-soon-toggle-label">
-                  <Clock size={13} strokeWidth={1.75} aria-hidden="true" />
-                  Em breve
-                  <span className="teams-dir-soon-count">{comingSoonList.length}</span>
-                </span>
-                <ChevronDown
-                  size={15}
-                  className={cn("teams-dir-soon-chevron", shouldShowSoon && "is-open")}
-                  aria-hidden="true"
-                />
+                <span>Próximos lançamentos ({comingSoonList.length})</span>
+                <ChevronDown size={15} className={cn("hm-chevron", shouldShowSoon && "is-open")} />
               </button>
 
               {shouldShowSoon && (
-                <div className="teams-dir-grid">
+                <div className="tm-grid">
                   {comingSoonList.map((team) => renderCard(team, "soon"))}
                 </div>
               )}
@@ -368,103 +389,95 @@ export function TeamsDirectoryView({
         </div>
       )}
 
+      {/* Sleek Glassmorphic Squad Inspector Modal */}
       {inspectTeam && inspectStatus && (
         <div
           className="ms-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label={`Detalhes do time ${inspectTeam.name}`}
+          aria-label={`Especialistas de ${inspectTeam.name}`}
           onClick={(e) => {
             if (e.target === e.currentTarget) setInspectTeam(null);
           }}
         >
-          <div className="teams-dir-modal">
+          <div
+            className="tm-modal"
+            style={{ "--tm-accent": inspectTeam.accent || "#e5484d" } as CSSProperties}
+          >
             <button
               type="button"
-              className="teams-dir-modal-close"
-              aria-label="Fechar detalhes"
+              className="hm-close-btn tm-modal-close"
+              aria-label="Fechar"
               onClick={() => setInspectTeam(null)}
             >
               <X size={16} />
             </button>
 
-            <div className="teams-dir-modal-head">
-              <span className="teams-dir-icon is-lg" aria-hidden="true">
+            <div className="tm-modal-head">
+              <span className="tm-card-icon is-lg" aria-hidden="true">
                 {(() => {
                   const Icon = inspectTeam.icon;
-                  return <Icon size={20} strokeWidth={1.7} />;
+                  return <Icon size={20} strokeWidth={1.75} />;
                 })()}
               </span>
               <div>
-                <span className="teams-dir-modal-kicker">
-                  {CATEGORY_LABEL[getTeamCategory(inspectTeam.id)]}
-                </span>
                 <h3>{inspectTeam.name}</h3>
+                <p>{inspectTeam.description}</p>
               </div>
             </div>
 
-            <p className="teams-dir-modal-desc">{inspectTeam.description}</p>
+            <div className="tm-modal-section-label">
+              ESPECIALISTAS DO TIME ({inspectTeam.agents.length})
+            </div>
 
-            {inspectTeam.howItWorks && (
-              <div className="teams-dir-modal-block">
-                <span className="teams-dir-modal-label">Como funciona</span>
-                <p>{inspectTeam.howItWorks}</p>
-              </div>
-            )}
-
-            <div className="teams-dir-modal-block">
-              <span className="teams-dir-modal-label">
-                Especialistas do time ({inspectTeam.agents.length})
-              </span>
-              <ul className="teams-dir-modal-agents">
-                {inspectTeam.agents.map((agent) => (
-                  <li key={agent.name}>
+            <ul className="tm-modal-agents">
+              {inspectTeam.agents.map((agent, idx) => (
+                <li key={agent.name}>
+                  <span className="tm-modal-agent-idx">{String(idx + 1).padStart(2, "0")}</span>
+                  <div>
                     <strong>{agent.name}</strong>
                     <span>{agent.role}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
 
-            <div className="teams-dir-modal-footer">
-              <span className="teams-dir-modal-price">
-                {inspectStatus === "soon"
-                  ? "Em preparação"
-                  : inspectStatus === "active"
-                    ? "Liberado na sua conta"
+            <div className="tm-modal-footer">
+              <span className="tm-modal-price">
+                {inspectStatus === "active"
+                  ? "Ativo na sua conta"
+                  : inspectStatus === "soon"
+                    ? "Em preparação"
                     : inspectTeam.price
-                      ? `R$ ${inspectTeam.price}/mês · 7 dias grátis`
-                      : "Incluso no plano"}
+                      ? `R$ ${inspectTeam.price}/mês`
+                      : "Incluso no seu plano"}
               </span>
+
               {inspectStatus === "active" ? (
                 <button
                   type="button"
-                  className="teams-dir-cta is-primary is-lg"
+                  className="tm-cta is-primary"
                   onClick={() => {
                     const target = inspectTeam;
                     setInspectTeam(null);
                     onOpenTeam(target);
                   }}
                 >
-                  Usar este time <ArrowRight size={14} />
+                  Abrir time no chat <ArrowRight size={14} />
                 </button>
               ) : inspectStatus === "available" ? (
                 <button
                   type="button"
-                  className="teams-dir-cta is-primary is-lg"
+                  className="tm-cta is-primary"
                   onClick={() => {
                     const target = inspectTeam;
                     setInspectTeam(null);
                     onHireTeam(target);
                   }}
                 >
-                  Ativar 7 dias grátis <ArrowRight size={14} />
+                  Ativar time <ArrowRight size={14} />
                 </button>
-              ) : (
-                <button type="button" className="teams-dir-cta is-outline is-lg" disabled>
-                  Em breve
-                </button>
-              )}
+              ) : null}
             </div>
           </div>
         </div>

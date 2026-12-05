@@ -10,6 +10,7 @@
 @import "./styles/landing.css";
 @import "./styles/whatsapp-cta.css";
 @import "./styles/onboarding-unified.css";
+@import "./styles/space-modern-views.css";
 
 @custom-variant dark (&:is(.dark *));
 
