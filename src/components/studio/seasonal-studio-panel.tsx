@@ -412,6 +412,7 @@ type GeneratedArtwork = {
   beforePreview: string;
   category: SubjectCategory;
   format: StudioOutputFormat;
+  watermarked?: boolean;
 };
 
 export function SeasonalStudioPanel({
@@ -707,10 +708,20 @@ export function SeasonalStudioPanel({
   }, [activeAlbum?.id, activeAlbum?.subjectType, albumScenes, natalFilter, petFilter]);
 
   const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
+  const userEditedSelectionRef = useRef(false);
+  const lastSelectionScopeRef = useRef<string>('');
 
   useEffect(() => {
-    setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
-  }, [activeAlbum?.id, filteredScenes]);
+    const scopeKey = `${activeAlbum?.id ?? ''}:${natalFilter}:${petFilter}`;
+    const albumChanged = !lastSelectionScopeRef.current.startsWith(`${activeAlbum?.id ?? ''}:`);
+    if (albumChanged) {
+      userEditedSelectionRef.current = false;
+    }
+    if (!userEditedSelectionRef.current && lastSelectionScopeRef.current !== scopeKey) {
+      lastSelectionScopeRef.current = scopeKey;
+      setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
+    }
+  }, [activeAlbum?.id, natalFilter, petFilter, filteredScenes]);
 
   const isBusy = Boolean(generatingScene || packProgress);
   const activeFormatSpec = getStudioFormatSpec(outputFormat);
@@ -886,6 +897,7 @@ export function SeasonalStudioPanel({
         beforePreview: previewUrl || scene.src,
         category: subject,
         format: targetFormat,
+        watermarked: Boolean('watermarked' in res && res.watermarked),
       };
       setGeneratedResults((prev) => [
         created,
@@ -918,8 +930,14 @@ export function SeasonalStudioPanel({
   };
 
   const runBatchPack = async (base64: string, mime: string, previewUrl: string) => {
-    const queue = filteredScenes.filter((scene) => selectedSceneIds.includes(scene.id));
-    const finalQueue = selectUniqueBestScenes(queue.length > 0 ? queue : filteredScenes, 15);
+    const sceneById = new Map(albumScenes.map((s) => [s.id, s]));
+    const pickedScenes = selectedSceneIds
+      .map((id) => sceneById.get(id))
+      .filter((s): s is SceneCard => Boolean(s));
+    const finalQueue = selectUniqueBestScenes(
+      pickedScenes.length > 0 ? pickedScenes : filteredScenes,
+      15,
+    );
     if (finalQueue.length === 0) return;
 
     const batchFormat = outputFormat;
@@ -1069,12 +1087,28 @@ export function SeasonalStudioPanel({
   };
 
   const toggleSceneInPack = (sceneId: string) => {
-    setSelectedSceneIds((prev) =>
-      prev.includes(sceneId) ? prev.filter((id) => id !== sceneId) : [...prev, sceneId],
-    );
+    userEditedSelectionRef.current = true;
+    setSelectedSceneIds((prev) => {
+      if (prev.includes(sceneId)) {
+        return prev.filter((id) => id !== sceneId);
+      }
+      if (prev.length >= 15) {
+        setErrorMsg('Você já selecionou 15 criativos (máximo por lote). Desmarque um para trocar.');
+        return prev;
+      }
+      setErrorMsg('');
+      return [...prev, sceneId];
+    });
   };
 
+  const hasWatermarkedResults = generatedResults.some((art) => art.watermarked);
+
   const handleDownloadFormatted = async (art: GeneratedArtwork, targetFormat: StudioOutputFormat) => {
+    if (art.watermarked) {
+      setErrorMsg('Esta é uma prévia protegida. Assine um plano ou libere o álbum para baixar sem marca d’água.');
+      onOpenVideoCredits?.();
+      return;
+    }
     const key = `${art.id}-${targetFormat}`;
     setExportingKey(key);
     try {
@@ -1090,6 +1124,11 @@ export function SeasonalStudioPanel({
 
   const handleDownloadAllArts = async () => {
     if (generatedResults.length === 0) return;
+    if (hasWatermarkedResults) {
+      setErrorMsg('Suas prévias estão protegidas com marca d’água. Faça upgrade ou libere o álbum para baixar o .ZIP em HD limpo.');
+      onOpenVideoCredits?.();
+      return;
+    }
     const formatsToExport: StudioOutputFormat[] = deliverAllFormats
       ? ['reels', 'stories', 'feed-4-5']
       : [outputFormat];
@@ -2130,7 +2169,9 @@ export function SeasonalStudioPanel({
                       )}
                       {exportingKey === 'all'
                         ? 'Empacotando .ZIP…'
-                        : `Baixar todas (.ZIP · ${generatedResults.length})`}
+                        : hasWatermarkedResults
+                          ? `Desbloquear sem marca d’água (.ZIP · ${generatedResults.length})`
+                          : `Baixar todas (.ZIP · ${generatedResults.length})`}
                     </button>
                   </div>
                 </div>
@@ -2199,11 +2240,15 @@ export function SeasonalStudioPanel({
                       </button>
                     )}
 
-                    <div className="seas-lightbox-frame">
+                    <div
+                      className="seas-lightbox-frame"
+                      onContextMenu={currentLbArt.watermarked ? (e) => e.preventDefault() : undefined}
+                    >
                       <img
                         src={currentLbArt.imageUrl}
                         alt={currentLbArt.scene.title}
                         className="seas-lightbox-img"
+                        draggable={!currentLbArt.watermarked}
                       />
                     </div>
 
@@ -2223,7 +2268,10 @@ export function SeasonalStudioPanel({
                     <div>
                       <strong>{currentLbArt.scene.title}</strong>
                       <span style={{ display: 'block', fontSize: 11, opacity: 0.72 }}>
-                        {lbSpec.label} · {lbSpec.width}×{lbSpec.height} · Use as setas ← → para navegar
+                        {lbSpec.label} · {lbSpec.width}×{lbSpec.height}
+                        {currentLbArt.watermarked
+                          ? ' · Prévia protegida com marca d’água'
+                          : ' · Use as setas ← → para navegar'}
                       </span>
                     </div>
                     <button
@@ -2231,7 +2279,10 @@ export function SeasonalStudioPanel({
                       className="ds-btn ds-btn-primary ds-btn-sm"
                       onClick={() => void handleDownloadFormatted(currentLbArt, lbFormat)}
                     >
-                      <Download size={13} /> Baixar em HD ({lbSpec.shortLabel})
+                      <Download size={13} />{' '}
+                      {currentLbArt.watermarked
+                        ? 'Desbloquear em HD limpo'
+                        : `Baixar em HD (${lbSpec.shortLabel})`}
                     </button>
                   </div>
 
@@ -2347,9 +2398,10 @@ export function SeasonalStudioPanel({
                 <button
                   type="button"
                   className="seas-selection-chip"
-                  onClick={() =>
-                    setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id))
-                  }
+                  onClick={() => {
+                    userEditedSelectionRef.current = true;
+                    setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
+                  }}
                 >
                   Selecionar Top {Math.min(15, filteredScenes.length)}
                 </button>
@@ -2357,7 +2409,10 @@ export function SeasonalStudioPanel({
                   <button
                     type="button"
                     className="seas-selection-chip"
-                    onClick={() => setSelectedSceneIds([])}
+                    onClick={() => {
+                      userEditedSelectionRef.current = true;
+                      setSelectedSceneIds([]);
+                    }}
                   >
                     Limpar seleção
                   </button>

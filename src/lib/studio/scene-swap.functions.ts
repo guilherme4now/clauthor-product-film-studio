@@ -6,6 +6,8 @@ import { storageProvider } from '@/lib/ai/providers.server';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
+import { resolveServerWorkspaceAccess } from '@/lib/auth/tester-access.server';
+import { createServiceClient } from '@/lib/backend/clients.server';
 
 const sceneSwapSchema = z.object({
   sceneImageUrl: z.string().min(1),
@@ -191,6 +193,41 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     const formatSpec = getStudioFormatSpec(targetFormat);
     const aspectRatio = FORMAT_TO_ASPECT[targetFormat];
 
+    const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
+    const workspaceAccess = await resolveServerWorkspaceAccess(context.userId, claimsEmail).catch(() => null);
+    let hasCleanImageAccess = Boolean(workspaceAccess?.isAdmin || workspaceAccess?.isDemoTester);
+
+    if (!hasCleanImageAccess) {
+      try {
+        const admin = createServiceClient();
+        const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
+          admin
+            .from('company_profiles')
+            .select('plan_tier, subscription_status, credits')
+            .eq('id', context.userId)
+            .maybeSingle(),
+          admin
+            .from('user_subscriptions')
+            .select('id')
+            .eq('user_id', context.userId)
+            .eq('status', 'active')
+            .limit(1)
+            .maybeSingle(),
+        ]);
+        const tier = String((profileRow as { plan_tier?: string | null } | null)?.plan_tier ?? '').toLowerCase();
+        const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
+        const hasPaidTier = Boolean(tier && tier !== 'free' && tier !== 'trial' && tier !== 'starter_free');
+        const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
+        hasCleanImageAccess = hasPaidTier || hasActiveBilling;
+      } catch {
+        hasCleanImageAccess = false;
+      }
+    }
+
+    const watermarkDirective = hasCleanImageAccess
+      ? 'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a candid, high-resolution, physically plausible real photograph.'
+      : 'MANDATORY PREVIEW PROTECTION WATERMARK (UNPAID ACCOUNT): Bake a clean, semi-transparent diagonal repeating watermark pattern reading "CLAUTHOR PRÉVIA" across the entire image at ~22% white opacity (subtle enough to evaluate quality, strong enough to prevent unauthorized commercial use without upgrading). Do NOT add any other random text.';
+
     const prompt = [
       'You are the Clauthor Studio Creation Team (Art Director + Studio Lighting + Strict Identity & Product Preservation).',
       `Image 1 is the target reference scene: "${data.sceneTitle}".`,
@@ -202,7 +239,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       UNIVERSAL_PHOTOREALISM_DIRECTIVE,
       `CRITICAL ASPECT RATIO REQUIREMENT: Output MUST be natively framed in ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}). Extend or recompose the background/foreground naturally to fill the full ${aspectRatio} frame edge-to-edge without black bars, borders, or letterbox padding. ${formatSpec.promptDirective}`,
       data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
-      'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a candid, high-resolution, physically plausible real photograph.',
+      watermarkDirective,
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -220,6 +257,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         ok: true as const,
         imageDataUrl: result.imageDataUrl,
         format: formatSpec.id,
+        watermarked: !hasCleanImageAccess,
       };
     }
 
