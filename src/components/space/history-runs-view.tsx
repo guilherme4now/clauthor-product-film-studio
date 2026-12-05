@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   ArrowRight,
@@ -7,9 +8,12 @@ import {
   ChevronDown,
   Clock,
   Copy,
+  Download,
+  LayoutGrid,
   Layers,
   LoaderCircle,
   MessageSquare,
+  PanelLeft,
   RefreshCw,
   Search,
   Sparkles,
@@ -208,12 +212,32 @@ export function HistoryRunsView({
   onGoToChat,
 }: HistoryRunsViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [layoutMode, setLayoutMode] = useState<"split" | "grid">("split");
   const [selectedRun, setSelectedRun] = useState<HistoryRun | null>(null);
   const [mobileModalOpen, setMobileModalOpen] = useState(false);
   const [tasks, setTasks] = useState<SquadTaskDetail[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const handleDownloadTxt = (title: string, prompt: string | null | undefined, output: string) => {
+    const content = [
+      `# ${title}`,
+      "",
+      prompt ? `Solicitação:\n${prompt}\n` : "",
+      "Entrega:",
+      output,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `clauthor-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const resolveRunMeta = (run: HistoryRun) => {
     const team = allTeams.find((t) => t.id === run.agent_slug);
@@ -364,14 +388,25 @@ export function HistoryRunsView({
 
           <div className="hm-detail-head-actions">
             {primaryOutput && (
-              <button
-                type="button"
-                className="hm-action-pill"
-                onClick={() => void handleCopy(primaryOutput)}
-              >
-                {copied ? <Check size={13} /> : <Copy size={13} />}
-                {copied ? "Copiado" : "Copiar"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="hm-action-pill"
+                  onClick={() => void handleCopy(primaryOutput)}
+                >
+                  {copied ? <Check size={13} /> : <Copy size={13} />}
+                  {copied ? "Copiado" : "Copiar"}
+                </button>
+                <button
+                  type="button"
+                  className="hm-action-pill"
+                  onClick={() => handleDownloadTxt(meta.title, run.input_preview, primaryOutput)}
+                  title="Baixar entrega em .TXT"
+                >
+                  <Download size={13} />
+                  .TXT
+                </button>
+              </>
             )}
             {showClose && (
               <button
@@ -387,6 +422,22 @@ export function HistoryRunsView({
         </div>
 
         <div className="hm-detail-scroll">
+          {run.source === "squad" && tasks.length > 0 && (
+            <div className="hm-pipeline-bar" aria-label="Fluxo de agentes executados">
+              {tasks.map((task, idx) => (
+                <div key={task.id} className="hm-pipeline-node">
+                  <span className="hm-pipeline-dot">{idx + 1}</span>
+                  <span>{task.agent_name || `Agente ${idx + 1}`}</span>
+                  {idx < tasks.length - 1 && (
+                    <i className="hm-pipeline-arrow" aria-hidden="true">
+                      →
+                    </i>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           {run.input_preview && (
             <div className="hm-prompt-box">
               <span className="hm-section-label">SUA SOLICITAÇÃO</span>
@@ -569,27 +620,52 @@ export function HistoryRunsView({
           )}
         </div>
 
-        <div className="hm-filter-pills" role="tablist" aria-label="Filtrar por status">
-          {(
-            [
-              { id: "all", label: "Todas", count: stats.total },
-              { id: "done", label: "Concluídas", count: stats.done },
-              { id: "pending", label: "Em andamento", count: stats.pending },
-              { id: "error", label: "Avisos", count: stats.error },
-            ] as const
-          ).map((pill) => (
+        <div className="hm-toolbar-right">
+          <div className="hm-filter-pills" role="tablist" aria-label="Filtrar por status">
+            {(
+              [
+                { id: "all", label: "Todas", count: stats.total },
+                { id: "done", label: "Concluídas", count: stats.done },
+                { id: "pending", label: "Em andamento", count: stats.pending },
+                { id: "error", label: "Avisos", count: stats.error },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === pill.id}
+                className={cn("hm-filter-pill", statusFilter === pill.id && "is-active")}
+                onClick={() => setStatusFilter(pill.id)}
+              >
+                <span>{pill.label}</span>
+                <em>{pill.count}</em>
+              </button>
+            ))}
+          </div>
+
+          <div className="hm-view-toggle" role="tablist" aria-label="Modo de exibição">
             <button
-              key={pill.id}
               type="button"
               role="tab"
-              aria-selected={statusFilter === pill.id}
-              className={cn("hm-filter-pill", statusFilter === pill.id && "is-active")}
-              onClick={() => setStatusFilter(pill.id)}
+              aria-selected={layoutMode === "split"}
+              className={cn("hm-view-btn", layoutMode === "split" && "is-active")}
+              onClick={() => setLayoutMode("split")}
+              title="Leitor lado a lado"
             >
-              <span>{pill.label}</span>
-              <em>{pill.count}</em>
+              <PanelLeft size={14} />
             </button>
-          ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={layoutMode === "grid"}
+              className={cn("hm-view-btn", layoutMode === "grid" && "is-active")}
+              onClick={() => setLayoutMode("grid")}
+              title="Grade visual"
+            >
+              <LayoutGrid size={14} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -623,7 +699,7 @@ export function HistoryRunsView({
           </button>
         </div>
       ) : (
-        <div className="hm-split-layout">
+        <div className={cn("hm-split-layout", layoutMode === "grid" && "is-grid-mode")}>
           {/* Left: Grouped Timeline */}
           <div className="hm-timeline-col">
             {groupedRuns.map((group) => (
@@ -632,7 +708,7 @@ export function HistoryRunsView({
                   <span>{group.label}</span>
                   <em>{group.items.length}</em>
                 </div>
-                <div className="hm-group-list">
+                <div className={cn("hm-group-list", layoutMode === "grid" && "is-grid")}>
                   {group.items.map((run) => {
                     const meta = resolveRunMeta(run);
                     const Icon = meta.team?.icon ?? MessageSquare;
@@ -676,17 +752,31 @@ export function HistoryRunsView({
             ))}
           </div>
 
-          {/* Right: Live Spatial Inspector (Desktop) */}
-          <aside className="hm-inspector-col" aria-label="Leitor de entrega">
-            {activeRun ? renderDetailContent(activeRun, false) : null}
-          </aside>
+          {/* Right: Live Spatial Inspector (Desktop Split Mode) */}
+          {layoutMode === "split" && (
+            <aside className="hm-inspector-col" aria-label="Leitor de entrega">
+              <AnimatePresence mode="wait">
+                {activeRun ? (
+                  <motion.div
+                    key={`${activeRun.source}-${activeRun.id}`}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18 }}
+                  >
+                    {renderDetailContent(activeRun, false)}
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </aside>
+          )}
         </div>
       )}
 
-      {/* Mobile Fullscreen Sheet */}
+      {/* Mobile / Grid Fullscreen Sheet */}
       {mobileModalOpen && activeRun && (
         <div
-          className="hm-mobile-overlay"
+          className={cn("hm-mobile-overlay", layoutMode === "grid" && "is-always-visible")}
           role="dialog"
           aria-modal="true"
           aria-label="Detalhes da execução"

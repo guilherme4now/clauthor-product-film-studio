@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ArrowRight, ChevronDown, Clock, Search, Sparkles, Users, X, Zap } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  ArrowRight,
+  ChevronDown,
+  Clock,
+  Play,
+  Search,
+  Sparkles,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
 import type { TeamTemplate } from "@/lib/product-squads-data";
 import { cn } from "@/lib/utils";
 
@@ -248,8 +259,13 @@ export function TeamsDirectoryView({
         </div>
       )}
 
-      {/* Modern Hero Banner */}
-      <div className="tm-hero">
+      {/* Modern Hero Banner + Interactive Featured Squad Spotlight */}
+      <motion.div
+        className="tm-hero"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      >
         <div className="tm-hero-copy">
           <span className="tm-hero-eyebrow">
             <Sparkles size={12} aria-hidden="true" />
@@ -278,7 +294,71 @@ export function TeamsDirectoryView({
             </div>
           </div>
         </div>
-      </div>
+      </motion.div>
+
+      {!trimmedSearch &&
+        category === "all" &&
+        activeList[0] &&
+        (() => {
+          const spotlight = activeList[0];
+          const SpotIcon = spotlight.icon;
+          return (
+            <motion.section
+              className="tm-spotlight"
+              style={{ "--tm-accent": spotlight.accent || "#e5484d" } as CSSProperties}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+              aria-label={`Destaque: ${spotlight.name}`}
+            >
+              <div className="tm-spotlight-left">
+                <div className="tm-spotlight-badge-row">
+                  <span className="tm-card-icon" aria-hidden="true">
+                    <SpotIcon size={18} strokeWidth={1.8} />
+                  </span>
+                  <span className="tm-status-badge is-active">
+                    <i aria-hidden="true" />
+                    Em destaque · Pronto para disparar
+                  </span>
+                </div>
+                <h3>{spotlight.name}</h3>
+                <p>{spotlight.description}</p>
+                <div className="tm-spotlight-actions">
+                  <button
+                    type="button"
+                    className="tm-cta is-primary"
+                    onClick={() => onOpenTeam(spotlight)}
+                  >
+                    <Play size={12} fill="currentColor" aria-hidden="true" />
+                    Disparar agora no chat
+                  </button>
+                  <button
+                    type="button"
+                    className="tm-cta is-outline"
+                    onClick={() => setInspectTeam(spotlight)}
+                  >
+                    Ver {spotlight.agents.length} agentes
+                  </button>
+                </div>
+              </div>
+
+              <div className="tm-spotlight-pipeline" aria-label="Pipeline de agentes do time">
+                <span className="tm-pipeline-label">FLUXO MULTI-AGENTE AO VIVO</span>
+                <div className="tm-pipeline-track">
+                  {spotlight.agents.slice(0, 4).map((agent, idx) => (
+                    <div key={agent.name} className="tm-pipeline-step">
+                      <span className="tm-pipeline-num">{String(idx + 1).padStart(2, "0")}</span>
+                      <div>
+                        <strong>{agent.name}</strong>
+                        <span>{agent.role}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </motion.section>
+          );
+        })()}
 
       {/* Floating Glass Toolbar */}
       <div className="tm-toolbar">
