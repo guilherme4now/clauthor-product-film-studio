@@ -481,6 +481,8 @@ export function SeasonalStudioPanel({
   const [galleryView, setGalleryView] = useState<'cinema' | 'grid'>('cinema');
   const [activeResultIdx, setActiveResultIdx] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [refLightboxIdx, setRefLightboxIdx] = useState<number | null>(null);
+  const showcaseTrackRef = useRef<HTMLDivElement | null>(null);
   const lightboxTouchStartX = useRef<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
@@ -706,6 +708,23 @@ export function SeasonalStudioPanel({
     }
     return albumScenes;
   }, [activeAlbum?.id, activeAlbum?.subjectType, albumScenes, natalFilter, petFilter]);
+
+  useEffect(() => {
+    if (refLightboxIdx === null || filteredScenes.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setRefLightboxIdx(null);
+      } else if (event.key === 'ArrowRight') {
+        setRefLightboxIdx((i) => (i === null ? 0 : (i + 1) % filteredScenes.length));
+      } else if (event.key === 'ArrowLeft') {
+        setRefLightboxIdx((i) =>
+          i === null ? 0 : (i - 1 + filteredScenes.length) % filteredScenes.length,
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [refLightboxIdx, filteredScenes.length]);
 
   const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
   const userEditedSelectionRef = useRef(false);
@@ -1332,6 +1351,288 @@ export function SeasonalStudioPanel({
               );
             })}
           </div>
+
+          {/* Visual-First Hero Gallery Showcase — immediately shows BIG album photos with ‹ › arrows */}
+          {filteredScenes.length > 0 && (
+            <section className="seas-visual-showcase" aria-label="Galeria visual do álbum para escolha">
+              <div className="seas-showcase-head">
+                <div>
+                  <span className="seas-step-label">
+                    VITRINE DO ÁLBUM · ESCOLHA ATÉ 15 CENÁRIOS
+                  </span>
+                  <h3>Veja as fotos grandes e marque as suas favoritas</h3>
+                  <span className="seas-showcase-sub">
+                    Use as setas para navegar, clique na foto para selecionar ou na lupa para ver em tela cheia.
+                  </span>
+                </div>
+
+                <div className="seas-showcase-controls">
+                  <span className="seas-showcase-counter">
+                    {selectedSceneIds.length} / 15 escolhidas
+                  </span>
+                  <button
+                    type="button"
+                    className="seas-selection-chip"
+                    onClick={() => {
+                      userEditedSelectionRef.current = true;
+                      setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
+                    }}
+                  >
+                    Top {Math.min(15, filteredScenes.length)}
+                  </button>
+                  {selectedSceneIds.length > 0 && (
+                    <button
+                      type="button"
+                      className="seas-selection-chip"
+                      onClick={() => {
+                        userEditedSelectionRef.current = true;
+                        setSelectedSceneIds([]);
+                      }}
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Inline category filters right above the big gallery */}
+              {activeAlbum?.id === NATAL_ALBUM_ID && (
+                <div className="seas-filter-row" role="tablist" aria-label="Filtrar vitrine do Álbum de Natal">
+                  {(
+                    [
+                      { id: 'produto', label: `Produtos (${albumScenes.filter((s) => s.subjectType === 'produto').length})` },
+                      { id: 'mulher', label: `Mulher (${albumScenes.filter((s) => s.subjectType === 'mulher').length})` },
+                      { id: 'homem', label: `Homem (${albumScenes.filter((s) => s.subjectType === 'homem').length})` },
+                      { id: 'familia', label: `Família (${albumScenes.filter((s) => s.subjectType === 'familia' || s.subjectType === 'bebe').length})` },
+                      { id: 'all', label: `Todos (${albumScenes.length})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={natalFilter === f.id}
+                      className={`seas-filter-chip ${natalFilter === f.id ? 'is-active' : ''}`}
+                      onClick={() => {
+                        setNatalFilter(f.id);
+                        if (f.id !== 'all') setSubject(f.id);
+                        showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+                      }}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {activeAlbum?.subjectType === 'pet' && (
+                <div className="seas-filter-row" role="tablist" aria-label="Filtrar vitrine do Álbum de Pets">
+                  {(
+                    [
+                      { id: 'all', label: `Todos (${albumScenes.length})` },
+                      { id: 'dog', label: `Cachorro (${albumScenes.filter((s) => !s.referenceSpecies || s.referenceSpecies === 'dog').length})` },
+                      { id: 'cat', label: `Gato (${albumScenes.filter((s) => !s.referenceSpecies || s.referenceSpecies === 'cat').length})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={petFilter === f.id}
+                      className={`seas-filter-chip ${petFilter === f.id ? 'is-active' : ''}`}
+                      onClick={() => {
+                        setPetFilter(f.id);
+                        showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+                      }}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="seas-showcase-stage">
+                <button
+                  type="button"
+                  className="seas-showcase-arrow is-prev"
+                  aria-label="Ver fotos anteriores"
+                  onClick={() =>
+                    showcaseTrackRef.current?.scrollBy({ left: -460, behavior: 'smooth' })
+                  }
+                >
+                  <ChevronLeft size={20} />
+                </button>
+
+                <div ref={showcaseTrackRef} className="seas-showcase-track">
+                  {filteredScenes.map((scene, idx) => {
+                    const pickOrder = selectedSceneIds.indexOf(scene.id);
+                    const isPicked = pickOrder >= 0;
+                    return (
+                      <article
+                        key={`showcase-${scene.id}`}
+                        className={`seas-showcase-card ${isPicked ? 'is-picked' : ''}`}
+                        onClick={() => toggleSceneInPack(scene.id)}
+                      >
+                        <div className="seas-showcase-img-wrap">
+                          <img src={scene.src} alt={scene.alt} loading={idx < 4 ? 'eager' : 'lazy'} />
+                          <span className={`seas-showcase-pick-badge ${isPicked ? 'is-picked' : ''}`}>
+                            {isPicked ? (
+                              <>
+                                <Check size={11} /> #{pickOrder + 1}
+                              </>
+                            ) : (
+                              '+ Escolher'
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            className="seas-showcase-zoom-btn"
+                            aria-label={`Ampliar referência ${scene.title}`}
+                            title="Ver foto inteira em tela cheia"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRefLightboxIdx(idx);
+                            }}
+                          >
+                            <Maximize2 size={13} />
+                          </button>
+                        </div>
+                        <div className="seas-showcase-caption">
+                          <strong>{scene.title}</strong>
+                          <span>{scene.seasonTag}</span>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  className="seas-showcase-arrow is-next"
+                  aria-label="Ver próximas fotos"
+                  onClick={() =>
+                    showcaseTrackRef.current?.scrollBy({ left: 460, behavior: 'smooth' })
+                  }
+                >
+                  <ChevronRight size={20} />
+                </button>
+              </div>
+
+              <div className="seas-showcase-next-bar">
+                <span className="seas-showcase-next-hint">
+                  <ArrowDown size={14} className="seas-bounce-arrow" aria-hidden="true" />
+                  {uploadedBase64
+                    ? 'Sua foto já está carregada — pronto para gerar os cenários escolhidos!'
+                    : 'Próximo passo: envie 1 foto do seu produto, pet ou rosto para transformar os cenários escolhidos.'}
+                </span>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-primary ds-btn-sm"
+                  onClick={() => {
+                    if (uploadedBase64) {
+                      handleTriggerFullPack();
+                    } else {
+                      guideTo('upload', true);
+                    }
+                  }}
+                >
+                  {uploadedBase64
+                    ? `Gerar ${selectedPackCount} fotos escolhidas`
+                    : `Confirmar ${selectedPackCount} fotos e enviar minha foto`}
+                  <ArrowDown size={13} />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* Fullscreen Reference Lightbox — browse & pick BIG reference photos with ‹ › arrows */}
+          {refLightboxIdx !== null && filteredScenes.length > 0 && (() => {
+            const safeRefIdx = Math.max(0, Math.min(refLightboxIdx, filteredScenes.length - 1));
+            const refScene = filteredScenes[safeRefIdx];
+            const refPickOrder = selectedSceneIds.indexOf(refScene.id);
+            const refIsPicked = refPickOrder >= 0;
+            const hasManyRefs = filteredScenes.length > 1;
+            const prevRef = () =>
+              setRefLightboxIdx((safeRefIdx - 1 + filteredScenes.length) % filteredScenes.length);
+            const nextRef = () =>
+              setRefLightboxIdx((safeRefIdx + 1) % filteredScenes.length);
+
+            return (
+              <div
+                className="seas-lightbox-overlay"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Prévia de referência: ${refScene.title}`}
+                onClick={() => setRefLightboxIdx(null)}
+              >
+                <div className="seas-lightbox-panel" onClick={(e) => e.stopPropagation()}>
+                  <div className="seas-lightbox-top">
+                    <span className="seas-lightbox-counter">
+                      {String(safeRefIdx + 1).padStart(2, '0')} / {String(filteredScenes.length).padStart(2, '0')} · {selectedSceneIds.length}/15 escolhidas
+                    </span>
+                    <button
+                      type="button"
+                      className="seas-lightbox-close"
+                      onClick={() => setRefLightboxIdx(null)}
+                      aria-label="Fechar prévia"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  <div className="seas-lightbox-stage">
+                    {hasManyRefs && (
+                      <button
+                        type="button"
+                        className="seas-lightbox-nav is-prev"
+                        onClick={prevRef}
+                        aria-label="Cenário anterior"
+                      >
+                        <ChevronLeft size={22} />
+                      </button>
+                    )}
+
+                    <div className="seas-lightbox-frame">
+                      <img src={refScene.src} alt={refScene.alt} className="seas-lightbox-img" />
+                    </div>
+
+                    {hasManyRefs && (
+                      <button
+                        type="button"
+                        className="seas-lightbox-nav is-next"
+                        onClick={nextRef}
+                        aria-label="Próximo cenário"
+                      >
+                        <ChevronRight size={22} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="seas-lightbox-bar">
+                    <div>
+                      <strong>{refScene.title}</strong>
+                      <span style={{ display: 'block', fontSize: 11, opacity: 0.72 }}>
+                        {refScene.alt}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className={`ds-btn ${refIsPicked ? 'ds-btn-secondary' : 'ds-btn-primary'} ds-btn-sm`}
+                      onClick={() => toggleSceneInPack(refScene.id)}
+                    >
+                      {refIsPicked ? (
+                        <>
+                          <Check size={13} /> Selecionada (#{refPickOrder + 1}) · Clique para remover
+                        </>
+                      ) : (
+                        <>+ Escolher para meu álbum ({selectedSceneIds.length}/15)</>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Step 1: Delivery Format Selector */}
           <div
