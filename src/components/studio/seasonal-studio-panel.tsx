@@ -442,6 +442,7 @@ export function SeasonalStudioPanel({
   const launcherRef = useRef<HTMLDivElement | null>(null);
   const darkroomRef = useRef<HTMLElement | null>(null);
   const resultsRef = useRef<HTMLElement | null>(null);
+  const scenesSectionRef = useRef<HTMLElement | null>(null);
   const pendingActionRef = useRef<{ type: 'single'; scene: SceneCard } | { type: 'pack' } | null>(null);
   const abortPackRef = useRef(false);
   const stopVideoPollRef = useRef<(() => void) | null>(null);
@@ -1512,6 +1513,13 @@ export function SeasonalStudioPanel({
                   <span>
                     Entrega em <b>{deliverAllFormats ? 'Reels + Stories + Feed' : activeFormatSpec.label}</b>
                   </span>
+                  <button
+                    type="button"
+                    className="seas-picker-jump-btn"
+                    onClick={() => scenesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  >
+                    <ArrowDown size={11} /> Escolher quais criativos gerar ({filteredScenes.length} opções)
+                  </button>
                 </div>
                 {packProgress ? (
                   <button
@@ -2253,16 +2261,16 @@ export function SeasonalStudioPanel({
           })()}
 
           {/* Step 4: Interactive Prompt / Scene Grid */}
-          <section className="seas-scenes">
+          <section ref={scenesSectionRef} className="seas-scenes">
             <div className="seas-scenes-head">
               <div>
                 <span className="seas-step-label">
-                  4. CENÁRIOS COM PROMPT PRONTO ({filteredScenes.length})
+                  4. ESCOLHA SEUS CRIATIVOS ({filteredScenes.length} OPÇÕES)
                 </span>
                 <h3>
                   {isPetMode
-                    ? 'Escolha qualquer cenário — todos substituem por gato ou cachorro'
-                    : 'Selecione os cenários para o lote ou gere 1 por vez'}
+                    ? 'Clique nas fotos para escolher os cenários do seu pet'
+                    : 'Clique nas imagens para marcar ou desmarcar os criativos que deseja gerar'}
                 </h3>
               </div>
               {activeAlbum?.subjectType === 'pet' && (
@@ -2328,6 +2336,35 @@ export function SeasonalStudioPanel({
               )}
             </div>
 
+            {/* Selection Controls: Top 15 / Limpar */}
+            <div className="seas-selection-toolbar">
+              <span className="seas-selection-status">
+                <strong>{selectedSceneIds.length}</strong>{' '}
+                {selectedSceneIds.length === 1 ? 'criativo selecionado' : 'criativos selecionados'}
+                {' · clique em qualquer imagem abaixo para escolher'}
+              </span>
+              <div className="seas-selection-btns">
+                <button
+                  type="button"
+                  className="seas-selection-chip"
+                  onClick={() =>
+                    setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id))
+                  }
+                >
+                  Selecionar Top {Math.min(15, filteredScenes.length)}
+                </button>
+                {selectedSceneIds.length > 0 && (
+                  <button
+                    type="button"
+                    className="seas-selection-chip"
+                    onClick={() => setSelectedSceneIds([])}
+                  >
+                    Limpar seleção
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="seas-scenes-grid">
               {filteredScenes.map((scene) => {
                 const busy = generatingScene?.id === scene.id;
@@ -2335,15 +2372,31 @@ export function SeasonalStudioPanel({
                 const alreadyDone = generatedResults.some((r) => r.scene.id === scene.id);
                 return (
                   <article key={scene.id} className={`seas-scene-card ${inPack ? 'is-in-pack' : ''}`}>
-                    <div className="seas-scene-thumb">
+                    <div
+                      className="seas-scene-thumb is-selectable"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => toggleSceneInPack(scene.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleSceneInPack(scene.id);
+                        }
+                      }}
+                      aria-pressed={inPack}
+                      aria-label={inPack ? `Desmarcar ${scene.title}` : `Selecionar ${scene.title}`}
+                    >
                       <img src={scene.src} alt={scene.alt} loading="lazy" />
                       <span className="seas-scene-tag">{scene.seasonTag}</span>
                       <button
                         type="button"
                         className={`seas-pack-check ${inPack ? 'is-checked' : ''}`}
-                        onClick={() => toggleSceneInPack(scene.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSceneInPack(scene.id);
+                        }}
                         aria-label={inPack ? `Remover ${scene.title} do lote` : `Incluir ${scene.title} no lote`}
-                        title={inPack ? 'Incluído no disparo em lote' : 'Clique para incluir no lote'}
+                        title={inPack ? 'Selecionado para gerar' : 'Clique para selecionar'}
                       >
                         {inPack ? <Check size={11} /> : '+'}
                       </button>
@@ -2378,6 +2431,27 @@ export function SeasonalStudioPanel({
                 );
               })}
             </div>
+
+            {selectedSceneIds.length > 0 && !packProgress && (
+              <div className="seas-sticky-pick-bar" role="region" aria-label="Resumo dos criativos escolhidos">
+                <span>
+                  <strong>{selectedSceneIds.length}</strong>{' '}
+                  {selectedSceneIds.length === 1 ? 'criativo escolhido' : 'criativos escolhidos'} ·{' '}
+                  {activeFormatSpec.label}
+                </span>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-primary ds-btn-sm"
+                  disabled={isBusy}
+                  onClick={handleTriggerFullPack}
+                >
+                  <IconFrame size={13} />
+                  {uploadedBase64
+                    ? `Gerar ${selectedSceneIds.length} escolhidos`
+                    : `Enviar foto e gerar ${selectedSceneIds.length} escolhidos`}
+                </button>
+              </div>
+            )}
           </section>
     </div>
   );
