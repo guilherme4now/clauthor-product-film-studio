@@ -1254,6 +1254,76 @@ function SpaceContent() {
   if (error && !profile) return <div className="ds-empty"><p>{error}</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Voltar</button></div>;
   if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
 
+  const openStudioAlbumInChat = (albumId: string, label: string) => {
+    setActiveStudioAlbumId(albumId);
+    setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
+    setAdTeamActivatedNotice(false);
+    addConversationMessage('user', `Quero criar no ${label}.`);
+    addConversationMessage(
+      'assistant',
+      buildTeamArrivalMessage({
+        name: label,
+        specialty: albumId === PET_ALBUM_ID ? 'Gato e cachorro' : 'Álbuns prontos',
+        mode: 'studio',
+        albumId,
+      }),
+    );
+    setView('studio');
+  };
+  const openStudioInChat = () => openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos');
+  const openCreativesInChat = () => {
+    setAdTeamActivatedNotice(false);
+    addConversationMessage('user', 'Quero criar um carrossel visual com fotografia IA.');
+    addConversationMessage(
+      'assistant',
+      'Estúdio Editorial IA aberto. Digite o tema para gerar o roteiro e gere fotografia editorial para cada slide.',
+    );
+    setView('creatives');
+  };
+  const openAdTeamInChat = () => {
+    setActiveChatTeamId(CHAT_TEAM_AD_ID);
+    setAdTeamActivatedNotice(true);
+    addConversationMessage('user', 'Quero criar um vídeo publicitário.');
+    addConversationMessage(
+      'assistant',
+      buildTeamArrivalMessage({
+        name: 'Time Publicitário',
+        specialty: 'Vídeos publicitários, anúncios e campanhas',
+        mode: 'ad-team',
+      }),
+    );
+    setView('ad-video');
+  };
+  const openInfluencerInChat = () => {
+    setActiveChatTeamId('squad-influencer-ia');
+    setAdTeamActivatedNotice(false);
+    addConversationMessage('user', 'Quero criar foto ou vídeo com Influencer IA.');
+    addConversationMessage(
+      'assistant',
+      buildTeamArrivalMessage({
+        name: 'Time de Influencer IA',
+        specialty: 'Foto e vídeo com apresentador de IA',
+        mode: 'influencer',
+      }),
+    );
+    setInfluencerStep(0);
+    setView('influencer');
+  };
+  const openReelsInChat = () => {
+    setActiveChatTeamId('squad-reels-ia');
+    setAdTeamActivatedNotice(false);
+    addConversationMessage('user', 'Quero criar Reels 9:16.');
+    addConversationMessage(
+      'assistant',
+      buildTeamArrivalMessage({
+        name: 'Time de Conteúdo',
+        specialty: 'Reels 9:16, Dualidade e redes sociais',
+        mode: 'reels',
+      }),
+    );
+    setReelsRequest((current) => ({ id: current.id + 1, text: 'Quero criar Reels 9:16 com minha identidade visual.' }));
+    setView('reels');
+  };
   const tokenPercent = profile.tokens_limit > 0 ? Math.min(100, Math.round((profile.tokens_used / profile.tokens_limit) * 100)) : 0;
   const firstName = (profile.full_name ?? '').split(' ')[0];
   const connectedCount = Object.values(integrationState).filter((s) => s === 'connected').length;
@@ -1736,76 +1806,6 @@ function SpaceContent() {
                 const applyTemplatePrompt = (promptText: string) => {
                   setFreeText(promptText);
                   window.setTimeout(() => composerInputRef.current?.focus(), 20);
-                };
-                const openStudioAlbumInChat = (albumId: string, label: string) => {
-                  setActiveStudioAlbumId(albumId);
-                  setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
-                  setAdTeamActivatedNotice(false);
-                  addConversationMessage('user', `Quero criar no ${label}.`);
-                  addConversationMessage(
-                    'assistant',
-                    buildTeamArrivalMessage({
-                      name: label,
-                      specialty: albumId === PET_ALBUM_ID ? 'Gato e cachorro' : 'Álbuns prontos',
-                      mode: 'studio',
-                      albumId,
-                    }),
-                  );
-                  setView('studio');
-                };
-                const openStudioInChat = () => openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos');
-                const openCreativesInChat = () => {
-                  setAdTeamActivatedNotice(false);
-                  addConversationMessage('user', 'Quero criar um carrossel visual com fotografia IA.');
-                  addConversationMessage(
-                    'assistant',
-                    'Estúdio Editorial IA aberto. Digite o tema para gerar o roteiro e gere fotografia editorial para cada slide.',
-                  );
-                  setView('creatives');
-                };
-                const openAdTeamInChat = () => {
-                  setActiveChatTeamId(CHAT_TEAM_AD_ID);
-                  setAdTeamActivatedNotice(true);
-                  addConversationMessage('user', 'Quero criar um vídeo publicitário.');
-                  addConversationMessage(
-                    'assistant',
-                    buildTeamArrivalMessage({
-                      name: 'Time Publicitário',
-                      specialty: 'Vídeos publicitários, anúncios e campanhas',
-                      mode: 'ad-team',
-                    }),
-                  );
-                  setView('ad-video');
-                };
-                const openInfluencerInChat = () => {
-                  setActiveChatTeamId('squad-influencer-ia');
-                  setAdTeamActivatedNotice(false);
-                  addConversationMessage('user', 'Quero criar foto ou vídeo com Influencer IA.');
-                  addConversationMessage(
-                    'assistant',
-                    buildTeamArrivalMessage({
-                      name: 'Time de Influencer IA',
-                      specialty: 'Foto e vídeo com apresentador de IA',
-                      mode: 'influencer',
-                    }),
-                  );
-                  setInfluencerStep(0);
-                  setView('influencer');
-                };
-                const openReelsInChat = () => {
-                  setActiveChatTeamId('squad-reels-ia');
-                  setAdTeamActivatedNotice(false);
-                  addConversationMessage('user', 'Quero criar Reels 9:16.');
-                  addConversationMessage(
-                    'assistant',
-                    buildTeamArrivalMessage({
-                      name: 'Time de Conteúdo',
-                      specialty: 'Reels 9:16, Dualidade e redes sociais',
-                      mode: 'reels',
-                    }),
-                  );
-                  setReelsRequest((current) => ({ id: current.id + 1, text: 'Quero criar Reels 9:16 com minha identidade visual.' }));
-                  setView('reels');
                 };
                 const extraAdminAlbums = publishedAlbums.filter(
                   (a) => a.id !== PET_ALBUM_ID && a.id !== NATAL_ALBUM_ID && a.scenes.length > 0,

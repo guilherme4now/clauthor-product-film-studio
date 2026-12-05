@@ -31,6 +31,7 @@ use the editor.
 
 ## Project rules
 
+- Workspace creation actions stay in component scope so both conversation suggestions and empty-chat shortcuts use the same handlers. Why: render-local handlers are inaccessible to the message timeline.
 - Pages live in `src/routes`; `/en/...` and `/es/...` reuse the same page components through the `$lang` layout, and the language is derived from the URL in `__root.tsx`. Why: one component per page keeps the three languages in sync.
 - Server logic ported from the original edge functions runs through one server function (`src/lib/backend/backend.functions.ts` → `dispatch.server.ts` → `handlers/*.server.ts`); the browser calls it with `invokeFunction()`. Public routes are only the external-assistant endpoint (`/api/public/gpt-action`) and the Evolution WhatsApp webhook (`/api/public/evolution/webhook`, shared secret in the URL). Why: keeps the original request/response contracts while running on the app's own server.
 - Admin permission comes only from the protected `user_roles` table (`has_role`); `company_profiles.role` is a read-only mirror kept in sync by triggers. Why: a profile field must never grant admin.

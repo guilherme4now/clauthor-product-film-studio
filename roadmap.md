@@ -23,7 +23,7 @@
 - [ ] Import existing data and users — waiting on exports
 - [x] Estúdio: after "Criar", show simulated images → pick one → simulated video preview (10s/14s/20s) → upgrade checkout
 - [x] Video upgrade price: R$ 42,00 for any length
-- [ ] Turn on payments for the upgrade — user chose "later"; upgrade shows payments not active yet
+- [ ] Turn on payments for plans, credits and upgrades — Stripe recommended; activation awaits user go-ahead after the confirmation was skipped.
 - [x] WhatsApp: agents receive messages and reply (text + images), with "who the agents answer" choice
 - [ ] WhatsApp live test — blocked: Evolution server address has no valid HTTPS certificate / route (shows "404 page not found"); needs fixing on the server side
 - [ ] Evolution global key and Gemini key — waiting on user (secure forms)
