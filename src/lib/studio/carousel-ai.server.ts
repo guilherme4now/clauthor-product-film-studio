@@ -28,13 +28,21 @@ function extractJsonArray(raw: string): unknown {
 
 export async function createCarouselCopy(req: CarouselCopyRequest): Promise<CarouselCopyResult> {
   const slideCount = req.slideCount || 5;
+  const pacingHint =
+    slideCount >= 10
+      ? 'Arco de 10 slides (Guia Definitivo): 01 Capa magnética → 02 O erro invisível → 03 a 08 Seis insights práticos e profundos → 09 Prova/Resumo visual → 10 Chamada editorial elegante.'
+      : slideCount >= 8
+        ? 'Arco de 8 slides (Autoridade & Conversão): 01 Capa magnética → 02 Contexto/Dor → 03 a 06 Quatro pilares claros → 07 Resultado/Prova → 08 Chamada editorial.'
+        : 'Arco de 5 slides (Direto ao Ponto): 01 Capa magnética → 02 Problema → 03 Virada de chave → 04 Prova/Aplicação → 05 Próximo passo.';
+
   const systemPrompt = `Você é o Diretor Criativo e Copywriter Editorial da Clauthor.
 Crie um carrossel de alto padrão para Instagram (em português do Brasil), com estética minimalista, direta e memorável.
 
 Regras:
 - Entregue EXATAMENTE ${slideCount} slides no campo JSON "slides".
+- ${pacingHint}
 - Cada slide precisa de:
-  - "kicker": rótulo curto em maiúsculas com numeração (ex: "01 · CAPA", "02 · O ERRO", "05 · PRÓXIMO PASSO"), máx 28 caracteres.
+  - "kicker": rótulo curto em maiúsculas com numeração (ex: "01 · CAPA", "02 · O ERRO", "${String(slideCount).padStart(2, '0')} · PRÓXIMO PASSO"), máx 28 caracteres.
   - "headline": título forte e editorial, máx 78 caracteres.
   - "body": texto complementar claro e conciso, máx 150 caracteres.
   - "imagePrompt": descrição fotográfica em inglês (1 frase curta) de uma foto editorial realista e minimalista que ilustra aquele slide SEM nenhum texto na imagem.
@@ -43,6 +51,7 @@ Responda APENAS com JSON válido no formato {"slides":[...]}.`;
 
   const userPrompt = [
     `Tema do carrossel: ${req.topic}`,
+    req.segment ? `Segmento / Nicho: ${req.segment}` : '',
     req.brandName ? `Marca: ${req.brandName}` : '',
     req.tone ? `Tom editorial: ${req.tone}` : '',
     `Quantidade de slides: ${slideCount}`,

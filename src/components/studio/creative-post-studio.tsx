@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -8,8 +9,11 @@ import {
   Download,
   Image as ImageIcon,
   LoaderCircle,
+  Maximize2,
   RefreshCw,
+  Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   IconContactSheet,
@@ -22,6 +26,15 @@ import {
 } from '@/components/studio/studio-icons';
 import { BRAND_KIT_EVENT, loadGlobalBrandKit, saveCreativeItem } from '@/lib/brand-kit-store';
 import { generateCarouselCopy, generateEditorialVisual } from '@/lib/studio/carousel-ai.functions';
+import {
+  CAROUSEL_LIBRARY,
+  CAROUSEL_SEGMENTS,
+  getSegmentLibrary,
+  getSegmentMeta,
+  type CarouselLibraryItem,
+  type CarouselSegmentId,
+  type CarouselSlideCount,
+} from '@/lib/studio/carousel-library';
 
 export type CreativeMode = 'carousel' | 'ad' | 'quote';
 type ThemeId =
@@ -688,7 +701,13 @@ async function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: CreativeMode }) {
+export function CreativePostStudio({
+  mode: initialMode = 'carousel',
+  onBackHome,
+}: {
+  mode?: CreativeMode;
+  onBackHome?: () => void;
+}) {
   const runCarouselCopy = useServerFn(generateCarouselCopy);
   const runEditorialVisual = useServerFn(generateEditorialVisual);
 
@@ -697,6 +716,15 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
   const [layout, setLayout] = useState<EditorialLayout>('full-bleed');
   const [brandKit, setBrandKit] = useState(() => loadGlobalBrandKit());
   const [handle, setHandle] = useState<string>(() => loadGlobalBrandKit().handle || '@suamarca');
+
+  const [selectedSegment, setSelectedSegment] = useState<CarouselSegmentId>('negocios');
+  const [slideCount, setSlideCount] = useState<CarouselSlideCount>(5);
+  const [pickedLibraryIds, setPickedLibraryIds] = useState<string[]>(() =>
+    getSegmentLibrary('negocios').slice(0, 5).map((item) => item.id),
+  );
+  const [libraryLightboxIdx, setLibraryLightboxIdx] = useState<number | null>(null);
+  const libraryTrackRef = useRef<HTMLDivElement | null>(null);
+  const studioShellRef = useRef<HTMLDivElement | null>(null);
 
   const [topicInput, setTopicInput] = useState('');
   const [slides, setSlides] = useState<CarouselSlide[]>(CAROUSEL_PRESETS[0].slides);
@@ -718,12 +746,36 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
 
   const [generatingCopy, setGeneratingCopy] = useState(false);
   const [generatingPhotoIdx, setGeneratingPhotoIdx] = useState<number | 'all' | 'single' | null>(null);
+  const [generatingProgress, setGeneratingProgress] = useState<{ current: number; total: number } | null>(null);
   const [aiError, setAiError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const slideFileRef = useRef<HTMLInputElement>(null);
   const adFileRef = useRef<HTMLInputElement>(null);
+
+  const segmentItems = useMemo(() => getSegmentLibrary(selectedSegment), [selectedSegment]);
+  const segmentMeta = useMemo(() => getSegmentMeta(selectedSegment), [selectedSegment]);
+
+  const pickedLibraryItems = useMemo(() => {
+    const map = new Map(CAROUSEL_LIBRARY.map((item) => [item.id, item]));
+    return pickedLibraryIds.map((id) => map.get(id)).filter((item): item is CarouselLibraryItem => Boolean(item));
+  }, [pickedLibraryIds]);
+
+  useEffect(() => {
+    if (libraryLightboxIdx === null || segmentItems.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setLibraryLightboxIdx(null);
+      } else if (event.key === 'ArrowRight') {
+        setLibraryLightboxIdx((i) => (i === null ? 0 : (i + 1) % segmentItems.length));
+      } else if (event.key === 'ArrowLeft') {
+        setLibraryLightboxIdx((i) => (i === null ? 0 : (i - 1 + segmentItems.length) % segmentItems.length));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [libraryLightboxIdx, segmentItems.length]);
 
   useEffect(() => {
     setMode(initialMode);
@@ -744,6 +796,76 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
 
   const updateCurrentSlide = (patch: Partial<CarouselSlide>) => {
     setSlides((prev) => prev.map((s, idx) => (idx === activeSlideIdx ? { ...s, ...patch } : s)));
+  };
+
+  const buildSlidesForCount = (targetCount: number, baseSlides: CarouselSlide[], chosenItems: CarouselLibraryItem[]): CarouselSlide[] => {
+    const pool = chosenItems.length > 0 ? chosenItems : segmentItems;
+    return Array.from({ length: targetCount }, (_, idx) => {
+      const existing = baseSlides[idx];
+      const lib = pool[idx % Math.max(1, pool.length)];
+      const num = String(idx + 1).padStart(2, '0');
+      const defaultKicker =
+        idx === 0
+          ? `${num} · CAPA EDITORIAL`
+          : idx === targetCount - 1
+            ? `${num} · PRÓXIMO PASSO`
+            : `${num} · ${lib?.category?.toUpperCase() || 'PONTO-CHAVE'}`;
+      return {
+        kicker: existing?.kicker || defaultKicker,
+        headline:
+          existing?.headline ||
+          (idx === targetCount - 1
+            ? 'Salve este carrossel e aplique na sua marca hoje.'
+            : `${lib?.label || `Slide ${idx + 1}`}: direção visual que prende atenção.`),
+        body:
+          existing?.body ||
+          'Edite este texto ou clique em Criar com IA para gerar o roteiro completo sob medida.',
+        imagePrompt: lib?.stylePrompt || existing?.imagePrompt || 'Minimalist luxury editorial studio photograph',
+        imageUrl: lib?.url || existing?.imageUrl || DEFAULT_EDITORIAL_PHOTOS[idx % DEFAULT_EDITORIAL_PHOTOS.length],
+      };
+    });
+  };
+
+  const handleSelectSegment = (seg: CarouselSegmentId) => {
+    setSelectedSegment(seg);
+    const items = getSegmentLibrary(seg);
+    setPickedLibraryIds(items.slice(0, slideCount).map((item) => item.id));
+    libraryTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectSlideCount = (nextCount: CarouselSlideCount) => {
+    setSlideCount(nextCount);
+    setPickedLibraryIds((prev) => {
+      if (prev.length >= nextCount) return prev.slice(0, nextCount);
+      const next = [...prev];
+      for (const item of segmentItems) {
+        if (next.length >= nextCount) break;
+        if (!next.includes(item.id)) next.push(item.id);
+      }
+      return next;
+    });
+    const nextChosen = segmentItems.slice(0, nextCount);
+    setSlides((prev) => buildSlidesForCount(nextCount, prev, pickedLibraryItems.length > 0 ? pickedLibraryItems : nextChosen));
+    setActiveSlideIdx((i) => Math.min(i, nextCount - 1));
+  };
+
+  const toggleLibraryPick = (item: CarouselLibraryItem) => {
+    setPickedLibraryIds((prev) => {
+      if (prev.includes(item.id)) {
+        return prev.filter((id) => id !== item.id);
+      }
+      if (prev.length >= slideCount) {
+        return [...prev.slice(0, slideCount - 1), item.id];
+      }
+      return [...prev, item.id];
+    });
+  };
+
+  const applyPickedLibraryToSlides = () => {
+    const itemsToUse = pickedLibraryItems.length > 0 ? pickedLibraryItems : segmentItems.slice(0, slideCount);
+    setSlides((prev) => buildSlidesForCount(slideCount, prev, itemsToUse));
+    setActiveSlideIdx(0);
+    studioShellRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const applyStudioArtwork = (art: EditorialArtwork) => {
@@ -769,10 +891,10 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
     }
   };
 
-  // Real AI Carousel Copywriter via Lovable AI Gateway
-  const handleGenerateAiCarousel = async () => {
-    const topic = topicInput.trim();
-    if (!topic) return;
+  // Real AI Carousel Copywriter via Lovable AI Gateway (supports 5, 8, or 10 slides + segment)
+  const handleGenerateAiCarousel = async (alsoGeneratePhotos = false) => {
+    const topic = topicInput.trim() || segmentMeta.defaultTopic;
+    if (!topicInput.trim()) setTopicInput(topic);
     setGeneratingCopy(true);
     setAiError('');
     try {
@@ -780,25 +902,66 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
         data: {
           topic,
           brandName: brandKit.brandName || undefined,
-          slideCount: 5,
+          slideCount,
           tone: theme.label,
+          segment: segmentMeta.label,
         },
       });
       if (!res.ok) {
         setAiError(res.error);
         return;
       }
-      setSlides(
-        res.slides.map((s, idx) => ({
+      const chosenPool = pickedLibraryItems.length > 0 ? pickedLibraryItems : segmentItems;
+      const nextSlides: CarouselSlide[] = res.slides.map((s, idx) => {
+        const lib = chosenPool[idx % Math.max(1, chosenPool.length)];
+        return {
           ...s,
-          imageUrl: slides[idx]?.imageUrl ?? DEFAULT_EDITORIAL_PHOTOS[idx % DEFAULT_EDITORIAL_PHOTOS.length],
-        })),
-      );
+          imagePrompt: lib ? `${s.imagePrompt}. Visual direction: ${lib.stylePrompt}` : s.imagePrompt,
+          imageUrl: lib?.url ?? slides[idx]?.imageUrl ?? DEFAULT_EDITORIAL_PHOTOS[idx % DEFAULT_EDITORIAL_PHOTOS.length],
+        };
+      });
+      setSlides(nextSlides);
       setActiveSlideIdx(0);
+      studioShellRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      if (alsoGeneratePhotos && nextSlides.length > 0) {
+        await runBatchPhotosForSlides(nextSlides);
+      }
     } catch {
       setAiError('Não foi possível conectar com a IA agora. Tente novamente.');
     } finally {
       setGeneratingCopy(false);
+    }
+  };
+
+  const runBatchPhotosForSlides = async (targetSlides: CarouselSlide[]) => {
+    setAiError('');
+    setGeneratingPhotoIdx('all');
+    setGeneratingProgress({ current: 1, total: targetSlides.length });
+    try {
+      for (let i = 0; i < targetSlides.length; i++) {
+        setActiveSlideIdx(i);
+        setGeneratingProgress({ current: i + 1, total: targetSlides.length });
+        const s = targetSlides[i];
+        const res = await runEditorialVisual({
+          data: {
+            prompt: s.imagePrompt || `${s.headline} — minimalist luxury editorial studio photograph`,
+            style: theme.id === 'porcelain-editorial' ? 'editorial-clean' : theme.id === 'champagne-studio' ? 'luxury-gold' : theme.id === 'noir-crimson' ? 'clauthor-red' : 'minimal-dark',
+            referenceImage: referenceDataUrl ?? undefined,
+          },
+        });
+        if (res.ok) {
+          setSlides((prev) => prev.map((item, idx) => (idx === i ? { ...item, imageUrl: res.image } : item)));
+        } else {
+          setAiError(res.error);
+          break;
+        }
+      }
+    } catch {
+      setAiError('Erro ao gerar fotos dos slides.');
+    } finally {
+      setGeneratingPhotoIdx(null);
+      setGeneratingProgress(null);
     }
   };
 
@@ -841,31 +1004,7 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
 
   // Generate AI Editorial Photos for ALL slides in sequence
   const handleGenerateAllSlidePhotos = async () => {
-    setAiError('');
-    setGeneratingPhotoIdx('all');
-    try {
-      for (let i = 0; i < slides.length; i++) {
-        setActiveSlideIdx(i);
-        const s = slides[i];
-        const res = await runEditorialVisual({
-          data: {
-            prompt: s.imagePrompt || `${s.headline} — minimalist luxury editorial studio photograph`,
-            style: theme.id === 'porcelain-editorial' ? 'editorial-clean' : theme.id === 'champagne-studio' ? 'luxury-gold' : theme.id === 'noir-crimson' ? 'clauthor-red' : 'minimal-dark',
-            referenceImage: referenceDataUrl ?? undefined,
-          },
-        });
-        if (res.ok) {
-          setSlides((prev) => prev.map((item, idx) => (idx === i ? { ...item, imageUrl: res.image } : item)));
-        } else {
-          setAiError(res.error);
-          break;
-        }
-      }
-    } catch {
-      setAiError('Erro ao gerar fotos dos slides.');
-    } finally {
-      setGeneratingPhotoIdx(null);
-    }
+    await runBatchPhotosForSlides(slides);
   };
 
   const handlePhotoUpload = async (file: File | undefined, applyToAll = false) => {
@@ -1016,12 +1155,35 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
 
   return (
     <div className="cps-editorial-wrap">
+      {/* Top escape bar so user is never trapped */}
+      <div className="cl-studio-back-row">
+        <button
+          type="button"
+          className="cl-back-home-btn"
+          onClick={() => {
+            if (onBackHome) {
+              onBackHome();
+            } else {
+              window.location.href = '/';
+            }
+          }}
+        >
+          <ArrowLeft size={14} />
+          <span>Voltar para Home</span>
+        </button>
+        <span className="cl-studio-back-hint">
+          {mode === 'carousel'
+            ? `Biblioteca Editorial · ${CAROUSEL_LIBRARY.length} referências em 6 segmentos`
+            : 'Estúdio Editorial IA · 1080 × 1350'}
+        </span>
+      </div>
+
       {/* Studio Header & Mode Switcher */}
       <div className="cps-editorial-head">
         <div>
           <span className="cps-kicker">ESTÚDIO EDITORIAL IA · 1080 × 1350</span>
           <h2>Carrossel Visual, Anúncios &amp; Cards com Fotografia IA</h2>
-          <p>Roteiro escrito por IA + fotografia editorial em cada slide + identidade do seu Brand Kit.</p>
+          <p>Escolha as melhores referências do seu segmento, defina 5, 8 ou 10 slides e gere seu carrossel pronto para postar.</p>
         </div>
         <div className="cps-studio-tabs" role="tablist" aria-label="Formato do estúdio editorial">
           <button
@@ -1056,7 +1218,238 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
 
       {aiError && <div className="ms-chat-error">{aiError}</div>}
 
-      <div className="cps-shell">
+      {/* Visual-First Segmented Editorial Library Album (Carousel Mode) */}
+      {mode === 'carousel' && (
+        <section className="cps-library-showcase" aria-label="Biblioteca de imagens por segmento">
+          <div className="cps-lib-top">
+            <div className="cps-lib-title">
+              <span className="cps-kicker">BIBLIOTECA POR SEGMENTO · ESCOLHA SUAS REFERÊNCIAS</span>
+              <h3>{segmentMeta.label}</h3>
+              <p>{segmentMeta.tagline}</p>
+            </div>
+            <div className="cps-lib-controls">
+              <div className="cps-count-switcher" role="group" aria-label="Quantidade de slides do carrossel">
+                {([5, 8, 10] as CarouselSlideCount[]).map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    className={`cps-count-btn${slideCount === count ? ' is-active' : ''}`}
+                    onClick={() => handleSelectSlideCount(count)}
+                  >
+                    {count} slides
+                  </button>
+                ))}
+              </div>
+              <span className="cps-lib-counter">
+                <strong>{pickedLibraryIds.length}</strong> / {slideCount} escolhidas
+              </span>
+            </div>
+          </div>
+
+          {/* Segment Filter Pills */}
+          <div className="cps-segment-pills" role="tablist" aria-label="Filtrar biblioteca por segmento">
+            {CAROUSEL_SEGMENTS.map((seg) => (
+              <button
+                key={seg.id}
+                type="button"
+                role="tab"
+                aria-selected={selectedSegment === seg.id}
+                className={`cps-segment-pill${selectedSegment === seg.id ? ' is-active' : ''}`}
+                onClick={() => handleSelectSegment(seg.id)}
+              >
+                {seg.shortLabel}
+              </button>
+            ))}
+          </div>
+
+          {/* Large Visual Carousel Track with Left/Right Arrows */}
+          <div className="cps-lib-stage">
+            <button
+              type="button"
+              className="seas-showcase-arrow is-left"
+              onClick={() => libraryTrackRef.current?.scrollBy({ left: -520, behavior: 'smooth' })}
+              aria-label="Ver referências anteriores"
+            >
+              <ChevronLeft size={22} />
+            </button>
+
+            <div className="cps-lib-track" ref={libraryTrackRef}>
+              {segmentItems.map((item, idx) => {
+                const pickOrder = pickedLibraryIds.indexOf(item.id);
+                const isPicked = pickOrder !== -1;
+                return (
+                  <div
+                    key={item.id}
+                    className={`cps-lib-card${isPicked ? ' is-picked' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isPicked}
+                    onClick={() => toggleLibraryPick(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleLibraryPick(item);
+                      }
+                    }}
+                  >
+                    <img src={item.url} alt={item.label} loading="lazy" />
+                    <div className="cps-lib-card-top">
+                      <span className={`cps-lib-pick-badge${isPicked ? ' is-picked' : ''}`}>
+                        {isPicked ? `#${pickOrder + 1}` : '+ Escolher'}
+                      </span>
+                      <button
+                        type="button"
+                        className="cps-lib-zoom-btn"
+                        aria-label={`Ampliar ${item.label}`}
+                        title="Ampliar imagem"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLibraryLightboxIdx(idx);
+                        }}
+                      >
+                        <Maximize2 size={13} />
+                      </button>
+                    </div>
+                    {item.badge && <span className="cps-lib-tag">{item.badge}</span>}
+                    <div className="cps-lib-card-meta">
+                      <strong>{item.label}</strong>
+                      <span>{item.category}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="seas-showcase-arrow is-right"
+              onClick={() => libraryTrackRef.current?.scrollBy({ left: 520, behavior: 'smooth' })}
+              aria-label="Ver mais referências"
+            >
+              <ChevronRight size={22} />
+            </button>
+          </div>
+
+          {/* Bottom Guided Action Bar */}
+          <div className="cps-lib-footer">
+            <div className="cps-lib-footer-left">
+              <button
+                type="button"
+                className="cps-lib-ghost-btn"
+                onClick={() => setPickedLibraryIds(segmentItems.slice(0, slideCount).map((i) => i.id))}
+              >
+                Top {slideCount} do segmento
+              </button>
+              <button
+                type="button"
+                className="cps-lib-ghost-btn"
+                onClick={() => setPickedLibraryIds([])}
+              >
+                Limpar seleção
+              </button>
+            </div>
+            <div className="cps-lib-footer-actions">
+              <button
+                type="button"
+                className="ds-btn ds-btn-outline ds-btn-sm"
+                onClick={applyPickedLibraryToSlides}
+              >
+                <Check size={14} />
+                Usar {pickedLibraryIds.length || slideCount} fotos nos slides
+              </button>
+              <button
+                type="button"
+                className="ds-btn ds-btn-primary ds-btn-sm"
+                disabled={generatingCopy || generatingPhotoIdx === 'all'}
+                onClick={() => void handleGenerateAiCarousel(true)}
+              >
+                {generatingCopy || generatingPhotoIdx === 'all' ? (
+                  <>
+                    <LoaderCircle size={14} className="ms-spinner" />
+                    {generatingProgress
+                      ? `Gerando imagem ${generatingProgress.current} de ${generatingProgress.total}…`
+                      : `Criando ${slideCount} slides com IA…`}
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={14} />
+                    Gerar carrossel ({slideCount} imagens IA)
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Fullscreen Lightbox for Library Reference Preview */}
+      {libraryLightboxIdx !== null && segmentItems[libraryLightboxIdx] && (() => {
+        const activeItem = segmentItems[libraryLightboxIdx];
+        const pickOrder = pickedLibraryIds.indexOf(activeItem.id);
+        const isPicked = pickOrder !== -1;
+        return (
+          <div
+            className="seas-lightbox-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Referência ${activeItem.label}`}
+            onClick={() => setLibraryLightboxIdx(null)}
+          >
+            <div className="seas-lightbox-shell" onClick={(e) => e.stopPropagation()}>
+              <div className="seas-lightbox-top">
+                <div>
+                  <strong>{activeItem.label}</strong>
+                  <span>
+                    {segmentMeta.shortLabel} · {activeItem.category} · {libraryLightboxIdx + 1} / {segmentItems.length}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <button
+                    type="button"
+                    className={`ds-btn ds-btn-sm ${isPicked ? 'ds-btn-primary' : 'ds-btn-outline'}`}
+                    onClick={() => toggleLibraryPick(activeItem)}
+                  >
+                    {isPicked ? `✓ Selecionada (#${pickOrder + 1})` : `+ Escolher (${pickedLibraryIds.length}/${slideCount})`}
+                  </button>
+                  <button
+                    type="button"
+                    className="seas-lightbox-close"
+                    onClick={() => setLibraryLightboxIdx(null)}
+                    aria-label="Fechar visualização"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+              <div className="seas-lightbox-stage">
+                <button
+                  type="button"
+                  className="seas-lightbox-nav is-prev"
+                  onClick={() =>
+                    setLibraryLightboxIdx((i) => (i === null ? 0 : (i - 1 + segmentItems.length) % segmentItems.length))
+                  }
+                  aria-label="Imagem anterior"
+                >
+                  <ChevronLeft size={26} />
+                </button>
+                <img src={activeItem.url} alt={activeItem.label} className="seas-lightbox-img" />
+                <button
+                  type="button"
+                  className="seas-lightbox-nav is-next"
+                  onClick={() =>
+                    setLibraryLightboxIdx((i) => (i === null ? 0 : (i + 1) % segmentItems.length))
+                  }
+                  aria-label="Próxima imagem"
+                >
+                  <ChevronRight size={26} />
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className="cps-shell" ref={studioShellRef}>
         <div className="cps-controls">
           {/* Layout & Theme Bar */}
           <div className="cps-block">
@@ -1131,18 +1524,18 @@ export function CreativePostStudio({ mode: initialMode = 'carousel' }: { mode?: 
                     value={topicInput}
                     onChange={(e) => setTopicInput(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') void handleGenerateAiCarousel();
+                      if (e.key === 'Enter') void handleGenerateAiCarousel(false);
                     }}
-                    placeholder="Ex.: 5 motivos para escolher nosso perfume de Natal..."
+                    placeholder={`Ex.: ${segmentMeta.defaultTopic}`}
                   />
                   <button
                     type="button"
                     className="ds-btn ds-btn-primary ds-btn-sm"
-                    disabled={generatingCopy || !topicInput.trim()}
-                    onClick={() => void handleGenerateAiCarousel()}
+                    disabled={generatingCopy}
+                    onClick={() => void handleGenerateAiCarousel(false)}
                   >
                     {generatingCopy ? <LoaderCircle size={13} className="ms-spinner" /> : <IconPulseWave size={13} />}
-                    {generatingCopy ? 'Criando…' : 'Criar com IA'}
+                    {generatingCopy ? 'Criando…' : `Criar ${slideCount} slides`}
                   </button>
                 </div>
                 <div className="cps-presets-row">

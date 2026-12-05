@@ -4,8 +4,9 @@ import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-
 export const carouselCopyRequestSchema = z.object({
   topic: z.string().trim().min(2).max(280),
   brandName: z.string().trim().max(80).optional(),
-  slideCount: z.number().int().min(3).max(7).default(5),
+  slideCount: z.number().int().min(3).max(10).default(5),
   tone: z.string().trim().max(60).optional(),
+  segment: z.string().trim().max(80).optional(),
 });
 
 export type CarouselCopyRequest = z.infer<typeof carouselCopyRequestSchema>;

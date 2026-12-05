@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
   ArrowDown,
+  ArrowLeft,
   Baby,
   Check,
   CheckCircle2,
@@ -418,6 +419,7 @@ type GeneratedArtwork = {
 export function SeasonalStudioPanel({
   embedded = false,
   initialAlbumId,
+  onBackHome,
   onOpenReels,
   onOpenVideoCredits,
   onActivityChange,
@@ -426,6 +428,7 @@ export function SeasonalStudioPanel({
 }: {
   embedded?: boolean;
   initialAlbumId?: string | null;
+  onBackHome?: () => void;
   onOpenReels?: () => void;
   onOpenVideoCredits?: () => void;
   onActivityChange?: (activity: StudioWorkspaceActivity) => void;
@@ -1241,6 +1244,27 @@ export function SeasonalStudioPanel({
           e.target.value = '';
         }}
       />
+
+      {/* Top escape bar so user is never trapped inside the Album */}
+      <div className="cl-studio-back-row">
+        <button
+          type="button"
+          className="cl-back-home-btn"
+          onClick={() => {
+            if (onBackHome) {
+              onBackHome();
+            } else {
+              window.location.href = '/';
+            }
+          }}
+        >
+          <ArrowLeft size={14} />
+          <span>Voltar para Home</span>
+        </button>
+        <span className="cl-studio-back-hint">
+          {activeAlbum ? activeAlbum.title : 'Estúdio de Álbuns'}
+        </span>
+      </div>
 
       {/* Compact Conversational Studio Header */}
       <div className="seas-header">

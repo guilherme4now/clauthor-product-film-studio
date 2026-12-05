@@ -1,0 +1,608 @@
+export type CarouselSegmentId =
+  | 'negocios'
+  | 'ecommerce'
+  | 'gastronomia'
+  | 'pet'
+  | 'creators'
+  | 'campanhas';
+
+export type CarouselSlideCount = 5 | 8 | 10;
+
+export type CarouselLibraryItem = {
+  id: string;
+  label: string;
+  category: string;
+  segment: CarouselSegmentId;
+  url: string;
+  badge?: string;
+  isLight?: boolean;
+  isGraphicPoster?: boolean;
+  stylePrompt: string;
+};
+
+export type CarouselSegmentMeta = {
+  id: CarouselSegmentId;
+  label: string;
+  shortLabel: string;
+  tagline: string;
+  defaultTopic: string;
+};
+
+export const CAROUSEL_SEGMENTS: CarouselSegmentMeta[] = [
+  {
+    id: 'negocios',
+    label: 'Negócios, CEO & Publicidade',
+    shortLabel: 'Negócios & CEO',
+    tagline: 'Posters de autoridade, métricas, comparativos e posicionamento premium.',
+    defaultTopic: 'Por que marcas comuns brigam por preço enquanto líderes cobram 3× mais',
+  },
+  {
+    id: 'ecommerce',
+    label: 'E-commerce, Moda & Beleza',
+    shortLabel: 'E-commerce & Beleza',
+    tagline: 'Estúdio de luxo, close-up de produto, joalheria, skincare e editorial de rua.',
+    defaultTopic: 'Os 5 detalhes visuais que fazem um produto parecer 10× mais desejável no feed',
+  },
+  {
+    id: 'gastronomia',
+    label: 'Gastronomia, Café & Lifestyle',
+    shortLabel: 'Gastronomia & Café',
+    tagline: 'Fotografia quente de cafeteria, embalagens, mesa posta e atmosfera aconchegante.',
+    defaultTopic: 'Como transformar um produto do dia a dia em experiência que as pessoas compartilham',
+  },
+  {
+    id: 'pet',
+    label: 'Pet Shop, Banho & Vet',
+    shortLabel: 'Pet Shop & Vet',
+    tagline: 'Retratos cinematográficos de cães e gatos com alta retenção e emoção real.',
+    defaultTopic: 'Guia visual: os cuidados que todo tutor precisa conhecer nesta temporada',
+  },
+  {
+    id: 'creators',
+    label: 'Creators, Moda Pessoal & Marca',
+    shortLabel: 'Creators & Marca',
+    tagline: 'Retratos editoriais de autoridade, bastidores de estúdio e estética de revista.',
+    defaultTopic: 'Como construir uma marca pessoal impossível de ignorar nos próximos 30 dias',
+  },
+  {
+    id: 'campanhas',
+    label: 'Campanhas Sazonais & Outdoor 3D',
+    shortLabel: 'Campanhas & 3D',
+    tagline: 'Telões 3D na Paulista e Times Square, cenários grandiosos e alto impacto visual.',
+    defaultTopic: 'Como criar uma campanha sazonal de cinema sem gastar com produção física',
+  },
+];
+
+export const CAROUSEL_LIBRARY: CarouselLibraryItem[] = [
+  // ── 1. NEGÓCIOS, CEO & PUBLICIDADE (10) ──
+  {
+    id: 'neg-neon-manifesto',
+    label: 'Impacto Neon',
+    category: 'Capa Publicitária',
+    segment: 'negocios',
+    url: '/images/carousel/carousel-ad-neon-manifesto.jpg',
+    badge: 'Capa Viral',
+    isGraphicPoster: true,
+    stylePrompt: 'High-contrast modern creative agency neon editorial visual on deep obsidian canvas, sleek executive aesthetic',
+  },
+  {
+    id: 'neg-versus-split',
+    label: 'Antes × Depois',
+    category: 'Comparativo Viral',
+    segment: 'negocios',
+    url: '/images/carousel/carousel-ad-versus-split.jpg',
+    badge: 'Alta Retenção',
+    isGraphicPoster: true,
+    stylePrompt: 'Bold split-screen before and after luxury visual comparison on dark architectural studio backdrop',
+  },
+  {
+    id: 'neg-funnel-blueprint',
+    label: 'Funil & Método',
+    category: 'Estratégia CEO',
+    segment: 'negocios',
+    url: '/images/carousel/carousel-ad-funnel-blueprint.jpg',
+    isGraphicPoster: true,
+    stylePrompt: 'Minimalist executive architectural blueprint visual with subtle cobalt rim light, premium SaaS editorial',
+  },
+  {
+    id: 'neg-growth-ceo',
+    label: 'Escala CEO',
+    category: 'Dashboard & ROI',
+    segment: 'negocios',
+    url: '/images/carousel/carousel-ad-growth-ceo.jpg',
+    badge: 'Mais Salvo',
+    isGraphicPoster: true,
+    stylePrompt: 'Sleek luxury executive boardroom aesthetic with dark emerald and champagne glass reflections',
+  },
+  {
+    id: 'neg-viral-reach',
+    label: 'Alcance Viral',
+    category: 'Prova & Métricas',
+    segment: 'negocios',
+    url: '/images/carousel/carousel-ad-viral-reach.jpg',
+    isGraphicPoster: true,
+    stylePrompt: 'Dramatic dark crimson and obsidian editorial photography representing explosive digital reach',
+  },
+  {
+    id: 'neg-swiss-agency',
+    label: 'Agência Suíça',
+    category: 'Editorial Limpo',
+    segment: 'negocios',
+    url: '/images/carousel/carousel-ad-swiss-agency.jpg',
+    isLight: true,
+    isGraphicPoster: true,
+    stylePrompt: 'Bright porcelain Swiss minimalist editorial art direction with crisp architectural shadows',
+  },
+  {
+    id: 'neg-creative-director',
+    label: 'Estúdio Criativo',
+    category: 'Direção de Arte',
+    segment: 'negocios',
+    url: '/images/carousel/carousel-ad-creative-director.jpg',
+    isGraphicPoster: true,
+    stylePrompt: 'Warm champagne and obsidian creative director studio desk with Leica camera aesthetics',
+  },
+  {
+    id: 'neg-authority-card',
+    label: 'Visão CEO',
+    category: 'Autoridade Executiva',
+    segment: 'negocios',
+    url: '/images/carousel/carousel-ad-authority-card.jpg',
+    isLight: true,
+    isGraphicPoster: true,
+    stylePrompt: 'Ultra-clean Kinfolk magazine light editorial executive composition, quiet luxury',
+  },
+  {
+    id: 'neg-times-square',
+    label: 'Outdoor Times Square',
+    category: 'Escala Global',
+    segment: 'negocios',
+    url: '/images/christmas/natal-produto-times-square-3d.jpg',
+    badge: 'Impacto 3D',
+    stylePrompt: 'Cinematic night photography of a massive 3D billboard in Times Square showcasing a flagship brand',
+  },
+  {
+    id: 'neg-metro-campanha',
+    label: 'Mídia Urbana Metrô',
+    category: 'Presença de Marca',
+    segment: 'negocios',
+    url: '/images/christmas/natal-produto-metro-campanha.jpg',
+    stylePrompt: 'Sleek urban metro station illuminated campaign lightbox photography with cinematic depth of field',
+  },
+
+  // ── 2. E-COMMERCE, MODA & BELEZA (10) ──
+  {
+    id: 'eco-joalheria-veludo',
+    label: 'Joalheria em Veludo',
+    category: 'Luxo & Close-up',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-joalheria-veludo.jpg',
+    badge: 'Luxo Editorial',
+    stylePrompt: 'Ultra-luxury macro product photography resting on rich crimson velvet with warm golden bokeh',
+  },
+  {
+    id: 'eco-batom-fita',
+    label: 'Beleza & Fita de Seda',
+    category: 'Cosméticos',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-batom-fita.jpg',
+    badge: 'Capa Viral',
+    stylePrompt: 'High-fashion beauty product editorial wrapped with sculpted silk ribbon, crisp studio lighting',
+  },
+  {
+    id: 'eco-balm-cachecol',
+    label: 'Skincare Textura Quente',
+    category: 'Skincare',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-balm-cachecol.jpg',
+    stylePrompt: 'Cozy luxury skincare product nestled in soft cashmere knit texture with golden editorial light',
+  },
+  {
+    id: 'eco-esmalte-estudio',
+    label: 'Estúdio Beauty Brilho',
+    category: 'Beleza & Cor',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-esmalte-natal.jpg',
+    stylePrompt: 'Glossy cosmetic bottle on dark reflective obsidian pedestal with sparkling studio rim light',
+  },
+  {
+    id: 'eco-pedestal-dourado',
+    label: 'Pedestal Dourado',
+    category: 'Hero Product',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-pedestal-dourado-luva.jpg',
+    badge: 'Mais Salvo',
+    stylePrompt: 'Flagship product elevated on brushed gold architectural pedestal, Vogue studio lighting',
+  },
+  {
+    id: 'eco-bastidores-estudio',
+    label: 'Bastidores de Estúdio',
+    category: 'Behind the Scenes',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-bastidores-estudio-foto.jpg',
+    stylePrompt: 'Authentic high-end photography studio set with softboxes and hero product on marble table',
+  },
+  {
+    id: 'eco-rua-paparazzi',
+    label: 'Editorial Street Flash',
+    category: 'Moda Urbana',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-rua-paparazzi-closeup.jpg',
+    stylePrompt: 'Candid night street fashion paparazzi flash close-up holding a luxury designer package',
+  },
+  {
+    id: 'eco-shopping-paparazzi',
+    label: 'Vitrine & Shopping',
+    category: 'Desejo de Compra',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-shopping-paparazzi.jpg',
+    stylePrompt: 'Editorial luxury shopping avenue photograph with golden evening lights and crisp focus',
+  },
+  {
+    id: 'eco-painel-europa',
+    label: 'Fachada Europa 3D',
+    category: 'Campanha Flagship',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-painel-europa-3d.jpg',
+    stylePrompt: 'Grand European architectural storefront with dramatic luxury product showcase installation',
+  },
+  {
+    id: 'eco-arvore-luxo',
+    label: 'Atmosfera Boutique',
+    category: 'Vitrine Premium',
+    segment: 'ecommerce',
+    url: '/images/christmas/natal-produto-arvore-desejos-luxo.jpg',
+    stylePrompt: 'Warm champagne boutique interior with soft bokeh lights and luxury gift presentation',
+  },
+
+  // ── 3. GASTRONOMIA, CAFÉ & LIFESTYLE (10) ──
+  {
+    id: 'gas-mini-cafe',
+    label: 'Café Artesanal Editorial',
+    category: 'Cafeteria',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-treno-mini-cafe.jpg',
+    badge: 'Capa Viral',
+    stylePrompt: 'Artisanal specialty coffee editorial table shot with warm morning steam and rich roasted tones',
+  },
+  {
+    id: 'gas-arvore-latas',
+    label: 'Bebidas & Empilhamento',
+    category: 'Bebidas & Craft',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-arvore-latas.jpg',
+    badge: 'Alta Retenção',
+    stylePrompt: 'Creative commercial beverage packaging pyramid shot with condensation droplets and dramatic studio light',
+  },
+  {
+    id: 'gas-bola-lata',
+    label: 'Close-up Embalagem',
+    category: 'Destaque de Marca',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-bola-arvore-lata.jpg',
+    stylePrompt: 'Macro lifestyle beverage photography with warm amber reflections and shallow depth of field',
+  },
+  {
+    id: 'gas-vela-globo',
+    label: 'Aroma & Mesa Posta',
+    category: 'Ambiente',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-vela-globo-arvore.jpg',
+    stylePrompt: 'Intimate candlelit table atmosphere with warm golden glow and artisanal glass textures',
+  },
+  {
+    id: 'gas-lareira-aconchego',
+    label: 'Aconchego & Conforto',
+    category: 'Lifestyle Quente',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-lareira-aconchego.jpg',
+    badge: 'Mais Salvo',
+    stylePrompt: 'Cozy fireside lifestyle editorial photograph with warm wood, ceramic cups and soft evening light',
+  },
+  {
+    id: 'gas-bandeja-prateada',
+    label: 'Serviço em Bandeja',
+    category: 'Hospitalidade',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-bandeja-prateada-gorro.jpg',
+    stylePrompt: 'Fine dining silver tray presentation in a dimly lit upscale bistro, crisp specular highlights',
+  },
+  {
+    id: 'gas-presente-marca',
+    label: 'Unboxing Gourmet',
+    category: 'Experiência',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-closeup-presente-marca.jpg',
+    stylePrompt: 'Premium gourmet gift box unboxing close-up on dark slate table with natural side light',
+  },
+  {
+    id: 'gas-globo-cristal',
+    label: 'Cristal & Detalhe',
+    category: 'Estética Editorial',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-globo-cristal-neve.jpg',
+    stylePrompt: 'Fine crystal glassware macro editorial shot with soft warm bokeh and dark luxury background',
+  },
+  {
+    id: 'gas-luzinhas-bokeh',
+    label: 'Noite & Bokeh Dourado',
+    category: 'Clima Noturno',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-luzinhas-pisca-pisca.jpg',
+    stylePrompt: 'Evening restaurant patio editorial photograph with dreamy golden fairy light bokeh',
+  },
+  {
+    id: 'gas-entrevista-noite',
+    label: 'Cena Urbana Noturna',
+    category: 'Storytelling',
+    segment: 'gastronomia',
+    url: '/images/christmas/natal-produto-entrevista-rua-noite.jpg',
+    stylePrompt: 'Documentary street night lifestyle scene outside a bustling artisanal cafe, 35mm film grain',
+  },
+
+  // ── 4. PET SHOP, BANHO & VET (10) ──
+  {
+    id: 'pet-brinde-oculos',
+    label: 'Dog VIP de Óculos',
+    category: 'Capa Carismática',
+    segment: 'pet',
+    url: '/images/pets/pet-dog-brinde-oculos-escuros.jpg',
+    badge: 'Capa Viral',
+    stylePrompt: 'Playful studio portrait of a charismatic dog wearing stylish sunglasses, ultra-sharp editorial fur detail',
+  },
+  {
+    id: 'pet-treno-veludo',
+    label: 'Pet na Poltrona Veludo',
+    category: 'Luxo Pet',
+    segment: 'pet',
+    url: '/images/pets/pet-dog-treno-veludo-lareira.jpg',
+    badge: 'Alta Retenção',
+    stylePrompt: 'Regal dog portrait in a warm velvet boutique lounge with soft golden ambient lighting',
+  },
+  {
+    id: 'pet-olhar-bokeh',
+    label: 'Olhar Cinematográfico',
+    category: 'Conexão Real',
+    segment: 'pet',
+    url: '/images/pets/pet-dog-olhar-arvore-bokeh.jpg',
+    badge: 'Mais Salvo',
+    stylePrompt: 'Heartwarming close-up portrait of a dog with expressive eyes and dreamy warm golden bokeh',
+  },
+  {
+    id: 'pet-gorro-manta',
+    label: 'Conforto & Manta',
+    category: 'Bem-estar Pet',
+    segment: 'pet',
+    url: '/images/pets/pet-dog-gorro-manta-luzes.jpg',
+    stylePrompt: 'Cozy pet wellness editorial wrapped in a soft knitted blanket with warm natural studio light',
+  },
+  {
+    id: 'pet-oculos-presente',
+    label: 'Dog Fashion Estúdio',
+    category: 'Pet Boutique',
+    segment: 'pet',
+    url: '/images/pets/pet-dog-oculos-vermelho-presente.jpg',
+    stylePrompt: 'Editorial pet boutique portrait with crimson accents and crisp studio rim lighting',
+  },
+  {
+    id: 'pet-papel-rasgado',
+    label: 'Surpresa & Brincadeira',
+    category: 'Engajamento',
+    segment: 'pet',
+    url: '/images/pets/pet-dog-papel-presente-rasgado.jpg',
+    stylePrompt: 'Joyful dog peeking playfully through studio backdrop paper, high-speed editorial pet photography',
+  },
+  {
+    id: 'pet-gato-laco',
+    label: 'Gato Editorial Estúdio',
+    category: 'Felinos',
+    segment: 'pet',
+    url: '/images/pets/pet-cat-laco-rosa-guizos.jpg',
+    stylePrompt: 'Elegant feline studio portrait with soft pastel highlights and crystal-clear whiskers and eyes',
+  },
+  {
+    id: 'pet-gato-bolas',
+    label: 'Gato Curioso Close-up',
+    category: 'Felinos',
+    segment: 'pet',
+    url: '/images/pets/pet-bolas-natal-gato.jpg',
+    stylePrompt: 'Playful cat portrait with warm specular reflections and shallow depth of field',
+  },
+  {
+    id: 'pet-familia-pijama',
+    label: 'Família & Pet',
+    category: 'Afeto & Tutores',
+    segment: 'pet',
+    url: '/images/pets/pet-familia-pijama-gato.jpg',
+    stylePrompt: 'Warm lifestyle photograph of a happy pet relaxing with family at home, natural golden light',
+  },
+  {
+    id: 'pet-abraco-carinho',
+    label: 'Cuidado & Carinho',
+    category: 'Clínica & Banho',
+    segment: 'pet',
+    url: '/images/pets/pet-dog-abraco-papai-noel.jpg',
+    stylePrompt: 'Affectionate pet care editorial photograph highlighting trust, grooming shine and warmth',
+  },
+
+  // ── 5. CREATORS, AUTORIDADE & MARCA PESSOAL (10) ──
+  {
+    id: 'cre-influencer-destaque',
+    label: 'Creator em Destaque',
+    category: 'Retrato Principal',
+    segment: 'creators',
+    url: '/images/influencer/influencer-destaque.png',
+    badge: 'Capa Viral',
+    stylePrompt: 'Modern creator studio portrait with soft directional cinema lighting and clean negative space',
+  },
+  {
+    id: 'cre-poltrona-verde',
+    label: 'Editorial Poltrona',
+    category: 'Quiet Luxury',
+    segment: 'creators',
+    url: '/images/christmas/natal-mulher-poltrona-verde.jpg',
+    badge: 'Mais Salvo',
+    stylePrompt: 'Editorial fashion portrait seated in an emerald velvet armchair, Vogue magazine lighting',
+  },
+  {
+    id: 'cre-presentes-vermelho',
+    label: 'Presença & Estilo',
+    category: 'Moda Pessoal',
+    segment: 'creators',
+    url: '/images/christmas/natal-mulher-presentes-vermelho.jpg',
+    stylePrompt: 'Confident editorial lifestyle portrait in rich crimson tones with cinematic studio lighting',
+  },
+  {
+    id: 'cre-miniaturas-criativo',
+    label: 'Conceito Criativo',
+    category: 'Storytelling',
+    segment: 'creators',
+    url: '/images/christmas/natal-mulher-miniaturas-arvore.jpg',
+    stylePrompt: 'Creative conceptual editorial portrait blending surreal scale with crisp studio realism',
+  },
+  {
+    id: 'cre-homem-globo',
+    label: 'Retrato Masculino',
+    category: 'Autoridade',
+    segment: 'creators',
+    url: '/images/christmas/natal-homem-globo-neve.png',
+    stylePrompt: 'Sharp masculine editorial portrait with dramatic low-key lighting and refined wardrobe',
+  },
+  {
+    id: 'cre-homem-enfeite',
+    label: 'Close Editorial',
+    category: 'Carisma',
+    segment: 'creators',
+    url: '/images/christmas/natal-homem-enfeite-arvore.png',
+    stylePrompt: 'Candid charismatic male portrait with warm bokeh and crisp 85mm lens separation',
+  },
+  {
+    id: 'cre-casal-dupla',
+    label: 'Dupla / Sócios',
+    category: 'Parceria',
+    segment: 'creators',
+    url: '/images/christmas/natal-casal-dupla-vermelho.png',
+    stylePrompt: 'High-fashion editorial portrait of a dynamic duo dressed in coordinated luxury tones',
+  },
+  {
+    id: 'cre-live-shop',
+    label: 'Bastidores Live & Conteúdo',
+    category: 'Bastidores',
+    segment: 'creators',
+    url: '/images/christmas/natal-produto-live-shop-natal.jpg',
+    badge: 'Alta Retenção',
+    stylePrompt: 'Authentic creator studio desk setup with cinema camera, microphone and warm rim lights',
+  },
+  {
+    id: 'cre-diretor-arte',
+    label: 'Direção de Arte',
+    category: 'Estúdio',
+    segment: 'creators',
+    url: '/images/carousel/carousel-ad-creative-director.jpg',
+    isGraphicPoster: true,
+    stylePrompt: 'Minimalist creative director workspace with warm champagne lighting and editorial contrast',
+  },
+  {
+    id: 'cre-autoridade-clean',
+    label: 'Card de Autoridade',
+    category: 'Editorial Clean',
+    segment: 'creators',
+    url: '/images/carousel/carousel-ad-authority-card.jpg',
+    isLight: true,
+    isGraphicPoster: true,
+    stylePrompt: 'Porcelain minimalist personal brand authority editorial with soft architectural shadows',
+  },
+
+  // ── 6. CAMPANHAS SAZONAIS & OUTDOOR 3D (10) ──
+  {
+    id: 'cam-paulista-gigante',
+    label: 'Av. Paulista Gigante',
+    category: 'FOOH / Viral',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-avenida-paulista-gigante.jpg',
+    badge: 'Capa Viral',
+    stylePrompt: 'Hyper-realistic FOOH viral campaign featuring an oversized flagship product on Avenida Paulista',
+  },
+  {
+    id: 'cam-times-square',
+    label: 'Times Square 3D',
+    category: 'Outdoor Global',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-times-square-3d.jpg',
+    badge: 'Impacto 3D',
+    stylePrompt: 'Anamorphic 3D Times Square corner billboard campaign at dusk with vibrant reflections',
+  },
+  {
+    id: 'cam-telhado-neve',
+    label: 'Instalação Gigante',
+    category: 'FOOH Cinema',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-telhado-gigante-neve.jpg',
+    stylePrompt: 'Cinematic architectural rooftop installation with dramatic twilight sky and glowing highlights',
+  },
+  {
+    id: 'cam-treno-estrelado',
+    label: 'Céu Estrelado',
+    category: 'Magia & Storytelling',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-treno-ceu-estrelado.jpg',
+    stylePrompt: 'Dreamy cinematic night sky campaign scene with deep midnight blue and golden starlight',
+  },
+  {
+    id: 'cam-arvore-desejos',
+    label: 'Vitrine de Desejos',
+    category: 'Luxo Sazonal',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-arvore-desejos-luxo.jpg',
+    badge: 'Mais Salvo',
+    stylePrompt: 'Opulent flagship holiday window display with champagne gold bokeh and glass reflections',
+  },
+  {
+    id: 'cam-renas-cyber',
+    label: 'Campanha Futurista',
+    category: 'Alto Contraste',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-selfie-renas-cyber.jpg',
+    stylePrompt: 'Bold futuristic neon-lit seasonal advertising visual with sharp cinematic contrast',
+  },
+  {
+    id: 'cam-carro-madeira',
+    label: 'Clássico Artesanal',
+    category: 'Nostalgia Premium',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-carro-madeira.jpg',
+    stylePrompt: 'Warm handcrafted seasonal gift presentation on dark walnut surface, nostalgic luxury editorial',
+  },
+  {
+    id: 'cam-bengala-serum',
+    label: 'Hero Sazonal',
+    category: 'Produto Destaque',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-bengala-serum.jpg',
+    stylePrompt: 'Crisp studio product photography with subtle festive crimson and white accents, ultra clean',
+  },
+  {
+    id: 'cam-luva-neve',
+    label: 'Toque de Inverno',
+    category: 'Textura & Cor',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-luva-vermelha-neve.jpg',
+    stylePrompt: 'High-contrast crimson and pure white editorial close-up with crisp studio macro focus',
+  },
+  {
+    id: 'cam-gorro-neve',
+    label: 'Edição Limitada',
+    category: 'Campanha',
+    segment: 'campanhas',
+    url: '/images/christmas/natal-produto-gorro-cachecol-neve.jpg',
+    stylePrompt: 'Limited-edition seasonal campaign still life with soft falling snow and warm studio glow',
+  },
+];
+
+export function getSegmentLibrary(segment: CarouselSegmentId): CarouselLibraryItem[] {
+  return CAROUSEL_LIBRARY.filter((item) => item.segment === segment);
+}
+
+export function getSegmentMeta(segment: CarouselSegmentId): CarouselSegmentMeta {
+  return CAROUSEL_SEGMENTS.find((s) => s.id === segment) ?? CAROUSEL_SEGMENTS[0];
+}

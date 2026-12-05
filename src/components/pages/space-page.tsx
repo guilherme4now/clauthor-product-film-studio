@@ -1685,6 +1685,7 @@ function SpaceContent() {
                         <SeasonalStudioPanel
                           embedded
                           initialAlbumId={activeStudioAlbumId}
+                          onBackHome={() => setView('home')}
                           onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onOpenVideoCredits={() => {
                             setAccountInitialTab('tokens');
@@ -1701,7 +1702,7 @@ function SpaceContent() {
                   {view === 'creatives' && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio Editorial de Carrossel e Artes IA">
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio Editorial…</p></div>}>
-                        <CreativePostStudio mode="carousel" />
+                        <CreativePostStudio mode="carousel" onBackHome={() => setView('home')} />
                       </Suspense>
                     </section>
                   )}
