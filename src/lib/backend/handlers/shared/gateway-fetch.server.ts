@@ -10,7 +10,7 @@ import {
  * Respects Admin priority: when Google AI Studio is primary, sends native multimodal payloads
  * directly to Google AI Studio first (free tier Flash), with seamless failover to Lovable & backup providers.
  */
-const GATEWAY_MODELS = ["google/gemini-3.8-flash", "google/gemini-2.5-flash"] as const;
+const GATEWAY_MODELS = ["google/gemini-3.8-flash", "google/gemini-3.5-flash"] as const;
 
 type GeminiPart = { text?: string; inlineData?: { mimeType?: string; data?: string } };
 type GeminiBody = {

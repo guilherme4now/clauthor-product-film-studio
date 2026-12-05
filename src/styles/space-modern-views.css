@@ -1025,3 +1025,31 @@
     animation: none !important;
   }
 }
+
+/* ── Curated Flagship Teams Expand Bar ──────────────────────────────────── */
+.min-more-wrap {
+  margin-top: 6px;
+}
+
+.min-expand-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.015);
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+
+.min-expand-bar:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.035);
+  color: #fff;
+}

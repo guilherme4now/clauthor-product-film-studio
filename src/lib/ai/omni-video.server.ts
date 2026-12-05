@@ -109,32 +109,40 @@ export async function submitOmniFirstVideo(
     ? { bytesBase64Encoded: params.imageBase64, mimeType: params.imageMimeType || "image/jpeg" }
     : undefined;
 
-  const veoDuration: 4 | 6 | 7 | 8 =
-    durationSec <= 4 ? 4 : durationSec <= 6 ? 6 : durationSec === 7 ? 7 : 8;
-
-  const veoAttempts: Array<{
-    model: "google/veo-3.1" | "google/veo-3.1-fast" | "google/veo-3.1-lite";
-    resolution: "1080p" | "720p";
-    durationSeconds: 4 | 6 | 7 | 8;
-  }> = [
-    { model: "google/veo-3.1-fast", resolution: "1080p", durationSeconds: veoDuration },
-    { model: "google/veo-3.1-fast", resolution: "720p", durationSeconds: veoDuration },
-    { model: "google/veo-3.1-lite", resolution: "720p", durationSeconds: veoDuration },
+  const veoAttempts: Array<
+    | { model: "google/veo-3.1-fast"; resolution: "1080p"; durationSeconds: 8 }
+    | { model: "google/veo-3.1-fast"; resolution: "720p"; durationSeconds: 6 }
+    | { model: "google/veo-3.1-lite"; resolution: "720p"; durationSeconds: 6 }
+  > = [
+    { model: "google/veo-3.1-fast", resolution: "1080p", durationSeconds: 8 },
+    { model: "google/veo-3.1-fast", resolution: "720p", durationSeconds: 6 },
+    { model: "google/veo-3.1-lite", resolution: "720p", durationSeconds: 6 },
   ];
 
   for (const attempt of veoAttempts) {
     try {
+      const parameters =
+        attempt.resolution === "1080p"
+          ? {
+              aspectRatio: params.aspectRatio,
+              durationSeconds: 8 as const,
+              resolution: "1080p" as const,
+              sampleCount: 1 as const,
+              ...(params.negativePrompt ? { negativePrompt: params.negativePrompt } : {}),
+            }
+          : {
+              aspectRatio: params.aspectRatio,
+              durationSeconds: 6 as const,
+              resolution: "720p" as const,
+              sampleCount: 1 as const,
+              ...(params.negativePrompt ? { negativePrompt: params.negativePrompt } : {}),
+            };
       const job = await generateVideo({
         model: attempt.model,
         instances: [
           inlineImage ? { prompt: params.prompt, image: inlineImage } : { prompt: params.prompt },
         ],
-        parameters: {
-          aspectRatio: params.aspectRatio,
-          durationSeconds: attempt.durationSeconds,
-          resolution: attempt.resolution,
-          ...(params.negativePrompt ? { negativePrompt: params.negativePrompt } : {}),
-        },
+        parameters,
       });
       if (job?.id) {
         return { jobId: job.id, model: attempt.model, resolution: attempt.resolution };

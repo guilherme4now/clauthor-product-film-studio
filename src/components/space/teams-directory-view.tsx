@@ -41,6 +41,7 @@ export function TeamsDirectoryView({
   checkoutFeedback,
 }: TeamsDirectoryViewProps) {
   const [showComingSoon, setShowComingSoon] = useState(false);
+  const [showAllActive, setShowAllActive] = useState(false);
   const [inspectTeam, setInspectTeam] = useState<TeamTemplate | null>(null);
 
   useEffect(() => {
@@ -278,14 +279,60 @@ export function TeamsDirectoryView({
         </div>
       ) : (
         <div className="min-sections">
-          {activeList.length > 0 && (
-            <section className="min-section" aria-label="Meus times ativos">
-              <div className="min-section-label">Ativos</div>
-              <div className="min-team-grid">
-                {activeList.map((team) => renderCard(team, "active"))}
-              </div>
-            </section>
-          )}
+          {activeList.length > 0 &&
+            (() => {
+              const shouldCurate =
+                !trimmedSearch &&
+                (category === "all" || category === "active") &&
+                activeList.length > 6;
+              const flagshipMatcher = (team: TeamTemplate) =>
+                /influenc|produção de vídeos|reels|conteúdo|marketing|jurídico/i.test(team.name);
+              const curated = shouldCurate
+                ? [
+                    ...activeList.filter(flagshipMatcher),
+                    ...activeList.filter((t) => !flagshipMatcher(t)),
+                  ]
+                : activeList;
+              const primaryTeams = shouldCurate ? curated.slice(0, 6) : curated;
+              const moreTeams = shouldCurate ? curated.slice(6) : [];
+
+              return (
+                <section className="min-section" aria-label="Principais times">
+                  <div className="min-section-label">
+                    {shouldCurate ? "Principais times" : "Ativos"}
+                  </div>
+                  <div className="min-team-grid">
+                    {primaryTeams.map((team) => renderCard(team, "active"))}
+                  </div>
+
+                  {moreTeams.length > 0 && (
+                    <div className="min-more-wrap">
+                      <button
+                        type="button"
+                        className="min-expand-bar"
+                        aria-expanded={showAllActive}
+                        onClick={() => setShowAllActive((v) => !v)}
+                      >
+                        <span>
+                          {showAllActive
+                            ? "Recolher times adicionais"
+                            : `Explorar mais ${moreTeams.length} times especializados`}
+                        </span>
+                        <ChevronDown
+                          size={14}
+                          className={cn("min-chevron", showAllActive && "is-open")}
+                        />
+                      </button>
+                      {showAllActive && (
+                        <div className="min-team-grid" style={{ marginTop: 14 }}>
+                          {moreTeams.map((team) => renderCard(team, "active"))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
 
           {availableList.length > 0 && (
             <section className="min-section" aria-label="Times disponíveis">

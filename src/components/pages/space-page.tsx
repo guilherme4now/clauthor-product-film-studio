@@ -49,6 +49,8 @@ import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout
 import { ClauthorGuideOrb } from '@/components/space/clauthor-guide-orb';
 import { PostAlbumOfferModal } from '@/components/space/post-album-offer-modal';
 import {
+  buildCloudContinuityPayload,
+  hydrateOnboardingFromCloud,
   loadOnboardingSession,
   shouldAutoStartGuidedTour,
   shouldShowPostAlbumOffer,
@@ -329,7 +331,7 @@ function SpaceContent() {
   const startTeamCheckout = useServerFn(createTeamUpgradeCheckoutSession);
   const verifyTeamCheckout = useServerFn(verifyTeamUpgradeAndActivate);
   const [upgradingTeam, setUpgradingTeam] = useState(false);
-  const [onboardingSession] = useState(() => loadOnboardingSession());
+  const [onboardingSession, setOnboardingSession] = useState(() => loadOnboardingSession());
   const urlFromParam = searchParams.get('from');
   const entrySource: OnboardingEntrySource | null =
     urlFromParam === 'album' || urlFromParam === 'site'
@@ -358,11 +360,40 @@ function SpaceContent() {
     () => searchParams.get('album') ?? restoredAlbumDraft?.albumId ?? null,
   );
 
+  // Hydrate cross-device continuity from Supabase user_metadata (mobile -> desktop)
+  useEffect(() => {
+    if (!auth.userId) return;
+    let active = true;
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active || !data.user?.user_metadata) return;
+      const merged = hydrateOnboardingFromCloud(data.user.user_metadata as Record<string, unknown>);
+      setOnboardingSession(merged);
+      if (merged.conversation.length > 0) {
+        setConversationMessages((curr) => (curr.length > 0 ? curr : merged.conversation));
+      }
+      if (merged.albumDraft?.albumId) {
+        setActiveStudioAlbumId((curr) => curr ?? merged.albumDraft?.albumId ?? null);
+      }
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [auth.userId]);
+
   useEffect(() => {
     if (conversationMessages.length > 0) {
       syncUnifiedConversation(conversationMessages);
+      if (auth.userId) {
+        const timer = window.setTimeout(() => {
+          void supabase.auth
+            .updateUser({ data: { clauthor_continuity: buildCloudContinuityPayload() } })
+            .catch(() => {});
+        }, 1200);
+        return () => window.clearTimeout(timer);
+      }
     }
-  }, [conversationMessages]);
+    return undefined;
+  }, [conversationMessages, auth.userId]);
   const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() =>
     filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),

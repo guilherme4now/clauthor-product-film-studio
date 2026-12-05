@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { normalizeWhatsappDigits, whatsappPseudoEmail } from "@/lib/whatsapp-auth";
-import type { OnboardingEntrySource, SelectedPlanDraft } from "@/lib/onboarding/unified-session";
+import {
+  buildCloudContinuityPayload,
+  type OnboardingEntrySource,
+  type SelectedPlanDraft,
+} from "@/lib/onboarding/unified-session";
 
 type AuthMode = "signup" | "login";
 type ContactMethod = "email" | "whatsapp";
@@ -153,6 +157,7 @@ export function QuickAccountModal({
 
     setSubmitting(true);
     try {
+      const continuity = buildCloudContinuityPayload();
       const metadata = {
         full_name: fullName.trim() || undefined,
         whatsapp: normalizedPhone ?? undefined,
@@ -160,6 +165,7 @@ export function QuickAccountModal({
         entry_source: source,
         selected_plan: selectedPlan?.planId ?? undefined,
         selected_billing: selectedPlan?.billing ?? undefined,
+        clauthor_continuity: continuity,
       };
 
       const result =
@@ -188,6 +194,13 @@ export function QuickAccountModal({
         setError("Não conseguimos iniciar sua sessão agora. Tente novamente.");
         setSubmitting(false);
         return;
+      }
+
+      if (mode === "login" && result.data.session) {
+        // Persist any pre-login studio/plan draft into cloud metadata for cross-device continuity
+        void supabase.auth
+          .updateUser({ data: { clauthor_continuity: continuity } })
+          .catch(() => {});
       }
 
       // If Supabase requires email confirmation and didn't issue an active session yet
@@ -222,6 +235,8 @@ export function QuickAccountModal({
               id: user.id,
               full_name: fullName.trim() || "",
               company_name: fullName.trim() || "Meu Espaço Clauthor",
+              company_segment: "Outro",
+              company_size: "Só eu",
               onboarding_completed: true,
             },
             { onConflict: "id" },

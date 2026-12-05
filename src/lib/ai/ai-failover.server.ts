@@ -700,7 +700,7 @@ async function tryLovableChat(
     return null;
   }
 
-  const models = ['google/gemini-3-flash-preview', 'google/gemini-2.5-flash'] as const;
+  const models = ['google/gemini-3-flash-preview', 'google/gemini-3.5-flash'] as const;
   for (const model of models) {
     try {
       const res = await generateChatCompletion({

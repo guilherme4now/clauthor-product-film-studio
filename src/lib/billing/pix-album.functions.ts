@@ -41,7 +41,8 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
     return { albumId, returnOrigin };
   })
   .handler(async ({ data, context }): Promise<SingleAlbumPixResult> => {
-    const user = context.user;
+    const { data: userData } = await context.supabase.auth.getUser();
+    const user = userData.user;
     if (!user) {
       return {
         ok: false,

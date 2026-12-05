@@ -105,8 +105,8 @@ export interface StorageProvider {
 }
 
 const TEXT_MODEL = 'google/gemini-3.8-flash';
-const FALLBACK_TEXT_MODEL = 'google/gemini-2.5-flash';
-const VISION_MODEL = 'google/gemini-2.5-flash';
+const FALLBACK_TEXT_MODEL = 'google/gemini-3.5-flash';
+const VISION_MODEL = 'google/gemini-3.5-flash';
 const EMBEDDING_MODEL = 'google/gemini-embedding-001';
 const VIDEO_MODEL = 'google/veo-3.1-fast';
 const SPEECH_MODEL = 'google/gemini-2.5-flash-tts';

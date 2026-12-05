@@ -287,3 +287,95 @@ export async function createCompactPreviewDataUrl(
     reader.readAsDataURL(file);
   });
 }
+
+export interface CloudContinuitySnapshot {
+  entrySource: OnboardingEntrySource | null;
+  selectedPlan: SelectedPlanDraft | null;
+  albumDraft: Omit<StudioAlbumDraftSnapshot, "uploadedImageDataUrl"> | null;
+  conversation: WorkspaceConversationMessage[];
+  offerState: PostAlbumOfferState;
+  updatedAt: string;
+}
+
+/**
+ * Builds a compact, cloud-safe continuity payload (without heavy base64 data URLs)
+ * suitable for storing in Supabase Auth `user_metadata.clauthor_continuity` so the
+ * user can resume their album, plan, and conversation across mobile and desktop.
+ */
+export function buildCloudContinuityPayload(
+  session: UnifiedOnboardingSession = loadOnboardingSession(),
+): CloudContinuitySnapshot {
+  const compactDraft = session.albumDraft
+    ? {
+        albumId: session.albumDraft.albumId,
+        stage: session.albumDraft.stage,
+        step: session.albumDraft.step,
+        typeId: session.albumDraft.typeId,
+        actionId: session.albumDraft.actionId,
+        themeId: session.albumDraft.themeId,
+        themeName: session.albumDraft.themeName,
+        typeTitle: session.albumDraft.typeTitle,
+        imageCount: session.albumDraft.imageCount,
+        prompt: session.albumDraft.prompt,
+        uploadedImageName: session.albumDraft.uploadedImageName,
+        generatedImages: session.albumDraft.generatedImages?.slice(0, 4),
+        updatedAt: session.albumDraft.updatedAt,
+      }
+    : null;
+
+  return {
+    entrySource: session.entrySource,
+    selectedPlan: session.selectedPlan,
+    albumDraft: compactDraft,
+    conversation: session.conversation.slice(-12),
+    offerState: session.offerState,
+    updatedAt: session.updatedAt,
+  };
+}
+
+/**
+ * Hydrates local onboarding session from cloud `user_metadata.clauthor_continuity`
+ * when logging in on a different device (e.g. created on mobile, resumed on desktop).
+ */
+export function hydrateOnboardingFromCloud(
+  userMetadata: Record<string, unknown> | null | undefined,
+): UnifiedOnboardingSession {
+  const local = loadOnboardingSession();
+  const raw = userMetadata?.clauthor_continuity as Partial<CloudContinuitySnapshot> | undefined;
+  if (!raw || typeof raw !== "object") return local;
+
+  const localTs = Date.parse(local.updatedAt || "") || 0;
+  const cloudTs = Date.parse(raw.updatedAt || "") || 0;
+  const localEmpty = !local.albumDraft && !local.selectedPlan && local.conversation.length === 0;
+
+  if (!localEmpty && localTs >= cloudTs) {
+    return local;
+  }
+
+  const merged: UnifiedOnboardingSession = {
+    entrySource:
+      local.entrySource ??
+      (raw.entrySource === "album" || raw.entrySource === "site" ? raw.entrySource : null),
+    selectedPlan: local.selectedPlan ?? raw.selectedPlan ?? null,
+    albumDraft: local.albumDraft ?? (raw.albumDraft ? { ...raw.albumDraft } : null),
+    conversation:
+      local.conversation.length > 0
+        ? local.conversation
+        : Array.isArray(raw.conversation)
+          ? raw.conversation.slice(-12)
+          : [],
+    offerState:
+      local.offerState !== "pending"
+        ? local.offerState
+        : raw.offerState === "dismissed" ||
+            raw.offerState === "chose_plan" ||
+            raw.offerState === "chose_album"
+          ? raw.offerState
+          : "pending",
+    albumEntitlement: local.albumEntitlement,
+    updatedAt: raw.updatedAt || new Date().toISOString(),
+  };
+
+  saveOnboardingSession(merged);
+  return merged;
+}
