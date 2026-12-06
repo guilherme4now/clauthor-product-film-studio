@@ -18,6 +18,7 @@ import {
   Package,
   PawPrint,
   RefreshCw,
+  Share2,
   SlidersHorizontal,
   Smartphone,
   Square,
@@ -28,6 +29,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { shareImageNatively } from '@/lib/studio/native-share';
 import {
   IconContactSheet,
   IconFrame,
@@ -966,23 +968,16 @@ export function SeasonalStudioPanel({
     }
     setErrorMsg('');
     try {
-      const baseScenePrompt = scene.swapPrompt || scene.alt;
-      const isBabyScene = scene.subjectType === 'bebe' || subject === 'bebe';
-      const babyGenderDirective = isBabyScene
-        ? babyGender === 'menino'
-          ? ' STRICT BABY BOY ADAPTATION: The baby in Image 2 is a BABY BOY. Completely remove any hair bows, headbands, frills or dresses from Image 1 and dress the baby boy in a charming matching Christmas baby boy outfit (such as a red/cream knit romper, velvet overalls or festive collared shirt/suspenders and optional Santa beanie), while keeping the exact scene, lighting, props and 100% of the baby boy’s real face from Image 2.'
-          : babyGender === 'menina'
-            ? ' STRICT BABY GIRL ADAPTATION: The baby in Image 2 is a BABY GIRL. Style the baby girl naturally in a charming festive Christmas outfit (matching red/cream holiday dress or romper and delicate bow/Santa hat when fitting), while keeping the exact scene, lighting, props and 100% of the baby girl’s real face from Image 2.'
-            : ' STRICT BABY GENDER RESPECT: Detect the real gender of the baby in Image 2 and strictly adapt the holiday outfit, headwear and accessories to match that baby’s gender (if boy: remove any hair bows/dresses and dress in a festive baby boy romper/overalls; if girl: keep delicate festive baby girl styling) while keeping the exact scene, lighting, props and 100% of the baby’s real face.'
-        : '';
-
       const res = await runSceneSwap({
         data: {
+          sceneId: scene.id,
           sceneImageUrl: scene.src,
           sceneStoragePath: scene.storagePath,
           sceneTitle: scene.title,
-          scenePrompt: `${baseScenePrompt}${babyGenderDirective}`,
+          // Built-in scene prompts are resolved exclusively on the server by sceneId (anti-reverse-engineering).
+          scenePrompt: scene.isBuiltIn ? undefined : scene.swapPrompt || scene.alt,
           subjectCategory: subject,
+          babyGender: scene.subjectType === 'bebe' || subject === 'bebe' ? babyGender : undefined,
           subjectImageBase64: base64,
           subjectMimeType: mime,
           outputFormat: targetFormat,
@@ -2302,6 +2297,40 @@ export function SeasonalStudioPanel({
                                 </button>
                               );
                             })}
+                            {!focusedArt.watermarked && (
+                              <button
+                                type="button"
+                                className="seas-fmt-dl-btn is-primary"
+                                disabled={exportingKey === `share-${focusedArt.id}`}
+                                onClick={async () => {
+                                  setExportingKey(`share-${focusedArt.id}`);
+                                  try {
+                                    const res = await shareImageNatively({
+                                      imageUrl: focusedArt.imageUrl,
+                                      filename: `clauthor-${focusedArt.scene.id}.png`,
+                                      title: focusedArt.scene.title,
+                                      caption: buildReadyCaption(focusedArt.scene.title, focusedArt.category, activeStageFormat),
+                                    });
+                                    if (!res.ok && !res.cancelled) {
+                                      setErrorMsg(res.message);
+                                    } else if (res.ok) {
+                                      setCopiedId(focusedArt.id);
+                                      setTimeout(() => setCopiedId(null), 2600);
+                                    }
+                                  } finally {
+                                    setExportingKey(null);
+                                  }
+                                }}
+                                title="Compartilhar foto direto no WhatsApp ou Instagram (sem precisar de login Meta)"
+                              >
+                                {exportingKey === `share-${focusedArt.id}` ? (
+                                  <LoaderCircle size={11} className="ms-spinner" />
+                                ) : (
+                                  <Share2 size={11} />
+                                )}
+                                WhatsApp / Instagram
+                              </button>
+                            )}
                           </div>
                         </div>
 

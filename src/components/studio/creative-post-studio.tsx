@@ -11,10 +11,12 @@ import {
   LoaderCircle,
   Maximize2,
   RefreshCw,
+  Share2,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import { shareImageNatively } from '@/lib/studio/native-share';
 import {
   IconContactSheet,
   IconFrame,
@@ -1840,6 +1842,81 @@ export function CreativePostStudio({
             >
               <Download size={14} />
               {exporting ? 'Exportando…' : mode === 'carousel' ? `Baixar Slide ${activeSlideIdx + 1} (PNG HD)` : 'Baixar Arte 4:5 (PNG HD)'}
+            </button>
+            <button
+              type="button"
+              className="ds-btn ds-btn-secondary"
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true);
+                setAiError('');
+                try {
+                  const blob = await renderEditorialCardToPng(
+                    mode === 'carousel'
+                      ? {
+                          theme,
+                          layout,
+                          mode: 'carousel',
+                          handle,
+                          logoUrl: brandKit.logoDataUrl,
+                          kicker: currentSlide.kicker,
+                          headline: currentSlide.headline,
+                          body: currentSlide.body,
+                          photoUrl: currentSlide.imageUrl,
+                          footerRight: `${String(activeSlideIdx + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`,
+                        }
+                      : mode === 'quote'
+                        ? {
+                            theme,
+                            layout,
+                            mode: 'quote',
+                            handle,
+                            logoUrl: brandKit.logoDataUrl,
+                            kicker: customTag,
+                            headline: customQuote,
+                            body: `— ${customAuthor}`,
+                            photoUrl: quotePhotoUrl,
+                            footerRight: 'EDITORIAL',
+                          }
+                        : {
+                            theme,
+                            layout,
+                            mode: 'ad',
+                            handle,
+                            logoUrl: brandKit.logoDataUrl,
+                            kicker: adBadge,
+                            headline: adTitle,
+                            body: adSubtitle,
+                            priceText: adPrice,
+                            ctaText: adEditorialNote,
+                            photoUrl: adImageUrl,
+                            footerRight: 'EDITORIAL',
+                          },
+                  );
+                  const caption =
+                    mode === 'carousel'
+                      ? `${slides[0]?.headline}\n\n${slides.slice(1, 4).map((s) => `— ${s.headline}`).join('\n')}\n\n${slides[slides.length - 1]?.body}\n\n${handle}`
+                      : mode === 'quote'
+                        ? `“${customQuote}” — ${customAuthor}\n\n${handle}`
+                        : `${adBadge}: ${adTitle}\n\n${adSubtitle}${adPrice ? `\n${adPrice}` : ''}\n\n${handle}`;
+                  const res = await shareImageNatively({
+                    blob,
+                    filename: mode === 'carousel' ? `clauthor-slide-${activeSlideIdx + 1}.png` : 'clauthor-arte.png',
+                    title: mode === 'carousel' ? currentSlide.headline : adTitle,
+                    caption,
+                  });
+                  if (res.ok) {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 3000);
+                  } else if (!res.cancelled) {
+                    setAiError(res.message);
+                  }
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              <Share2 size={14} /> Compartilhar (WhatsApp / Instagram)
             </button>
             {mode === 'carousel' && (
               <button

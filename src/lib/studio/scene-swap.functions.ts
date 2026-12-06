@@ -8,13 +8,22 @@ import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-gu
 import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
 import { resolveServerWorkspaceAccess } from '@/lib/auth/tester-access.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
+import { BUILTIN_STUDIO_ALBUMS } from '@/lib/studio/albums-catalog';
+
+const SERVER_BUILTIN_SCENE_PROMPTS = new Map<string, { swapPrompt: string; subjectType: string }>(
+  BUILTIN_STUDIO_ALBUMS.flatMap((album) =>
+    album.scenes.map((scene) => [scene.id, { swapPrompt: scene.swapPrompt, subjectType: scene.subjectType }]),
+  ),
+);
 
 const sceneSwapSchema = z.object({
+  sceneId: z.string().max(180).optional(),
   sceneImageUrl: z.string().min(1),
   sceneStoragePath: z.string().max(400).optional(),
   sceneTitle: z.string().min(1).max(180),
-  scenePrompt: z.string().min(1).max(2400),
+  scenePrompt: z.string().max(2400).optional(),
   subjectCategory: z.enum(['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet']),
+  babyGender: z.enum(['auto', 'menina', 'menino']).optional(),
   subjectImageBase64: z.string().min(20),
   subjectMimeType: z.string().min(3).max(60),
   outputFormat: z.enum(['reels', 'stories', 'feed-4-5', 'feed-1-1']).optional(),
@@ -228,10 +237,26 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       ? 'Do NOT add watermarks, placeholder text, or invented text overlays. Deliver a candid, high-resolution, physically plausible real photograph.'
       : 'MANDATORY PREVIEW PROTECTION WATERMARK (UNPAID ACCOUNT): Bake a clean, semi-transparent diagonal repeating watermark pattern reading "CLAUTHOR PRÉVIA" across the entire image at ~22% white opacity (subtle enough to evaluate quality, strong enough to prevent unauthorized commercial use without upgrading). Do NOT add any other random text.';
 
+    const serverSceneMeta = data.sceneId ? SERVER_BUILTIN_SCENE_PROMPTS.get(data.sceneId) : undefined;
+    const resolvedScenePrompt =
+      serverSceneMeta?.swapPrompt ||
+      data.scenePrompt?.trim() ||
+      `Replace the main subject in Image 1 with the exact subject from Image 2 while preserving the exact studio setting and lighting of "${data.sceneTitle}".`;
+
+    const isBabyScene = serverSceneMeta?.subjectType === 'bebe' || data.subjectCategory === 'bebe';
+    const babyGenderDirective = isBabyScene
+      ? data.babyGender === 'menino'
+        ? 'STRICT BABY BOY ADAPTATION: The baby in Image 2 is a BABY BOY. Completely remove any hair bows, headbands, frills or dresses from Image 1 and dress the baby boy in a charming matching Christmas baby boy outfit (such as a red/cream knit romper, velvet overalls or festive collared shirt/suspenders and optional Santa beanie), while keeping the exact scene, lighting, props and 100% of the baby boy’s real face from Image 2.'
+        : data.babyGender === 'menina'
+          ? 'STRICT BABY GIRL ADAPTATION: The baby in Image 2 is a BABY GIRL. Style the baby girl naturally in a charming festive Christmas outfit (matching red/cream holiday dress or romper and delicate bow/Santa hat when fitting), while keeping the exact scene, lighting, props and 100% of the baby girl’s real face from Image 2.'
+          : 'STRICT BABY GENDER RESPECT: Detect the real gender of the baby in Image 2 and strictly adapt the holiday outfit, headwear and accessories to match that baby’s gender (if boy: remove any hair bows/dresses and dress in a festive baby boy romper/overalls; if girl: keep delicate festive baby girl styling) while keeping the exact scene, lighting, props and 100% of the baby’s real face.'
+      : '';
+
     const prompt = [
       'You are the Clauthor Studio Creation Team (Art Director + Studio Lighting + Strict Identity & Product Preservation).',
       `Image 1 is the target reference scene: "${data.sceneTitle}".`,
-      `Scene art direction & swap instructions: ${data.scenePrompt}`,
+      `Scene art direction & swap instructions: ${resolvedScenePrompt}`,
+      babyGenderDirective,
       'Image 2 is the customer’s real uploaded photo.',
       'REFERENCE IMAGE — STRICT PRESERVATION: Preserve the exact recognizable identity, facial structure, age, skin tone, hairstyle, expression, or product packaging/label from Image 2. Do not reshape faces, beautify into a different person, or invent new features.',
       'Keep the art direction, atmosphere, props, lighting, shadows, reflections and studio elegance of Image 1.',
