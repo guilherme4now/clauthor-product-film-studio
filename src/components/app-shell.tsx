@@ -37,6 +37,7 @@ import {
   ArrowUpRight,
   Film,
   BookOpen,
+  TrendingUp,
 } from 'lucide-react';
 import {
   IconDialogue,
@@ -59,6 +60,7 @@ type NavItem = {
 
 const adminNav: NavItem[] = [
   { label: 'Painel', href: '/admin', icon: LayoutDashboard },
+  { label: 'Crescimento & Retenção', href: '/admin?tab=growth', icon: TrendingUp },
   { label: 'Clientes', href: '/admin?tab=accounts', icon: Users },
   { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
   { label: 'Produção & Canais', href: '/admin?tab=production', icon: Clapperboard },

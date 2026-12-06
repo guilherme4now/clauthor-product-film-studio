@@ -1,5 +1,6 @@
 export type AdminTabKey =
   | "dashboard"
+  | "growth"
   | "accounts"
   | "tokens"
   | "production"
@@ -13,6 +14,7 @@ export type AdminTabKey =
 
 export const VALID_ADMIN_TABS: readonly AdminTabKey[] = [
   "dashboard",
+  "growth",
   "accounts",
   "tokens",
   "production",

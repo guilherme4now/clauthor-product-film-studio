@@ -37,6 +37,7 @@ import { AdminDashboardCockpit } from "@/components/admin/admin-dashboard-cockpi
 import { AdminProductionPanel } from "@/components/admin/admin-production-panel";
 import { AdminClientsPanel } from "@/components/admin/admin-clients-panel";
 import { AdminAlbumsPanel } from "@/components/admin/admin-albums-panel";
+import { AdminGrowthHub } from "@/components/admin/admin-growth-hub";
 import {
   adjustUserVideoCredits,
   getAdminCustomers,
@@ -124,6 +125,10 @@ const TAB_TITLES: Record<AdminTabKey, { title: string; subtitle: string }> = {
   dashboard: {
     title: "Painel Executivo",
     subtitle: "KPIs em tempo real · receita, clientes, produção IA e saúde",
+  },
+  growth: {
+    title: "Central Inteligente de Crescimento & Retenção",
+    subtitle: "Radar de churn, 16 jornadas automáticas, campanhas, promoções, indicações e recuperação de pagamentos",
   },
   accounts: {
     title: "Clientes",
@@ -717,34 +722,63 @@ function AdminContent() {
 
       {/* ── 1. Dashboard Cockpit (Zero Scroll) ── */}
       {view === "dashboard" && (
-        <AdminDashboardCockpit
-          kpiSummary={kpiSummary}
-          fallbackStats={{
-            mrr: stats.mrr,
-            arr: stats.arr,
-            arpu: stats.arpu,
-            activeSubs: stats.activeSubs,
-            pastDueSubs: stats.pastDueSubs,
-            canceledSubs: stats.canceledSubs,
-            churnRate: stats.churnRate,
-            totalUsers: customers.length,
-            newThisWeek: stats.newThisWeek,
-            newThisMonth: stats.newThisMonth,
-            totalTokensUsed: stats.totalTokensUsed,
-            totalTokensLimit: stats.totalTokensLimit,
-            openTickets: stats.openTickets,
-            essentialCount: stats.essentialCount,
-            scaleCount: stats.scaleCount,
-            enterpriseCount: stats.enterpriseCount,
-          }}
-          revenueTrend={revenueTrend}
-          onNavigateTab={navigateTab}
-          onSelectCustomerId={(id) => {
-            setSelectedUserId(id);
-            navigateTab("accounts");
-          }}
-        />
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div
+            className="ds-card"
+            style={{
+              padding: "10px 14px",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              borderColor: "rgba(16,185,129,0.28)",
+            }}
+          >
+            <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>
+              <strong style={{ color: "var(--text)" }}>Central Inteligente de Crescimento & Retenção:</strong>{" "}
+              radar de churn, 16 jornadas automáticas, campanhas A/B, promoções, indicações e recuperação de pagamentos.
+            </div>
+            <button
+              type="button"
+              className="ds-btn ds-btn-primary ds-btn-sm"
+              onClick={() => navigateTab("growth")}
+            >
+              Abrir Central de Crescimento <ArrowRight size={13} />
+            </button>
+          </div>
+          <AdminDashboardCockpit
+            kpiSummary={kpiSummary}
+            fallbackStats={{
+              mrr: stats.mrr,
+              arr: stats.arr,
+              arpu: stats.arpu,
+              activeSubs: stats.activeSubs,
+              pastDueSubs: stats.pastDueSubs,
+              canceledSubs: stats.canceledSubs,
+              churnRate: stats.churnRate,
+              totalUsers: customers.length,
+              newThisWeek: stats.newThisWeek,
+              newThisMonth: stats.newThisMonth,
+              totalTokensUsed: stats.totalTokensUsed,
+              totalTokensLimit: stats.totalTokensLimit,
+              openTickets: stats.openTickets,
+              essentialCount: stats.essentialCount,
+              scaleCount: stats.scaleCount,
+              enterpriseCount: stats.enterpriseCount,
+            }}
+            revenueTrend={revenueTrend}
+            onNavigateTab={navigateTab}
+            onSelectCustomerId={(id) => {
+              setSelectedUserId(id);
+              navigateTab("accounts");
+            }}
+          />
+        </div>
       )}
+
+      {/* ── 1b. Growth, Retention & Automation Hub ── */}
+      {view === "growth" && <AdminGrowthHub />}
 
       {/* ── 2. Unified Clientes (Users + Subs + Payments + 360° Drawer) ── */}
       {view === "accounts" && (
