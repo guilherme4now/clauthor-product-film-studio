@@ -46,9 +46,9 @@ describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => 
     }
   });
 
-  it('inclui os 35 cenários exclusivos de produtos e criativos no Álbum de Natal em public/images/christmas com prompts sob medida', () => {
+  it('inclui os 42 cenários exclusivos de produtos e criativos no Álbum de Natal em public/images/christmas com prompts sob medida', () => {
     const productScenes = BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'produto');
-    expect(productScenes).toHaveLength(35);
+    expect(productScenes).toHaveLength(42);
 
     const seenSrcs = new Set<string>();
     const seenIds = new Set<string>();
