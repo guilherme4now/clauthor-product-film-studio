@@ -31,6 +31,10 @@ import {
 } from 'lucide-react';
 import { shareImageNatively } from '@/lib/studio/native-share';
 import {
+  renderFreeChristmasReel,
+  type FreeChristmasReelResult,
+} from '@/lib/studio/free-christmas-reel';
+import {
   IconContactSheet,
   IconFrame,
   IconPetMark,
@@ -521,6 +525,40 @@ export function SeasonalStudioPanel({
   const [videoError, setVideoError] = useState<string>('');
   const [videoNeedsCredits, setVideoNeedsCredits] = useState(false);
   const [animatedVideos, setAnimatedVideos] = useState<Record<string, string>>({});
+  const [freeReelBusy, setFreeReelBusy] = useState<'single' | 'album' | null>(null);
+  const [freeReelProgress, setFreeReelProgress] = useState(0);
+  const [freeReelEffect, setFreeReelEffect] = useState<'snow-gold' | 'gold-bokeh' | 'snow-only'>('snow-gold');
+  const [freeReelResult, setFreeReelResult] = useState<FreeChristmasReelResult | null>(null);
+
+  const handleGenerateFreeChristmasReel = async (mode: 'single' | 'album', focused: GeneratedArtwork) => {
+    if (focused.watermarked) {
+      setErrorMsg('Libere o álbum para exportar o vídeo animado sem marca d’água.');
+      return;
+    }
+    setFreeReelBusy(mode);
+    setFreeReelProgress(1);
+    setErrorMsg('');
+    try {
+      const urls =
+        mode === 'album'
+          ? generatedResults.filter((r) => !r.watermarked).map((r) => r.imageUrl)
+          : [focused.imageUrl];
+      if (freeReelResult?.url) {
+        URL.revokeObjectURL(freeReelResult.url);
+      }
+      const res = await renderFreeChristmasReel({
+        imageUrls: urls,
+        effect: freeReelEffect,
+        titleOverlay: mode === 'album' ? 'Feliz Natal' : undefined,
+        onProgress: setFreeReelProgress,
+      });
+      setFreeReelResult(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível criar o vídeo animado grátis.');
+    } finally {
+      setFreeReelBusy(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -2371,6 +2409,105 @@ export function SeasonalStudioPanel({
                             )}
                           </div>
                         </div>
+
+                        {/* 100% Free Browser-Native Christmas Animated Video (R$ 0,00 API cost) */}
+                        {!focusedArt.watermarked && (
+                          <div
+                            className="seas-cinema-downloads-block"
+                            style={{
+                              border: '1px solid rgba(52, 211, 153, 0.28)',
+                              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(255, 255, 255, 0.02))',
+                              borderRadius: 14,
+                              padding: 12,
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                              <span className="seas-step-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                <Film size={12} color="#34d399" /> VÍDEO NATALINO ANIMADO · GRÁTIS (0 CRÉDITOS)
+                              </span>
+                              <span style={{ fontSize: 11, color: '#6ee7b7', fontWeight: 600 }}>
+                                Neve + Brilhos + Zoom 9:16
+                              </span>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                              {(
+                                [
+                                  { id: 'snow-gold', label: 'Neve + Brilhos Dourados' },
+                                  { id: 'gold-bokeh', label: 'Só Brilhos Dourados' },
+                                  { id: 'snow-only', label: 'Só Neve Caindo' },
+                                ] as const
+                              ).map((ef) => (
+                                <button
+                                  key={ef.id}
+                                  type="button"
+                                  className={`seas-fmt-dl-btn ${freeReelEffect === ef.id ? 'is-primary' : ''}`}
+                                  onClick={() => setFreeReelEffect(ef.id)}
+                                >
+                                  {ef.label}
+                                </button>
+                              ))}
+                            </div>
+
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-primary ds-btn-sm"
+                                disabled={freeReelBusy !== null}
+                                onClick={() => void handleGenerateFreeChristmasReel('single', focusedArt)}
+                              >
+                                {freeReelBusy === 'single' ? (
+                                  <>
+                                    <LoaderCircle size={13} className="ms-spinner" /> Renderizando ({freeReelProgress}%)…
+                                  </>
+                                ) : (
+                                  <>
+                                    <Film size={13} /> Animar esta foto grátis
+                                  </>
+                                )}
+                              </button>
+                              {generatedResults.filter((r) => !r.watermarked).length > 1 && (
+                                <button
+                                  type="button"
+                                  className="ds-btn ds-btn-secondary ds-btn-sm"
+                                  disabled={freeReelBusy !== null}
+                                  onClick={() => void handleGenerateFreeChristmasReel('album', focusedArt)}
+                                >
+                                  {freeReelBusy === 'album' ? (
+                                    <>
+                                      <LoaderCircle size={13} className="ms-spinner" /> Montando álbum ({freeReelProgress}%)…
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Film size={13} /> Vídeo do Álbum Completo ({generatedResults.filter((r) => !r.watermarked).length} fotos · Grátis)
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+
+                            {freeReelResult && (
+                              <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <video
+                                  src={freeReelResult.url}
+                                  controls
+                                  playsInline
+                                  loop
+                                  style={{ width: '100%', maxHeight: 340, borderRadius: 10, background: '#000' }}
+                                />
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                  <a
+                                    href={freeReelResult.url}
+                                    download={`clauthor-natal-animado.${freeReelResult.extension}`}
+                                    className="ds-btn ds-btn-primary ds-btn-sm"
+                                  >
+                                    <Download size={12} /> Baixar vídeo (.{freeReelResult.extension.toUpperCase()} · {freeReelResult.durationSeconds}s)
+                                  </a>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Album Photo → Animated Video Module (2 Video Credits) */}
                         <div
