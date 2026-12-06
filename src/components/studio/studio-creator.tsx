@@ -1414,9 +1414,9 @@ export function StudioCreator() {
   };
 
   const previewPool = theme?.demoImages ?? [
-    "/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp",
-    "/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp",
-    "/__l5e/assets-v1/175ae3d7-39d1-4394-aa22-b18e90a0a5d7/creme_rooftop_neve.webp",
+    "/images/christmas/natal-produto-bengala-serum.jpg",
+    "/images/christmas/natal-produto-bandeja-prateada-gorro.jpg",
+    "/images/christmas/natal-produto-telhado-gigante-neve.jpg",
   ];
   const previewSrc = draft.mainRef?.url ?? previewPool[previewIndex % previewPool.length];
   const summaryChips = [type?.title, action?.title, theme?.name].filter(Boolean) as string[];
@@ -1544,7 +1544,7 @@ export function StudioCreator() {
             </AnimatePresence>
 
             {/* Step navigation: stays visible at the bottom while the creator is on screen */}
-            <div className="sticky bottom-[calc(var(--studio-banner-h,0px)+env(safe-area-inset-bottom))] z-30 -mx-4 mt-4 border-t border-white/10 bg-[#09090B]/95 px-4 py-3 backdrop-blur-xl sm:bottom-[calc(var(--studio-banner-h,0px)+12px)] sm:mx-0 sm:mt-5 sm:rounded-2xl sm:border sm:border-white/10 sm:bg-[#0E0E11]/95 sm:p-3 sm:pl-4">
+            <div className="relative z-10 mt-5 rounded-2xl border border-white/10 bg-[#0E0E11]/95 p-3 sm:pl-4">
               {navButtons}
             </div>
           </div>

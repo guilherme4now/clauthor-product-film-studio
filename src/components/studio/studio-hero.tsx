@@ -5,7 +5,7 @@ import { TRUST_ITEMS } from '@/lib/studio-content';
 
 const CHRISTMAS_SHOWCASE = [
   {
-    src: '/__l5e/assets-v1/3603bea3-36aa-4707-bb14-f962227a299a/serum_bengala_natal.webp',
+    src: '/images/christmas/natal-produto-bengala-serum.jpg',
     alt: 'Produto em cenário natalino de estúdio criado no Clauthor Estúdio',
     tag: 'Produto · Natal',
   },
@@ -20,7 +20,7 @@ const CHRISTMAS_SHOWCASE = [
     tag: 'Pet · Gato',
   },
   {
-    src: '/__l5e/assets-v1/a7985a01-2bd0-463f-bd12-4cd182523e75/lata_bandeja_prateada.webp',
+    src: '/images/christmas/natal-produto-bandeja-prateada-gorro.jpg',
     alt: 'Embalagem original preservada em campanha editorial de Natal',
     tag: 'Campanha · Natal',
   },

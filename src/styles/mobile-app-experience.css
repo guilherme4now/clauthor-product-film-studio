@@ -285,3 +285,13 @@ body {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
+
+/* Center full-viewport auth loading screen on mobile and desktop */
+.auth-loading {
+  min-height: 100dvh !important;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
