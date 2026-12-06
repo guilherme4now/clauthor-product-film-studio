@@ -1294,23 +1294,40 @@ export function CreativePostStudio({
                       }
                     }}
                   >
-                    <img src={item.url} alt={item.label} loading="lazy" />
+                    {item.url ? (
+                      <img src={item.url} alt={item.label} loading="lazy" />
+                    ) : (
+                      <div
+                        className="cps-lib-blueprint"
+                        style={{ background: item.previewGradient }}
+                      >
+                        <span
+                          className="cps-lib-blueprint-orb"
+                          style={{ background: item.accentColor }}
+                        />
+                        <span className="cps-lib-blueprint-chip">
+                          <Sparkles size={11} /> {item.compositionTag}
+                        </span>
+                      </div>
+                    )}
                     <div className="cps-lib-card-top">
                       <span className={`cps-lib-pick-badge${isPicked ? ' is-picked' : ''}`}>
                         {isPicked ? `#${pickOrder + 1}` : '+ Escolher'}
                       </span>
-                      <button
-                        type="button"
-                        className="cps-lib-zoom-btn"
-                        aria-label={`Ampliar ${item.label}`}
-                        title="Ampliar imagem"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setLibraryLightboxIdx(idx);
-                        }}
-                      >
-                        <Maximize2 size={13} />
-                      </button>
+                      {item.url && (
+                        <button
+                          type="button"
+                          className="cps-lib-zoom-btn"
+                          aria-label={`Ampliar ${item.label}`}
+                          title="Ampliar imagem"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLibraryLightboxIdx(idx);
+                          }}
+                        >
+                          <Maximize2 size={13} />
+                        </button>
+                      )}
                     </div>
                     {item.badge && <span className="cps-lib-tag">{item.badge}</span>}
                     <div className="cps-lib-card-meta">
@@ -1357,7 +1374,7 @@ export function CreativePostStudio({
                 onClick={applyPickedLibraryToSlides}
               >
                 <Check size={14} />
-                Usar {pickedLibraryIds.length || slideCount} fotos nos slides
+                Aplicar direções nos {pickedLibraryIds.length || slideCount} slides
               </button>
               <button
                 type="button"
@@ -1369,13 +1386,13 @@ export function CreativePostStudio({
                   <>
                     <LoaderCircle size={14} className="ms-spinner" />
                     {generatingProgress
-                      ? `Gerando imagem ${generatingProgress.current} de ${generatingProgress.total}…`
-                      : `Criando ${slideCount} slides com IA…`}
+                      ? `Recriando imagem ${generatingProgress.current} de ${generatingProgress.total}…`
+                      : `Criando ${slideCount} slides inéditos…`}
                   </>
                 ) : (
                   <>
                     <Sparkles size={14} />
-                    Gerar carrossel ({slideCount} imagens IA)
+                    Recriar carrossel ({slideCount} imagens inéditas IA)
                   </>
                 )}
               </button>
@@ -1385,7 +1402,7 @@ export function CreativePostStudio({
       )}
 
       {/* Fullscreen Lightbox for Library Reference Preview */}
-      {libraryLightboxIdx !== null && segmentItems[libraryLightboxIdx] && (() => {
+      {libraryLightboxIdx !== null && segmentItems[libraryLightboxIdx]?.url && (() => {
         const activeItem = segmentItems[libraryLightboxIdx];
         const pickOrder = pickedLibraryIds.indexOf(activeItem.id);
         const isPicked = pickOrder !== -1;

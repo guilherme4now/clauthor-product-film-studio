@@ -44,14 +44,19 @@ export function buildEditorialVisualPrompt(req: EditorialVisualRequest): string 
           ? 'dramatic dark obsidian studio with subtle deep crimson rim lighting, cinema editorial photography'
           : 'ultra-clean obsidian architectural minimalism, soft directional studio light, Apple and Leica industrial editorial photography';
 
+  const wantsHoliday = /natal|christmas|papai noel|santa|neve|snow|reindeer|rena|sazonal|holiday/i.test(req.prompt);
+
   const base = [
     `Create an exceptionally photorealistic vertical 4:5 editorial photograph for an Instagram carousel slide.`,
     `Subject & scene: ${req.prompt}.`,
     `Art direction: ${styleCue}.`,
     `Composition: leave clean negative space in the lower third for editorial typography overlay.`,
+    wantsHoliday
+      ? ''
+      : `EVERGREEN CLEAN RULE: Keep the scene 100% timeless and evergreen — ZERO Christmas trees, ZERO Santa hats, ZERO holiday ornaments, ZERO snow or festive decorations.`,
     `CRITICAL RULE: ZERO text, ZERO letters, ZERO words, ZERO watermarks, ZERO logos rendered inside the image.`,
     UNIVERSAL_PHOTOREALISM_DIRECTIVE,
-  ];
+  ].filter(Boolean);
 
   if (req.referenceImage) {
     base.push(

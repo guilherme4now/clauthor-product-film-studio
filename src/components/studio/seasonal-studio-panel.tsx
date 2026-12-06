@@ -1533,15 +1533,40 @@ export function SeasonalStudioPanel({
                     ))}
                   </div>
 
-                  {(natalFilter === 'bebe' || subject === 'bebe') && (
-                    <div className="seas-baby-gender-bar" role="region" aria-label="Adaptação do cenário para Bebê Menina ou Menino">
-                      <div className="seas-baby-gender-copy">
-                        <Baby size={15} />
-                        <div>
-                          <strong>Serve para Bebê Menina ou Menino</strong>
-                          <span>O cenário, a roupinha e os acessórios se adaptam automaticamente respeitando o sexo do seu bebê.</span>
-                        </div>
+                  {/* Prominent Automatic Adaptation Banner — visible across ALL categories */}
+                  <div className="seas-baby-gender-bar is-universal" role="region" aria-label="Adaptação automática inteligente">
+                    <div className="seas-baby-gender-copy">
+                      {natalFilter === 'bebe' || subject === 'bebe' ? (
+                        <Baby size={16} />
+                      ) : natalFilter === 'produto' ? (
+                        <Package size={16} />
+                      ) : natalFilter === 'familia' ? (
+                        <Users size={16} />
+                      ) : (
+                        <User size={16} />
+                      )}
+                      <div>
+                        <strong>
+                          {natalFilter === 'bebe' || subject === 'bebe'
+                            ? 'Adaptação automática ativa · Menina ou Menino de qualquer etnia'
+                            : natalFilter === 'produto'
+                              ? 'Adaptação automática ativa · Qualquer produto e embalagem real'
+                              : natalFilter === 'mulher'
+                                ? 'Adaptação automática ativa · 100% da sua identidade real'
+                                : natalFilter === 'homem'
+                                  ? 'Adaptação automática ativa · 100% da sua identidade real'
+                                  : 'Adaptação automática ativa · Fidelidade total à foto enviada'}
+                        </strong>
+                        <span>
+                          {natalFilter === 'bebe' || subject === 'bebe'
+                            ? 'Qualquer foto enviada de bebê menino ou menina (independente da etnia, tom de pele ou cor do cabelo) adapta automaticamente roupinhas e acessórios — removendo laços e vestidos para meninos.'
+                            : natalFilter === 'produto'
+                              ? 'Substituímos o item da referência pelo seu produto real preservando rótulo, logo, cores, formato e proporções — mesmo que a foto de exemplo seja de outro nicho.'
+                              : 'Preservamos fielmente traços faciais, etnia, tom de pele, idade e cabelo da foto enviada, adaptando apenas o cenário, iluminação e figurino do álbum.'}
+                        </span>
                       </div>
+                    </div>
+                    {(natalFilter === 'bebe' || subject === 'bebe') && (
                       <div className="seas-baby-gender-pills" role="radiogroup" aria-label="Sexo do bebê">
                         {(
                           [
@@ -1562,35 +1587,48 @@ export function SeasonalStudioPanel({
                           </button>
                         ))}
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </>
               )}
 
               {activeAlbum?.subjectType === 'pet' && (
-                <div className="seas-filter-row" role="tablist" aria-label="Filtrar vitrine do Álbum de Pets">
-                  {(
-                    [
-                      { id: 'all', label: `Todos (${albumScenes.length})` },
-                      { id: 'dog', label: `Cachorro (${albumScenes.filter((s) => !s.referenceSpecies || s.referenceSpecies === 'dog').length})` },
-                      { id: 'cat', label: `Gato (${albumScenes.filter((s) => !s.referenceSpecies || s.referenceSpecies === 'cat').length})` },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={petFilter === f.id}
-                      className={`seas-filter-chip ${petFilter === f.id ? 'is-active' : ''}`}
-                      onClick={() => {
-                        setPetFilter(f.id);
-                        showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
-                      }}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <div className="seas-filter-row" role="tablist" aria-label="Filtrar vitrine do Álbum de Pets">
+                    {(
+                      [
+                        { id: 'all', label: `Todos (${albumScenes.length})` },
+                        { id: 'dog', label: `Cachorro (${albumScenes.filter((s) => !s.referenceSpecies || s.referenceSpecies === 'dog').length})` },
+                        { id: 'cat', label: `Gato (${albumScenes.filter((s) => !s.referenceSpecies || s.referenceSpecies === 'cat').length})` },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={petFilter === f.id}
+                        className={`seas-filter-chip ${petFilter === f.id ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setPetFilter(f.id);
+                          showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="seas-baby-gender-bar is-universal" role="region" aria-label="Adaptação automática para Pets">
+                    <div className="seas-baby-gender-copy">
+                      <PawPrint size={16} />
+                      <div>
+                        <strong>Adaptação automática ativa · Qualquer raça, porte ou pelagem</strong>
+                        <span>
+                          Funciona para cachorro ou gato de qualquer raça, cor ou tamanho — preservamos 100% do focinho, olhar, manchas e pelagem real do seu pet, adaptando roupinhas e acessórios automaticamente.
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
               )}
 
               <div className="seas-showcase-stage">
