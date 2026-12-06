@@ -729,6 +729,8 @@ export function CreativePostStudio({
   const studioShellRef = useRef<HTMLDivElement | null>(null);
 
   const [topicInput, setTopicInput] = useState('');
+  const [contextDetail, setContextDetail] = useState('');
+  const contextInputRef = useRef<HTMLInputElement | null>(null);
   const [slides, setSlides] = useState<CarouselSlide[]>(CAROUSEL_PRESETS[0].slides);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
 
@@ -893,16 +895,23 @@ export function CreativePostStudio({
     }
   };
 
-  // Real AI Carousel Copywriter via Lovable AI Gateway (supports 5, 8, or 10 slides + segment)
+  // Real AI Carousel Copywriter via Lovable AI Gateway (supports 5, 8, or 10 slides + segment + user context)
   const handleGenerateAiCarousel = async (alsoGeneratePhotos = false) => {
-    const topic = topicInput.trim() || segmentMeta.defaultTopic;
-    if (!topicInput.trim()) setTopicInput(topic);
+    const rawTopic = topicInput.trim();
+    if (!rawTopic) {
+      setAiError('Escreva o contexto ou tema do seu carrossel acima (ou clique em "Usar sugestão do segmento") para a IA criar os textos e imagens sob medida.');
+      contextInputRef.current?.focus();
+      contextInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const extraContext = contextDetail.trim();
+    const combinedTopic = extraContext ? `${rawTopic}. Contexto adicional: ${extraContext}` : rawTopic;
     setGeneratingCopy(true);
     setAiError('');
     try {
       const res = await runCarouselCopy({
         data: {
-          topic,
+          topic: combinedTopic.slice(0, 280),
           brandName: brandKit.brandName || undefined,
           slideCount,
           tone: theme.label,
@@ -916,9 +925,12 @@ export function CreativePostStudio({
       const chosenPool = pickedLibraryItems.length > 0 ? pickedLibraryItems : segmentItems;
       const nextSlides: CarouselSlide[] = res.slides.map((s, idx) => {
         const lib = chosenPool[idx % Math.max(1, chosenPool.length)];
+        const contextHint = extraContext ? ` Context & brand details: ${extraContext}.` : ` Carousel theme: ${rawTopic}.`;
         return {
           ...s,
-          imagePrompt: lib ? `${s.imagePrompt}. Visual direction: ${lib.stylePrompt}` : s.imagePrompt,
+          imagePrompt: lib
+            ? `${s.imagePrompt}.${contextHint} Visual direction: ${lib.stylePrompt}`
+            : `${s.imagePrompt}.${contextHint}`,
           imageUrl: lib?.url ?? slides[idx]?.imageUrl ?? DEFAULT_EDITORIAL_PHOTOS[idx % DEFAULT_EDITORIAL_PHOTOS.length],
         };
       });
@@ -1347,6 +1359,48 @@ export function CreativePostStudio({
             >
               <ChevronRight size={22} />
             </button>
+          </div>
+
+          {/* Context Briefing Box — guides both Carousel Copy & AI Images */}
+          <div className="cps-lib-context-box">
+            <div className="cps-lib-context-head">
+              <span className="cps-kicker">CONTE O CONTEXTO DO SEU CARROSSEL (TEXTOS + IMAGENS)</span>
+              <button
+                type="button"
+                className="cps-lib-ghost-btn"
+                onClick={() => {
+                  setTopicInput(segmentMeta.defaultTopic);
+                  setAiError('');
+                }}
+              >
+                Usar sugestão do segmento
+              </button>
+            </div>
+            <div className="cps-lib-context-grid">
+              <input
+                ref={contextInputRef}
+                type="text"
+                className="ds-input"
+                value={topicInput}
+                onChange={(e) => {
+                  setTopicInput(e.target.value);
+                  if (aiError) setAiError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleGenerateAiCarousel(true);
+                }}
+                placeholder={`Sobre o que é o carrossel? Ex.: ${segmentMeta.defaultTopic}`}
+                aria-label="Contexto ou tema principal do carrossel"
+              />
+              <input
+                type="text"
+                className="ds-input"
+                value={contextDetail}
+                onChange={(e) => setContextDetail(e.target.value)}
+                placeholder="Detalhes extras (público, oferta, cores ou produto nas imagens — opcional)"
+                aria-label="Detalhes extras para textos e imagens do carrossel"
+              />
+            </div>
           </div>
 
           {/* Bottom Guided Action Bar */}

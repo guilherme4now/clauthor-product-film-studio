@@ -1878,3 +1878,34 @@
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.025) 100%);
   border-color: rgba(255, 255, 255, 0.18);
 }
+
+/* ── Carousel Top Context Briefing Box ── */
+.cps-lib-context-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.cps-lib-context-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cps-lib-context-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 760px) {
+  .cps-lib-context-grid {
+    grid-template-columns: 1fr;
+  }
+}
