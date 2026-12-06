@@ -105,20 +105,16 @@ describe("HistoryRunsView", () => {
     );
 
     // Displays real team name, never raw "squad"
-    expect(screen.getByText("Time Jurídico")).toBeInTheDocument();
+    expect(screen.getAllByText("Time Jurídico").length).toBeGreaterThan(0);
     expect(screen.queryByText(/^squad$/i)).not.toBeInTheDocument();
 
-    // Clicking "Ver resultado" opens modal with prompt and full output
-    fireEvent.click(screen.getByRole("button", { name: /Ver resultado/i }));
-    expect(screen.getByRole("dialog", { name: /Resultado de Time Jurídico/i })).toBeInTheDocument();
-    expect(screen.getByText("O que você pediu")).toBeInTheDocument();
-    expect(screen.getByText("Resultado entregue")).toBeInTheDocument();
+    // Displays full output in reader pane
     expect(
       screen.getByText(/Cláusula de multa merece revisão antes de assinar/i),
     ).toBeInTheDocument();
 
-    // Clicking "Novo pedido com este time" triggers onOpenTeam
-    fireEvent.click(screen.getByRole("button", { name: /Novo pedido com este time/i }));
+    // Clicking "Continuar com Time Jurídico" triggers onOpenTeam
+    fireEvent.click(screen.getByRole("button", { name: /Continuar com Time Jurídico/i }));
     expect(onOpenTeam).toHaveBeenCalledWith(mockTeams[0]);
   });
 });

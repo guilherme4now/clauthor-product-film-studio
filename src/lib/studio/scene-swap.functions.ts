@@ -212,22 +212,22 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
           admin
             .from('company_profiles')
-            .select('plan_tier, subscription_status, credits')
+            .select('plan, subscription_status, credits')
             .eq('id', context.userId)
             .maybeSingle(),
           admin
-            .from('user_subscriptions')
+            .from('user_squad_subscriptions')
             .select('id')
             .eq('user_id', context.userId)
             .eq('status', 'active')
             .limit(1)
             .maybeSingle(),
         ]);
-        const tier = String((profileRow as { plan_tier?: string | null } | null)?.plan_tier ?? '').toLowerCase();
+        const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
         const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
-        const hasPaidTier = Boolean(tier && tier !== 'free' && tier !== 'trial' && tier !== 'starter_free');
+        const hasPaidPlan = plan === 'scale' || plan === 'enterprise';
         const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
-        hasCleanImageAccess = hasPaidTier || hasActiveBilling;
+        hasCleanImageAccess = hasPaidPlan || hasActiveBilling;
       } catch {
         hasCleanImageAccess = false;
       }

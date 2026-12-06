@@ -79,8 +79,7 @@ describe("TeamsDirectoryView", () => {
       />,
     );
 
-    expect(screen.getByText("Prontos para usar")).toBeInTheDocument();
-    expect(screen.getByText("Disponíveis para ativar")).toBeInTheDocument();
+    expect(screen.getByText("Disponíveis")).toBeInTheDocument();
     expect(screen.getByText("Time de Marketing")).toBeInTheDocument();
     expect(screen.getByText("Time Jurídico")).toBeInTheDocument();
 
@@ -91,8 +90,8 @@ describe("TeamsDirectoryView", () => {
     fireEvent.click(screen.getByRole("button", { name: /Em breve/i }));
     expect(screen.getByText("Time de Vídeos")).toBeInTheDocument();
 
-    // Clicking Usar opens active team, clicking Ativar opens hiring modal
-    fireEvent.click(screen.getByRole("button", { name: /Usar/i }));
+    // Clicking Abrir opens active team, clicking Ativar opens hiring modal
+    fireEvent.click(screen.getByRole("button", { name: /Abrir/i }));
     expect(onOpenTeam).toHaveBeenCalledWith(mockTeams[0]);
 
     fireEvent.click(screen.getByRole("button", { name: /^Ativar$/i }));
@@ -118,10 +117,10 @@ describe("TeamsDirectoryView", () => {
     // Individual agent roles are not dumped onto the card grid
     expect(screen.queryByText("Coordenação estratégica")).not.toBeInTheDocument();
 
-    // Clicking the agents metadata button opens the clean detail modal
-    fireEvent.click(screen.getByTitle(/Ver 2 especialistas de Time de Marketing/i));
+    // Clicking "Ver composição" opens the clean slide-over inspector drawer
+    fireEvent.click(screen.getAllByRole("button", { name: /Ver composição/i })[0]!);
     expect(
-      screen.getByRole("dialog", { name: /Detalhes do time Time de Marketing/i }),
+      screen.getByRole("dialog", { name: /Composição de Time de Marketing/i }),
     ).toBeInTheDocument();
     expect(screen.getByText("Diretor Geral")).toBeInTheDocument();
     expect(screen.getByText("Coordenação estratégica")).toBeInTheDocument();
@@ -146,8 +145,8 @@ describe("TeamsDirectoryView", () => {
       />,
     );
 
-    expect(screen.getByText("Nenhum time encontrado")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(screen.getByText("Nenhum time encontrado.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar todos os times" }));
     expect(onSearchChange).toHaveBeenCalledWith("");
     expect(onCategoryChange).toHaveBeenCalledWith("all");
   });

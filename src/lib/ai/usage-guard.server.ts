@@ -6,7 +6,9 @@ export type AiQuotaKind =
   | 'album_image'
   | 'editorial_visual'
   | 'carousel_copy'
-  | 'general_chat';
+  | 'general_chat'
+  | 'album_concept'
+  | 'reels_ai';
 
 export const AI_QUOTA_CONFIG: Record<
   AiQuotaKind,
@@ -17,6 +19,8 @@ export const AI_QUOTA_CONFIG: Record<
   editorial_visual: { reserveTokens: TOKENS_PER_ALBUM_PHOTO, minBillTokens: TOKENS_PER_ALBUM_PHOTO, maxPerMinute: 12, bucket: 'image' },
   carousel_copy: { reserveTokens: 1400, minBillTokens: 500, maxPerMinute: 18, bucket: 'chat' },
   general_chat: { reserveTokens: 2400, minBillTokens: 350, maxPerMinute: 18, bucket: 'chat' },
+  album_concept: { reserveTokens: 1600, minBillTokens: 500, maxPerMinute: 12, bucket: 'chat' },
+  reels_ai: { reserveTokens: 3200, minBillTokens: 800, maxPerMinute: 10, bucket: 'chat' },
 };
 
 export interface QuotaReservation {
