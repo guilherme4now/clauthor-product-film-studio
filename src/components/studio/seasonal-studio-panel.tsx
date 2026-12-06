@@ -809,11 +809,87 @@ export function SeasonalStudioPanel({
       }
     }
 
+    // Baby / Bebê (menina ou menino) inside Natal album
+    if (/\b(bebe|bebê|bebes|bebês|baby|newborn|rec[eé]m[- ]?nascido|nen[eé]m|crian[cç]a)\b/.test(text)) {
+      const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      if (natalAlbum) {
+        setSelectedAlbumId(natalAlbum.id);
+      }
+      userEditedSelectionRef.current = false;
+      setNatalFilter('bebe');
+      setSubject('bebe');
+      if (/\b(menino|garoto|boy)\b/.test(text)) {
+        setBabyGender('menino');
+      } else if (/\b(menina|garota|girl)\b/.test(text)) {
+        setBabyGender('menina');
+      }
+      showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+      const babyCount = (natalAlbum?.scenes ?? albumScenes).filter((s) => s.subjectType === 'bebe').length;
+      onCommandReply?.(
+        `Mostrando os ${babyCount} cenários do Álbum Natal Bebês (serve para Menina ou Menino — a roupinha e os acessórios se adaptam automaticamente ao sexo do seu bebê). Escolha até 15 cenas nas setas acima e envie 1 foto do bebê.`,
+      );
+      return;
+    }
+
+    // Mulher / Feminino inside Natal album
+    if (/\b(mulher|mulheres|feminino|feminina|ensaio feminino)\b/.test(text)) {
+      const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      if (natalAlbum) {
+        setSelectedAlbumId(natalAlbum.id);
+      }
+      userEditedSelectionRef.current = false;
+      setNatalFilter('mulher');
+      setSubject('mulher');
+      showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+      const womanCount = (natalAlbum?.scenes ?? albumScenes).filter((s) => s.subjectType === 'mulher').length;
+      onCommandReply?.(
+        `Mostrando os ${womanCount} cenários do Álbum Natal Mulher. Escolha até 15 cenas na vitrine acima e envie sua foto.`,
+      );
+      return;
+    }
+
+    // Homem / Masculino inside Natal album
+    if (/\b(homem|homens|masculino|masculina|ensaio masculino)\b/.test(text)) {
+      const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      if (natalAlbum) {
+        setSelectedAlbumId(natalAlbum.id);
+      }
+      userEditedSelectionRef.current = false;
+      setNatalFilter('homem');
+      setSubject('homem');
+      showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+      const manCount = (natalAlbum?.scenes ?? albumScenes).filter((s) => s.subjectType === 'homem').length;
+      onCommandReply?.(
+        `Mostrando os ${manCount} cenários do Álbum Natal Homem. Escolha suas cenas favoritas e envie sua foto.`,
+      );
+      return;
+    }
+
+    // Família / Casal inside Natal album
+    if (/\b(familia|família|casal|pais|filhos)\b/.test(text)) {
+      const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      if (natalAlbum) {
+        setSelectedAlbumId(natalAlbum.id);
+      }
+      userEditedSelectionRef.current = false;
+      setNatalFilter('familia');
+      setSubject('familia');
+      showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+      const famCount = (natalAlbum?.scenes ?? albumScenes).filter((s) => s.subjectType === 'familia').length;
+      onCommandReply?.(
+        `Mostrando os ${famCount} cenários do Álbum Natal Família. Escolha suas cenas favoritas e envie a foto.`,
+      );
+      return;
+    }
+
     if (/\b(natal|produto|produtos)\b/.test(text) && !/\b(pet|pets|cachorro|gato)\b/.test(text)) {
       const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
       if (natalAlbum) {
         setSelectedAlbumId(natalAlbum.id);
+        userEditedSelectionRef.current = false;
+        setNatalFilter('produto');
         setSubject(natalAlbum.subjectType);
+        showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
         onCommandReply?.(
           `Álbum "${natalAlbum.title}" selecionado. Escolha o formato e envie a foto do produto para gerar as artes.`,
         );
@@ -1785,6 +1861,10 @@ export function SeasonalStudioPanel({
                           const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID);
                           if (natalAlbum) setSelectedAlbumId(natalAlbum.id);
                           setNatalFilter('homem');
+                        } else if (opt.id === 'bebe') {
+                          const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID);
+                          if (natalAlbum) setSelectedAlbumId(natalAlbum.id);
+                          setNatalFilter('bebe');
                         } else {
                           const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID);
                           if (natalAlbum) setSelectedAlbumId(natalAlbum.id);
