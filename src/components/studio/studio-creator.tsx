@@ -458,8 +458,14 @@ function getType(typeId: string | null) {
 export function StudioCreator() {
   const [stage, setStage] = useState<Stage>("config");
   const [videoSelection, setVideoSelection] = useState<VideoSelection | null>(null);
-  const [step, setStep] = useState<WizardStep>("campaign");
-  const [draft, setDraft] = useState<CampaignDraft>(EMPTY_DRAFT);
+  const [step, setStep] = useState<WizardStep>("upload");
+  const [draft, setDraft] = useState<CampaignDraft>(() => ({
+    ...EMPTY_DRAFT,
+    typeId: CAMPAIGN_TYPES[0]?.id ?? null,
+    actionId: CAMPAIGN_ACTIONS[0]?.id ?? null,
+    themeId: CAMPAIGN_THEMES[0]?.id ?? null,
+    consentGiven: true,
+  }));
   const [productSearch, setProductSearch] = useState("");
   const [productCategory, setProductCategory] = useState<string>("Todas");
 

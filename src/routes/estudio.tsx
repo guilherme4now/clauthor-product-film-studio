@@ -29,12 +29,12 @@ function EstudioPage() {
     <main className="studio-page min-h-screen scroll-smooth antialiased">
       <StudioNavbar />
       <StudioHero />
-      <StudioGallery />
-      <StudioIdentity />
-      <StudioHowItWorks />
       <Suspense fallback={<div id="criar" className="min-h-[480px]" />}>
         <StudioCreator />
       </Suspense>
+      <StudioGallery />
+      <StudioIdentity />
+      <StudioHowItWorks />
       <StudioPricing />
       <StudioFaq />
       <StudioFinalCta />

@@ -875,17 +875,6 @@ export const BUILTIN_NATAL_PERSON_SCENES: StudioAlbumScene[] = [
     isBuiltIn: true,
   },
   {
-    id: 'natal-mulher-cetim-marca-bola',
-    title: 'Editorial Cetim · Bola de Natal Vermelha',
-    alt: 'Mulher sorrindo de terninho cetim bordô sentada ao lado de bola de Natal vermelha gigante em estúdio carmesim.',
-    src: '/images/christmas/natal-mulher-cetim-marca-bola.jpg',
-    swapPrompt:
-      'Replace ONLY the smiling woman lounging beside the giant glossy red Christmas ornament in Image 1 with the EXACT woman from Image 2, keeping the glamorous editorial pose wearing the deep burgundy satin pantsuit and heels. Strictly preserve the uploaded woman’s recognizable facial identity, facial structure, age, skin tone, natural skin microdetail, realistic eyes, radiant smile and hairstyle. Cleanly remove the placeholder text "COLOQUE A SUA MARCA AQUI" from the giant glossy red ornament so it has a pure mirror-red festive finish (unless the client explicitly asks for a brand name). Keep the rich monochrome crimson studio set and lighting of Image 1.',
-    subjectType: 'mulher',
-    categories: ['Mulher', 'Natal', 'Luxo'],
-    isBuiltIn: true,
-  },
-  {
     id: 'natal-mulher-oculos-cetim-bola',
     title: 'Editorial Cetim · Cachos & Óculos',
     alt: 'Mulher de cabelos cacheados e óculos usando terninho cetim bordô apoiada em bola de Natal vermelha gigante.',
@@ -1018,28 +1007,6 @@ export const BUILTIN_NATAL_PERSON_SCENES: StudioAlbumScene[] = [
     isBuiltIn: true,
   },
   {
-    id: 'natal-homem-caneca-lareira',
-    title: 'Aconchego na Lareira · Suéter Vermelho',
-    alt: 'Homem de suéter vermelho tricotado sentado no tapete segurando caneca quente entre a árvore de Natal iluminada e a lareira acesa.',
-    src: '/images/christmas/natal-homem-caneca-lareira.jpg',
-    swapPrompt:
-      'Replace ONLY the smiling man seated on the cozy cream rug in Image 1 with the EXACT man from Image 2, keeping the relaxed seated pose wearing the chunky classic red cable-knit men’s sweater and dark charcoal chino pants while holding the white ceramic mug with both hands. Strictly preserve the uploaded man’s recognizable facial identity, facial structure, age, skin tone, beard/stubble (if any), natural skin microdetail, realistic eyes, warm smile and hairstyle. Keep the glowing Christmas tree with red bows, wrapped gifts, roaring fireplace with stockings and warm holiday ambiance of Image 1.',
-    subjectType: 'homem',
-    categories: ['Homem', 'Natal', 'Aconchego'],
-    isBuiltIn: true,
-  },
-  {
-    id: 'natal-homem-bola-gigante-casaco',
-    title: 'Bola de Natal Gigante · Sobretudo Caramelo',
-    alt: 'Homem estiloso sentado dentro de uma bola de Natal iluminada gigante com sobretudo caramelo shearling, gola alta creme e botas de couro.',
-    src: '/images/christmas/natal-homem-bola-gigante-casaco.jpg',
-    swapPrompt:
-      'Replace ONLY the stylish man seated inside the giant glowing glass Christmas ornament in Image 1 with the EXACT man from Image 2, keeping the relaxed seated pose wearing the luxury camel shearling-collar men’s overcoat, cream turtleneck sweater, tailored beige trousers, dark brown leather gloves and rugged brown leather boots. Strictly preserve the uploaded man’s recognizable facial identity, facial structure, age, skin tone, beard/stubble (if any), natural skin microdetail, realistic eyes and hairstyle. Keep the giant illuminated ornament frame, crimson velvet bow at the top, snowy pine branches, glowing vintage lanterns, miniature holiday village and warm sparkles of Image 1.',
-    subjectType: 'homem',
-    categories: ['Homem', 'Natal', 'Luxo'],
-    isBuiltIn: true,
-  },
-  {
     id: 'natal-casal-dupla-vermelho',
     title: 'Retrato Natalino em Dupla',
     alt: 'Retrato natalino de estúdio em dupla usando gorros de Papai Noel e suéteres vermelhos de renas combinando em fundo vermelho.',
@@ -1125,17 +1092,6 @@ export const BUILTIN_NATAL_PERSON_SCENES: StudioAlbumScene[] = [
       'Replace ONLY the baby seated in the crimson velvet sleigh in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, eyes, hair and charming expression. GENDER-ADAPTIVE STYLING: keep the red knit "MERRY CHRISTMAS" baby sweater and plush red-and-white Santa hat (works naturally for both baby boy and baby girl). Keep the dark wooden sleigh lined with glossy crimson satin, glowing Christmas tree bokeh and rich studio lighting of Image 1.',
     subjectType: 'bebe',
     categories: ['Bebê', 'Menino', 'Menina ou Menino', 'Natal'],
-    isBuiltIn: true,
-  },
-  {
-    id: 'natal-bebe-livro-grinch',
-    title: 'Lendo "O Grinch" · Gorro & Sapatinhos',
-    alt: 'Bebê de gorro de Papai Noel e sapatinhos tricô vermelhos segurando o livro Como o Grinch Roubou o Natal sobre cama branca.',
-    src: '/images/christmas/natal-bebe-livro-grinch.jpg',
-    swapPrompt:
-      'Replace ONLY the baby peeking over the Christmas storybook in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, eyes and hair. Keep the cute red-and-white Santa hat, red knitted baby booties, oversized green-and-red "Como o Grinch roubou o Natal" storybook held open, fluffy white quilted bedding and bright overhead daylight of Image 1 (cleanly remove any small corner social handle watermark).',
-    subjectType: 'bebe',
-    categories: ['Bebê', 'Menino', 'Menina ou Menino', 'Criativo', 'Natal'],
     isBuiltIn: true,
   },
   {
