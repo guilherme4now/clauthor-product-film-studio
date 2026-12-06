@@ -462,7 +462,8 @@ export function SeasonalStudioPanel({
     initialAlbumId === NATAL_ALBUM_ID ? 'produto' : 'pet',
   );
   const [petFilter, setPetFilter] = useState<'all' | 'dog' | 'cat'>('all');
-  const [natalFilter, setNatalFilter] = useState<'produto' | 'mulher' | 'homem' | 'familia' | 'all'>('produto');
+  const [natalFilter, setNatalFilter] = useState<'produto' | 'mulher' | 'homem' | 'bebe' | 'familia' | 'all'>('produto');
+  const [babyGender, setBabyGender] = useState<'auto' | 'menina' | 'menino'>('auto');
   const [outputFormat, setOutputFormat] = useState<StudioOutputFormat>('reels');
   const [deliverAllFormats, setDeliverAllFormats] = useState(false);
 
@@ -706,7 +707,8 @@ export function SeasonalStudioPanel({
         if (natalFilter === 'produto') return scene.subjectType === 'produto';
         if (natalFilter === 'mulher') return scene.subjectType === 'mulher';
         if (natalFilter === 'homem') return scene.subjectType === 'homem';
-        return scene.subjectType === 'familia' || scene.subjectType === 'bebe';
+        if (natalFilter === 'bebe') return scene.subjectType === 'bebe';
+        return scene.subjectType === 'familia';
       });
     }
     return albumScenes;
@@ -888,12 +890,22 @@ export function SeasonalStudioPanel({
     }
     setErrorMsg('');
     try {
+      const baseScenePrompt = scene.swapPrompt || scene.alt;
+      const isBabyScene = scene.subjectType === 'bebe' || subject === 'bebe';
+      const babyGenderDirective = isBabyScene
+        ? babyGender === 'menino'
+          ? ' STRICT BABY BOY ADAPTATION: The baby in Image 2 is a BABY BOY. Completely remove any hair bows, headbands, frills or dresses from Image 1 and dress the baby boy in a charming matching Christmas baby boy outfit (such as a red/cream knit romper, velvet overalls or festive collared shirt/suspenders and optional Santa beanie), while keeping the exact scene, lighting, props and 100% of the baby boy’s real face from Image 2.'
+          : babyGender === 'menina'
+            ? ' STRICT BABY GIRL ADAPTATION: The baby in Image 2 is a BABY GIRL. Style the baby girl naturally in a charming festive Christmas outfit (matching red/cream holiday dress or romper and delicate bow/Santa hat when fitting), while keeping the exact scene, lighting, props and 100% of the baby girl’s real face from Image 2.'
+            : ' STRICT BABY GENDER RESPECT: Detect the real gender of the baby in Image 2 and strictly adapt the holiday outfit, headwear and accessories to match that baby’s gender (if boy: remove any hair bows/dresses and dress in a festive baby boy romper/overalls; if girl: keep delicate festive baby girl styling) while keeping the exact scene, lighting, props and 100% of the baby’s real face.'
+        : '';
+
       const res = await runSceneSwap({
         data: {
           sceneImageUrl: scene.src,
           sceneStoragePath: scene.storagePath,
           sceneTitle: scene.title,
-          scenePrompt: scene.swapPrompt || scene.alt,
+          scenePrompt: `${baseScenePrompt}${babyGenderDirective}`,
           subjectCategory: subject,
           subjectImageBase64: base64,
           subjectMimeType: mime,
@@ -1421,32 +1433,67 @@ export function SeasonalStudioPanel({
 
               {/* Inline category filters right above the big gallery */}
               {activeAlbum?.id === NATAL_ALBUM_ID && (
-                <div className="seas-filter-row" role="tablist" aria-label="Filtrar vitrine do Álbum de Natal">
-                  {(
-                    [
-                      { id: 'produto', label: `Produtos (${albumScenes.filter((s) => s.subjectType === 'produto').length})` },
-                      { id: 'mulher', label: `Mulher (${albumScenes.filter((s) => s.subjectType === 'mulher').length})` },
-                      { id: 'homem', label: `Homem (${albumScenes.filter((s) => s.subjectType === 'homem').length})` },
-                      { id: 'familia', label: `Família (${albumScenes.filter((s) => s.subjectType === 'familia' || s.subjectType === 'bebe').length})` },
-                      { id: 'all', label: `Todos (${albumScenes.length})` },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={natalFilter === f.id}
-                      className={`seas-filter-chip ${natalFilter === f.id ? 'is-active' : ''}`}
-                      onClick={() => {
-                        setNatalFilter(f.id);
-                        if (f.id !== 'all') setSubject(f.id);
-                        showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
-                      }}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <div className="seas-filter-row" role="tablist" aria-label="Filtrar vitrine do Álbum de Natal">
+                    {(
+                      [
+                        { id: 'produto', label: `Produtos (${albumScenes.filter((s) => s.subjectType === 'produto').length})` },
+                        { id: 'mulher', label: `Mulher (${albumScenes.filter((s) => s.subjectType === 'mulher').length})` },
+                        { id: 'homem', label: `Homem (${albumScenes.filter((s) => s.subjectType === 'homem').length})` },
+                        { id: 'bebe', label: `Bebês (${albumScenes.filter((s) => s.subjectType === 'bebe').length})` },
+                        { id: 'familia', label: `Família (${albumScenes.filter((s) => s.subjectType === 'familia').length})` },
+                        { id: 'all', label: `Todos (${albumScenes.length})` },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={natalFilter === f.id}
+                        className={`seas-filter-chip ${natalFilter === f.id ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setNatalFilter(f.id);
+                          if (f.id !== 'all') setSubject(f.id);
+                          showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {(natalFilter === 'bebe' || subject === 'bebe') && (
+                    <div className="seas-baby-gender-bar" role="region" aria-label="Adaptação do cenário para Bebê Menina ou Menino">
+                      <div className="seas-baby-gender-copy">
+                        <Baby size={15} />
+                        <div>
+                          <strong>Serve para Bebê Menina ou Menino</strong>
+                          <span>O cenário, a roupinha e os acessórios se adaptam automaticamente respeitando o sexo do seu bebê.</span>
+                        </div>
+                      </div>
+                      <div className="seas-baby-gender-pills" role="radiogroup" aria-label="Sexo do bebê">
+                        {(
+                          [
+                            { id: 'auto', label: 'Automático (pela foto)' },
+                            { id: 'menina', label: 'Bebê Menina' },
+                            { id: 'menino', label: 'Bebê Menino' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={babyGender === opt.id}
+                            className={`seas-baby-gender-pill${babyGender === opt.id ? ' is-active' : ''}`}
+                            onClick={() => setBabyGender(opt.id)}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
 
               {activeAlbum?.subjectType === 'pet' && (
@@ -2688,8 +2735,12 @@ export function SeasonalStudioPanel({
                         label: `Homem (${albumScenes.filter((s) => s.subjectType === 'homem').length})`,
                       },
                       {
+                        id: 'bebe',
+                        label: `Bebês (${albumScenes.filter((s) => s.subjectType === 'bebe').length})`,
+                      },
+                      {
                         id: 'familia',
-                        label: `Família (${albumScenes.filter((s) => s.subjectType === 'familia' || s.subjectType === 'bebe').length})`,
+                        label: `Família (${albumScenes.filter((s) => s.subjectType === 'familia').length})`,
                       },
                       { id: 'all', label: `Todos (${albumScenes.length})` },
                     ] as const

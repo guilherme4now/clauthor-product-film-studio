@@ -797,6 +797,138 @@ export const BUILTIN_NATAL_PERSON_SCENES: StudioAlbumScene[] = [
     categories: ['Família', 'Natal', 'Estúdio'],
     isBuiltIn: true,
   },
+  {
+    id: 'natal-bebe-meia-papai-noel',
+    title: 'Dormindo na Meia de Natal',
+    alt: 'Bebê dormindo serenamente dentro de uma meia vermelha fofa de Papai Noel sobre tapete branco macio.',
+    src: '/images/christmas/natal-bebe-meia-papai-noel.jpg',
+    swapPrompt:
+      'Replace ONLY the sleeping baby inside the plush red-and-white Christmas stocking in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, hair and delicate proportions. Adapt any subtle styling naturally to match the baby’s gender (girl or boy) from Image 2. Keep the cozy red velvet stocking with fluffy white trim, snowy-white faux-fur rug and soft dreamy studio lighting of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-circulo-luzinhas',
+    title: 'Círculo de Luzinhas & Bolas',
+    alt: 'Bebê sorrindo deitado no tapete fofo cercado por um círculo de luzinhas douradas e bolas de Natal vermelhas.',
+    src: '/images/christmas/natal-bebe-circulo-luzinhas.jpg',
+    swapPrompt:
+      'Replace ONLY the smiling baby lying in the center of the glowing fairy-light circle in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, eyes, hair and joyful smile. GENDER-ADAPTIVE STYLING: adapt the red Christmas outfit and headband/accessory naturally to the baby’s gender (if baby boy: remove the hair bow completely and dress in a cozy red knit baby romper/onesie or tiny Santa beanie; if baby girl: keep the festive red knit romper and delicate red bow). Keep the circular warm fairy lights, glossy red baubles, fluffy cream rug and overhead studio lighting of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-ursinho-arvore',
+    title: 'Estúdio com Ursinho & Árvore',
+    alt: 'Bebê sorrindo apoiado na cadeirinha de madeira ao lado de um ursinho gigante e árvore de Natal vermelha.',
+    src: '/images/christmas/natal-bebe-ursinho-arvore.jpg',
+    swapPrompt:
+      'Replace ONLY the happy baby standing beside the little wooden chair in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, eyes, hair and bright smile. GENDER-ADAPTIVE STYLING: adapt the festive red-and-white outfit and shoes naturally to match the baby’s gender (if baby boy: replace the red dress and hair bow with a classic red-and-white festive suspender romper/shirt and tiny red baby moccasins; if baby girl: keep the charming red-and-white holiday dress and delicate bow). Keep the giant cream teddy bear, wooden mini chair, red decorated Christmas tree, festive pillows and bright cozy studio lighting of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-casaco-neve-janela',
+    title: 'Casaco Vermelho na Neve',
+    alt: 'Bebê sorrindo de casaco vermelho com botões dourados e boina pegando flocos de neve em frente à janela iluminada.',
+    src: '/images/christmas/natal-bebe-casaco-neve-janela.jpg',
+    swapPrompt:
+      'Replace ONLY the laughing baby in Image 1 with the EXACT baby from Image 2, keeping the adorable pose reaching out with both hands to catch gentle snowflakes while strictly preserving the baby’s real facial identity, age, skin tone, eyes, hair and joyful expression. GENDER-ADAPTIVE STYLING: keep the festive red double-breasted winter coat with gold buttons and adapt the headwear naturally to the baby’s gender (beret or cute knitted red Santa beanie/cap for a boy, beret for a girl). Keep the warm brick wall, softly glowing winter window, frosted Christmas tree and magical falling snow of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-luzinhas-biscoitos',
+    title: 'Brincando com Luzinhas & Biscoitos',
+    alt: 'Bebê sorrindo deitado no tapete segurando luzinhas embaixo da árvore de Natal com biscoitos de coração e bengalas.',
+    src: '/images/christmas/natal-bebe-luzinhas-biscoitos.jpg',
+    swapPrompt:
+      'Replace ONLY the baby lying playfully on the cozy rug in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, sparkling eyes, hair and joyful smile while holding the warm glowing fairy lights. Adapt the clean white-and-cream baby romper naturally to match the baby’s gender (girl or boy) from Image 2. Keep the overhanging pine branches, silver ornament, gingerbread heart cookies, candy canes and warm golden overhead studio lighting of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-berco-madeira-arvore',
+    title: 'Bercinho de Madeira & Árvore',
+    alt: 'Bebê sentado no bercinho de madeira olhando encantado para a árvore de Natal vermelha iluminada.',
+    src: '/images/christmas/natal-bebe-berco-madeira-arvore.jpg',
+    swapPrompt:
+      'Replace ONLY the baby sitting inside the charming wooden crib in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, curious eyes and hair. GENDER-ADAPTIVE STYLING: adapt the festive red-and-white outfit and accessory to match the baby’s gender (if baby boy: remove the hair bow and dress in a crisp white collared shirt with red velvet romper/overalls; if baby girl: keep the red-and-white festive dress and delicate red bow). Keep the vintage wooden mini crib, lush red-and-gold Christmas tree, dark green pillow and warm studio lighting of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-meu-primeiro-natal-tapete',
+    title: 'Meu Primeiro Natal · Tapete & Árvore',
+    alt: 'Bebê de bruços sorrindo no tapete branco ao lado da plaquinha Meu Primeiro Natal com árvore iluminada ao fundo.',
+    src: '/images/christmas/natal-bebe-meu-primeiro-natal-tapete.jpg',
+    swapPrompt:
+      'Replace ONLY the smiling baby doing tummy-time on the fluffy cream rug in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, eyes, hair and radiant smile. GENDER-ADAPTIVE STYLING: adapt the festive red outfit and accessory to match the baby’s gender (if baby boy: remove the headband/bow completely and dress in a cute red knit romper or festive overalls; if baby girl: keep the red ruffled outfit and small red bow). Keep the rustic wooden chalkboard sign reading "Meu primeiro Natal", mini wrapped gifts and dreamy lit Christmas tree bokeh of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-meu-primeiro-natal-ursinho',
+    title: 'Meu Primeiro Natal · Abraço no Ursinho',
+    alt: 'Bebê sorrindo abraçado no ursinho marrom sobre tapete fofo com a plaquinha Meu Primeiro Natal e presentes.',
+    src: '/images/christmas/natal-bebe-meu-primeiro-natal-ursinho.jpg',
+    swapPrompt:
+      'Replace ONLY the joyful baby cuddling the brown plush teddy bear on the fluffy cream blanket in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, eyes, hair and happy laugh. GENDER-ADAPTIVE STYLING: adapt the festive red outfit to match the baby’s gender (if baby boy: remove the headband and dress in a cozy red knit baby sweater/romper; if baby girl: keep the festive red holiday outfit and subtle headband). Keep the adorable brown teddy bear, chalkboard sign reading "Meu primeiro Natal", red and gold gift boxes and warm studio lighting of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-meu-primeiro-natal-aereo',
+    title: 'Meu Primeiro Natal · Retrato Aéreo',
+    alt: 'Retrato visto de cima de bebê no tapete branco com plaquinha Meu Primeiro Natal, ursinho, ramos de pinheiro e mini presentes.',
+    src: '/images/christmas/natal-bebe-meu-primeiro-natal-aereo.jpg',
+    swapPrompt:
+      'Replace ONLY the smiling baby lying on the fluffy white rug in this top-down flat-lay portrait (Image 1) with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, eyes, hair and joyful smile. GENDER-ADAPTIVE STYLING: adapt the red velvet holiday outfit naturally to match the baby’s gender (if baby boy: remove the headband/bow and dress in a tailored red velvet baby romper/overalls with white collar; if baby girl: keep the red velvet dress and matching bow). Keep the chalkboard sign "Meu primeiro Natal", brown teddy bear, pine branches, pinecones, mini wrapped gifts and crisp overhead lighting of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-cavalinho-madeira',
+    title: 'Cavalinho de Balanço & Gorro',
+    alt: 'Bebê de perfil com gorro vermelho de tricô brincando no cavalinho de balanço de madeira em frente à lareira com meias e ursinho.',
+    src: '/images/christmas/natal-bebe-cavalinho-madeira.jpg',
+    swapPrompt:
+      'Replace ONLY the baby riding the vintage white wooden rocking horse in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, hair and adorable side-profile expression. GENDER-ADAPTIVE STYLING: keep the cozy knitted red Santa hat with white pom-pom and adapt the cream-and-burgundy knit outfit naturally to match the baby’s gender (cozy cream cable-knit romper/shorts for a boy, cream lace-knit romper for a girl). Keep the wooden rocking horse, plush teddy bear, fireplace with knit stockings, firewood stack and warm neutral studio ambiance of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-caixa-presente-laco',
+    title: 'Surpresa na Caixa de Presente',
+    alt: 'Bebê sorrindo saindo de dentro de uma caixa redonda vermelha com laço dourado em cenário doce com quebra-nozes e biscoito gingerbread.',
+    src: '/images/christmas/natal-bebe-caixa-presente-laco.jpg',
+    swapPrompt:
+      'Replace ONLY the smiling baby peeking out of the round red Christmas gift box in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, bright eyes, hair and happy smile. GENDER-ADAPTIVE STYLING: adapt the outfit and headwear naturally to match the baby’s gender (if baby boy: replace the glittery red bow headband with a cute red velvet Santa cap or bare hair and dress in a festive red-and-cream baby sweater/collar; if baby girl: keep the sparkling red bow and white-collared festive outfit). Keep the round red gift box with giant gold-trimmed red bow, Nutcracker soldier, gingerbread house backdrop, candy canes and magical warm studio lighting of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
+  {
+    id: 'natal-bebe-poltrona-veludo-vermelho',
+    title: 'Poltroninha de Veludo Vermelho',
+    alt: 'Bebê apoiado sorrindo na mini poltrona de veludo vermelho com lanterna iluminada, presentes e cenário encantado de Natal.',
+    src: '/images/christmas/natal-bebe-poltrona-veludo-vermelho.jpg',
+    swapPrompt:
+      'Replace ONLY the happy baby leaning over the armrest of the miniature red velvet armchair in Image 1 with the EXACT baby from Image 2, strictly preserving the baby’s real facial identity, age, skin tone, eyes, hair and joyful smile. GENDER-ADAPTIVE STYLING: adapt the festive red outfit and headwear naturally to match the baby’s gender (if baby boy: remove the hair bow completely and dress in a classic festive red-and-white baby romper/shirt; if baby girl: keep the festive red lace-collared outfit and sparkling bow). Keep the tufted miniature red velvet armchair, glowing white lantern, wrapped plaid gifts, Nutcracker and whimsical holiday studio backdrop of Image 1.',
+    subjectType: 'bebe',
+    categories: ['Bebê', 'Menina ou Menino', 'Natal'],
+    isBuiltIn: true,
+  },
 ];
 
 export const BUILTIN_NATAL_CREATIVE_PRODUCT_SCENES: StudioAlbumScene[] = [
