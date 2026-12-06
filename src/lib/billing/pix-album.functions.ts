@@ -54,7 +54,9 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
     }
 
     const asaasKey = process.env.ASAAS_API_KEY?.trim();
-    const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+    const mpToken =
+      process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim() ||
+      process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
 
     if (!asaasKey && !mpToken) {
       return {

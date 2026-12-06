@@ -3,12 +3,17 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   adjustAdminVideoCredits,
+  deleteAdminCustomerAccount,
   fetchAdminCustomers,
   fetchAdminDailyTokenUsage,
   fetchAdminIntegrationsSafe,
   fetchAdminKpiSummary,
   fetchAdminProductionFeed,
   fetchAdminTokenOverview,
+  sendAdminCustomerPasswordReset,
+  setAdminCustomerSuspension,
+  setAdminUserRole,
+  updateAdminCustomerProfile,
   updateAdminTokenReserve,
 } from "./admin-dashboard.server";
 
@@ -23,6 +28,32 @@ const dailyUsageSchema = z.object({
 const adjustVideoCreditsSchema = z.object({
   targetUserId: z.string().uuid(),
   delta: z.number().int().min(-500).max(500),
+});
+
+const setRoleSchema = z.object({
+  targetUserId: z.string().uuid(),
+  makeAdmin: z.boolean(),
+});
+
+const updateCustomerSchema = z.object({
+  targetUserId: z.string().uuid(),
+  fullName: z.string().min(1).max(140),
+  companyName: z.string().max(140),
+  companySegment: z.string().max(120),
+});
+
+const suspendCustomerSchema = z.object({
+  targetUserId: z.string().uuid(),
+  suspended: z.boolean(),
+});
+
+const passwordResetSchema = z.object({
+  targetUserId: z.string().uuid(),
+  email: z.string().email(),
+});
+
+const deleteCustomerSchema = z.object({
+  targetUserId: z.string().uuid(),
 });
 
 /** Admin-only: loads global token reserve and per-account consumption directly via service role. */
@@ -47,7 +78,7 @@ export const getAdminKpiSummary = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => fetchAdminKpiSummary(context.userId));
 
-/** Admin-only: returns enriched customer profiles including auth emails, video credits, and WhatsApp status. */
+/** Admin-only: returns enriched customer profiles including auth emails, last sign-in, ban status, video credits, and WhatsApp status. */
 export const getAdminCustomers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => fetchAdminCustomers(context.userId));
@@ -69,3 +100,41 @@ export const getAdminProductionFeed = createServerFn({ method: "POST" })
 export const getAdminIntegrationsSafe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => fetchAdminIntegrationsSafe(context.userId));
+
+/** Admin-only: promotes or demotes a user via the protected user_roles table. */
+export const updateAdminUserRole = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => setRoleSchema.parse(input))
+  .handler(async ({ data, context }) =>
+    setAdminUserRole(context.userId, data.targetUserId, data.makeAdmin),
+  );
+
+/** Admin-only: edits customer name, company, and segment. */
+export const saveAdminCustomerProfile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => updateCustomerSchema.parse(input))
+  .handler(async ({ data, context }) => updateAdminCustomerProfile(context.userId, data));
+
+/** Admin-only: suspends or reactivates a customer account in Supabase Auth. */
+export const toggleAdminCustomerSuspension = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => suspendCustomerSchema.parse(input))
+  .handler(async ({ data, context }) =>
+    setAdminCustomerSuspension(context.userId, data.targetUserId, data.suspended),
+  );
+
+/** Admin-only: generates a password recovery link for a customer. */
+export const generateAdminPasswordReset = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => passwordResetSchema.parse(input))
+  .handler(async ({ data, context }) =>
+    sendAdminCustomerPasswordReset(context.userId, data.targetUserId, data.email),
+  );
+
+/** Admin-only: permanently deletes a non-admin customer account. */
+export const removeAdminCustomerAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => deleteCustomerSchema.parse(input))
+  .handler(async ({ data, context }) =>
+    deleteAdminCustomerAccount(context.userId, data.targetUserId),
+  );

@@ -40,9 +40,14 @@ import { AdminAlbumsPanel } from "@/components/admin/admin-albums-panel";
 import { AdminGrowthHub } from "@/components/admin/admin-growth-hub";
 import {
   adjustUserVideoCredits,
+  generateAdminPasswordReset,
   getAdminCustomers,
   getAdminIntegrationsSafe,
   getAdminKpiSummary,
+  removeAdminCustomerAccount,
+  saveAdminCustomerProfile,
+  toggleAdminCustomerSuspension,
+  updateAdminUserRole,
 } from "@/lib/admin/admin-dashboard.functions";
 import type {
   AdminCustomerRow,
@@ -177,6 +182,11 @@ function AdminContent() {
   const dispatchIntegrations = useServerFn(getAdminIntegrationsSafe);
   const dispatchGrantTokens = useServerFn(grantUserTokens);
   const dispatchAdjustCredits = useServerFn(adjustUserVideoCredits);
+  const dispatchUpdateRole = useServerFn(updateAdminUserRole);
+  const dispatchSaveProfile = useServerFn(saveAdminCustomerProfile);
+  const dispatchToggleSuspension = useServerFn(toggleAdminCustomerSuspension);
+  const dispatchPasswordReset = useServerFn(generateAdminPasswordReset);
+  const dispatchDeleteAccount = useServerFn(removeAdminCustomerAccount);
 
   const [customers, setCustomers] = useState<AdminCustomerRow[]>([]);
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -383,10 +393,10 @@ function AdminContent() {
     setActingId(profileId);
     setError("");
     setNotice("");
-    const { error: rpcError } = await supabase.rpc("promote_to_admin", { p_profile: profileId });
+    const res = await dispatchUpdateRole({ data: { targetUserId: profileId, makeAdmin: true } });
     setActingId("");
-    if (rpcError) {
-      setError("Não foi possível promover a conta.");
+    if (!res.ok) {
+      setError(res.error);
       return;
     }
     setNotice("Conta promovida a administrador.");
@@ -397,19 +407,81 @@ function AdminContent() {
     setActingId(profileId);
     setError("");
     setNotice("");
-    const { error: rpcError } = await supabase.rpc("demote_from_admin", { p_profile: profileId });
+    const res = await dispatchUpdateRole({ data: { targetUserId: profileId, makeAdmin: false } });
     setActingId("");
-    if (rpcError) {
-      if (rpcError.message.includes("Cannot demote yourself")) {
-        setError("Você não pode revogar seu próprio admin.");
-      } else if (rpcError.message.includes("last admin")) {
-        setError("Não é possível revogar o único admin restante.");
-      } else {
-        setError("Não foi possível revogar o admin.");
-      }
+    if (!res.ok) {
+      setError(res.error);
       return;
     }
     setNotice("Permissão de admin revogada.");
+    void load(true);
+  };
+
+  const handleUpdateCustomerProfile = async (
+    profileId: string,
+    payload: { fullName: string; companyName: string; companySegment: string },
+  ) => {
+    setActingId(`profile:${profileId}`);
+    setError("");
+    setNotice("");
+    const res = await dispatchSaveProfile({
+      data: { targetUserId: profileId, ...payload },
+    });
+    setActingId("");
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setNotice("Dados cadastrais do cliente atualizados.");
+    void load(true);
+  };
+
+  const handleToggleCustomerSuspension = async (profileId: string, suspended: boolean) => {
+    setActingId(`suspend:${profileId}`);
+    setError("");
+    setNotice("");
+    const res = await dispatchToggleSuspension({
+      data: { targetUserId: profileId, suspended },
+    });
+    setActingId("");
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setNotice(suspended ? "Conta suspensa com sucesso." : "Conta reativada com sucesso.");
+    void load(true);
+  };
+
+  const handleCustomerPasswordReset = async (profileId: string, email: string) => {
+    setActingId(`reset:${profileId}`);
+    setError("");
+    setNotice("");
+    const res = await dispatchPasswordReset({ data: { targetUserId: profileId, email } });
+    setActingId("");
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    try {
+      await navigator.clipboard?.writeText(res.recoveryLink);
+      setNotice(`Link de redefinição de senha gerado e copiado para a área de transferência (${email}).`);
+    } catch {
+      setNotice(`Link de redefinição gerado para ${email}: ${res.recoveryLink}`);
+    }
+  };
+
+  const handleDeleteCustomerAccount = async (profileId: string) => {
+    setActingId(`delete:${profileId}`);
+    setError("");
+    setNotice("");
+    const res = await dispatchDeleteAccount({ data: { targetUserId: profileId } });
+    setActingId("");
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setSelectedUserId(null);
+    setNotice("Conta excluída permanentemente.");
     void load(true);
   };
 
@@ -799,6 +871,10 @@ function AdminContent() {
           onSavePayment={savePayment}
           onGrantTokens={handleGrantTokens}
           onAdjustVideoCredits={handleAdjustVideoCredits}
+          onUpdateProfile={handleUpdateCustomerProfile}
+          onToggleSuspension={handleToggleCustomerSuspension}
+          onPasswordReset={handleCustomerPasswordReset}
+          onDeleteAccount={handleDeleteCustomerAccount}
         />
       )}
 

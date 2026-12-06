@@ -55,6 +55,13 @@ type Props = {
   onSavePayment: (profileId: string, provider: string, status: string) => Promise<void>;
   onGrantTokens: (profileId: string, amount: number) => Promise<void>;
   onAdjustVideoCredits: (profileId: string, delta: number) => Promise<void>;
+  onUpdateProfile?: (
+    profileId: string,
+    payload: { fullName: string; companyName: string; companySegment: string },
+  ) => Promise<void>;
+  onToggleSuspension?: (profileId: string, suspended: boolean) => Promise<void>;
+  onPasswordReset?: (profileId: string, email: string) => Promise<void>;
+  onDeleteAccount?: (profileId: string) => Promise<void>;
 };
 
 export function AdminClientsPanel({
@@ -74,12 +81,19 @@ export function AdminClientsPanel({
   onSavePayment,
   onGrantTokens,
   onAdjustVideoCredits,
+  onUpdateProfile,
+  onToggleSuspension,
+  onPasswordReset,
+  onDeleteAccount,
 }: Props) {
   const [search, setSearch] = useState("");
   const [planFilter, setPlanFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [drawerProvider, setDrawerProvider] = useState<Record<string, string>>({});
   const [drawerStatus, setDrawerStatus] = useState<Record<string, string>>({});
+  const [profileDraft, setProfileDraft] = useState<
+    Record<string, { fullName: string; companyName: string; companySegment: string }>
+  >({});
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -711,6 +725,175 @@ export function AdminClientsPanel({
                         ))}
                       </select>
                     )}
+                  </div>
+
+                  {/* Gestão de Conta & Segurança */}
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 12,
+                      border: "1px solid var(--border)",
+                      background: "var(--bg)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 6,
+                      }}
+                    >
+                      <span className="ds-stat-label">Gestão de Conta & Segurança</span>
+                      <span style={{ fontSize: 11, color: "var(--text-3)" }}>
+                        Último acesso:{" "}
+                        <strong>
+                          {selectedUser.last_sign_in_at
+                            ? new Date(selectedUser.last_sign_in_at).toLocaleString("pt-BR")
+                            : "Nunca acessou"}
+                        </strong>
+                        {selectedUser.is_banned && (
+                          <span
+                            className="ds-badge"
+                            style={{
+                              marginLeft: 6,
+                              background: "rgba(255,46,80,0.16)",
+                              color: "#FF2E50",
+                            }}
+                          >
+                            Suspensa
+                          </span>
+                        )}
+                      </span>
+                    </div>
+
+                    {onUpdateProfile && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        {(() => {
+                          const draft = profileDraft[selectedUser.id] ?? {
+                            fullName: selectedUser.full_name,
+                            companyName: selectedUser.company_name,
+                            companySegment: selectedUser.company_segment,
+                          };
+                          return (
+                            <>
+                              <input
+                                className="ds-input"
+                                placeholder="Nome completo"
+                                value={draft.fullName}
+                                onChange={(e) =>
+                                  setProfileDraft((prev) => ({
+                                    ...prev,
+                                    [selectedUser.id]: { ...draft, fullName: e.target.value },
+                                  }))
+                                }
+                              />
+                              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                                <input
+                                  className="ds-input"
+                                  placeholder="Empresa"
+                                  value={draft.companyName}
+                                  onChange={(e) =>
+                                    setProfileDraft((prev) => ({
+                                      ...prev,
+                                      [selectedUser.id]: { ...draft, companyName: e.target.value },
+                                    }))
+                                  }
+                                />
+                                <input
+                                  className="ds-input"
+                                  placeholder="Segmento"
+                                  value={draft.companySegment}
+                                  onChange={(e) =>
+                                    setProfileDraft((prev) => ({
+                                      ...prev,
+                                      [selectedUser.id]: {
+                                        ...draft,
+                                        companySegment: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                />
+                              </div>
+                              <div>
+                                <button
+                                  type="button"
+                                  className="ds-btn ds-btn-secondary ds-btn-sm"
+                                  disabled={
+                                    actingId === `profile:${selectedUser.id}` ||
+                                    !draft.fullName.trim()
+                                  }
+                                  onClick={() => void onUpdateProfile(selectedUser.id, draft)}
+                                >
+                                  Salvar dados cadastrais
+                                </button>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 6,
+                        paddingTop: 8,
+                        borderTop: "1px solid var(--border)",
+                      }}
+                    >
+                      {onPasswordReset && selectedUser.email && (
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-secondary ds-btn-sm"
+                          disabled={actingId === `reset:${selectedUser.id}`}
+                          onClick={() =>
+                            void onPasswordReset(selectedUser.id, selectedUser.email!)
+                          }
+                        >
+                          Gerar link de senha
+                        </button>
+                      )}
+                      {onToggleSuspension && selectedUser.role !== "admin" && (
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-secondary ds-btn-sm"
+                          disabled={actingId === `suspend:${selectedUser.id}`}
+                          onClick={() => {
+                            const next = !selectedUser.is_banned;
+                            const ok = window.confirm(
+                              next
+                                ? `Suspender a conta de ${selectedUser.full_name}? O usuário não conseguirá fazer login até ser reativado.`
+                                : `Reativar a conta de ${selectedUser.full_name}?`,
+                            );
+                            if (ok) void onToggleSuspension(selectedUser.id, next);
+                          }}
+                        >
+                          {selectedUser.is_banned ? "Reativar conta" : "Suspender conta"}
+                        </button>
+                      )}
+                      {onDeleteAccount && selectedUser.role !== "admin" && (
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-ghost ds-btn-sm"
+                          style={{ color: "#FF2E50" }}
+                          disabled={actingId === `delete:${selectedUser.id}`}
+                          onClick={() => {
+                            const ok = window.confirm(
+                              `ATENÇÃO: excluir permanentemente a conta de ${selectedUser.full_name} (${selectedUser.email ?? selectedUser.id})? Esta ação não pode ser desfeita.`,
+                            );
+                            if (ok) void onDeleteAccount(selectedUser.id);
+                          }}
+                        >
+                          Excluir conta
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

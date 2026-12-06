@@ -1025,7 +1025,7 @@ export function AdminGrowthHub() {
 
       {/* 3. COMMUNICATION & CAMPAIGNS */}
       {subTab === "campaigns" && (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr)", gap: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))", gap: 14 }}>
           <div className="ds-card ds-card-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <h3 style={{ fontSize: 15, fontWeight: 600 }}>Nova Campanha de Comunicação</h3>
 
@@ -1331,7 +1331,7 @@ export function AdminGrowthHub() {
 
       {/* 4. SMART OFFERS */}
       {subTab === "offers" && (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr)", gap: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))", gap: 14 }}>
           <div className="ds-card ds-card-pad">
             <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
               Ofertas Inteligentes Ativas ({store.offers.length})

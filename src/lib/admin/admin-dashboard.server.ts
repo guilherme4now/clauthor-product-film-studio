@@ -655,6 +655,8 @@ export type AdminCustomerRow = {
   subscription_status: string;
   whatsapp_status: string | null;
   whatsapp_phone: string | null;
+  last_sign_in_at: string | null;
+  is_banned: boolean;
 };
 
 export type AdminProductionFeed = {
@@ -754,11 +756,31 @@ export async function fetchAdminCustomers(
     return { ok: false, error: "Não foi possível carregar os clientes." };
   }
 
-  const emailById = new Map<string, string>();
-  const authList = (authUsersRes as { data?: { users?: Array<{ id: string; email?: string }> } })
-    .data?.users;
+  const authInfoById = new Map<
+    string,
+    { email: string | null; lastSignInAt: string | null; isBanned: boolean }
+  >();
+  const authList = (
+    authUsersRes as {
+      data?: {
+        users?: Array<{
+          id: string;
+          email?: string;
+          last_sign_in_at?: string | null;
+          banned_until?: string | null;
+        }>;
+      };
+    }
+  ).data?.users;
+  const nowMs = Date.now();
   for (const u of authList ?? []) {
-    if (u.id && u.email) emailById.set(u.id, u.email);
+    if (!u.id) continue;
+    const bannedTs = u.banned_until ? Date.parse(u.banned_until) : NaN;
+    authInfoById.set(u.id, {
+      email: u.email ?? null,
+      lastSignInAt: u.last_sign_in_at ?? null,
+      isBanned: Number.isFinite(bannedTs) && bannedTs > nowMs,
+    });
   }
 
   const waByUser = new Map<string, { status: string; phone: string | null }>();
@@ -777,9 +799,10 @@ export async function fetchAdminCustomers(
   ).map((r) => {
     const id = String(r.id);
     const wa = waByUser.get(id);
+    const authInfo = authInfoById.get(id);
     return {
       id,
-      email: emailById.get(id) ?? null,
+      email: authInfo?.email ?? null,
       full_name: String(r.full_name ?? "Sem nome"),
       company_name: String(r.company_name ?? ""),
       company_segment: String(r.company_segment ?? ""),
@@ -801,6 +824,8 @@ export async function fetchAdminCustomers(
       subscription_status: String(r.subscription_status ?? "none"),
       whatsapp_status: wa?.status ?? null,
       whatsapp_phone: wa?.phone ?? null,
+      last_sign_in_at: authInfo?.lastSignInAt ?? null,
+      is_banned: authInfo?.isBanned ?? false,
     };
   });
 
@@ -993,3 +1018,183 @@ export async function fetchAdminIntegrationsSafe(
 
   return { ok: true, integrations };
 }
+
+/**
+ * Admin-only: promotes or demotes a user via the protected `user_roles` table.
+ * Prevents self-demotion and removing the last remaining admin.
+ */
+export async function setAdminUserRole(
+  callerUserId: string,
+  targetUserId: string,
+  makeAdmin: boolean,
+): Promise<{ ok: true; role: "admin" | "member" } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+  const admin = createServiceClient();
+
+  if (!makeAdmin) {
+    if (callerUserId === targetUserId) {
+      return { ok: false, error: "Você não pode revogar seu próprio acesso de administrador." };
+    }
+    const { data: admins, error: countErr } = await admin
+      .from("user_roles")
+      .select("user_id")
+      .eq("role", "admin");
+    if (countErr) return { ok: false, error: "Erro ao verificar administradores ativos." };
+    const uniqueAdmins = new Set((admins ?? []).map((r: { user_id: string }) => r.user_id));
+    if (uniqueAdmins.size <= 1 && uniqueAdmins.has(targetUserId)) {
+      return { ok: false, error: "Não é possível revogar o único administrador restante." };
+    }
+    const { error: delErr } = await admin
+      .from("user_roles")
+      .delete()
+      .eq("user_id", targetUserId)
+      .eq("role", "admin");
+    if (delErr) return { ok: false, error: "Não foi possível revogar a permissão de admin." };
+  } else {
+    const { error: insErr } = await admin
+      .from("user_roles")
+      .upsert({ user_id: targetUserId, role: "admin" }, { onConflict: "user_id,role" });
+    if (insErr) return { ok: false, error: "Não foi possível promover a conta a admin." };
+  }
+
+  await admin.from("audit_logs").insert({
+    profile_id: targetUserId,
+    actor_id: callerUserId,
+    event: makeAdmin ? "admin_promoted" : "admin_demoted",
+    detail: makeAdmin
+      ? "Conta promovida a administrador via user_roles."
+      : "Permissão de administrador revogada via user_roles.",
+  });
+
+  return { ok: true, role: makeAdmin ? "admin" : "member" };
+}
+
+/** Admin-only: edits customer profile fields (name, company, segment) and logs audit trail. */
+export async function updateAdminCustomerProfile(
+  callerUserId: string,
+  input: {
+    targetUserId: string;
+    fullName: string;
+    companyName: string;
+    companySegment: string;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+  const admin = createServiceClient();
+  const { error } = await admin
+    .from("company_profiles")
+    .update({
+      full_name: input.fullName.trim(),
+      company_name: input.companyName.trim(),
+      company_segment: input.companySegment.trim(),
+    })
+    .eq("id", input.targetUserId);
+  if (error) return { ok: false, error: "Não foi possível atualizar os dados cadastrais." };
+
+  await admin.from("audit_logs").insert({
+    profile_id: input.targetUserId,
+    actor_id: callerUserId,
+    event: "admin_profile_updated",
+    detail: `Dados atualizados: ${input.fullName.trim()} / ${input.companyName.trim() || "—"}.`,
+  });
+  return { ok: true };
+}
+
+/** Admin-only: suspends (bans) or reactivates a customer account in Supabase Auth. */
+export async function setAdminCustomerSuspension(
+  callerUserId: string,
+  targetUserId: string,
+  suspended: boolean,
+): Promise<{ ok: true; suspended: boolean } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+  if (callerUserId === targetUserId) {
+    return { ok: false, error: "Você não pode suspender sua própria conta." };
+  }
+  if (suspended && (await requireAdminRole(targetUserId))) {
+    return { ok: false, error: "Revogue o papel de administrador antes de suspender esta conta." };
+  }
+
+  const admin = createServiceClient();
+  const { error } = await admin.auth.admin.updateUserById(targetUserId, {
+    ban_duration: suspended ? "876000h" : "none",
+  });
+  if (error) {
+    return { ok: false, error: `Falha ao atualizar status da conta: ${error.message}` };
+  }
+
+  await admin.from("audit_logs").insert({
+    profile_id: targetUserId,
+    actor_id: callerUserId,
+    event: suspended ? "admin_account_suspended" : "admin_account_reactivated",
+    detail: suspended
+      ? "Conta suspensa (bloqueada no Auth) pelo administrador."
+      : "Conta reativada (desbloqueada no Auth) pelo administrador.",
+  });
+
+  return { ok: true, suspended };
+}
+
+/** Admin-only: generates a secure Supabase password recovery link for the customer. */
+export async function sendAdminCustomerPasswordReset(
+  callerUserId: string,
+  targetUserId: string,
+  email: string,
+): Promise<{ ok: true; recoveryLink: string } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+  const admin = createServiceClient();
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: "recovery",
+    email: email.trim(),
+  });
+  if (error || !data?.properties?.action_link) {
+    return { ok: false, error: error?.message || "Não foi possível gerar link de redefinição." };
+  }
+
+  await admin.from("audit_logs").insert({
+    profile_id: targetUserId,
+    actor_id: callerUserId,
+    event: "admin_password_reset_generated",
+    detail: `Link de recuperação de senha gerado para ${email.trim()}.`,
+  });
+
+  return { ok: true, recoveryLink: data.properties.action_link };
+}
+
+/** Admin-only: permanently deletes a non-admin customer account from Supabase Auth. */
+export async function deleteAdminCustomerAccount(
+  callerUserId: string,
+  targetUserId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await requireAdminRole(callerUserId))) {
+    return { ok: false, error: "Acesso restrito a administradores." };
+  }
+  if (callerUserId === targetUserId) {
+    return { ok: false, error: "Você não pode excluir sua própria conta." };
+  }
+  if (await requireAdminRole(targetUserId)) {
+    return { ok: false, error: "Revogue o papel de administrador antes de excluir esta conta." };
+  }
+
+  const admin = createServiceClient();
+  await admin.from("audit_logs").insert({
+    profile_id: callerUserId,
+    actor_id: callerUserId,
+    event: "admin_account_deleted",
+    detail: `Conta ${targetUserId} excluída permanentemente pelo administrador.`,
+  });
+
+  const { error } = await admin.auth.admin.deleteUser(targetUserId);
+  if (error) {
+    return { ok: false, error: `Falha ao excluir conta: ${error.message}` };
+  }
+  return { ok: true };
+}
+

@@ -163,7 +163,7 @@ async function detectChannelReadiness(): Promise<ChannelReadiness> {
 
   const admin = createServiceClient();
   const { data: integrations } = await admin
-    .from("admin_integrations")
+    .from("api_keys_config")
     .select("id, is_configured")
     .in("id", ["smtp", "evolution_whatsapp", "stripe"]);
 
@@ -280,8 +280,8 @@ async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
         .order("created_at", { ascending: false })
         .limit(2000),
       admin
-        .from("user_subscriptions")
-        .select("user_id, status, price_brl")
+        .from("user_squad_subscriptions")
+        .select("user_id, status, price_cents")
         .limit(2000),
       admin
         .from("support_tickets")
@@ -336,9 +336,9 @@ async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
   let squadsMrr = 0;
   const userSquadValue = new Map<string, number>();
   for (const s of subsRes.data ?? []) {
-    const row = s as { user_id?: string; status?: string; price_brl?: unknown };
+    const row = s as { user_id?: string; status?: string; price_cents?: unknown };
     if (row.status === "active" && row.user_id) {
-      const val = toNum(row.price_brl);
+      const val = Math.round(toNum(row.price_cents) / 100);
       squadsMrr += val;
       userSquadValue.set(row.user_id, (userSquadValue.get(row.user_id) ?? 0) + val);
     }
