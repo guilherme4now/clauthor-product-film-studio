@@ -2828,6 +2828,50 @@ function SpaceContent() {
         onExternalClose={() => setSegmentModalOpen(false)}
         onSaved={(savedNiche) => setActiveNiche(savedNiche)}
       />
+
+      {/* Native-feeling Mobile Bottom Navigation Dock (visible <= 768px) */}
+      <nav className="cl-mobile-app-dock" aria-label="Navegação rápida mobile">
+        <button
+          type="button"
+          className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`}
+          onClick={() => setView('home')}
+        >
+          <Home size={19} />
+          <span>Home</span>
+        </button>
+        <button
+          type="button"
+          className={`cl-mobile-dock-item${view === 'studio' ? ' is-active' : ''}`}
+          onClick={() => setView('studio')}
+        >
+          <Images size={19} />
+          <span>Álbum</span>
+        </button>
+        <button
+          type="button"
+          className={`cl-mobile-dock-item${view === 'creatives' ? ' is-active' : ''}`}
+          onClick={() => setView('creatives')}
+        >
+          <LayoutGrid size={19} />
+          <span>Carrossel</span>
+        </button>
+        <button
+          type="button"
+          className={`cl-mobile-dock-item${view === 'explore' ? ' is-active' : ''}`}
+          onClick={() => setView('explore')}
+        >
+          <Compass size={19} />
+          <span>Times</span>
+        </button>
+        <button
+          type="button"
+          className={`cl-mobile-dock-item${view === 'account' ? ' is-active' : ''}`}
+          onClick={() => setView('account')}
+        >
+          <UserRound size={19} />
+          <span>Conta</span>
+        </button>
+      </nav>
     </div>
   );
 }

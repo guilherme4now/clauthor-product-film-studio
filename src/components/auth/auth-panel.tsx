@@ -4,7 +4,6 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, Eye, EyeOff, Loader2, LockKeyhole, MessageCircle, Sparkles } from 'lucide-react';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { supabase } from '@/lib/supabase';
-import { lovable } from '@/integrations/lovable/index';
 import { normalizeWhatsappDigits, whatsappPseudoEmail } from '@/lib/whatsapp-auth';
 
 type AuthMode = 'login' | 'signup';
@@ -13,6 +12,13 @@ type OnboardingStep = 1 | 2 | 3;
 const TERMS_VERSION = 'terms-v1-2026-11-15';
 const PRIVACY_VERSION = 'privacy-v1-2026-11-15';
 const isResetMode = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('reset') === '1';
+
+function formatBrPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+}
 
 type OnboardingDraft = {
   full_name: string | null;
@@ -34,17 +40,17 @@ const toolOptions = ['Gmail ou Google Workspace', 'Outlook ou Microsoft 365', 'W
 function authErrorMessage(error: { message: string; code?: string }, mode: AuthMode): string {
   const code = error.code ?? '';
   const text = error.message.toLowerCase();
-  if (code === 'user_already_exists' || text.includes('already registered')) return 'Este e-mail já possui uma conta. Clique em "Entrar" para continuar.';
-  if (code === 'weak_password' || text.includes('weak')) return 'Essa senha é fácil de adivinhar ou já apareceu em vazamentos na internet. Escolha outra, misturando letras, números e símbolos.';
-  if (code === 'email_address_invalid' || text.includes('invalid') && text.includes('email')) return 'Esse e-mail não foi aceito. Use um endereço de e-mail real.';
-  if (code.startsWith('over_') || text.includes('rate limit')) return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
-  if (code === 'email_not_confirmed') return 'Seu e-mail ainda não foi confirmado. Abra o link que enviamos ou crie a conta novamente.';
-  return mode === 'login' ? 'E-mail ou senha incorretos.' : 'Não foi possível criar a conta. Verifique os dados e tente novamente.';
+  if (code === 'user_already_exists' || text.includes('already registered')) return 'Este acesso já possui uma conta. Clique em "Entrar" para continuar.';
+  if (code === 'weak_password' || text.includes('weak')) return 'Essa senha é fácil de adivinhar. Escolha outra com pelo menos 6 caracteres misturando letras e números.';
+  if (code === 'email_address_invalid' || (text.includes('invalid') && text.includes('email'))) return 'Esse e-mail não foi aceito. Use um endereço de e-mail real.';
+  if (code.startsWith('over_') || text.includes('rate limit')) return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente de novo.';
+  if (code === 'email_not_confirmed') return 'Seu e-mail ainda não foi confirmado. Abra o link que enviamos ou entre novamente.';
+  return mode === 'login' ? 'Login ou senha incorretos.' : 'Não foi possível criar a conta. Verifique os dados e tente novamente.';
 }
 
 export function AuthPanel() {
   const router = useRouter();
-  const [mode, setMode] = useState<AuthMode>('signup');
+  const [mode, setMode] = useState<AuthMode>('login');
   const [authMethod, setAuthMethod] = useState<AuthMethod>('email');
   const [showPassword, setShowPassword] = useState(false);
   const [step, setStep] = useState<OnboardingStep>(1);
@@ -55,7 +61,7 @@ export function AuthPanel() {
   const [userId, setUserId] = useState('');
   const [resetMode, setResetMode] = useState(isResetMode);
   const [forgotMode, setForgotMode] = useState(false);
-  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(true);
   const [form, setForm] = useState({ email: '', password: '', phone: '', fullName: '', companyName: '', companySegment: '', companySize: '', goals: [] as string[], tools: [] as string[], priorityProblem: '' });
 
   const hydrateDraft = useCallback(async (id: string) => {
@@ -82,27 +88,14 @@ export function AuthPanel() {
         return;
       }
       const id = sessionData.session.user.id;
-      const { data: profile, error: profileError } = await supabase.from('company_profiles').select('id, onboarding_completed, role').eq('id', id).maybeSingle();
+      const { data: profile } = await supabase.from('company_profiles').select('id, onboarding_completed, role').eq('id', id).maybeSingle();
       if (!mounted) return;
-      if (profileError) {
-        setErrorMessage('Não conseguimos verificar seu espaço agora. Tente novamente.');
-        setLoading(false);
-        return;
-      }
       setUserId(id);
       if (profile?.role === 'admin') {
         router.replace('/admin');
         return;
       }
-      if (profile?.onboarding_completed !== false && profile) {
-        router.replace('/space');
-        return;
-      }
-      const restored = await hydrateDraft(id);
-      if (mounted) {
-        if (!restored) setStep(2);
-        setLoading(false);
-      }
+      router.replace('/space');
     };
 
     resolveSession().catch(() => {
@@ -130,24 +123,30 @@ export function AuthPanel() {
   const toggleOption = (field: 'goals' | 'tools', value: string) => setForm((current) => ({ ...current, [field]: current[field].includes(value) ? current[field].filter((item) => item !== value) : [...current[field], value] }));
 
   const resumeAfterAuth = async (id: string) => {
-    const { data: profile, error: profileError } = await supabase.from('company_profiles').select('id, onboarding_completed, role').eq('id', id).maybeSingle();
-    if (profileError) {
-      setErrorMessage('Não conseguimos verificar seu espaço agora. Tente novamente.');
-      setSaving(false);
-      return;
-    }
+    const { data: profile } = await supabase.from('company_profiles').select('id, onboarding_completed, role').eq('id', id).maybeSingle();
     setUserId(id);
     if (profile?.role === 'admin') {
       router.replace('/admin');
       return;
     }
-    if (profile?.onboarding_completed !== false && profile) {
-      router.replace('/space');
-      return;
+    if (!profile) {
+      try {
+        await supabase.from('company_profiles').upsert(
+          {
+            id,
+            full_name: form.fullName.trim() || '',
+            company_name: form.fullName.trim() || 'Meu Espaço Clauthor',
+            company_segment: 'Outro',
+            company_size: 'Só eu',
+            onboarding_completed: true,
+          } as never,
+          { onConflict: 'id' },
+        );
+      } catch {
+        /* non-blocking */
+      }
     }
-    const restored = await hydrateDraft(id);
-    if (!restored) setStep(2);
-    setSaving(false);
+    router.replace('/space');
   };
 
   const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
@@ -156,13 +155,8 @@ export function AuthPanel() {
     setErrorMessage('');
     setSuccessMessage('');
 
-    if (mode === 'signup' && authMethod === 'whatsapp') {
-      setErrorMessage('Cadastro por WhatsApp está pausado até ativarmos a confirmação do número por código. Use seu e-mail para criar a conta.');
-      setSaving(false);
-      return;
-    }
     if (mode === 'signup' && !termsAccepted) {
-      setErrorMessage('Para criar a conta, você precisa aceitar os Termos de Uso e a Política de Privacidade.');
+      setErrorMessage('Para criar a conta, aceite os Termos de Uso e a Política de Privacidade.');
       setSaving(false);
       return;
     }
@@ -176,18 +170,22 @@ export function AuthPanel() {
     if (authMethod === 'whatsapp') {
       const normalizedDigits = normalizeWhatsappDigits(form.phone);
       if (!normalizedDigits) {
-        setErrorMessage('Digite um número de celular com DDD (11 dígitos), por exemplo (11) 99999-9999.');
+        setErrorMessage('Digite seu WhatsApp com DDD (11 dígitos), por exemplo (11) 99999-9999.');
         setSaving(false);
         return;
       }
       const pseudoEmail = whatsappPseudoEmail(normalizedDigits);
       const result = mode === 'signup'
-        ? await supabase.auth.signUp({ email: pseudoEmail, password: form.password })
+        ? await supabase.auth.signUp({
+            email: pseudoEmail,
+            password: form.password,
+            options: { data: { whatsapp: normalizedDigits, contact_method: 'whatsapp' } },
+          })
         : await supabase.auth.signInWithPassword({ email: pseudoEmail, password: form.password });
       if (result.error) {
         setErrorMessage(result.error.message.includes('already registered')
-          ? 'Este número já possui uma conta. Entre para continuar.'
-          : mode === 'login' ? 'Número ou senha incorretos.' : 'Não foi possível criar a conta. Verifique o número e tente novamente.');
+          ? 'Este WhatsApp já possui uma conta. Clique em "Entrar" para continuar.'
+          : mode === 'login' ? 'WhatsApp ou senha incorretos.' : 'Não foi possível criar a conta. Verifique o número e tente novamente.');
         setSaving(false);
         return;
       }
@@ -197,18 +195,29 @@ export function AuthPanel() {
         return;
       }
       if (mode === 'signup' && !result.data.session) {
-        setSuccessMessage('Quase lá! Volte e entre com seu número e senha para continuar.');
+        const retry = await supabase.auth.signInWithPassword({ email: pseudoEmail, password: form.password });
+        if (retry.data.session && retry.data.user) {
+          await resumeAfterAuth(retry.data.user.id);
+          return;
+        }
+        setSuccessMessage('Conta criada! Agora clique em Entrar com seu WhatsApp e senha.');
         setMode('login');
         setSaving(false);
         return;
+      }
+      if (mode === 'signup') {
+        void supabase.rpc('record_legal_acceptance', {
+          p_terms_version: TERMS_VERSION,
+          p_privacy_version: PRIVACY_VERSION,
+        });
       }
       await resumeAfterAuth(result.data.user.id);
       return;
     }
 
     const result = mode === 'signup'
-      ? await supabase.auth.signUp({ email: form.email, password: form.password, options: { emailRedirectTo: `${window.location.origin}/login` } })
-      : await supabase.auth.signInWithPassword({ email: form.email, password: form.password });
+      ? await supabase.auth.signUp({ email: form.email.trim().toLowerCase(), password: form.password, options: { emailRedirectTo: `${window.location.origin}/space` } })
+      : await supabase.auth.signInWithPassword({ email: form.email.trim().toLowerCase(), password: form.password });
     if (result.error) {
       setErrorMessage(authErrorMessage(result.error, mode));
       setSaving(false);
@@ -220,41 +229,17 @@ export function AuthPanel() {
       return;
     }
     if (mode === 'signup' && !result.data.session) {
-      setSuccessMessage('Confira seu e-mail para confirmar a conta e depois volte para entrar.');
+      setSuccessMessage('Conta criada! Confira seu e-mail para confirmar e entrar direto no seu espaço.');
       setSaving(false);
       return;
     }
     if (mode === 'signup') {
-      const { error: consentError } = await supabase.rpc('record_legal_acceptance', {
+      void supabase.rpc('record_legal_acceptance', {
         p_terms_version: TERMS_VERSION,
         p_privacy_version: PRIVACY_VERSION,
       });
-      if (consentError) {
-        setErrorMessage('A conta foi criada, mas não conseguimos registrar seu aceite. Tente entrar novamente e concluir o onboarding.');
-        setSaving(false);
-        return;
-      }
     }
     await resumeAfterAuth(result.data.user.id);
-  };
-
-  const handleGoogle = async () => {
-    setSaving(true);
-    setErrorMessage('');
-    setSuccessMessage('');
-    const result = await lovable.auth.signInWithOAuth('google', { redirect_uri: `${window.location.origin}/login` });
-    if (result.error) {
-      setErrorMessage('Não foi possível entrar com o Google. Tente novamente.');
-      setSaving(false);
-      return;
-    }
-    if (result.redirected) return;
-    const { data } = await supabase.auth.getSession();
-    if (data.session) {
-      await resumeAfterAuth(data.session.user.id);
-      return;
-    }
-    setSaving(false);
   };
 
   const handleForgotPassword = async (event: FormEvent<HTMLFormElement>) => {
@@ -418,15 +403,9 @@ export function AuthPanel() {
               </div>
 
               <div className="auth-tabs">
-                <button className={mode === 'signup' ? 'is-active' : ''} onClick={() => { setMode('signup'); setErrorMessage(''); setSuccessMessage(''); }}>Criar conta</button>
                 <button className={mode === 'login' ? 'is-active' : ''} onClick={() => { setMode('login'); setErrorMessage(''); setSuccessMessage(''); }}>Entrar</button>
+                <button className={mode === 'signup' ? 'is-active' : ''} onClick={() => { setMode('signup'); setErrorMessage(''); setSuccessMessage(''); }}>Criar conta</button>
               </div>
-
-              <button type="button" className="auth-google" onClick={handleGoogle} disabled={saving}>
-                <svg aria-hidden="true" width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
-                <span>Continuar com Google</span>
-              </button>
-              <div className="auth-divider"><span>ou use seu e-mail</span></div>
 
               <div className="auth-method-switch">
                 <button type="button" className={authMethod === 'email' ? 'is-active' : ''} onClick={() => { setAuthMethod('email'); setErrorMessage(''); setSuccessMessage(''); }}>
@@ -440,15 +419,13 @@ export function AuthPanel() {
               <form className="auth-form" onSubmit={handleAuth}>
                 {authMethod === 'email' ? (
                   <label>E-mail
-                    <input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="voce@empresa.com" required autoComplete="email" />
+                    <input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="voce@empresa.com" required autoComplete="email" inputMode="email" />
                   </label>
                 ) : (
                   <label>WhatsApp
-                    <input type="tel" value={form.phone} onChange={(event) => updateField('phone', event.target.value)} placeholder="(11) 99999-9999" required autoComplete="tel" />
+                    <input type="tel" value={form.phone} onChange={(event) => updateField('phone', formatBrPhone(event.target.value))} placeholder="(11) 99999-9999" required autoComplete="tel" inputMode="tel" />
                     <span className="auth-form-hint">
-                      {mode === 'signup'
-                        ? 'Novos cadastros por WhatsApp estão pausados até a confirmação do número por código. Selecione E-mail para criar sua conta.'
-                        : 'Este acesso legado ainda não confirma a titularidade do número por código.'}
+                      Entre ou crie sua conta direto com seu número de WhatsApp e uma senha.
                     </span>
                   </label>
                 )}
@@ -461,7 +438,7 @@ export function AuthPanel() {
                   </div>
                 </label>
 
-                {mode === 'signup' && authMethod === 'email' ? (
+                {mode === 'signup' ? (
                   <label className="auth-legal-consent">
                     <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} required />
                     <span>

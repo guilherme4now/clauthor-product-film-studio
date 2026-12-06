@@ -11,6 +11,7 @@
 @import "./styles/whatsapp-cta.css";
 @import "./styles/onboarding-unified.css";
 @import "./styles/space-modern-views.css";
+@import "./styles/mobile-app-experience.css";
 
 @custom-variant dark (&:is(.dark *));
 

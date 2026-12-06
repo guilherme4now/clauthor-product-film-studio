@@ -984,6 +984,20 @@ export function StudioCreator() {
                   setDraft((p) => ({ ...p, extraRefs: p.extraRefs.filter((r) => r.id !== id) }))
                 }
               />
+              <div className="mt-4 rounded-2xl border border-white/15 bg-white/[0.04] p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="text-left">
+                  <p className="text-xs font-semibold text-white">Foto pronta! Quer gerar agora no Estúdio?</p>
+                  <p className="text-[11px] text-white/65">Crie sua conta rápida com WhatsApp ou E-mail e vá direto para o painel escolher seus cenários.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveAndContinue()}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 min-h-[44px] shrink-0"
+                >
+                  <span>Entrar e abrir meu álbum</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           ) : null}
         </SectionCard>

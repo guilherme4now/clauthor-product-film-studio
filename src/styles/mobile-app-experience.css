@@ -1,0 +1,287 @@
+/* ==========================================================================
+ * Clauthor Mobile App-Like Experience (iOS Safari + Android Chrome)
+ * Covers: /, /estudio, /login, /space (Chat, Album, Carousel, Teams, History)
+ * ========================================================================== */
+
+html,
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Native-feeling bottom dock (hidden on desktop, shown <= 768px) */
+.cl-mobile-app-dock {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* 1. CRITICAL iOS RULE: >= 16px on all inputs prevents Safari auto-zoom */
+  input,
+  textarea,
+  select,
+  .ds-input,
+  .ms-composer-textarea,
+  .qam-input {
+    font-size: 16px !important;
+    line-height: 1.45;
+  }
+
+  /* 2. Comfortable native touch targets & zero 300ms delay */
+  button,
+  a,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+  }
+
+  /* 3. Space Dashboard Mobile App-Like Bottom Dock */
+  .cl-mobile-app-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 80;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: rgba(9, 9, 12, 0.92);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .cl-mobile-dock-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.56);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+
+  .cl-mobile-dock-item.is-active {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+    font-weight: 600;
+  }
+
+  /* Reserve space above bottom dock so content and chat composer never collide */
+  .ms-root,
+  .ms-main,
+  .ms-workspace-scroll {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Keep Guide Orb safely above the bottom dock on mobile */
+  .cl-guide-orb-wrap,
+  .cl-floating-guide {
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 12px !important;
+  }
+
+  /* 4. Chat Workspace: effortless thumb typing on iPhone & Android */
+  .ms-chat-shell,
+  .ms-conversation-wrap {
+    max-width: 100% !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  .ms-composer,
+  .ms-composer-box {
+    border-radius: 18px !important;
+    padding: 8px 10px !important;
+  }
+
+  .ms-composer-send,
+  .ms-send-btn {
+    min-width: 44px !important;
+    min-height: 44px !important;
+    border-radius: 12px !important;
+  }
+
+  /* 5. Album Studio & Carousel Visual Showcases: native swipeable cards */
+  .seas-studio,
+  .cps-editorial-wrap {
+    padding: 12px 10px 24px !important;
+  }
+
+  .seas-header h2,
+  .cps-editorial-head h2 {
+    font-size: 20px !important;
+    line-height: 1.2 !important;
+  }
+
+  .seas-album-bar,
+  .seas-filter-row,
+  .cps-segment-pills,
+  .cps-studio-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px !important;
+    padding-bottom: 4px;
+  }
+
+  .seas-album-bar::-webkit-scrollbar,
+  .seas-filter-row::-webkit-scrollbar,
+  .cps-segment-pills::-webkit-scrollbar,
+  .cps-studio-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .seas-album-pill,
+  .seas-filter-chip,
+  .cps-segment-pill,
+  .cps-studio-tab {
+    flex: 0 0 auto !important;
+    min-height: 38px !important;
+    padding: 8px 14px !important;
+    white-space: nowrap !important;
+  }
+
+  /* Swipeable portrait cards with crisp snap on iOS/Android */
+  .seas-showcase-track,
+  .cps-lib-track {
+    scroll-snap-type: x mandatory !important;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px 12px 10px !important;
+    gap: 12px !important;
+  }
+
+  .seas-showcase-card,
+  .cps-lib-card {
+    flex: 0 0 68vw !important;
+    max-width: 248px !important;
+    min-width: 196px !important;
+    height: 300px !important;
+    scroll-snap-align: center !important;
+  }
+
+  .seas-showcase-pick-badge,
+  .cps-lib-pick-badge {
+    padding: 6px 11px !important;
+    font-size: 12px !important;
+  }
+
+  .seas-showcase-zoom-btn,
+  .cps-lib-zoom-btn {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  /* Compact arrows on mobile so cards stay fully visible */
+  .seas-showcase-arrow {
+    width: 34px !important;
+    height: 34px !important;
+    opacity: 0.92;
+  }
+
+  /* Guided next-step CTA full width on mobile */
+  .seas-showcase-next-bar,
+  .cps-lib-footer {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .seas-showcase-next-bar button,
+  .cps-lib-footer-actions,
+  .cps-lib-footer-actions button {
+    width: 100% !important;
+    justify-content: center !important;
+    min-height: 44px !important;
+  }
+
+  /* Fullscreen Lightbox mobile ergonomics */
+  .seas-lightbox-shell {
+    width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .seas-lightbox-nav {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  /* Carousel editor: stack preview above/below controls cleanly */
+  .cps-shell {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
+
+  .cps-export-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  .cps-export-row button {
+    width: 100% !important;
+    min-height: 44px !important;
+    justify-content: center !important;
+  }
+
+  /* 6. QuickAccountModal: Native iOS / Android Bottom-Sheet */
+  .qam-backdrop,
+  .cl-quick-auth-backdrop {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+
+  .qam-card,
+  .cl-quick-auth-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 24px 24px 0 0 !important;
+    padding: 20px 18px calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+    margin: 0 !important;
+  }
+
+  /* 7. /login AuthPanel: Clean single-column instant login on mobile */
+  .auth-layout {
+    grid-template-columns: 1fr !important;
+    padding: 16px 14px calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 16px !important;
+  }
+
+  .auth-pitch {
+    display: none !important;
+  }
+
+  .auth-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 22px 18px !important;
+    border-radius: 20px !important;
+  }
+
+  .auth-primary,
+  .auth-tabs button,
+  .auth-method-switch button {
+    min-height: 44px !important;
+  }
+
+  /* 8. /estudio public page mobile polish */
+  .studio-page {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
