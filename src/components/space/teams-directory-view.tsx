@@ -55,7 +55,7 @@ export function TeamsDirectoryView({
 
   const isTeamSoon = (team: TeamTemplate) => Boolean(team.comingSoon) && !hasFullAccess;
   const isTeamActive = (team: TeamTemplate) =>
-    !isTeamSoon(team) && (subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio));
+    !isTeamSoon(team) && (hasFullAccess || subscribedTeamIds.has(team.id));
 
   const trimmedSearch = search.trim().toLowerCase();
 

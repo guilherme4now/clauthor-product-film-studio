@@ -8,7 +8,8 @@ export type AiQuotaKind =
   | 'carousel_copy'
   | 'general_chat'
   | 'album_concept'
-  | 'reels_ai';
+  | 'reels_ai'
+  | 'influencer_plan';
 
 export const AI_QUOTA_CONFIG: Record<
   AiQuotaKind,
@@ -21,6 +22,7 @@ export const AI_QUOTA_CONFIG: Record<
   general_chat: { reserveTokens: 2400, minBillTokens: 350, maxPerMinute: 18, bucket: 'chat' },
   album_concept: { reserveTokens: 1600, minBillTokens: 500, maxPerMinute: 12, bucket: 'chat' },
   reels_ai: { reserveTokens: 3200, minBillTokens: 800, maxPerMinute: 10, bucket: 'chat' },
+  influencer_plan: { reserveTokens: 2800, minBillTokens: 800, maxPerMinute: 8, bucket: 'chat' },
 };
 
 export interface QuotaReservation {
@@ -91,9 +93,10 @@ async function isAdminUser(userId: string): Promise<boolean> {
 }
 
 /**
- * Guards every signed-in AI server function against burst abuse and drains:
+ * Guards every signed-in AI server function against burst abuse, delinquency, and drains:
  * 1. Sliding-window rate limit per user per minute.
- * 2. Atomic token reservation via Supabase RPC `reserve_agent_tokens`.
+ * 2. Delinquency lock: blocks `past_due`, `unpaid`, or `canceled` accounts.
+ * 3. Atomic token reservation via Supabase RPC `reserve_agent_tokens`.
  */
 export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise<AcquireQuotaResult> {
   const cfg = AI_QUOTA_CONFIG[kind];
@@ -116,6 +119,23 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
 
   try {
     const admin = createServiceClient();
+    const { data: billingRow } = await admin
+      .from('company_profiles')
+      .select('subscription_status')
+      .eq('id', userId)
+      .maybeSingle();
+    const subStatus = String(
+      (billingRow as { subscription_status?: string | null } | null)?.subscription_status ?? '',
+    ).toLowerCase();
+    if (subStatus === 'past_due' || subStatus === 'unpaid' || subStatus === 'canceled') {
+      return {
+        ok: false,
+        code: 'quota_exceeded',
+        message:
+          'Sua assinatura está pendente ou cancelada. Regularize o pagamento em Minha Conta → Assinatura para continuar criando.',
+      };
+    }
+
     const { error } = await admin.rpc('reserve_agent_tokens', {
       p_user_id: userId,
       p_tokens: cfg.reserveTokens,

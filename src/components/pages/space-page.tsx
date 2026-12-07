@@ -1168,6 +1168,31 @@ function SpaceContent() {
     setHiringTeam(null); setHiringError(''); await loadWorkspace();
   };
 
+  /** 1-click direct checkout for locked teams; falls back to modal only if Stripe is not configured yet. */
+  const handleInstantTeamUpgrade = async (team: TeamTemplate) => {
+    if (upgradingTeam) return;
+    setUpgradingTeam(true);
+    setHiringError('');
+    try {
+      const res = await startTeamCheckout({
+        data: {
+          squadId: team.id,
+          returnOrigin: typeof window !== 'undefined' ? window.location.origin : 'https://clauthor.com',
+        },
+      });
+      if (res.ok && res.checkoutUrl) {
+        window.location.assign(res.checkoutUrl);
+        return;
+      }
+      setHiringError(res.message || 'Configure o Stripe no Admin para finalizar o checkout.');
+      setHiringTeam(team);
+    } catch {
+      setHiringTeam(team);
+    } finally {
+      setUpgradingTeam(false);
+    }
+  };
+
   const openExplore = () => {
     setView('agents');
   };
@@ -1608,7 +1633,7 @@ function SpaceContent() {
                       <div className="ms-explore-grid">
                         {allTeams.map((team) => {
                           const need = needs.find((n) => n.squadId === team.id);
-                          const isSubscribed = subscribedTeamIds.has(team.id) || Boolean(team.usesReelsStudio);
+                          const isSubscribed = hasFullAccess || subscribedTeamIds.has(team.id);
                           const soon = Boolean(team.comingSoon) && !hasFullAccess;
                           const Icon = team.icon;
                           return (
@@ -1620,14 +1645,14 @@ function SpaceContent() {
                               <p>{need?.description ?? team.description}</p>
                               <div className="ms-explore-card-meta">
                                 <span>{team.agents.length} agentes</span><span>·</span>
-                                <span>{soon ? 'Em breve' : team.usesReelsStudio || hasFullAccess ? 'Disponível' : `R$ ${team.price}/mês`}</span>
+                                <span>{soon ? 'Em breve' : isSubscribed ? 'Disponível' : `R$ ${team.price}/mês`}</span>
                               </div>
                               {soon ? (
                                 <button className="ms-explore-card-btn" disabled><Clock size={12} /> Em breve</button>
                               ) : isSubscribed ? (
                                 <button className="ms-explore-card-btn is-ready" onClick={() => openTeam(team)}><Check size={12} /> Usar no chat</button>
                               ) : (
-                                <button className="ms-explore-card-btn" onClick={() => setHiringTeam(team)}>Ativar trial</button>
+                                <button className="ms-explore-card-btn" onClick={() => { void handleInstantTeamUpgrade(team); }}>Assinar em 1 clique</button>
                               )}
                             </article>
                           );
@@ -2222,7 +2247,7 @@ function SpaceContent() {
               onCategoryChange={setAgentCategory}
               getTeamCategory={getTeamCategory}
               onOpenTeam={openTeam}
-              onHireTeam={(team) => setHiringTeam(team)}
+              onHireTeam={(team) => { void handleInstantTeamUpgrade(team); }}
               checkoutFeedback={checkoutFeedback}
             />
           )}

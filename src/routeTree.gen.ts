@@ -26,6 +26,7 @@ import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.poli
 import { Route as LangTermosUsoRouteImport } from './routes/$lang.termos-uso'
 import { Route as ApiPublicGptActionRouteImport } from './routes/api/public/gpt-action'
 import { Route as ApiPublicEvolutionWebhookRouteImport } from './routes/api/public/evolution/webhook'
+import { Route as ApiPublicMercadopagoWebhookRouteImport } from './routes/api/public/mercadopago/webhook'
 import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -114,6 +115,12 @@ const ApiPublicEvolutionWebhookRoute =
     path: '/api/public/evolution/webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMercadopagoWebhookRoute =
+  ApiPublicMercadopagoWebhookRouteImport.update({
+    id: '/api/public/mercadopago/webhook',
+    path: '/api/public/mercadopago/webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
   id: '/api/public/stripe/webhook',
   path: '/api/public/stripe/webhook',
@@ -138,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/$lang/': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
+  '/api/public/mercadopago/webhook': typeof ApiPublicMercadopagoWebhookRoute
   '/api/public/stripe/webhook': typeof ApiPublicStripeWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -157,6 +165,7 @@ export interface FileRoutesByTo {
   '/$lang': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
+  '/api/public/mercadopago/webhook': typeof ApiPublicMercadopagoWebhookRoute
   '/api/public/stripe/webhook': typeof ApiPublicStripeWebhookRoute
 }
 export interface FileRoutesById {
@@ -178,6 +187,7 @@ export interface FileRoutesById {
   '/$lang/': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
+  '/api/public/mercadopago/webhook': typeof ApiPublicMercadopagoWebhookRoute
   '/api/public/stripe/webhook': typeof ApiPublicStripeWebhookRoute
 }
 export interface FileRouteTypes {
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/$lang/'
     | '/api/public/gpt-action'
     | '/api/public/evolution/webhook'
+    | '/api/public/mercadopago/webhook'
     | '/api/public/stripe/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/$lang'
     | '/api/public/gpt-action'
     | '/api/public/evolution/webhook'
+    | '/api/public/mercadopago/webhook'
     | '/api/public/stripe/webhook'
   id:
     | '__root__'
@@ -239,6 +251,7 @@ export interface FileRouteTypes {
     | '/$lang/'
     | '/api/public/gpt-action'
     | '/api/public/evolution/webhook'
+    | '/api/public/mercadopago/webhook'
     | '/api/public/stripe/webhook'
   fileRoutesById: FileRoutesById
 }
@@ -256,6 +269,7 @@ export interface RootRouteChildren {
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
   ApiPublicEvolutionWebhookRoute: typeof ApiPublicEvolutionWebhookRoute
+  ApiPublicMercadopagoWebhookRoute: typeof ApiPublicMercadopagoWebhookRoute
   ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
 }
 
@@ -380,6 +394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicEvolutionWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mercadopago/webhook': {
+      id: '/api/public/mercadopago/webhook'
+      path: '/api/public/mercadopago/webhook'
+      fullPath: '/api/public/mercadopago/webhook'
+      preLoaderRoute: typeof ApiPublicMercadopagoWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/stripe/webhook': {
       id: '/api/public/stripe/webhook'
       path: '/api/public/stripe/webhook'
@@ -420,18 +441,9 @@ const rootRouteChildren: RootRouteChildren = {
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
   ApiPublicEvolutionWebhookRoute: ApiPublicEvolutionWebhookRoute,
+  ApiPublicMercadopagoWebhookRoute: ApiPublicMercadopagoWebhookRoute,
   ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

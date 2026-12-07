@@ -3,6 +3,7 @@ import { createServiceClient, type AnyClient } from "../clients.server";
 import { userResponseFor } from "./shared/supabase-http.server";
 import { validateInfluencerPlanTiming } from "@/lib/influencer-quality-rules";
 import { generateChatWithFailover, shouldPreferGoogleAIStudio } from "@/lib/ai/ai-failover.server";
+import { acquireAiQuota, releaseAiQuota, settleAiQuota } from "@/lib/ai/usage-guard.server";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -213,12 +214,23 @@ export async function handler(req: Request): Promise<Response> {
       return json({ error: "Já existe um vídeo sendo preparado. Aguarde a conclusão antes de iniciar outro." }, 409);
     }
 
+    const quota = await acquireAiQuota(user.id, "influencer_plan");
+    if (!quota.ok) {
+      return json(
+        { error: quota.message, code: quota.code },
+        quota.code === "rate_limited" ? 429 : 402,
+      );
+    }
+
     const { data: campaign, error: insertError } = await admin
       .from("influencer_campaigns")
       .insert({ draft_id: draft.id, user_id: user.id, brief })
       .select("id")
       .single();
-    if (insertError || !campaign) throw insertError ?? new Error("campaign insert failed");
+    if (insertError || !campaign) {
+      await releaseAiQuota(quota.reservation);
+      throw insertError ?? new Error("campaign insert failed");
+    }
 
     try {
       const [productImage, referenceImage] = await Promise.all([
@@ -250,6 +262,7 @@ export async function handler(req: Request): Promise<Response> {
       ]);
       const plan = readPlan(result.content, brief.durationSeconds);
 
+      await settleAiQuota(quota.reservation, result.tokens || 1800);
       await admin
         .from("influencer_campaigns")
         .update({ status: "completed", plan, tokens_used: result.tokens, updated_at: new Date().toISOString() })
@@ -257,6 +270,7 @@ export async function handler(req: Request): Promise<Response> {
 
       return json({ campaignId: campaign.id, status: "completed", plan, demoMode: false });
     } catch (err) {
+      await releaseAiQuota(quota.reservation);
       const message = err instanceof Error ? err.message : "Falha inesperada ao preparar o vídeo.";
       await admin
         .from("influencer_campaigns")
