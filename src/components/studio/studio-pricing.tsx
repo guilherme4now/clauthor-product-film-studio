@@ -15,15 +15,34 @@ export function StudioPricing() {
             Planos &amp; Pacotes de Natal
           </p>
           <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.75rem]">
-            Fotos de estúdio + vídeo animado incluído.
+            Sem letra miúda: fotos de estúdio + vídeo pronto em minutos.
           </h2>
           <p className="mt-4 text-[15px] leading-relaxed text-zinc-400">
-            Todo plano já inclui Tokens para gerar seus álbuns e Créditos de Vídeo para animar suas fotos favoritas — e
-            você pode adicionar mais créditos de vídeo quando quiser.
+            Um ensaio fotográfico tradicional custa mais de <strong className="text-zinc-200">R$ 1.500</strong> e leva dias.
+            No Clauthor você cria dezenas de fotos profissionais sem marca d&apos;água e vídeos animados pelo preço de um almoço.
           </p>
         </div>
 
-        <div className="mt-14 grid items-stretch gap-5 lg:grid-cols-3">
+        {/* Visual, playful benefit comparison strip */}
+        <div className="mt-10 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B0D] px-5 py-4 text-center">
+            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">📸 Economia real</div>
+            <div className="mt-1 text-lg font-bold text-white">A partir de R$ 2,48 / foto</div>
+            <p className="mt-1 text-xs text-zinc-400">Até 95% mais barato que um estúdio físico</p>
+          </div>
+          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.05] px-5 py-4 text-center">
+            <div className="text-xs font-semibold uppercase tracking-wider text-emerald-400">⚡ Pronto na hora</div>
+            <div className="mt-1 text-lg font-bold text-white">1 foto → Álbum completo</div>
+            <p className="mt-1 text-xs text-zinc-300">Sem saber prompt, direto no celular ou PC</p>
+          </div>
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B0D] px-5 py-4 text-center">
+            <div className="text-xs font-semibold uppercase tracking-wider text-amber-400">🎬 Vídeo incluído</div>
+            <div className="mt-1 text-lg font-bold text-white">Foto + Reels 9:16 + Share</div>
+            <p className="mt-1 text-xs text-zinc-400">Baixe em HD ou envie direto no WhatsApp</p>
+          </div>
+        </div>
+
+        <div className="mt-10 grid items-stretch gap-5 lg:grid-cols-3">
           {PRICING_TIERS.map((tier) => (
             <article
               key={tier.id}

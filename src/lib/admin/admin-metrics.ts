@@ -34,9 +34,9 @@ const LEGACY_TAB_MAP: Record<string, AdminTabKey> = {
 };
 
 export const PLAN_PRICE: Record<string, number> = {
-  essential: 120,
-  scale: 397,
-  enterprise: 997,
+  essential: 97,
+  scale: 197,
+  enterprise: 497,
 };
 
 export type AdminAccountMetricRow = {

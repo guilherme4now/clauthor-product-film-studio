@@ -92,9 +92,9 @@ describe("admin helpers", () => {
     );
 
     expect(stats.activeSubs).toBe(2);
-    expect(stats.mrr).toBe(397 + 997);
-    expect(stats.arr).toBe((397 + 997) * 12);
-    expect(stats.arpu).toBe(Math.round((397 + 997) / 2));
+    expect(stats.mrr).toBe(197 + 497);
+    expect(stats.arr).toBe((197 + 497) * 12);
+    expect(stats.arpu).toBe(Math.round((197 + 497) / 2));
     expect(stats.canceledSubs).toBe(1);
     expect(stats.openTickets).toBe(1);
     expect(stats.resolvedTickets).toBe(1);
