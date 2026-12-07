@@ -783,6 +783,7 @@ export function SeasonalStudioPanel({
   const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
   const userEditedSelectionRef = useRef(false);
   const lastSelectionScopeRef = useRef<string>('');
+  const prevResultsCountRef = useRef(0);
 
   useEffect(() => {
     const scopeKey = `${activeAlbum?.id ?? ''}:${natalFilter}:${petFilter}`;
@@ -792,9 +793,44 @@ export function SeasonalStudioPanel({
     }
     if (!userEditedSelectionRef.current && lastSelectionScopeRef.current !== scopeKey) {
       lastSelectionScopeRef.current = scopeKey;
-      setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
+      // Honor scenes picked directly on the public /estudio gallery if present
+      let preselected: string[] = [];
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = window.sessionStorage.getItem('clauthor_preselected_scenes');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              const validIds = new Set(filteredScenes.map((s) => s.id));
+              preselected = parsed.filter((id): id is string => typeof id === 'string' && validIds.has(id)).slice(0, 15);
+              if (preselected.length > 0) {
+                window.sessionStorage.removeItem('clauthor_preselected_scenes');
+                userEditedSelectionRef.current = true;
+              }
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+      setSelectedSceneIds(
+        preselected.length > 0
+          ? preselected
+          : selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id),
+      );
     }
   }, [activeAlbum?.id, natalFilter, petFilter, filteredScenes]);
+
+  // Smoothly scroll to generated results on mobile/desktop as soon as the first art arrives
+  useEffect(() => {
+    const prev = prevResultsCountRef.current;
+    prevResultsCountRef.current = generatedResults.length;
+    if (prev === 0 && generatedResults.length > 0) {
+      window.setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    }
+  }, [generatedResults.length]);
 
   const isBusy = Boolean(generatingScene || packProgress);
   const activeFormatSpec = getStudioFormatSpec(outputFormat);
