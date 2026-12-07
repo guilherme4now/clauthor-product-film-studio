@@ -4,13 +4,9 @@ import { ArrowRight, ChevronRight, Clock, Play } from 'lucide-react';
 import { IconOrchestStack } from '@/components/studio/studio-icons';
 import { buildTeamTemplates, type TeamCopy, type TeamTemplate } from '@/lib/product-squads-data';
 import { useI18n } from '@/lib/i18n/provider';
+import { TimeDetailModal } from './time-detail-modal';
+import { TimeExecutionModal } from './time-execution-modal';
 
-const TimeDetailModal = lazy(() =>
-  import('./time-detail-modal').then((m) => ({ default: m.TimeDetailModal })),
-);
-const TimeExecutionModal = lazy(() =>
-  import('./time-execution-modal').then((m) => ({ default: m.TimeExecutionModal })),
-);
 const InfluencerWizard = lazy(() =>
   import('./influencer-wizard').then((m) => ({ default: m.InfluencerWizard })),
 );

@@ -171,7 +171,8 @@ export function StudioGallery() {
                   src={item.src}
                   alt={item.alt}
                   loading="lazy"
-                  className="h-auto w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                  decoding="async"
+                  className="min-h-[220px] h-auto w-full bg-zinc-900 object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                 />
                 <span className="absolute left-3 top-3 rounded-full border border-white/12 bg-[#070708]/75 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-200 backdrop-blur-md">
                   {item.subjectType === 'pet' ? 'Gato & Cachorro' : item.albumTheme}

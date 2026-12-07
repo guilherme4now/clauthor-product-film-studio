@@ -191,18 +191,11 @@ export function StudioConcept({ brief, concept, pieceCount, productSuggestion, c
             <LogIn className="h-4 w-4 text-[#E5484D]" aria-hidden="true" /> Entre na sua conta para gerar a proposta
           </p>
           <p className="mt-1 text-xs leading-relaxed text-zinc-400">O que você escreveu fica guardado enquanto você entra.</p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => void handleGoogle()}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#111] transition-opacity hover:opacity-90"
-            >
-              Continuar com Google
-            </button>
+          <div className="mt-3">
             <button
               type="button"
               onClick={() => setShowLogin(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/5"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#111] transition-opacity hover:opacity-90 sm:w-auto"
             >
               Entrar com e-mail ou WhatsApp
             </button>
