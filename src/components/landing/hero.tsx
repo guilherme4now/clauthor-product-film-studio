@@ -68,16 +68,16 @@ type HeroLocaleBundle = {
 const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
   'pt-BR': {
     solutions: [
-      { id: 'campaign', icon: IconSignalBeam, title: 'Criar campanha', description: 'Estratégia, criativos e próximos passos' },
-      { id: 'video', icon: IconFrame, title: 'Preparar vídeo & Reels', description: 'Roteiro, storyboard e vídeo 9:16 do produto' },
-      { id: 'launch', icon: IconOrbitalLaunch, title: 'Planejar lançamento', description: 'Do conceito à data de ir ao ar' },
-      { id: 'content', icon: IconScriptLine, title: 'Criar conteúdo', description: 'Posts, legendas e calendário editorial' },
-      { id: 'data', icon: IconBalanceBars, title: 'Analisar dados & ROI', description: 'Transformar números em decisões' },
-      { id: 'strategy', icon: IconCompassTarget, title: 'Montar estratégia', description: 'Caminho comercial do zero ao resultado' },
+      { id: 'studio', icon: IconFrame, title: 'Álbum de Natal & Fotos HD', description: 'Suba 1 foto e gere cenários de estúdio em minutos' },
+      { id: 'video', icon: IconOrbitalLaunch, title: 'Criar Reels em Lote (9:16)', description: 'Roteiro, visual e vídeo pronto para postar' },
+      { id: 'influencer', icon: IconSignalBeam, title: 'Vídeo Influencer IA', description: 'Apresentador realista vendendo seu produto' },
+      { id: 'campaign', icon: IconCompassTarget, title: 'Campanha & Anúncios', description: 'Copy, criativos e oferta prontos para converter' },
+      { id: 'commerce', icon: IconCommerceArc, title: 'Fechar Vendas no WhatsApp', description: 'Respostas humanas e contorno de objeções' },
+      { id: 'content', icon: IconScriptLine, title: 'Carrossel Viral', description: '8 a 10 slides salváveis para Instagram e LinkedIn' },
+      { id: 'data', icon: IconBalanceBars, title: 'Margem, Preço & Lucro', description: 'Cálculo de CPA máximo e precificação real' },
+      { id: 'landing', icon: IconGridCanvas, title: 'Oferta Irresistível & VSL', description: 'Promessa, bônus e página de alta conversão' },
       { id: 'presentation', icon: IconPrismDeck, title: 'Criar apresentação', description: 'Slides profissionais prontos para usar' },
-      { id: 'briefing', icon: IconBlueprintNode, title: 'Organizar briefing', description: 'Contexto estruturado para qualquer projeto' },
-      { id: 'landing', icon: IconGridCanvas, title: 'Criar página de vendas', description: 'Copy e estrutura de conversão' },
-      { id: 'commerce', icon: IconCommerceArc, title: 'Estratégia comercial', description: 'Prospecção, pitch e follow-up' },
+      { id: 'briefing', icon: IconBlueprintNode, title: 'Análise de Contratos', description: 'Riscos, cláusulas e pontos de negociação' },
     ],
     workflowSteps: [
       'Diretor Geral: “Objetivo definido. Plano estratégico montado.”',
@@ -86,18 +86,18 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
       'Analista Financeiro: “Margem e entrega revisadas. Pronto para aprovar.”',
     ],
     statusCycle: [
-      'Esperando o seu clique',
-      'Time criativo colaborando',
+      'Clique em uma solução para testar',
+      'Agentes trabalhando na solução',
       'Plano criado',
       'Criando textos, cenas e vídeos',
-      'Revisando a entrega',
+      'Revisando a entrega final',
     ],
     variants: [
       {
-        eyebrow: 'CLAUTHOR · ESTÚDIO CRIATIVO IA',
-        title: ['Com um clique,', 'seus agentes entram em ação.'],
-        description: 'Escolha o álbum de Natal ou o time ideal, envie sua foto e acompanhe cada entrega com revisão e aprovação em minutos.',
-        cta: 'Ver Álbum de Natal',
+        eyebrow: 'CLAUTHOR · SOLUÇÕES CRIATIVAS COM IA',
+        title: ['Escolha a solução,', 'receba pronto em minutos.'],
+        description: 'Fotos de Natal e produto em HD, Reels em lote, vídeos de Influencer e campanhas prontas — nossos agentes criam, você revisa e aprova com 1 clique.',
+        cta: 'Abrir Estúdio de Natal',
       },
     ],
     roster: [
@@ -384,7 +384,7 @@ export function Hero() {
             <div className="hero-solutions-team-visual public-dark-section" aria-hidden="true">
               <img src="/images/hero-clauthor-mascots.jpg" alt="Mascotes e identidade visual Clauthor" />
             </div>
-            <div className="hero-solutions-panel" aria-hidden="true">
+            <div className="hero-solutions-panel">
               <div className="hero-solutions-panel-top">
                 <span className="hero-solutions-panel-label">{bundle.ui.panelLabel}</span>
                 <span className={`hero-solutions-live ${phase !== 'idle' ? 'is-on' : ''}`}>
@@ -397,10 +397,15 @@ export function Hero() {
                   const isSelected = selectedSolution === i;
                   const isDimmed = selectedSolution !== null && !isSelected && phase !== 'idle';
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={sol.id}
-                      style={{ opacity: isDimmed ? 0.45 : 1, transition: 'opacity 0.25s ease' }}
-                      className={`hero-solutions-card ${isSelected ? 'is-selected' : ''} ${phase === 'processing' && isSelected ? 'is-processing' : ''} ${phase === 'done' && isSelected ? 'is-done' : ''}`}
+                      onClick={() => {
+                        setShowModal(true);
+                        handleSolutionPick(sol.id);
+                      }}
+                      style={{ opacity: isDimmed ? 0.55 : 1, transition: 'opacity 0.25s ease, border-color 0.2s ease, transform 0.2s ease', width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                      className={`hero-solutions-card is-clickable ${isSelected ? 'is-selected' : ''} ${phase === 'processing' && isSelected ? 'is-processing' : ''} ${phase === 'done' && isSelected ? 'is-done' : ''}`}
                     >
                       <div className="hero-solutions-card-icon">
                         <sol.icon size={16} />
@@ -423,7 +428,7 @@ export function Hero() {
                       {isSelected && phase === 'done' && (
                         <Check size={14} className="hero-solutions-check" />
                       )}
-                    </div>
+                    </button>
                   );
                 })}
               </div>

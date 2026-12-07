@@ -1,7 +1,5 @@
-
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { ArrowRight, ChevronRight, Clock, Play } from 'lucide-react';
-import { IconOrchestStack } from '@/components/studio/studio-icons';
+import { ArrowRight, ChevronRight, Play } from 'lucide-react';
 import { buildTeamTemplates, type TeamCopy, type TeamTemplate } from '@/lib/product-squads-data';
 import { useI18n } from '@/lib/i18n/provider';
 import { TimeDetailModal } from './time-detail-modal';
@@ -11,138 +9,235 @@ const InfluencerWizard = lazy(() =>
   import('./influencer-wizard').then((m) => ({ default: m.InfluencerWizard })),
 );
 
-const COMING_SOON_ACCENT = '#b91c1c';
+const CLAUTHOR_RED = '#E5484D';
 
-type ShowcaseStep = { title: string; text: string };
+type SolutionTab = 'featured' | 'visual' | 'sales' | 'business' | 'all';
+
+const FEATURED_IDS = new Set([
+  'squad-seasonal-studio',
+  'squad-reels-ia',
+  'squad-influencer-ia',
+  'squad-carrossel-viral',
+  'squad-war-room-ads',
+  'squad-closer-dm',
+]);
+
+const VISUAL_IDS = new Set([
+  'squad-seasonal-studio',
+  'squad-reels-ia',
+  'squad-influencer-ia',
+  'squad-carrossel-viral',
+  'squad-hooks-3s',
+]);
+
+const SALES_IDS = new Set([
+  'squad-marketing',
+  'squad-war-room-ads',
+  'squad-spy-concorrentes',
+  'squad-oferta-irresistivel',
+  'squad-closer-dm',
+  'squad-seo-organico',
+]);
+
+const BUSINESS_IDS = new Set([
+  'squad-atendimento-vip',
+  'squad-cfo-lucro',
+  'squad-juridico',
+]);
+
+/** Turns "Time de X" / "Time X" into direct solution-oriented titles for the minimalist Home. */
+function toSolutionTitle(rawName: string): string {
+  return rawName
+    .replace(/^Time de\s+/i, '')
+    .replace(/^Time\s+/i, '')
+    .replace(/^Equipo de\s+/i, '')
+    .replace(/^Equipo\s+/i, '')
+    .replace(/\s+Team$/i, '')
+    .trim();
+}
 
 export function TimeShowcase() {
-  const { t, raw } = useI18n();
+  const { locale, t, raw } = useI18n();
+  const [activeTab, setActiveTab] = useState<SolutionTab>('featured');
   const [detailTeam, setDetailTeam] = useState<TeamTemplate | null>(null);
   const [executionTeam, setExecutionTeam] = useState<TeamTemplate | null>(null);
   const [wizardTeam, setWizardTeam] = useState<TeamTemplate | null>(null);
 
-  const openTeam = (team: TeamTemplate) => {
-    if (team.usesReelsStudio) { window.location.assign('/space?view=reels'); return; }
-    if (team.usesWizard) setWizardTeam(team);
-    else setExecutionTeam(team);
+  const openSolution = (team: TeamTemplate) => {
+    if (team.id === 'squad-seasonal-studio') {
+      window.location.assign('/estudio');
+      return;
+    }
+    if (team.usesReelsStudio) {
+      window.location.assign('/space?view=reels');
+      return;
+    }
+    if (team.usesWizard) {
+      setWizardTeam(team);
+      return;
+    }
+    setExecutionTeam(team);
   };
 
-  const teams = useMemo(() => buildTeamTemplates(raw<Record<string, TeamCopy>>('teams')), [raw]);
-  const steps = raw<ShowcaseStep[]>('showcase.steps');
-  const formatTokens = (budget: number) =>
-    budget >= 1_000_000 ? t('showcase.millionWords', { count: budget / 1_000_000 }) : t('showcase.words', { count: budget });
+  const allReadySolutions = useMemo(() => {
+    const built = buildTeamTemplates(raw<Record<string, TeamCopy>>('teams'));
+    return built.filter((item) => !item.comingSoon);
+  }, [raw]);
 
-  const activeTeams = teams;
+  const visibleSolutions = useMemo(() => {
+    if (activeTab === 'featured') {
+      const featured = allReadySolutions.filter((s) => FEATURED_IDS.has(s.id));
+      const order = Array.from(FEATURED_IDS);
+      return featured.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    }
+    if (activeTab === 'visual') return allReadySolutions.filter((s) => VISUAL_IDS.has(s.id));
+    if (activeTab === 'sales') return allReadySolutions.filter((s) => SALES_IDS.has(s.id));
+    if (activeTab === 'business') return allReadySolutions.filter((s) => BUSINESS_IDS.has(s.id));
+    return allReadySolutions;
+  }, [activeTab, allReadySolutions]);
+
+  const copy = useMemo(() => {
+    if (locale === 'en') {
+      return {
+        eyebrow: 'READY SOLUTIONS',
+        title: 'What do you want to create or solve today?',
+        sub: 'Pick a ready solution below. Our AI agents handle strategy, creation, and review — you simply approve.',
+        tabs: [
+          { id: 'featured' as const, label: 'Highlights (6)' },
+          { id: 'visual' as const, label: 'Visual & Video' },
+          { id: 'sales' as const, label: 'Sales & Ads' },
+          { id: 'business' as const, label: 'Operations & Legal' },
+          { id: 'all' as const, label: `All ready (${allReadySolutions.length})` },
+        ],
+        ctaUse: 'Use solution',
+        ctaDetails: 'Details',
+        includedNote: 'Included in plans · Instant start',
+      };
+    }
+    if (locale === 'es') {
+      return {
+        eyebrow: 'SOLUCIONES LISTAS',
+        title: '¿Qué quieres crear o resolver hoy?',
+        sub: 'Elige una solución lista abajo. Nuestros agentes se encargan de crear y revisar — tú solo apruebas.',
+        tabs: [
+          { id: 'featured' as const, label: 'Destacados (6)' },
+          { id: 'visual' as const, label: 'Visual y Video' },
+          { id: 'sales' as const, label: 'Ventas y Ads' },
+          { id: 'business' as const, label: 'Gestión y Legal' },
+          { id: 'all' as const, label: `Todas listas (${allReadySolutions.length})` },
+        ],
+        ctaUse: 'Usar solución',
+        ctaDetails: 'Detalles',
+        includedNote: 'Incluido en los planes · Inicio inmediato',
+      };
+    }
+    return {
+      eyebrow: 'SOLUÇÕES PRONTAS',
+      title: 'O que você quer criar ou resolver hoje?',
+      sub: 'Escolha a solução pronta abaixo. Nossos agentes cuidam da criação, revisão e entrega — você só aprova em 1 clique.',
+      tabs: [
+        { id: 'featured' as const, label: 'Principais (6)' },
+        { id: 'visual' as const, label: 'Visual & Vídeo' },
+        { id: 'sales' as const, label: 'Vendas & Anúncios' },
+        { id: 'business' as const, label: 'Gestão & Jurídico' },
+        { id: 'all' as const, label: `Todas prontas (${allReadySolutions.length})` },
+      ],
+      ctaUse: 'Usar solução',
+      ctaDetails: 'Detalhes',
+      includedNote: 'Pronta para usar agora',
+    };
+  }, [locale, allReadySolutions.length]);
 
   return (
     <section className="section public-dark-section" id="times-showcase" style={{ background: 'var(--bg)' }}>
-      <div className="showcase-layout">
-        <div className="showcase-intro">
-          <p className="section-eyebrow">{t('showcase.eyebrow')}</p>
-          <h2 className="section-title">{t('showcase.title')}</h2>
-          <p className="section-sub">{t('showcase.sub')}</p>
-          <p className="time-showcase-hint">{t('showcase.hint')}</p>
-
-          <div className="showcase-intro-ctas">
-            <a href="#times-cards" className="btn-primary">
-              {t('showcase.explore')} <ArrowRight size={15} />
-            </a>
-            <a href="#times-cards" className="btn-ghost">
-              <IconOrchestStack size={15} /> {t('showcase.createOwn')}
-            </a>
+      <div className="section-inner">
+        <div className="solutions-header-minimal">
+          <div>
+            <p className="section-eyebrow">{copy.eyebrow}</p>
+            <h2 className="section-title">{copy.title}</h2>
+            <p className="section-sub">{copy.sub}</p>
           </div>
-
-          <div className="showcase-steps-compact">
-            {steps.map((step, index) => (
-              <div key={step.title} className="showcase-step-compact">
-                <span className="showcase-step-num">{index + 1}</span>
-                <div>
-                  <strong>{step.title}</strong>
-                  <span>{step.text}</span>
-                </div>
-              </div>
+          <div className="solutions-filter-tabs" role="tablist" aria-label={copy.eyebrow}>
+            {copy.tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                className={`solutions-filter-tab ${activeTab === tab.id ? 'is-active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {tab.label}
+              </button>
             ))}
           </div>
         </div>
 
-        <div className="showcase-cards" id="times-cards">
-          {activeTeams.map((team) => {
+        <div className="solutions-minimal-grid" id="times-cards">
+          {visibleSolutions.map((team) => {
             const Icon = team.icon;
-            const soon = Boolean(team.comingSoon);
+            const solutionTitle = toSolutionTitle(team.name);
+            const isHeroProduct =
+              team.id === 'squad-seasonal-studio' ||
+              team.id === 'squad-reels-ia' ||
+              team.id === 'squad-influencer-ia';
+
             return (
-              <div
+              <article
                 key={team.id}
-                className={`time-card time-product-card${soon ? ' time-card-coming' : ''}`}
-                style={{ ['--time-accent' as string]: team.accent }}
+                className={`solution-minimal-card ${isHeroProduct ? 'is-featured' : ''}`}
               >
-                <div className="time-card-top">
-                  <div
-                    className="time-product-icon"
-                    style={{ color: soon ? COMING_SOON_ACCENT : team.accent, opacity: 1 }}
-                  >
-                    <Icon size={22} />
+                <div className="solution-minimal-top">
+                  <div className="solution-minimal-icon" style={{ color: CLAUTHOR_RED }}>
+                    <Icon size={20} />
                   </div>
-                  {soon && <span className="time-custom-badge">{t('showcase.comingBadge')}</span>}
+                  <span className="solution-minimal-pill">
+                    {isHeroProduct ? 'Destaque' : copy.includedNote}
+                  </span>
                 </div>
-                <h3>{team.name}</h3>
+
+                <h3>{solutionTitle}</h3>
                 <p>{team.description}</p>
-                <div className="time-agents-preview">
-                  {team.agents.slice(0, 4).map((agent, i) => (
-                    <span key={i} className="time-agent-chip">{agent.name}</span>
-                  ))}
-                  {team.agents.length > 4 && <span className="time-agent-chip">+{team.agents.length - 4}</span>}
-                </div>
-                <div className="time-card-pricing">
-                  <div className="time-price-info">
-                    {team.usesReelsStudio ? (
-                      <><span className="time-price-label">NOVO · DISPONÍVEL PARA TESTE</span><div className="time-price-value"><strong>10</strong><small>agentes</small></div><span className="time-price-tokens">5 templates · Exportação 9:16</span></>
-                    ) : (
-                      <><span className="time-price-label">{t('showcase.from')}</span><div className="time-price-value"><small>R$</small><strong>{team.price}</strong><small>{t('showcase.perMonth')}</small></div><span className="time-price-tokens">{team.tokenBudget ? formatTokens(team.tokenBudget) : t('showcase.creditsApart')}</span></>
-                    )}
-                  </div>
-                </div>
-                <div className="time-card-actions">
+
+                <div className="solution-minimal-footer">
                   {team.landingPath ? (
                     <a className="time-card-btn" href={team.landingPath}>
-                      {t('showcase.learnMore')} <ChevronRight size={14} />
+                      {copy.ctaDetails} <ChevronRight size={14} />
                     </a>
                   ) : (
-                    <button className="time-card-btn" onClick={() => setDetailTeam(team)}>
-                      {t('showcase.learnMore')} <ChevronRight size={14} />
+                    <button
+                      type="button"
+                      className="time-card-btn"
+                      onClick={() => setDetailTeam(team)}
+                    >
+                      {copy.ctaDetails} <ChevronRight size={14} />
                     </button>
                   )}
-                  {soon ? (
-                    <span className="time-card-btn-primary time-card-btn-soon" aria-disabled="true">
-                      <span className="time-card-btn-icon"><Clock size={12} /></span>
-                      {t('showcase.comingText')}
-                    </span>
-                  ) : (
-                    <button className="time-card-btn-primary" onClick={() => openTeam(team)}>
-                      <span className="time-card-btn-icon"><Play size={12} fill="currentColor" /></span>
-                      {t('showcase.useTeam')}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="time-card-btn-primary"
+                    onClick={() => openSolution(team)}
+                  >
+                    <Play size={12} fill="currentColor" />
+                    {copy.ctaUse}
+                  </button>
                 </div>
-              </div>
+              </article>
             );
           })}
-          <div
-            className="time-card time-product-card time-card-coming"
-            style={{ ['--time-accent' as string]: COMING_SOON_ACCENT }}
-          >
-            <div className="time-card-top">
-              <div className="time-product-icon" style={{ color: COMING_SOON_ACCENT, opacity: 1 }}>
-                <Clock size={22} />
-              </div>
-              <span className="time-custom-badge">{t('showcase.comingBadge')}</span>
-            </div>
-            <h3>{t('showcase.coming.name')}</h3>
-            <p>{t('showcase.coming.description')}</p>
-            <div className="time-card-actions">
-              <span className="time-coming-soon-text">{t('showcase.comingText')}</span>
-            </div>
-          </div>
         </div>
+
+        {activeTab === 'featured' && allReadySolutions.length > 6 && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 28 }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setActiveTab('all')}
+            >
+              {t('showcase.explore')} ({allReadySolutions.length}) <ArrowRight size={15} />
+            </button>
+          </div>
+        )}
       </div>
 
       {detailTeam && (
@@ -152,7 +247,7 @@ export function TimeShowcase() {
             onClose={() => setDetailTeam(null)}
             onUseTeam={(s) => {
               setDetailTeam(null);
-              openTeam(s);
+              openSolution(s);
             }}
           />
         </Suspense>
