@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { createServiceClient } from "@/lib/backend/clients.server";
 import { SINGLE_ALBUM_OFFER } from "@/lib/billing/pricing-catalog";
 
 export type SingleAlbumPixResult =
@@ -54,9 +55,27 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
     }
 
     const asaasKey = process.env.ASAAS_API_KEY?.trim();
-    const mpToken =
+    let mpToken =
       process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim() ||
-      process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+      process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ||
+      "";
+
+    if (!mpToken) {
+      try {
+        const admin = createServiceClient();
+        const { data: cfgRow } = await admin
+          .from("api_keys_config")
+          .select("config_data")
+          .eq("id", "mercado_pago")
+          .maybeSingle();
+        const cfg = (cfgRow?.config_data ?? {}) as Record<string, unknown>;
+        if (typeof cfg.access_token === "string" && cfg.access_token.trim()) {
+          mpToken = cfg.access_token.trim();
+        }
+      } catch {
+        // fallback stays empty
+      }
+    }
 
     if (!asaasKey && !mpToken) {
       return {
@@ -66,13 +85,17 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
         postsCount: SINGLE_ALBUM_OFFER.postsCount,
         albumId: data.albumId,
         message:
-          "O pagamento via Pix ainda está sendo conectado no servidor (ASAAS_API_KEY ou MERCADOPAGO_ACCESS_TOKEN). Nenhuma cobrança foi gerada e seu álbum continua salvo.",
+          "O pagamento via Pix ainda está sendo conectado no servidor (cole o Access Token do Mercado Pago em Admin → APIs → Mercado Pago). Nenhuma cobrança foi gerada e seu álbum continua salvo.",
       };
     }
 
-    // Real Mercado Pago Pix payment creation when MERCADOPAGO_ACCESS_TOKEN is configured
+    // Real Mercado Pago Pix payment creation when MERCADO_PAGO_ACCESS_TOKEN is configured (Secrets or Admin APIs)
     if (mpToken) {
       try {
+        const publicBase = (
+          process.env.APP_PUBLIC_URL?.trim() || "https://clauthor.com"
+        ).replace(/\/+$/, "");
+
         const res = await fetch("https://api.mercadopago.com/v1/payments", {
           method: "POST",
           headers: {
@@ -84,6 +107,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             transaction_amount: SINGLE_ALBUM_OFFER.priceBrl,
             description: `Clauthor — Álbum (${SINGLE_ALBUM_OFFER.postsCount} postagens)`,
             payment_method_id: "pix",
+            notification_url: `${publicBase}/api/public/mercadopago/webhook`,
             payer: {
               email: user.email || `cliente-${user.id}@clauthor.app`,
             },

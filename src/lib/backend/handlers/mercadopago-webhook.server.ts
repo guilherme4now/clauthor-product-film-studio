@@ -24,9 +24,28 @@ export async function handler(req: Request): Promise<Response> {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
   }
 
-  const mpToken =
+  let mpToken =
     process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim() ||
-    process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+    process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ||
+    "";
+
+  if (!mpToken) {
+    try {
+      const adminClient = createServiceClient();
+      const { data: cfgRow } = await adminClient
+        .from("api_keys_config")
+        .select("config_data")
+        .eq("id", "mercado_pago")
+        .maybeSingle();
+      const cfg = (cfgRow?.config_data ?? {}) as Record<string, unknown>;
+      if (typeof cfg.access_token === "string" && cfg.access_token.trim()) {
+        mpToken = cfg.access_token.trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   if (!mpToken) {
     return Response.json({ error: "Mercado Pago token not configured" }, { status: 503 });
   }
