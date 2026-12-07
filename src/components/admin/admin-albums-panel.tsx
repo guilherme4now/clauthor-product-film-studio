@@ -521,21 +521,114 @@ export function AdminAlbumsPanel() {
         </div>
       )}
 
-      {/* Top action bar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="ds-badge ds-badge-success">Sincronização ao vivo: /estudio + Chat</span>
-          <span style={{ fontSize: 12, color: 'var(--text-3)' }}>
-            {albums.length} álbum(ns) · {albums.reduce((sum, a) => sum + a.scenes.length, 0)} cenários prontos
-          </span>
+      {/* Futuristic Minimalist Studio Cockpit Header */}
+      <div
+        style={{
+          borderRadius: 20,
+          border: '1px solid rgba(255,255,255,0.1)',
+          background:
+            'radial-gradient(ellipse 80% 100% at 0% 0%, rgba(229,72,77,0.12), transparent 55%), linear-gradient(180deg, rgba(15,15,22,0.96) 0%, rgba(8,8,12,0.98) 100%)',
+          padding: '18px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+          boxShadow: '0 20px 50px -24px rgba(0,0,0,0.85)',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#f87171' }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#E5484D', boxShadow: '0 0 10px #E5484D' }} />
+              CLAUTHOR STUDIO OS · LIVE SYNC (/ESTUDIO + CHAT)
+            </div>
+            <h3 style={{ margin: '5px 0 0', fontSize: 18, fontWeight: 600, letterSpacing: '-0.025em', color: '#f5f5f7' }}>
+              Central Futurista de Álbuns & Cenários 2K
+            </h3>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => void loadAlbums()} disabled={loading}>
+              <RefreshCw size={13} className={loading ? 'ms-spinner' : ''} /> Sincronizar
+            </button>
+            <button
+              type="button"
+              className="ds-btn ds-btn-primary ds-btn-sm"
+              onClick={openNewAlbumForm}
+              style={{ background: '#E5484D', borderColor: 'transparent', color: '#fff' }}
+            >
+              <FolderPlus size={14} /> Novo Álbum
+            </button>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => void loadAlbums()} disabled={loading}>
-            <RefreshCw size={13} className={loading ? 'ms-spinner' : ''} /> Atualizar
-          </button>
-          <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={openNewAlbumForm}>
-            <FolderPlus size={14} /> Novo Álbum
-          </button>
+
+        {/* Minimalist Telemetry Strip */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+          <div style={{ padding: '10px 14px', borderRadius: 14, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.025)' }}>
+            <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.52)' }}>Álbuns no Admin</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#ffffff', marginTop: 2 }}>{albums.length}</div>
+          </div>
+          <div style={{ padding: '10px 14px', borderRadius: 14, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.025)' }}>
+            <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.52)' }}>Publicados</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#4ade80', marginTop: 2 }}>
+              {albums.filter((a) => a.isPublished).length}
+            </div>
+          </div>
+          <div style={{ padding: '10px 14px', borderRadius: 14, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.025)' }}>
+            <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.52)' }}>Cenários HD</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#f5f5f7', marginTop: 2 }}>
+              {albums.reduce((sum, a) => sum + a.scenes.length, 0)}
+            </div>
+          </div>
+        </div>
+
+        {/* 1-Click Seasonal Album Templates */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+          <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: 600 }}>
+            Criar álbum rápido:
+          </span>
+          {(
+            [
+              { title: 'Dia das Mães', theme: 'Dia das Mães', badge: 'Sazonal', subjectType: 'mulher' as AlbumSubjectType },
+              { title: 'Páscoa & Chocolates', theme: 'Páscoa', badge: 'Comercial', subjectType: 'produto' as AlbumSubjectType },
+              { title: 'Dia dos Namorados', theme: 'Namorados', badge: 'Romântico', subjectType: 'familia' as AlbumSubjectType },
+              { title: 'Retrato Corporativo LinkedIn', theme: 'Corporativo', badge: 'Executivo', subjectType: 'homem' as AlbumSubjectType },
+              { title: 'Black Friday & Ofertas', theme: 'Black Friday', badge: 'Alta Conversão', subjectType: 'produto' as AlbumSubjectType },
+            ] as const
+          ).map((tpl) => (
+            <button
+              key={tpl.title}
+              type="button"
+              onClick={() => {
+                setEditingAlbumId(null);
+                setAlbumDraft({
+                  title: `Álbum ${tpl.title}`,
+                  subtitle: `Cenários exclusivos de ${tpl.title} com fotorrealismo 2K`,
+                  theme: tpl.theme,
+                  badge: tpl.badge,
+                  subjectType: tpl.subjectType,
+                  showInEstudio: true,
+                  showInChat: true,
+                  isPublished: false,
+                });
+                setAlbumFormOpen(true);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '5px 11px',
+                borderRadius: 999,
+                border: '1px solid rgba(255,255,255,0.12)',
+                background: 'rgba(255,255,255,0.04)',
+                color: '#e4e4e7',
+                fontSize: 11.5,
+                fontWeight: 500,
+                cursor: 'pointer',
+              }}
+            >
+              <Plus size={11} /> {tpl.title}
+            </button>
+          ))}
         </div>
       </div>
 
