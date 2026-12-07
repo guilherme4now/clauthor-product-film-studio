@@ -405,6 +405,39 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
 
+      if (integrationId === "postiz") {
+        const apiKey = env("POSTIZ_API_KEY")?.trim() || readCfg("api_key");
+        const rawUrl = (env("POSTIZ_API_URL")?.trim() || readCfg("api_url") || "https://api.postiz.com/public/v1").replace(/\/+$/, "");
+        if (!apiKey) {
+          const msg = "POSTIZ_API_KEY não configurada. Cole sua API Key no Admin → APIs ou nos Secrets do servidor.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        try {
+          const resp = await fetch(`${rawUrl}/integrations`, {
+            headers: { Authorization: apiKey },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!resp.ok) {
+            const msg = `Postiz respondeu HTTP ${resp.status}. Verifique a API Key e a URL (${rawUrl}).`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+          const channels = await resp.json().catch(() => []);
+          const count = Array.isArray(channels) ? channels.length : 0;
+          const msg = count > 0
+            ? `Postiz conectado! ${count} canal(is) social(is) pronto(s) para publicar e agendar.`
+            : "Postiz conectado com sucesso! Agora conecte pelo menos 1 rede social dentro do painel do Postiz.";
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+          return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch {
+          const msg = `Não foi possível alcançar a API do Postiz em ${rawUrl}. Verifique a URL e tente novamente.`;
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "error", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
+
       const requiredFieldsMap: Record<string, Array<{ envKey: string; cfgKey: string }>> = {
         asaas: [{ envKey: "ASAAS_API_KEY", cfgKey: "api_key" }],
         mercado_pago: [{ envKey: "MERCADO_PAGO_ACCESS_TOKEN", cfgKey: "access_token" }],

@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowLeft,
   Baby,
+  CalendarClock,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -30,6 +31,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { shareImageNatively } from '@/lib/studio/native-share';
+import { PostizScheduleModal } from '@/components/studio/postiz-schedule-modal';
 import { ViralReferralCard } from '@/components/studio/viral-referral-card';
 import {
   renderFreeChristmasReel,
@@ -497,6 +499,12 @@ export function SeasonalStudioPanel({
   const lightboxTouchStartX = useRef<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [postizTarget, setPostizTarget] = useState<{
+    imageUrl: string;
+    title: string;
+    caption: string;
+    filename: string;
+  } | null>(null);
 
   useEffect(() => {
     if (lightboxIdx === null || generatedResults.length === 0) return;
@@ -2408,6 +2416,32 @@ export function SeasonalStudioPanel({
                                 WhatsApp / Instagram
                               </button>
                             )}
+                            {!focusedArt.watermarked && (
+                              <button
+                                type="button"
+                                className="seas-fmt-dl-btn"
+                                onClick={() =>
+                                  setPostizTarget({
+                                    imageUrl: focusedArt.imageUrl,
+                                    title: focusedArt.scene.title,
+                                    caption: buildReadyCaption(
+                                      focusedArt.scene.title,
+                                      focusedArt.category,
+                                      activeStageFormat,
+                                    ),
+                                    filename: `clauthor-${focusedArt.scene.id}.png`,
+                                  })
+                                }
+                                title="Publicar agora ou agendar nas redes sociais via Postiz (Instagram, TikTok, LinkedIn, YouTube, X, Threads, Pinterest)"
+                                style={{
+                                  borderColor: 'rgba(139, 92, 246, 0.45)',
+                                  color: '#ddd6fe',
+                                }}
+                              >
+                                <CalendarClock size={11} />
+                                Agendar (Postiz)
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -3172,6 +3206,15 @@ export function SeasonalStudioPanel({
               </div>
             )}
           </section>
+
+      <PostizScheduleModal
+        open={Boolean(postizTarget)}
+        onClose={() => setPostizTarget(null)}
+        imageUrl={postizTarget?.imageUrl ?? ''}
+        title={postizTarget?.title ?? ''}
+        initialCaption={postizTarget?.caption ?? ''}
+        filename={postizTarget?.filename}
+      />
     </div>
   );
 }
