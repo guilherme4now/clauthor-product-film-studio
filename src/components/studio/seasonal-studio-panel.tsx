@@ -1277,6 +1277,72 @@ export function SeasonalStudioPanel({
     void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
   };
 
+  // Auto-handoff from /estudio Express 3-Step Flow: restore photo + category and start generating 15 photos automatically
+  const expressAutoGenRef = useRef<{ ready: boolean; fired: boolean; targetSubject?: SubjectCategory }>({
+    ready: false,
+    fired: false,
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || expressAutoGenRef.current.fired) return;
+    try {
+      const raw = window.sessionStorage.getItem('clauthor_express_upload_v1');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        dataUrl?: string;
+        mime?: string;
+        subject?: SubjectCategory;
+        albumId?: string;
+        autoGenerate?: boolean;
+      };
+      if (!parsed.dataUrl || !parsed.dataUrl.startsWith('data:image/')) return;
+      const commaIdx = parsed.dataUrl.indexOf(',');
+      if (commaIdx < 0) return;
+      const base64 = parsed.dataUrl.slice(commaIdx + 1);
+      const mime = parsed.mime || 'image/jpeg';
+
+      window.sessionStorage.removeItem('clauthor_express_upload_v1');
+
+      if (parsed.albumId) {
+        setSelectedAlbumId(parsed.albumId);
+      }
+      if (parsed.subject) {
+        setSubject(parsed.subject);
+        if (parsed.subject !== 'pet') {
+          setNatalFilter(parsed.subject as 'produto' | 'mulher' | 'homem' | 'bebe');
+        }
+      }
+      setUploadedMime(mime);
+      setUploadedPreview(parsed.dataUrl);
+      setUploadedBase64(base64);
+
+      if (parsed.autoGenerate) {
+        expressAutoGenRef.current = {
+          ready: true,
+          fired: false,
+          targetSubject: parsed.subject,
+        };
+      }
+    } catch {
+      // ignore storage parse errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const state = expressAutoGenRef.current;
+    if (!state.ready || state.fired) return;
+    if (!uploadedBase64 || filteredScenes.length === 0 || isBusy) return;
+    // Wait until subject/filter matches targetSubject (if non-pet) so the 15 picked scenes belong to the chosen category
+    if (state.targetSubject && state.targetSubject !== 'pet' && natalFilter !== state.targetSubject) {
+      return;
+    }
+    state.fired = true;
+    state.ready = false;
+    window.setTimeout(() => {
+      void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
+    }, 180);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, filteredScenes.length, natalFilter, isBusy]);
+
   const toggleSceneInPack = (sceneId: string) => {
     userEditedSelectionRef.current = true;
     setSelectedSceneIds((prev) => {

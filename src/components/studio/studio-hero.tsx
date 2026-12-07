@@ -1,159 +1,421 @@
+import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import Link from '@/lib/next-compat/link';
-import { TRUST_ITEMS } from '@/lib/studio-content';
+import {
+  ArrowRight,
+  Baby,
+  Camera,
+  Check,
+  Loader2,
+  Package,
+  PawPrint,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  User,
+} from 'lucide-react';
+import { QuickAccountModal } from '@/components/auth/quick-account-modal';
+import { supabase } from '@/lib/supabase';
+import { NATAL_ALBUM_ID, PET_ALBUM_ID } from '@/lib/studio/albums-catalog';
+import {
+  createCompactPreviewDataUrl,
+  saveStudioAlbumDraft,
+} from '@/lib/onboarding/unified-session';
 
-const CHRISTMAS_SHOWCASE = [
+export type ExpressSubjectId = 'pet' | 'bebe' | 'homem' | 'mulher' | 'produto';
+
+interface ExpressOption {
+  id: ExpressSubjectId;
+  label: string;
+  subtitle: string;
+  uploadHint: string;
+  thumb: string;
+  albumId: string;
+  icon: typeof PawPrint;
+}
+
+const EXPRESS_OPTIONS: ExpressOption[] = [
   {
-    src: '/images/christmas/natal-produto-bengala-serum.jpg',
-    alt: 'Produto em cenário natalino de estúdio criado no Clauthor Estúdio',
-    tag: 'Produto · Natal',
+    id: 'pet',
+    label: 'Pet',
+    subtitle: 'Gato ou cachorro',
+    uploadHint: 'Foto nítida do rostinho do seu pet bem iluminado e de frente.',
+    thumb: '/images/pets/pet-bengalas-neve-cachorro.jpg',
+    albumId: PET_ALBUM_ID,
+    icon: PawPrint,
   },
   {
-    src: '/images/pets/pet-bengalas-neve-cachorro.jpg',
-    alt: 'Cachorro em retrato natalino de estúdio com neve e bengalas',
-    tag: 'Pet · Cachorro',
+    id: 'bebe',
+    label: 'Bebê',
+    subtitle: 'Menino ou menina',
+    uploadHint: 'Foto clara e de frente do rostinho do bebê, sem filtros pesados.',
+    thumb: '/images/christmas/natal-bebe-negro-meu-primeiro-natal.jpg',
+    albumId: NATAL_ALBUM_ID,
+    icon: Baby,
   },
   {
-    src: '/images/pets/pet-bolas-natal-gato.jpg',
-    alt: 'Gato em retrato natalino rodeado por enfeites dourados e vermelhos',
-    tag: 'Pet · Gato',
+    id: 'homem',
+    label: 'Homem',
+    subtitle: 'Ensaio masculino',
+    uploadHint: 'Selfie ou retrato nítido de frente com boa iluminação no rosto.',
+    thumb: '/images/christmas/natal-homem-boneco-neve-alpes.jpg',
+    albumId: NATAL_ALBUM_ID,
+    icon: User,
   },
   {
-    src: '/images/christmas/natal-produto-bandeja-prateada-gorro.jpg',
-    alt: 'Embalagem original preservada em campanha editorial de Natal',
-    tag: 'Campanha · Natal',
+    id: 'mulher',
+    label: 'Mulher',
+    subtitle: 'Ensaio feminino',
+    uploadHint: 'Selfie ou retrato nítido de frente com boa luz e rosto visível.',
+    thumb: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg',
+    albumId: NATAL_ALBUM_ID,
+    icon: User,
+  },
+  {
+    id: 'produto',
+    label: 'Seu Produto',
+    subtitle: 'Foto comercial HD',
+    uploadHint: 'Foto nítida do produto com o rótulo legível e boa iluminação.',
+    thumb: '/images/christmas/natal-produto-bengala-serum.jpg',
+    albumId: NATAL_ALBUM_ID,
+    icon: Package,
   },
 ];
 
+export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
+
 export function StudioHero() {
+  const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(null);
+  const [photoDataUrl, setPhotoDataUrl] = useState<string>('');
+  const [photoMime, setPhotoMime] = useState<string>('image/jpeg');
+  const [photoName, setPhotoName] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string>('');
+  const [preparing, setPreparing] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadStepRef = useRef<HTMLDivElement | null>(null);
+  const generateStepRef = useRef<HTMLDivElement | null>(null);
+
+  const activeOption = EXPRESS_OPTIONS.find((o) => o.id === selectedId) ?? null;
+
+  const handleSelectOption = (opt: ExpressOption) => {
+    setSelectedId(opt.id);
+    setUploadError('');
+    window.setTimeout(() => {
+      uploadStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 90);
+  };
+
+  const handleFileChange = async (file: File | null | undefined) => {
+    if (!file) return;
+    setUploadError('');
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Envie um arquivo de imagem (JPG, PNG ou WebP).');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setUploadError('A imagem deve ter no máximo 15 MB.');
+      return;
+    }
+
+    setPreparing(true);
+    try {
+      const compactUrl = await createCompactPreviewDataUrl(file, 1400);
+      if (!compactUrl) {
+        setUploadError('Não foi possível ler essa imagem. Tente outra foto da galeria.');
+        return;
+      }
+      const mimeMatch = /^data:([^;]+);base64,/.exec(compactUrl);
+      setPhotoDataUrl(compactUrl);
+      setPhotoMime(mimeMatch?.[1] || file.type || 'image/jpeg');
+      setPhotoName(file.name || 'foto-cliente.jpg');
+      window.setTimeout(() => {
+        generateStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    } catch {
+      setUploadError('Não foi possível ler essa imagem. Tente outra foto da galeria.');
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const persistExpressDraftAndRedirect = () => {
+    if (!activeOption || !photoDataUrl) return;
+    try {
+      window.sessionStorage.setItem(
+        EXPRESS_UPLOAD_STORAGE_KEY,
+        JSON.stringify({
+          dataUrl: photoDataUrl,
+          mime: photoMime,
+          fileName: photoName,
+          subject: activeOption.id,
+          albumId: activeOption.albumId,
+          autoGenerate: true,
+          createdAt: Date.now(),
+        }),
+      );
+    } catch {
+      // sessionStorage quota fallback handled by unified session below
+    }
+
+    saveStudioAlbumDraft({
+      albumId: activeOption.albumId,
+      stage: 'config',
+      typeId: activeOption.id,
+      typeTitle: activeOption.label,
+      imageCount: 15,
+      uploadedImageDataUrl: photoDataUrl,
+      uploadedImageName: photoName,
+    });
+
+    const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.id)}&autogen=1`;
+    window.location.assign(targetUrl);
+  };
+
+  const handleGenerateClick = async () => {
+    if (!activeOption || !photoDataUrl) return;
+    setPreparing(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.user) {
+        persistExpressDraftAndRedirect();
+        return;
+      }
+      setShowAuthModal(true);
+    } catch {
+      setShowAuthModal(true);
+    } finally {
+      setPreparing(false);
+    }
+  };
+
   return (
-    <section id="topo" className="relative overflow-hidden border-b border-white/[0.06] pt-28 pb-20 sm:pt-36 lg:pt-40 lg:pb-28">
+    <section
+      id="topo"
+      className="relative overflow-hidden border-b border-white/[0.06] pt-24 pb-16 sm:pt-28 lg:pt-32 lg:pb-20"
+    >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(255,255,255,0.055),transparent_70%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(229,72,77,0.12),transparent_72%)]"
       />
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16">
-        <div>
-          <motion.p
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45 }}
-            className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-400"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
-            Edição Especial · Álbum de Natal
-          </motion.p>
-
-          <motion.h1
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.06 }}
-            className="mt-6 font-[family-name:var(--font-sora)] text-[2.45rem] font-semibold leading-[1.06] tracking-[-0.035em] text-[#F5F5F7] sm:text-[3.4rem] lg:text-[3.9rem]"
-          >
-            Neste Natal, uma foto
-            <span className="block text-zinc-500">vira um álbum de cinema.</span>
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.12 }}
-            className="mt-7 max-w-lg text-[15px] leading-[1.7] text-zinc-400 sm:text-base"
-          >
-            Envie uma foto simples do seu produto, da sua família ou do seu pet (gato ou cachorro). Nosso estúdio monta
-            seu álbum completo de Natal preservando cada detalhe real.
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.18 }}
-            className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center"
-          >
-            <Link
-              href="/space?view=studio&album=natal"
-              className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-[#070708] transition-all duration-200 hover:-translate-y-0.5 hover:bg-zinc-200 active:translate-y-0"
-            >
-              Criar meu álbum de Natal
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-            </Link>
-            <a
-              href="#galeria"
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/14 bg-white/[0.02] px-6 py-3.5 text-sm font-medium text-zinc-200 transition-colors duration-200 hover:border-white/30 hover:bg-white/[0.06] hover:text-white"
-            >
-              Ver cenários prontos
-              <ArrowUpRight className="h-4 w-4 opacity-60" aria-hidden="true" />
-            </a>
-          </motion.div>
-
-          <motion.ul
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.26 }}
-            className="mt-12 grid grid-cols-1 gap-4 border-t border-white/[0.08] pt-7 sm:grid-cols-3"
-          >
-            {TRUST_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <li key={item.label} className="flex items-center gap-2.5 text-[13px] font-medium text-zinc-300">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-300">
-                    <Icon size={14} strokeWidth={1.4} />
-                  </span>
-                  {item.label}
-                </li>
-              );
-            })}
-          </motion.ul>
-        </div>
-
-        {/* Verified Christmas editorial showcase — Produtos + Pets (Gato & Cachorro) */}
+      <div className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+        {/* Progress pill + clear direct headline */}
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, delay: 0.14 }}
-          className="grid grid-cols-2 gap-3.5 sm:gap-4"
+          transition={{ duration: 0.45 }}
+          className="text-center"
         >
-          <div className="flex flex-col gap-3.5 sm:gap-4">
-            {[CHRISTMAS_SHOWCASE[0], CHRISTMAS_SHOWCASE[2]].map((shot) => (
-              <figure
-                key={shot.src}
-                className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0E0E10]"
-              >
-                <img
-                  src={shot.src}
-                  alt={shot.alt}
-                  loading="eager"
-                  className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
-                />
-                <figcaption className="absolute bottom-3 left-3 rounded-full border border-white/15 bg-[#070708]/75 px-2.5 py-1 text-[11px] font-medium tracking-wide text-zinc-200 backdrop-blur-md">
-                  {shot.tag}
-                </figcaption>
-              </figure>
-            ))}
+          <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
+            Clauthor Estúdio · 15 fotos em alta qualidade
+          </p>
+
+          <h1 className="mx-auto mt-5 max-w-3xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.12] tracking-[-0.035em] text-[#F5F5F7] sm:text-[2.75rem] lg:text-[3.1rem]">
+            Crie álbum de Pet, Bebê, Homem, Mulher ou do seu Produto
+          </h1>
+
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-zinc-400 sm:text-base">
+            Escolha abaixo, envie 1 foto com boa qualidade e receba <strong className="text-white">15 imagens prontas</strong> em minutos.
+          </p>
+        </motion.div>
+
+        {/* STEP 1 — Instant Category Picker */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.08 }}
+          className="mt-8 rounded-3xl border border-white/10 bg-[#0B0B0F]/90 p-4 shadow-2xl sm:p-6"
+        >
+          <div className="flex items-center justify-between gap-2 pb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] text-xs font-bold text-white">
+                1
+              </span>
+              <span className="text-sm font-semibold text-white sm:text-base">
+                Escolha abaixo o tipo de álbum
+              </span>
+            </div>
+            {activeOption && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+                <Check className="h-3 w-3" /> {activeOption.label}
+              </span>
+            )}
           </div>
 
-          <div className="flex flex-col gap-3.5 pt-8 sm:gap-4 sm:pt-10">
-            {[CHRISTMAS_SHOWCASE[1], CHRISTMAS_SHOWCASE[3]].map((shot) => (
-              <figure
-                key={shot.src}
-                className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0E0E10]"
-              >
-                <img
-                  src={shot.src}
-                  alt={shot.alt}
-                  loading="eager"
-                  className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
-                />
-                <figcaption className="absolute bottom-3 left-3 rounded-full border border-white/15 bg-[#070708]/75 px-2.5 py-1 text-[11px] font-medium tracking-wide text-zinc-200 backdrop-blur-md">
-                  {shot.tag}
-                </figcaption>
-              </figure>
-            ))}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5 sm:gap-3">
+            {EXPRESS_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const isSelected = selectedId === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSelectOption(opt)}
+                  aria-pressed={isSelected}
+                  className={`group relative flex flex-col overflow-hidden rounded-2xl border text-left transition-all duration-200 ${
+                    isSelected
+                      ? 'border-[#E5484D] bg-[#E5484D]/12 ring-2 ring-[#E5484D]/40'
+                      : 'border-white/10 bg-white/[0.025] hover:border-white/30 hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-zinc-900">
+                    <img
+                      src={opt.thumb}
+                      alt={opt.label}
+                      loading="eager"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                    {isSelected && (
+                      <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] text-white shadow-md">
+                        <Check className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between p-2.5 sm:p-3">
+                    <div className="flex items-center gap-1.5">
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-[#E5484D]" />
+                      <strong className="text-xs font-semibold text-white sm:text-sm">
+                        {opt.label}
+                      </strong>
+                    </div>
+                    <span className="mt-0.5 text-[11px] text-zinc-400">{opt.subtitle}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* STEP 2 — Instant High-Quality Photo Upload */}
+          {activeOption && (
+            <div
+              ref={uploadStepRef}
+              className="mt-6 border-t border-white/10 pt-6"
+            >
+              <div className="flex items-center justify-between gap-2 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] text-xs font-bold text-white">
+                    2
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-white sm:text-base">
+                      Me envie uma imagem com boa qualidade
+                    </p>
+                    <p className="text-xs text-zinc-400">{activeOption.uploadHint}</p>
+                  </div>
+                </div>
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleFileChange(e.target.files?.[0])}
+              />
+
+              {!photoDataUrl ? (
+                <button
+                  type="button"
+                  disabled={preparing}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-white/20 bg-white/[0.025] px-5 py-8 text-center transition-all hover:border-[#E5484D]/70 hover:bg-[#E5484D]/[0.05]"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E5484D]/15 text-[#E5484D]">
+                    {preparing ? (
+                      <Loader2 className="h-6 w-6 animate-spin" />
+                    ) : (
+                      <Camera className="h-6 w-6" />
+                    )}
+                  </span>
+                  <div>
+                    <span className="block text-sm font-semibold text-white sm:text-base">
+                      {preparing ? 'Preparando sua foto...' : 'Toque aqui para enviar sua foto'}
+                    </span>
+                    <span className="mt-1 block text-xs text-zinc-400">
+                      JPG, PNG ou WebP · Celular ou computador · Foto nítida = resultado perfeito
+                    </span>
+                  </div>
+                </button>
+              ) : (
+                <div
+                  ref={generateStepRef}
+                  className="flex flex-col gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <img
+                      src={photoDataUrl}
+                      alt="Foto enviada"
+                      className="h-20 w-20 shrink-0 rounded-xl border border-white/15 object-cover shadow-lg"
+                    />
+                    <div>
+                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                        <Sparkles className="h-3.5 w-3.5" /> Foto recebida em alta qualidade!
+                      </div>
+                      <p className="mt-1 text-sm font-semibold text-white sm:text-base">
+                        Vou gerar <span className="text-[#ff6b70]">15 fotos</span> do seu álbum de {activeOption.label}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-zinc-300 underline underline-offset-2 hover:text-white"
+                      >
+                        <RefreshCw className="h-3 w-3" /> Trocar imagem
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={preparing}
+                    onClick={() => void handleGenerateClick()}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#E5484D] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#E5484D]/25 transition-all hover:-translate-y-0.5 hover:bg-[#d63d42] disabled:opacity-60 sm:w-auto sm:shrink-0"
+                  >
+                    {preparing ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                    Gerar minhas 15 fotos
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
+              {uploadError && (
+                <p className="mt-2 text-xs font-medium text-red-400">{uploadError}</p>
+              )}
+            </div>
+          )}
+
+          {/* Subtle trust footer inside card */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/[0.07] pt-4 text-[11.5px] text-zinc-400">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Conta rápida (WhatsApp ou E-mail + Senha)
+            </span>
+            <span>·</span>
+            <span>15 cenários prontos em HD</span>
+            <span>·</span>
+            <a href="#galeria" className="text-zinc-200 underline underline-offset-2 hover:text-white">
+              Ver exemplos prontos ↓
+            </a>
           </div>
         </motion.div>
       </div>
+
+      {/* Fast Account Modal (WhatsApp or Email + Password only) */}
+      <QuickAccountModal
+        open={showAuthModal}
+        source="album"
+        albumLabel={activeOption ? `Álbum de Natal · ${activeOption.label} (15 fotos)` : 'Álbum de Natal (15 fotos)'}
+        onClose={() => setShowAuthModal(false)}
+        onSuccess={() => {
+          setShowAuthModal(false);
+          persistExpressDraftAndRedirect();
+        }}
+      />
     </section>
   );
 }
