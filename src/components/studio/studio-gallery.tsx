@@ -65,6 +65,7 @@ export function StudioGallery() {
     const list: DisplayScene[] = [];
     for (const album of albums) {
       for (const scene of album.scenes) {
+        if (scene.subjectType === 'familia') continue;
         const key = scene.storagePath || scene.src;
         if (seen.has(key)) continue;
         seen.add(key);

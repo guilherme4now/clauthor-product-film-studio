@@ -256,7 +256,6 @@ const SUBJECT_OPTIONS: Array<{
   { id: 'produto', label: 'Produto (Pacote Completo)', hint: 'Dispara todos os cenários com seu produto', icon: Package },
   { id: 'mulher', label: 'Mulher (Ensaio Natal)', hint: 'Substitui pela sua foto nos cenários femininos', icon: User },
   { id: 'homem', label: 'Homem (Ensaio Natal)', hint: 'Substitui pela sua foto nos cenários masculinos', icon: User },
-  { id: 'familia', label: 'Família / Casal', hint: 'Casais, pais e filhos, retratos', icon: Users },
   { id: 'pet', label: 'Pets (Gato ou Cachorro)', hint: 'Substitui pelo seu pet mantendo cada detalhe', icon: PawPrint },
   { id: 'bebe', label: 'Bebê', hint: 'Ensaio temático e campanhas infantis', icon: Baby },
 ];
@@ -753,13 +752,15 @@ export function SeasonalStudioPanel({
       if (petFilter === 'all') return albumScenes;
       return albumScenes.filter((scene) => !scene.referenceSpecies || scene.referenceSpecies === petFilter);
     }
-    if (activeAlbum?.id === NATAL_ALBUM_ID && natalFilter !== 'all') {
-      return albumScenes.filter((scene) => {
+    if (activeAlbum?.id === NATAL_ALBUM_ID) {
+      const visibleNatalScenes = albumScenes.filter((scene) => scene.subjectType !== 'familia');
+      if (natalFilter === 'all') return visibleNatalScenes;
+      return visibleNatalScenes.filter((scene) => {
         if (natalFilter === 'produto') return scene.subjectType === 'produto';
         if (natalFilter === 'mulher') return scene.subjectType === 'mulher';
         if (natalFilter === 'homem') return scene.subjectType === 'homem';
         if (natalFilter === 'bebe') return scene.subjectType === 'bebe';
-        return scene.subjectType === 'familia';
+        return false;
       });
     }
     return albumScenes;
@@ -1597,8 +1598,7 @@ export function SeasonalStudioPanel({
                         { id: 'mulher', label: `Mulher (${albumScenes.filter((s) => s.subjectType === 'mulher').length})` },
                         { id: 'homem', label: `Homem (${albumScenes.filter((s) => s.subjectType === 'homem').length})` },
                         { id: 'bebe', label: `Bebês (${albumScenes.filter((s) => s.subjectType === 'bebe').length})` },
-                        { id: 'familia', label: `Família (${albumScenes.filter((s) => s.subjectType === 'familia').length})` },
-                        { id: 'all', label: `Todos (${albumScenes.length})` },
+                        { id: 'all', label: `Todos (${albumScenes.filter((s) => s.subjectType !== 'familia').length})` },
                       ] as const
                     ).map((f) => (
                       <button
@@ -3233,11 +3233,7 @@ export function SeasonalStudioPanel({
                         id: 'bebe',
                         label: `Bebês (${albumScenes.filter((s) => s.subjectType === 'bebe').length})`,
                       },
-                      {
-                        id: 'familia',
-                        label: `Família (${albumScenes.filter((s) => s.subjectType === 'familia').length})`,
-                      },
-                      { id: 'all', label: `Todos (${albumScenes.length})` },
+                      { id: 'all', label: `Todos (${albumScenes.filter((s) => s.subjectType !== 'familia').length})` },
                     ] as const
                   ).map((f) => (
                     <button
