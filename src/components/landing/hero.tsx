@@ -382,7 +382,7 @@ export function Hero() {
             transition={{ duration: 0.65, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="hero-solutions-team-visual public-dark-section" aria-hidden="true">
-              <img src="/images/carousel/carousel-ad-creative-director.jpg" alt="Direção criativa Clauthor" />
+              <img src="/images/hero-clauthor-mascots.jpg" alt="Mascotes e identidade visual Clauthor" />
             </div>
             <div className="hero-solutions-panel" aria-hidden="true">
               <div className="hero-solutions-panel-top">
