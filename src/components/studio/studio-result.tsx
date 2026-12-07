@@ -240,7 +240,10 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
 
           <div className="space-y-5 rounded-3xl border border-white/10 bg-[#111]/80 p-5 sm:p-6">
             <div>
-              <p className="text-sm font-semibold text-white">Duração do vídeo</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-white">Duração do vídeo</p>
+                <span className="text-[11px] font-medium text-emerald-400">Valor único · escolha a duração</span>
+              </div>
               <div className="mt-3 grid grid-cols-3 gap-2">
                 {STUDIO_VIDEO_DURATIONS.map((d) => (
                   <button

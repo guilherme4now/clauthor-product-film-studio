@@ -34,6 +34,22 @@ body {
     touch-action: manipulation;
   }
 
+  /* 2b. Compact floating Chat IA launcher on mobile so it never overlaps cards */
+  .cl-unified-chat-root {
+    right: 12px !important;
+    bottom: 14px !important;
+  }
+  .cl-unified-chat-launcher {
+    padding: 12px !important;
+    border-radius: 999px !important;
+    min-width: 48px !important;
+    min-height: 48px !important;
+    justify-content: center !important;
+  }
+  .cl-unified-chat-launcher-copy {
+    display: none !important;
+  }
+
   /* 3. Space Dashboard Mobile App-Like Bottom Dock */
   .cl-mobile-app-dock {
     position: fixed;

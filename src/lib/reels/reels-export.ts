@@ -123,17 +123,27 @@ function drawBanner(
   const boxX = (canvasWidth - boxWidth) / 2;
   const scaleFactor = canvasWidth / 360;
   const fontSize = Math.max(18, Math.round(banner.fontSize * scaleFactor * 0.72));
-  const boxHeight = Math.max(48, Math.round(banner.height * scaleFactor * 0.72));
+  const minBoxHeight = Math.max(48, Math.round(banner.height * scaleFactor * 0.72));
+
+  context.save();
+  context.font = `700 ${fontSize}px ${banner.fontFamily}, sans-serif`;
+  const maxTextWidth = Math.max(120, boxWidth - 48);
+  const lines = wrapText(context, banner.text.trim(), maxTextWidth);
+  const lineHeight = Math.round(fontSize * 1.24);
+  const padY = Math.round(fontSize * 0.65);
+  const boxHeight = Math.max(minBoxHeight, lines.length * lineHeight + padY * 2);
   const centerY = (canvasHeight * banner.verticalPosition) / 100;
   const boxY = Math.max(16, Math.min(canvasHeight - boxHeight - 16, centerY - boxHeight / 2));
 
-  context.save();
   if (banner.animation === 'fade') {
     const fadeProgress = Math.min(1, Math.max(0.15, (elapsed - (banner.startTime || 0)) / 0.35));
     context.globalAlpha = fadeProgress;
   }
   context.save();
   context.globalAlpha *= banner.backgroundOpacity / 100;
+  context.shadowColor = 'rgba(0,0,0,0.42)';
+  context.shadowBlur = 18;
+  context.shadowOffsetY = 6;
   context.fillStyle = banner.backgroundColor;
   context.beginPath();
   context.roundRect(boxX, boxY, boxWidth, boxHeight, banner.borderRadius);
@@ -158,8 +168,42 @@ function drawBanner(
       : banner.align === 'right'
         ? boxX + boxWidth - 24
         : canvasWidth / 2;
-  context.fillText(banner.text, textX, boxY + boxHeight / 2, boxWidth - 40);
+  const totalTextHeight = lines.length * lineHeight;
+  const firstLineY = boxY + (boxHeight - totalTextHeight) / 2 + lineHeight / 2;
+  lines.forEach((line, idx) => {
+    context.fillText(line, textX, firstLineY + idx * lineHeight);
+  });
   context.restore();
+}
+
+/** Shares an exported Reels video natively on iOS/Android (WhatsApp, Instagram) or falls back to download. */
+export async function shareReelsVideoBlob(
+  blob: Blob,
+  filename: string,
+  title: string,
+): Promise<'shared' | 'downloaded'> {
+  const mime = blob.type || 'video/webm';
+  const file = new File([blob], filename, { type: mime });
+  if (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof navigator.canShare === 'function' &&
+    navigator.canShare({ files: [file] })
+  ) {
+    await navigator.share({
+      title,
+      text: `${title} · criado no Clauthor Estúdio`,
+      files: [file],
+    });
+    return 'shared';
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return 'downloaded';
 }
 
 function signaturePosition(design: ReelsDesign, canvasWidth: number, canvasHeight: number): { x: number; y: number; align: CanvasTextAlign } {

@@ -17,7 +17,7 @@ import { searchAudiovisualReferences } from '@/lib/reels/reels-references.functi
 import type { WebReferenceResult } from '@/lib/reels/reels-references.server';
 import { requestCloudRender } from '@/lib/reels/reels-render.functions';
 import { evaluateReelsQuality, QUALITY_LABELS, type ReelsQuality } from '@/lib/reels/reels-quality';
-import { renderReelsExport } from '@/lib/reels/reels-export';
+import { renderReelsExport, shareReelsVideoBlob } from '@/lib/reels/reels-export';
 import {
   defaultBanner, defaultDesign, emptyBrandKit, isVideo, REELS_AGENTS, REELS_BUCKET, REELS_LAYOUTS, REELS_STATUSES,
   REELS_TEAM_NAME, statusLabel, templateLayout, EMPTY_BRIEF,
@@ -876,8 +876,18 @@ export function ReelsStudio({
       ]);
       await persistProject({ ...saved, export_path: exportPath, cover_path: coverPath, export_mime_type: result.mimeType });
       await logActivities([{ projectId: saved.id, member: 'Editor de Vídeo', task: 'Exportou o Reel em 9:16', result: `720 × 1280 · ${saved.duration_seconds}s · ${result.extension.toUpperCase()}` }]);
-      downloadBlob(result.blob, `${safeFileName(saved.title)}.${result.extension}`);
-      setNotice({ type: 'success', text: 'Reel exportado e salvo no projeto. O download já começou.' });
+      const delivery = await shareReelsVideoBlob(
+        result.blob,
+        `${safeFileName(saved.title)}.${result.extension}`,
+        saved.title,
+      );
+      setNotice({
+        type: 'success',
+        text:
+          delivery === 'shared'
+            ? 'Reel exportado, salvo no projeto e pronto para compartilhar no WhatsApp/Instagram.'
+            : 'Reel exportado e salvo no projeto. O download já começou.',
+      });
     } catch {
       setNotice({ type: 'error', text: 'Não foi possível exportar este arquivo. Tente com um vídeo MP4 ou WebM.' });
     } finally { setExporting(false); }
