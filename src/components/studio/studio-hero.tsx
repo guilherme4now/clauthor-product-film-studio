@@ -102,7 +102,7 @@ export function StudioHero() {
     setSelectedId(opt.id);
     setUploadError('');
     window.setTimeout(() => {
-      uploadStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      uploadStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 90);
   };
 
@@ -120,6 +120,28 @@ export function StudioHero() {
 
     setPreparing(true);
     try {
+      // Validate real minimum image resolution so tiny/blurry images are caught honestly
+      const dimensions = await new Promise<{ w: number; h: number }>((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve({ w: img.naturalWidth, h: img.naturalHeight });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error('invalid_image'));
+        };
+        img.src = objectUrl;
+      });
+
+      if (dimensions.w < 200 || dimensions.h < 200) {
+        setUploadError(
+          `Esta imagem é muito pequena (${dimensions.w}×${dimensions.h}px). Envie uma foto mais nítida (mínimo 200×200px) para o rosto/produto ficar perfeito.`,
+        );
+        return;
+      }
+
       const compactUrl = await createCompactPreviewDataUrl(file, 1400);
       if (!compactUrl) {
         setUploadError('Não foi possível ler essa imagem. Tente outra foto da galeria.');
@@ -130,7 +152,7 @@ export function StudioHero() {
       setPhotoMime(mimeMatch?.[1] || file.type || 'image/jpeg');
       setPhotoName(file.name || 'foto-cliente.jpg');
       window.setTimeout(() => {
-        generateStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        generateStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 120);
     } catch {
       setUploadError('Não foi possível ler essa imagem. Tente outra foto da galeria.');
@@ -207,13 +229,13 @@ export function StudioHero() {
           transition={{ duration: 0.45 }}
           className="text-center"
         >
-          <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
-            Clauthor Estúdio · 15 fotos em alta qualidade
+          <p className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-zinc-300 sm:text-[11px]">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E5484D]" aria-hidden="true" />
+            Álbum de Natal · 15 fotos em HD
           </p>
 
-          <h1 className="mx-auto mt-5 max-w-3xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.12] tracking-[-0.035em] text-[#F5F5F7] sm:text-[2.75rem] lg:text-[3.1rem]">
-            Crie álbum de Pet, Bebê, Homem, Mulher ou do seu Produto
+          <h1 className="mx-auto mt-4 max-w-3xl font-[family-name:var(--font-sora)] text-[1.85rem] font-semibold leading-[1.12] tracking-[-0.035em] text-[#F5F5F7] sm:text-[2.75rem] lg:text-[3.1rem]">
+            Crie álbum de Natal de Pet, Bebê, Homem, Mulher ou do seu Produto
           </h1>
 
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-zinc-400 sm:text-base">
@@ -226,7 +248,7 @@ export function StudioHero() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.08 }}
-          className="mt-8 rounded-3xl border border-white/10 bg-[#0B0B0F]/90 p-4 shadow-2xl sm:p-6"
+          className="mt-7 rounded-3xl border border-white/10 bg-[#0B0B0F]/90 p-4 shadow-2xl sm:p-6"
         >
           <div className="flex items-center justify-between gap-2 pb-4">
             <div className="flex items-center gap-2.5">
@@ -248,6 +270,7 @@ export function StudioHero() {
             {EXPRESS_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const isSelected = selectedId === opt.id;
+              const isFullRowMobile = opt.id === 'produto';
               return (
                 <button
                   key={opt.id}
@@ -255,6 +278,8 @@ export function StudioHero() {
                   onClick={() => handleSelectOption(opt)}
                   aria-pressed={isSelected}
                   className={`group relative flex flex-col overflow-hidden rounded-2xl border text-left transition-all duration-200 ${
+                    isFullRowMobile ? 'col-span-2 sm:col-span-1' : ''
+                  } ${
                     isSelected
                       ? 'border-[#E5484D] bg-[#E5484D]/12 ring-2 ring-[#E5484D]/40'
                       : 'border-white/10 bg-white/[0.025] hover:border-white/30 hover:bg-white/[0.05]'

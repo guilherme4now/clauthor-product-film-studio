@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { StudioNavbar } from "@/components/studio/studio-navbar";
 import { StudioHero } from "@/components/studio/studio-hero";
-import { StudioCreator } from "@/components/studio/studio-creator";
 import { StudioGallery } from "@/components/studio/studio-gallery";
 import { StudioIdentity } from "@/components/studio/studio-identity";
 import { StudioHowItWorks } from "@/components/studio/studio-how-it-works";
@@ -15,7 +14,7 @@ export const Route = createFileRoute("/estudio")({
   head: () =>
     buildSimpleHead(
       "Clauthor Estúdio | Álbum de Natal com 1 Foto",
-      "Transforme 1 foto do seu produto, da sua família ou do seu pet em um álbum de Natal com acabamento de estúdio e fidelidade real.",
+      "Transforme 1 foto do seu produto, pet, bebê, homem ou mulher em um álbum de Natal com 15 fotos em alta qualidade.",
     ),
   component: EstudioPage,
 });
@@ -25,7 +24,6 @@ function EstudioPage() {
     <main className="studio-page min-h-screen scroll-smooth antialiased">
       <StudioNavbar />
       <StudioHero />
-      <StudioCreator />
       <StudioGallery />
       <StudioIdentity />
       <StudioHowItWorks />

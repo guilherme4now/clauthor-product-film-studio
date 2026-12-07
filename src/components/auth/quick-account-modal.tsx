@@ -118,16 +118,16 @@ export function QuickAccountModal({
     mode === "login"
       ? "Que bom ter você de volta"
       : isAlbumFlow
-        ? "Suas artes estão prontas! Vamos salvar suas criações?"
+        ? "Crie sua conta rápida para gerar suas 15 fotos"
         : "Crie sua conta em segundos";
 
   const subtitle =
     mode === "login"
       ? isAlbumFlow
-        ? "Entre para abrir seu álbum exatamente de onde você parou."
+        ? "Entre para abrir seu álbum e gerar suas 15 fotos agora."
         : "Entre na sua conta para continuar com o plano escolhido."
       : isAlbumFlow
-        ? "Crie sua conta em poucos segundos e continue de onde parou."
+        ? "Só WhatsApp ou E-mail + senha (10 segundos). Você já entra com sua foto pronta para gerar o álbum."
         : "Cadastro rápido para seguir direto para a ativação do seu plano.";
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
