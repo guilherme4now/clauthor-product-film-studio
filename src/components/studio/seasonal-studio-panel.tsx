@@ -30,6 +30,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { shareImageNatively } from '@/lib/studio/native-share';
+import { ViralReferralCard } from '@/components/studio/viral-referral-card';
 import {
   renderFreeChristmasReel,
   type FreeChristmasReelResult,
@@ -2508,6 +2509,9 @@ export function SeasonalStudioPanel({
                             )}
                           </div>
                         )}
+
+                        {/* Viral Referral Loop right at the peak "wow" moment */}
+                        <ViralReferralCard compact />
 
                         {/* Album Photo → Animated Video Module (2 Video Credits) */}
                         <div

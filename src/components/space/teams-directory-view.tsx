@@ -334,14 +334,33 @@ export function TeamsDirectoryView({
               );
             })()}
 
-          {availableList.length > 0 && (
-            <section className="min-section" aria-label="Times disponíveis">
-              <div className="min-section-label">Disponíveis</div>
-              <div className="min-team-grid">
-                {availableList.map((team) => renderCard(team, "available"))}
-              </div>
-            </section>
-          )}
+          {availableList.length > 0 && (() => {
+            const growthTeams = availableList.filter((t) => getTeamCategory(t.id) !== "legal");
+            const corpTeams = availableList.filter((t) => getTeamCategory(t.id) === "legal");
+            const shouldSplit = category === "all" && growthTeams.length > 0 && corpTeams.length > 0;
+            return (
+              <section className="min-section" aria-label="Times disponíveis">
+                <div className="min-section-label">Disponíveis</div>
+                {shouldSplit ? (
+                  <>
+                    <div className="min-team-grid">
+                      {growthTeams.map((team) => renderCard(team, "available"))}
+                    </div>
+                    <div className="min-section-label" style={{ marginTop: 18 }}>
+                      Gestão Empresarial
+                    </div>
+                    <div className="min-team-grid">
+                      {corpTeams.map((team) => renderCard(team, "available"))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="min-team-grid">
+                    {availableList.map((team) => renderCard(team, "available"))}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
 
           {comingSoonList.length > 0 && (
             <section className="min-section" aria-label="Próximos lançamentos">
