@@ -494,6 +494,8 @@ export function SeasonalStudioPanel({
   const [galleryView, setGalleryView] = useState<'cinema' | 'grid'>('cinema');
   const [activeResultIdx, setActiveResultIdx] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [lightboxZoom, setLightboxZoom] = useState<1 | 2>(1);
+  const [showBeforeAfter, setShowBeforeAfter] = useState(false);
   const [refLightboxIdx, setRefLightboxIdx] = useState<number | null>(null);
   const showcaseTrackRef = useRef<HTMLDivElement | null>(null);
   const lightboxTouchStartX = useRef<number | null>(null);
@@ -2315,21 +2317,100 @@ export function SeasonalStudioPanel({
                     </div>
                     <div className="seas-cinema-layout">
                       <div className="seas-cinema-viewer">
-                        <BeforeAfterSlider
-                          beforeSrc={focusedArt.beforePreview || focusedArt.scene.src}
-                          afterSrc={focusedArt.imageUrl}
-                          alt={focusedArt.scene.title}
-                          beforeLabel={
-                            focusedArt.beforePreview && focusedArt.beforePreview !== focusedArt.scene.src
-                              ? focusedArt.category === 'pet'
-                                ? 'Antes · Seu pet'
-                                : 'Antes · Original'
-                              : 'Cenário base'
-                          }
-                          format={activeStageFormat}
-                          mode="stage"
-                          onExpand={() => setLightboxIdx(safeIdx)}
-                        />
+                        {showBeforeAfter ? (
+                          <BeforeAfterSlider
+                            beforeSrc={focusedArt.beforePreview || focusedArt.scene.src}
+                            afterSrc={focusedArt.imageUrl}
+                            alt={focusedArt.scene.title}
+                            beforeLabel={
+                              focusedArt.beforePreview && focusedArt.beforePreview !== focusedArt.scene.src
+                                ? focusedArt.category === 'pet'
+                                  ? 'Antes · Seu pet'
+                                  : 'Antes · Original'
+                                : 'Cenário base'
+                            }
+                            format={activeStageFormat}
+                            mode="stage"
+                            onExpand={() => {
+                              setLightboxZoom(1);
+                              setLightboxIdx(safeIdx);
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLightboxZoom(1);
+                              setLightboxIdx(safeIdx);
+                            }}
+                            aria-label="Abrir imagem em alta qualidade com zoom"
+                            title="Clique para abrir em tela cheia e dar zoom HD"
+                            style={{
+                              position: 'relative',
+                              display: 'block',
+                              width: '100%',
+                              padding: 0,
+                              border: '1px solid rgba(255,255,255,0.12)',
+                              borderRadius: 18,
+                              overflow: 'hidden',
+                              background: '#09090d',
+                              cursor: 'zoom-in',
+                            }}
+                          >
+                            <img
+                              src={focusedArt.imageUrl}
+                              alt={focusedArt.scene.title}
+                              decoding="sync"
+                              draggable={!focusedArt.watermarked}
+                              onContextMenu={focusedArt.watermarked ? (e) => e.preventDefault() : undefined}
+                              style={{
+                                display: 'block',
+                                width: '100%',
+                                maxHeight: '70vh',
+                                objectFit: 'contain',
+                                background: '#09090d',
+                              }}
+                            />
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: 12,
+                                left: 12,
+                                padding: '4px 10px',
+                                borderRadius: 999,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                letterSpacing: '0.04em',
+                                background: 'rgba(7,7,10,0.78)',
+                                border: '1px solid rgba(255,255,255,0.18)',
+                                color: '#f8fafc',
+                                backdropFilter: 'blur(8px)',
+                              }}
+                            >
+                              HD · {focusedSpec.width}×{focusedSpec.height}
+                            </span>
+                            <span
+                              style={{
+                                position: 'absolute',
+                                bottom: 12,
+                                right: 12,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                padding: '5px 11px',
+                                borderRadius: 999,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                background: 'rgba(7,7,10,0.82)',
+                                border: '1px solid rgba(255,255,255,0.2)',
+                                color: '#fff',
+                                backdropFilter: 'blur(8px)',
+                              }}
+                            >
+                              <Maximize2 size={12} /> Clique para zoom HD
+                            </span>
+                          </button>
+                        )}
                         <div className="seas-cinema-nav-row">
                           <button
                             type="button"
@@ -2360,10 +2441,27 @@ export function SeasonalStudioPanel({
                           </button>
                           <button
                             type="button"
+                            className="seas-fmt-dl-btn"
+                            onClick={() => setShowBeforeAfter((v) => !v)}
+                            aria-pressed={showBeforeAfter}
+                            title={showBeforeAfter ? 'Mostrar só a foto final limpa em HD' : 'Ativar comparação Antes / Depois'}
+                            style={{
+                              borderColor: showBeforeAfter ? 'rgba(229, 72, 77, 0.55)' : 'rgba(255,255,255,0.16)',
+                              color: showBeforeAfter ? '#fecaca' : '#e2e8f0',
+                            }}
+                          >
+                            <SlidersHorizontal size={12} />
+                            {showBeforeAfter ? 'Ocultar Antes/Depois' : 'Antes / Depois'}
+                          </button>
+                          <button
+                            type="button"
                             className="seas-cinema-arrow"
-                            onClick={() => setLightboxIdx(safeIdx)}
+                            onClick={() => {
+                              setLightboxZoom(1);
+                              setLightboxIdx(safeIdx);
+                            }}
                             aria-label="Ampliar em tela cheia"
-                            title="Ampliar em tela cheia"
+                            title="Ampliar em tela cheia com zoom HD"
                           >
                             <Maximize2 size={14} />
                           </button>
@@ -2946,16 +3044,34 @@ export function SeasonalStudioPanel({
                 <div className="seas-lightbox-panel" onClick={(e) => e.stopPropagation()}>
                   <div className="seas-lightbox-top">
                     <span className="seas-lightbox-counter">
-                      {String(safeLbIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')}
+                      {String(safeLbIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')} · HD {lbSpec.width}×{lbSpec.height}
                     </span>
-                    <button
-                      type="button"
-                      className="seas-lightbox-close"
-                      onClick={() => setLightboxIdx(null)}
-                      aria-label="Fechar visualização"
-                    >
-                      <X size={18} />
-                    </button>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="seas-fmt-dl-btn"
+                        onClick={() => setLightboxZoom((z) => (z === 1 ? 2 : 1))}
+                        aria-pressed={lightboxZoom === 2}
+                        style={{
+                          borderColor: lightboxZoom === 2 ? 'rgba(229, 72, 77, 0.65)' : 'rgba(255,255,255,0.2)',
+                          color: '#fff',
+                        }}
+                      >
+                        <Maximize2 size={12} />
+                        {lightboxZoom === 2 ? 'Ajustar à tela (1x)' : 'Zoom HD (2x)'}
+                      </button>
+                      <button
+                        type="button"
+                        className="seas-lightbox-close"
+                        onClick={() => {
+                          setLightboxZoom(1);
+                          setLightboxIdx(null);
+                        }}
+                        aria-label="Fechar visualização"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="seas-lightbox-stage">
@@ -2963,7 +3079,10 @@ export function SeasonalStudioPanel({
                       <button
                         type="button"
                         className="seas-lightbox-nav is-prev"
-                        onClick={goPrev}
+                        onClick={() => {
+                          setLightboxZoom(1);
+                          goPrev();
+                        }}
                         aria-label="Foto anterior"
                       >
                         <ChevronLeft size={22} />
@@ -2973,12 +3092,27 @@ export function SeasonalStudioPanel({
                     <div
                       className="seas-lightbox-frame"
                       onContextMenu={currentLbArt.watermarked ? (e) => e.preventDefault() : undefined}
+                      style={{
+                        overflow: lightboxZoom === 2 ? 'auto' : 'hidden',
+                        maxHeight: '78vh',
+                        maxWidth: '92vw',
+                      }}
                     >
                       <img
                         src={currentLbArt.imageUrl}
                         alt={currentLbArt.scene.title}
+                        decoding="sync"
                         className="seas-lightbox-img"
                         draggable={!currentLbArt.watermarked}
+                        onClick={() => setLightboxZoom((z) => (z === 1 ? 2 : 1))}
+                        title={lightboxZoom === 2 ? 'Clique para voltar ao tamanho normal' : 'Clique para dar zoom 2x em alta definição'}
+                        style={{
+                          cursor: lightboxZoom === 2 ? 'zoom-out' : 'zoom-in',
+                          width: lightboxZoom === 2 ? '185%' : undefined,
+                          maxWidth: lightboxZoom === 2 ? 'none' : undefined,
+                          maxHeight: lightboxZoom === 2 ? 'none' : '76vh',
+                          transition: 'width 0.18s ease',
+                        }}
                       />
                     </div>
 
@@ -2986,7 +3120,10 @@ export function SeasonalStudioPanel({
                       <button
                         type="button"
                         className="seas-lightbox-nav is-next"
-                        onClick={goNext}
+                        onClick={() => {
+                          setLightboxZoom(1);
+                          goNext();
+                        }}
                         aria-label="Próxima foto"
                       >
                         <ChevronRight size={22} />
