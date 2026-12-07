@@ -232,7 +232,7 @@
   },
   "squad-war-room-ads": {
     "name": "Time de War Room de Anúncios",
-    "description": "Suba 1 vídeo ou foto do produto e gere múltiplos ângulos psicológicos, faixas de oferta e formatos (9:16, 4:5, 1:1) prontos para testar.",
+    "description": "Gera múltiplos ângulos psicológicos, ganchos de alto CTR, quebra de objeções e copies prontas para testar em Meta Ads e TikTok Ads.",
     "agents": [
       { "name": "Psicólogo de Consumo", "role": "Gatilhos e desejos" },
       { "name": "Caçador de Objeções", "role": "Quebra de resistência" },
@@ -240,10 +240,10 @@
       { "name": "Designer de Faixas", "role": "Chamadas visuais e formatos" },
       { "name": "Auditor de Ads", "role": "Compliance Meta e TikTok" }
     ],
-    "briefingExample": "Quero 5 variações de anúncio para meu produto testando dor, desejo, prova social e urgência em 9:16 e 4:5.",
-    "howItWorks": "O time cria múltiplos ângulos de anúncio a partir de uma única mídia, aplica faixas de chamada e exporta versões prontas para teste A/B no chat.",
-    "examples": ["5 variações de anúncio para Reels Ads", "Comparativo de ganchos para tráfego pago", "Adaptação 9:16 e 4:5 para Meta Ads"],
-    "executionSteps": ["Mídia recebida", "Ângulos psicológicos", "Ganchos e faixas", "Variações", "Exportação"]
+    "briefingExample": "Quero 5 variações de anúncio para meu produto testando dor, desejo, prova social e urgência para Meta e TikTok Ads.",
+    "howItWorks": "O time cria múltiplos ângulos de anúncio, roteiros de gancho, textos de faixa e copies auditadas prontas para teste A/B.",
+    "examples": ["5 variações de anúncio para Reels Ads", "Comparativo de ganchos para tráfego pago", "Copies e roteiros para Meta Ads"],
+    "executionSteps": ["Briefing recebido", "Ângulos psicológicos", "Ganchos e copies", "Auditoria Ads", "Entrega"]
   },
   "squad-product-film": {
     "name": "Time de Product Film Cinematográfico",
@@ -371,7 +371,7 @@
   },
   "squad-carrossel-viral": {
     "name": "Time Carrossel Viral (Instagram & LinkedIn)",
-    "description": "Transforma qualquer ideia, áudio ou link em carrosséis salváveis de 8 a 10 slides com capa magnética e legenda de alto engajamento.",
+    "description": "Transforma qualquer ideia ou tema em carrosséis visuais salváveis de até 10 slides com capa magnética, design pronto e legenda de alto engajamento.",
     "agents": [
       { "name": "Curador de Capa", "role": "Título impossível de ignorar" },
       { "name": "Arquiteto de Slides", "role": "Ritmo visual slide a slide" },

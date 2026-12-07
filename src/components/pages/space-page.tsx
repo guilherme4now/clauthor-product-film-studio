@@ -1214,6 +1214,14 @@ function SpaceContent() {
       setView('studio');
       return;
     }
+    if (team.id === 'squad-carrossel-viral') {
+      addConversationMessage(
+        'assistant',
+        'O Estúdio de Carrossel Visual está aberto. Digite o tema e gere seus slides prontos para baixar e postar.',
+      );
+      setView('creatives');
+      return;
+    }
     if (team.usesWizard) {
       addConversationMessage('assistant', 'O Time de Influencer IA está aberto no chat. Envie a foto do produto para começar.');
       setInfluencerStep(0);

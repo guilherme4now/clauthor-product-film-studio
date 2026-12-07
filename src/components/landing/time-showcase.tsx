@@ -68,6 +68,10 @@ export function TimeShowcase() {
       window.location.assign('/estudio');
       return;
     }
+    if (team.id === 'squad-carrossel-viral') {
+      window.location.assign('/space?view=creatives');
+      return;
+    }
     if (team.usesReelsStudio) {
       window.location.assign('/space?view=reels');
       return;
@@ -180,7 +184,8 @@ export function TimeShowcase() {
             const isHeroProduct =
               team.id === 'squad-seasonal-studio' ||
               team.id === 'squad-reels-ia' ||
-              team.id === 'squad-influencer-ia';
+              team.id === 'squad-influencer-ia' ||
+              team.id === 'squad-carrossel-viral';
 
             return (
               <article
