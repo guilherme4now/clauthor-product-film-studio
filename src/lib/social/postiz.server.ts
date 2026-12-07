@@ -12,14 +12,36 @@ import {
 export interface PostizConfig {
   apiUrl: string;
   apiKey: string;
+  source: 'admin' | 'user';
 }
 
-/** Loads Postiz credentials: server secrets first, Admin api_keys_config second. Never leaks to browser. */
-export async function loadPostizConfig(): Promise<PostizConfig | null> {
+export interface PostizUserOverride {
+  userApiKey?: string;
+  userApiUrl?: string;
+}
+
+/** Verifies admin permission exclusively through the protected user_roles table. */
+async function isUserAdmin(userId: string): Promise<boolean> {
+  try {
+    const admin = createServiceClient();
+    const { data } = await admin
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .eq('role', 'admin')
+      .limit(1);
+    return Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Loads the global Admin Postiz credentials (Secrets first, api_keys_config second). */
+async function loadAdminPostizConfig(): Promise<PostizConfig | null> {
   const envKey = env('POSTIZ_API_KEY')?.trim();
   const envUrl = normalizePostizBaseUrl(env('POSTIZ_API_URL'));
   if (envKey) {
-    return { apiUrl: envUrl, apiKey: envKey };
+    return { apiUrl: envUrl, apiKey: envKey, source: 'admin' };
   }
 
   try {
@@ -35,21 +57,58 @@ export async function loadPostizConfig(): Promise<PostizConfig | null> {
     const apiUrl = normalizePostizBaseUrl(typeof cfg['api_url'] === 'string' ? cfg['api_url'] : undefined);
 
     if (!apiKey) return null;
-    return { apiUrl, apiKey };
+    return { apiUrl, apiKey, source: 'admin' };
   } catch {
     return null;
   }
 }
 
-/** Lists social channels connected inside the configured Postiz workspace. */
-export async function fetchPostizChannels(): Promise<PostizChannelsResponse> {
-  const cfg = await loadPostizConfig();
+/**
+ * Multi-tenant safe credential resolver:
+ * - If the caller supplies their own Postiz key, always use it (never touches Admin accounts).
+ * - Otherwise, only verified Admins can use the global Admin POSTIZ_API_KEY.
+ */
+async function resolvePostizConfig(
+  userId: string,
+  override?: PostizUserOverride,
+): Promise<{ cfg: PostizConfig | null; isAdmin: boolean }> {
+  const isAdmin = await isUserAdmin(userId);
+  const userKey = override?.userApiKey?.trim();
+  if (userKey) {
+    return {
+      cfg: {
+        apiKey: userKey,
+        apiUrl: normalizePostizBaseUrl(override?.userApiUrl),
+        source: 'user',
+      },
+      isAdmin,
+    };
+  }
+
+  if (!isAdmin) {
+    return { cfg: null, isAdmin: false };
+  }
+
+  const adminCfg = await loadAdminPostizConfig();
+  return { cfg: adminCfg, isAdmin: true };
+}
+
+/** Lists social channels connected inside the caller's isolated Postiz workspace. */
+export async function fetchPostizChannels(
+  userId: string,
+  override?: PostizUserOverride,
+): Promise<PostizChannelsResponse> {
+  const { cfg, isAdmin } = await resolvePostizConfig(userId, override);
   if (!cfg) {
     return {
       configured: false,
-      apiUrl: normalizePostizBaseUrl(null),
+      apiUrl: normalizePostizBaseUrl(override?.userApiUrl),
       channels: [],
-      message: 'Postiz ainda não configurado. Adicione sua POSTIZ_API_KEY em Admin → APIs ou nos Secrets.',
+      source: 'none',
+      isAdmin,
+      message: isAdmin
+        ? 'Postiz ainda não configurado. Adicione sua POSTIZ_API_KEY em Admin → APIs ou cole sua chave abaixo.'
+        : 'Conecte sua própria API Key do Postiz para agendar nas suas redes sociais com privacidade total.',
     };
   }
 
@@ -86,6 +145,8 @@ export async function fetchPostizChannels(): Promise<PostizChannelsResponse> {
     configured: true,
     apiUrl: cfg.apiUrl,
     channels,
+    source: cfg.source,
+    isAdmin,
   };
 }
 
@@ -162,11 +223,19 @@ async function uploadMediaToPostiz(
 
 /** Uploads the Studio artwork and publishes immediately or schedules it on Postiz. */
 export async function publishOrSchedulePostiz(
+  userId: string,
   input: PostizScheduleRequest,
 ): Promise<PostizScheduleResponse> {
-  const cfg = await loadPostizConfig();
+  const { cfg, isAdmin } = await resolvePostizConfig(userId, {
+    userApiKey: input.userApiKey,
+    userApiUrl: input.userApiUrl,
+  });
   if (!cfg) {
-    throw new Error('Postiz não configurado. Adicione POSTIZ_API_KEY em Admin → APIs ou nos Secrets.');
+    throw new Error(
+      isAdmin
+        ? 'Postiz não configurado. Adicione POSTIZ_API_KEY em Admin → APIs ou nos Secrets.'
+        : 'Conecte sua própria API Key do Postiz no modal para publicar ou agendar nas suas redes.',
+    );
   }
 
   const media = await uploadMediaToPostiz(cfg, input.mediaUrl, input.filename);

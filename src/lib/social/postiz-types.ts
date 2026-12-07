@@ -15,6 +15,8 @@ export interface PostizChannelsResponse {
   configured: boolean;
   apiUrl: string;
   channels: PostizChannel[];
+  source?: 'admin' | 'user' | 'none';
+  isAdmin?: boolean;
   message?: string;
 }
 
@@ -22,6 +24,13 @@ export interface PostizUploadedMedia {
   id: string;
   path: string;
 }
+
+export const postizChannelsRequestSchema = z
+  .object({
+    userApiKey: z.string().trim().max(512).optional(),
+    userApiUrl: z.string().trim().max(512).optional(),
+  })
+  .optional();
 
 export const postizScheduleRequestSchema = z
   .object({
@@ -43,6 +52,8 @@ export const postizScheduleRequestSchema = z
     scheduledAt: z.string().trim().optional(),
     mediaUrl: z.string().trim().min(1, 'Imagem da arte obrigatória.'),
     filename: z.string().trim().max(120).optional(),
+    userApiKey: z.string().trim().max(512).optional(),
+    userApiUrl: z.string().trim().max(512).optional(),
   })
   .superRefine((val, ctx) => {
     if (val.mode === 'schedule') {

@@ -83,7 +83,7 @@ const TEAM_VISUALS: TeamVisual[] = [
   { id: 'squad-redes-sociais', accent: '#e11d48', icon: Megaphone, price: 137, tokenBudget: 10_000_000, comingSoon: true },
   { id: 'squad-influencer-ia', accent: '#ea580c', icon: Clapperboard, price: 49, tokenBudget: 4_000_000, usesWizard: true, landingPath: '/time-de-influencer-ia' },
   { id: 'squad-reels-ia', accent: '#e53950', icon: Clapperboard, price: 147, tokenBudget: 10_000_000, usesReelsStudio: true },
-  { id: 'squad-war-room-ads', accent: '#f97316', icon: Flame, price: 197, tokenBudget: 14_000_000, usesReelsStudio: true },
+  { id: 'squad-war-room-ads', accent: '#f97316', icon: Flame, price: 197, tokenBudget: 14_000_000 },
   { id: 'squad-podcast-clips', accent: '#8b5cf6', icon: Video, price: 137, tokenBudget: 10_000_000, comingSoon: true },
   { id: 'squad-launch-architect', accent: '#f43f5e', icon: TrendingUp, price: 227, tokenBudget: 14_000_000, comingSoon: true },
   { id: 'squad-brand-guardian', accent: '#3b82f6', icon: ShieldCheck, price: 167, tokenBudget: 10_000_000, comingSoon: true },
@@ -169,7 +169,7 @@ function mergeWithExecutiveBoard(squadId: string, specialists: TeamAgent[] = [])
 
 export function buildTeamTemplates(copy: Record<string, TeamCopy>): TeamTemplate[] {
   return TEAM_VISUALS.map((visual) => {
-    const teamCopy = copy[visual.id];
+    const teamCopy = copy[visual.id] ?? (ptBRTeams as Record<string, TeamCopy>)[visual.id];
     return {
       ...visual,
       ...teamCopy,

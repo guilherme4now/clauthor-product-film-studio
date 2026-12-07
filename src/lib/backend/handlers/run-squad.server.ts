@@ -269,7 +269,9 @@ export async function handler(req: Request): Promise<Response> {
       tokens_used: number;
       tokens_limit: number;
       tokens_reserved: number;
-    }>(db, "company_profiles", `id=eq.${userId}&select=tokens_used,tokens_limit,tokens_reserved`);
+      plan?: string | null;
+      subscription_status?: string | null;
+    }>(db, "company_profiles", `id=eq.${userId}&select=tokens_used,tokens_limit,tokens_reserved,plan,subscription_status`);
     if (!profile) return json({ error: "Perfil nao encontrado." }, 404);
 
     const adminRoles = await selectRows<{ role: string }>(
@@ -280,17 +282,48 @@ export async function handler(req: Request): Promise<Response> {
     const isAdmin = adminRoles.length > 0;
 
     if (!isAdmin && !isDemoTester) {
-      const subscriptions = await selectRows<{ status: string; current_period_end: string | null }>(
-        db,
-        "user_squad_subscriptions",
-        `user_id=eq.${userId}&squad_id=eq.${encodeURIComponent(squadId)}&status=in.("active","trialing")&select=status,current_period_end&limit=1`,
-      );
-      const now = Date.now();
-      const hasEntitlement = subscriptions.some((subscription) => {
-        const periodEnd = subscription.current_period_end ? Date.parse(subscription.current_period_end) : null;
-        if (subscription.status === "active") return periodEnd === null || periodEnd > now;
-        return subscription.status === "trialing" && periodEnd !== null && periodEnd > now;
-      });
+      const subStatus = (profile.subscription_status ?? "").toLowerCase();
+      const isDelinquent =
+        subStatus === "past_due" ||
+        subStatus === "unpaid" ||
+        subStatus === "canceled" ||
+        subStatus === "incomplete_expired";
+      if (isDelinquent) {
+        return json({
+          error: "Sua assinatura está pendente ou cancelada. Regularize o pagamento para continuar usando os times.",
+          code: "subscription_required",
+        }, 402);
+      }
+
+      const normalizedPlan = (profile.plan ?? "").toLowerCase();
+      const PAID_GLOBAL_PLANS = new Set([
+        "essential",
+        "starter",
+        "scale",
+        "pro",
+        "enterprise",
+        "business",
+        "agency",
+        "studio",
+      ]);
+      const hasPaidGlobalPlan =
+        PAID_GLOBAL_PLANS.has(normalizedPlan) &&
+        (subStatus === "" || subStatus === "active" || subStatus === "trialing");
+
+      let hasEntitlement = hasPaidGlobalPlan;
+      if (!hasEntitlement) {
+        const subscriptions = await selectRows<{ status: string; current_period_end: string | null }>(
+          db,
+          "user_squad_subscriptions",
+          `user_id=eq.${userId}&squad_id=eq.${encodeURIComponent(squadId)}&status=in.("active","trialing")&select=status,current_period_end&limit=1`,
+        );
+        const now = Date.now();
+        hasEntitlement = subscriptions.some((subscription) => {
+          const periodEnd = subscription.current_period_end ? Date.parse(subscription.current_period_end) : null;
+          if (subscription.status === "active") return periodEnd === null || periodEnd > now;
+          return subscription.status === "trialing" && periodEnd !== null && periodEnd > now;
+        });
+      }
       if (!hasEntitlement) {
         return json({
           error: "Esta squad exige uma assinatura ativa ou um período de teste válido.",

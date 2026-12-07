@@ -342,7 +342,7 @@
     "executionSteps": ["Brand Kit", "Auditoría", "Ajustes", "Aprobación"]
   },
   "squad-seasonal-studio": {
-    "name": "Time de Criação Sazonal & Cenários",
+    "name": "Equipo de Creación Estacional y Escenarios",
     "description": "Conserva el escenario, luz y diseño de los ejemplos listos y cambia solo el producto, familia, bebé o mascota por tu foto en 1 clic.",
     "agents": [
       { "name": "Director de Escenario", "role": "Estructura y encuadre" },
@@ -355,5 +355,109 @@
     "howItWorks": "Elige la categoría, sube 1 foto y haz clic en cualquier escenario listo.",
     "examples": ["Producto en campaña de Navidad", "Sesión temática de bebé", "Familia o mascota editorial"],
     "executionSteps": ["Foto subida", "Escenario", "Iluminación", "Entrega"]
+  },
+  "squad-spy-concorrentes": {
+    "name": "Equipo Espía de Competidores (Ads y Ofertas)",
+    "description": "Analiza anuncios, páginas de venta, ganchos y promesas de tus competidores y crea un plan de contraataque superior en 1 clic.",
+    "agents": [
+      { "name": "Analista Ads Spy", "role": "Decodifica creativos y ganchos" },
+      { "name": "Ingeniero de Embudo", "role": "Mapea página, upsell y oferta" },
+      { "name": "Estratega de Contraataque", "role": "Crea ángulos ganadores" }
+    ],
+    "briefingExample": "Analiza la página y anuncios de mi principal competidor de cosméticos y crea 5 ángulos superiores.",
+    "howItWorks": "Indicas el nicho, enlace u oferta del competidor y el equipo entrega brechas de mercado, ganchos y anuncios listos.",
+    "examples": ["Contraataque en Meta Ads", "Comparativa de oferta y página", "Nuevos ángulos para producto saturado"],
+    "executionSteps": ["Mapeo", "Brechas", "Contraataque", "Creativos"]
+  },
+  "squad-carrossel-viral": {
+    "name": "Equipo Carrusel Viral (Instagram y LinkedIn)",
+    "description": "Transforma cualquier idea, audio o enlace en carruseles guardables de 8 a 10 diapositivas con portada magnética y copy viral.",
+    "agents": [
+      { "name": "Curador de Portada", "role": "Título imposible de ignorar" },
+      { "name": "Arquitecto de Slides", "role": "Ritmo visual diapositiva a diapositiva" },
+      { "name": "Copywriter Social", "role": "Descripción y CTA para compartir" }
+    ],
+    "briefingExample": "Crea un carrusel de 10 slides mostrando 5 errores que matan el alcance de tiendas online.",
+    "howItWorks": "Recibe tu tema y genera el texto exacto de cada slide, dirección visual y descripción optimizada para guardados.",
+    "examples": ["Carrusel educativo 10 slides", "Caso de estudio en LinkedIn", "Post guardable de autoridad"],
+    "executionSteps": ["Portada", "Estructura", "Slides", "Copy"]
+  },
+  "squad-oferta-irresistivel": {
+    "name": "Equipo Oferta Irresistible y VSL (High-Ticket)",
+    "description": "Reestructura promesa, bonos, garantía, anclaje de precio y guion VSL para multiplicar conversiones sin bajar tu precio.",
+    "agents": [
+      { "name": "Arquitecto de Oferta", "role": "Apilamiento de valor y bonos" },
+      { "name": "Guionista de VSL", "role": "Pitch de alta retención" },
+      { "name": "Estratega de Garantía", "role": "Riesgo cero para el comprador" }
+    ],
+    "briefingExample": "Reestructura la oferta de mi producto de $97 con bonos y garantía fuerte para subir el checkout.",
+    "howItWorks": "Aplica ingeniería de oferta directa y entrega página, bonos y guion de video de ventas listos.",
+    "examples": ["Apilamiento de bonos", "Guion VSL de 3 minutos", "Anclaje de precio premium"],
+    "executionSteps": ["Diagnóstico", "Oferta", "VSL", "Revisión"]
+  },
+  "squad-closer-dm": {
+    "name": "Equipo Closer de DM y WhatsApp (Objeciones)",
+    "description": "Crea respuestas humanas y persuasivas para leads calientes en Direct y WhatsApp, manejando objeciones y cerrando ventas.",
+    "agents": [
+      { "name": "Calificador SDR", "role": "Preguntas de diagnóstico rápido" },
+      { "name": "Especialista en Objeciones", "role": "Manejo natural sin sonar robot" },
+      { "name": "Closer de Conversión", "role": "Cierre con enlace y urgencia" }
+    ],
+    "briefingExample": "Crea un flujo de respuestas para quien pregunta el precio en Direct y desaparece diciendo que lo pensará.",
+    "howItWorks": "Entrega guiones listos para cada objeción real de tu cliente en Instagram Direct y WhatsApp.",
+    "examples": ["Objeción de 'está caro'", "Recuperación de lead frío", "Cierre en 4 mensajes"],
+    "executionSteps": ["Apertura", "Diagnóstico", "Objeciones", "Cierre"]
+  },
+  "squad-hooks-3s": {
+    "name": "Equipo Hooks de 3 Segundos y Retención",
+    "description": "Especializado en los primeros 3 segundos de video: genera 10 aperturas visuales y habladas para disparar la retención en Reels y TikTok.",
+    "agents": [
+      { "name": "Diseñador de Hooks", "role": "Apertura visual que frena el scroll" },
+      { "name": "Copywriter de Impacto", "role": "Primera frase de alta curiosidad" },
+      { "name": "Editor de Ritmo", "role": "Ruptura de patrón en los primeros 3s" }
+    ],
+    "briefingExample": "Crea 10 hooks de 3 segundos para mi video demostrando un perfume masculino.",
+    "howItWorks": "Envías tu idea o producto y el equipo entrega 10 variaciones de apertura listas para grabar o poner en la franja.",
+    "examples": ["10 hooks para anuncios", "Apertura curiosa/polémica", "Hook visual sin audio"],
+    "executionSteps": ["Análisis", "10 Hooks", "Dirección visual", "Entrega"]
+  },
+  "squad-atendimento-vip": {
+    "name": "Equipo Agente de Atención 24h y Triaje",
+    "description": "Crea el playbook completo de tu agente IA para WhatsApp y web: triaje, FAQ inteligente, calificación y agendamiento.",
+    "agents": [
+      { "name": "Arquitecto de Triaje", "role": "Bienvenida y filtro inicial" },
+      { "name": "Especialista en FAQ", "role": "Respuestas rápidas y humanas" },
+      { "name": "Agendador VIP", "role": "Conversión a cita o compra" }
+    ],
+    "briefingExample": "Crea el guion del agente de WhatsApp para una clínica estética que agenda valoraciones.",
+    "howItWorks": "Recibe tus servicios, horarios y dudas frecuentes y entrega el flujo completo 24/7 listo para usar.",
+    "examples": ["Playbook de WhatsApp 24h", "Triaje de clientes calientes", "FAQ humanizado"],
+    "executionSteps": ["Servicios", "Triaje", "FAQ", "Playbook"]
+  },
+  "squad-seo-organico": {
+    "name": "Equipo SEO, Google y Tráfico Orgánico",
+    "description": "Crea artículos, guiones de YouTube y páginas optimizadas para posicionar en Google y atraer compradores sin pagar anuncios.",
+    "agents": [
+      { "name": "Investigador de Keywords", "role": "Términos con intención de compra" },
+      { "name": "Redactor SEO", "role": "Artículo estructurado para Google" },
+      { "name": "Optimizador de Conversión", "role": "CTAs orgánicos dentro del texto" }
+    ],
+    "briefingExample": "Crea un artículo SEO para posicionar en Google para quien busca perfume árabe original.",
+    "howItWorks": "Mapea palabras clave de intención comercial y entrega contenido completo con H2/H3 y meta description.",
+    "examples": ["Artículo de blog que vende", "Guion SEO para YouTube", "Página de captura orgánica"],
+    "executionSteps": ["Keywords", "Estructura", "Redacción", "Revisión SEO"]
+  },
+  "squad-cfo-lucro": {
+    "name": "Equipo CFO IA, Margen y Precios",
+    "description": "Analiza costos, margen neto, CAC, LTV y precio ideal para asegurar que escales tus ventas con ganancia real.",
+    "agents": [
+      { "name": "Analista de Margen", "role": "Costo, impuestos y utilidad unitaria" },
+      { "name": "Estratega de Precios", "role": "Anclaje y combos rentables" },
+      { "name": "CFO de Escala", "role": "Meta de CPA y punto de equilibrio" }
+    ],
+    "briefingExample": "Calcula mi precio ideal y CPA máximo para un producto que cuesta $12 y vendo a $49.",
+    "howItWorks": "Recibe tus costos y comisiones y entrega tabla de margen, CPA máximo y combos para subir el ticket medio.",
+    "examples": ["Cálculo de CPA máximo", "Precios con utilidad real", "Combos y upsell"],
+    "executionSteps": ["Costos", "Márgenes", "Precios", "Plan CFO"]
   }
 }

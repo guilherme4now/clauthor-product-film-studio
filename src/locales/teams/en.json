@@ -342,7 +342,7 @@
     "executionSteps": ["Brand Kit", "Audit", "Refinement", "Approval"]
   },
   "squad-seasonal-studio": {
-    "name": "Time de Criação Sazonal & Cenários",
+    "name": "Seasonal Studio & Scenarios Team",
     "description": "Keep the exact scene, lighting, and design of ready-made examples and swap only your product, family, baby, or pet photo in 1 click.",
     "agents": [
       { "name": "Scene Director", "role": "Layout and framing" },
@@ -355,5 +355,109 @@
     "howItWorks": "Pick your subject (product, family, baby, or pet), upload 1 photo, and click any ready scenario.",
     "examples": ["Product in Christmas scene", "Baby themed photoshoot", "Family or pet editorial scene"],
     "executionSteps": ["Photo uploaded", "Scene selected", "Lighting", "Delivery"]
+  },
+  "squad-spy-concorrentes": {
+    "name": "Competitor Spy Team (Ads & Offer Spy)",
+    "description": "Analyzes your competitors' ads, sales pages, hooks, and promises and builds a superior counter-attack plan in 1 click.",
+    "agents": [
+      { "name": "Ads Spy Analyst", "role": "Decodes creatives and hooks" },
+      { "name": "Funnel Engineer", "role": "Maps landing page, upsell, and offer" },
+      { "name": "Counter-Attack Strategist", "role": "Creates winning angles" }
+    ],
+    "briefingExample": "Analyze my top cosmetics competitor's page and ads and create 5 stronger ad angles.",
+    "howItWorks": "Share your competitor's niche, link, or offer and the team delivers market gaps, new hooks, and ready-to-launch ads.",
+    "examples": ["Meta Ads counter-attack", "Offer & landing page comparison", "Fresh angles for saturated products"],
+    "executionSteps": ["Mapping", "Market gaps", "Counter-attack", "Creatives"]
+  },
+  "squad-carrossel-viral": {
+    "name": "Viral Carousel Team (Instagram & LinkedIn)",
+    "description": "Turns any idea, audio, or link into save-worthy 8 to 10-slide carousels with magnetic covers and high-engagement captions.",
+    "agents": [
+      { "name": "Cover Curator", "role": "Impossible-to-ignore headline" },
+      { "name": "Slide Architect", "role": "Slide-by-slide visual pacing" },
+      { "name": "Social Copywriter", "role": "Caption and share-driven CTA" }
+    ],
+    "briefingExample": "Create a 10-slide carousel showing 5 mistakes that kill reach for online stores.",
+    "howItWorks": "Takes your topic and outputs exact copy for each slide, design direction, and a save-optimized caption.",
+    "examples": ["10-slide educational carousel", "LinkedIn case study", "Authority save-worthy post"],
+    "executionSteps": ["Cover", "Structure", "Slides", "Caption"]
+  },
+  "squad-oferta-irresistivel": {
+    "name": "Irresistible Offer & VSL Team (High-Ticket)",
+    "description": "Restructures promise, bonuses, guarantee, price anchoring, and VSL script to multiply conversions without discounting.",
+    "agents": [
+      { "name": "Offer Architect", "role": "Value stacking and bonuses" },
+      { "name": "VSL Scriptwriter", "role": "High-retention sales pitch" },
+      { "name": "Guarantee Strategist", "role": "Zero-risk buyer framing" }
+    ],
+    "briefingExample": "Restructure my $97 product offer with bonuses and a bold guarantee to boost checkout conversion.",
+    "howItWorks": "Applies direct-response offer engineering and delivers page copy, bonus stack, and sales video script.",
+    "examples": ["Bonus value stack", "3-minute VSL script", "Premium price anchoring"],
+    "executionSteps": ["Diagnosis", "Offer", "VSL", "Review"]
+  },
+  "squad-closer-dm": {
+    "name": "DM & WhatsApp Closer Team (Objections)",
+    "description": "Crafts human, persuasive replies for warm leads in DMs and WhatsApp, handling objections and closing fast.",
+    "agents": [
+      { "name": "SDR Qualifier", "role": "Quick diagnostic questions" },
+      { "name": "Objection Specialist", "role": "Natural handling without sounding robotic" },
+      { "name": "Conversion Closer", "role": "Checkout link and urgency" }
+    ],
+    "briefingExample": "Build a reply flow for leads who ask the price in DM and disappear saying they'll think about it.",
+    "howItWorks": "Delivers ready-to-send scripts for every real customer objection on Instagram DM and WhatsApp.",
+    "examples": ["'Too expensive' objection", "Ghosting lead recovery", "4-message close"],
+    "executionSteps": ["Opening", "Diagnosis", "Objections", "Close"]
+  },
+  "squad-hooks-3s": {
+    "name": "3-Second Hooks & Retention Team",
+    "description": "Specialized in the first 3 seconds of video: generates 10 visual and spoken hooks to skyrocket Reels and TikTok retention.",
+    "agents": [
+      { "name": "Hook Designer", "role": "Scroll-stopping visual opener" },
+      { "name": "Impact Copywriter", "role": "High-curiosity first line" },
+      { "name": "Pacing Editor", "role": "Pattern interrupt in the first 3s" }
+    ],
+    "briefingExample": "Create 10 three-second hooks for my men's fragrance demo video.",
+    "howItWorks": "Share your idea or product and get 10 opening variations ready to film or place on your Reel banner.",
+    "examples": ["10 paid-ads hooks", "Curiosity/bold opener", "Silent visual hook"],
+    "executionSteps": ["Analysis", "10 Hooks", "Visual direction", "Delivery"]
+  },
+  "squad-atendimento-vip": {
+    "name": "24/7 Support & Triage Agent Team",
+    "description": "Builds your complete AI support playbook for WhatsApp and website: triage, smart FAQ, qualification, and booking.",
+    "agents": [
+      { "name": "Triage Architect", "role": "Welcome flow and routing" },
+      { "name": "FAQ Specialist", "role": "Fast, human-sounding answers" },
+      { "name": "VIP Scheduler", "role": "Converts into bookings or sales" }
+    ],
+    "briefingExample": "Create the WhatsApp agent playbook for an aesthetics clinic to book consultations.",
+    "howItWorks": "Uses your services, hours, and FAQs to deliver a ready-to-use 24/7 support playbook.",
+    "examples": ["24/7 WhatsApp playbook", "Hot lead triage", "Humanized FAQ"],
+    "executionSteps": ["Services", "Triage", "FAQ", "Playbook"]
+  },
+  "squad-seo-organico": {
+    "name": "SEO, Google & Organic Traffic Team",
+    "description": "Creates articles, YouTube briefs, and optimized pages to rank on Google and attract buyers daily without ad spend.",
+    "agents": [
+      { "name": "Keyword Researcher", "role": "High-buyer-intent search terms" },
+      { "name": "SEO Writer", "role": "Search-structured article" },
+      { "name": "Conversion Optimizer", "role": "Organic CTAs inside the copy" }
+    ],
+    "briefingExample": "Write an SEO article to rank on Google for buyers looking for authentic men's oud perfume.",
+    "howItWorks": "Maps bottom-of-funnel keywords and delivers complete content with headings, H2/H3, and meta description.",
+    "examples": ["Blog post that sells", "YouTube SEO script", "Organic landing page"],
+    "executionSteps": ["Keywords", "Structure", "Drafting", "SEO Review"]
+  },
+  "squad-cfo-lucro": {
+    "name": "AI CFO, Margin & Pricing Team",
+    "description": "Analyzes costs, net margin, CAC, LTV, and ideal pricing so you scale sales with real profit in your pocket.",
+    "agents": [
+      { "name": "Margin Analyst", "role": "Cost, tax, and unit profit" },
+      { "name": "Pricing Strategist", "role": "Anchoring and profitable bundles" },
+      { "name": "Scale CFO", "role": "Target CPA and break-even point" }
+    ],
+    "briefingExample": "Calculate my ideal price and max CPA for a product costing $12 and selling at $49.",
+    "howItWorks": "Takes your costs and fees and delivers a profit table, max paid-ads CPA, and bundle ideas to raise AOV.",
+    "examples": ["Max CPA calculation", "Real-profit pricing", "Bundles & upsell structure"],
+    "executionSteps": ["Costs", "Margins", "Pricing", "CFO Plan"]
   }
 }
