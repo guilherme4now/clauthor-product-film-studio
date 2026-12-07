@@ -35,12 +35,13 @@ const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'b
   produto:
     'CROSS-CATEGORY PRODUCT REPLACEMENT & PROP CLEANUP: Replace the featured placeholder product in Image 1 with the EXACT product from Image 2 (even if Image 2 is a completely different product category, such as placing an iPod/electronics/watch/sneaker inside a perfume or coffee scene). Keep the studio/Christmas set, background, lighting, pedestal, snow, ornaments, pine branches, ribbons, and camera angle from Image 1, BUT COMPLETELY REMOVE the old placeholder product AND any niche-specific secondary props that only belong to the old product category (for example: remove coffee beans, spilled coffee, cinnamon sticks, lipstick smears, protein powder scoops/splashes, old bottle caps, or perfume mist if they do not match the uploaded product in Image 2). Preserve 100% of the uploaded product’s exact label, typography, logo, shape, colors, packaging, material reflections, and proportions with physically plausible shadows.',
   mulher:
-    'Replace ONLY the main woman in Image 1 with the EXACT woman from Image 2. Strictly preserve her recognizable facial identity, facial structure, age, skin tone, eyes, natural skin microdetail, hairstyle and expression while fitting her naturally into the pose, wardrobe, lighting and composition of Image 1. CRITICAL CHARACTER LOCK: NEVER replace, alter, or merge the uploaded person’s face onto Santa Claus, the Grinch, elves, snowmen, reindeer, or any secondary holiday character in Image 1 — keep Santa Claus, the Grinch, and all supporting characters 100% unchanged.',
+    'BIOMETRIC 1:1 FACE & HAIR SWAP: Completely DISCARD the placeholder woman’s face, head shape, eyes, eyelashes, eyebrows, nose, cheeks, lips, skin tone, and hairstyle from Image 1. COPY 1:1 the EXACT woman from Image 2 — matching her exact eye shape, eyelids, eyelashes, eyebrows, nose bridge/tip, cheekbones, lips, smile, skin tone, natural skin microdetail, and exact hair length, texture, color, and volume. Ignore any watermarks, text overlays, backgrounds, or held objects in Image 2. CRITICAL CHARACTER LOCK: NEVER replace or merge her face onto Santa Claus, the Grinch, elves, snowmen, reindeer, or any secondary holiday character in Image 1.',
   homem:
-    'Replace ONLY the main civilian man described in the scene instructions in Image 1 with the EXACT man from Image 2. Strictly preserve his recognizable facial identity, facial structure, age, skin tone, eyes, beard/stubble (if any), natural skin microdetail, hairstyle and expression while fitting him naturally into the pose, wardrobe, lighting and composition of Image 1. CRITICAL CHARACTER LOCK: NEVER replace, alter, or merge the uploaded man’s face onto Santa Claus (keep Santa’s beard, glasses, face, hat, and suit 100% unchanged), the Grinch (keep the Grinch’s green furry face and expression 100% unchanged), elves, snowmen, reindeer, or any secondary character in Image 1.',
+    'BIOMETRIC 1:1 FACE & HAIR SWAP: Completely DISCARD the placeholder man’s face, head shape, eyes, eyelashes, eyebrows, nose, cheeks, jawline, beard, skin tone, and hairstyle from Image 1. COPY 1:1 the EXACT man from Image 2 — matching his exact eye shape, eyelids, eyelashes, eyebrows, nose, ears, beard/stubble (if any), smile, skin tone, natural skin microdetail, and exact hair length, hairline, texture, and color. Ignore any watermarks, text overlays, backgrounds, or held objects in Image 2. CRITICAL CHARACTER LOCK: NEVER replace or merge his face onto Santa Claus (keep Santa’s beard, glasses, face, hat, and suit 100% unchanged), the Grinch (keep the Grinch’s green furry face and expression 100% unchanged), elves, snowmen, reindeer, or any secondary character in Image 1.',
   familia:
-    'Place the exact people/family from Image 2 naturally into the scene of Image 1, preserving facial identity, expressions, lighting and composition.',
-  bebe: 'Place the exact baby from Image 2 gently and naturally into the scene of Image 1, preserving facial features, lighting and soft studio aesthetics.',
+    'BIOMETRIC 1:1 FAMILY IDENTITY SWAP: Completely DISCARD the placeholder faces, skin tones, and hairstyles in Image 1 and COPY 1:1 the exact faces, eyes, eyelashes, smiles, skin tones, ages, and hairstyles of the people from Image 2 naturally into the scene and lighting of Image 1.',
+  bebe:
+    'BIOMETRIC 1:1 BABY IDENTITY & HAIR SWAP (HIGHEST PRIORITY): Completely DISCARD and ERASE the placeholder baby’s face, head shape, eyes, eyelashes, eyebrows, nose, chubby cheeks, mouth, skin tone, and hair from Image 1 — do NOT keep any facial feature or hairstyle from Image 1’s baby. COPY 1:1 the EXACT baby from Image 2: preserve the EXACT eye shape, dark bright eyes, eyelids, eyelashes, eyebrows, nose shape, cheek fullness, smile/teeth, exact warm skin tone, and EXACT hair (keep the exact hair length, curl pattern, volume, and curls on the forehead from Image 2 — NEVER shorten curly/afro hair into a buzz cut or change its texture). Ignore any watermarks, text, dark studio background, or held pets/objects in Image 2 — extract ONLY the clean baby’s face, skin tone, and hair and blend naturally into the pose, wardrobe, and studio lighting of Image 1.',
   pet: 'Replace ONLY the pet in Image 1 with the EXACT pet (whether it is a dog or a cat) from Image 2. Preserve 100% of the uploaded pet’s species, breed, coat colors, fur length, facial markings, eyes, ear shape, snout/whiskers and expression. Adapt any costume, hat, reindeer antlers, pajama or blanket naturally to either canine or feline anatomy without distorting its face.',
 };
 
@@ -269,9 +270,31 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       .filter(Boolean)
       .join('\n\n');
 
+    const isPersonCategory =
+      data.subjectCategory === 'bebe' ||
+      data.subjectCategory === 'mulher' ||
+      data.subjectCategory === 'homem' ||
+      data.subjectCategory === 'familia';
+
+    const referenceImageLabels = isPersonCategory
+      ? [
+          '=== IMAGE 1: SCENE, POSE, LIGHTING & WARDROBE TEMPLATE ONLY (COMPLETELY DISCARD THE PLACEHOLDER PERSON’S FACE, SKIN TONE AND HAIR FROM THIS IMAGE) ===',
+          '=== IMAGE 2: REAL CUSTOMER PHOTO — COPY THIS EXACT FACE, EYES, EYELASHES, EYEBROWS, NOSE, CHEEKS, SMILE, SKIN TONE AND EXACT HAIR 1:1 (IGNORE ANY WATERMARKS OR HELD OBJECTS IN IMAGE 2) ===',
+        ]
+      : data.subjectCategory === 'pet'
+        ? [
+            '=== IMAGE 1: SCENE, POSE & LIGHTING TEMPLATE ONLY (DISCARD THE PLACEHOLDER PET FROM THIS IMAGE) ===',
+            '=== IMAGE 2: REAL CUSTOMER PET — COPY THIS EXACT SPECIES, BREED, COAT, FACE, EYES AND EARS 1:1 ===',
+          ]
+        : [
+            '=== IMAGE 1: STUDIO SCENE, LIGHTING & BACKGROUND TEMPLATE ONLY (REMOVE THE PLACEHOLDER PRODUCT) ===',
+            '=== IMAGE 2: REAL CUSTOMER PRODUCT — COPY THIS EXACT PRODUCT, LABEL, TYPOGRAPHY, LOGO AND COLORS 1:1 ===',
+          ];
+
     const result = await generateImageWithFailover({
       prompt,
       referenceImageDataUrls: [sceneDataUrl, subjectDataUrl],
+      referenceImageLabels,
       aspectRatio,
     });
 

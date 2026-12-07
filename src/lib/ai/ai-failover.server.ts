@@ -286,6 +286,7 @@ type ProviderAttemptState = {
 export async function generateImageWithFailover(input: {
   prompt: string;
   referenceImageDataUrls?: string[];
+  referenceImageLabels?: string[];
   aspectRatio?: ImageAspectRatio;
 }): Promise<FailoverImageResult> {
   let result = await generateImagePassOnce(input);
@@ -300,6 +301,7 @@ export async function generateImageWithFailover(input: {
 async function tryLovableImage(
   prompt: string,
   refs: string[],
+  refLabels: string[] | undefined,
   aspectRatio: ImageAspectRatio,
   hasOtherProvider: boolean,
   state: ProviderAttemptState,
@@ -315,27 +317,42 @@ async function tryLovableImage(
     'google/gemini-2.5-flash-image',
   ] as const;
 
-  const userContent: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> = [
-    { type: 'text', text: prompt },
-    ...refs.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
-  ];
+  const userContent: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> = [];
+  if (refLabels && refLabels.length > 0) {
+    refs.forEach((url, idx) => {
+      const label = refLabels[idx]?.trim();
+      if (label) userContent.push({ type: 'text', text: label });
+      userContent.push({ type: 'image_url', image_url: { url } });
+    });
+    userContent.push({ type: 'text', text: prompt });
+  } else {
+    userContent.push({ type: 'text', text: prompt });
+    refs.forEach((url) => userContent.push({ type: 'image_url', image_url: { url } }));
+  }
 
   for (const model of lovableModels) {
     try {
       const res =
-        model === 'google/gemini-2.5-flash-image'
+        model === 'google/gemini-3-pro-image'
           ? await generateImage({
               model,
               messages: [{ role: 'user', content: userContent }],
               modalities: ['image', 'text'],
-              image_config: { aspect_ratio: aspectRatio },
+              image_config: { aspect_ratio: aspectRatio, image_size: '2K' },
             })
-          : await generateImage({
-              model,
-              messages: [{ role: 'user', content: userContent }],
-              modalities: ['image', 'text'],
-              image_config: { aspect_ratio: aspectRatio, image_size: '1K' },
-            });
+          : model === 'google/gemini-3.1-flash-lite-image'
+            ? await generateImage({
+                model,
+                messages: [{ role: 'user', content: userContent }],
+                modalities: ['image', 'text'],
+                image_config: { aspect_ratio: aspectRatio, image_size: '1K' },
+              })
+            : await generateImage({
+                model,
+                messages: [{ role: 'user', content: userContent }],
+                modalities: ['image', 'text'],
+                image_config: { aspect_ratio: aspectRatio },
+              });
 
       const first = res.data?.[0];
       const imageDataUrl = first?.b64_json ? `data:image/png;base64,${first.b64_json}` : first?.url;
@@ -376,17 +393,31 @@ async function tryGoogleGeminiDirectImage(
   creds: BackupAICredentials,
   prompt: string,
   refs: string[],
+  refLabels: string[] | undefined,
   aspectRatio: ImageAspectRatio,
   state: ProviderAttemptState,
 ): Promise<FailoverImageResult | null> {
   if (!creds.googleGeminiKey || isProviderInCooldown('google_gemini_image')) return null;
 
   const geminiImageModels = buildOrderedModelList(creds.googleGeminiImageModel, DEFAULT_GEMINI_IMAGE_MODELS);
-  const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [{ text: prompt }];
-  for (const refUrl of refs) {
-    const parsed = parseDataUrl(refUrl);
-    if (parsed) {
-      parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } });
+  const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
+  if (refLabels && refLabels.length > 0) {
+    refs.forEach((refUrl, idx) => {
+      const label = refLabels[idx]?.trim();
+      if (label) parts.push({ text: label });
+      const parsed = parseDataUrl(refUrl);
+      if (parsed) {
+        parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } });
+      }
+    });
+    parts.push({ text: prompt });
+  } else {
+    parts.push({ text: prompt });
+    for (const refUrl of refs) {
+      const parsed = parseDataUrl(refUrl);
+      if (parsed) {
+        parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } });
+      }
     }
   }
 
@@ -608,10 +639,12 @@ async function tryOpenAIImage(
 async function generateImagePassOnce(input: {
   prompt: string;
   referenceImageDataUrls?: string[];
+  referenceImageLabels?: string[];
   aspectRatio?: ImageAspectRatio;
 }): Promise<FailoverImageResult> {
   const aspectRatio: ImageAspectRatio = input.aspectRatio ?? '4:5';
   const refs = (input.referenceImageDataUrls ?? []).filter((u) => u.startsWith('data:image/'));
+  const refLabels = input.referenceImageLabels;
   const creds = await loadBackupAICredentials();
   const hasAnyBackup = Boolean(creds.googleGeminiKey || creds.openrouterKey || creds.openaiKey);
   const order = resolveImageProviderOrder(creds);
@@ -624,9 +657,9 @@ async function generateImagePassOnce(input: {
   for (const slot of order) {
     let hit: FailoverImageResult | null = null;
     if (slot === 'google_gemini_direct') {
-      hit = await tryGoogleGeminiDirectImage(creds, input.prompt, refs, aspectRatio, state);
+      hit = await tryGoogleGeminiDirectImage(creds, input.prompt, refs, refLabels, aspectRatio, state);
     } else if (slot === 'lovable') {
-      hit = await tryLovableImage(input.prompt, refs, aspectRatio, hasAnyBackup, state);
+      hit = await tryLovableImage(input.prompt, refs, refLabels, aspectRatio, hasAnyBackup, state);
     } else if (slot === 'openrouter') {
       hit = await tryOpenRouterImage(creds, input.prompt, refs, aspectRatio, state);
     } else if (slot === 'openai') {
