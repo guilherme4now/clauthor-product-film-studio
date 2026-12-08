@@ -101,7 +101,7 @@ describe("Clauthor Unified Onboarding & Conversion Flows", () => {
     );
 
     expect(
-      screen.getByText("Suas artes estão prontas! Vamos salvar suas criações?"),
+      screen.getByText("Crie sua conta rápida para ver sua 1ª prévia grátis"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Criar minha conta e continuar/i }),

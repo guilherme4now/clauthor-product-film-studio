@@ -125,6 +125,10 @@ export interface ProposalRecord {
   generatedByAI: boolean;
   templateId?: ProposalVisualTemplateId;
   contentPreset?: ProposalContentPresetId;
+  issuerName?: string;
+  issuerDocument?: string;
+  issuerEmail?: string;
+  issuerWhatsApp?: string;
   title: string;
   clientName: string;
   clientCompany: string;
@@ -144,8 +148,85 @@ export interface ProposalRecord {
   contract?: ContractRecord;
 }
 
+export interface ProposalIssuerProfile {
+  issuerName: string;
+  issuerDocument: string;
+  issuerEmail: string;
+  issuerWhatsApp: string;
+}
+
+export interface ClientSignatureProof {
+  signerName: string;
+  signerDocument: string;
+  signerEmail: string;
+  signatureDataUrl: string;
+  signedHash: string;
+  signedAt: string;
+  userAgent: string;
+}
+
+const ISSUER_STORAGE_KEY = 'clauthor_proposal_issuer_v1';
+const CLIENT_PROOF_PREFIX = 'clauthor_proposal_signed_proof_v1:';
+
+export function loadIssuerProfile(): ProposalIssuerProfile {
+  if (typeof window === 'undefined') {
+    return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '' };
+  }
+  try {
+    const raw = window.localStorage.getItem(ISSUER_STORAGE_KEY);
+    if (!raw) return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '' };
+    const parsed = JSON.parse(raw) as Partial<ProposalIssuerProfile>;
+    return {
+      issuerName: parsed.issuerName ?? '',
+      issuerDocument: parsed.issuerDocument ?? '',
+      issuerEmail: parsed.issuerEmail ?? '',
+      issuerWhatsApp: parsed.issuerWhatsApp ?? '',
+    };
+  } catch {
+    return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '' };
+  }
+}
+
+export function saveIssuerProfile(profile: ProposalIssuerProfile): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ISSUER_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function saveClientSignatureProof(tokenKey: string, proof: ClientSignatureProof): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const key = `${CLIENT_PROOF_PREFIX}${tokenKey.slice(0, 64)}`;
+    window.localStorage.setItem(key, JSON.stringify(proof));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadClientSignatureProof(tokenKey: string): ClientSignatureProof | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const key = `${CLIENT_PROOF_PREFIX}${tokenKey.slice(0, 64)}`;
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as ClientSignatureProof;
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeWhatsAppDigits(raw?: string): string {
+  const digits = (raw ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10 || digits.length === 11) return `55${digits}`;
+  return digits;
+}
+
 export function encodeProposalShareToken(proposal: ProposalRecord): string {
-  const compact = {
+  const compact: Record<string, unknown> = {
     id: proposal.id,
     tp: proposal.templateId ?? 'modern',
     cp: proposal.contentPreset ?? 'corporativa-premium',
@@ -162,6 +243,13 @@ export function encodeProposalShareToken(proposal: ProposalRecord): string {
     df: proposal.differentials.slice(0, 5),
     v: proposal.version,
   };
+  if (proposal.issuerName) compact.in = proposal.issuerName;
+  if (proposal.issuerDocument) compact.id_doc = proposal.issuerDocument;
+  if (proposal.issuerEmail) compact.ie = proposal.issuerEmail;
+  if (proposal.issuerWhatsApp) compact.iw = normalizeWhatsAppDigits(proposal.issuerWhatsApp);
+  if (proposal.contract?.clauses && proposal.contract.clauses.length > 0) {
+    compact.cl = proposal.contract.clauses.slice(0, 8).map((c) => [c.title, c.body]);
+  }
   try {
     const json = JSON.stringify(compact);
     const bytes = new TextEncoder().encode(json);
@@ -182,11 +270,25 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
     const c = JSON.parse(json) as Record<string, unknown>;
     if (typeof c.t !== 'string' || !c.t.trim()) return null;
     const now = new Date().toISOString();
-    return {
+    const customClauses: ContractClause[] | undefined = Array.isArray(c.cl)
+      ? c.cl
+          .filter((item): item is [string, string] => Array.isArray(item) && item.length >= 2)
+          .map((item, idx) => ({
+            id: `cl-shared-${idx + 1}`,
+            title: String(item[0]),
+            body: String(item[1]),
+          }))
+      : undefined;
+
+    const record: ProposalRecord = {
       id: typeof c.id === 'string' ? c.id : `shared-${Date.now().toString(36)}`,
       generatedByAI: false,
       templateId: (typeof c.tp === 'string' ? c.tp : 'modern') as ProposalVisualTemplateId,
       contentPreset: (typeof c.cp === 'string' ? c.cp : 'corporativa-premium') as ProposalContentPresetId,
+      issuerName: typeof c.in === 'string' ? c.in : undefined,
+      issuerDocument: typeof c.id_doc === 'string' ? c.id_doc : undefined,
+      issuerEmail: typeof c.ie === 'string' ? c.ie : undefined,
+      issuerWhatsApp: typeof c.iw === 'string' ? c.iw : undefined,
       title: c.t,
       clientName: typeof c.cn === 'string' ? c.cn : 'Cliente',
       clientCompany: typeof c.cc === 'string' ? c.cc : '',
@@ -208,10 +310,25 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
           timestamp: now,
           action: 'Link público visualizado',
           actor: 'Cliente',
-          detail: 'Proposta aberta via link compartilhável CLauthor.',
+          detail: 'Proposta aberta via link compartilhável.',
         },
       ],
     };
+
+    if (customClauses && customClauses.length > 0) {
+      record.contract = {
+        id: `ctr-shared-${record.id}`,
+        title: `Contrato de Prestação de Serviços — ${record.title}`,
+        status: 'Aguardando assinatura',
+        version: record.version,
+        clauses: customClauses,
+        signatories: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+
+    return record;
   } catch {
     return null;
   }
@@ -225,14 +342,32 @@ export function buildProposalPublicLink(proposal: ProposalRecord, origin: string
 
 export function buildProposalWhatsAppUrl(proposal: ProposalRecord, publicLink: string): string {
   const greeting = proposal.clientName ? `Olá ${proposal.clientName}!` : 'Olá!';
+  const issuerLine = proposal.issuerName ? ` por ${proposal.issuerName}` : '';
   const text = [
-    `${greeting} Segue a proposta comercial "${proposal.title}" (${proposal.investmentLabel}) preparada para ${proposal.clientCompany || 'você'}:`,
+    `${greeting} Segue a proposta comercial "${proposal.title}" (${proposal.investmentLabel}) preparada${issuerLine} para ${proposal.clientCompany || 'você'}:`,
     '',
     publicLink,
     '',
     'Você pode revisar todos os detalhes, aceitar e assinar o contrato direto pelo celular.',
   ].join('\n');
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function buildWhatsAppConfirmationUrl(
+  proposal: ProposalRecord,
+  proof: Pick<ClientSignatureProof, 'signerName' | 'signerDocument' | 'signedHash' | 'signedAt'>,
+): string {
+  const digits = normalizeWhatsAppDigits(proposal.issuerWhatsApp);
+  const when = new Date(proof.signedAt).toLocaleString('pt-BR');
+  const text = [
+    `Olá${proposal.issuerName ? ` equipe ${proposal.issuerName}` : ''}! Acabei de aceitar e assinar a proposta "${proposal.title}" (${proposal.investmentLabel}).`,
+    `Signatário: ${proof.signerName} (CPF/CNPJ: ${proof.signerDocument})`,
+    `Data/Hora: ${when}`,
+    `Protocolo SHA-256: ${proof.signedHash.slice(0, 24)}`,
+  ].join('\n');
+  return digits
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 const STORAGE_KEY = 'clauthor_proposals_v1';
@@ -396,9 +531,9 @@ export function convertProposalToContract(
       },
       {
         id: 'sig-contratada',
-        name: 'Responsável CLauthor / Contratada',
+        name: proposal.issuerName?.trim() || 'Responsável pela Contratada',
         role: 'Contratada',
-        email: 'comercial@clauthor.com',
+        email: proposal.issuerEmail?.trim() || 'comercial@empresa.com.br',
       },
     ],
     createdAt: now,

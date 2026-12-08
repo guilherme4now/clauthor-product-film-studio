@@ -1,42 +1,72 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { CheckCircle2, MessageCircle, Printer, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Lock, MessageCircle, Printer, ShieldCheck } from 'lucide-react';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
 import { SignaturePad } from '@/components/proposals/signature-pad';
 import {
   buildDefaultClauses,
+  buildWhatsAppConfirmationUrl,
   computeDocumentSha256,
   decodeProposalShareToken,
   listProposals,
+  loadClientSignatureProof,
+  saveClientSignatureProof,
+  type ClientSignatureProof,
   type ProposalRecord,
 } from '@/lib/proposals/proposal-contract-store';
 
 export const Route = createFileRoute('/p/$token')({
   head: () => ({
     meta: [
-      { title: 'Proposta Comercial — CLauthor' },
+      { title: 'Proposta Comercial — Visualização e Aceite Digital' },
       { name: 'description', content: 'Visualize, aprove e assine sua proposta comercial com segurança.' },
     ],
   }),
   component: PublicProposalPage,
 });
 
+function formatCpfCnpjInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 14);
+  if (digits.length <= 11) {
+    return digits
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+  }
+  return digits
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d)/, '$1-$2');
+}
+
 function PublicProposalPage() {
   const { token } = Route.useParams();
   const [proposal, setProposal] = useState<ProposalRecord | null>(null);
   const [step, setStep] = useState<'proposal' | 'sign' | 'signed'>('proposal');
-  const [signatureUrl, setSignatureUrl] = useState<string>('');
-  const [signedHash, setSignedHash] = useState<string>('');
-  const [signedAt, setSignedAt] = useState<string>('');
+
+  // Signer legal identification fields
+  const [signerName, setSignerName] = useState('');
+  const [signerDocument, setSignerDocument] = useState('');
+  const [signerEmail, setSignerEmail] = useState('');
+  const [acceptedLegalTerms, setAcceptedLegalTerms] = useState(false);
+
+  // Persisted signed receipt
+  const [proof, setProof] = useState<ClientSignatureProof | null>(null);
 
   useEffect(() => {
     const decoded = decodeProposalShareToken(token);
-    if (decoded) {
-      setProposal(decoded);
-      return;
+    const resolved = decoded ?? listProposals().find((p) => p.id === token) ?? null;
+    setProposal(resolved);
+    if (resolved) {
+      setSignerName(resolved.clientName || '');
+      setSignerEmail(resolved.clientEmail || '');
+      const existingProof = loadClientSignatureProof(token);
+      if (existingProof) {
+        setProof(existingProof);
+        setStep('signed');
+      }
     }
-    const localMatch = listProposals().find((p) => p.id === token) ?? null;
-    setProposal(localMatch);
   }, [token]);
 
   if (!proposal) {
@@ -55,35 +85,62 @@ function PublicProposalPage() {
   }
 
   const clauses = proposal.contract?.clauses ?? buildDefaultClauses(proposal);
+  const cleanDocDigits = signerDocument.replace(/\D/g, '');
+  const canSign =
+    signerName.trim().length >= 3 &&
+    (cleanDocDigits.length === 11 || cleanDocDigits.length === 14) &&
+    acceptedLegalTerms;
 
   const handleConfirmSignature = async (dataUrl: string) => {
+    if (!canSign) return;
     const now = new Date().toISOString();
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
     const hash = await computeDocumentSha256(
       JSON.stringify({
         proposalId: proposal.id,
         title: proposal.title,
-        clientName: proposal.clientName,
+        issuerName: proposal.issuerName ?? '',
+        signerName: signerName.trim(),
+        signerDocument: signerDocument.trim(),
+        signerEmail: signerEmail.trim(),
         investment: proposal.investmentLabel,
         clauses,
         signedAt: now,
+        userAgent,
       }),
     );
-    setSignatureUrl(dataUrl);
-    setSignedHash(hash);
-    setSignedAt(now);
+
+    const newProof: ClientSignatureProof = {
+      signerName: signerName.trim(),
+      signerDocument: signerDocument.trim(),
+      signerEmail: signerEmail.trim(),
+      signatureDataUrl: dataUrl,
+      signedHash: hash,
+      signedAt: now,
+      userAgent,
+    };
+
+    saveClientSignatureProof(token, newProof);
+    setProof(newProof);
     setStep('signed');
   };
 
-  const whatsappConfirmUrl = `https://wa.me/?text=${encodeURIComponent(
-    `Olá! Acabei de aceitar e assinar a proposta "${proposal.title}" (${proposal.investmentLabel}). Código SHA-256: ${signedHash.slice(0, 16)}`,
-  )}`;
+  const whatsappConfirmUrl = proof ? buildWhatsAppConfirmationUrl(proposal, proof) : '';
 
   return (
-    <div className="min-h-screen bg-[#050507] px-4 py-10 text-[#F5F5F7] sm:px-8 sm:py-14">
+    <div className="min-h-screen bg-[#050507] px-4 py-10 text-[#F5F5F7] sm:px-8 sm:py-14 print:bg-white print:px-0 print:py-0 print:text-black">
       <div className="mx-auto max-w-4xl">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#7A7A85]">
-            clauthor<span className="text-[#E5484D]">.</span> proposta oficial
+            {proposal.issuerName ? (
+              <>
+                {proposal.issuerName} <span className="text-[#E5484D]">·</span> proposta oficial
+              </>
+            ) : (
+              <>
+                clauthor<span className="text-[#E5484D]">.</span> proposta oficial
+              </>
+            )}
           </span>
           <button
             type="button"
@@ -104,78 +161,146 @@ function PublicProposalPage() {
 
         {step === 'sign' && (
           <div className="space-y-6">
-            <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-4">
+            <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 print:border-zinc-300 print:bg-white print:text-black">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-4 print:border-zinc-300">
                 <div>
-                  <span className="font-mono text-[11px] uppercase text-[#8E8E97]">
+                  <span className="font-mono text-[11px] uppercase text-[#8E8E97] print:text-zinc-600">
                     Contrato vinculado à proposta
                   </span>
-                  <h1 className="mt-1 font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
+                  <h1 className="mt-1 font-[family-name:var(--font-sora)] text-xl font-semibold text-white print:text-black">
                     {proposal.title}
                   </h1>
                 </div>
                 <button
                   type="button"
                   onClick={() => setStep('proposal')}
-                  className="text-xs text-zinc-400 underline underline-offset-4 hover:text-white"
+                  className="text-xs text-zinc-400 underline underline-offset-4 hover:text-white print:hidden"
                 >
                   ← Revisar proposta
                 </button>
               </div>
               <div className="mt-5 space-y-4">
                 {clauses.map((c) => (
-                  <div key={c.id} className="text-xs leading-relaxed text-zinc-300">
-                    <strong className="block text-sm text-white">{c.title}</strong>
+                  <div key={c.id} className="text-xs leading-relaxed text-zinc-300 print:text-zinc-800">
+                    <strong className="block text-sm text-white print:text-black">{c.title}</strong>
                     <p className="mt-1 whitespace-pre-wrap">{c.body}</p>
                   </div>
                 ))}
               </div>
             </div>
 
-            <SignaturePad
-              signerName={proposal.clientName || 'Contratante'}
-              onCancel={() => setStep('proposal')}
-              onConfirm={(dataUrl) => void handleConfirmSignature(dataUrl)}
-            />
+            {/* Signer Legal Identification */}
+            <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 print:hidden">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                <Lock className="h-3.5 w-3.5 text-emerald-400" />
+                Identificação do signatário (MP 2.200-2 / Lei 14.063/2020)
+              </div>
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-[11px] text-zinc-400">Nome completo *</span>
+                  <input
+                    value={signerName}
+                    onChange={(e) => setSignerName(e.target.value)}
+                    placeholder="Seu nome completo"
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-zinc-400">CPF ou CNPJ *</span>
+                  <input
+                    value={signerDocument}
+                    onChange={(e) => setSignerDocument(formatCpfCnpjInput(e.target.value))}
+                    placeholder="000.000.000-00"
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-zinc-400">E-mail para comprovante</span>
+                  <input
+                    type="email"
+                    value={signerEmail}
+                    onChange={(e) => setSignerEmail(e.target.value)}
+                    placeholder="voce@empresa.com.br"
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={acceptedLegalTerms}
+                  onChange={(e) => setAcceptedLegalTerms(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-emerald-500"
+                />
+                <span>
+                  Declaro que li e concordo integralmente com o escopo, investimento ({proposal.investmentLabel}) e
+                  cláusulas acima, reconhecendo a validade jurídica desta assinatura eletrônica.
+                </span>
+              </label>
+            </div>
+
+            {canSign ? (
+              <SignaturePad
+                signerName={signerName.trim()}
+                onCancel={() => setStep('proposal')}
+                onConfirm={(dataUrl) => void handleConfirmSignature(dataUrl)}
+              />
+            ) : (
+              <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-5 text-center text-xs text-zinc-400 print:hidden">
+                Preencha seu <strong>Nome completo</strong>, um <strong>CPF ou CNPJ válido</strong> e marque o aceite
+                acima para liberar o quadro de assinatura.
+              </div>
+            )}
           </div>
         )}
 
-        {step === 'signed' && (
-          <div className="rounded-[24px] border border-emerald-500/35 bg-[#0B0B0F] p-7 text-center sm:p-10">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
-            <h1 className="mt-4 font-[family-name:var(--font-sora)] text-2xl font-semibold text-white">
+        {step === 'signed' && proof && (
+          <div className="rounded-[24px] border border-emerald-500/35 bg-[#0B0B0F] p-7 text-center sm:p-10 print:rounded-none print:border-zinc-300 print:bg-white print:text-black">
+            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400 print:text-emerald-700" />
+            <h1 className="mt-4 font-[family-name:var(--font-sora)] text-2xl font-semibold text-white print:text-black">
               Proposta aceita e contrato assinado!
             </h1>
-            <p className="mt-2 text-sm text-zinc-300">
-              Assinatura registrada em {new Date(signedAt).toLocaleString('pt-BR')} para{' '}
-              <strong className="text-white">{proposal.clientName}</strong>.
+            <p className="mt-2 text-sm text-zinc-300 print:text-zinc-700">
+              Assinatura registrada em <strong>{new Date(proof.signedAt).toLocaleString('pt-BR')}</strong> por{' '}
+              <strong className="text-white print:text-black">{proof.signerName}</strong> (CPF/CNPJ:{' '}
+              {proof.signerDocument}).
+            </p>
+            <p className="mt-1 text-xs text-zinc-400 print:text-zinc-600">
+              {proposal.title} · {proposal.investmentLabel}
+              {proposal.issuerName ? ` · Emitido por ${proposal.issuerName}` : ''}
             </p>
 
-            {signatureUrl && (
+            {proof.signatureDataUrl && (
               <div className="mt-5 flex justify-center">
                 <img
-                  src={signatureUrl}
+                  src={proof.signatureDataUrl}
                   alt="Assinatura confirmada"
-                  className="h-20 w-auto rounded-xl border border-white/15 bg-white p-2"
+                  className="h-20 w-auto rounded-xl border border-white/15 bg-white p-2 print:border-zinc-300"
                 />
               </div>
             )}
 
-            <div className="mx-auto mt-5 max-w-xl rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3 text-xs text-emerald-200">
+            <div className="mx-auto mt-5 max-w-xl rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3 text-xs text-emerald-200 print:border-zinc-300 print:bg-zinc-50 print:text-black">
               <div className="inline-flex items-center gap-1.5 font-semibold">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" /> Certificado de Integridade SHA-256
+                <ShieldCheck className="h-4 w-4 text-emerald-400 print:text-black" /> Certificado de Integridade SHA-256
               </div>
-              <code className="mt-1 block break-all font-mono text-[11px] text-white">{signedHash}</code>
+              <code className="mt-1 block break-all font-mono text-[11px] text-white print:text-black">
+                {proof.signedHash}
+              </code>
             </div>
 
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3 print:hidden">
               <a
                 href={whatsappConfirmUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-6 py-3 text-xs font-bold text-white hover:bg-emerald-500"
               >
-                <MessageCircle className="h-4 w-4" /> Confirmar aceite no WhatsApp
+                <MessageCircle className="h-4 w-4" />
+                {proposal.issuerWhatsApp
+                  ? `Enviar comprovante para ${proposal.issuerName || 'a empresa'} no WhatsApp`
+                  : 'Confirmar aceite no WhatsApp'}
               </a>
               <button
                 type="button"

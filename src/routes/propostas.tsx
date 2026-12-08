@@ -29,6 +29,8 @@ import {
   CONTENT_PROPOSAL_PRESETS,
   convertProposalToContract,
   listProposals,
+  loadIssuerProfile,
+  saveIssuerProfile,
   saveProposal,
   signContractAsSignatory,
   VISUAL_PROPOSAL_TEMPLATES,
@@ -68,6 +70,11 @@ function PropostasPage() {
   const [formError, setFormError] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
 
+  // White-label issuer fields (saved once & reused)
+  const [issuerName, setIssuerName] = useState('');
+  const [issuerWhatsApp, setIssuerWhatsApp] = useState('');
+  const [issuerDocument, setIssuerDocument] = useState('');
+
   // New proposal form
   const [clientName, setClientName] = useState('');
   const [clientCompany, setClientCompany] = useState('');
@@ -81,6 +88,12 @@ function PropostasPage() {
     const items = listProposals();
     setProposals(items);
     if (items.length > 0) setActiveId(items[0].id);
+
+    const savedIssuer = loadIssuerProfile();
+    const ctxCompanyName = loadCompanyContext().company.companyName?.trim() || '';
+    setIssuerName(savedIssuer.issuerName || ctxCompanyName);
+    setIssuerWhatsApp(savedIssuer.issuerWhatsApp);
+    setIssuerDocument(savedIssuer.issuerDocument);
   }, []);
 
   const activeProposal = proposals.find((p) => p.id === activeId) ?? proposals[0] ?? null;
@@ -97,6 +110,16 @@ function PropostasPage() {
       setFormError('Informe pelo menos o nome do cliente e o serviço/escopo da proposta.');
       return;
     }
+
+    const cleanIssuerName = issuerName.trim();
+    const cleanIssuerWhatsApp = issuerWhatsApp.trim();
+    const cleanIssuerDocument = issuerDocument.trim();
+    saveIssuerProfile({
+      issuerName: cleanIssuerName,
+      issuerWhatsApp: cleanIssuerWhatsApp,
+      issuerDocument: cleanIssuerDocument,
+      issuerEmail: '',
+    });
 
     const now = new Date().toISOString();
     const id = `prop-${Date.now().toString(36)}`;
@@ -123,6 +146,9 @@ function PropostasPage() {
           const record: ProposalRecord = {
             id,
             generatedByAI: true,
+            issuerName: cleanIssuerName || undefined,
+            issuerWhatsApp: cleanIssuerWhatsApp || undefined,
+            issuerDocument: cleanIssuerDocument || undefined,
             title: aiRes.data.title,
             clientName: clientName.trim(),
             clientCompany: clientCompany.trim() || clientName.trim(),
@@ -143,7 +169,7 @@ function PropostasPage() {
                 id: `ev-${Date.now()}`,
                 timestamp: now,
                 action: `Proposta e minuta geradas com IA (${aiRes.provider})`,
-                actor: 'Motor CLauthor',
+                actor: cleanIssuerName || 'Motor CLauthor',
                 detail: 'Pronta para revisão humana antes de enviar ou converter em contrato.',
               },
             ],
@@ -168,9 +194,9 @@ function PropostasPage() {
                   },
                   {
                     id: 'sig-contratada',
-                    name: 'Responsável CLauthor / Contratada',
+                    name: cleanIssuerName || 'Responsável pela Contratada',
                     role: 'Contratada',
-                    email: 'comercial@clauthor.com',
+                    email: 'comercial@empresa.com.br',
                   },
                 ],
                 createdAt: now,
@@ -197,6 +223,9 @@ function PropostasPage() {
     const fallbackRecord: ProposalRecord = {
       id,
       generatedByAI: false,
+      issuerName: cleanIssuerName || undefined,
+      issuerWhatsApp: cleanIssuerWhatsApp || undefined,
+      issuerDocument: cleanIssuerDocument || undefined,
       title: serviceDescription.trim().slice(0, 80),
       clientName: clientName.trim(),
       clientCompany: clientCompany.trim() || clientName.trim(),
@@ -326,6 +355,44 @@ function PropostasPage() {
             <p className="mt-1 text-xs text-[#8E8E97]">
               Preencha o essencial — quando você estiver logado, o CLauthor redige a proposta e a minuta de contrato sob medida com IA.
             </p>
+
+            <div className="mt-5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+              <span className="block font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
+                Seus dados na proposta (salvos automaticamente para próximas propostas)
+              </span>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-[11px] text-zinc-400">Sua empresa / marca</span>
+                  <input
+                    type="text"
+                    value={issuerName}
+                    onChange={(e) => setIssuerName(e.target.value)}
+                    placeholder="Ex.: Studio Silva"
+                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-zinc-400">Seu WhatsApp (para o cliente confirmar aceite)</span>
+                  <input
+                    type="tel"
+                    value={issuerWhatsApp}
+                    onChange={(e) => setIssuerWhatsApp(e.target.value)}
+                    placeholder="(11) 99999-9999"
+                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-zinc-400">Seu CNPJ / CPF (opcional)</span>
+                  <input
+                    type="text"
+                    value={issuerDocument}
+                    onChange={(e) => setIssuerDocument(e.target.value)}
+                    placeholder="00.000.000/0001-00"
+                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  />
+                </label>
+              </div>
+            </div>
 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="block">
