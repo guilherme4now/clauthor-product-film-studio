@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { createServiceClient } from "@/lib/backend/clients.server";
-import { SINGLE_ALBUM_OFFER } from "@/lib/billing/pricing-catalog";
+import { SINGLE_ALBUM_OFFER, TOKENS_PER_ALBUM_PHOTO } from "@/lib/billing/pricing-catalog";
 
 export type SingleAlbumPixResult =
   | {
@@ -11,6 +11,7 @@ export type SingleAlbumPixResult =
       amountBrl: number;
       postsCount: number;
       albumId: string;
+      paymentId?: string;
       checkoutUrl?: string;
       pixCopyPaste?: string;
       qrCodeBase64?: string;
@@ -24,6 +25,30 @@ export type SingleAlbumPixResult =
       albumId: string;
       message: string;
     };
+
+async function resolveMercadoPagoToken(): Promise<string> {
+  let mpToken =
+    process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim() ||
+    process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ||
+    "";
+  if (!mpToken) {
+    try {
+      const admin = createServiceClient();
+      const { data: cfgRow } = await admin
+        .from("api_keys_config")
+        .select("config_data")
+        .eq("id", "mercado_pago")
+        .maybeSingle();
+      const cfg = (cfgRow?.config_data ?? {}) as Record<string, unknown>;
+      if (typeof cfg.access_token === "string" && cfg.access_token.trim()) {
+        mpToken = cfg.access_token.trim();
+      }
+    } catch {
+      // fallback stays empty
+    }
+  }
+  return mpToken;
+}
 
 /**
  * Prepares a single-album one-time Pix checkout.
@@ -56,27 +81,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
     }
 
     const asaasKey = process.env.ASAAS_API_KEY?.trim();
-    let mpToken =
-      process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim() ||
-      process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ||
-      "";
-
-    if (!mpToken) {
-      try {
-        const admin = createServiceClient();
-        const { data: cfgRow } = await admin
-          .from("api_keys_config")
-          .select("config_data")
-          .eq("id", "mercado_pago")
-          .maybeSingle();
-        const cfg = (cfgRow?.config_data ?? {}) as Record<string, unknown>;
-        if (typeof cfg.access_token === "string" && cfg.access_token.trim()) {
-          mpToken = cfg.access_token.trim();
-        }
-      } catch {
-        // fallback stays empty
-      }
-    }
+    const mpToken = await resolveMercadoPagoToken();
 
     if (!asaasKey && !mpToken) {
       return {
@@ -141,6 +146,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             signal: AbortSignal.timeout(15_000),
           });
           const payload = (await res.json().catch(() => ({}))) as {
+            id?: number | string;
             point_of_interaction?: {
               transaction_data?: {
                 qr_code?: string;
@@ -183,6 +189,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           };
         }
 
+        const paymentId = payload.id !== undefined ? String(payload.id) : undefined;
         const qrCode = payload.point_of_interaction?.transaction_data?.qr_code;
         const qrCodeBase64 = payload.point_of_interaction?.transaction_data?.qr_code_base64;
         const ticketUrl = payload.point_of_interaction?.transaction_data?.ticket_url;
@@ -194,6 +201,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
           postsCount: SINGLE_ALBUM_OFFER.postsCount,
           albumId: data.albumId,
+          paymentId,
           pixCopyPaste: qrCode,
           qrCodeBase64,
           checkoutUrl: ticketUrl,
@@ -220,4 +228,123 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       message:
         "A chave Asaas está detectada, mas o webhook de confirmação automática do álbum avulso ainda precisa ser finalizado para liberar o Pix.",
     };
+  });
+
+/**
+ * Polls Mercado Pago / Supabase for Pix payment approval and idempotently credits
+ * the 15-post album immediately on approval (even if webhook delivery is delayed).
+ */
+export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { paymentId?: string }) => ({
+    paymentId: typeof input?.paymentId === "string" ? input.paymentId.trim() : "",
+  }))
+  .handler(async ({ data, context }) => {
+    const userId = context.userId;
+    const admin = createServiceClient();
+
+    if (data.paymentId) {
+      const detailKey = `mp:${data.paymentId}`;
+      const { data: existingEvent } = await admin
+        .from("subscription_events")
+        .select("id")
+        .eq("event", "mercadopago_pix_album_paid")
+        .eq("detail", detailKey)
+        .maybeSingle();
+
+      if (existingEvent) {
+        return { ok: true as const, paid: true, status: "approved" };
+      }
+
+      const mpToken = await resolveMercadoPagoToken();
+      if (mpToken) {
+        try {
+          const verifyRes = await fetch(
+            `https://api.mercadopago.com/v1/payments/${encodeURIComponent(data.paymentId)}`,
+            {
+              headers: { Authorization: `Bearer ${mpToken}` },
+              signal: AbortSignal.timeout(10_000),
+            },
+          );
+          if (verifyRes.ok) {
+            const payment = (await verifyRes.json().catch(() => ({}))) as {
+              status?: string;
+              metadata?: { user_id?: string; posts_count?: number | string };
+            };
+            if (
+              payment.status === "approved" &&
+              (!payment.metadata?.user_id || payment.metadata.user_id === userId)
+            ) {
+              // Double-check idempotency right before crediting
+              const { data: dup } = await admin
+                .from("subscription_events")
+                .select("id")
+                .eq("event", "mercadopago_pix_album_paid")
+                .eq("detail", detailKey)
+                .maybeSingle();
+
+              if (!dup) {
+                const postsCount = Math.max(
+                  SINGLE_ALBUM_OFFER.postsCount,
+                  Number(payment.metadata?.posts_count ?? SINGLE_ALBUM_OFFER.postsCount) ||
+                    SINGLE_ALBUM_OFFER.postsCount,
+                );
+                const tokensToCredit = postsCount * TOKENS_PER_ALBUM_PHOTO;
+                const { data: profile } = await admin
+                  .from("company_profiles")
+                  .select("tokens_limit, tokens_used")
+                  .eq("id", userId)
+                  .maybeSingle();
+                const baseTokens = Math.max(
+                  Number(profile?.tokens_limit ?? 0),
+                  Number(profile?.tokens_used ?? 0),
+                );
+
+                await admin
+                  .from("company_profiles")
+                  .update({
+                    tokens_limit: baseTokens + tokensToCredit,
+                    subscription_status: "active",
+                    payment_provider: "mercadopago",
+                  })
+                  .eq("id", userId);
+
+                await admin.from("subscription_events").insert({
+                  profile_id: userId,
+                  actor_id: userId,
+                  event: "mercadopago_pix_album_paid",
+                  detail: detailKey,
+                });
+
+                await admin.from("audit_logs").insert({
+                  profile_id: userId,
+                  actor_id: userId,
+                  event: "mercadopago_pix_album_paid",
+                  detail: `Pix aprovado via verificação ativa (${detailKey}): +${postsCount} fotos limpas liberadas.`,
+                });
+              }
+
+              return { ok: true as const, paid: true, status: "approved" };
+            }
+
+            return {
+              ok: true as const,
+              paid: false,
+              status: payment.status || "pending",
+            };
+          }
+        } catch {
+          // fall through to profile check
+        }
+      }
+    }
+
+    const { data: profileRow } = await admin
+      .from("company_profiles")
+      .select("subscription_status")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const paid = String(profileRow?.subscription_status ?? "").toLowerCase() === "active";
+    return { ok: true as const, paid, status: paid ? "approved" : "pending" };
   });

@@ -2876,6 +2876,13 @@ function SpaceContent() {
           setAccountInitialTab('overview');
           setView('account');
         }}
+        onPixApproved={() => {
+          setPostAlbumOfferOpen(false);
+          setView('studio');
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved'));
+          }
+        }}
       />
       <QuickBrandOnboarding
         userId={auth.userId ?? undefined}

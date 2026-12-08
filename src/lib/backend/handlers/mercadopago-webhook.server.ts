@@ -114,11 +114,12 @@ export async function handler(req: Request): Promise<Response> {
 
   const { data: profile } = await admin
     .from("company_profiles")
-    .select("tokens_limit")
+    .select("tokens_limit, tokens_used")
     .eq("id", userId)
     .maybeSingle();
 
-  const nextLimit = Number(profile?.tokens_limit ?? 0) + tokensToCredit;
+  const baseTokens = Math.max(Number(profile?.tokens_limit ?? 0), Number(profile?.tokens_used ?? 0));
+  const nextLimit = baseTokens + tokensToCredit;
 
   await admin
     .from("company_profiles")

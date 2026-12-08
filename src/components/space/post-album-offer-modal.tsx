@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowLeft,
@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { GLOBAL_PLANS, SINGLE_ALBUM_OFFER, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
-import { createSingleAlbumPixCheckout } from "@/lib/billing/pix-album.functions";
+import { checkSingleAlbumPixStatus, createSingleAlbumPixCheckout } from "@/lib/billing/pix-album.functions";
 import { patchOnboardingSession, setPostAlbumOfferState } from "@/lib/onboarding/unified-session";
 
 export interface PostAlbumOfferModalProps {
@@ -25,6 +25,7 @@ export interface PostAlbumOfferModalProps {
   albumTitle?: string;
   onClose: () => void;
   onChoosePlan: (planId: GlobalPlanId) => void;
+  onPixApproved?: () => void;
 }
 
 function resolveQrImageSrc(qrCodeBase64?: string, pixCode?: string, fallbackToUrl?: boolean): string | null {
@@ -45,13 +46,17 @@ export function PostAlbumOfferModal({
   albumTitle = "seu álbum",
   onClose,
   onChoosePlan,
+  onPixApproved,
 }: PostAlbumOfferModalProps) {
   const requestPixCheckout = useServerFn(createSingleAlbumPixCheckout);
+  const pollPixStatus = useServerFn(checkSingleAlbumPixStatus);
   const [selectedPlanId, setSelectedPlanId] = useState<GlobalPlanId>("scale");
   const [pixLoading, setPixLoading] = useState(false);
+  const [pixApproved, setPixApproved] = useState(false);
   const [pixFeedback, setPixFeedback] = useState<{
     type: "info" | "success" | "error";
     text: string;
+    paymentId?: string;
     pixCode?: string;
     qrCodeBase64?: string;
     checkoutUrl?: string;
@@ -59,9 +64,50 @@ export function PostAlbumOfferModal({
   const [qrImgFallback, setQrImgFallback] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
 
+  const isPixReady = pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
+
+  // Real-time Pix confirmation polling (every 4s) so payment auto-unlocks and starts generating 15 clean photos
+  useEffect(() => {
+    if (!open || !isPixReady || pixApproved) return;
+    let active = true;
+    let closeTimer: number | null = null;
+
+    const checkOnce = async () => {
+      try {
+        const res = await pollPixStatus({ data: { paymentId: pixFeedback?.paymentId } });
+        if (!active || !res?.paid) return;
+        setPixApproved(true);
+        patchOnboardingSession(() => ({
+          albumEntitlement: {
+            albumId,
+            postsCount: SINGLE_ALBUM_OFFER.postsCount,
+            status: "paid",
+            updatedAt: new Date().toISOString(),
+          },
+        }));
+        closeTimer = window.setTimeout(() => {
+          if (!active) return;
+          onClose();
+          onPixApproved?.();
+        }, 1400);
+      } catch {
+        // silent retry on next tick
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void checkOnce();
+    }, 4000);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      if (closeTimer) window.clearTimeout(closeTimer);
+    };
+  }, [open, isPixReady, pixApproved, pixFeedback?.paymentId, albumId, pollPixStatus, onClose, onPixApproved]);
+
   if (!open) return null;
 
-  const isPixReady = pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
   const qrSrc = isPixReady
     ? resolveQrImageSrc(pixFeedback?.qrCodeBase64, pixFeedback?.pixCode, qrImgFallback)
     : null;
@@ -86,6 +132,7 @@ export function PostAlbumOfferModal({
   const handleBuySingleAlbum = async () => {
     setPixLoading(true);
     setPixFeedback(null);
+    setPixApproved(false);
     setQrImgFallback(false);
     try {
       const res = await requestPixCheckout({
@@ -107,6 +154,7 @@ export function PostAlbumOfferModal({
         setPixFeedback({
           type: "success",
           text: res.message,
+          paymentId: res.paymentId,
           pixCode: res.pixCopyPaste,
           qrCodeBase64: res.qrCodeBase64,
           checkoutUrl: res.checkoutUrl,
@@ -174,11 +222,21 @@ export function PostAlbumOfferModal({
             <div className="cl-pix-stage-head">
               <span className="cl-pix-status-pill">
                 <span className="cl-pix-pulse" aria-hidden="true" />
-                Aguardando pagamento Pix
+                {pixApproved ? "Pagamento Pix confirmado!" : "Aguardando pagamento Pix · Verificação automática"}
               </span>
-              <h2 id="post-album-offer-title">Escaneie o QR Code ou copie o código Pix</h2>
+              <h2 id="post-album-offer-title">
+                {pixApproved
+                  ? "Pix aprovado! Gerando suas 15 postagens em 2K…"
+                  : "Escaneie o QR Code ou copie o código Pix"}
+              </h2>
               <p>
-                Assim que o banco confirmar, suas <strong>15 postagens em 2K sem marca d&apos;água</strong> de {albumTitle} são liberadas automaticamente.
+                {pixApproved ? (
+                  <>Tudo liberado sem marca d&apos;água. Redirecionando para o seu álbum agora…</>
+                ) : (
+                  <>
+                    Assim que o banco confirmar, suas <strong>15 postagens em 2K sem marca d&apos;água</strong> de {albumTitle} começam a ser geradas automaticamente.
+                  </>
+                )}
               </p>
             </div>
 

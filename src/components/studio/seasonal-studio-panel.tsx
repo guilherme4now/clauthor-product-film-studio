@@ -31,7 +31,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { shareImageNatively } from '@/lib/studio/native-share';
+import { shareAlbumNatively, shareImageNatively } from '@/lib/studio/native-share';
 import { PostizScheduleModal } from '@/components/studio/postiz-schedule-modal';
 import { ViralReferralCard } from '@/components/studio/viral-referral-card';
 import {
@@ -1463,6 +1463,58 @@ export function SeasonalStudioPanel({
       onCommandReply?.(
         `Download em lote iniciado! Arquivo .ZIP pronto com ${zipEntries.length} foto${zipEntries.length > 1 ? 's' : ''} em alta resolução.`,
       );
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  // Auto-generate all 15 clean 2K photos immediately when Pix payment is approved in PostAlbumOfferModal
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPixApproved = () => {
+      setErrorMsg('');
+      if (!uploadedBase64 || packProgress !== null) return;
+      setGeneratedResults((prev) => prev.filter((item) => !item.watermarked));
+      void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
+    };
+    window.addEventListener('clauthor:pix-album-approved', onPixApproved);
+    return () => window.removeEventListener('clauthor:pix-album-approved', onPixApproved);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, packProgress]);
+
+  const handleShareAllMobile = async () => {
+    if (generatedResults.length === 0) return;
+    if (hasWatermarkedResults) {
+      setErrorMsg('Gostou da prévia? Libere as 15 postagens completas em 2K sem marca d’água por R$ 50 no Pix.');
+      if (onOpenAlbumOffer) onOpenAlbumOffer();
+      else onOpenVideoCredits?.();
+      return;
+    }
+    setExportingKey('share-all');
+    try {
+      const items: Array<{ imageUrl: string; filename: string }> = [];
+      let idx = 1;
+      for (const art of generatedResults) {
+        const slug = art.scene.id.replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
+        const formatted = await renderArtworkInFormat(art.imageUrl, outputFormat).catch(() => art.imageUrl);
+        items.push({
+          imageUrl: formatted,
+          filename: `${String(idx).padStart(2, '0')}-${slug}.png`,
+        });
+        idx++;
+      }
+      const res = await shareAlbumNatively({
+        items,
+        title: `${activeAlbum?.title ?? 'Álbum Clauthor'} (${items.length} fotos em 2K)`,
+        text: `Confira minhas ${items.length} fotos prontas do Clauthor!`,
+      });
+      if (res.ok) {
+        onCommandReply?.(`✅ ${res.message}`);
+      } else if (res.unsupported) {
+        // Desktop browser: automatically fall back to clean .ZIP download
+        await handleDownloadAllArts();
+      } else if (!res.cancelled) {
+        setErrorMsg(res.message);
+      }
     } finally {
       setExportingKey(null);
     }
@@ -3145,9 +3197,26 @@ export function SeasonalStudioPanel({
                         <Film size={14} /> Animar no Reels
                       </button>
                     )}
+                    {!hasWatermarkedResults && (
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn-primary"
+                        disabled={exportingKey !== null}
+                        onClick={() => void handleShareAllMobile()}
+                      >
+                        {exportingKey === 'share-all' ? (
+                          <LoaderCircle size={14} className="ms-spinner" />
+                        ) : (
+                          <Share2 size={14} />
+                        )}
+                        {exportingKey === 'share-all'
+                          ? 'Preparando fotos…'
+                          : `Salvar / Compartilhar (${generatedResults.length}) no celular`}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="ds-btn ds-btn-primary"
+                      className={hasWatermarkedResults ? 'ds-btn ds-btn-primary' : 'ds-btn ds-btn-secondary'}
                       disabled={exportingKey !== null}
                       onClick={() => void handleDownloadAllArts()}
                     >
@@ -3159,7 +3228,7 @@ export function SeasonalStudioPanel({
                       {exportingKey === 'all'
                         ? 'Empacotando .ZIP…'
                         : hasWatermarkedResults
-                          ? `Desbloquear sem marca d’água (.ZIP · ${generatedResults.length})`
+                          ? `Liberar 15 postagens · R$ 50 no Pix`
                           : `Baixar todas (.ZIP · ${generatedResults.length})`}
                     </button>
                   </div>

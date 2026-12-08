@@ -93,3 +93,64 @@ export async function shareImageNatively(options: {
     };
   }
 }
+
+export type NativeShareAlbumResult =
+  | { ok: true; count: number; message: string }
+  | { ok: false; unsupported?: boolean; cancelled?: boolean; message: string };
+
+/**
+ * Shares or saves an entire album (up to 15 HD photos) in one tap on iOS Safari & Android Chrome
+ * using the browser's native multi-file Web Share API (e.g. "Save 15 Images" to Camera Roll or WhatsApp).
+ * Returns `{ ok: false, unsupported: true }` on desktop browsers so the caller can fall back to `.ZIP`.
+ */
+export async function shareAlbumNatively(options: {
+  items: Array<{ imageUrl: string; filename: string }>;
+  title: string;
+  text?: string;
+}): Promise<NativeShareAlbumResult> {
+  try {
+    if (options.items.length === 0) {
+      return { ok: false, message: 'Nenhuma foto disponível para compartilhar.' };
+    }
+
+    const nav = navigator as Navigator & {
+      canShare?: (data?: ShareData) => boolean;
+    };
+    if (typeof nav.share !== 'function') {
+      return { ok: false, unsupported: true, message: 'Compartilhamento nativo indisponível neste dispositivo.' };
+    }
+
+    const files: File[] = [];
+    for (const item of options.items) {
+      const blob = await imageUrlToBlob(item.imageUrl);
+      const mime = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/png';
+      const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : 'png';
+      const safeName = item.filename.endsWith(`.${ext}`) ? item.filename : `${item.filename}.${ext}`;
+      files.push(new File([blob], safeName, { type: mime }));
+    }
+
+    if (nav.canShare && !nav.canShare({ files })) {
+      return { ok: false, unsupported: true, message: 'Este navegador não suporta compartilhar várias fotos juntas.' };
+    }
+
+    await nav.share({
+      title: options.title,
+      text: options.text?.trim() || undefined,
+      files,
+    });
+
+    return {
+      ok: true,
+      count: files.length,
+      message: `${files.length} fotos enviadas para a Galeria / WhatsApp!`,
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { ok: false, cancelled: true, message: 'Compartilhamento cancelado.' };
+    }
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Não foi possível compartilhar o álbum agora.',
+    };
+  }
+}
