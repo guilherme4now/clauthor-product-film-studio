@@ -155,21 +155,30 @@ export async function handler(req: Request): Promise<Response> {
             return new Response(JSON.stringify({ success: false, message: msg, providerResponse: stateBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
           }
           if (webhookUrl) {
-            const webhookResponse = await fetch(`${apiUrl}/webhook/set/${encodeURIComponent(instance)}`, {
+            const settings = {
+              enabled: true,
+              url: webhookUrl,
+              byEvents: false,
+              base64: false,
+              events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
+            };
+            let webhookResponse = await fetch(`${apiUrl}/webhook/set/${encodeURIComponent(instance)}`, {
               method: "POST",
               headers,
-              body: JSON.stringify({
-                enabled: true,
-                url: webhookUrl,
-                events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
-                headers: {},
-                base64: false,
-              }),
+              body: JSON.stringify({ webhook: settings }),
               signal: AbortSignal.timeout(10000),
             });
+            if (!webhookResponse.ok && webhookResponse.status < 500) {
+              webhookResponse = await fetch(`${apiUrl}/webhook/set/${encodeURIComponent(instance)}`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ ...settings, webhook_by_events: false }),
+                signal: AbortSignal.timeout(10000),
+              });
+            }
             const webhookBody = await webhookResponse.text();
             if (!webhookResponse.ok) {
-              const msg = `Instância ${instance} conectada, mas o webhook retornou HTTP ${webhookResponse.status}.`;
+              const msg = `Instância ${instance} conectada, mas o webhook retornou HTTP ${webhookResponse.status}: ${webhookBody.slice(0, 140)}`;
               await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
               return new Response(JSON.stringify({ success: false, message: msg, providerResponse: webhookBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
             }
@@ -180,8 +189,9 @@ export async function handler(req: Request): Promise<Response> {
           await markIntegrationConfigured(integrationId);
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
           return new Response(JSON.stringify({ success: true, message: msg, connectionState: stateBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
-        } catch {
-          const msg = "Não foi possível alcançar a Evolution API. Verifique URL, HTTPS, instância e token.";
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          const msg = `Não foi possível alcançar a Evolution API em ${apiUrl} (${detail.slice(0, 140)}). Verifique se o servidor Evolution está online.`;
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "error", p_message: msg });
           return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
