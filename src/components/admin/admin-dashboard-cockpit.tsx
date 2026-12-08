@@ -15,41 +15,34 @@ import {
   YAxis,
 } from "recharts";
 import {
-  Activity,
-  AlertTriangle,
+  ArrowDownRight,
   ArrowUpRight,
   CreditCard,
   DollarSign,
-  Gauge,
-  Sparkles,
-  Ticket,
-  TrendingUp,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 import type { AdminKpiSummary } from "@/lib/admin/admin-dashboard.server";
 import type { AdminTabKey } from "@/lib/admin/admin-metrics";
-import { tokensToWords } from "@/lib/token-display";
 
-const EASE_TECH: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const EASE_NEXUS: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-const PALETTE = {
-  crimson: "#FF2E50",
-  emerald: "#10B981",
+const NEXUS_COLORS = {
   cyan: "#22D3EE",
-  sky: "#38BDF8",
+  emerald: "#10B981",
+  crimson: "#F43F5E",
   amber: "#F59E0B",
-  teal: "#14B8A6",
-  slate: "#64748B",
+  silver: "#A1A1AA",
+  white: "#F5F5F7",
 };
 
 const TOOLTIP_STYLE = {
-  background: "rgba(9, 10, 15, 0.94)",
-  border: "1px solid rgba(255, 255, 255, 0.14)",
+  background: "#09090C",
+  border: "1px solid rgba(255, 255, 255, 0.12)",
   borderRadius: 12,
   fontSize: 11.5,
   color: "#F5F5F7",
-  backdropFilter: "blur(16px)",
-  boxShadow: "0 18px 40px rgba(0, 0, 0, 0.55)",
+  boxShadow: "0 20px 50px rgba(0, 0, 0, 0.85)",
 };
 
 const formatDay = (isoDay: string) => {
@@ -57,8 +50,8 @@ const formatDay = (isoDay: string) => {
   return day && month ? `${day}/${month}` : isoDay;
 };
 
-/** Pure animated SVG mini-sparkline for executive KPI cards */
-function MiniSparkline({
+/** Smooth glowing SVG Sparkline (Nexus pure-black style) */
+function NexusSparkline({
   values,
   color,
   reducedMotion,
@@ -67,83 +60,40 @@ function MiniSparkline({
   color: string;
   reducedMotion: boolean | null;
 }) {
-  const safe = values.length >= 2 ? values : [0, 1, 0.6, 1.2, 1.1, 1.5];
+  const safe = values.length >= 2 ? values : [1, 1.4, 1.2, 1.8, 1.6, 2.3];
   const min = Math.min(...safe);
   const max = Math.max(...safe);
   const range = Math.max(1, max - min);
-  const w = 88;
-  const h = 24;
-  const points = safe.map((v, i) => {
-    const x = (i / (safe.length - 1)) * w;
-    const y = h - 3 - ((v - min) / range) * (h - 6);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-  const d = `M ${points.join(" L ")}`;
+  const w = 104;
+  const h = 38;
+
+  const pts = safe.map((v, i) => ({
+    x: (i / (safe.length - 1)) * w,
+    y: h - 5 - ((v - min) / range) * (h - 10),
+  }));
+
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const cx = ((prev.x + curr.x) / 2).toFixed(1);
+    d += ` C ${cx} ${prev.y.toFixed(1)}, ${cx} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+  }
 
   return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible opacity-90" aria-hidden="true">
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="shrink-0 overflow-visible" aria-hidden="true">
       <motion.path
         d={d}
         fill="none"
         stroke={color}
-        strokeWidth={1.8}
+        strokeWidth={2.2}
         strokeLinecap="round"
-        strokeLinejoin="round"
-        initial={reducedMotion ? false : { pathLength: 0, opacity: 0.2 }}
+        style={{ filter: `drop-shadow(0 0 8px ${color}66)` }}
+        initial={reducedMotion ? false : { pathLength: 0, opacity: 0.25 }}
         animate={{ pathLength: 1, opacity: 1 }}
-        transition={{ duration: 0.95, ease: EASE_TECH }}
+        transition={{ duration: 0.95, ease: EASE_NEXUS }}
       />
     </svg>
-  );
-}
-
-/** Pure animated SVG Radial Telemetry Ring */
-function RadialTelemetryGauge({
-  label,
-  pct,
-  sublabel,
-  color,
-  reducedMotion,
-}: {
-  label: string;
-  pct: number;
-  sublabel: string;
-  color: string;
-  reducedMotion: boolean | null;
-}) {
-  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-  const r = 24;
-  const c = 2 * Math.PI * r;
-  const targetOffset = c - (clamped / 100) * c;
-
-  return (
-    <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
-      <div className="relative h-14 w-14 shrink-0">
-        <svg viewBox="0 0 60 60" className="h-full w-full -rotate-90">
-          <circle cx="30" cy="30" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
-          <motion.circle
-            cx="30"
-            cy="30"
-            r={r}
-            fill="none"
-            stroke={color}
-            strokeWidth="5"
-            strokeLinecap="round"
-            strokeDasharray={c}
-            initial={reducedMotion ? false : { strokeDashoffset: c }}
-            animate={{ strokeDashoffset: targetOffset }}
-            transition={{ duration: 1.05, ease: EASE_TECH }}
-          />
-        </svg>
-        <span className="absolute inset-0 flex items-center justify-center font-mono text-[11px] font-bold text-white tabular-nums">
-          {clamped}%
-        </span>
-      </div>
-      <div className="min-w-0">
-        <span className="block text-[11px] font-semibold text-white">{label}</span>
-        <span className="mt-0.5 block truncate text-[10.5px] text-zinc-400">{sublabel}</span>
-      </div>
-    </div>
   );
 }
 
@@ -180,8 +130,7 @@ export function AdminDashboardCockpit({
   onSelectCustomerId,
 }: Props) {
   const prefersReducedMotion = useReducedMotion();
-  const [leftTab, setLeftTab] = useState<"mrr" | "tokens" | "users">("mrr");
-  const [rightTab, setRightTab] = useState<"mix" | "accounts" | "agents">("mix");
+  const [chartView, setChartView] = useState<"dual" | "tokens">("dual");
 
   const totalMrr = kpiSummary?.finance.totalMrr ?? fallbackStats.mrr;
   const planMrr = kpiSummary?.finance.planMrr ?? fallbackStats.mrr;
@@ -189,269 +138,218 @@ export function AdminDashboardCockpit({
   const totalArr = kpiSummary?.finance.arr ?? fallbackStats.arr;
   const displayArpu = kpiSummary?.finance.arpu ?? fallbackStats.arpu;
   const activeSubs = kpiSummary?.finance.payingAccounts ?? fallbackStats.activeSubs;
-  const activeTeamSubs = kpiSummary?.finance.activeTeamSubs ?? 0;
   const conversionRate = kpiSummary?.finance.conversionRate ?? 0;
   const churnRate = kpiSummary?.finance.churnRate ?? fallbackStats.churnRate;
 
   const totalUsers = kpiSummary?.users.total ?? fallbackStats.totalUsers;
-  const newToday = kpiSummary?.users.newToday ?? 0;
   const new7d = kpiSummary?.users.newLast7d ?? fallbackStats.newThisWeek;
   const onboardingRate = kpiSummary?.users.onboardingRate ?? 0;
-
-  const reserveTotal = kpiSummary?.tokens.reserveTotal ?? 0;
-  const reserveAvailable = kpiSummary?.tokens.reserveAvailable ?? 0;
-  const reserveUsedPct = kpiSummary?.tokens.reserveUsedPct ?? 0;
   const tokensLast30d = kpiSummary?.tokens.tokensLast30d ?? 0;
 
   const prod = kpiSummary?.production;
   const health = kpiSummary?.supportAndHealth;
-  const openTickets = health?.openTickets ?? fallbackStats.openTickets;
   const unresolvedErrors = health?.unresolvedErrors ?? 0;
 
+  const planTotal = Math.max(
+    1,
+    fallbackStats.essentialCount + fallbackStats.scaleCount + fallbackStats.enterpriseCount,
+  );
   const planDistribution = [
-    { name: "Essencial", value: fallbackStats.essentialCount, fill: PALETTE.sky },
-    { name: "Escala", value: fallbackStats.scaleCount, fill: PALETTE.emerald },
-    { name: "Enterprise", value: fallbackStats.enterpriseCount, fill: PALETTE.crimson },
+    {
+      name: "Essencial",
+      value: fallbackStats.essentialCount,
+      pct: Math.round((fallbackStats.essentialCount / planTotal) * 100),
+      fill: NEXUS_COLORS.cyan,
+    },
+    {
+      name: "Escala",
+      value: fallbackStats.scaleCount,
+      pct: Math.round((fallbackStats.scaleCount / planTotal) * 100),
+      fill: NEXUS_COLORS.emerald,
+    },
+    {
+      name: "Enterprise",
+      value: fallbackStats.enterpriseCount,
+      pct: Math.round((fallbackStats.enterpriseCount / planTotal) * 100),
+      fill: NEXUS_COLORS.crimson,
+    },
   ];
 
-  const channelActivity = kpiSummary?.channelActivity ?? [];
-  const maxChannel = Math.max(1, ...channelActivity.map((c) => c.count));
   const dailyUsage = kpiSummary?.dailyUsage30d ?? [];
+  const channelActivity = (kpiSummary?.channelActivity ?? []).slice(0, 5);
+  const totalChannelOps = Math.max(
+    1,
+    channelActivity.reduce((acc, c) => acc + c.count, 0),
+  );
+  const topChannelPct =
+    channelActivity.length > 0
+      ? Math.round((Math.max(...channelActivity.map((c) => c.count)) / totalChannelOps) * 100)
+      : 0;
+
+  // Dual-wave dataset: scale users nicely so both waves read harmoniously
+  const maxMrr = Math.max(100, ...revenueTrend.map((r) => r.mrr));
+  const maxUsers = Math.max(1, ...revenueTrend.map((r) => r.users));
+  const dualSeriesData = revenueTrend.map((r) => ({
+    month: r.month,
+    mrr: r.mrr,
+    users: r.users,
+    usersScaled: Math.round((r.users / maxUsers) * maxMrr * 0.78),
+  }));
 
   const mrrSpark = revenueTrend.map((r) => r.mrr);
   const usersSpark = revenueTrend.map((r) => r.users);
-  const tokenSpark = dailyUsage.slice(-10).map((d) => d.tokens);
 
-  const kpiCards = [
+  const kpis = [
     {
-      key: "mrr",
-      label: "MRR Total",
+      id: "mrr",
+      label: "Receita Recorrente (MRR)",
       value: `R$ ${totalMrr.toLocaleString("pt-BR")}`,
-      sub: `ARR R$ ${totalArr.toLocaleString("pt-BR")} · Times R$ ${squadsMrr.toLocaleString("pt-BR")}`,
-      accent: PALETTE.crimson,
+      delta: `ARR R$ ${totalArr.toLocaleString("pt-BR")}`,
+      sub: `Times R$ ${squadsMrr.toLocaleString("pt-BR")}`,
+      positive: true,
+      color: NEXUS_COLORS.emerald,
       icon: DollarSign,
       spark: mrrSpark,
-      highlight: true,
       onClick: () => onNavigateTab("accounts"),
     },
     {
-      key: "users",
-      label: "Clientes",
+      id: "users",
+      label: "Clientes na Plataforma",
       value: totalUsers.toLocaleString("pt-BR"),
-      sub: `+${newToday} hoje · +${new7d} (7d) · ${onboardingRate}% ativados`,
-      accent: PALETTE.cyan,
+      delta: `+${new7d} (7d)`,
+      sub: `${onboardingRate}% ativados`,
+      positive: true,
+      color: NEXUS_COLORS.cyan,
       icon: Users,
       spark: usersSpark,
       onClick: () => onNavigateTab("accounts"),
     },
     {
-      key: "subs",
-      label: "Assinaturas Ativas",
-      value: String(activeSubs),
-      sub: `${activeTeamSubs} times · conv. ${conversionRate}% · churn ${churnRate}%`,
-      accent: PALETTE.emerald,
+      id: "churn",
+      label: "Churn & Saúde",
+      value: `${churnRate}%`,
+      delta: unresolvedErrors > 0 ? `${unresolvedErrors} erros` : "Operacional",
+      sub: `${activeSubs} assinaturas ativas`,
+      positive: unresolvedErrors === 0,
+      color: NEXUS_COLORS.crimson,
+      icon: ShieldCheck,
+      spark: [3.2, 2.8, 2.1, 1.9, 1.5, Number.parseFloat(String(churnRate)) || 1.2],
+      onClick: () => onNavigateTab(unresolvedErrors > 0 ? "monitoring" : "accounts"),
+    },
+    {
+      id: "arpu",
+      label: "Ticket Médio (ARPU)",
+      value: `R$ ${displayArpu.toLocaleString("pt-BR")}`,
+      delta: `Conv. ${conversionRate}%`,
+      sub: `${(prod?.totalAiOperations ?? 0).toLocaleString("pt-BR")} ops IA`,
+      positive: true,
+      color: NEXUS_COLORS.amber,
       icon: CreditCard,
-      spark: [Math.max(0, activeSubs - 3), Math.max(0, activeSubs - 2), Math.max(0, activeSubs - 1), activeSubs],
-      onClick: () => onNavigateTab("accounts"),
-    },
-    {
-      key: "ai",
-      label: "Operações de IA",
-      value: (prod?.totalAiOperations ?? 0).toLocaleString("pt-BR"),
-      sub: `${prod?.agentRunsTotal ?? 0} agentes · ${prod?.squadRunsTotal ?? 0} times · ${prod?.videosTotal ?? 0} vídeos`,
-      accent: PALETTE.amber,
-      icon: Sparkles,
-      spark: tokenSpark,
+      spark: [Math.max(50, displayArpu - 40), Math.max(60, displayArpu - 20), displayArpu - 10, displayArpu],
       onClick: () => onNavigateTab("production"),
-    },
-    {
-      key: "tokens",
-      label: "Reserva de Tokens",
-      value:
-        reserveTotal > 0
-          ? reserveAvailable.toLocaleString("pt-BR")
-          : tokensToWords(fallbackStats.totalTokensUsed),
-      sub:
-        reserveTotal > 0
-          ? `${reserveUsedPct}% usados · 30d: ${tokensLast30d.toLocaleString("pt-BR")}`
-          : "palavras · configurar teto global",
-      accent: PALETTE.teal,
-      icon: Gauge,
-      spark: tokenSpark,
-      onClick: () => onNavigateTab("tokens"),
-    },
-    {
-      key: "health",
-      label: "Suporte & Saúde",
-      value: `${openTickets} / ${unresolvedErrors}`,
-      sub: `${openTickets} chamados · ${unresolvedErrors} erros · ${health?.unresolvedWarnings ?? 0} avisos`,
-      accent: unresolvedErrors > 0 ? PALETTE.crimson : PALETTE.emerald,
-      icon: unresolvedErrors > 0 ? AlertTriangle : Ticket,
-      spark: [0, unresolvedErrors, openTickets, Math.max(0, openTickets - 1)],
-      onClick: () => onNavigateTab(unresolvedErrors > 0 ? "monitoring" : "support"),
     },
   ];
 
+  const topAccounts = (kpiSummary?.topAccounts ?? []).slice(0, 5);
+
   return (
-    <div className="space-y-4">
-      {/* Live Command Center Telemetry Header */}
-      <motion.div
-        initial={prefersReducedMotion ? false : { opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: EASE_TECH }}
-        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#08090D] px-4 py-3 text-xs text-zinc-300 shadow-[0_12px_40px_rgba(0,0,0,0.35)]"
-      >
-        <div className="flex items-center gap-2.5">
-          <span className="relative flex h-2.5 w-2.5">
-            <span
-              className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
-                unresolvedErrors > 0 ? "bg-rose-500" : "bg-emerald-400"
-              }`}
-            />
-            <span
-              className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-                unresolvedErrors > 0 ? "bg-rose-500" : "bg-emerald-400"
-              }`}
-            />
-          </span>
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-white">
-            Telemetria ao vivo
-          </span>
-          <span className="hidden text-zinc-600 sm:inline">·</span>
-          <span className="hidden text-[11px] text-zinc-400 sm:inline">
-            {unresolvedErrors > 0
-              ? `${unresolvedErrors} incidente(s) requerem atenção`
-              : "Todos os motores e pipelines operacionais"}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-200">
-            <Activity className="h-3 w-3 text-cyan-400" />
-            ARPU R$ {displayArpu.toLocaleString("pt-BR")}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-200">
-            <TrendingUp className="h-3 w-3 text-emerald-400" />
-            Conv. {conversionRate}%
-          </span>
-        </div>
-      </motion.div>
-
-      {/* Row 1: 6 Animated Obsidian Glass KPI Cards with Sparklines */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
-        {kpiCards.map((card, idx) => {
-          const Icon = card.icon;
+    <div className="space-y-4 rounded-2xl bg-[#000000] p-1 sm:p-2">
+      {/* Row 1: 4 Pure-Black Nexus Minimalist KPI Cards */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        {kpis.map((kpi, idx) => {
+          const Icon = kpi.icon;
           return (
             <motion.button
-              key={card.key}
+              key={kpi.id}
               type="button"
-              onClick={card.onClick}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+              onClick={kpi.onClick}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: idx * 0.045, ease: EASE_TECH }}
+              transition={{ duration: 0.45, delay: idx * 0.05, ease: EASE_NEXUS }}
               whileHover={prefersReducedMotion ? undefined : { y: -2 }}
-              className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left transition-colors ${
-                card.highlight
-                  ? "border-rose-500/30 bg-gradient-to-b from-[#13090E] to-[#08090D]"
-                  : "border-white/[0.08] bg-[#08090D] hover:border-white/20"
-              }`}
+              className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#070709] p-5 text-left transition-colors hover:border-white/20"
             >
-              {/* Subtle top specular hairline */}
-              <span
-                className="pointer-events-none absolute inset-x-4 top-0 h-[1px] opacity-65 transition-opacity group-hover:opacity-100"
-                style={{
-                  background: `linear-gradient(90deg, transparent, ${card.accent}, transparent)`,
-                }}
-              />
-
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                  {card.label}
-                </span>
+              <div className="flex items-center gap-2 text-xs text-zinc-400">
                 <span
                   className="inline-flex h-6 w-6 items-center justify-center rounded-lg"
-                  style={{ background: `${card.accent}22`, color: card.accent }}
+                  style={{ background: `${kpi.color}1A`, color: kpi.color }}
                 >
                   <Icon size={13} />
                 </span>
+                <span className="font-medium text-zinc-300">{kpi.label}</span>
               </div>
 
-              <div className="mt-3 flex items-end justify-between gap-2">
-                <strong className="font-[family-name:var(--font-sora)] text-xl font-semibold tracking-[-0.03em] text-white tabular-nums">
-                  {card.value}
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <strong className="font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-white tabular-nums sm:text-[1.7rem]">
+                  {kpi.value}
                 </strong>
-                <MiniSparkline
-                  values={card.spark}
-                  color={card.accent}
+                <NexusSparkline
+                  values={kpi.spark}
+                  color={kpi.color}
                   reducedMotion={prefersReducedMotion}
                 />
               </div>
 
-              <div className="mt-2.5 flex items-center justify-between gap-1 text-[10.5px] text-zinc-400">
-                <span className="truncate">{card.sub}</span>
-                <ArrowUpRight className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
+              <div className="mt-3.5 flex items-center gap-2 text-[11px]">
+                <span
+                  className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-mono font-semibold ${
+                    kpi.positive
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : "bg-rose-500/15 text-rose-400"
+                  }`}
+                >
+                  {kpi.positive ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}
+                  {kpi.delta}
+                </span>
+                <span className="truncate text-zinc-500">{kpi.sub}</span>
               </div>
             </motion.button>
           );
         })}
       </div>
 
-      {/* Row 2: Main Interactive Telemetry Charts */}
+      {/* Row 2: 8/4 Nexus Hero Dual-Wave Chart + Minimalist Ring Donut */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* Left Main Chart Panel */}
+        {/* Left: Dual-Wave Revenue vs Volume Chart */}
         <motion.section
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.15, ease: EASE_TECH }}
-          className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#08090D] p-5 xl:col-span-7"
+          transition={{ duration: 0.5, delay: 0.14, ease: EASE_NEXUS }}
+          className="rounded-2xl border border-white/[0.08] bg-[#070709] p-5 sm:p-6 xl:col-span-8"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.07] pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.02em] text-white">
-                {leftTab === "mrr"
-                  ? "Evolução da Receita Recorrente (MRR)"
-                  : leftTab === "tokens"
-                    ? "Consumo Diário de Tokens (30 dias)"
-                    : "Crescimento de Clientes (6 meses)"}
+              <h2 className="font-[family-name:var(--font-sora)] text-[15px] font-semibold tracking-[-0.02em] text-white">
+                {chartView === "dual" ? "Receita vs. Volume de Clientes" : "Consumo Diário de Tokens (30d)"}
               </h2>
-              <p className="mt-0.5 text-xs text-zinc-400">
-                {leftTab === "mrr"
-                  ? `Planos ativos R$ ${planMrr.toLocaleString("pt-BR")}/mês · Times R$ ${squadsMrr.toLocaleString("pt-BR")}/mês`
-                  : leftTab === "tokens"
-                    ? `${tokensLast30d.toLocaleString("pt-BR")} tokens consumidos nos últimos 30 dias`
-                    : `${totalUsers.toLocaleString("pt-BR")} contas acumuladas na plataforma`}
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {chartView === "dual"
+                  ? `Planos R$ ${planMrr.toLocaleString("pt-BR")}/mês · Linha pontilhada representa crescimento de contas`
+                  : `${tokensLast30d.toLocaleString("pt-BR")} tokens processados nos últimos 30 dias`}
               </p>
             </div>
 
-            {/* Spring-animated segmented switcher */}
-            <div
-              className="inline-flex rounded-full border border-white/10 bg-black/50 p-1"
-              role="tablist"
-              aria-label="Selecionar gráfico principal"
-            >
+            <div className="inline-flex rounded-full border border-white/10 bg-[#000000] p-1">
               {(
                 [
-                  { id: "mrr", label: "Receita MRR" },
+                  { id: "dual", label: "Receita & Clientes" },
                   { id: "tokens", label: "Tokens 30d" },
-                  { id: "users", label: "Clientes 6m" },
                 ] as const
               ).map((tab) => {
-                const active = leftTab === tab.id;
+                const active = chartView === tab.id;
                 return (
                   <button
                     key={tab.id}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setLeftTab(tab.id)}
+                    onClick={() => setChartView(tab.id)}
                     className={`relative rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                      active ? "text-[#050507]" : "text-zinc-400 hover:text-white"
+                      active ? "text-black" : "text-zinc-400 hover:text-white"
                     }`}
                   >
                     {active && (
                       <motion.span
-                        layoutId="admin-left-chart-pill"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        layoutId="nexus-chart-toggle"
+                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
                         className="absolute inset-0 rounded-full bg-white"
                       />
                     )}
@@ -462,27 +360,30 @@ export function AdminDashboardCockpit({
             </div>
           </div>
 
-          <div className="mt-4 h-[265px] w-full">
+          <div className="mt-5 h-[270px] w-full">
             <AnimatePresence mode="wait">
               <motion.div
-                key={leftTab}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+                key={chartView}
+                initial={prefersReducedMotion ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0 }}
                 transition={{ duration: 0.25 }}
                 className="h-full w-full"
               >
-                {leftTab === "mrr" && (
+                {chartView === "dual" ? (
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={revenueTrend} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                    <AreaChart data={dualSeriesData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                       <defs>
-                        <linearGradient id="cockpitMrrFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={PALETTE.crimson} stopOpacity={0.42} />
-                          <stop offset="65%" stopColor={PALETTE.crimson} stopOpacity={0.08} />
-                          <stop offset="100%" stopColor={PALETTE.crimson} stopOpacity={0} />
+                        <linearGradient id="nexusCyanWave" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={NEXUS_COLORS.cyan} stopOpacity={0.28} />
+                          <stop offset="100%" stopColor={NEXUS_COLORS.cyan} stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="nexusSubWave" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={NEXUS_COLORS.crimson} stopOpacity={0.18} />
+                          <stop offset="100%" stopColor={NEXUS_COLORS.crimson} stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="rgba(255,255,255,0.06)" />
+                      <CartesianGrid strokeDasharray="3 5" vertical={false} stroke="rgba(255,255,255,0.05)" />
                       <XAxis
                         dataKey="month"
                         tick={{ fontSize: 11, fill: "#71717A" }}
@@ -493,37 +394,53 @@ export function AdminDashboardCockpit({
                         tick={{ fontSize: 11, fill: "#71717A" }}
                         axisLine={false}
                         tickLine={false}
-                        width={62}
+                        width={58}
                         tickFormatter={(v) => `R$${v}`}
                       />
                       <Tooltip
+                        cursor={{ stroke: "rgba(255,255,255,0.22)", strokeDasharray: "4 4" }}
                         contentStyle={TOOLTIP_STYLE}
-                        formatter={(v) => [`R$ ${Number(v).toLocaleString("pt-BR")}`, "MRR Planos"]}
+                        formatter={(value, name, item) => {
+                          if (name === "mrr") {
+                            return [`R$ ${Number(value).toLocaleString("pt-BR")}`, "MRR Planos"];
+                          }
+                          const realUsers = (item?.payload as { users?: number } | undefined)?.users ?? 0;
+                          return [`${realUsers.toLocaleString("pt-BR")} contas`, "Clientes"];
+                        }}
                       />
                       <Area
                         type="monotone"
                         dataKey="mrr"
-                        stroke={PALETTE.crimson}
-                        strokeWidth={2.6}
-                        fill="url(#cockpitMrrFill)"
-                        animationDuration={850}
-                        dot={{ r: 3.5, fill: PALETTE.crimson, strokeWidth: 0 }}
-                        activeDot={{ r: 6, fill: PALETTE.crimson, stroke: "#fff", strokeWidth: 2 }}
+                        stroke={NEXUS_COLORS.cyan}
+                        strokeWidth={2.5}
+                        fill="url(#nexusCyanWave)"
+                        animationDuration={900}
+                        dot={{ r: 3.5, fill: "#000000", stroke: NEXUS_COLORS.cyan, strokeWidth: 2 }}
+                        activeDot={{ r: 6, fill: NEXUS_COLORS.cyan, stroke: "#fff", strokeWidth: 2 }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="usersScaled"
+                        stroke={NEXUS_COLORS.crimson}
+                        strokeWidth={2}
+                        strokeDasharray="5 4"
+                        fill="url(#nexusSubWave)"
+                        animationDuration={1000}
+                        dot={false}
+                        activeDot={{ r: 4.5, fill: NEXUS_COLORS.crimson, stroke: "#fff", strokeWidth: 1.5 }}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
-                )}
-
-                {leftTab === "tokens" && (
+                ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={dailyUsage} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                    <AreaChart data={dailyUsage} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                       <defs>
-                        <linearGradient id="cockpitTokensBar" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={PALETTE.cyan} stopOpacity={0.95} />
-                          <stop offset="100%" stopColor={PALETTE.teal} stopOpacity={0.35} />
+                        <linearGradient id="nexusTokensWave" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={NEXUS_COLORS.emerald} stopOpacity={0.32} />
+                          <stop offset="100%" stopColor={NEXUS_COLORS.emerald} stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="rgba(255,255,255,0.06)" />
+                      <CartesianGrid strokeDasharray="3 5" vertical={false} stroke="rgba(255,255,255,0.05)" />
                       <XAxis
                         dataKey="day"
                         tickFormatter={formatDay}
@@ -536,66 +453,24 @@ export function AdminDashboardCockpit({
                         tick={{ fontSize: 10.5, fill: "#71717A" }}
                         axisLine={false}
                         tickLine={false}
-                        width={60}
+                        width={56}
                         tickFormatter={(v: number) =>
-                          v >= 1_000_000
-                            ? `${(v / 1_000_000).toFixed(1)}M`
-                            : v >= 1_000
-                              ? `${(v / 1_000).toFixed(0)}k`
-                              : String(v)
+                          v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : v >= 1_000 ? `${(v / 1_000).toFixed(0)}k` : String(v)
                         }
                       />
                       <Tooltip
-                        cursor={{ fill: "rgba(34,211,238,0.08)" }}
+                        cursor={{ stroke: "rgba(255,255,255,0.22)", strokeDasharray: "4 4" }}
                         contentStyle={TOOLTIP_STYLE}
                         labelFormatter={(label) => formatDay(String(label))}
                         formatter={(v) => [Number(v).toLocaleString("pt-BR"), "Tokens"]}
                       />
-                      <Bar
-                        dataKey="tokens"
-                        fill="url(#cockpitTokensBar)"
-                        radius={[6, 6, 0, 0]}
-                        animationDuration={800}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
-
-                {leftTab === "users" && (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={revenueTrend} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="cockpitUsersFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={PALETTE.cyan} stopOpacity={0.4} />
-                          <stop offset="100%" stopColor={PALETTE.cyan} stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="rgba(255,255,255,0.06)" />
-                      <XAxis
-                        dataKey="month"
-                        tick={{ fontSize: 11, fill: "#71717A" }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tick={{ fontSize: 11, fill: "#71717A" }}
-                        axisLine={false}
-                        tickLine={false}
-                        width={42}
-                      />
-                      <Tooltip
-                        contentStyle={TOOLTIP_STYLE}
-                        formatter={(v) => [Number(v).toLocaleString("pt-BR"), "Contas"]}
-                      />
                       <Area
                         type="monotone"
-                        dataKey="users"
-                        stroke={PALETTE.cyan}
-                        strokeWidth={2.6}
-                        fill="url(#cockpitUsersFill)"
+                        dataKey="tokens"
+                        stroke={NEXUS_COLORS.emerald}
+                        strokeWidth={2.4}
+                        fill="url(#nexusTokensWave)"
                         animationDuration={850}
-                        dot={{ r: 3.5, fill: PALETTE.cyan, strokeWidth: 0 }}
-                        activeDot={{ r: 6, fill: PALETTE.cyan, stroke: "#fff", strokeWidth: 2 }}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -605,316 +480,217 @@ export function AdminDashboardCockpit({
           </div>
         </motion.section>
 
-        {/* Right Telemetry Gauges, Breakdown & Rankings Panel */}
+        {/* Right: Clean Minimalist Segmented Ring Donut */}
         <motion.section
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.22, ease: EASE_TECH }}
-          className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#08090D] p-5 xl:col-span-5"
+          transition={{ duration: 0.5, delay: 0.2, ease: EASE_NEXUS }}
+          className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#070709] p-5 sm:p-6 xl:col-span-4"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.07] pb-4">
-            <div>
-              <h2 className="font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.02em] text-white">
-                {rightTab === "mix"
-                  ? "Radar de Planos & Módulos"
-                  : rightTab === "accounts"
-                    ? "Top 5 Clientes (Consumo)"
-                    : "Top Agentes & Times"}
-              </h2>
-              <p className="mt-0.5 text-xs text-zinc-400">
-                {rightTab === "mix"
-                  ? "Medidores ao vivo + distribuição real"
-                  : rightTab === "accounts"
-                    ? "Clique em um cliente para perfil 360º"
-                    : "Mais executados e mais assinados"}
-              </p>
-            </div>
+          <div className="flex items-center justify-between">
+            <h2 className="font-[family-name:var(--font-sora)] text-[15px] font-semibold tracking-[-0.02em] text-white">
+              Distribuição de Planos
+            </h2>
+            <span className="font-mono text-[11px] text-zinc-500">Live</span>
+          </div>
 
-            <div
-              className="inline-flex rounded-full border border-white/10 bg-black/50 p-1"
-              role="tablist"
-              aria-label="Selecionar painel lateral"
-            >
-              {(
-                [
-                  { id: "mix", label: "Mix" },
-                  { id: "accounts", label: "Clientes" },
-                  { id: "agents", label: "Agentes" },
-                ] as const
-              ).map((tab) => {
-                const active = rightTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setRightTab(tab.id)}
-                    className={`relative rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                      active ? "text-[#050507]" : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="admin-right-chart-pill"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 rounded-full bg-white"
-                      />
-                    )}
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
+          <div className="relative mx-auto my-3 h-[190px] w-[190px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={planDistribution}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={62}
+                  outerRadius={84}
+                  paddingAngle={4}
+                  stroke="#070709"
+                  strokeWidth={2}
+                  animationDuration={900}
+                >
+                  {planDistribution.map((entry) => (
+                    <Cell key={entry.name} fill={entry.fill} />
+                  ))}
+                </Pie>
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[11px] text-zinc-400">Total Contas</span>
+              <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold text-white tabular-nums">
+                {totalUsers.toLocaleString("pt-BR")}
+              </strong>
             </div>
           </div>
 
-          <div className="mt-4 flex-1 space-y-4 overflow-y-auto">
-            {rightTab === "mix" && (
-              <>
-                {/* Dual Animated Radial Gauges */}
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <RadialTelemetryGauge
-                    label="Uso da Reserva"
-                    pct={reserveUsedPct}
-                    sublabel={reserveTotal > 0 ? `${reserveAvailable.toLocaleString("pt-BR")} disp.` : "Teto livre"}
-                    color={reserveUsedPct > 80 ? PALETTE.amber : PALETTE.cyan}
-                    reducedMotion={prefersReducedMotion}
-                  />
-                  <RadialTelemetryGauge
-                    label="Onboarding Ativo"
-                    pct={onboardingRate}
-                    sublabel={`Conversão ${conversionRate}%`}
-                    color={PALETTE.emerald}
-                    reducedMotion={prefersReducedMotion}
-                  />
+          <div className="grid grid-cols-3 gap-2 border-t border-white/[0.07] pt-4">
+            {planDistribution.map((p) => (
+              <div key={p.name} className="text-center">
+                <div className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+                  <span className="h-2 w-2 rounded-full" style={{ background: p.fill }} />
+                  {p.name}
                 </div>
-
-                {/* Plan Distribution Donut + Legend */}
-                <div className="flex items-center gap-4 rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
-                  <div className="relative h-24 w-24 shrink-0">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={planDistribution}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={30}
-                          outerRadius={44}
-                          paddingAngle={3}
-                          stroke="none"
-                          animationDuration={850}
-                        >
-                          {planDistribution.map((entry) => (
-                            <Cell key={entry.name} fill={entry.fill} />
-                          ))}
-                        </Pie>
-                        <Tooltip contentStyle={TOOLTIP_STYLE} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="font-[family-name:var(--font-sora)] text-sm font-bold text-white tabular-nums">
-                        {totalUsers}
-                      </span>
-                      <span className="text-[9px] text-zinc-500">contas</span>
-                    </div>
-                  </div>
-                  <div className="flex flex-1 flex-col gap-2">
-                    {planDistribution.map((p) => (
-                      <div key={p.name} className="flex items-center gap-2 text-xs">
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ background: p.fill }}
-                        />
-                        <span className="text-zinc-300">{p.name}</span>
-                        <strong className="ml-auto font-mono text-white tabular-nums">
-                          {p.value}
-                        </strong>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Animated Channel Telemetry Bars */}
-                <div className="space-y-2">
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                    Volume por módulo
-                  </div>
-                  {channelActivity.map((ch, idx) => {
-                    const colors = [
-                      PALETTE.crimson,
-                      PALETTE.cyan,
-                      PALETTE.amber,
-                      PALETTE.teal,
-                      PALETTE.emerald,
-                      PALETTE.slate,
-                    ];
-                    const pct = ch.count > 0 ? Math.max(5, Math.round((ch.count / maxChannel) * 100)) : 0;
-                    return (
-                      <div
-                        key={ch.name}
-                        className="grid grid-cols-[96px_1fr_42px] items-center gap-2.5 text-[11px]"
-                      >
-                        <span className="truncate text-zinc-300">{ch.name}</span>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
-                          <motion.div
-                            initial={prefersReducedMotion ? false : { width: 0 }}
-                            animate={{ width: `${pct}%` }}
-                            transition={{ duration: 0.7, delay: idx * 0.06, ease: EASE_TECH }}
-                            className="h-full rounded-full"
-                            style={{ background: colors[idx % colors.length] }}
-                          />
-                        </div>
-                        <strong className="text-right font-mono text-white tabular-nums">
-                          {ch.count}
-                        </strong>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-
-            {rightTab === "accounts" && (
-              <div className="space-y-2.5">
-                {(kpiSummary?.topAccounts ?? []).map((acc, idx) => (
-                  <motion.button
-                    key={acc.id}
-                    type="button"
-                    onClick={() => onSelectCustomerId(acc.id)}
-                    initial={prefersReducedMotion ? false : { opacity: 0, x: -6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.3, delay: idx * 0.04 }}
-                    className="flex w-full flex-col gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-left transition-colors hover:border-white/25 hover:bg-white/[0.04]"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <strong className="truncate text-white">{acc.fullName}</strong>
-                      <span className="shrink-0 font-mono text-[11px] text-zinc-300 tabular-nums">
-                        {acc.tokensUsed.toLocaleString("pt-BR")} ({acc.usagePct}%)
-                      </span>
-                    </div>
-                    <div className="text-[10.5px] text-zinc-400">{acc.companyName}</div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${acc.usagePct}%`,
-                          background: acc.usagePct > 80 ? PALETTE.amber : PALETTE.emerald,
-                        }}
-                      />
-                    </div>
-                  </motion.button>
-                ))}
-                {(!kpiSummary || kpiSummary.topAccounts.length === 0) && (
-                  <p className="text-xs text-zinc-500">Sem consumo registrado ainda.</p>
-                )}
+                <strong className="mt-0.5 block font-mono text-xs font-semibold text-white tabular-nums">
+                  {p.pct}% ({p.value})
+                </strong>
               </div>
-            )}
-
-            {rightTab === "agents" && (
-              <div className="space-y-4">
-                <div>
-                  <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                    Agentes mais usados
-                  </div>
-                  {(kpiSummary?.topAgents ?? []).length > 0 ? (
-                    <div className="space-y-2">
-                      {kpiSummary!.topAgents.map((a) => (
-                        <div key={a.slug} className="flex items-center justify-between text-xs">
-                          <code className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-cyan-300">
-                            {a.slug}
-                          </code>
-                          <span className="font-mono text-zinc-300 tabular-nums">
-                            <strong className="text-white">{a.runs}</strong> · {a.tokens.toLocaleString("pt-BR")} tok
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-zinc-500">Nenhuma execução de agente ainda.</p>
-                  )}
-                </div>
-
-                <div className="border-t border-white/[0.07] pt-3">
-                  <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                    Times mais assinados
-                  </div>
-                  {(kpiSummary?.topTeams ?? []).length > 0 ? (
-                    <div className="space-y-2">
-                      {kpiSummary!.topTeams.map((t) => (
-                        <div key={t.squadId} className="flex items-center justify-between text-xs">
-                          <strong className="text-white">{t.squadName}</strong>
-                          <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-emerald-300">
-                            {t.subscribers} ativas
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-zinc-500">Nenhuma assinatura de time ativa ainda.</p>
-                  )}
-                </div>
-              </div>
-            )}
+            ))}
           </div>
         </motion.section>
       </div>
 
-      {/* Row 3: 5-Column Live Operational Telemetry Strip */}
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-        {[
-          {
-            dot: PALETTE.crimson,
-            k: "Vídeos & Influencer IA",
-            v: `${prod?.videosCompleted ?? 0}/${prod?.videosTotal ?? 0} vídeos · ${prod?.videoCreditsInCirculation ?? 0} créd.`,
-            tab: "production" as const,
-          },
-          {
-            dot: PALETTE.amber,
-            k: "Reels Studio 9:16",
-            v: `${prod?.reelsProjectsTotal ?? 0} projetos · ${prod?.influencerCampaignsTotal ?? 0} camp.`,
-            tab: "production" as const,
-          },
-          {
-            dot: PALETTE.emerald,
-            k: "WhatsApp IA",
-            v: `${prod?.whatsappConnected ?? 0} ativas · ${(prod?.whatsappMessages30d ?? 0).toLocaleString("pt-BR")} msgs/30d`,
-            tab: "production" as const,
-          },
-          {
-            dot: PALETTE.cyan,
-            k: "Taxa de Sucesso IA",
-            v: `Agentes ${prod?.agentSuccessRate ?? 0}% · Times ${prod?.squadSuccessRate ?? 0}%`,
-            tab: "times" as const,
-          },
-          {
-            dot: PALETTE.teal,
-            k: "Ticket Médio (ARPU)",
-            v: `R$ ${displayArpu.toLocaleString("pt-BR")}/pagante · ${fallbackStats.pastDueSubs} atras.`,
-            tab: "accounts" as const,
-          },
-        ].map((item) => (
-          <button
-            key={item.k}
-            type="button"
-            onClick={() => onNavigateTab(item.tab)}
-            className="group flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#08090D] px-4 py-3 text-left transition-colors hover:border-white/25 hover:bg-white/[0.03]"
-          >
-            <span
-              className="h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ background: item.dot, boxShadow: `0 0 10px ${item.dot}` }}
-            />
-            <div className="min-w-0">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                {item.k}
-              </div>
-              <div className="mt-0.5 truncate text-xs font-semibold text-white tabular-nums">
-                {item.v}
-              </div>
-            </div>
-          </button>
-        ))}
+      {/* Row 3: 8/4 Clean Enterprise Table + Vertical Bar Chart (Nexus bottom row) */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        {/* Left: Top Customers Table */}
+        <motion.section
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.26, ease: EASE_NEXUS }}
+          className="rounded-2xl border border-white/[0.08] bg-[#070709] p-5 sm:p-6 xl:col-span-8"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-[family-name:var(--font-sora)] text-[15px] font-semibold tracking-[-0.02em] text-white">
+              Principais Contas &amp; Consumo
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("accounts")}
+              className="rounded-lg border border-white/12 bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition-colors hover:border-white/30 hover:text-white"
+            >
+              Ver todos
+            </button>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/[0.07] font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                  <th className="pb-2.5 font-medium">Cliente / Empresa</th>
+                  <th className="pb-2.5 font-medium">Tokens Usados</th>
+                  <th className="pb-2.5 font-medium">Status Cota</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.05]">
+                {topAccounts.map((acc) => {
+                  const initials = (acc.fullName || acc.companyName || "CL")
+                    .slice(0, 2)
+                    .toUpperCase();
+                  const statusTone =
+                    acc.usagePct >= 90
+                      ? "bg-rose-500/15 text-rose-300"
+                      : acc.usagePct >= 70
+                        ? "bg-amber-500/15 text-amber-300"
+                        : "bg-emerald-500/15 text-emerald-300";
+                  const statusLabel =
+                    acc.usagePct >= 90 ? "Crítico" : acc.usagePct >= 70 ? "Atenção" : "Saudável";
+
+                  return (
+                    <tr
+                      key={acc.id}
+                      onClick={() => onSelectCustomerId(acc.id)}
+                      className="cursor-pointer transition-colors hover:bg-white/[0.03]"
+                    >
+                      <td className="py-3 pr-3">
+                        <div className="flex items-center gap-3">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] font-mono text-[11px] font-bold text-cyan-300">
+                            {initials}
+                          </span>
+                          <div className="min-w-0">
+                            <strong className="block truncate text-xs font-semibold text-white">
+                              {acc.fullName}
+                            </strong>
+                            <span className="block truncate text-[11px] text-zinc-500">
+                              {acc.companyName}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 pr-3 font-mono text-xs font-semibold text-white tabular-nums">
+                        {acc.tokensUsed.toLocaleString("pt-BR")}
+                      </td>
+                      <td className="py-3">
+                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${statusTone}`}>
+                          {statusLabel} · {acc.usagePct}%
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {topAccounts.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="py-6 text-center text-xs text-zinc-500">
+                      Nenhum consumo registrado ainda.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </motion.section>
+
+        {/* Right: Minimalist Vertical Column Chart (Module Performance) */}
+        <motion.section
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.3, ease: EASE_NEXUS }}
+          className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#070709] p-5 sm:p-6 xl:col-span-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-[family-name:var(--font-sora)] text-[15px] font-semibold tracking-[-0.02em] text-white">
+              Performance por Módulo
+            </h2>
+            {topChannelPct > 0 && (
+              <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-cyan-300">
+                Top {topChannelPct}%
+              </span>
+            )}
+          </div>
+
+          <div className="mt-4 h-[195px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={channelActivity} margin={{ top: 10, right: 4, left: 4, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="nexusBarFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={NEXUS_COLORS.cyan} stopOpacity={0.95} />
+                    <stop offset="100%" stopColor={NEXUS_COLORS.cyan} stopOpacity={0.35} />
+                  </linearGradient>
+                </defs>
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 10, fill: "#71717A" }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => String(v).slice(0, 7)}
+                />
+                <Tooltip
+                  cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                  contentStyle={TOOLTIP_STYLE}
+                  formatter={(v) => [Number(v).toLocaleString("pt-BR"), "Execuções"]}
+                />
+                <Bar
+                  dataKey="count"
+                  fill="url(#nexusBarFill)"
+                  radius={[6, 6, 2, 2]}
+                  barSize={26}
+                  animationDuration={850}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between border-t border-white/[0.07] pt-3 font-mono text-[11px] text-zinc-500">
+            <span>WhatsApp: {prod?.whatsappConnected ?? 0} ativas</span>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("production")}
+              className="text-zinc-300 hover:text-white"
+            >
+              Detalhes →
+            </button>
+          </div>
+        </motion.section>
       </div>
     </div>
   );
