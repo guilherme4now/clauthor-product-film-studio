@@ -307,8 +307,21 @@ function AdminContent() {
         dispatchKpiSummary().catch(() => ({ ok: false as const, error: "KPIs indisponíveis" })),
       ]);
 
+      let resolvedEvents = (eventData as AuditEvent[] | null) ?? null;
+      let resolvedEventError = eventError;
+      if (eventError) {
+        const fallbackAudit = await supabase
+          .from("subscription_events")
+          .select("id, profile_id, event, detail, actor_id, created_at")
+          .order("created_at", { ascending: false })
+          .limit(80);
+        if (!fallbackAudit.error && Array.isArray(fallbackAudit.data)) {
+          resolvedEvents = fallbackAudit.data as AuditEvent[];
+          resolvedEventError = null;
+        }
+      }
+
       const failedSections = [
-        eventError && "auditoria",
         agentError && "agentes",
         ticketError && "suporte",
         teamError && "times",
@@ -317,11 +330,11 @@ function AdminContent() {
         !apiRes.ok && "integrações",
       ].filter(Boolean) as string[];
 
-      if (failedSections.length > 0) {
+      if (!silent && failedSections.length > 0) {
         setError(`Algumas seções não puderam ser carregadas: ${failedSections.join(", ")}.`);
       }
 
-      if (!eventError) setEvents((eventData as AuditEvent[]) ?? []);
+      if (!resolvedEventError) setEvents(resolvedEvents ?? []);
       if (!agentError) setAgents((agentData as AgentRow[]) ?? []);
       if (!ticketError) setSupportTickets((ticketData as SupportTicket[]) ?? []);
       if (!teamError) setTeamSettings((teamData as TeamSetting[]) ?? []);

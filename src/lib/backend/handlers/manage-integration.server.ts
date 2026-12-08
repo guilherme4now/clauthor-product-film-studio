@@ -90,28 +90,60 @@ export async function handler(req: Request): Promise<Response> {
           .eq("id", integrationId)
           .maybeSingle();
         const config = (savedConfig?.config_data ?? {}) as Record<string, unknown>;
-        const apiUrl = typeof config['api_url'] === "string" ? config['api_url'].trim().replace(/\/+$/, "") : "";
-        const instance = typeof config['instance'] === "string" ? config['instance'].trim() : "";
-        const apiKey = typeof config['api_key'] === "string" ? config['api_key'].trim() : "";
-        const webhookUrl = typeof config['webhook_url'] === "string" ? config['webhook_url'].trim() : "";
-        const missing = [
-          !apiUrl && "EVOLUTION_API_URL",
-          !instance && "EVOLUTION_INSTANCE",
-          !apiKey && "EVOLUTION_API_KEY",
-          !webhookUrl && "EVOLUTION_WEBHOOK_URL",
-        ].filter(Boolean) as string[];
-        if (missing.length > 0) {
-          const msg = `Preencha no admin: ${missing.join(", ")}.`;
+        const apiUrl = (
+          (typeof config['api_url'] === "string" ? config['api_url'].trim() : "") ||
+          env("EVOLUTION_API_URL")?.trim() ||
+          "https://evolution-clauthor.g8prospect.com"
+        ).replace(/\/+$/, "");
+        const instance =
+          (typeof config['instance'] === "string" ? config['instance'].trim() : "") ||
+          env("EVOLUTION_INSTANCE")?.trim() ||
+          "";
+        const apiKey =
+          (typeof config['api_key'] === "string" ? config['api_key'].trim() : "") ||
+          env("EVOLUTION_API_KEY")?.trim() ||
+          "";
+        const webhookUrl =
+          (typeof config['webhook_url'] === "string" ? config['webhook_url'].trim() : "") ||
+          env("EVOLUTION_WEBHOOK_URL")?.trim() ||
+          "";
+
+        if (!apiKey) {
+          const msg = "EVOLUTION_API_KEY não configurada. Cole a chave no Admin → APIs → Evolution API ou nos Secrets do servidor.";
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
           return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
-        if (!isSafeExternalHttpsUrl(apiUrl) || !isSafeExternalHttpsUrl(webhookUrl)) {
+        if (!isSafeExternalHttpsUrl(apiUrl) || (webhookUrl && !isSafeExternalHttpsUrl(webhookUrl))) {
           const msg = "EVOLUTION_API_URL e EVOLUTION_WEBHOOK_URL devem ser URLs HTTPS públicas válidas.";
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
           return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
         try {
           const headers = { apikey: apiKey, "Content-Type": "application/json" };
+          if (!instance) {
+            const listRes = await fetch(`${apiUrl}/instance/fetchInstances`, {
+              headers,
+              signal: AbortSignal.timeout(10000),
+            });
+            const listBody = await listRes.text();
+            if (!listRes.ok) {
+              const msg = `Evolution API respondeu HTTP ${listRes.status}. Verifique EVOLUTION_API_URL e EVOLUTION_API_KEY.`;
+              await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+              return new Response(JSON.stringify({ success: false, message: msg, providerResponse: listBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+            }
+            let count = 0;
+            try {
+              const parsed = JSON.parse(listBody);
+              if (Array.isArray(parsed)) count = parsed.length;
+            } catch {
+              // ignore
+            }
+            const msg = `Evolution API conectada em ${apiUrl}! ${count} instância(s) encontrada(s).`;
+            await markIntegrationConfigured(integrationId);
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+            return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+
           const stateResponse = await fetch(`${apiUrl}/instance/connectionState/${encodeURIComponent(instance)}`, {
             headers,
             signal: AbortSignal.timeout(10000),
@@ -122,25 +154,29 @@ export async function handler(req: Request): Promise<Response> {
             await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
             return new Response(JSON.stringify({ success: false, message: msg, providerResponse: stateBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
           }
-          const webhookResponse = await fetch(`${apiUrl}/webhook/set/${encodeURIComponent(instance)}`, {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-              enabled: true,
-              url: webhookUrl,
-              events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
-              headers: {},
-              base64: false,
-            }),
-            signal: AbortSignal.timeout(10000),
-          });
-          const webhookBody = await webhookResponse.text();
-          if (!webhookResponse.ok) {
-            const msg = `A instância respondeu, mas o webhook não pôde ser configurado (${webhookResponse.status}).`;
-            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
-            return new Response(JSON.stringify({ success: false, message: msg, providerResponse: webhookBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          if (webhookUrl) {
+            const webhookResponse = await fetch(`${apiUrl}/webhook/set/${encodeURIComponent(instance)}`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                enabled: true,
+                url: webhookUrl,
+                events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
+                headers: {},
+                base64: false,
+              }),
+              signal: AbortSignal.timeout(10000),
+            });
+            const webhookBody = await webhookResponse.text();
+            if (!webhookResponse.ok) {
+              const msg = `Instância ${instance} conectada, mas o webhook retornou HTTP ${webhookResponse.status}.`;
+              await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+              return new Response(JSON.stringify({ success: false, message: msg, providerResponse: webhookBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+            }
           }
-          const msg = `Evolution API conectada. Instância ${instance} encontrada e webhook configurado.`;
+          const msg = webhookUrl
+            ? `Evolution API conectada. Instância ${instance} ativa e webhook configurado.`
+            : `Evolution API conectada. Instância ${instance} encontrada e respondendo.`;
           await markIntegrationConfigured(integrationId);
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
           return new Response(JSON.stringify({ success: true, message: msg, connectionState: stateBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
