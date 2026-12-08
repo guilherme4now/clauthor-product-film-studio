@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
+import { TOKENS_PER_ALBUM_PHOTO } from '@/lib/billing/pricing-catalog';
 
 const ensureProfileInputSchema = z
   .object({
@@ -24,8 +25,9 @@ export interface EnsuredCompanyProfile {
 
 /**
  * Guarantees that every authenticated user has a valid `company_profiles` row
- * (using the server service client so client-side RLS or quick-signup timing
- * can NEVER trap a customer on "Cadastro incompleto").
+ * with at least 1 free preview photo allowance (`TOKENS_PER_ALBUM_PHOTO`)
+ * so new `/estudio` signups can NEVER be trapped on "Cadastro incompleto" or
+ * hit `quota_exceeded` before seeing their 1st free watermarked preview.
  */
 export const ensureUserProfile = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -44,7 +46,19 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
       .maybeSingle();
 
     if (existing) {
-      return existing as EnsuredCompanyProfile;
+      const row = existing as EnsuredCompanyProfile;
+      // Ensure brand-new unused accounts always have enough quota for their 1st free watermarked preview
+      if (Number(row.tokens_used ?? 0) === 0 && Number(row.tokens_limit ?? 0) < TOKENS_PER_ALBUM_PHOTO) {
+        const { data: toppedUp } = await admin
+          .from('company_profiles')
+          .update({ tokens_limit: TOKENS_PER_ALBUM_PHOTO })
+          .eq('id', userId)
+          .select(selectCols)
+          .maybeSingle();
+        if (toppedUp) return toppedUp as EnsuredCompanyProfile;
+        return { ...row, tokens_limit: TOKENS_PER_ALBUM_PHOTO };
+      }
+      return row;
     }
 
     const fallbackName =
@@ -63,6 +77,7 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
           company_segment: 'Outro',
           company_size: 'Só eu',
           onboarding_completed: true,
+          tokens_limit: TOKENS_PER_ALBUM_PHOTO,
         },
         { onConflict: 'id' },
       )
@@ -82,7 +97,7 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
       role: 'member',
       plan: 'free',
       tokens_used: 0,
-      tokens_limit: 0,
+      tokens_limit: TOKENS_PER_ALBUM_PHOTO,
       credits: 0,
     };
   });

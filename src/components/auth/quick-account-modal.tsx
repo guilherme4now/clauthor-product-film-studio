@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowRight,
   CheckCircle2,
@@ -86,6 +87,7 @@ export function QuickAccountModal({
   onClose,
   onSuccess,
 }: QuickAccountModalProps) {
+  const callEnsureProfile = useServerFn(ensureUserProfile);
   const [mode, setMode] = useState<AuthMode>("signup");
   const [contactMethod, setContactMethod] = useState<ContactMethod>("email");
   const [email, setEmail] = useState("");
@@ -119,16 +121,16 @@ export function QuickAccountModal({
     mode === "login"
       ? "Que bom ter você de volta"
       : isAlbumFlow
-        ? "Crie sua conta rápida para gerar suas 15 fotos"
+        ? "Crie sua conta rápida para ver sua 1ª prévia grátis"
         : "Crie sua conta em segundos";
 
   const subtitle =
     mode === "login"
       ? isAlbumFlow
-        ? "Entre para abrir seu álbum e gerar suas 15 fotos agora."
+        ? "Entre para abrir seu álbum e ver suas fotos em 2K agora."
         : "Entre na sua conta para continuar com o plano escolhido."
       : isAlbumFlow
-        ? "Só WhatsApp ou E-mail + senha (10 segundos). Você já entra com sua foto pronta para gerar o álbum."
+        ? "Só E-mail (ou WhatsApp) + senha em 10 segundos. Você já entra com sua foto pronta."
         : "Cadastro rápido para seguir direto para a ativação do seu plano.";
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -169,13 +171,17 @@ export function QuickAccountModal({
         clauthor_continuity: continuity,
       };
 
+      const redirectTarget = isAlbumFlow
+        ? `${window.location.origin}/space?view=studio`
+        : `${window.location.origin}/space`;
+
       const result =
         mode === "signup"
           ? await supabase.auth.signUp({
               email: authEmail,
               password,
               options: {
-                emailRedirectTo: `${window.location.origin}/space`,
+                emailRedirectTo: redirectTarget,
                 data: metadata,
               },
             })
@@ -198,7 +204,6 @@ export function QuickAccountModal({
       }
 
       if (mode === "login" && result.data.session) {
-        // Persist any pre-login studio/plan draft into cloud metadata for cross-device continuity
         void supabase.auth
           .updateUser({ data: { clauthor_continuity: continuity } })
           .catch(() => {});
@@ -212,6 +217,11 @@ export function QuickAccountModal({
             password,
           });
           if (signInRetry.data.session && signInRetry.data.user) {
+            try {
+              await callEnsureProfile({ data: { fullName: fullName.trim() || undefined } });
+            } catch {
+              // non-blocking
+            }
             onSuccess({
               userId: signInRetry.data.user.id,
               mode,
@@ -220,17 +230,24 @@ export function QuickAccountModal({
             });
             return;
           }
+          // Avoid dead-end "confirm your email" on a pseudo WhatsApp email
+          setContactMethod("email");
+          setError(
+            "Para ativar sua conta agora, informe seu E-mail acima (a confirmação por e-mail está ativa no servidor).",
+          );
+          setSubmitting(false);
+          return;
         }
         setInfoMessage(
-          "Conta criada! Confirme o link enviado ao seu e-mail para entrar e retomar exatamente de onde parou.",
+          "Conta criada! Confirme o link enviado ao seu e-mail para entrar direto no Estúdio com sua foto pronta.",
         );
         setSubmitting(false);
         return;
       }
 
-      // Ensure company_profiles row exists on the server (bypasses client RLS race so /space never shows "Cadastro incompleto")
+      // Ensure company_profiles row exists on the server with 1st-preview token allowance
       try {
-        await ensureUserProfile({ data: { fullName: fullName.trim() || undefined } });
+        await callEnsureProfile({ data: { fullName: fullName.trim() || undefined } });
       } catch {
         if (mode === "signup") {
           try {
