@@ -308,6 +308,20 @@ export function ProposalTemplateRenderer({
             </button>
           </div>
         )}
+
+        {/* Discreet viral footer for free/guest proposals (hidden on paid white-label) */}
+        {proposal.showWatermark && (
+          <div className={`border-t pt-4 text-center text-[11px] opacity-60 print:hidden ${theme.divider}`}>
+            Criado com{' '}
+            <a
+              href="/propostas"
+              className="font-semibold underline underline-offset-4 hover:opacity-100"
+            >
+              CLauthor Propostas &amp; Contratos
+            </a>{' '}
+            · Crie propostas com IA e assinatura digital em 1 clique
+          </div>
+        )}
       </div>
     </article>
   );

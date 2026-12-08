@@ -88,8 +88,8 @@ export const VISUAL_PROPOSAL_TEMPLATES: Array<{
   },
   {
     id: 'luxury',
-    name: 'Luxury Brand',
-    preview: 'Editorial elegante com ouro champanhe',
+    name: 'Luxo & Sofisticação',
+    preview: 'Marfim editorial com ouro champanhe',
     gradient: 'linear-gradient(135deg, #1c1917 0%, #d4af37 100%)',
   },
 ];
@@ -123,6 +123,7 @@ export const CONTENT_PROPOSAL_PRESETS: Array<{
 export interface ProposalRecord {
   id: string;
   generatedByAI: boolean;
+  showWatermark?: boolean;
   templateId?: ProposalVisualTemplateId;
   contentPreset?: ProposalContentPresetId;
   issuerName?: string;
@@ -247,6 +248,7 @@ export function encodeProposalShareToken(proposal: ProposalRecord): string {
   if (proposal.issuerDocument) compact.id_doc = proposal.issuerDocument;
   if (proposal.issuerEmail) compact.ie = proposal.issuerEmail;
   if (proposal.issuerWhatsApp) compact.iw = normalizeWhatsAppDigits(proposal.issuerWhatsApp);
+  if (proposal.showWatermark) compact.wm = 1;
   if (proposal.contract?.clauses && proposal.contract.clauses.length > 0) {
     compact.cl = proposal.contract.clauses.slice(0, 8).map((c) => [c.title, c.body]);
   }
@@ -283,6 +285,7 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
     const record: ProposalRecord = {
       id: typeof c.id === 'string' ? c.id : `shared-${Date.now().toString(36)}`,
       generatedByAI: false,
+      showWatermark: c.wm === 1 || c.wm === true,
       templateId: (typeof c.tp === 'string' ? c.tp : 'modern') as ProposalVisualTemplateId,
       contentPreset: (typeof c.cp === 'string' ? c.cp : 'corporativa-premium') as ProposalContentPresetId,
       issuerName: typeof c.in === 'string' ? c.in : undefined,

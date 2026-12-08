@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
+import { QuickAccountModal } from '@/components/auth/quick-account-modal';
 import { SignaturePad } from '@/components/proposals/signature-pad';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
 import { supabase } from '@/lib/supabase';
@@ -68,6 +69,9 @@ function PropostasPage() {
   const [signingSignatoryId, setSigningSignatoryId] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [formError, setFormError] = useState('');
+  const [quotaNotice, setQuotaNotice] = useState('');
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [showQuickAuth, setShowQuickAuth] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   // White-label issuer fields (saved once & reused)
@@ -94,6 +98,16 @@ function PropostasPage() {
     setIssuerName(savedIssuer.issuerName || ctxCompanyName);
     setIssuerWhatsApp(savedIssuer.issuerWhatsApp);
     setIssuerDocument(savedIssuer.issuerDocument);
+
+    void supabase.auth.getSession().then(({ data }) => {
+      setIsSignedIn(Boolean(data.session));
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsSignedIn(Boolean(session));
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   const activeProposal = proposals.find((p) => p.id === activeId) ?? proposals[0] ?? null;
@@ -106,6 +120,7 @@ function PropostasPage() {
   const handleCreateProposal = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    setQuotaNotice('');
     if (!clientName.trim() || !serviceDescription.trim()) {
       setFormError('Informe pelo menos o nome do cliente e o serviço/escopo da proposta.');
       return;
@@ -141,11 +156,16 @@ function PropostasPage() {
             companyContextSummary,
           },
         });
-        if (aiRes.ok) {
+        if (!aiRes.ok) {
+          setQuotaNotice(
+            aiRes.error || 'Seus tokens de IA acabaram. Criamos a versão estruturada para você não perder o cliente.',
+          );
+        } else {
           generatedClauses = aiRes.data.clauses;
           const record: ProposalRecord = {
             id,
             generatedByAI: true,
+            showWatermark: false,
             issuerName: cleanIssuerName || undefined,
             issuerWhatsApp: cleanIssuerWhatsApp || undefined,
             issuerDocument: cleanIssuerDocument || undefined,
@@ -219,10 +239,11 @@ function PropostasPage() {
       }
     }
 
-    // Structured fallback (signed-out demo or offline)
+    // Structured fallback (signed-out demo or quota exceeded)
     const fallbackRecord: ProposalRecord = {
       id,
       generatedByAI: false,
+      showWatermark: !sessionData.session,
       issuerName: cleanIssuerName || undefined,
       issuerWhatsApp: cleanIssuerWhatsApp || undefined,
       issuerDocument: cleanIssuerDocument || undefined,
@@ -343,6 +364,56 @@ function PropostasPage() {
           </div>
         </div>
 
+        {/* Guided 3-step onboarding strip */}
+        <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {[
+            { n: '01', title: 'Crie com IA em 30s', desc: 'Proposta + 6 cláusulas (~1.800 tokens)' },
+            { n: '02', title: 'Escolha entre 7 templates', desc: '5 layouts visuais + 2 modelos de conteúdo' },
+            { n: '03', title: 'Envie no WhatsApp', desc: 'Cliente abre no celular e assina com SHA-256' },
+          ].map((step) => (
+            <div
+              key={step.n}
+              className="flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3"
+            >
+              <span className="font-mono text-[11px] font-semibold text-[#E5484D]">{step.n}</span>
+              <div>
+                <strong className="block text-xs font-semibold text-white">{step.title}</strong>
+                <span className="text-[11px] text-[#8E8E97]">{step.desc}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Guest onboarding CTA */}
+        {!isSignedIn && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-3.5">
+            <div className="text-xs text-zinc-300">
+              <strong className="text-white">Modo demonstração ativo:</strong> crie sua conta grátis em 10s para
+              redigir propostas e contratos com IA e remover o selo CLauthor (White-label).
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowQuickAuth(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#E5484D] px-4 py-2 text-xs font-bold text-white hover:bg-[#d33a40]"
+            >
+              <Sparkles className="h-3.5 w-3.5" /> Criar conta grátis (10s)
+            </button>
+          </div>
+        )}
+
+        {/* Quota / Tokens alert */}
+        {quotaNotice && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-5 py-3.5 text-xs text-amber-100">
+            <span>{quotaNotice}</span>
+            <a
+              href="/tokens"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-400 px-4 py-1.5 text-xs font-bold text-black hover:bg-amber-300"
+            >
+              Recarregar tokens
+            </a>
+          </div>
+        )}
+
         {/* CREATE NEW PROPOSAL */}
         {viewMode === 'new' && (
           <form
@@ -372,7 +443,7 @@ function PropostasPage() {
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-zinc-400">Seu WhatsApp (para o cliente confirmar aceite)</span>
+                  <span className="text-[11px] text-zinc-400">Seu WhatsApp (retorno)</span>
                   <input
                     type="tel"
                     value={issuerWhatsApp}
@@ -648,7 +719,7 @@ function PropostasPage() {
                             style={{ background: tpl.gradient }}
                           />
                           <div className="min-w-0">
-                            <strong className="block truncate text-[11.5px] font-medium text-white">
+                            <strong className="block text-[11.5px] font-medium leading-tight text-white">
                               {tpl.name}
                             </strong>
                           </div>
@@ -864,6 +935,16 @@ function PropostasPage() {
       </main>
 
       <Footer />
+
+      <QuickAccountModal
+        open={showQuickAuth}
+        source="site"
+        onClose={() => setShowQuickAuth(false)}
+        onSuccess={() => {
+          setIsSignedIn(true);
+          setShowQuickAuth(false);
+        }}
+      />
     </div>
   );
 }
