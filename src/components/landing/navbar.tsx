@@ -21,8 +21,8 @@ export function Navbar() {
   }, []);
 
   const links = [
-    { label: t('nav.times'), href: `${home}#times`, isRoute: false, highlight: false },
-    { label: t('nav.howItWorks'), href: `${home}#como-funciona`, isRoute: false, highlight: false },
+    { label: 'Soluções', href: '/solucoes', isRoute: true, highlight: false },
+    { label: 'Execução real', href: '/execucoes/demo-conteudo-30-dias', isRoute: true, highlight: false },
     { label: t('nav.plans'), href: `${home}#planos`, isRoute: false, highlight: false },
     { label: 'Estúdio', href: '/estudio', isRoute: true, highlight: true },
   ];

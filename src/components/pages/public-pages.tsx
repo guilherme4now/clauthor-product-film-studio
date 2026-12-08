@@ -1,13 +1,13 @@
 import { Navbar } from '@/components/landing/navbar';
-import { Hero } from '@/components/landing/hero';
-import { HowItWorks } from '@/components/landing/how-it-works';
-import { LiveSimulationSection } from '@/components/landing/live-simulation-section';
-import { TimeShowcase } from '@/components/landing/time-showcase';
-import { Benefits } from '@/components/landing/benefits';
+import {
+  GovernanceTrustSection,
+  OutcomeHero,
+  RealExecutionDemoSection,
+  WhatToSolveSection,
+} from '@/components/landing/solutions-home-sections';
 import { Pricing } from '@/components/landing/pricing';
 import { CallToAction } from '@/components/landing/call-to-action';
 import { Footer } from '@/components/landing/footer';
-import { Testimonials } from '@/components/landing/testimonials';
 import { FAQ } from '@/components/landing/faq';
 import { LegalDocument } from '@/components/landing/legal-document';
 import { AuthPanel } from '@/components/auth/auth-panel';
@@ -15,25 +15,13 @@ import { getMessages } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
 
 export function HomePage() {
-  const { locale } = useI18n();
-  const proof = getMessages(locale).proof;
   return (
     <div className="public-site">
       <Navbar />
-      <Hero />
-      <div className="proof-bar">
-        {proof.map((item) => (
-          <div key={item.title} className="proof-item">
-            <strong>{item.title}</strong>
-            <span>{item.text}</span>
-          </div>
-        ))}
-      </div>
-      <TimeShowcase />
-      <LiveSimulationSection />
-      <Testimonials />
-      <HowItWorks />
-      <Benefits />
+      <OutcomeHero />
+      <WhatToSolveSection />
+      <RealExecutionDemoSection />
+      <GovernanceTrustSection />
       <FAQ />
       <Pricing />
       <CallToAction />
