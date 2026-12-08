@@ -61,15 +61,16 @@ export function StudioGallery() {
     };
   }, [fetchPublished]);
 
-  const allScenes: DisplayScene[] = useMemo(() => {
-    const seen = new Set<string>();
-    const list: DisplayScene[] = [];
+  const scenesByAlbumId = useMemo(() => {
+    const map = new Map<string, DisplayScene[]>();
     for (const album of albums) {
+      const seenInAlbum = new Set<string>();
+      const list: DisplayScene[] = [];
       for (const scene of album.scenes) {
         if (scene.subjectType === 'familia') continue;
         const key = scene.storagePath || scene.src;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (seenInAlbum.has(key)) continue;
+        seenInAlbum.add(key);
         list.push({
           ...scene,
           albumId: album.id,
@@ -77,14 +78,29 @@ export function StudioGallery() {
           albumTheme: album.theme,
         });
       }
+      map.set(album.id, list);
+    }
+    return map;
+  }, [albums]);
+
+  const allScenes: DisplayScene[] = useMemo(() => {
+    const seen = new Set<string>();
+    const list: DisplayScene[] = [];
+    for (const album of albums) {
+      for (const scene of scenesByAlbumId.get(album.id) ?? []) {
+        const key = scene.storagePath || scene.src;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push(scene);
+      }
     }
     return list;
-  }, [albums]);
+  }, [albums, scenesByAlbumId]);
 
   const visibleItems = useMemo(() => {
     if (selectedAlbumId === 'all') return allScenes;
-    return allScenes.filter((scene) => scene.albumId === selectedAlbumId);
-  }, [allScenes, selectedAlbumId]);
+    return scenesByAlbumId.get(selectedAlbumId) ?? [];
+  }, [allScenes, scenesByAlbumId, selectedAlbumId]);
 
   const displayedItems = useMemo(
     () => visibleItems.slice(0, visibleCount),
@@ -137,7 +153,7 @@ export function StudioGallery() {
           </button>
           {albums.map((album) => {
             const active = album.id === selectedAlbumId;
-            const visibleAlbumCount = allScenes.filter((s) => s.albumId === album.id).length;
+            const visibleAlbumCount = (scenesByAlbumId.get(album.id) ?? []).length;
             return (
               <button
                 key={album.id}
