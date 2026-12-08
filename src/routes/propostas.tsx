@@ -331,22 +331,32 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
   };
 
   return (
-    <div className={embedded ? 'text-[#F5F5F7]' : 'min-h-screen bg-[#050507] text-[#F5F5F7]'}>
+    <div
+      className={
+        embedded
+          ? 'rounded-2xl border border-white/[0.08] bg-[#07070B] p-4 text-[#F5F5F7] sm:p-6'
+          : 'min-h-screen bg-[#050507] text-[#F5F5F7]'
+      }
+    >
       {!embedded && <Navbar />}
 
-      <main className={embedded ? 'mx-auto max-w-6xl px-1 pb-12 pt-2 sm:px-3' : 'mx-auto max-w-6xl px-5 pb-24 pt-28 sm:px-8'}>
+      <main className={embedded ? 'mx-auto max-w-6xl' : 'mx-auto max-w-6xl px-5 pb-24 pt-28 sm:px-8'}>
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-6">
           <div className="max-w-2xl">
-            <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#7A7A85]">
-              Propostas &amp; Contratos
-            </span>
-            <h1 className="mt-2 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-white sm:text-4xl">
-              Da proposta ao contrato assinado em minutos
-              <span className="text-[#E5484D]">.</span>
-            </h1>
-            <p className="mt-2 text-sm text-[#8E8E97]">
-              Estruture propostas comerciais com IA, converta em contrato em 1 clique, edite cláusulas e colete assinatura eletrônica com hash SHA-256.
+            {!embedded && (
+              <>
+                <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#7A7A85]">
+                  Propostas &amp; Contratos
+                </span>
+                <h1 className="mt-2 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-white sm:text-4xl">
+                  Da proposta ao contrato assinado em minutos
+                  <span className="text-[#E5484D]">.</span>
+                </h1>
+              </>
+            )}
+            <p className={`${embedded ? '' : 'mt-2'} text-sm text-[#8E8E97]`}>
+              Estruture propostas comerciais com IA, escolha entre 7 templates, envie no WhatsApp ou e-mail e colete assinatura eletrônica com hash SHA-256.
             </p>
           </div>
 

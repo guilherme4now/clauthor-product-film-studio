@@ -19,7 +19,7 @@ import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, ChevronRight,
   Clapperboard, Clock, Coins, Compass, Copy,
-  CreditCard, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
+  CreditCard, FileSignature, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
   TrendingUp, UserRound, Video, X, Zap,
 } from 'lucide-react';
@@ -1264,8 +1264,16 @@ function SpaceContent() {
   const submitTicket = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!ticketForm.subject.trim() || !ticketForm.message.trim()) return;
+    if (!auth.userId) {
+      setSupportError('Faça login novamente para abrir um chamado.');
+      return;
+    }
     setSubmittingTicket(true);
-    const { error: ticketError } = await supabase.from('support_tickets').insert(ticketForm);
+    const { error: ticketError } = await supabase.from('support_tickets').insert({
+      user_id: auth.userId,
+      subject: ticketForm.subject.trim(),
+      message: ticketForm.message.trim(),
+    });
     setSubmittingTicket(false);
     if (ticketError) { setSupportError('Não foi possível abrir o chamado.'); return; }
     setTicketForm({ subject: '', message: '' }); setTicketSuccess(true); setSupportError('');
@@ -2912,28 +2920,28 @@ function SpaceContent() {
           onClick={() => setView('home')}
         >
           <Home size={19} />
-          <span>Home</span>
+          <span>Chat</span>
         </button>
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === 'studio' ? ' is-active' : ''}`}
-          onClick={() => setView('studio')}
+          className={`cl-mobile-dock-item${view === 'propostas' ? ' is-active' : ''}`}
+          onClick={() => setView('propostas')}
         >
-          <Images size={19} />
-          <span>Álbum</span>
+          <FileSignature size={19} />
+          <span>Propostas</span>
         </button>
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === 'creatives' ? ' is-active' : ''}`}
-          onClick={() => setView('creatives')}
+          className={`cl-mobile-dock-item${view === 'library' ? ' is-active' : ''}`}
+          onClick={() => setView('library')}
         >
-          <LayoutGrid size={19} />
-          <span>Carrossel</span>
+          <BookOpen size={19} />
+          <span>Biblioteca</span>
         </button>
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === 'explore' ? ' is-active' : ''}`}
-          onClick={() => setView('explore')}
+          className={`cl-mobile-dock-item${view === 'agents' ? ' is-active' : ''}`}
+          onClick={() => setView('agents')}
         >
           <Compass size={19} />
           <span>Times</span>
