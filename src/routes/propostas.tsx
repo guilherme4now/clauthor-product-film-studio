@@ -10,6 +10,7 @@ import {
   History,
   Link2,
   Loader2,
+  Mail,
   MessageCircle,
   PenLine,
   Plus,
@@ -41,6 +42,7 @@ import {
   type ProposalVisualTemplateId,
 } from '@/lib/proposals/proposal-contract-store';
 import { generateProposalAndContractWithAI } from '@/lib/proposals/proposal-ai.functions';
+import { sendProposalInviteEmail } from '@/lib/proposals/proposal-email.functions';
 import {
   loadCompanyContext,
   summarizeCompanyContextForPrompt,
@@ -62,12 +64,15 @@ export const Route = createFileRoute('/propostas')({
 
 function PropostasPage() {
   const generateAI = useServerFn(generateProposalAndContractWithAI);
+  const sendInviteEmail = useServerFn(sendProposalInviteEmail);
   const [proposals, setProposals] = useState<ProposalRecord[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'new' | 'detail'>('list');
   const [detailTab, setDetailTab] = useState<'proposta' | 'contrato' | 'auditoria'>('proposta');
   const [signingSignatoryId, setSigningSignatoryId] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailFeedback, setEmailFeedback] = useState('');
   const [formError, setFormError] = useState('');
   const [quotaNotice, setQuotaNotice] = useState('');
   const [isSignedIn, setIsSignedIn] = useState(false);
@@ -666,6 +671,68 @@ function PropostasPage() {
                 </a>
                 <button
                   type="button"
+                  disabled={sendingEmail}
+                  onClick={async () => {
+                    if (typeof window === 'undefined') return;
+                    setEmailFeedback('');
+                    const link = buildProposalPublicLink(activeProposal, window.location.origin);
+                    const toEmail = activeProposal.clientEmail?.trim() || '';
+                    const openMailto = () => {
+                      const subject = encodeURIComponent(
+                        `Proposta Comercial: ${activeProposal.title}`,
+                      );
+                      const body = encodeURIComponent(
+                        `Olá ${activeProposal.clientName || ''}!\n\nSegue a proposta "${activeProposal.title}" (${activeProposal.investmentLabel}) para sua revisão e assinatura eletrônica:\n\n${link}\n\nVocê pode visualizar e assinar direto pelo celular ou computador.`,
+                      );
+                      window.open(`mailto:${toEmail}?subject=${subject}&body=${body}`, '_blank');
+                    };
+
+                    if (!isSignedIn || !toEmail) {
+                      openMailto();
+                      setEmailFeedback(
+                        toEmail
+                          ? 'Abrindo seu app de e-mail com o link da proposta (faça login para envio automático pelo servidor).'
+                          : 'Preencha o e-mail do cliente para disparo automático — abrimos seu app de e-mail com a mensagem pronta.',
+                      );
+                      return;
+                    }
+
+                    setSendingEmail(true);
+                    try {
+                      const res = await sendInviteEmail({
+                        data: {
+                          toEmail,
+                          clientName: activeProposal.clientName,
+                          issuerName: activeProposal.issuerName || 'CLauthor',
+                          proposalTitle: activeProposal.title,
+                          investmentLabel: activeProposal.investmentLabel,
+                          publicLink: link,
+                        },
+                      });
+                      if (res.ok) {
+                        setEmailFeedback(res.message);
+                      } else {
+                        setEmailFeedback(res.error);
+                        if (res.needsResendSecret) openMailto();
+                      }
+                    } catch {
+                      openMailto();
+                      setEmailFeedback('Abrindo seu app de e-mail com o link da proposta.');
+                    } finally {
+                      setSendingEmail(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.05] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-60"
+                >
+                  {sendingEmail ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Mail className="h-3.5 w-3.5" />
+                  )}
+                  Enviar por E-mail
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
                 >
@@ -680,6 +747,12 @@ function PropostasPage() {
                 </button>
               </div>
             </div>
+
+            {emailFeedback && (
+              <div className="mt-4 rounded-xl border border-white/12 bg-white/[0.03] px-4 py-2.5 text-xs text-zinc-200">
+                {emailFeedback}
+              </div>
+            )}
 
             {detailTab === 'proposta' && (
               <div className="mt-6 space-y-6">

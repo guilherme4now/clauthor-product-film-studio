@@ -166,76 +166,177 @@ const GOVERNANCE_SPECS = [
   },
 ];
 
+const QUICK_LAUNCH_OUTCOMES = [
+  {
+    id: 'estudio',
+    tag: 'Visual 2K',
+    title: 'Estúdio de Fotos',
+    desc: '15 fotos do seu produto em estúdio',
+    href: '/estudio',
+  },
+  {
+    id: 'propostas',
+    tag: 'Comercial',
+    title: 'Propostas & Contratos',
+    desc: 'Envie no WhatsApp com assinatura SHA-256',
+    href: '/propostas',
+  },
+  {
+    id: 'solucoes',
+    tag: 'Marketing',
+    title: 'Conteúdo 30 Dias',
+    desc: 'Calendário, Reels e legendas prontas',
+    href: '/solucoes',
+  },
+  {
+    id: 'space',
+    tag: 'Workspace',
+    title: 'Abrir meu Time',
+    desc: 'Converse e aprove entregas em tempo real',
+    href: '/space',
+  },
+];
+
 export function OutcomeHero() {
   const prefersReducedMotion = useReducedMotion();
   const [liveIdx, setLiveIdx] = useState(0);
+  const [hoveredDock, setHoveredDock] = useState<string | null>(null);
 
   useEffect(() => {
     if (prefersReducedMotion) return;
     const id = window.setInterval(() => {
       setLiveIdx((prev) => (prev + 1) % HERO_LIVE_STEPS.length);
-    }, 3400);
+    }, 3600);
     return () => window.clearInterval(id);
   }, [prefersReducedMotion]);
 
   const current = HERO_LIVE_STEPS[liveIdx];
 
   return (
-    <section className="relative overflow-hidden bg-[#050507] px-5 pb-24 pt-32 sm:px-8 sm:pt-44 lg:pb-32">
-      {/* Subtle architectural ambient light — calm, never loud */}
+    <section className="relative overflow-hidden bg-[#000000] px-5 pb-24 pt-20 sm:px-8 sm:pt-24 lg:pb-32">
+      {/* Subtle crimson studio halo behind the plush squad */}
       <div
-        className="pointer-events-none absolute left-1/2 top-0 h-[520px] w-[960px] -translate-x-1/2 opacity-45"
+        className="pointer-events-none absolute left-1/2 top-10 h-[440px] w-[760px] -translate-x-1/2 opacity-40"
         style={{
           background:
-            'radial-gradient(ellipse 60% 50% at 50% 0%, rgba(255,255,255,0.08), rgba(229,72,77,0.06) 45%, transparent 72%)',
+            'radial-gradient(ellipse 55% 48% at 50% 42%, rgba(229,72,77,0.22), rgba(255,255,255,0.03) 50%, transparent 74%)',
         }}
         aria-hidden="true"
       />
 
       <div className="relative mx-auto max-w-5xl">
+        {/* Seamless Hero Visual Stage — pure #000000 blend, zero boxes */}
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: EASE_APPLE }}
-          className="text-center"
+          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: 0.85, ease: EASE_APPLE }}
+          className="relative mx-auto max-w-[780px] select-none"
         >
-          <h1 className="mx-auto max-w-4xl font-[family-name:var(--font-sora)] text-[2.6rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#F5F5F7] sm:text-[4rem] lg:text-[5.1rem]">
-            Transforme uma meta em trabalho pronto
+          <img
+            src="/images/clauthor-hero-squad.png"
+            alt="CLauthor — Equipe de agentes de IA"
+            className="mx-auto block h-auto w-full object-contain"
+            loading="eager"
+            decoding="async"
+          />
+          {/* Bottom feather melt into pure black */}
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 sm:h-28"
+            style={{
+              background: 'linear-gradient(to top, #000000 12%, rgba(0,0,0,0) 100%)',
+            }}
+            aria-hidden="true"
+          />
+        </motion.div>
+
+        {/* Minimalist Swiss Headline & Primary Actions */}
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.12, ease: EASE_APPLE }}
+          className="-mt-2 text-center sm:-mt-5"
+        >
+          <h1 className="mx-auto max-w-3xl font-[family-name:var(--font-sora)] text-[2.2rem] font-semibold leading-[1.06] tracking-[-0.042em] text-[#F5F5F7] sm:text-[3.5rem] lg:text-[4.4rem]">
+            Sua equipe de IA que planeja, cria e entrega
             <span className="text-[#E5484D]">.</span>
           </h1>
 
-          <p className="mx-auto mt-7 max-w-2xl text-[15.5px] font-normal leading-[1.65] text-[#8E8E97] sm:text-[18px]">
-            O CLauthor coordena agentes, ferramentas e pessoas para planejar, criar e executar tarefas da sua empresa — com aprovação antes de qualquer ação importante.
+          <p className="mx-auto mt-5 max-w-xl text-[15px] font-normal leading-[1.65] text-[#8E8E97] sm:text-[17px]">
+            Fotos de produto, propostas com assinatura digital, conteúdo e atendimento — tudo coordenado em um só lugar, com sua aprovação antes de cada ação.
           </p>
 
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-3.5">
-            <a
-              href="#solucoes-hoje"
-              className="group inline-flex items-center gap-2.5 rounded-full bg-[#F5F5F7] px-7 py-3.5 text-[13.5px] font-semibold text-[#050507] transition-all duration-300 hover:bg-white hover:scale-[1.02]"
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/space"
+              className="group inline-flex items-center gap-2.5 rounded-full bg-[#F5F5F7] px-7 py-3.5 text-[13.5px] font-semibold text-[#000000] transition-all duration-300 hover:scale-[1.02] hover:bg-white"
             >
-              Começar por um resultado
+              Começar gratuitamente
               <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
-            </a>
+            </Link>
             <Link
               href="/execucoes/demo-conteudo-30-dias"
-              className="group inline-flex items-center gap-2 rounded-full border border-white/14 bg-white/[0.02] px-7 py-3.5 text-[13.5px] font-medium text-[#E4E4E7] transition-all duration-300 hover:border-white/30 hover:bg-white/[0.05] hover:text-white"
+              className="group inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.03] px-6 py-3.5 text-[13.5px] font-medium text-[#E4E4E7] transition-all duration-300 hover:border-white/35 hover:bg-white/[0.07] hover:text-white"
             >
               <Play className="h-3.5 w-3.5 text-[#E5484D] transition-transform duration-300 group-hover:scale-110" />
-              Ver uma execução real
+              Ver demonstração real
             </Link>
           </div>
         </motion.div>
 
-        {/* Sculptural Kinetic Execution Bar — minimal, tactile, zero clutter */}
+        {/* Innovative Interactive Quick-Launch Dock — 1-tap entry to every core outcome */}
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.75, delay: 0.22, ease: EASE_APPLE }}
+          className="mx-auto mt-14 max-w-4xl"
+        >
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {QUICK_LAUNCH_OUTCOMES.map((item) => {
+              const isHovered = hoveredDock === item.id;
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  onMouseEnter={() => setHoveredDock(item.id)}
+                  onMouseLeave={() => setHoveredDock(null)}
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition-all duration-300 hover:border-white/25 hover:bg-white/[0.05]"
+                >
+                  {isHovered && !prefersReducedMotion && (
+                    <motion.span
+                      layoutId="hero-dock-glow"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      className="pointer-events-none absolute inset-x-4 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#E5484D] to-transparent"
+                    />
+                  )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#7A7A85]">
+                      {item.tag}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#6E6E77] transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
+                  </div>
+                  <div className="mt-3">
+                    <strong className="block font-[family-name:var(--font-sora)] text-[14px] font-medium text-[#F5F5F7]">
+                      {item.title}
+                    </strong>
+                    <span className="mt-1 block text-[12px] leading-snug text-[#8E8E97]">
+                      {item.desc}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </motion.div>
+
+        {/* Minimal Kinetic Execution Strip */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.16, ease: EASE_APPLE }}
-          className="mx-auto mt-20 max-w-3xl"
+          transition={{ duration: 0.8, delay: 0.3, ease: EASE_APPLE }}
+          className="mx-auto mt-12 max-w-3xl"
         >
-          <div className="overflow-hidden rounded-[22px] border border-white/[0.09] bg-gradient-to-b from-white/[0.04] to-white/[0.015] backdrop-blur-xl shadow-[0_30px_90px_-30px_rgba(0,0,0,0.9)]">
-            {/* Step tabs with fluid layoutId underline */}
-            <div className="grid grid-cols-5 border-b border-white/[0.07]">
+          <div className="overflow-hidden rounded-[20px] border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl">
+            <div className="grid grid-cols-5 border-b border-white/[0.06]">
               {HERO_LIVE_STEPS.map((item, idx) => {
                 const active = idx === liveIdx;
                 return (
@@ -243,14 +344,14 @@ export function OutcomeHero() {
                     key={item.step}
                     type="button"
                     onClick={() => setLiveIdx(idx)}
-                    className={`relative px-2 py-3.5 text-center transition-colors sm:px-4 ${
+                    className={`relative px-2 py-3 text-center transition-colors sm:px-4 ${
                       active ? 'text-white' : 'text-[#6E6E77] hover:text-[#B4B4BC]'
                     }`}
                   >
                     <span className="block font-mono text-[10px] tracking-widest opacity-60">
                       {item.step}
                     </span>
-                    <span className="mt-0.5 block text-[11.5px] font-medium sm:text-xs">
+                    <span className="mt-0.5 block text-[11px] font-medium sm:text-xs">
                       {item.label}
                     </span>
                     {active && (
@@ -265,21 +366,20 @@ export function OutcomeHero() {
               })}
             </div>
 
-            {/* Fluid stage content */}
-            <div className="min-h-[96px] px-6 py-6 sm:px-8">
+            <div className="min-h-[82px] px-5 py-4 sm:px-7">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={current.step}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
-                  transition={{ duration: 0.32, ease: EASE_APPLE }}
+                  transition={{ duration: 0.3, ease: EASE_APPLE }}
                   className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center"
                 >
-                  <p className="text-sm font-medium text-[#F5F5F7] sm:text-[15.5px]">
+                  <p className="text-[13.5px] font-medium leading-relaxed text-[#F5F5F7] sm:text-[14.5px]">
                     {current.summary}
                   </p>
-                  <span className="shrink-0 font-mono text-[11px] text-[#8E8E97]">
+                  <span className="shrink-0 font-mono text-[11px] text-[#7A7A85]">
                     {current.meta}
                   </span>
                 </motion.div>
