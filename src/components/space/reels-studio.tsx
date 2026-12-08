@@ -7,7 +7,7 @@ import {
   Sparkles, SplitSquareHorizontal, SplitSquareVertical, Trash2, Upload, UserRound, Video, WandSparkles, X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import type { Json } from '@/integrations/supabase/types';
+import type { Json as DatabaseJson } from '@/integrations/supabase/types';
 import { ReelsPreview } from './reels-preview';
 import { ReelsChatFlow, type ReelsChatStage } from './reels-chat-flow';
 import { parseReelsRequest, projectForChatVariation } from '@/lib/reels/reels-chat';
@@ -28,6 +28,8 @@ import {
 type Tab = 'dashboard' | 'editor' | 'templates' | 'references' | 'approvals' | 'brand';
 type EditorStep = 'brief' | 'script' | 'design';
 type Notice = { type: 'success' | 'error'; text: string } | null;
+// Reels writes only objects/arrays to required JSON columns, never SQL NULL.
+type Json = NonNullable<DatabaseJson>;
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof BarChart3 }> = [
   { id: 'dashboard', label: 'Visão geral', icon: BarChart3 },

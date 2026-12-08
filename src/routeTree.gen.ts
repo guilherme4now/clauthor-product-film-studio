@@ -12,10 +12,15 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LangRouteImport } from './routes/$lang'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AgentesRouteImport } from './routes/agentes'
+import { Route as ContextoRouteImport } from './routes/contexto'
 import { Route as EstudioRouteImport } from './routes/estudio'
+import { Route as IntegracoesRouteImport } from './routes/integracoes'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PoliticaPrivacidadeRouteImport } from './routes/politica-privacidade'
+import { Route as PropostasRouteImport } from './routes/propostas'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SolucoesRouteImport } from './routes/solucoes'
 import { Route as SpaceRouteImport } from './routes/space'
 import { Route as TermosUsoRouteImport } from './routes/termos-uso'
 import { Route as TimeDeInfluencerIaRouteImport } from './routes/time-de-influencer-ia'
@@ -24,6 +29,8 @@ import { Route as LangIndexRouteImport } from './routes/$lang.index'
 import { Route as LangLoginRouteImport } from './routes/$lang.login'
 import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.politica-privacidade'
 import { Route as LangTermosUsoRouteImport } from './routes/$lang.termos-uso'
+import { Route as ExecucoesIdRouteImport } from './routes/execucoes.$id'
+import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as ApiPublicGptActionRouteImport } from './routes/api/public/gpt-action'
 import { Route as ApiPublicEvolutionWebhookRouteImport } from './routes/api/public/evolution/webhook'
 import { Route as ApiPublicMercadopagoWebhookRouteImport } from './routes/api/public/mercadopago/webhook'
@@ -44,9 +51,24 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgentesRoute = AgentesRouteImport.update({
+  id: '/agentes',
+  path: '/agentes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContextoRoute = ContextoRouteImport.update({
+  id: '/contexto',
+  path: '/contexto',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EstudioRoute = EstudioRouteImport.update({
   id: '/estudio',
   path: '/estudio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntegracoesRoute = IntegracoesRouteImport.update({
+  id: '/integracoes',
+  path: '/integracoes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -59,9 +81,19 @@ const PoliticaPrivacidadeRoute = PoliticaPrivacidadeRouteImport.update({
   path: '/politica-privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PropostasRoute = PropostasRouteImport.update({
+  id: '/propostas',
+  path: '/propostas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolucoesRoute = SolucoesRouteImport.update({
+  id: '/solucoes',
+  path: '/solucoes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SpaceRoute = SpaceRouteImport.update({
@@ -104,6 +136,16 @@ const LangTermosUsoRoute = LangTermosUsoRouteImport.update({
   path: '/termos-uso',
   getParentRoute: () => LangRoute,
 } as any)
+const ExecucoesIdRoute = ExecucoesIdRouteImport.update({
+  id: '/execucoes/$id',
+  path: '/execucoes/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PTokenRoute = PTokenRouteImport.update({
+  id: '/p/$token',
+  path: '/p/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicGptActionRoute = ApiPublicGptActionRouteImport.update({
   id: '/api/public/gpt-action',
   path: '/api/public/gpt-action',
@@ -131,10 +173,15 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$lang': typeof LangRouteWithChildren
   '/admin': typeof AdminRoute
+  '/agentes': typeof AgentesRoute
+  '/contexto': typeof ContextoRoute
   '/estudio': typeof EstudioRoute
+  '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
   '/politica-privacidade': typeof PoliticaPrivacidadeRoute
+  '/propostas': typeof PropostasRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
@@ -142,6 +189,8 @@ export interface FileRoutesByFullPath {
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/execucoes/$id': typeof ExecucoesIdRoute
+  '/p/$token': typeof PTokenRoute
   '/$lang/': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
@@ -151,10 +200,15 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/agentes': typeof AgentesRoute
+  '/contexto': typeof ContextoRoute
   '/estudio': typeof EstudioRoute
+  '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
   '/politica-privacidade': typeof PoliticaPrivacidadeRoute
+  '/propostas': typeof PropostasRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
@@ -162,6 +216,8 @@ export interface FileRoutesByTo {
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/execucoes/$id': typeof ExecucoesIdRoute
+  '/p/$token': typeof PTokenRoute
   '/$lang': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
@@ -173,10 +229,15 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$lang': typeof LangRouteWithChildren
   '/admin': typeof AdminRoute
+  '/agentes': typeof AgentesRoute
+  '/contexto': typeof ContextoRoute
   '/estudio': typeof EstudioRoute
+  '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
   '/politica-privacidade': typeof PoliticaPrivacidadeRoute
+  '/propostas': typeof PropostasRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
@@ -184,6 +245,8 @@ export interface FileRoutesById {
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/execucoes/$id': typeof ExecucoesIdRoute
+  '/p/$token': typeof PTokenRoute
   '/$lang/': typeof LangIndexRoute
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
@@ -196,10 +259,15 @@ export interface FileRouteTypes {
     | '/'
     | '/$lang'
     | '/admin'
+    | '/agentes'
+    | '/contexto'
     | '/estudio'
+    | '/integracoes'
     | '/login'
     | '/politica-privacidade'
+    | '/propostas'
     | '/sitemap.xml'
+    | '/solucoes'
     | '/space'
     | '/termos-uso'
     | '/time-de-influencer-ia'
@@ -207,6 +275,8 @@ export interface FileRouteTypes {
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
+    | '/execucoes/$id'
+    | '/p/$token'
     | '/$lang/'
     | '/api/public/gpt-action'
     | '/api/public/evolution/webhook'
@@ -216,10 +286,15 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/agentes'
+    | '/contexto'
     | '/estudio'
+    | '/integracoes'
     | '/login'
     | '/politica-privacidade'
+    | '/propostas'
     | '/sitemap.xml'
+    | '/solucoes'
     | '/space'
     | '/termos-uso'
     | '/time-de-influencer-ia'
@@ -227,6 +302,8 @@ export interface FileRouteTypes {
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
+    | '/execucoes/$id'
+    | '/p/$token'
     | '/$lang'
     | '/api/public/gpt-action'
     | '/api/public/evolution/webhook'
@@ -237,10 +314,15 @@ export interface FileRouteTypes {
     | '/'
     | '/$lang'
     | '/admin'
+    | '/agentes'
+    | '/contexto'
     | '/estudio'
+    | '/integracoes'
     | '/login'
     | '/politica-privacidade'
+    | '/propostas'
     | '/sitemap.xml'
+    | '/solucoes'
     | '/space'
     | '/termos-uso'
     | '/time-de-influencer-ia'
@@ -248,6 +330,8 @@ export interface FileRouteTypes {
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
+    | '/execucoes/$id'
+    | '/p/$token'
     | '/$lang/'
     | '/api/public/gpt-action'
     | '/api/public/evolution/webhook'
@@ -259,14 +343,21 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LangRoute: typeof LangRouteWithChildren
   AdminRoute: typeof AdminRoute
+  AgentesRoute: typeof AgentesRoute
+  ContextoRoute: typeof ContextoRoute
   EstudioRoute: typeof EstudioRoute
+  IntegracoesRoute: typeof IntegracoesRoute
   LoginRoute: typeof LoginRoute
   PoliticaPrivacidadeRoute: typeof PoliticaPrivacidadeRoute
+  PropostasRoute: typeof PropostasRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SolucoesRoute: typeof SolucoesRoute
   SpaceRoute: typeof SpaceRoute
   TermosUsoRoute: typeof TermosUsoRoute
   TimeDeInfluencerIaRoute: typeof TimeDeInfluencerIaRoute
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
+  ExecucoesIdRoute: typeof ExecucoesIdRoute
+  PTokenRoute: typeof PTokenRoute
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
   ApiPublicEvolutionWebhookRoute: typeof ApiPublicEvolutionWebhookRoute
   ApiPublicMercadopagoWebhookRoute: typeof ApiPublicMercadopagoWebhookRoute
@@ -296,11 +387,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agentes': {
+      id: '/agentes'
+      path: '/agentes'
+      fullPath: '/agentes'
+      preLoaderRoute: typeof AgentesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contexto': {
+      id: '/contexto'
+      path: '/contexto'
+      fullPath: '/contexto'
+      preLoaderRoute: typeof ContextoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/estudio': {
       id: '/estudio'
       path: '/estudio'
       fullPath: '/estudio'
       preLoaderRoute: typeof EstudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/integracoes': {
+      id: '/integracoes'
+      path: '/integracoes'
+      fullPath: '/integracoes'
+      preLoaderRoute: typeof IntegracoesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -317,11 +429,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PoliticaPrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/propostas': {
+      id: '/propostas'
+      path: '/propostas'
+      fullPath: '/propostas'
+      preLoaderRoute: typeof PropostasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sitemap.xml': {
       id: '/sitemap.xml'
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solucoes': {
+      id: '/solucoes'
+      path: '/solucoes'
+      fullPath: '/solucoes'
+      preLoaderRoute: typeof SolucoesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/space': {
@@ -380,6 +506,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LangTermosUsoRouteImport
       parentRoute: typeof LangRoute
     }
+    '/execucoes/$id': {
+      id: '/execucoes/$id'
+      path: '/execucoes/$id'
+      fullPath: '/execucoes/$id'
+      preLoaderRoute: typeof ExecucoesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/p/$token': {
+      id: '/p/$token'
+      path: '/p/$token'
+      fullPath: '/p/$token'
+      preLoaderRoute: typeof PTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/gpt-action': {
       id: '/api/public/gpt-action'
       path: '/api/public/gpt-action'
@@ -431,14 +571,21 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LangRoute: LangRouteWithChildren,
   AdminRoute: AdminRoute,
+  AgentesRoute: AgentesRoute,
+  ContextoRoute: ContextoRoute,
   EstudioRoute: EstudioRoute,
+  IntegracoesRoute: IntegracoesRoute,
   LoginRoute: LoginRoute,
   PoliticaPrivacidadeRoute: PoliticaPrivacidadeRoute,
+  PropostasRoute: PropostasRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SolucoesRoute: SolucoesRoute,
   SpaceRoute: SpaceRoute,
   TermosUsoRoute: TermosUsoRoute,
   TimeDeInfluencerIaRoute: TimeDeInfluencerIaRoute,
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
+  ExecucoesIdRoute: ExecucoesIdRoute,
+  PTokenRoute: PTokenRoute,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
   ApiPublicEvolutionWebhookRoute: ApiPublicEvolutionWebhookRoute,
   ApiPublicMercadopagoWebhookRoute: ApiPublicMercadopagoWebhookRoute,
@@ -447,3 +594,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

@@ -146,8 +146,8 @@ export async function loadLatestDraft(): Promise<InfluencerDraft | null> {
 export async function saveDraft(draft: InfluencerDraft): Promise<InfluencerDraft> {
   const payload = {
     current_step: draft.currentStep,
-    product: draft.product as unknown as Json,
-    influencer: draft.influencer as unknown as Json,
+    product: draft.product as unknown as NonNullable<Json>,
+    influencer: draft.influencer as unknown as NonNullable<Json>,
     product_image_path: draft.productImagePath,
     reference_image_path: draft.referenceImagePath,
     updated_at: new Date().toISOString(),
