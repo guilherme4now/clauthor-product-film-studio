@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Check, Play, Sparkles } from 'lucide-react';
 import Link from '@/lib/next-compat/link';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { SOLUTIONS_CATALOG } from '@/lib/solutions/solutions-catalog';
+import { ClayParallaxFrame, ClayReveal } from './clay-motion';
 
 const EASE_CLAY: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -242,21 +243,23 @@ export function OutcomeHero() {
           </div>
         </motion.div>
 
-        {/* Sculptural Museum Diorama Frame — Clay playful 3D centerpiece with your plush clauthor squad */}
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.8, delay: 0.12, ease: EASE_CLAY }}
-          className="relative mx-auto mt-12 overflow-hidden rounded-[28px] border border-black/10 bg-[#000000] px-4 pt-6 shadow-[0_32px_90px_-28px_rgba(17,17,17,0.32)] sm:mt-14 sm:px-10 sm:pt-10"
-        >
-          <img
-            src="/images/clauthor-hero-squad.png"
-            alt="CLauthor — Equipe de agentes de IA"
-            className="mx-auto block h-auto w-full max-w-[760px] object-contain"
-            loading="eager"
-            decoding="async"
-          />
-        </motion.div>
+        {/* Sculptural Museum Diorama Frame — Clay playful 3D centerpiece with scroll-linked depth */}
+        <ClayParallaxFrame className="mt-12 sm:mt-14">
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.8, delay: 0.12, ease: EASE_CLAY }}
+            className="relative mx-auto overflow-hidden rounded-[28px] border border-black/10 bg-[#000000] px-4 pt-6 shadow-[0_32px_90px_-28px_rgba(17,17,17,0.32)] sm:px-10 sm:pt-10"
+          >
+            <img
+              src="/images/clauthor-hero-squad.png"
+              alt="CLauthor — Equipe de agentes de IA"
+              className="mx-auto block h-auto w-full max-w-[760px] object-contain"
+              loading="eager"
+              decoding="async"
+            />
+          </motion.div>
+        </ClayParallaxFrame>
 
         {/* Clay.com Signature "What do you want to build?" Interactive Prompt Bar */}
         <motion.div
@@ -317,7 +320,7 @@ export function WhatToSolveSection() {
     >
       <div className="mx-auto max-w-6xl">
         {/* Clay.com Interactive Tabbed Product Stage */}
-        <div className="text-center">
+        <ClayReveal className="text-center">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
             Plataforma completa
           </span>
@@ -350,10 +353,10 @@ export function WhatToSolveSection() {
               );
             })}
           </div>
-        </div>
+        </ClayReveal>
 
         {/* Active Tab Stage Card */}
-        <div className="mt-8 overflow-hidden rounded-[28px] border border-[#E7E5DF] bg-[#FAF9F6] p-6 sm:p-10">
+        <ClayReveal delay={0.1} className="mt-8 overflow-hidden rounded-[28px] border border-[#E7E5DF] bg-[#FAF9F6] p-6 sm:p-10">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab.id}
@@ -499,10 +502,10 @@ export function WhatToSolveSection() {
               </div>
             </motion.div>
           </AnimatePresence>
-        </div>
+        </ClayReveal>
 
         {/* Clean Solutions Directory Index */}
-        <div className="mt-24 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+        <ClayReveal className="mt-24 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-xl">
             <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
               Soluções prontas
@@ -518,36 +521,37 @@ export function WhatToSolveSection() {
             Explorar todas as soluções
             <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
-        </div>
+        </ClayReveal>
 
         <div className="mt-10 grid grid-cols-1 gap-x-10 gap-y-2 md:grid-cols-2">
           {SOLUTIONS_CATALOG.map((sol, idx) => (
-            <Link
-              key={sol.id}
-              href={`/solucoes?solucao=${sol.id}`}
-              className="group flex h-full flex-col justify-between border-t border-[#E7E5DF] py-6 transition-colors hover:border-[#111111]"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-4 font-mono text-[11px] text-[#71717A]">
-                  <span className="transition-colors group-hover:text-[#E5484D]">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-                  <span>{sol.estimatedTime}</span>
+            <ClayReveal key={sol.id} delay={(idx % 2) * 0.08} y={20}>
+              <Link
+                href={`/solucoes?solucao=${sol.id}`}
+                className="group flex h-full flex-col justify-between border-t border-[#E7E5DF] py-6 transition-colors hover:border-[#111111]"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-4 font-mono text-[11px] text-[#71717A]">
+                    <span className="transition-colors group-hover:text-[#E5484D]">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <span>{sol.estimatedTime}</span>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between gap-4">
+                    <h3 className="font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl">
+                      {sol.name}
+                    </h3>
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E7E5DF] text-[#52525B] transition-all group-hover:border-[#111111] group-hover:bg-[#111111] group-hover:text-white">
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-[#52525B]">{sol.expectedOutcome}</p>
                 </div>
-                <div className="mt-2.5 flex items-center justify-between gap-4">
-                  <h3 className="font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl">
-                    {sol.name}
-                  </h3>
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E7E5DF] text-[#52525B] transition-all group-hover:border-[#111111] group-hover:bg-[#111111] group-hover:text-white">
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </span>
+                <div className="mt-4 text-[11.5px] text-[#71717A]">
+                  {sol.deliverables.slice(0, 3).join(' · ')}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-[#52525B]">{sol.expectedOutcome}</p>
-              </div>
-              <div className="mt-4 text-[11.5px] text-[#71717A]">
-                {sol.deliverables.slice(0, 3).join(' · ')}
-              </div>
-            </Link>
+              </Link>
+            </ClayReveal>
           ))}
         </div>
       </div>
@@ -576,46 +580,48 @@ export function RealExecutionDemoSection() {
       className="scroll-mt-20 border-t border-[#E7E5DF] bg-[#FAF9F6] px-5 py-24 text-[#111111] sm:px-8 lg:py-32"
     >
       <div className="mx-auto max-w-6xl">
-        <div className="max-w-2xl">
+        <ClayReveal className="max-w-2xl">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
             Execução transparente
           </span>
           <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
             Trabalho concreto em andamento, não agentes conversando.
           </h2>
-        </div>
+        </ClayReveal>
 
         <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-          <div className="lg:col-span-5" role="tablist" aria-label="Etapas de uma execução real">
-            {DEMO_STAGES.map((stage, idx) => {
-              const active = idx === activeIdx;
-              return (
-                <button
-                  key={stage.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setUserTouched(true);
-                    setActiveIdx(idx);
-                  }}
-                  className={`relative flex w-full items-center justify-between gap-4 border-l-2 py-3.5 pl-5 pr-2 text-left transition-colors ${
-                    active
-                      ? 'border-[#111111] text-[#111111]'
-                      : 'border-[#E7E5DF] text-[#71717A] hover:text-[#111111]'
-                  }`}
-                >
-                  <span className="flex items-center gap-3 text-[14px] font-medium">
-                    <span className="font-mono text-[11px] opacity-60">{stage.num}</span>
-                    {stage.label}
-                  </span>
-                  <span className="font-mono text-[10.5px] opacity-70">{stage.tag}</span>
-                </button>
-              );
-            })}
-          </div>
+          <ClayReveal delay={0.08} className="lg:col-span-5">
+            <div role="tablist" aria-label="Etapas de uma execução real">
+              {DEMO_STAGES.map((stage, idx) => {
+                const active = idx === activeIdx;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setUserTouched(true);
+                      setActiveIdx(idx);
+                    }}
+                    className={`relative flex w-full items-center justify-between gap-4 border-l-2 py-3.5 pl-5 pr-2 text-left transition-colors ${
+                      active
+                        ? 'border-[#111111] text-[#111111]'
+                        : 'border-[#E7E5DF] text-[#71717A] hover:text-[#111111]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 text-[14px] font-medium">
+                      <span className="font-mono text-[11px] opacity-60">{stage.num}</span>
+                      {stage.label}
+                    </span>
+                    <span className="font-mono text-[10.5px] opacity-70">{stage.tag}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </ClayReveal>
 
-          <div className="lg:col-span-7">
+          <ClayReveal delay={0.14} className="lg:col-span-7">
             <div className="overflow-hidden rounded-[24px] border border-[#E7E5DF] bg-white shadow-[0_24px_60px_-28px_rgba(17,17,17,0.14)]">
               <div className="flex items-center justify-between border-b border-[#E7E5DF] px-6 py-4">
                 <span className="font-mono text-[11.5px] text-[#71717A]">{activeStage.docName}</span>
@@ -666,7 +672,7 @@ export function RealExecutionDemoSection() {
                 </Link>
               </div>
             </div>
-          </div>
+          </ClayReveal>
         </div>
       </div>
     </section>
@@ -677,24 +683,24 @@ export function GovernanceTrustSection() {
   return (
     <section className="border-t border-[#E7E5DF] bg-white px-5 py-24 text-[#111111] sm:px-8 lg:py-32">
       <div className="mx-auto max-w-6xl">
-        <div className="max-w-2xl">
+        <ClayReveal className="max-w-2xl">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
             Governança
           </span>
           <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
             Controle humano em cada decisão importante.
           </h2>
-        </div>
+        </ClayReveal>
 
         <div className="mt-12 grid grid-cols-1 gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {GOVERNANCE_SPECS.map((item) => (
-            <div key={item.num} className="border-t border-[#E7E5DF] pt-6">
+          {GOVERNANCE_SPECS.map((item, idx) => (
+            <ClayReveal key={item.num} delay={(idx % 3) * 0.08} y={20} className="border-t border-[#E7E5DF] pt-6">
               <span className="font-mono text-[11px] font-semibold text-[#E5484D]">{item.num}</span>
               <h3 className="mt-3 font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.015em] text-[#111111]">
                 {item.title}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[#52525B]">{item.desc}</p>
-            </div>
+            </ClayReveal>
           ))}
         </div>
       </div>

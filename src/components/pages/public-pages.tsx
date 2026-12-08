@@ -11,12 +11,14 @@ import { Footer } from '@/components/landing/footer';
 import { FAQ } from '@/components/landing/faq';
 import { LegalDocument } from '@/components/landing/legal-document';
 import { AuthPanel } from '@/components/auth/auth-panel';
+import { ClayScrollProgress } from '@/components/landing/clay-motion';
 import { getMessages } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
 
 export function HomePage() {
   return (
     <div className="public-site is-clay">
+      <ClayScrollProgress />
       <Navbar />
       <OutcomeHero />
       <WhatToSolveSection />
@@ -35,7 +37,8 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   const { legal } = getMessages(locale);
   const doc = kind === 'terms' ? legal.terms : legal.privacy;
   return (
-    <div className="public-site">
+    <div className="public-site is-clay">
+      <ClayScrollProgress />
       <Navbar />
       <LegalDocument eyebrow={legal.eyebrow} title={doc.title} updated={legal.updated} sections={doc.sections} />
       <Footer />

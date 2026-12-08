@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
+import { ClayReveal, ClayScrollProgress } from '@/components/landing/clay-motion';
 import { QuickAccountModal } from '@/components/auth/quick-account-modal';
 import { SignaturePad } from '@/components/proposals/signature-pad';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
@@ -341,28 +342,33 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
       className={
         embedded
           ? 'rounded-2xl border border-white/[0.08] bg-[#07070B] p-4 text-[#F5F5F7] sm:p-6'
-          : 'min-h-screen bg-[#050507] text-[#F5F5F7]'
+          : 'public-site is-clay min-h-screen bg-[#FAF9F6] text-[#111111]'
       }
     >
+      {!embedded && <ClayScrollProgress />}
       {!embedded && <Navbar />}
 
-      <main className={embedded ? 'mx-auto max-w-6xl' : 'mx-auto max-w-6xl px-5 pb-24 pt-28 sm:px-8'}>
+      <main className={embedded ? 'mx-auto max-w-6xl' : 'mx-auto max-w-6xl px-5 pb-24 pt-20 sm:px-8 sm:pt-24'}>
         {/* Header */}
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-6">
+        <ClayReveal
+          className={`flex flex-wrap items-end justify-between gap-4 border-b pb-6 ${
+            embedded ? 'border-white/[0.07]' : 'border-[#E7E5DF]'
+          }`}
+        >
           <div className="max-w-2xl">
             {!embedded && (
               <>
-                <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#7A7A85]">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-3.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#52525B] shadow-sm">
                   Propostas &amp; Contratos
                 </span>
-                <h1 className="mt-2 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-white sm:text-4xl">
+                <h1 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.06] tracking-[-0.04em] text-[#111111] sm:text-5xl">
                   Da proposta ao contrato assinado em minutos
                   <span className="text-[#E5484D]">.</span>
                 </h1>
               </>
             )}
-            <p className={`${embedded ? '' : 'mt-2'} text-sm text-[#8E8E97]`}>
-              Estruture propostas comerciais com IA, escolha entre 7 templates, envie no WhatsApp ou e-mail e colete assinatura eletrônica com hash SHA-256.
+            <p className={`${embedded ? 'text-[#8E8E97]' : 'mt-3 text-[#52525B]'} text-sm leading-relaxed`}>
+              Estruture propostas comerciais com IA, escolha entre 7 templates, envie no WhatsApp ou e-mail e colete assinatura eletrônica com hash SHA-256 e Pix direto (0% taxa).
             </p>
           </div>
 
@@ -371,7 +377,11 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
-                className="rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-white/35 hover:text-white"
+                className={
+                  embedded
+                    ? 'rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-white/35 hover:text-white'
+                    : 'rounded-full border border-[#D6D3CB] bg-white px-4 py-2 text-xs font-semibold text-[#111111] hover:border-[#111111]'
+                }
               >
                 Ver todas ({proposals.length})
               </button>
@@ -382,38 +392,57 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                 setFormError('');
                 setViewMode('new');
               }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-5 py-2.5 text-xs font-semibold text-[#050507] transition-colors hover:bg-white"
+              className={
+                embedded
+                  ? 'inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-5 py-2.5 text-xs font-semibold text-[#050507] transition-colors hover:bg-white'
+                  : 'inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-6 py-3 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-black'
+              }
             >
               <Plus className="h-3.5 w-3.5" /> Nova proposta
             </button>
           </div>
-        </div>
+        </ClayReveal>
 
         {/* Guided 3-step onboarding strip */}
-        <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <ClayReveal delay={0.06} className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {[
             { n: '01', title: 'Crie com IA em 30s', desc: 'Proposta + 6 cláusulas (~1.800 tokens)' },
             { n: '02', title: 'Escolha entre 7 templates', desc: '5 layouts visuais + 2 modelos de conteúdo' },
-            { n: '03', title: 'Envie no WhatsApp', desc: 'Cliente abre no celular e assina com SHA-256' },
+            { n: '03', title: 'Envie no WhatsApp', desc: 'Cliente abre no celular, assina e paga Pix direto' },
           ].map((step) => (
             <div
               key={step.n}
-              className="flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3"
+              className={
+                embedded
+                  ? 'flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3'
+                  : 'flex items-start gap-3 rounded-2xl border border-[#E7E5DF] bg-white px-4 py-3.5 shadow-sm'
+              }
             >
               <span className="font-mono text-[11px] font-semibold text-[#E5484D]">{step.n}</span>
               <div>
-                <strong className="block text-xs font-semibold text-white">{step.title}</strong>
-                <span className="text-[11px] text-[#8E8E97]">{step.desc}</span>
+                <strong className={`block text-xs font-semibold ${embedded ? 'text-white' : 'text-[#111111]'}`}>
+                  {step.title}
+                </strong>
+                <span className={`text-[11px] ${embedded ? 'text-[#8E8E97]' : 'text-[#52525B]'}`}>
+                  {step.desc}
+                </span>
               </div>
             </div>
           ))}
-        </div>
+        </ClayReveal>
 
         {/* Guest onboarding CTA */}
         {!isSignedIn && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-3.5">
-            <div className="text-xs text-zinc-300">
-              <strong className="text-white">Modo demonstração ativo:</strong> crie sua conta grátis em 10s para
+          <ClayReveal
+            delay={0.1}
+            className={
+              embedded
+                ? 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-3.5'
+                : 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E5DF] bg-white px-5 py-3.5 shadow-sm'
+            }
+          >
+            <div className={`text-xs ${embedded ? 'text-zinc-300' : 'text-[#52525B]'}`}>
+              <strong className={embedded ? 'text-white' : 'text-[#111111]'}>Modo demonstração ativo:</strong> crie sua conta grátis em 10s para
               redigir propostas e contratos com IA e remover o selo CLauthor (White-label).
             </div>
             <button
@@ -423,12 +452,18 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             >
               <Sparkles className="h-3.5 w-3.5" /> Criar conta grátis (10s)
             </button>
-          </div>
+          </ClayReveal>
         )}
 
         {/* Quota / Tokens alert */}
         {quotaNotice && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-5 py-3.5 text-xs text-amber-100">
+          <div
+            className={
+              embedded
+                ? 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-5 py-3.5 text-xs text-amber-100'
+                : 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-xs text-amber-950'
+            }
+          >
             <span>{quotaNotice}</span>
             <a
               href="/tokens"
@@ -439,11 +474,18 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
           </div>
         )}
 
+        <div
+          className={
+            embedded
+              ? ''
+              : 'mt-8 rounded-[28px] border border-black/10 bg-[#09090D] p-5 text-[#F5F5F7] shadow-[0_28px_72px_-28px_rgba(17,17,17,0.22)] sm:p-7'
+          }
+        >
         {/* CREATE NEW PROPOSAL */}
         {viewMode === 'new' && (
           <form
             onSubmit={(e) => void handleCreateProposal(e)}
-            className="mx-auto mt-8 max-w-3xl rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 sm:p-8"
+            className="mx-auto mt-2 max-w-3xl rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 sm:p-8"
           >
             <h2 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
               Criar nova proposta comercial
@@ -1035,6 +1077,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             )}
           </div>
         )}
+        </div>
       </main>
 
       {!embedded && <Footer />}

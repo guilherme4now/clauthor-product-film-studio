@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ClayReveal, ClayScrollProgress } from "@/components/landing/clay-motion";
 import { StudioNavbar } from "@/components/studio/studio-navbar";
 import { StudioHero } from "@/components/studio/studio-hero";
 import { StudioGallery } from "@/components/studio/studio-gallery";
@@ -22,14 +23,27 @@ export const Route = createFileRoute("/estudio")({
 function EstudioPage() {
   return (
     <main className="studio-page min-h-screen scroll-smooth antialiased">
+      <ClayScrollProgress />
       <StudioNavbar />
       <StudioHero />
-      <StudioGallery />
-      <StudioIdentity />
-      <StudioHowItWorks />
-      <StudioPricing />
-      <StudioFaq />
-      <StudioFinalCta />
+      <ClayReveal y={28}>
+        <StudioGallery />
+      </ClayReveal>
+      <ClayReveal y={28}>
+        <StudioIdentity />
+      </ClayReveal>
+      <ClayReveal y={28}>
+        <StudioHowItWorks />
+      </ClayReveal>
+      <ClayReveal y={28}>
+        <StudioPricing />
+      </ClayReveal>
+      <ClayReveal y={28}>
+        <StudioFaq />
+      </ClayReveal>
+      <ClayReveal y={24}>
+        <StudioFinalCta />
+      </ClayReveal>
       <StudioFooter />
     </main>
   );
