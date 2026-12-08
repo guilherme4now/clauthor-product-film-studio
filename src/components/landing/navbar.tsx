@@ -21,11 +21,10 @@ export function Navbar() {
   }, []);
 
   const links = [
-    { label: 'Soluções', href: '/solucoes', isRoute: true, highlight: false },
-    { label: 'Propostas', href: '/propostas', isRoute: true, highlight: false },
-    { label: 'Contexto', href: '/contexto', isRoute: true, highlight: false },
-    { label: 'Integrações', href: '/integracoes', isRoute: true, highlight: false },
     { label: 'Estúdio', href: '/estudio', isRoute: true, highlight: true },
+    { label: 'Propostas', href: '/propostas', isRoute: true, highlight: false },
+    { label: 'Soluções', href: '/solucoes', isRoute: true, highlight: false },
+    { label: 'Planos', href: `${home}#planos`, isRoute: false, highlight: false },
   ];
 
   return (
