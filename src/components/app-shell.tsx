@@ -75,8 +75,6 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-  { label: 'Estúdio', href: '/space?view=studio', icon: Images },
-  { label: 'Carrossel', href: '/space?view=creatives', icon: Film },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
   { label: 'Histórico', href: '/space?view=history', icon: History },
