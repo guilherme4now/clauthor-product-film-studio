@@ -87,7 +87,8 @@ export interface ExecutionComment {
 
 export interface SolutionExecution {
   id: string;
-  isMockEngine: true;
+  isMockEngine: boolean;
+  aiProvider?: string;
   solutionId: SolutionId;
   name: string;
   objective: string;

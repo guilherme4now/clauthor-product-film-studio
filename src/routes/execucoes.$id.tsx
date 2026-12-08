@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
+import { useServerFn } from '@tanstack/react-start';
 import {
   Activity,
   AlertCircle,
@@ -29,6 +30,7 @@ import {
   updateExecutionArtifact,
   type SolutionExecution,
 } from '@/lib/solutions/execution-store';
+import { recordGovernanceAuditEvent } from '@/lib/solutions/solutions-backend.functions';
 
 export const Route = createFileRoute('/execucoes/$id')({
   head: () => ({
@@ -58,6 +60,7 @@ function statusBadgeTone(status: SolutionExecution['status']): string {
 
 function ExecutionDetailPage() {
   const { id } = Route.useParams();
+  const logAudit = useServerFn(recordGovernanceAuditEvent);
   const [execution, setExecution] = useState<SolutionExecution | null>(null);
   const [loading, setLoading] = useState(true);
   const [showAgentDetails, setShowAgentDetails] = useState(false);
@@ -112,12 +115,16 @@ function ExecutionDetailPage() {
 
   const pendingApprovals = execution.approvals.filter((a) => a.status === 'pendente');
   const canAdvance =
-    execution.status === 'Em execução' ||
-    execution.status === 'Plano aguardando aprovação';
+    execution.isMockEngine &&
+    (execution.status === 'Em execução' || execution.status === 'Plano aguardando aprovação');
 
   const handleControl = (action: 'pause' | 'resume' | 'cancel') => {
     const next = setExecutionControlState(execution.id, action);
     if (next) setExecution(next);
+    const auditAction = action === 'pause' ? 'paused' : action === 'resume' ? 'resumed' : 'canceled';
+    void logAudit({
+      data: { executionId: execution.id, action: auditAction, detail: `Controle manual: ${action}` },
+    }).catch(() => {});
   };
 
   const handleAdvanceDemo = () => {
@@ -148,9 +155,13 @@ function ExecutionDetailPage() {
           >
             ← Voltar para Soluções
           </Link>
-          {execution.isMockEngine && (
+          {execution.isMockEngine ? (
             <span className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-300">
-              Modo MVP (dados mockados isolados · pronto para conectar ao backend na Fase 3)
+              Modo demonstração (faça login para executar com IA real e auditoria no servidor)
+            </span>
+          ) : (
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">
+              Execução real com IA{execution.aiProvider ? ` · ${execution.aiProvider}` : ''}
             </span>
           )}
         </div>
@@ -255,6 +266,13 @@ function ExecutionDetailPage() {
                           decision: 'aprovada',
                         });
                         if (next) setExecution(next);
+                        void logAudit({
+                          data: {
+                            executionId: execution.id,
+                            action: 'approved',
+                            detail: `Aprovado: ${apr.exactAction}`,
+                          },
+                        }).catch(() => {});
                       }}
                       onEditAndApprove={(approvalId, editedContent) => {
                         const next = decideExecutionApproval({
@@ -264,6 +282,13 @@ function ExecutionDetailPage() {
                           editedContent,
                         });
                         if (next) setExecution(next);
+                        void logAudit({
+                          data: {
+                            executionId: execution.id,
+                            action: 'edited_and_approved',
+                            detail: `Editado e aprovado: ${apr.exactAction}`,
+                          },
+                        }).catch(() => {});
                       }}
                       onReject={(approvalId, reason) => {
                         const next = decideExecutionApproval({
@@ -273,6 +298,13 @@ function ExecutionDetailPage() {
                           note: reason,
                         });
                         if (next) setExecution(next);
+                        void logAudit({
+                          data: {
+                            executionId: execution.id,
+                            action: 'rejected',
+                            detail: `Recusado: ${apr.exactAction}${reason ? ` (${reason})` : ''}`,
+                          },
+                        }).catch(() => {});
                       }}
                     />
                   ))}

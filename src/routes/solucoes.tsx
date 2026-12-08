@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useServerFn } from '@tanstack/react-start';
 import {
   ArrowRight,
   CheckCircle2,
   Clock,
   FolderOpen,
+  Loader2,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
@@ -12,7 +14,9 @@ import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
 import { SmartBriefing } from '@/components/solutions/smart-briefing';
 import { ExecutionPlan } from '@/components/solutions/execution-plan';
+import { OutcomeMetricsBar } from '@/components/solutions/outcome-metrics-bar';
 import Link from '@/lib/next-compat/link';
+import { supabase } from '@/lib/supabase';
 import {
   buildExecutionPlan,
   getSolutionById,
@@ -24,8 +28,14 @@ import {
 import {
   createExecutionFromPlan,
   listExecutions,
+  saveExecution,
   type SolutionExecution,
 } from '@/lib/solutions/execution-store';
+import {
+  loadCompanyContext,
+  summarizeCompanyContextForPrompt,
+} from '@/lib/solutions/company-context-store';
+import { executeSolutionWithAI } from '@/lib/solutions/solutions-backend.functions';
 
 export const Route = createFileRoute('/solucoes')({
   head: () => ({
@@ -43,10 +53,13 @@ export const Route = createFileRoute('/solucoes')({
 
 function SolucoesPage() {
   const navigate = useNavigate();
+  const runSolutionAI = useServerFn(executeSolutionWithAI);
   const [activeSolution, setActiveSolution] = useState<SolutionDefinition | null>(null);
   const [briefing, setBriefing] = useState<StructuredBriefing | null>(null);
   const [plan, setPlan] = useState<ExecutionPlanData | null>(null);
   const [recentExecutions, setRecentExecutions] = useState<SolutionExecution[]>([]);
+  const [executingAI, setExecutingAI] = useState(false);
+  const [execError, setExecError] = useState('');
 
   useEffect(() => {
     setRecentExecutions(listExecutions());
@@ -65,6 +78,7 @@ function SolucoesPage() {
     setActiveSolution(sol);
     setBriefing(null);
     setPlan(null);
+    setExecError('');
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -76,13 +90,114 @@ function SolucoesPage() {
     setPlan(buildExecutionPlan(activeSolution, nextBriefing));
   };
 
-  const handleLaunchExecution = (startImmediately: boolean) => {
+  const handleLaunchExecution = async (startImmediately: boolean) => {
     if (!activeSolution || !briefing || !plan) return;
+    setExecError('');
+
+    if (!startImmediately) {
+      const saved = createExecutionFromPlan({
+        solutionId: activeSolution.id,
+        briefing,
+        plan,
+        startImmediately: false,
+      });
+      void navigate({ to: '/execucoes/$id', params: { id: saved.id } });
+      return;
+    }
+
+    // If user is signed in, execute with the real AI backend (Lovable AI Gateway + quota + audit)
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (sessionData.session) {
+      setExecutingAI(true);
+      try {
+        const companySummary = summarizeCompanyContextForPrompt(loadCompanyContext());
+        const aiRes = await runSolutionAI({
+          data: {
+            solutionId: activeSolution.id,
+            briefing,
+            companyContextSummary: companySummary,
+          },
+        });
+        if (aiRes.ok) {
+          const base = createExecutionFromPlan({
+            solutionId: activeSolution.id,
+            briefing,
+            plan,
+            startImmediately: true,
+          });
+          const now = new Date().toISOString();
+          const validUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          const realExec = saveExecution({
+            ...base,
+            isMockEngine: false,
+            aiProvider: aiRes.provider,
+            status: 'Aguardando aprovação',
+            progress: 85,
+            steps: base.steps.map((s) => ({
+              ...s,
+              status: s.requiresApproval ? 'aguardando_aprovacao' : 'concluida',
+              completedAt: s.requiresApproval ? undefined : now,
+            })),
+            deliverables: aiRes.deliverables.map((d, idx) => ({
+              id: `${base.id}-ai-${idx + 1}`,
+              name: d.name,
+              type: d.type,
+              createdAt: now,
+              executionId: base.id,
+              status: 'Pronto para uso',
+              version: 1,
+              content: d.content,
+              history: [{ version: 1, updatedAt: now, note: `Gerado por IA (${aiRes.provider})`, content: d.content }],
+            })),
+            approvals: [
+              {
+                id: `${base.id}-apr-ai-1`,
+                exactAction: aiRes.approvalProposal.exactAction,
+                destination: aiRes.approvalProposal.destination,
+                contentPreview: aiRes.approvalProposal.contentPreview,
+                dataUsed: companySummary ? 'Briefing estruturado + Memória da empresa (/contexto)' : 'Briefing estruturado da execução',
+                permissionRequested: aiRes.approvalProposal.permissionRequested,
+                validUntil: `Válida até ${validUntil}`,
+                requestedBy: 'Motor de Execução CLauthor',
+                status: 'pendente',
+              },
+            ],
+            activities: [
+              {
+                id: `act-ai-${Date.now()}`,
+                timestamp: now,
+                whatHappened: aiRes.summary,
+                executor: `Motor CLauthor (${aiRes.provider})`,
+                sourceUsed: companySummary ? 'Briefing + /contexto' : 'Briefing estruturado',
+                result: `${aiRes.deliverables.length} entregável(is) real(is) pronto(s) · aguardando sua aprovação`,
+                needsHumanDecision: true,
+              },
+              ...base.activities,
+            ],
+          });
+          void navigate({ to: '/execucoes/$id', params: { id: realExec.id } });
+          return;
+        }
+        setExecError(aiRes.error || 'Não foi possível executar com IA agora.');
+      } catch {
+        setExecError('Falha temporária ao conectar ao motor de IA. Você pode tentar novamente.');
+      } finally {
+        setExecutingAI(false);
+      }
+      return;
+    }
+
+    // Signed-out public visitor: run isolated MVP demo transparently
     const created = createExecutionFromPlan({
       solutionId: activeSolution.id,
       briefing,
       plan,
-      startImmediately,
+      startImmediately: true,
     });
     void navigate({ to: '/execucoes/$id', params: { id: created.id } });
   };
@@ -125,14 +240,29 @@ function SolucoesPage() {
               />
             ) : (
               briefing && (
-                <ExecutionPlan
-                  solution={activeSolution}
-                  briefing={briefing}
-                  plan={plan}
-                  onEditBriefing={() => setPlan(null)}
-                  onSaveForLater={() => handleLaunchExecution(false)}
-                  onExecute={() => handleLaunchExecution(true)}
-                />
+                <div className="space-y-4">
+                  {executingAI && (
+                    <div className="flex items-center gap-3 rounded-2xl border border-[#E5484D]/35 bg-[#E5484D]/10 px-5 py-4 text-sm text-white">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#E5484D]" />
+                      <span>
+                        Executando plano com IA usando seu briefing e contexto da empresa… os entregáveis reais serão abertos automaticamente.
+                      </span>
+                    </div>
+                  )}
+                  {execError && (
+                    <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-xs text-red-200">
+                      {execError}
+                    </div>
+                  )}
+                  <ExecutionPlan
+                    solution={activeSolution}
+                    briefing={briefing}
+                    plan={plan}
+                    onEditBriefing={() => setPlan(null)}
+                    onSaveForLater={() => void handleLaunchExecution(false)}
+                    onExecute={() => void handleLaunchExecution(true)}
+                  />
+                </div>
               )
             )}
           </div>
@@ -150,6 +280,10 @@ function SolucoesPage() {
               <p className="mt-3 text-base leading-relaxed text-zinc-400">
                 Cada solução pede no máximo 3 respostas iniciais, monta um plano transparente e solicita sua aprovação antes de qualquer ação externa.
               </p>
+            </div>
+
+            <div className="mt-8">
+              <OutcomeMetricsBar executions={recentExecutions} />
             </div>
 
             {/* 3 Priority Solutions — Full detail cards */}
