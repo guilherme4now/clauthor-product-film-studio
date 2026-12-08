@@ -26,7 +26,7 @@ export function StudioGallery() {
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
-  const [visibleCount, setVisibleCount] = useState<number>(12);
+  const [visibleCount, setVisibleCount] = useState<number>(24);
 
   const togglePick = (sceneId: string) => {
     setPickedIds((prev) => {
@@ -94,21 +94,21 @@ export function StudioGallery() {
   const activeAlbum = albums.find((a) => a.id === selectedAlbumId) ?? null;
 
   return (
-    <section id="galeria" className="scroll-mt-20 px-5 py-20 sm:px-8 lg:py-28">
+    <section id="galeria" className="scroll-mt-20 px-4 py-16 sm:px-8 lg:py-24">
       <div className="mx-auto max-w-7xl">
-        <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-400">
               <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
-              Cenários de Natal prontos
+              Cenários prontos para escolher
             </p>
-            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.75rem]">
-              Escolha os cenários que quiser. Substitua sua foto em minutos.
+            <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-[1.12] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.65rem]">
+              Toque nas fotos para selecionar seus cenários favoritos.
             </h2>
           </div>
-          <p className="max-w-md text-[15px] leading-relaxed text-zinc-400">
-            Toque em <strong>Selecionar</strong> nos seus cenários favoritos (até 15) para já levar sua seleção pronta
-            para o Estúdio — preservando rótulo, textura, iluminação e identidade real.
+          <p className="max-w-md text-[14px] leading-relaxed text-zinc-400 sm:text-[15px]">
+            Escolha até <strong className="text-white">15 cenários</strong> direto aqui — cada toque seleciona na hora.
+            Se quiser ver em tela cheia, clique no ícone de ampliar no canto superior direito da foto.
           </p>
         </div>
 
@@ -116,7 +116,7 @@ export function StudioGallery() {
         <div
           role="tablist"
           aria-label="Filtrar galeria por álbum"
-          className="mt-10 flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-6"
+          className="mt-8 flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-5"
         >
           <button
             type="button"
@@ -124,7 +124,7 @@ export function StudioGallery() {
             aria-selected={selectedAlbumId === 'all'}
             onClick={() => {
               setSelectedAlbumId('all');
-              setVisibleCount(12);
+              setVisibleCount(24);
             }}
             className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium transition-all duration-200 ${
               selectedAlbumId === 'all'
@@ -146,7 +146,7 @@ export function StudioGallery() {
                 aria-selected={active}
                 onClick={() => {
                   setSelectedAlbumId(album.id);
-                  setVisibleCount(12);
+                  setVisibleCount(24);
                 }}
                 className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium transition-all duration-200 ${
                   active
@@ -193,53 +193,91 @@ export function StudioGallery() {
 
         {displayedItems.length > 0 ? (
           <>
-            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-8 grid grid-cols-2 gap-3.5 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
               {displayedItems.map((item) => {
-                const isPicked = pickedIds.includes(item.id);
+                const pickIndex = pickedIds.indexOf(item.id);
+                const isPicked = pickIndex !== -1;
                 return (
                   <div
                     key={`${item.albumId}-${item.id}`}
-                    className={`group relative overflow-hidden rounded-2xl border bg-[#0E0E10] transition-all duration-300 ${
-                      isPicked ? 'border-[#E5484D] ring-2 ring-[#E5484D]/40' : 'border-white/[0.08] hover:border-white/25'
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isPicked}
+                    onClick={() => togglePick(item.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        togglePick(item.id);
+                      }
+                    }}
+                    className={`group relative cursor-pointer overflow-hidden rounded-2xl border bg-[#0E0E10] text-left transition-all duration-200 select-none ${
+                      isPicked
+                        ? 'border-[#E5484D] ring-2 ring-[#E5484D]/55 shadow-lg shadow-[#E5484D]/20'
+                        : 'border-white/[0.09] hover:border-white/30'
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => setSelected(item)}
-                      className="block aspect-[4/5] w-full text-left"
-                    >
+                    <div className="relative aspect-[4/5] w-full overflow-hidden">
                       <img
                         src={item.src}
                         alt={item.alt}
                         loading="lazy"
                         decoding="async"
-                        className="h-full w-full bg-zinc-900 object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                        className="h-full w-full bg-zinc-900 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                       />
-                    </button>
-                    <span className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/12 bg-[#070708]/75 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-200 backdrop-blur-md">
-                      {item.subjectType === 'pet' ? 'Gato & Cachorro' : item.albumTheme}
-                    </span>
+                      {/* Subtle dark vignette at bottom for crisp legibility */}
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+                    </div>
+
+                    {/* Top-left badge: Selected number OR category */}
+                    {isPicked ? (
+                      <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#E5484D] px-2.5 py-1 text-[10.5px] font-bold text-white shadow-md">
+                        <Check className="h-3 w-3" strokeWidth={2.5} /> #{pickIndex + 1}
+                      </span>
+                    ) : (
+                      <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-[#070708]/75 px-2.5 py-1 text-[9.5px] font-medium uppercase tracking-[0.1em] text-zinc-200 backdrop-blur-md">
+                        {item.subjectType === 'pet' ? 'Pet' : item.albumTheme}
+                      </span>
+                    )}
+
+                    {/* Top-right dedicated Zoom button (only opens lightbox when explicitly clicked) */}
                     <button
                       type="button"
-                      onClick={() => togglePick(item.id)}
-                      aria-pressed={isPicked}
-                      className={`absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md transition-all ${
-                        isPicked
-                          ? 'border-[#E5484D] bg-[#E5484D] text-white shadow-lg'
-                          : 'border-white/20 bg-[#070708]/80 text-white hover:border-white/50'
-                      }`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelected(item);
+                      }}
+                      aria-label={`Ampliar ${item.title}`}
+                      title="Ver foto ampliada"
+                      className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-[#070708]/80 text-zinc-200 backdrop-blur-md transition-all hover:scale-105 hover:border-white/50 hover:bg-black hover:text-white"
                     >
-                      {isPicked ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-                      {isPicked ? 'Escolhida' : 'Selecionar'}
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(item)}
-                      className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/85 via-black/35 to-transparent p-5 pt-16 text-left opacity-100 transition-opacity duration-300 sm:opacity-0 sm:group-hover:opacity-100"
-                    >
-                      <span className="text-sm font-medium text-white">{item.title}</span>
-                      <Maximize2 className="h-4 w-4 text-zinc-200" aria-hidden="true" />
-                    </button>
+
+                    {/* Always-visible prominent bottom Select bar */}
+                    <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-2.5 sm:p-3">
+                      <span className="line-clamp-1 text-[11.5px] font-medium text-white/95 sm:text-xs">
+                        {item.title}
+                      </span>
+                      <div
+                        className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-bold transition-all sm:text-xs ${
+                          isPicked
+                            ? 'bg-[#E5484D] text-white shadow-md shadow-[#E5484D]/35'
+                            : 'bg-white text-[#070708] group-hover:bg-zinc-100'
+                        }`}
+                      >
+                        {isPicked ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                            Selecionada
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+                            Selecionar
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 );
               })}
@@ -249,8 +287,8 @@ export function StudioGallery() {
               <div className="mt-10 flex justify-center">
                 <button
                   type="button"
-                  onClick={() => setVisibleCount((prev) => prev + 12)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/18 bg-white/[0.04] px-6 py-3 text-sm font-semibold text-white transition-all hover:border-white/40 hover:bg-white/[0.08]"
+                  onClick={() => setVisibleCount((prev) => prev + 24)}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/18 bg-white/[0.05] px-6 py-3 text-sm font-semibold text-white transition-all hover:border-white/40 hover:bg-white/[0.1]"
                 >
                   Ver mais cenários ({visibleItems.length - visibleCount} restantes)
                 </button>
@@ -266,10 +304,10 @@ export function StudioGallery() {
 
         {/* Sticky selection bar — cleared from floating Chat IA widget on desktop & mobile */}
         {pickedIds.length > 0 && (
-          <div className="sticky bottom-20 sm:bottom-6 z-30 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#0A0A0E]/95 px-4 py-3.5 sm:pr-56 shadow-2xl backdrop-blur-xl">
+          <div className="sticky bottom-20 sm:bottom-6 z-30 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/40 bg-[#0A0A0E]/95 px-4 py-3.5 sm:pr-56 shadow-2xl backdrop-blur-xl">
             <div className="text-xs sm:text-sm text-zinc-200">
               <strong className="text-white">{pickedIds.length}/15</strong>{' '}
-              {pickedIds.length === 1 ? 'cenário escolhido' : 'cenários escolhidos'} para o seu álbum
+              {pickedIds.length === 1 ? 'cenário selecionado' : 'cenários selecionados'} para o seu álbum
             </div>
             <div className="flex w-full sm:w-auto items-center gap-2">
               <button
@@ -282,7 +320,7 @@ export function StudioGallery() {
               <Link
                 href={`/space?view=studio${activeAlbum ? `&album=${activeAlbum.id}` : ''}`}
                 onClick={persistPickedScenes}
-                className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#d13b40]"
+                className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
               >
                 Criar álbum com {pickedIds.length} {pickedIds.length === 1 ? 'cena' : 'cenas'}
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -306,13 +344,35 @@ export function StudioGallery() {
                     {selected.subjectType === 'pet' ? ' · Prompt pronto para substituir por gato ou cachorro' : ''}
                   </p>
                 </div>
-                <Link
-                  href={`/space?view=studio&album=${selected.albumId}`}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070708] transition-colors hover:bg-zinc-200"
-                >
-                  {selected.subjectType === 'pet' ? 'Criar com meu pet' : 'Criar neste cenário'}
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => togglePick(selected.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                      pickedIds.includes(selected.id)
+                        ? 'bg-[#E5484D] text-white'
+                        : 'bg-white text-[#070708] hover:bg-zinc-200'
+                    }`}
+                  >
+                    {pickedIds.includes(selected.id) ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" /> Selecionada
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" /> Selecionar esta cena
+                      </>
+                    )}
+                  </button>
+                  <Link
+                    href={`/space?view=studio&album=${selected.albumId}`}
+                    onClick={persistPickedScenes}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/[0.12]"
+                  >
+                    Ir para o Estúdio
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
               </div>
               <img
                 src={selected.src}
