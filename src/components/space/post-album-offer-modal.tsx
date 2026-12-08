@@ -27,6 +27,7 @@ export function PostAlbumOfferModal({
     type: "info" | "success" | "error";
     text: string;
     pixCode?: string;
+    qrCodeBase64?: string;
     checkoutUrl?: string;
   } | null>(null);
   const [copiedPix, setCopiedPix] = useState(false);
@@ -74,6 +75,7 @@ export function PostAlbumOfferModal({
           type: "success",
           text: res.message,
           pixCode: res.pixCopyPaste,
+          qrCodeBase64: res.qrCodeBase64,
           checkoutUrl: res.checkoutUrl,
         });
       } else {
@@ -227,6 +229,21 @@ export function PostAlbumOfferModal({
             {pixFeedback && (
               <div className={`cl-offer-pix-box is-${pixFeedback.type}`} role="status">
                 <p>{pixFeedback.text}</p>
+                {pixFeedback.qrCodeBase64 && (
+                  <div style={{ display: "flex", justifyContent: "center", margin: "10px 0" }}>
+                    <img
+                      src={`data:image/png;base64,${pixFeedback.qrCodeBase64}`}
+                      alt="QR Code Pix"
+                      style={{
+                        width: 184,
+                        height: 184,
+                        borderRadius: 12,
+                        background: "#ffffff",
+                        padding: 8,
+                      }}
+                    />
+                  </div>
+                )}
                 {pixFeedback.pixCode && (
                   <button type="button" className="cl-offer-pix-copy" onClick={handleCopyPix}>
                     <Copy size={13} aria-hidden="true" />
