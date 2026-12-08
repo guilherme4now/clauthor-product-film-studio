@@ -20,6 +20,16 @@ import {
   createCompactPreviewDataUrl,
   saveStudioAlbumDraft,
 } from '@/lib/onboarding/unified-session';
+import { ClayScrollTrack } from '@/components/landing/clay-motion';
+
+const HERO_GALLERY_RIBBON = [
+  { src: '/images/christmas/natal-produto-globo-cristal-neve.jpg', label: 'Produto · Globo 2K' },
+  { src: '/images/pets/pet-bengalas-neve-cachorro.jpg', label: 'Pet · Editorial 2K' },
+  { src: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', label: 'Retrato Feminino' },
+  { src: '/images/christmas/natal-produto-bengala-serum.jpg', label: 'Cosméticos HD' },
+  { src: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', label: 'Criativo Colecionável' },
+  { src: '/images/christmas/natal-homem-boneco-neve-alpes.jpg', label: 'Retrato Masculino' },
+];
 
 export type ExpressSubjectId = 'pet' | 'bebe' | 'homem' | 'mulher' | 'produto';
 
@@ -214,53 +224,79 @@ export function StudioHero() {
   return (
     <section
       id="topo"
-      className="relative overflow-hidden border-b border-white/[0.06] bg-[#050507] pt-28 pb-20 sm:pt-36 lg:pt-40 lg:pb-24"
+      className="relative overflow-x-clip bg-[#FAF9F6] pt-28 pb-20 text-[#111111] sm:pt-36 lg:pb-24"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-0 h-[480px] w-[920px] -translate-x-1/2 opacity-45"
-        style={{
-          background:
-            'radial-gradient(ellipse 60% 50% at 50% 0%, rgba(255,255,255,0.08), rgba(229,72,77,0.06) 46%, transparent 72%)',
-        }}
-      />
-
       <div className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-        {/* Monumental minimalist headline — zero biscuit pills */}
+        {/* Editorial Museum Headline */}
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
           className="text-center"
         >
-          <h1 className="mx-auto max-w-3xl font-[family-name:var(--font-sora)] text-[2.2rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#F5F5F7] sm:text-[3.3rem] lg:text-[3.9rem]">
-            1 foto. 15 postagens em 2K
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#52525B] shadow-sm">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
+            Estúdio de Fotografia 2K com IA · 1ª prévia grátis
+          </span>
+
+          <h1 className="mx-auto mt-6 max-w-4xl font-[family-name:var(--font-sora)] text-[2.35rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#111111] sm:text-[3.75rem] lg:text-[4.65rem]">
+            1 foto do celular. 15 fotos de estúdio 2K prontas para vender
             <span className="text-[#E5484D]">.</span>
           </h1>
 
-          <p className="mx-auto mt-5 max-w-2xl text-[15px] leading-[1.65] text-[#8E8E97] sm:text-[17px]">
-            Escolha Pet, Bebê, Homem, Mulher ou seu Produto, veja sua{' '}
-            <span className="text-[#F5F5F7]">1ª prévia real grátis</span> e libere o álbum completo por{' '}
-            <span className="text-[#F5F5F7]">R$ 50 no Pix</span>.
+          <p className="mx-auto mt-5 max-w-2xl text-[16px] leading-[1.6] text-[#52525B] sm:text-[18px]">
+            Fidelidade absoluta ao seu produto, pet ou retrato. Gere sua{' '}
+            <strong className="font-semibold text-[#111111]">1ª prévia real grátis</strong> em segundos e libere o álbum completo por{' '}
+            <strong className="font-semibold text-[#111111]">R$ 50 no Pix</strong> — sem mensalidade.
           </p>
         </motion.div>
+      </div>
 
-        {/* Sculptural Obsidian Glass Studio Dock */}
+      {/* Continuous Scroll-Scrubbed 2K Museum Editorial Ribbon */}
+      <div className="mt-12">
+        <ClayScrollTrack direction="left" distance={190} className="flex w-max gap-4 px-5">
+          {[...HERO_GALLERY_RIBBON, ...HERO_GALLERY_RIBBON].map((item, idx) => (
+            <div
+              key={`${item.label}-${idx}`}
+              className="group relative w-[185px] shrink-0 overflow-hidden rounded-[22px] border border-[#E7E5DF] bg-white p-1.5 shadow-[0_20px_48px_-26px_rgba(17,17,17,0.2)] sm:w-[225px]"
+            >
+              <div className="relative aspect-[4/5] overflow-hidden rounded-[17px] bg-[#F3F1EC]">
+                <img
+                  src={item.src}
+                  alt={item.label}
+                  loading="eager"
+                  className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent px-3 pb-3 pt-8">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/90">
+                    {item.label}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </ClayScrollTrack>
+      </div>
+
+      <div id="criar" className="relative mx-auto mt-14 max-w-5xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
+        {/* Sculptural White Clay Studio Dock */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-12 rounded-[26px] border border-white/[0.09] bg-gradient-to-b from-white/[0.035] to-white/[0.012] p-5 shadow-[0_32px_90px_-30px_rgba(0,0,0,0.92)] backdrop-blur-xl sm:p-7"
+          transition={{ duration: 0.72, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+          className="rounded-[30px] border border-[#E7E5DF] bg-white p-5 shadow-[0_32px_90px_-32px_rgba(17,17,17,0.16)] sm:p-8"
         >
-          <div className="flex items-center justify-between gap-2 pb-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-5">
             <div className="flex items-center gap-3">
-              <span className="font-mono text-[11px] font-semibold text-[#E5484D]">01</span>
-              <span className="text-sm font-medium text-[#F5F5F7] sm:text-[15px]">
-                Escolha o tipo de álbum
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#111111] font-mono text-[10.5px] font-semibold text-white">
+                01
+              </span>
+              <span className="font-[family-name:var(--font-sora)] text-sm font-semibold text-[#111111] sm:text-base">
+                Escolha o que você quer fotografar em 2K
               </span>
             </div>
             {activeOption && (
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-700">
                 <Check className="h-3 w-3" /> {activeOption.label}
               </span>
             )}
@@ -275,27 +311,27 @@ export function StudioHero() {
                 <motion.button
                   key={opt.id}
                   type="button"
-                  whileHover={{ y: -2 }}
+                  whileHover={{ y: -3 }}
                   whileTap={{ scale: 0.985 }}
                   transition={{ duration: 0.2 }}
                   onClick={() => handleSelectOption(opt)}
                   aria-pressed={isSelected}
-                  className={`group relative flex flex-col overflow-hidden rounded-[18px] border text-left transition-colors duration-200 ${
+                  className={`group relative flex flex-col overflow-hidden rounded-[20px] border text-left transition-all duration-200 ${
                     isFullRowMobile ? 'col-span-2 sm:col-span-1' : ''
                   } ${
                     isSelected
-                      ? 'border-white/55 bg-white/[0.07]'
-                      : 'border-white/[0.08] bg-[#09090D] hover:border-white/25'
+                      ? 'border-[#111111] bg-[#FAF9F6] ring-2 ring-[#111111]/15 shadow-md'
+                      : 'border-[#E7E5DF] bg-[#FAF9F6] hover:border-[#111111]/40 hover:bg-white'
                   }`}
                 >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-zinc-950">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F3F1EC]">
                     <img
                       src={opt.thumb}
                       alt={opt.label}
                       loading="eager"
                       className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                     {isSelected && (
                       <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] text-white shadow-md">
                         <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
@@ -304,12 +340,12 @@ export function StudioHero() {
                   </div>
                   <div className="flex flex-1 flex-col justify-between p-3">
                     <div className="flex items-center gap-1.5">
-                      <Icon className="h-3.5 w-3.5 shrink-0 text-[#8E8E97] transition-colors group-hover:text-white" />
-                      <strong className="text-xs font-medium text-[#F5F5F7] sm:text-[13px]">
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-[#71717A] transition-colors group-hover:text-[#111111]" />
+                      <strong className="text-xs font-semibold text-[#111111] sm:text-[13px]">
                         {opt.label}
                       </strong>
                     </div>
-                    <span className="mt-0.5 text-[11px] text-[#7A7A85]">{opt.subtitle}</span>
+                    <span className="mt-0.5 text-[11px] text-[#71717A]">{opt.subtitle}</span>
                   </div>
                 </motion.button>
               );
@@ -320,22 +356,24 @@ export function StudioHero() {
           {activeOption && (
             <motion.div
               ref={uploadStepRef}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-7 border-t border-white/[0.07] pt-6"
+              className="mt-7 border-t border-[#E7E5DF] pt-6"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-[11px] font-semibold text-[#E5484D]">02</span>
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] font-mono text-[10.5px] font-semibold text-white">
+                    02
+                  </span>
                   <div>
-                    <p className="text-sm font-medium text-[#F5F5F7] sm:text-[15px]">
+                    <p className="text-sm font-semibold text-[#111111] sm:text-[15px]">
                       Envie 1 foto nítida
                     </p>
-                    <p className="text-xs text-[#7A7A85]">{activeOption.uploadHint}</p>
+                    <p className="text-xs text-[#52525B]">{activeOption.uploadHint}</p>
                   </div>
                 </div>
-                <span className="font-mono text-[11px] text-[#6E6E77]">JPG · PNG · WebP</span>
+                <span className="font-mono text-[11px] text-[#71717A]">JPG · PNG · WebP</span>
               </div>
 
               <input
@@ -351,9 +389,9 @@ export function StudioHero() {
                   type="button"
                   disabled={preparing}
                   onClick={() => fileInputRef.current?.click()}
-                  className="group flex w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-white/15 bg-white/[0.015] px-5 py-10 text-center transition-all duration-300 hover:border-white/35 hover:bg-white/[0.035]"
+                  className="group flex w-full flex-col items-center justify-center gap-3 rounded-[22px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-5 py-10 text-center transition-all duration-300 hover:border-[#111111] hover:bg-white"
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/12 bg-white/[0.04] text-[#F5F5F7] transition-transform duration-300 group-hover:scale-105">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E7E5DF] bg-white text-[#111111] shadow-sm transition-transform duration-300 group-hover:scale-105">
                     {preparing ? (
                       <Loader2 className="h-5 w-5 animate-spin" />
                     ) : (
@@ -361,10 +399,10 @@ export function StudioHero() {
                     )}
                   </span>
                   <div>
-                    <span className="block text-sm font-medium text-[#F5F5F7] sm:text-[15px]">
+                    <span className="block text-sm font-semibold text-[#111111] sm:text-[15px]">
                       {preparing ? 'Preparando sua foto…' : 'Toque aqui para enviar sua foto'}
                     </span>
-                    <span className="mt-1 block text-xs text-[#7A7A85]">
+                    <span className="mt-1 block text-xs text-[#52525B]">
                       Celular ou computador · boa iluminação garante máxima fidelidade em 2K
                     </span>
                   </div>
@@ -372,28 +410,28 @@ export function StudioHero() {
               ) : (
                 <div
                   ref={generateStepRef}
-                  className="flex flex-col gap-5 rounded-[20px] border border-white/[0.09] bg-[#08080C] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+                  className="flex flex-col gap-5 rounded-[22px] border border-[#E7E5DF] bg-[#FAF9F6] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                 >
                   <div className="flex items-center gap-4">
                     <img
                       src={photoDataUrl}
                       alt="Foto enviada"
-                      className="h-20 w-20 shrink-0 rounded-2xl border border-white/12 object-cover"
+                      className="h-20 w-20 shrink-0 rounded-2xl border border-[#E7E5DF] object-cover shadow-sm"
                     />
                     <div>
-                      <div className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300">
+                      <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-emerald-700">
                         <Check className="h-3.5 w-3.5" /> Foto pronta
                       </div>
-                      <p className="mt-1 text-sm font-medium text-[#F5F5F7] sm:text-[15px]">
+                      <p className="mt-1 text-sm font-semibold text-[#111111] sm:text-[15px]">
                         1ª prévia real grátis · {activeOption.label}
                       </p>
-                      <p className="mt-1 text-xs text-[#8E8E97]">
-                        Depois libere todas as <span className="text-[#F5F5F7]">15 postagens em 2K por R$ 50 no Pix</span> (R$ 3,33/foto · sem mensalidade)
+                      <p className="mt-1 text-xs text-[#52525B]">
+                        Depois libere todas as <strong className="text-[#111111]">15 postagens em 2K por R$ 50 no Pix</strong> (R$ 3,33/foto · sem mensalidade)
                       </p>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="mt-2 inline-flex items-center gap-1 text-xs text-[#8E8E97] underline underline-offset-4 hover:text-white"
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#52525B] underline underline-offset-4 hover:text-[#111111]"
                       >
                         <RefreshCw className="h-3 w-3" /> Trocar imagem
                       </button>
@@ -404,7 +442,7 @@ export function StudioHero() {
                     type="button"
                     disabled={preparing}
                     onClick={() => void handleGenerateClick()}
-                    className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#F5F5F7] px-7 py-3.5 text-[13.5px] font-semibold text-[#050507] transition-all duration-300 hover:bg-white hover:scale-[1.02] disabled:opacity-60 sm:w-auto sm:shrink-0"
+                    className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-7 py-3.5 text-[13.5px] font-semibold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-black disabled:opacity-60 sm:w-auto sm:shrink-0"
                   >
                     {preparing ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -418,27 +456,27 @@ export function StudioHero() {
               )}
 
               {uploadError && (
-                <p className="mt-2.5 text-xs font-medium text-red-400">{uploadError}</p>
+                <p className="mt-2.5 text-xs font-medium text-[#E5484D]">{uploadError}</p>
               )}
             </motion.div>
           )}
 
           {/* Hairline minimalist trust footer */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-4 text-[11.5px] text-[#7A7A85]">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E5DF] pt-4 text-[11.5px] text-[#52525B]">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="inline-flex items-center gap-1.5 text-[#D4D4D8]">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> 1ª prévia grátis · R$ 50 no Pix (R$ 3,33/foto)
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#111111]">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> 1ª prévia grátis · R$ 50 no Pix (R$ 3,33/foto)
               </span>
               <span className="hidden sm:inline">·</span>
               <span>Sem mensalidade</span>
               <span className="hidden sm:inline">·</span>
-              <span>Garantia de fidelidade</span>
+              <span>Fidelidade absoluta ao seu produto</span>
             </div>
             <a
               href="#galeria"
-              className="font-medium text-[#D4D4D8] underline underline-offset-4 transition-colors hover:text-white"
+              className="font-semibold text-[#111111] underline underline-offset-4 transition-colors hover:text-[#E5484D]"
             >
-              Escolher entre 24+ cenários ↓
+              Explorar 24+ cenários 2K ↓
             </a>
           </div>
         </motion.div>

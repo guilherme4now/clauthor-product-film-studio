@@ -22,29 +22,31 @@ export const Route = createFileRoute("/estudio")({
 
 function EstudioPage() {
   return (
-    <main className="studio-page min-h-screen scroll-smooth antialiased">
+    <main className="public-site is-clay min-h-screen scroll-smooth bg-[#FAF9F6] text-[#111111] antialiased">
       <ClayScrollProgress />
       <StudioNavbar />
       <StudioHero />
-      <ClayReveal y={28}>
+      <ClayReveal y={32}>
         <StudioGallery />
       </ClayReveal>
-      <ClayReveal y={28}>
-        <StudioIdentity />
-      </ClayReveal>
-      <ClayReveal y={28}>
-        <StudioHowItWorks />
-      </ClayReveal>
-      <ClayReveal y={28}>
-        <StudioPricing />
-      </ClayReveal>
-      <ClayReveal y={28}>
-        <StudioFaq />
-      </ClayReveal>
-      <ClayReveal y={24}>
-        <StudioFinalCta />
-      </ClayReveal>
-      <StudioFooter />
+      <div className="rounded-t-[36px] bg-[#07070A] text-[#F5F5F7]">
+        <ClayReveal y={32}>
+          <StudioIdentity />
+        </ClayReveal>
+        <ClayReveal y={32}>
+          <StudioHowItWorks />
+        </ClayReveal>
+        <ClayReveal y={32}>
+          <StudioPricing />
+        </ClayReveal>
+        <ClayReveal y={32}>
+          <StudioFaq />
+        </ClayReveal>
+        <ClayReveal y={28}>
+          <StudioFinalCta />
+        </ClayReveal>
+        <StudioFooter />
+      </div>
     </main>
   );
 }

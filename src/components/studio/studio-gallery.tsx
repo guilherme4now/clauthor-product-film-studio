@@ -94,21 +94,21 @@ export function StudioGallery() {
   const activeAlbum = albums.find((a) => a.id === selectedAlbumId) ?? null;
 
   return (
-    <section id="galeria" className="scroll-mt-20 px-4 py-16 sm:px-8 lg:py-24">
+    <section id="galeria" className="scroll-mt-20 border-t border-[#E7E5DF] bg-white px-4 py-20 text-[#111111] sm:px-8 lg:py-28">
       <div className="mx-auto max-w-7xl">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-400">
+            <p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-[#71717A]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
-              Cenários prontos para escolher
+              Galeria editorial 2K
             </p>
-            <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-[1.12] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.65rem]">
-              Toque nas fotos para selecionar seus cenários favoritos.
+            <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-[1.1] tracking-[-0.035em] text-[#111111] sm:text-4xl lg:text-[2.75rem]">
+              Toque nas fotos para montar seu álbum personalizado.
             </h2>
           </div>
-          <p className="max-w-md text-[14px] leading-relaxed text-zinc-400 sm:text-[15px]">
-            Escolha até <strong className="text-white">15 cenários</strong> direto aqui — cada toque seleciona na hora.
-            Se quiser ver em tela cheia, clique no ícone de ampliar no canto superior direito da foto.
+          <p className="max-w-md text-[14px] leading-relaxed text-[#52525B] sm:text-[15px]">
+            Escolha até <strong className="font-semibold text-[#111111]">15 cenários</strong> direto aqui — cada toque seleciona na hora.
+            Clique no ícone de ampliar para ver qualquer foto em tela cheia.
           </p>
         </div>
 
@@ -116,7 +116,7 @@ export function StudioGallery() {
         <div
           role="tablist"
           aria-label="Filtrar galeria por álbum"
-          className="mt-8 flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-5"
+          className="mt-8 flex flex-wrap items-center gap-2 border-b border-[#E7E5DF] pb-5"
         >
           <button
             type="button"
@@ -126,10 +126,10 @@ export function StudioGallery() {
               setSelectedAlbumId('all');
               setVisibleCount(24);
             }}
-            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium transition-all duration-200 ${
+            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
               selectedAlbumId === 'all'
-                ? 'border-white bg-white text-[#070708]'
-                : 'border-white/10 bg-transparent text-zinc-400 hover:border-white/25 hover:text-white'
+                ? 'border-[#111111] bg-[#111111] text-white'
+                : 'border-[#E7E5DF] bg-[#FAF9F6] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
             }`}
           >
             <span>Todos</span>
@@ -148,10 +148,10 @@ export function StudioGallery() {
                   setSelectedAlbumId(album.id);
                   setVisibleCount(24);
                 }}
-                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium transition-all duration-200 ${
+                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
                   active
-                    ? 'border-white bg-white text-[#070708]'
-                    : 'border-white/10 bg-transparent text-zinc-400 hover:border-white/25 hover:text-white'
+                    ? 'border-[#111111] bg-[#111111] text-white'
+                    : 'border-[#E7E5DF] bg-[#FAF9F6] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
                 }`}
               >
                 {album.subjectType === 'pet' ? (
@@ -168,22 +168,22 @@ export function StudioGallery() {
 
         {/* Active album action bar */}
         {activeAlbum && (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0D0D10] px-5 py-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] px-5 py-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <strong className="text-sm font-semibold text-white">{activeAlbum.title}</strong>
+                <strong className="text-sm font-semibold text-[#111111]">{activeAlbum.title}</strong>
                 {activeAlbum.badge && (
-                  <span className="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-300">
+                  <span className="rounded-full border border-[#E7E5DF] bg-white px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
                     {activeAlbum.badge}
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-xs text-zinc-400">{activeAlbum.subtitle}</p>
+              <p className="mt-1 text-xs text-[#52525B]">{activeAlbum.subtitle}</p>
             </div>
             <Link
               href={`/space?view=studio&album=${activeAlbum.id}`}
               onClick={persistPickedScenes}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070708] transition-colors hover:bg-zinc-200"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-black"
             >
               {activeAlbum.subjectType === 'pet' ? 'Usar com meu gato ou cachorro' : 'Usar este álbum no chat'}
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -210,10 +210,10 @@ export function StudioGallery() {
                         togglePick(item.id);
                       }
                     }}
-                    className={`group relative cursor-pointer overflow-hidden rounded-2xl border bg-[#0E0E10] text-left transition-all duration-200 select-none ${
+                    className={`group relative cursor-pointer overflow-hidden rounded-[22px] border bg-[#FAF9F6] text-left transition-all duration-300 select-none hover:-translate-y-1 ${
                       isPicked
-                        ? 'border-[#E5484D] ring-2 ring-[#E5484D]/55 shadow-lg shadow-[#E5484D]/20'
-                        : 'border-white/[0.09] hover:border-white/30'
+                        ? 'border-[#E5484D] ring-2 ring-[#E5484D]/55 shadow-lg shadow-[#E5484D]/15'
+                        : 'border-[#E7E5DF] hover:border-[#111111]/40 hover:shadow-xl hover:shadow-black/10'
                     }`}
                   >
                     <div className="relative aspect-[4/5] w-full overflow-hidden">

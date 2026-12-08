@@ -1,12 +1,37 @@
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  motion,
+  useMotionValueEvent,
+  useReducedMotion,
+  useScroll,
+} from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Check, Play, Sparkles } from 'lucide-react';
 import Link from '@/lib/next-compat/link';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { SOLUTIONS_CATALOG } from '@/lib/solutions/solutions-catalog';
-import { ClayParallaxFrame, ClayReveal } from './clay-motion';
+import { ClayParallaxFrame, ClayReveal, ClayScrollTrack } from './clay-motion';
 
 const EASE_CLAY: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+const SCROLL_RIBBON_TOP = [
+  { tag: 'Estúdio 2K', title: '15 fotos comerciais em 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: '/estudio' },
+  { tag: 'Propostas', title: 'Contrato + assinatura cursiva + Pix 0%', img: '/images/christmas/natal-produto-bengala-serum.jpg', href: '/propostas' },
+  { tag: 'Pet 2K', title: 'Ensaio cinematográfico com 1 foto', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: '/estudio' },
+  { tag: 'Criativos', title: 'Embalagens & campanhas prontas', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: '/estudio' },
+  { tag: 'Conteúdo', title: '30 dias de Reels e legendas', img: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', href: '/solucoes' },
+];
+
+const SCROLL_RIBBON_PILLS = [
+  '1ª prévia 2K grátis',
+  'Pix direto 0% taxa',
+  'Assinatura cursiva + rubrica + SHA-256',
+  '7 templates de proposta comercial',
+  'Aprovação humana antes de enviar',
+  'Calendário editorial de 30 dias',
+  'WhatsApp & E-mail em 1 clique',
+  'Sem mensalidade no Estúdio 2K',
+];
 
 const CLAY_PROMPT_PRESETS = [
   { label: 'Criar 15 fotos 2K do meu produto', href: '/estudio' },
@@ -207,22 +232,28 @@ export function OutcomeHero() {
   };
 
   return (
-    <section className="relative overflow-hidden bg-[#FAF9F6] px-5 pb-20 pt-16 text-[#111111] sm:px-8 sm:pt-24 lg:pb-28">
+    <section className="relative overflow-x-clip bg-[#FAF9F6] px-5 pb-20 pt-14 text-[#111111] sm:px-8 sm:pt-20 lg:pb-24">
       <div className="mx-auto max-w-5xl">
-        {/* Clay.com Signature Editorial Headline & Pill CTAs */}
+        {/* Persuasive Editorial Headline & Pill CTAs */}
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, ease: EASE_CLAY }}
           className="text-center"
         >
-          <h1 className="mx-auto max-w-4xl font-[family-name:var(--font-sora)] text-[2.45rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#111111] sm:text-[4rem] lg:text-[5rem]">
-            Construa sistemas de IA para fazer sua empresa crescer
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#52525B] shadow-sm">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
+            Sua operação de IA em um só lugar
+          </span>
+
+          <h1 className="mx-auto mt-6 max-w-4xl font-[family-name:var(--font-sora)] text-[2.35rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#111111] sm:text-[3.75rem] lg:text-[4.65rem]">
+            Sua equipe de IA que cria fotos 2K, fecha contratos e faz sua empresa vender mais
             <span className="text-[#E5484D]">.</span>
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-[16px] font-normal leading-[1.6] text-[#52525B] sm:text-[18.5px]">
-            Fotos de produto em 2K, propostas com assinatura digital e Pix direto, conteúdo e times de agentes — tudo em um só lugar com aprovação humana.
+            Transforme 1 foto do celular em 15 fotos de estúdio, envie propostas que viram contrato assinado com{' '}
+            <strong className="font-semibold text-[#111111]">Pix direto (0% taxa)</strong> e planeje 30 dias de conteúdo em minutos — tudo sob seu controle.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -234,22 +265,22 @@ export function OutcomeHero() {
               <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
             <Link
-              href="/execucoes/demo-conteudo-30-dias"
+              href="/estudio"
               className="group inline-flex items-center gap-2 rounded-full border border-[#D6D3CB] bg-white px-7 py-3.5 text-[14px] font-semibold text-[#111111] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#111111]"
             >
               <Play className="h-3.5 w-3.5 text-[#E5484D]" />
-              Ver demonstração real
+              Testar Estúdio 2K grátis
             </Link>
           </div>
         </motion.div>
 
-        {/* Sculptural Museum Diorama Frame — Clay playful 3D centerpiece with scroll-linked depth */}
+        {/* Sculptural Museum Diorama Frame — Continuous 3D Perspective Scroll Tilt */}
         <ClayParallaxFrame className="mt-12 sm:mt-14">
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.8, delay: 0.12, ease: EASE_CLAY }}
-            className="relative mx-auto overflow-hidden rounded-[28px] border border-black/10 bg-[#000000] px-4 pt-6 shadow-[0_32px_90px_-28px_rgba(17,17,17,0.32)] sm:px-10 sm:pt-10"
+            className="relative mx-auto overflow-hidden rounded-[28px] border border-black/10 bg-[#000000] px-4 pt-6 shadow-[0_36px_100px_-28px_rgba(17,17,17,0.36)] sm:px-10 sm:pt-10"
           >
             <img
               src="/images/clauthor-hero-squad.png"
@@ -303,6 +334,48 @@ export function OutcomeHero() {
             ))}
           </div>
         </motion.div>
+      </div>
+
+      {/* Continuous Scroll-Scrubbed Opposing Horizontal Showcase Ribbons */}
+      <div className="mt-16 space-y-4">
+        <ClayScrollTrack direction="left" distance={180} className="flex w-max gap-4 px-4">
+          {[...SCROLL_RIBBON_TOP, ...SCROLL_RIBBON_TOP].map((card, i) => (
+            <Link
+              key={`${card.title}-${i}`}
+              href={card.href}
+              className="group flex w-[280px] shrink-0 items-center gap-3.5 rounded-2xl border border-[#E7E5DF] bg-white p-2.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#111111] sm:w-[320px]"
+            >
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F3F1EC]">
+                <img
+                  src={card.img}
+                  alt={card.title}
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                  loading="lazy"
+                />
+              </div>
+              <div className="min-w-0 pr-2">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5484D]">
+                  {card.tag}
+                </span>
+                <strong className="mt-0.5 block truncate text-xs font-semibold text-[#111111] sm:text-[13px]">
+                  {card.title}
+                </strong>
+              </div>
+            </Link>
+          ))}
+        </ClayScrollTrack>
+
+        <ClayScrollTrack direction="right" distance={150} className="flex w-max gap-2.5 px-4">
+          {[...SCROLL_RIBBON_PILLS, ...SCROLL_RIBBON_PILLS].map((pill, i) => (
+            <span
+              key={`${pill}-${i}`}
+              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-4 py-2 text-xs font-medium text-[#52525B]"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+              {pill}
+            </span>
+          ))}
+        </ClayScrollTrack>
       </div>
     </section>
   );
@@ -561,14 +634,29 @@ export function WhatToSolveSection() {
 
 export function RealExecutionDemoSection() {
   const prefersReducedMotion = useReducedMotion();
-  const [activeIdx, setActiveIdx] = useState(5);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const [activeIdx, setActiveIdx] = useState(0);
   const [userTouched, setUserTouched] = useState(false);
+
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start 70%', 'end 40%'],
+  });
+
+  useMotionValueEvent(scrollYProgress, 'change', (latest) => {
+    if (prefersReducedMotion || userTouched) return;
+    const nextIdx = Math.min(
+      DEMO_STAGES.length - 1,
+      Math.max(0, Math.floor(latest * DEMO_STAGES.length)),
+    );
+    if (nextIdx !== activeIdx) setActiveIdx(nextIdx);
+  });
 
   useEffect(() => {
     if (prefersReducedMotion || userTouched) return;
     const id = window.setInterval(() => {
       setActiveIdx((prev) => (prev + 1) % DEMO_STAGES.length);
-    }, 4800);
+    }, 5200);
     return () => window.clearInterval(id);
   }, [prefersReducedMotion, userTouched]);
 
@@ -576,13 +664,14 @@ export function RealExecutionDemoSection() {
 
   return (
     <section
+      ref={sectionRef}
       id="execucao-real"
       className="scroll-mt-20 border-t border-[#E7E5DF] bg-[#FAF9F6] px-5 py-24 text-[#111111] sm:px-8 lg:py-32"
     >
       <div className="mx-auto max-w-6xl">
         <ClayReveal className="max-w-2xl">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
-            Execução transparente
+            Execução transparente · role para avançar
           </span>
           <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
             Trabalho concreto em andamento, não agentes conversando.
@@ -604,14 +693,14 @@ export function RealExecutionDemoSection() {
                       setUserTouched(true);
                       setActiveIdx(idx);
                     }}
-                    className={`relative flex w-full items-center justify-between gap-4 border-l-2 py-3.5 pl-5 pr-2 text-left transition-colors ${
+                    className={`relative flex w-full items-center justify-between gap-4 border-l-2 py-4 pl-5 pr-2 text-left transition-all duration-200 ${
                       active
-                        ? 'border-[#111111] text-[#111111]'
+                        ? 'border-[#E5484D] bg-white/80 text-[#111111] font-semibold'
                         : 'border-[#E7E5DF] text-[#71717A] hover:text-[#111111]'
                     }`}
                   >
-                    <span className="flex items-center gap-3 text-[14px] font-medium">
-                      <span className="font-mono text-[11px] opacity-60">{stage.num}</span>
+                    <span className="flex items-center gap-3 text-[14px]">
+                      <span className={`font-mono text-[11px] ${active ? 'text-[#E5484D]' : 'opacity-60'}`}>{stage.num}</span>
                       {stage.label}
                     </span>
                     <span className="font-mono text-[10.5px] opacity-70">{stage.tag}</span>
@@ -621,7 +710,7 @@ export function RealExecutionDemoSection() {
             </div>
           </ClayReveal>
 
-          <ClayReveal delay={0.14} className="lg:col-span-7">
+          <div className="lg:sticky lg:top-24 lg:col-span-7">
             <div className="overflow-hidden rounded-[24px] border border-[#E7E5DF] bg-white shadow-[0_24px_60px_-28px_rgba(17,17,17,0.14)]">
               <div className="flex items-center justify-between border-b border-[#E7E5DF] px-6 py-4">
                 <span className="font-mono text-[11.5px] text-[#71717A]">{activeStage.docName}</span>
@@ -672,7 +761,7 @@ export function RealExecutionDemoSection() {
                 </Link>
               </div>
             </div>
-          </ClayReveal>
+          </div>
         </div>
       </div>
     </section>
