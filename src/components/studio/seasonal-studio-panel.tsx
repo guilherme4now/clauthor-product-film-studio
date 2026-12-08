@@ -1329,7 +1329,12 @@ export function SeasonalStudioPanel({
   };
 
   // Auto-handoff from /estudio Express 3-Step Flow: restore photo + category and start generating 15 photos automatically
-  const expressAutoGenRef = useRef<{ ready: boolean; fired: boolean; targetSubject?: SubjectCategory }>({
+  const expressAutoGenRef = useRef<{
+    ready: boolean;
+    fired: boolean;
+    targetSubject?: SubjectCategory;
+    targetAlbumId?: string;
+  }>({
     ready: false,
     fired: false,
   });
@@ -1372,6 +1377,7 @@ export function SeasonalStudioPanel({
           ready: true,
           fired: false,
           targetSubject: parsed.subject,
+          targetAlbumId: parsed.albumId,
         };
       }
     } catch {
@@ -1383,6 +1389,9 @@ export function SeasonalStudioPanel({
     const state = expressAutoGenRef.current;
     if (!state.ready || state.fired) return;
     if (!uploadedBase64 || filteredScenes.length === 0 || isBusy) return;
+    if (state.targetAlbumId && activeAlbum?.id !== state.targetAlbumId) {
+      return;
+    }
     // Wait until subject/filter matches targetSubject (if non-pet) so the 15 picked scenes belong to the chosen category
     if (state.targetSubject && state.targetSubject !== 'pet' && natalFilter !== state.targetSubject) {
       return;
@@ -1392,7 +1401,7 @@ export function SeasonalStudioPanel({
     window.setTimeout(() => {
       void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
     }, 180);
-  }, [uploadedBase64, uploadedMime, uploadedPreview, filteredScenes.length, natalFilter, isBusy]);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, filteredScenes.length, natalFilter, activeAlbum?.id, isBusy]);
 
   const toggleSceneInPack = (sceneId: string) => {
     userEditedSelectionRef.current = true;

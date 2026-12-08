@@ -288,7 +288,7 @@ export function StudioGallery() {
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + 24)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/18 bg-white/[0.05] px-6 py-3 text-sm font-semibold text-white transition-all hover:border-white/40 hover:bg-white/[0.1]"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#D6D3CB] bg-[#FAF9F6] px-6 py-3 text-sm font-semibold text-[#111111] transition-all hover:border-[#111111] hover:bg-[#111111] hover:text-white"
                 >
                   Ver mais cenários ({visibleItems.length - visibleCount} restantes)
                 </button>
@@ -296,38 +296,42 @@ export function StudioGallery() {
             )}
           </>
         ) : (
-          <div className="mt-10 rounded-2xl border border-dashed border-white/12 bg-white/[0.02] p-10 text-center">
-            <p className="text-sm text-zinc-300">Ainda não temos referências neste álbum.</p>
-            <p className="mt-1.5 text-xs text-zinc-500">Novas referências podem ser publicadas pelo painel Admin.</p>
+          <div className="mt-10 rounded-2xl border border-dashed border-[#D6D3CB] bg-[#FAF9F6] p-10 text-center">
+            <p className="text-sm font-medium text-[#111111]">Ainda não temos referências neste álbum.</p>
+            <p className="mt-1.5 text-xs text-[#52525B]">Novas referências podem ser publicadas pelo painel Admin.</p>
           </div>
         )}
 
         {/* Sticky selection bar — cleared from floating Chat IA widget on desktop & mobile */}
-        {pickedIds.length > 0 && (
-          <div className="sticky bottom-20 sm:bottom-6 z-30 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/40 bg-[#0A0A0E]/95 px-4 py-3.5 sm:pr-56 shadow-2xl backdrop-blur-xl">
-            <div className="text-xs sm:text-sm text-zinc-200">
-              <strong className="text-white">{pickedIds.length}/15</strong>{' '}
-              {pickedIds.length === 1 ? 'cenário selecionado' : 'cenários selecionados'} para o seu álbum
+        {pickedIds.length > 0 && (() => {
+          const resolvedTargetAlbumId =
+            activeAlbum?.id ?? allScenes.find((s) => s.id === pickedIds[0])?.albumId;
+          return (
+            <div className="sticky bottom-20 sm:bottom-6 z-30 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/40 bg-[#0A0A0E]/95 px-4 py-3.5 sm:pr-56 shadow-2xl backdrop-blur-xl">
+              <div className="text-xs sm:text-sm text-zinc-200">
+                <strong className="text-white">{pickedIds.length}/15</strong>{' '}
+                {pickedIds.length === 1 ? 'cenário selecionado' : 'cenários selecionados'} para o seu álbum
+              </div>
+              <div className="flex w-full sm:w-auto items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPickedIds([])}
+                  className="rounded-full border border-white/15 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-white/35 hover:text-white"
+                >
+                  Limpar
+                </button>
+                <Link
+                  href={`/space?view=studio${resolvedTargetAlbumId ? `&album=${resolvedTargetAlbumId}` : ''}`}
+                  onClick={persistPickedScenes}
+                  className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
+                >
+                  Criar álbum com {pickedIds.length} {pickedIds.length === 1 ? 'cena' : 'cenas'}
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
-            <div className="flex w-full sm:w-auto items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPickedIds([])}
-                className="rounded-full border border-white/15 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-white/35 hover:text-white"
-              >
-                Limpar
-              </button>
-              <Link
-                href={`/space?view=studio${activeAlbum ? `&album=${activeAlbum.id}` : ''}`}
-                onClick={persistPickedScenes}
-                className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
-              >
-                Criar álbum com {pickedIds.length} {pickedIds.length === 1 ? 'cena' : 'cenas'}
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
