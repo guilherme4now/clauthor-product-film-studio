@@ -125,4 +125,27 @@ describe('Proposals 7 Templates, White-Label Share Link & Client Signature Proof
     expect(loaded?.signedHash).toBe('sha256-test-hash');
     expect(loaded?.signerDocument).toBe('123.456.789-00');
   });
+
+  it('generates a valid Banco Central Pix BR Code with CRC16 and round-trips issuerPixKey in share token', async () => {
+    const { buildPixBrCode, crc16Ccitt, parseBrlAmount } = await import('@/lib/proposals/pix-brcode');
+    expect(parseBrlAmount('R$ 4.800,00')).toBe(4800);
+    expect(parseBrlAmount('R$ 1.250,50')).toBe(1250.5);
+
+    const code = buildPixBrCode({
+      pixKey: '12345678000199',
+      merchantName: 'Studio Alfa',
+      amount: 4800,
+      txid: 'PROPTEST1',
+    });
+    expect(code.startsWith('000201')).toBe(true);
+    expect(code).toContain('br.gov.bcb.pix');
+    expect(code).toContain('12345678000199');
+    expect(code).toContain('54074800.00');
+    const bodyWithoutCrc = code.slice(0, -4);
+    expect(code.slice(-4)).toBe(crc16Ccitt(bodyWithoutCrc));
+
+    const withPix = { ...makeSampleProposal(), issuerPixKey: 'financeiro@studioalfa.com.br' };
+    const decoded = decodeProposalShareToken(encodeProposalShareToken(withPix));
+    expect(decoded?.issuerPixKey).toBe('financeiro@studioalfa.com.br');
+  });
 });

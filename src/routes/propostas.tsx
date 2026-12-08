@@ -87,6 +87,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
   const [issuerName, setIssuerName] = useState('');
   const [issuerWhatsApp, setIssuerWhatsApp] = useState('');
   const [issuerDocument, setIssuerDocument] = useState('');
+  const [issuerPixKey, setIssuerPixKey] = useState('');
 
   // New proposal form
   const [clientName, setClientName] = useState('');
@@ -107,6 +108,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
     setIssuerName(savedIssuer.issuerName || ctxCompanyName);
     setIssuerWhatsApp(savedIssuer.issuerWhatsApp);
     setIssuerDocument(savedIssuer.issuerDocument);
+    setIssuerPixKey(savedIssuer.issuerPixKey);
 
     void supabase.auth.getSession().then(({ data }) => {
       setIsSignedIn(Boolean(data.session));
@@ -138,10 +140,12 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
     const cleanIssuerName = issuerName.trim();
     const cleanIssuerWhatsApp = issuerWhatsApp.trim();
     const cleanIssuerDocument = issuerDocument.trim();
+    const cleanIssuerPixKey = issuerPixKey.trim();
     saveIssuerProfile({
       issuerName: cleanIssuerName,
       issuerWhatsApp: cleanIssuerWhatsApp,
       issuerDocument: cleanIssuerDocument,
+      issuerPixKey: cleanIssuerPixKey,
       issuerEmail: '',
     });
 
@@ -178,6 +182,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             issuerName: cleanIssuerName || undefined,
             issuerWhatsApp: cleanIssuerWhatsApp || undefined,
             issuerDocument: cleanIssuerDocument || undefined,
+            issuerPixKey: cleanIssuerPixKey || undefined,
             title: aiRes.data.title,
             clientName: clientName.trim(),
             clientCompany: clientCompany.trim() || clientName.trim(),
@@ -256,6 +261,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
       issuerName: cleanIssuerName || undefined,
       issuerWhatsApp: cleanIssuerWhatsApp || undefined,
       issuerDocument: cleanIssuerDocument || undefined,
+      issuerPixKey: cleanIssuerPixKey || undefined,
       title: serviceDescription.trim().slice(0, 80),
       clientName: clientName.trim(),
       clientCompany: clientCompany.trim() || clientName.trim(),
@@ -450,7 +456,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
               <span className="block font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
                 Seus dados na proposta (salvos automaticamente para próximas propostas)
               </span>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-[11px] text-zinc-400">Sua empresa / marca</span>
                   <input
@@ -478,6 +484,16 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                     value={issuerDocument}
                     onChange={(e) => setIssuerDocument(e.target.value)}
                     placeholder="00.000.000/0001-00"
+                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-zinc-400">Sua Chave Pix (receba direto · 0% taxa)</span>
+                  <input
+                    type="text"
+                    value={issuerPixKey}
+                    onChange={(e) => setIssuerPixKey(e.target.value)}
+                    placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória"
                     className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
                   />
                 </label>

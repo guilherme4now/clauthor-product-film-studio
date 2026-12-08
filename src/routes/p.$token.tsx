@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { CheckCircle2, Lock, MessageCircle, Printer, ShieldCheck } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Lock, MessageCircle, Printer, ShieldCheck } from 'lucide-react';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
 import { SignaturePad } from '@/components/proposals/signature-pad';
+import { buildPixBrCode, parseBrlAmount } from '@/lib/proposals/pix-brcode';
 import {
   buildDefaultClauses,
   buildWhatsAppConfirmationUrl,
@@ -53,6 +54,8 @@ function PublicProposalPage() {
 
   // Persisted signed receipt
   const [proof, setProof] = useState<ClientSignatureProof | null>(null);
+  const [copiedPix, setCopiedPix] = useState(false);
+  const [qrFailed, setQrFailed] = useState(false);
 
   useEffect(() => {
     const decoded = decodeProposalShareToken(token);
@@ -289,6 +292,61 @@ function PublicProposalPage() {
                 {proof.signedHash}
               </code>
             </div>
+
+            {proposal.issuerPixKey && (() => {
+              const pixAmount = parseBrlAmount(proposal.investmentLabel);
+              const brCode = buildPixBrCode({
+                pixKey: proposal.issuerPixKey,
+                merchantName: proposal.issuerName || 'RECEBEDOR',
+                amount: pixAmount,
+                txid: proposal.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 20) || 'PROPOSTA',
+              });
+              if (!brCode) return null;
+              const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(brCode)}`;
+              return (
+                <div className="mx-auto mt-6 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-left print:hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+                    <div>
+                      <span className="font-mono text-[10.5px] uppercase tracking-wider text-emerald-400">
+                        Pix direto para {proposal.issuerName || 'a contratada'}
+                      </span>
+                      <p className="mt-0.5 text-xs text-zinc-300">
+                        Chave Pix: <strong className="text-white">{proposal.issuerPixKey}</strong>
+                        {proposal.investmentLabel ? ` · ${proposal.investmentLabel}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row">
+                    {!qrFailed && (
+                      <img
+                        src={qrUrl}
+                        alt="QR Code Pix"
+                        onError={() => setQrFailed(true)}
+                        className="h-36 w-36 shrink-0 rounded-xl border border-white/15 bg-white p-1.5"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-2.5 text-center sm:text-left">
+                      <p className="text-xs leading-relaxed text-zinc-300">
+                        Escaneie o QR Code no app do seu banco ou copie o código Pix abaixo para pagar diretamente na conta de{' '}
+                        <strong className="text-white">{proposal.issuerName || 'quem enviou a proposta'}</strong>.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(brCode).catch(() => {});
+                          setCopiedPix(true);
+                          window.setTimeout(() => setCopiedPix(false), 2600);
+                        }}
+                        className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#050507] hover:bg-zinc-200"
+                      >
+                        {copiedPix ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedPix ? 'Código Pix copiado!' : 'Copiar Pix Copia e Cola'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3 print:hidden">
               <a

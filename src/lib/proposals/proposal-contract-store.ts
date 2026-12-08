@@ -130,6 +130,7 @@ export interface ProposalRecord {
   issuerDocument?: string;
   issuerEmail?: string;
   issuerWhatsApp?: string;
+  issuerPixKey?: string;
   title: string;
   clientName: string;
   clientCompany: string;
@@ -154,6 +155,7 @@ export interface ProposalIssuerProfile {
   issuerDocument: string;
   issuerEmail: string;
   issuerWhatsApp: string;
+  issuerPixKey: string;
 }
 
 export interface ClientSignatureProof {
@@ -171,20 +173,21 @@ const CLIENT_PROOF_PREFIX = 'clauthor_proposal_signed_proof_v1:';
 
 export function loadIssuerProfile(): ProposalIssuerProfile {
   if (typeof window === 'undefined') {
-    return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '' };
+    return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '', issuerPixKey: '' };
   }
   try {
     const raw = window.localStorage.getItem(ISSUER_STORAGE_KEY);
-    if (!raw) return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '' };
+    if (!raw) return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '', issuerPixKey: '' };
     const parsed = JSON.parse(raw) as Partial<ProposalIssuerProfile>;
     return {
       issuerName: parsed.issuerName ?? '',
       issuerDocument: parsed.issuerDocument ?? '',
       issuerEmail: parsed.issuerEmail ?? '',
       issuerWhatsApp: parsed.issuerWhatsApp ?? '',
+      issuerPixKey: parsed.issuerPixKey ?? '',
     };
   } catch {
-    return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '' };
+    return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '', issuerPixKey: '' };
   }
 }
 
@@ -248,6 +251,7 @@ export function encodeProposalShareToken(proposal: ProposalRecord): string {
   if (proposal.issuerDocument) compact.id_doc = proposal.issuerDocument;
   if (proposal.issuerEmail) compact.ie = proposal.issuerEmail;
   if (proposal.issuerWhatsApp) compact.iw = normalizeWhatsAppDigits(proposal.issuerWhatsApp);
+  if (proposal.issuerPixKey) compact.px = proposal.issuerPixKey.trim();
   if (proposal.showWatermark) compact.wm = 1;
   if (proposal.contract?.clauses && proposal.contract.clauses.length > 0) {
     compact.cl = proposal.contract.clauses.slice(0, 8).map((c) => [c.title, c.body]);
@@ -292,6 +296,7 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
       issuerDocument: typeof c.id_doc === 'string' ? c.id_doc : undefined,
       issuerEmail: typeof c.ie === 'string' ? c.ie : undefined,
       issuerWhatsApp: typeof c.iw === 'string' ? c.iw : undefined,
+      issuerPixKey: typeof c.px === 'string' ? c.px : undefined,
       title: c.t,
       clientName: typeof c.cn === 'string' ? c.cn : 'Cliente',
       clientCompany: typeof c.cc === 'string' ? c.cc : '',
