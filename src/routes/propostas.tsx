@@ -1,0 +1,734 @@
+import { useEffect, useState } from 'react';
+import { createFileRoute } from '@tanstack/react-router';
+import { useServerFn } from '@tanstack/react-start';
+import {
+  CheckCircle2,
+  Download,
+  FileSignature,
+  FileText,
+  History,
+  Loader2,
+  PenLine,
+  Plus,
+  Printer,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { Navbar } from '@/components/landing/navbar';
+import { Footer } from '@/components/landing/footer';
+import { SignaturePad } from '@/components/proposals/signature-pad';
+import { supabase } from '@/lib/supabase';
+import {
+  buildDefaultClauses,
+  convertProposalToContract,
+  listProposals,
+  saveProposal,
+  signContractAsSignatory,
+  type ContractClause,
+  type ProposalRecord,
+} from '@/lib/proposals/proposal-contract-store';
+import { generateProposalAndContractWithAI } from '@/lib/proposals/proposal-ai.functions';
+import {
+  loadCompanyContext,
+  summarizeCompanyContextForPrompt,
+} from '@/lib/solutions/company-context-store';
+
+export const Route = createFileRoute('/propostas')({
+  head: () => ({
+    meta: [
+      { title: 'Propostas e Contratos — CLauthor' },
+      {
+        name: 'description',
+        content:
+          'Crie propostas comerciais com IA, converta em contrato em 1 clique, edite cláusulas e colete assinatura eletrônica com hash SHA-256.',
+      },
+    ],
+  }),
+  component: PropostasPage,
+});
+
+function PropostasPage() {
+  const generateAI = useServerFn(generateProposalAndContractWithAI);
+  const [proposals, setProposals] = useState<ProposalRecord[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'new' | 'detail'>('list');
+  const [detailTab, setDetailTab] = useState<'proposta' | 'contrato' | 'auditoria'>('proposta');
+  const [signingSignatoryId, setSigningSignatoryId] = useState<string | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  // New proposal form
+  const [clientName, setClientName] = useState('');
+  const [clientCompany, setClientCompany] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
+  const [serviceDescription, setServiceDescription] = useState('');
+  const [investmentLabel, setInvestmentLabel] = useState('R$ 2.500,00');
+  const [paymentTerms, setPaymentTerms] = useState('50% no aceite via Pix + 50% na entrega');
+  const [timeline, setTimeline] = useState('15 dias úteis');
+
+  useEffect(() => {
+    const items = listProposals();
+    setProposals(items);
+    if (items.length > 0) setActiveId(items[0].id);
+  }, []);
+
+  const activeProposal = proposals.find((p) => p.id === activeId) ?? proposals[0] ?? null;
+
+  const refreshAndSelect = (updated: ProposalRecord) => {
+    setProposals(listProposals());
+    setActiveId(updated.id);
+  };
+
+  const handleCreateProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    if (!clientName.trim() || !serviceDescription.trim()) {
+      setFormError('Informe pelo menos o nome do cliente e o serviço/escopo da proposta.');
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const id = `prop-${Date.now().toString(36)}`;
+    let generatedClauses: ContractClause[] | undefined;
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (sessionData.session) {
+      setAiLoading(true);
+      try {
+        const companyContextSummary = summarizeCompanyContextForPrompt(loadCompanyContext());
+        const aiRes = await generateAI({
+          data: {
+            clientName,
+            clientCompany,
+            serviceDescription,
+            investmentLabel,
+            paymentTerms,
+            timeline,
+            companyContextSummary,
+          },
+        });
+        if (aiRes.ok) {
+          generatedClauses = aiRes.data.clauses;
+          const record: ProposalRecord = {
+            id,
+            generatedByAI: true,
+            title: aiRes.data.title,
+            clientName: clientName.trim(),
+            clientCompany: clientCompany.trim() || clientName.trim(),
+            clientEmail: clientEmail.trim(),
+            scopeSummary: aiRes.data.scopeSummary,
+            deliverables: aiRes.data.deliverables,
+            investmentLabel: investmentLabel.trim() || 'A combinar',
+            paymentTerms: paymentTerms.trim() || 'À vista via Pix',
+            timeline: timeline.trim() || '15 dias',
+            validityDays: 7,
+            differentials: aiRes.data.differentials,
+            status: 'Aguardando aprovação',
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+            auditTrail: [
+              {
+                id: `ev-${Date.now()}`,
+                timestamp: now,
+                action: `Proposta e minuta geradas com IA (${aiRes.provider})`,
+                actor: 'Motor CLauthor',
+                detail: 'Pronta para revisão humana antes de enviar ou converter em contrato.',
+              },
+            ],
+          };
+          const saved = saveProposal(record);
+          // Attach pre-generated clauses seamlessly when converted
+          if (generatedClauses && generatedClauses.length > 0) {
+            const withContractDraft = saveProposal({
+              ...saved,
+              contract: {
+                id: `ctr-${Date.now().toString(36)}`,
+                title: `Contrato de Prestação de Serviços — ${saved.title}`,
+                status: 'Rascunho',
+                version: 1,
+                clauses: generatedClauses,
+                signatories: [
+                  {
+                    id: 'sig-contratante',
+                    name: saved.clientName,
+                    role: 'Contratante',
+                    email: saved.clientEmail || 'cliente@empresa.com.br',
+                  },
+                  {
+                    id: 'sig-contratada',
+                    name: 'Responsável CLauthor / Contratada',
+                    role: 'Contratada',
+                    email: 'comercial@clauthor.com',
+                  },
+                ],
+                createdAt: now,
+                updatedAt: now,
+              },
+            });
+            refreshAndSelect(withContractDraft);
+          } else {
+            refreshAndSelect(saved);
+          }
+          setViewMode('detail');
+          setDetailTab('proposta');
+          setAiLoading(false);
+          return;
+        }
+      } catch {
+        // graceful fallback below
+      } finally {
+        setAiLoading(false);
+      }
+    }
+
+    // Structured fallback (signed-out demo or offline)
+    const fallbackRecord: ProposalRecord = {
+      id,
+      generatedByAI: false,
+      title: serviceDescription.trim().slice(0, 80),
+      clientName: clientName.trim(),
+      clientCompany: clientCompany.trim() || clientName.trim(),
+      clientEmail: clientEmail.trim(),
+      scopeSummary: serviceDescription.trim(),
+      deliverables: [
+        `Planejamento e execução de ${serviceDescription.trim().slice(0, 60)}`,
+        'Acompanhamento de entregas com aprovação humana',
+        'Pacote final exportável e documentado',
+      ],
+      investmentLabel: investmentLabel.trim() || 'R$ 2.500,00',
+      paymentTerms: paymentTerms.trim() || '50% no aceite + 50% na entrega',
+      timeline: timeline.trim() || '15 dias úteis',
+      validityDays: 7,
+      differentials: [
+        'Aprovação explícita antes de qualquer ação externa',
+        'Transparência total de escopo, prazo e investimento',
+      ],
+      status: 'Aguardando aprovação',
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      auditTrail: [
+        {
+          id: `ev-${Date.now()}`,
+          timestamp: now,
+          action: 'Proposta criada (modo estruturado)',
+          actor: 'Usuário',
+          detail: 'Faça login para gerar propostas e cláusulas personalizadas com IA.',
+        },
+      ],
+    };
+
+    const saved = saveProposal(fallbackRecord);
+    refreshAndSelect(saved);
+    setViewMode('detail');
+    setDetailTab('proposta');
+  };
+
+  const handleConvertToContract = () => {
+    if (!activeProposal) return;
+    const existingClauses = activeProposal.contract?.clauses;
+    const updated = convertProposalToContract(activeProposal, existingClauses);
+    refreshAndSelect(updated);
+    setDetailTab('contrato');
+  };
+
+  const handleUpdateClause = (clauseId: string, body: string) => {
+    if (!activeProposal?.contract) return;
+    const updated = saveProposal({
+      ...activeProposal,
+      contract: {
+        ...activeProposal.contract,
+        version: activeProposal.contract.version + 1,
+        clauses: activeProposal.contract.clauses.map((c) =>
+          c.id === clauseId ? { ...c, body } : c,
+        ),
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    refreshAndSelect(updated);
+  };
+
+  const handleExportJson = () => {
+    if (!activeProposal) return;
+    const blob = new Blob([JSON.stringify(activeProposal, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `clauthor-proposta-${activeProposal.id}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#050507] text-[#F5F5F7]">
+      <Navbar />
+
+      <main className="mx-auto max-w-6xl px-5 pb-24 pt-28 sm:px-8">
+        {/* Header */}
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-6">
+          <div className="max-w-2xl">
+            <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#7A7A85]">
+              Propostas &amp; Contratos
+            </span>
+            <h1 className="mt-2 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-white sm:text-4xl">
+              Da proposta ao contrato assinado em minutos
+              <span className="text-[#E5484D]">.</span>
+            </h1>
+            <p className="mt-2 text-sm text-[#8E8E97]">
+              Estruture propostas comerciais com IA, converta em contrato em 1 clique, edite cláusulas e colete assinatura eletrônica com hash SHA-256.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {viewMode !== 'list' && (
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className="rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-white/35 hover:text-white"
+              >
+                Ver todas ({proposals.length})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setFormError('');
+                setViewMode('new');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-5 py-2.5 text-xs font-semibold text-[#050507] transition-colors hover:bg-white"
+            >
+              <Plus className="h-3.5 w-3.5" /> Nova proposta
+            </button>
+          </div>
+        </div>
+
+        {/* CREATE NEW PROPOSAL */}
+        {viewMode === 'new' && (
+          <form
+            onSubmit={(e) => void handleCreateProposal(e)}
+            className="mx-auto mt-8 max-w-3xl rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 sm:p-8"
+          >
+            <h2 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
+              Criar nova proposta comercial
+            </h2>
+            <p className="mt-1 text-xs text-[#8E8E97]">
+              Preencha o essencial — quando você estiver logado, o CLauthor redige a proposta e a minuta de contrato sob medida com IA.
+            </p>
+
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Nome do cliente</span>
+                <input
+                  type="text"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  placeholder="Ex.: Carlos Mendes"
+                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Empresa do cliente</span>
+                <input
+                  type="text"
+                  value={clientCompany}
+                  onChange={(e) => setClientCompany(e.target.value)}
+                  placeholder="Ex.: Mendes Odontologia"
+                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">E-mail do cliente (opcional)</span>
+                <input
+                  type="email"
+                  value={clientEmail}
+                  onChange={(e) => setClientEmail(e.target.value)}
+                  placeholder="cliente@empresa.com.br"
+                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Serviço / Escopo do projeto
+                </span>
+                <textarea
+                  rows={3}
+                  value={serviceDescription}
+                  onChange={(e) => setServiceDescription(e.target.value)}
+                  placeholder="Ex.: Gestão de conteúdo de 30 dias + campanha de captação no WhatsApp + 15 criativos em 2K"
+                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Investimento</span>
+                <input
+                  type="text"
+                  value={investmentLabel}
+                  onChange={(e) => setInvestmentLabel(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Prazo estimado</span>
+                <input
+                  type="text"
+                  value={timeline}
+                  onChange={(e) => setTimeline(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Condições de pagamento</span>
+                <input
+                  type="text"
+                  value={paymentTerms}
+                  onChange={(e) => setPaymentTerms(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
+                />
+              </label>
+            </div>
+
+            {formError && (
+              <p className="mt-4 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2 text-xs text-red-200">
+                {formError}
+              </p>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-white/[0.08] pt-5">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className="rounded-full border border-white/15 px-4 py-2.5 text-xs text-zinc-300 hover:text-white"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={aiLoading}
+                className="inline-flex items-center gap-2 rounded-full bg-[#E5484D] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#d33a40] disabled:opacity-60"
+              >
+                {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {aiLoading ? 'Gerando proposta e contrato…' : 'Gerar proposta comercial'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* LIST VIEW */}
+        {viewMode === 'list' && (
+          <div className="mt-8 space-y-3">
+            {proposals.map((prop) => (
+              <button
+                key={prop.id}
+                type="button"
+                onClick={() => {
+                  setActiveId(prop.id);
+                  setDetailTab(prop.contract && prop.status === 'Convertida em contrato' ? 'contrato' : 'proposta');
+                  setViewMode('detail');
+                }}
+                className="group flex w-full flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0B0B0F] p-5 text-left transition-colors hover:border-white/25"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] text-[#7A7A85]">{prop.clientCompany}</span>
+                    <span className="text-zinc-600">·</span>
+                    <span className="text-xs font-semibold text-white">{prop.investmentLabel}</span>
+                    {prop.generatedByAI && (
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                        IA
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-1.5 font-[family-name:var(--font-sora)] text-lg font-medium text-white">
+                    {prop.title}
+                  </h3>
+                  <p className="mt-1 line-clamp-1 text-xs text-[#8E8E97]">{prop.scopeSummary}</p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold text-zinc-200">
+                    {prop.contract?.status === 'Assinado' ? 'Contrato assinado' : prop.status}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* DETAIL VIEW (PROPOSTA + CONTRATO + ASSINATURA + AUDITORIA) */}
+        {viewMode === 'detail' && activeProposal && (
+          <div className="mt-8">
+            {/* Tabs + export actions */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'proposta' as const, label: 'Proposta', icon: FileText },
+                  { id: 'contrato' as const, label: 'Contrato & Assinatura', icon: FileSignature },
+                  { id: 'auditoria' as const, label: `Auditoria (${activeProposal.auditTrail.length})`, icon: History },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = detailTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setDetailTab(tab.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-white bg-white text-[#050507]'
+                          : 'border-white/12 bg-white/[0.03] text-zinc-300 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" /> {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Imprimir / PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
+                >
+                  <Download className="h-3.5 w-3.5" /> Exportar JSON
+                </button>
+              </div>
+            </div>
+
+            {detailTab === 'proposta' && (
+              <article className="mt-6 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 sm:p-8">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.08] pb-6">
+                  <div>
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#8E8E97]">
+                      Proposta Comercial · v{activeProposal.version}
+                    </span>
+                    <h2 className="mt-2 font-[family-name:var(--font-sora)] text-2xl font-semibold text-white">
+                      {activeProposal.title}
+                    </h2>
+                    <p className="mt-1 text-xs text-[#8E8E97]">
+                      Preparada para <strong className="text-white">{activeProposal.clientName}</strong> ({activeProposal.clientCompany})
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-[family-name:var(--font-sora)] text-2xl font-semibold text-white">
+                      {activeProposal.investmentLabel}
+                    </div>
+                    <div className="mt-0.5 text-xs text-[#8E8E97]">{activeProposal.paymentTerms}</div>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Escopo</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-zinc-200">{activeProposal.scopeSummary}</p>
+                    <p className="mt-3 text-xs text-zinc-400">
+                      <strong className="text-zinc-200">Prazo estimado:</strong> {activeProposal.timeline} · Validade: {activeProposal.validityDays} dias
+                    </p>
+                  </div>
+
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Entregáveis incluídos</h3>
+                    <ul className="mt-2 space-y-2 text-sm text-zinc-200">
+                      {activeProposal.deliverables.map((item) => (
+                        <li key={item} className="flex items-start gap-2">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-6">
+                  <span className="text-xs text-[#8E8E97]">
+                    Aceite registrado com data e conversão direta para contrato editável.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleConvertToContract}
+                    className="inline-flex items-center gap-2 rounded-full bg-[#E5484D] px-6 py-3 text-xs font-bold text-white hover:bg-[#d33a40]"
+                  >
+                    <FileSignature className="h-4 w-4" />
+                    {activeProposal.contract ? 'Abrir contrato' : 'Aceitar e converter em contrato'}
+                  </button>
+                </div>
+              </article>
+            )}
+
+            {detailTab === 'contrato' && (
+              <div className="mt-6 space-y-6">
+                {!activeProposal.contract ? (
+                  <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B0B0F] p-10 text-center">
+                    <p className="text-sm text-zinc-300">Esta proposta ainda não foi convertida em contrato.</p>
+                    <button
+                      type="button"
+                      onClick={handleConvertToContract}
+                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#F5F5F7] px-5 py-2.5 text-xs font-semibold text-[#050507] hover:bg-white"
+                    >
+                      <FileSignature className="h-4 w-4" /> Gerar contrato agora
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {/* Contract header + SHA-256 badge */}
+                    <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[#8E8E97]">
+                            {activeProposal.contract.id} · v{activeProposal.contract.version}
+                          </span>
+                          <h2 className="mt-1 font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
+                            {activeProposal.contract.title}
+                          </h2>
+                        </div>
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                            activeProposal.contract.status === 'Assinado'
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-amber-500/15 text-amber-200'
+                          }`}
+                        >
+                          {activeProposal.contract.status}
+                        </span>
+                      </div>
+
+                      {activeProposal.contract.documentHash && (
+                        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-2.5 text-xs text-emerald-200">
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                          <span>Integridade SHA-256:</span>
+                          <code className="break-all font-mono text-[11px] text-white">
+                            {activeProposal.contract.documentHash}
+                          </code>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Editable clauses */}
+                    <div className="space-y-4 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                        Cláusulas do contrato (editáveis)
+                      </h3>
+                      {(activeProposal.contract.clauses.length > 0
+                        ? activeProposal.contract.clauses
+                        : buildDefaultClauses(activeProposal)
+                      ).map((clause) => (
+                        <div key={clause.id} className="border-t border-white/[0.07] pt-4 first:border-t-0 first:pt-0">
+                          <strong className="block text-sm font-medium text-white">{clause.title}</strong>
+                          <textarea
+                            rows={3}
+                            value={clause.body}
+                            onChange={(e) => handleUpdateClause(clause.id, e.target.value)}
+                            className="mt-2 w-full rounded-xl border border-white/10 bg-[#060609] p-3 text-xs leading-relaxed text-zinc-200 focus:border-white/35 focus:outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Signatories + Canvas Signature */}
+                    <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                        Signatários &amp; Assinatura Eletrônica
+                      </h3>
+                      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {activeProposal.contract.signatories.map((sig) => (
+                          <div
+                            key={sig.id}
+                            className="rounded-xl border border-white/[0.08] bg-[#07070A] p-4"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10.5px] uppercase text-[#8E8E97]">{sig.role}</span>
+                              {sig.signedAt ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+                                  <CheckCircle2 className="h-3.5 w-3.5" /> Assinado
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-amber-200">Pendente</span>
+                              )}
+                            </div>
+                            <strong className="mt-1 block text-sm text-white">{sig.name}</strong>
+                            <span className="block text-xs text-zinc-500">{sig.email}</span>
+
+                            {sig.signatureDataUrl ? (
+                              <div className="mt-3">
+                                <img
+                                  src={sig.signatureDataUrl}
+                                  alt={`Assinatura de ${sig.name}`}
+                                  className="h-16 w-auto rounded-lg border border-white/15 bg-white p-1"
+                                />
+                                <span className="mt-1 block text-[10.5px] text-zinc-500">
+                                  Registrada em {new Date(sig.signedAt!).toLocaleString('pt-BR')}
+                                </span>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setSigningSignatoryId(sig.id)}
+                                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-4 py-2 text-xs font-semibold text-[#050507] hover:bg-white"
+                              >
+                                <PenLine className="h-3.5 w-3.5" /> Assinar agora
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      {signingSignatoryId && (
+                        <div className="mt-5">
+                          <SignaturePad
+                            signerName={
+                              activeProposal.contract.signatories.find((s) => s.id === signingSignatoryId)?.name ??
+                              'Signatário'
+                            }
+                            onCancel={() => setSigningSignatoryId(null)}
+                            onConfirm={async (dataUrl) => {
+                              const updated = await signContractAsSignatory(
+                                activeProposal,
+                                signingSignatoryId,
+                                dataUrl,
+                              );
+                              refreshAndSelect(updated);
+                              setSigningSignatoryId(null);
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {detailTab === 'auditoria' && (
+              <div className="mt-6 space-y-3 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+                {activeProposal.auditTrail.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3 last:border-b-0 last:pb-0 text-xs"
+                  >
+                    <div>
+                      <strong className="text-sm text-white">{ev.action}</strong>
+                      <p className="mt-0.5 text-zinc-400">
+                        {ev.actor} · {ev.detail}
+                      </p>
+                    </div>
+                    <span className="text-zinc-500">{new Date(ev.timestamp).toLocaleString('pt-BR')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      <Footer />
+    </div>
+  );
+}
