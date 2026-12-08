@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { ensureUserProfile } from "@/lib/account/ensure-profile.functions";
 import { normalizeWhatsappDigits, whatsappPseudoEmail } from "@/lib/whatsapp-auth";
 import {
   buildCloudContinuityPayload,
@@ -227,22 +228,26 @@ export function QuickAccountModal({
         return;
       }
 
-      // Ensure minimal profile exists so /space opens smoothly without forcing a long wizard
-      if (mode === "signup") {
-        try {
-          await supabase.from("company_profiles").upsert(
-            {
-              id: user.id,
-              full_name: fullName.trim() || "",
-              company_name: fullName.trim() || "Meu Espaço Clauthor",
-              company_segment: "Outro",
-              company_size: "Só eu",
-              onboarding_completed: true,
-            },
-            { onConflict: "id" },
-          );
-        } catch {
-          // Non-blocking: RLS or trigger may already have created the profile
+      // Ensure company_profiles row exists on the server (bypasses client RLS race so /space never shows "Cadastro incompleto")
+      try {
+        await ensureUserProfile({ data: { fullName: fullName.trim() || undefined } });
+      } catch {
+        if (mode === "signup") {
+          try {
+            await supabase.from("company_profiles").upsert(
+              {
+                id: user.id,
+                full_name: fullName.trim() || "",
+                company_name: fullName.trim() || "Meu Espaço Clauthor",
+                company_segment: "Outro",
+                company_size: "Só eu",
+                onboarding_completed: true,
+              },
+              { onConflict: "id" },
+            );
+          } catch {
+            // Non-blocking: /space will also self-heal via ensureUserProfile
+          }
         }
       }
 

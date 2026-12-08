@@ -58,6 +58,7 @@ import {
   type OnboardingEntrySource,
 } from '@/lib/onboarding/unified-session';
 import { GLOBAL_PLANS } from '@/lib/billing/pricing-catalog';
+import { ensureUserProfile } from '@/lib/account/ensure-profile.functions';
 import { CreativesLibraryPanel } from '@/components/space/creatives-library-panel';
 import { QuickBrandOnboarding } from '@/components/space/quick-brand-onboarding';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
@@ -656,8 +657,28 @@ function SpaceContent() {
       fetchWorkspaceAccess().catch(() => null),
     ]);
     if (accessResult) setWorkspaceAccess(accessResult);
-    if (profileResult.error) { setError('Não foi possível carregar seu espaço agora.'); setLoading(false); return; }
-    setProfile(profileResult.data as Profile | null);
+    let resolvedProfile = profileResult.data as Profile | null;
+    if (!resolvedProfile) {
+      try {
+        const ensured = await ensureUserProfile({ data: {} });
+        resolvedProfile = ensured as Profile;
+      } catch {
+        const emailPrefix =
+          sessionData.session.user.email?.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || '';
+        resolvedProfile = {
+          full_name: emailPrefix,
+          company_name: emailPrefix || 'Meu Espaço Clauthor',
+          company_segment: 'Outro',
+          company_size: 'Só eu',
+          role: 'member',
+          plan: 'free',
+          tokens_used: 0,
+          tokens_limit: 0,
+          credits: 0,
+        };
+      }
+    }
+    setProfile(resolvedProfile);
     setRuns(
       mergeHistoryRuns(
         (squadRunsResult.data as SquadRunRow[] | null) ?? [],
