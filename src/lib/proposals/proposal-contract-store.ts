@@ -11,6 +11,7 @@ export type ProposalStatus =
   | 'Aguardando aprovação'
   | 'Enviada'
   | 'Aceita'
+  | 'Assinada pelo cliente'
   | 'Em revisão'
   | 'Recusada'
   | 'Convertida em contrato';
@@ -122,6 +123,7 @@ export const CONTENT_PROPOSAL_PRESETS: Array<{
 
 export interface ProposalRecord {
   id: string;
+  shareToken?: string;
   generatedByAI: boolean;
   showWatermark?: boolean;
   templateId?: ProposalVisualTemplateId;
@@ -131,6 +133,7 @@ export interface ProposalRecord {
   issuerEmail?: string;
   issuerWhatsApp?: string;
   issuerPixKey?: string;
+  issuerPaymentLink?: string;
   title: string;
   clientName: string;
   clientCompany: string;
@@ -146,6 +149,8 @@ export interface ProposalRecord {
   version: number;
   createdAt: string;
   updatedAt: string;
+  signedAt?: string;
+  clientSignature?: ClientSignatureProof;
   auditTrail: ProposalAuditEvent[];
   contract?: ContractRecord;
 }
@@ -156,6 +161,7 @@ export interface ProposalIssuerProfile {
   issuerEmail: string;
   issuerWhatsApp: string;
   issuerPixKey: string;
+  issuerPaymentLink?: string;
 }
 
 export interface ClientSignatureProof {
@@ -174,11 +180,27 @@ const CLIENT_PROOF_PREFIX = 'clauthor_proposal_signed_proof_v1:';
 
 export function loadIssuerProfile(): ProposalIssuerProfile {
   if (typeof window === 'undefined') {
-    return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '', issuerPixKey: '' };
+    return {
+      issuerName: '',
+      issuerDocument: '',
+      issuerEmail: '',
+      issuerWhatsApp: '',
+      issuerPixKey: '',
+      issuerPaymentLink: '',
+    };
   }
   try {
     const raw = window.localStorage.getItem(ISSUER_STORAGE_KEY);
-    if (!raw) return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '', issuerPixKey: '' };
+    if (!raw) {
+      return {
+        issuerName: '',
+        issuerDocument: '',
+        issuerEmail: '',
+        issuerWhatsApp: '',
+        issuerPixKey: '',
+        issuerPaymentLink: '',
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<ProposalIssuerProfile>;
     return {
       issuerName: parsed.issuerName ?? '',
@@ -186,9 +208,17 @@ export function loadIssuerProfile(): ProposalIssuerProfile {
       issuerEmail: parsed.issuerEmail ?? '',
       issuerWhatsApp: parsed.issuerWhatsApp ?? '',
       issuerPixKey: parsed.issuerPixKey ?? '',
+      issuerPaymentLink: parsed.issuerPaymentLink ?? '',
     };
   } catch {
-    return { issuerName: '', issuerDocument: '', issuerEmail: '', issuerWhatsApp: '', issuerPixKey: '' };
+    return {
+      issuerName: '',
+      issuerDocument: '',
+      issuerEmail: '',
+      issuerWhatsApp: '',
+      issuerPixKey: '',
+      issuerPaymentLink: '',
+    };
   }
 }
 
@@ -253,6 +283,7 @@ export function encodeProposalShareToken(proposal: ProposalRecord): string {
   if (proposal.issuerEmail) compact.ie = proposal.issuerEmail;
   if (proposal.issuerWhatsApp) compact.iw = normalizeWhatsAppDigits(proposal.issuerWhatsApp);
   if (proposal.issuerPixKey) compact.px = proposal.issuerPixKey.trim();
+  if (proposal.issuerPaymentLink) compact.pl = proposal.issuerPaymentLink.trim();
   if (proposal.showWatermark) compact.wm = 1;
   if (proposal.contract?.clauses && proposal.contract.clauses.length > 0) {
     compact.cl = proposal.contract.clauses.slice(0, 8).map((c) => [c.title, c.body]);
@@ -298,6 +329,7 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
       issuerEmail: typeof c.ie === 'string' ? c.ie : undefined,
       issuerWhatsApp: typeof c.iw === 'string' ? c.iw : undefined,
       issuerPixKey: typeof c.px === 'string' ? c.px : undefined,
+      issuerPaymentLink: typeof c.pl === 'string' ? c.pl : undefined,
       title: c.t,
       clientName: typeof c.cn === 'string' ? c.cn : 'Cliente',
       clientCompany: typeof c.cc === 'string' ? c.cc : '',
@@ -345,7 +377,7 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
 
 export function buildProposalPublicLink(proposal: ProposalRecord, origin: string): string {
   const cleanOrigin = origin.replace(/\/+$/, '');
-  const token = encodeProposalShareToken(proposal);
+  const token = proposal.shareToken?.trim() || encodeProposalShareToken(proposal);
   return `${cleanOrigin}/p/${token}`;
 }
 

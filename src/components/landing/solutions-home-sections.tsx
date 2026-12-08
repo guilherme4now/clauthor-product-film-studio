@@ -243,17 +243,19 @@ export function OutcomeHero() {
         >
           <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#52525B] shadow-sm">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
-            Sua operação de IA em um só lugar
+            Zero prompts · Zero ferramentas · 100% pronto
           </span>
 
-          <h1 className="mx-auto mt-6 max-w-4xl font-[family-name:var(--font-sora)] text-[2.35rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#111111] sm:text-[3.75rem] lg:text-[4.65rem]">
-            Sua equipe de IA que cria fotos 2K, fecha contratos e faz sua empresa vender mais
+          <h1 className="mx-auto mt-6 max-w-4xl font-[family-name:var(--font-sora)] text-[2.25rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#111111] sm:text-[3.6rem] lg:text-[4.5rem]">
+            Você não precisa de prompt, nem de ferramentas. Nossos agentes cuidam de tudo e te entregam pronto
             <span className="text-[#E5484D]">.</span>
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-[16px] font-normal leading-[1.6] text-[#52525B] sm:text-[18.5px]">
-            Transforme 1 foto do celular em 15 fotos de estúdio, envie propostas que viram contrato assinado com{' '}
-            <strong className="font-semibold text-[#111111]">Pix direto (0% taxa)</strong> e planeje 30 dias de conteúdo em minutos — tudo sob seu controle.
+            Esqueça prompts complicados e dez ferramentas abertas. Peça em português simples e receba pronto:{' '}
+            <strong className="font-semibold text-[#111111]">fotos de estúdio em 2K</strong>,{' '}
+            <strong className="font-semibold text-[#111111]">propostas com contrato assinado</strong> e{' '}
+            <strong className="font-semibold text-[#111111]">30 dias de conteúdo</strong> — tudo com sua aprovação antes de publicar.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">

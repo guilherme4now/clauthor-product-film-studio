@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { Check, CheckCircle2, Copy, Lock, MessageCircle, Printer, ShieldCheck } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Lock,
+  MessageCircle,
+  Printer,
+  ShieldCheck,
+} from 'lucide-react';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
 import { SignaturePad } from '@/components/proposals/signature-pad';
 import { buildPixBrCode, parseBrlAmount } from '@/lib/proposals/pix-brcode';
@@ -15,6 +26,10 @@ import {
   type ClientSignatureProof,
   type ProposalRecord,
 } from '@/lib/proposals/proposal-contract-store';
+import {
+  fetchPublicProposalByToken,
+  signPublicProposalByToken,
+} from '@/lib/proposals/proposal-supabase';
 
 export const Route = createFileRoute('/p/$token')({
   head: () => ({
@@ -44,6 +59,7 @@ function formatCpfCnpjInput(raw: string): string {
 function PublicProposalPage() {
   const { token } = Route.useParams();
   const [proposal, setProposal] = useState<ProposalRecord | null>(null);
+  const [loading, setLoading] = useState(true);
   const [step, setStep] = useState<'proposal' | 'sign' | 'signed'>('proposal');
 
   // Signer legal identification fields
@@ -58,19 +74,56 @@ function PublicProposalPage() {
   const [qrFailed, setQrFailed] = useState(false);
 
   useEffect(() => {
-    const decoded = decodeProposalShareToken(token);
-    const resolved = decoded ?? listProposals().find((p) => p.id === token) ?? null;
-    setProposal(resolved);
-    if (resolved) {
-      setSignerName(resolved.clientName || '');
-      setSignerEmail(resolved.clientEmail || '');
-      const existingProof = loadClientSignatureProof(token);
-      if (existingProof) {
-        setProof(existingProof);
-        setStep('signed');
+    let active = true;
+    setLoading(true);
+    void (async () => {
+      // 1. Try cloud-synced proposal from Supabase `public.proposals`
+      const remote = await fetchPublicProposalByToken(token);
+      if (!active) return;
+
+      if (remote) {
+        setProposal(remote.proposal);
+        setSignerName(remote.proposal.clientName || '');
+        setSignerEmail(remote.proposal.clientEmail || '');
+        const existingProof = remote.clientSignature ?? loadClientSignatureProof(token);
+        if (existingProof) {
+          setProof(existingProof);
+          setStep('signed');
+        }
+        setLoading(false);
+        return;
       }
-    }
+
+      // 2. Fallback to self-contained encoded URL token or local store
+      const decoded = decodeProposalShareToken(token);
+      const resolved = decoded ?? listProposals().find((p) => p.id === token) ?? null;
+      setProposal(resolved);
+      if (resolved) {
+        setSignerName(resolved.clientName || '');
+        setSignerEmail(resolved.clientEmail || '');
+        const existingProof = resolved.clientSignature ?? loadClientSignatureProof(token);
+        if (existingProof) {
+          setProof(existingProof);
+          setStep('signed');
+        }
+      }
+      setLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
   }, [token]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#050507] px-5 text-center text-white">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-7 w-7 animate-spin text-[#E5484D]" />
+          <p className="text-sm text-zinc-400">Carregando proposta e contrato…</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!proposal) {
     return (
@@ -126,6 +179,11 @@ function PublicProposalPage() {
     };
 
     saveClientSignatureProof(token, newProof);
+    // Atomically lock & sync signature to Supabase `public.proposals`
+    const updatedRemote = await signPublicProposalByToken(token, newProof);
+    if (updatedRemote) {
+      setProposal(updatedRemote);
+    }
     setProof(newProof);
     setStep('signed');
   };
@@ -295,6 +353,33 @@ function PublicProposalPage() {
               </code>
             </div>
 
+            {/* Payment Link (Stripe, Mercado Pago, Asaas, InfinitePay, etc.) */}
+            {proposal.issuerPaymentLink && /^https?:\/\//i.test(proposal.issuerPaymentLink.trim()) && (
+              <div className="mx-auto mt-6 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-left print:hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-[10.5px] uppercase tracking-wider text-emerald-400">
+                      Link de pagamento direto
+                    </span>
+                    <p className="mt-0.5 text-xs text-zinc-300">
+                      Conclua o pagamento com segurança diretamente com{' '}
+                      <strong className="text-white">{proposal.issuerName || 'a contratada'}</strong>
+                      {proposal.investmentLabel ? ` (${proposal.investmentLabel})` : ''}.
+                    </p>
+                  </div>
+                  <a
+                    href={proposal.issuerPaymentLink.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#050507] hover:bg-zinc-200"
+                  >
+                    Pagar agora <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {/* QR Code Payment on page (never sent in WhatsApp text) */}
             {proposal.issuerPixKey && (() => {
               const pixAmount = parseBrlAmount(proposal.investmentLabel);
               const brCode = buildPixBrCode({
@@ -306,15 +391,15 @@ function PublicProposalPage() {
               if (!brCode) return null;
               const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(brCode)}`;
               return (
-                <div className="mx-auto mt-6 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-left print:hidden">
+                <div className="mx-auto mt-4 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-left print:hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
                     <div>
                       <span className="font-mono text-[10.5px] uppercase tracking-wider text-emerald-400">
-                        Pix direto para {proposal.issuerName || 'a contratada'}
+                        QR Code de pagamento · {proposal.issuerName || 'Contratada'}
                       </span>
                       <p className="mt-0.5 text-xs text-zinc-300">
-                        Chave Pix: <strong className="text-white">{proposal.issuerPixKey}</strong>
-                        {proposal.investmentLabel ? ` · ${proposal.investmentLabel}` : ''}
+                        {proposal.investmentLabel ? `Valor: ${proposal.investmentLabel} · ` : ''}
+                        Pagamento direto sem intermediação
                       </p>
                     </div>
                   </div>
@@ -322,15 +407,15 @@ function PublicProposalPage() {
                     {!qrFailed && (
                       <img
                         src={qrUrl}
-                        alt="QR Code Pix"
+                        alt="QR Code de pagamento"
                         onError={() => setQrFailed(true)}
                         className="h-36 w-36 shrink-0 rounded-xl border border-white/15 bg-white p-1.5"
                       />
                     )}
                     <div className="min-w-0 flex-1 space-y-2.5 text-center sm:text-left">
                       <p className="text-xs leading-relaxed text-zinc-300">
-                        Escaneie o QR Code no app do seu banco ou copie o código Pix abaixo para pagar diretamente na conta de{' '}
-                        <strong className="text-white">{proposal.issuerName || 'quem enviou a proposta'}</strong>.
+                        Escaneie o QR Code no app do seu banco ou copie o código abaixo para pagar diretamente para{' '}
+                        <strong className="text-white">{proposal.issuerName || 'a contratada'}</strong>.
                       </p>
                       <button
                         type="button"
@@ -342,16 +427,36 @@ function PublicProposalPage() {
                         className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#050507] hover:bg-zinc-200"
                       >
                         {copiedPix ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                        {copiedPix ? 'Código Pix copiado!' : 'Copiar Pix Copia e Cola'}
+                        {copiedPix ? 'Código copiado!' : 'Copiar código de pagamento'}
                       </button>
                       <p className="text-[10.5px] text-zinc-500">
-                        Pagamento direto ao emissor (sem intermediação). Confira o nome do recebedor no app do seu banco antes de confirmar.
+                        Confira o nome do recebedor no app do seu banco antes de confirmar.
                       </p>
                     </div>
                   </div>
                 </div>
               );
             })()}
+
+            {/* Nota Fiscal (NFS-e) — Coming Soon */}
+            <div className="mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-3.5 text-left print:hidden">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-300">
+                  <FileText className="h-4 w-4" />
+                </span>
+                <div>
+                  <strong className="block text-xs font-semibold text-white">
+                    Nota Fiscal de Serviço (NFS-e)
+                  </strong>
+                  <span className="text-[11px] text-zinc-400">
+                    Emissão automática integrada após assinatura e pagamento.
+                  </span>
+                </div>
+              </div>
+              <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                Em breve
+              </span>
+            </div>
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3 print:hidden">
               <a

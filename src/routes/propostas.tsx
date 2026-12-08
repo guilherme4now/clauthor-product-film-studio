@@ -45,6 +45,10 @@ import {
 import { generateProposalAndContractWithAI } from '@/lib/proposals/proposal-ai.functions';
 import { sendProposalInviteEmail } from '@/lib/proposals/proposal-email.functions';
 import {
+  fetchProposalsFromSupabase,
+  syncProposalToSupabase,
+} from '@/lib/proposals/proposal-supabase';
+import {
   loadCompanyContext,
   summarizeCompanyContextForPrompt,
 } from '@/lib/solutions/company-context-store';
@@ -89,6 +93,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
   const [issuerWhatsApp, setIssuerWhatsApp] = useState('');
   const [issuerDocument, setIssuerDocument] = useState('');
   const [issuerPixKey, setIssuerPixKey] = useState('');
+  const [issuerPaymentLink, setIssuerPaymentLink] = useState('');
 
   // New proposal form
   const [clientName, setClientName] = useState('');
@@ -96,8 +101,23 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
   const [clientEmail, setClientEmail] = useState('');
   const [serviceDescription, setServiceDescription] = useState('');
   const [investmentLabel, setInvestmentLabel] = useState('R$ 2.500,00');
-  const [paymentTerms, setPaymentTerms] = useState('50% no aceite via Pix + 50% na entrega');
+  const [paymentTerms, setPaymentTerms] = useState('50% no aceite + 50% na entrega');
   const [timeline, setTimeline] = useState('15 dias úteis');
+
+  const mergeAndSetProposals = (remote: ProposalRecord[]) => {
+    const local = listProposals();
+    const byId = new Map<string, ProposalRecord>();
+    for (const item of local) byId.set(item.id, item);
+    for (const item of remote) {
+      byId.set(item.id, item);
+      saveProposal(item);
+    }
+    const merged = Array.from(byId.values()).sort(
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+    );
+    setProposals(merged);
+    setActiveId((prev) => prev ?? merged[0]?.id ?? null);
+  };
 
   useEffect(() => {
     const items = listProposals();
@@ -110,15 +130,46 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
     setIssuerWhatsApp(savedIssuer.issuerWhatsApp);
     setIssuerDocument(savedIssuer.issuerDocument);
     setIssuerPixKey(savedIssuer.issuerPixKey);
+    setIssuerPaymentLink(savedIssuer.issuerPaymentLink ?? '');
+
+    let realtimeChannel: ReturnType<typeof supabase.channel> | null = null;
+
+    const loadCloudAndSubscribe = async () => {
+      const remote = await fetchProposalsFromSupabase();
+      if (remote.length > 0) {
+        mergeAndSetProposals(remote);
+      }
+      if (!realtimeChannel) {
+        realtimeChannel = supabase
+          .channel('proposals-realtime-sync')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'proposals' },
+            () => {
+              void fetchProposalsFromSupabase().then((fresh) => {
+                if (fresh.length > 0) mergeAndSetProposals(fresh);
+              });
+            },
+          )
+          .subscribe();
+      }
+    };
 
     void supabase.auth.getSession().then(({ data }) => {
-      setIsSignedIn(Boolean(data.session));
+      const signed = Boolean(data.session);
+      setIsSignedIn(signed);
+      if (signed) void loadCloudAndSubscribe();
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsSignedIn(Boolean(session));
+      const signed = Boolean(session);
+      setIsSignedIn(signed);
+      if (signed) void loadCloudAndSubscribe();
     });
     return () => {
       sub.subscription.unsubscribe();
+      if (realtimeChannel) {
+        void supabase.removeChannel(realtimeChannel);
+      }
     };
   }, []);
 
@@ -127,6 +178,11 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
   const refreshAndSelect = (updated: ProposalRecord) => {
     setProposals(listProposals());
     setActiveId(updated.id);
+    void syncProposalToSupabase(updated).then((synced) => {
+      if (synced.shareToken && synced.shareToken !== updated.shareToken) {
+        setProposals(listProposals());
+      }
+    });
   };
 
   const handleCreateProposal = async (e: React.FormEvent) => {
@@ -142,11 +198,13 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
     const cleanIssuerWhatsApp = issuerWhatsApp.trim();
     const cleanIssuerDocument = issuerDocument.trim();
     const cleanIssuerPixKey = issuerPixKey.trim();
+    const cleanIssuerPaymentLink = issuerPaymentLink.trim();
     saveIssuerProfile({
       issuerName: cleanIssuerName,
       issuerWhatsApp: cleanIssuerWhatsApp,
       issuerDocument: cleanIssuerDocument,
       issuerPixKey: cleanIssuerPixKey,
+      issuerPaymentLink: cleanIssuerPaymentLink,
       issuerEmail: '',
     });
 
@@ -184,6 +242,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             issuerWhatsApp: cleanIssuerWhatsApp || undefined,
             issuerDocument: cleanIssuerDocument || undefined,
             issuerPixKey: cleanIssuerPixKey || undefined,
+            issuerPaymentLink: cleanIssuerPaymentLink || undefined,
             title: aiRes.data.title,
             clientName: clientName.trim(),
             clientCompany: clientCompany.trim() || clientName.trim(),
@@ -191,7 +250,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             scopeSummary: aiRes.data.scopeSummary,
             deliverables: aiRes.data.deliverables,
             investmentLabel: investmentLabel.trim() || 'A combinar',
-            paymentTerms: paymentTerms.trim() || 'À vista via Pix',
+            paymentTerms: paymentTerms.trim() || '50% no aceite + 50% na entrega',
             timeline: timeline.trim() || '15 dias',
             validityDays: 7,
             differentials: aiRes.data.differentials,
@@ -263,6 +322,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
       issuerWhatsApp: cleanIssuerWhatsApp || undefined,
       issuerDocument: cleanIssuerDocument || undefined,
       issuerPixKey: cleanIssuerPixKey || undefined,
+      issuerPaymentLink: cleanIssuerPaymentLink || undefined,
       title: serviceDescription.trim().slice(0, 80),
       clientName: clientName.trim(),
       clientCompany: clientCompany.trim() || clientName.trim(),
@@ -406,9 +466,9 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
         {/* Guided 3-step onboarding strip */}
         <ClayReveal delay={0.06} className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {[
-            { n: '01', title: 'Crie com IA em 30s', desc: 'Proposta + 6 cláusulas (~1.800 tokens)' },
-            { n: '02', title: 'Escolha entre 7 templates', desc: '5 layouts visuais + 2 modelos de conteúdo' },
-            { n: '03', title: 'Envie no WhatsApp', desc: 'Cliente abre no celular, assina e paga Pix direto' },
+            { n: '01', title: 'Proposta + Contrato em 30s', desc: 'IA monta escopo + 6 cláusulas em 7 templates' },
+            { n: '02', title: 'Cliente assina no link', desc: 'Assinatura cursiva + rubrica + SHA-256 em tempo real' },
+            { n: '03', title: 'Pagamento + NF-e (Em breve)', desc: 'QR Code ou Link de pagamento após assinar · NF-e em breve' },
           ].map((step) => (
             <div
               key={step.n}
@@ -495,9 +555,14 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             </p>
 
             <div className="mt-5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
-              <span className="block font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
-                Seus dados na proposta (salvos automaticamente para próximas propostas)
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="block font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
+                  Seus dados na proposta (salvos automaticamente)
+                </span>
+                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                  NF-e / NFS-e · Em breve
+                </span>
+              </div>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-[11px] text-zinc-400">Sua empresa / marca</span>
@@ -530,12 +595,22 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-zinc-400">Sua Chave Pix (receba direto · 0% taxa)</span>
+                  <span className="text-[11px] text-zinc-400">QR Code de pagamento (chave opcional · só na página após assinar)</span>
                   <input
                     type="text"
                     value={issuerPixKey}
                     onChange={(e) => setIssuerPixKey(e.target.value)}
                     placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória"
+                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="text-[11px] text-zinc-400">Link de pagamento (opcional — Stripe, Mercado Pago, Asaas, InfinitePay...)</span>
+                  <input
+                    type="url"
+                    value={issuerPaymentLink}
+                    onChange={(e) => setIssuerPaymentLink(e.target.value)}
+                    placeholder="https://pay.suaempresa.com.br/checkout"
                     className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
                   />
                 </label>
