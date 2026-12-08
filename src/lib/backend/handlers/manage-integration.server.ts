@@ -438,6 +438,39 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
 
+      if (integrationId === "mercado_pago") {
+        const token = env("MERCADO_PAGO_ACCESS_TOKEN")?.trim() || env("MERCADOPAGO_ACCESS_TOKEN")?.trim() || readCfg("access_token");
+        if (!token) {
+          const msg = "Access Token do Mercado Pago não configurado. Cole seu token APP_USR-... e salve.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        const isSandboxToken = token.startsWith("TEST-");
+        try {
+          const resp = await fetch("https://api.mercadopago.com/users/me", {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!resp.ok) {
+            const msg = `Mercado Pago respondeu HTTP ${resp.status}. Verifique se o Access Token de Produção está correto.`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+          const userInfo = (await resp.json().catch(() => ({}))) as { nickname?: string; email?: string };
+          const acct = userInfo.nickname || userInfo.email || "Conta Mercado Pago";
+          const msg = isSandboxToken
+            ? `Conectado em modo TESTE (${acct}). Para cobrar Pix real no lançamento, troque pelo Access Token de Produção (APP_USR-...).`
+            : `Mercado Pago conectado em PRODUÇÃO (${acct})! Pix automático pronto para receber.`;
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+          return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch {
+          const msg = "Não foi possível conectar à API do Mercado Pago dentro do prazo.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "error", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
+
       const requiredFieldsMap: Record<string, Array<{ envKey: string; cfgKey: string }>> = {
         asaas: [{ envKey: "ASAAS_API_KEY", cfgKey: "api_key" }],
         mercado_pago: [{ envKey: "MERCADO_PAGO_ACCESS_TOKEN", cfgKey: "access_token" }],
