@@ -53,9 +53,78 @@ export interface ProposalAuditEvent {
   detail: string;
 }
 
+export type ProposalVisualTemplateId = 'modern' | 'executive' | 'creative' | 'tech' | 'luxury';
+export type ProposalContentPresetId = 'corporativa-premium' | 'rapida';
+
+export const VISUAL_PROPOSAL_TEMPLATES: Array<{
+  id: ProposalVisualTemplateId;
+  name: string;
+  preview: string;
+  gradient: string;
+}> = [
+  {
+    id: 'modern',
+    name: 'Moderno Minimalista',
+    preview: 'Design clean com contraste obsidiana',
+    gradient: 'linear-gradient(135deg, #18181b 0%, #e5484d 100%)',
+  },
+  {
+    id: 'executive',
+    name: 'Executivo Premium',
+    preview: 'Sofisticado e corporativo',
+    gradient: 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)',
+  },
+  {
+    id: 'creative',
+    name: 'Criativo Vibrante',
+    preview: 'Cores vibrantes e modernas',
+    gradient: 'linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%)',
+  },
+  {
+    id: 'tech',
+    name: 'Tech Startup',
+    preview: 'Visual SaaS escuro com destaque ciano',
+    gradient: 'linear-gradient(135deg, #0f172a 0%, #22d3ee 100%)',
+  },
+  {
+    id: 'luxury',
+    name: 'Luxury Brand',
+    preview: 'Editorial elegante com ouro champanhe',
+    gradient: 'linear-gradient(135deg, #1c1917 0%, #d4af37 100%)',
+  },
+];
+
+export const CONTENT_PROPOSAL_PRESETS: Array<{
+  id: ProposalContentPresetId;
+  name: string;
+  description: string;
+  showTimeline: boolean;
+  showDifferentials: boolean;
+  showFaq: boolean;
+}> = [
+  {
+    id: 'corporativa-premium',
+    name: 'Proposta Corporativa Premium',
+    description: 'Completa: escopo, entregáveis, diferenciais, cronograma e FAQ',
+    showTimeline: true,
+    showDifferentials: true,
+    showFaq: true,
+  },
+  {
+    id: 'rapida',
+    name: 'Proposta Rápida',
+    description: 'Direto ao ponto: escopo, entregáveis, valor e aceite em 1 tela',
+    showTimeline: false,
+    showDifferentials: true,
+    showFaq: false,
+  },
+];
+
 export interface ProposalRecord {
   id: string;
   generatedByAI: boolean;
+  templateId?: ProposalVisualTemplateId;
+  contentPreset?: ProposalContentPresetId;
   title: string;
   clientName: string;
   clientCompany: string;
@@ -73,6 +142,97 @@ export interface ProposalRecord {
   updatedAt: string;
   auditTrail: ProposalAuditEvent[];
   contract?: ContractRecord;
+}
+
+export function encodeProposalShareToken(proposal: ProposalRecord): string {
+  const compact = {
+    id: proposal.id,
+    tp: proposal.templateId ?? 'modern',
+    cp: proposal.contentPreset ?? 'corporativa-premium',
+    t: proposal.title,
+    cn: proposal.clientName,
+    cc: proposal.clientCompany,
+    ce: proposal.clientEmail,
+    s: proposal.scopeSummary,
+    d: proposal.deliverables.slice(0, 8),
+    inv: proposal.investmentLabel,
+    pt: proposal.paymentTerms,
+    tl: proposal.timeline,
+    vd: proposal.validityDays,
+    df: proposal.differentials.slice(0, 5),
+    v: proposal.version,
+  };
+  try {
+    const json = JSON.stringify(compact);
+    const bytes = new TextEncoder().encode(json);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch {
+    return proposal.id;
+  }
+}
+
+export function decodeProposalShareToken(token: string): ProposalRecord | null {
+  try {
+    const padded = token.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((token.length + 3) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
+    const c = JSON.parse(json) as Record<string, unknown>;
+    if (typeof c.t !== 'string' || !c.t.trim()) return null;
+    const now = new Date().toISOString();
+    return {
+      id: typeof c.id === 'string' ? c.id : `shared-${Date.now().toString(36)}`,
+      generatedByAI: false,
+      templateId: (typeof c.tp === 'string' ? c.tp : 'modern') as ProposalVisualTemplateId,
+      contentPreset: (typeof c.cp === 'string' ? c.cp : 'corporativa-premium') as ProposalContentPresetId,
+      title: c.t,
+      clientName: typeof c.cn === 'string' ? c.cn : 'Cliente',
+      clientCompany: typeof c.cc === 'string' ? c.cc : '',
+      clientEmail: typeof c.ce === 'string' ? c.ce : '',
+      scopeSummary: typeof c.s === 'string' ? c.s : '',
+      deliverables: Array.isArray(c.d) ? c.d.map(String) : [],
+      investmentLabel: typeof c.inv === 'string' ? c.inv : '',
+      paymentTerms: typeof c.pt === 'string' ? c.pt : '',
+      timeline: typeof c.tl === 'string' ? c.tl : '',
+      validityDays: typeof c.vd === 'number' ? c.vd : 7,
+      differentials: Array.isArray(c.df) ? c.df.map(String) : [],
+      status: 'Enviada',
+      version: typeof c.v === 'number' ? c.v : 1,
+      createdAt: now,
+      updatedAt: now,
+      auditTrail: [
+        {
+          id: 'ev-shared-open',
+          timestamp: now,
+          action: 'Link público visualizado',
+          actor: 'Cliente',
+          detail: 'Proposta aberta via link compartilhável CLauthor.',
+        },
+      ],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildProposalPublicLink(proposal: ProposalRecord, origin: string): string {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const token = encodeProposalShareToken(proposal);
+  return `${cleanOrigin}/p/${token}`;
+}
+
+export function buildProposalWhatsAppUrl(proposal: ProposalRecord, publicLink: string): string {
+  const greeting = proposal.clientName ? `Olá ${proposal.clientName}!` : 'Olá!';
+  const text = [
+    `${greeting} Segue a proposta comercial "${proposal.title}" (${proposal.investmentLabel}) preparada para ${proposal.clientCompany || 'você'}:`,
+    '',
+    publicLink,
+    '',
+    'Você pode revisar todos os detalhes, aceitar e assinar o contrato direto pelo celular.',
+  ].join('\n');
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 const STORAGE_KEY = 'clauthor_proposals_v1';

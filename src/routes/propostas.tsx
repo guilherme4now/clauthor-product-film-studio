@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import { useServerFn } from '@tanstack/react-start';
 import {
+  Check,
   CheckCircle2,
   Download,
   FileSignature,
   FileText,
   History,
+  Link2,
   Loader2,
+  MessageCircle,
   PenLine,
   Plus,
   Printer,
@@ -17,15 +20,22 @@ import {
 import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
 import { SignaturePad } from '@/components/proposals/signature-pad';
+import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
 import { supabase } from '@/lib/supabase';
 import {
   buildDefaultClauses,
+  buildProposalPublicLink,
+  buildProposalWhatsAppUrl,
+  CONTENT_PROPOSAL_PRESETS,
   convertProposalToContract,
   listProposals,
   saveProposal,
   signContractAsSignatory,
+  VISUAL_PROPOSAL_TEMPLATES,
   type ContractClause,
+  type ProposalContentPresetId,
   type ProposalRecord,
+  type ProposalVisualTemplateId,
 } from '@/lib/proposals/proposal-contract-store';
 import { generateProposalAndContractWithAI } from '@/lib/proposals/proposal-ai.functions';
 import {
@@ -56,6 +66,7 @@ function PropostasPage() {
   const [signingSignatoryId, setSigningSignatoryId] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [formError, setFormError] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // New proposal form
   const [clientName, setClientName] = useState('');
@@ -488,79 +499,136 @@ function PropostasPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => {
+                    if (typeof window === 'undefined') return;
+                    const link = buildProposalPublicLink(activeProposal, window.location.origin);
+                    navigator.clipboard?.writeText(link).catch(() => {});
+                    setCopiedLink(true);
+                    window.setTimeout(() => setCopiedLink(false), 2400);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.05] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.12]"
+                >
+                  {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Link2 className="h-3.5 w-3.5" />}
+                  {copiedLink ? 'Link copiado!' : 'Copiar link'}
+                </button>
+                <a
+                  href={
+                    typeof window !== 'undefined'
+                      ? buildProposalWhatsAppUrl(
+                          activeProposal,
+                          buildProposalPublicLink(activeProposal, window.location.origin),
+                        )
+                      : '#'
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" /> Enviar no WhatsApp
+                </a>
+                <button
+                  type="button"
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
                 >
-                  <Printer className="h-3.5 w-3.5" /> Imprimir / PDF
+                  <Printer className="h-3.5 w-3.5" /> PDF
                 </button>
                 <button
                   type="button"
                   onClick={handleExportJson}
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
                 >
-                  <Download className="h-3.5 w-3.5" /> Exportar JSON
+                  <Download className="h-3.5 w-3.5" /> JSON
                 </button>
               </div>
             </div>
 
             {detailTab === 'proposta' && (
-              <article className="mt-6 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 sm:p-8">
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.08] pb-6">
-                  <div>
+              <div className="mt-6 space-y-6">
+                {/* 7 Templates bar: 5 Visual Styles + 2 Content Presets */}
+                <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B0F] p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[#8E8E97]">
-                      Proposta Comercial · v{activeProposal.version}
+                      5 templates visuais + 2 modelos de conteúdo
                     </span>
-                    <h2 className="mt-2 font-[family-name:var(--font-sora)] text-2xl font-semibold text-white">
-                      {activeProposal.title}
-                    </h2>
-                    <p className="mt-1 text-xs text-[#8E8E97]">
-                      Preparada para <strong className="text-white">{activeProposal.clientName}</strong> ({activeProposal.clientCompany})
-                    </p>
+                    <span className="text-[11px] text-[#7A7A85]">
+                      O link compartilhado no WhatsApp abre exatamente no template escolhido
+                    </span>
                   </div>
-                  <div className="text-right">
-                    <div className="font-[family-name:var(--font-sora)] text-2xl font-semibold text-white">
-                      {activeProposal.investmentLabel}
-                    </div>
-                    <div className="mt-0.5 text-xs text-[#8E8E97]">{activeProposal.paymentTerms}</div>
+
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                    {VISUAL_PROPOSAL_TEMPLATES.map((tpl) => {
+                      const active = (activeProposal.templateId ?? 'modern') === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => {
+                            const updated = saveProposal({
+                              ...activeProposal,
+                              templateId: tpl.id as ProposalVisualTemplateId,
+                            });
+                            refreshAndSelect(updated);
+                          }}
+                          className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
+                            active
+                              ? 'border-white/60 bg-white/[0.08]'
+                              : 'border-white/[0.08] bg-[#07070A] hover:border-white/25'
+                          }`}
+                        >
+                          <span
+                            className="h-7 w-7 shrink-0 rounded-lg border border-white/15"
+                            style={{ background: tpl.gradient }}
+                          />
+                          <div className="min-w-0">
+                            <strong className="block truncate text-[11.5px] font-medium text-white">
+                              {tpl.name}
+                            </strong>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+                    {CONTENT_PROPOSAL_PRESETS.map((preset) => {
+                      const active =
+                        (activeProposal.contentPreset ?? 'corporativa-premium') === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            const updated = saveProposal({
+                              ...activeProposal,
+                              contentPreset: preset.id as ProposalContentPresetId,
+                            });
+                            refreshAndSelect(updated);
+                          }}
+                          className={`rounded-full border px-3.5 py-1.5 text-[11.5px] font-medium transition-colors ${
+                            active
+                              ? 'border-white bg-white text-[#050507]'
+                              : 'border-white/12 bg-white/[0.03] text-zinc-300 hover:text-white'
+                          }`}
+                        >
+                          {preset.name}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-                  <div>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Escopo</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-zinc-200">{activeProposal.scopeSummary}</p>
-                    <p className="mt-3 text-xs text-zinc-400">
-                      <strong className="text-zinc-200">Prazo estimado:</strong> {activeProposal.timeline} · Validade: {activeProposal.validityDays} dias
-                    </p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Entregáveis incluídos</h3>
-                    <ul className="mt-2 space-y-2 text-sm text-zinc-200">
-                      {activeProposal.deliverables.map((item) => (
-                        <li key={item} className="flex items-start gap-2">
-                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-6">
-                  <span className="text-xs text-[#8E8E97]">
-                    Aceite registrado com data e conversão direta para contrato editável.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleConvertToContract}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#E5484D] px-6 py-3 text-xs font-bold text-white hover:bg-[#d33a40]"
-                  >
-                    <FileSignature className="h-4 w-4" />
-                    {activeProposal.contract ? 'Abrir contrato' : 'Aceitar e converter em contrato'}
-                  </button>
-                </div>
-              </article>
+                {/* Live themed proposal */}
+                <ProposalTemplateRenderer
+                  proposal={activeProposal}
+                  actionLabel={
+                    activeProposal.contract
+                      ? 'Abrir contrato vinculado'
+                      : 'Aceitar e converter em contrato'
+                  }
+                  onPrimaryAction={handleConvertToContract}
+                />
+              </div>
             )}
 
             {detailTab === 'contrato' && (
