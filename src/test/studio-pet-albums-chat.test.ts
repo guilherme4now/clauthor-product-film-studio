@@ -24,8 +24,8 @@ import {
 import { resolveAdminTab } from '@/lib/admin/admin-metrics';
 
 describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => {
-  it('inclui 19 cenas exclusivas de pets (sem imagens repetidas) em public/images/pets com prompts para gato e cachorro', () => {
-    expect(BUILTIN_PET_SCENES).toHaveLength(19);
+  it('inclui 18 cenas exclusivas de pets (sem imagens repetidas) em public/images/pets com prompts para gato e cachorro', () => {
+    expect(BUILTIN_PET_SCENES).toHaveLength(18);
 
     const seenSrcs = new Set<string>();
     const seenIds = new Set<string>();
