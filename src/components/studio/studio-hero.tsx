@@ -380,7 +380,10 @@ export function StudioHero() {
                         <Sparkles className="h-3.5 w-3.5" /> Foto recebida em alta qualidade!
                       </div>
                       <p className="mt-1 text-sm font-semibold text-white sm:text-base">
-                        Vou gerar <span className="text-[#ff6b70]">15 fotos</span> do seu álbum de {activeOption.label}
+                        Vou gerar <span className="text-[#ff6b70]">15 fotos prontas para postar</span> do seu álbum de {activeOption.label}
+                      </p>
+                      <p className="mt-1 text-xs text-zinc-300">
+                        Apenas <strong className="text-white">R$ 50 no Pix</strong> (R$ 3,33/foto em 2K · pagamento único, sem mensalidade)
                       </p>
                       <button
                         type="button"
@@ -403,7 +406,7 @@ export function StudioHero() {
                     ) : (
                       <Sparkles className="h-4 w-4" />
                     )}
-                    Gerar minhas 15 fotos
+                    Gerar 15 postagens · R$ 50
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
@@ -418,10 +421,10 @@ export function StudioHero() {
           {/* Subtle trust footer inside card */}
           <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/[0.07] pt-4 text-[11.5px] text-zinc-400">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Conta rápida (WhatsApp ou E-mail + Senha)
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> 15 postagens por apenas R$ 50 no Pix
             </span>
             <span>·</span>
-            <span>15 cenários prontos em HD</span>
+            <span>R$ 3,33 por foto em 2K · Sem mensalidade</span>
             <span>·</span>
             <a href="#galeria" className="text-zinc-200 underline underline-offset-2 hover:text-white">
               Ver exemplos prontos ↓

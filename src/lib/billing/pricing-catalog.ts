@@ -185,16 +185,16 @@ export const SINGLE_ALBUM_OFFER: SingleAlbumOffer = {
   priceBrl: 50,
   priceCents: 5000,
   paymentMethod: "pix",
-  title: "Comprar somente o álbum",
+  title: "15 postagens prontas · Apenas R$ 50",
   priceLabel: "R$ 50,00",
-  badge: "Pagamento único via Pix · Sem mensalidade",
+  badge: "R$ 3,33 por foto · Pix único · Sem mensalidade",
   description:
-    "Quer apenas seu álbum? Sem problema! Desbloqueie suas 15 postagens com um pagamento único e continue de onde parou.",
-  ctaLabel: "Comprar somente o álbum",
+    "Libere seu álbum completo com 15 fotos prontas para postar em alta resolução (2K) pagando uma única vez no Pix.",
+  ctaLabel: "Liberar 15 postagens por R$ 50 no Pix",
   highlights: [
-    "15 postagens liberadas em alta resolução",
-    "Sem assinatura e sem renovação automática",
-    "Pagamento único via Pix",
+    "15 fotos prontas para postar em alta resolução (2K)",
+    "Apenas R$ 3,33 por foto — sem assinatura nem renovação",
+    "Pagamento único via Pix com liberação automática",
     "Continue exatamente de onde parou no seu álbum",
   ],
 };
