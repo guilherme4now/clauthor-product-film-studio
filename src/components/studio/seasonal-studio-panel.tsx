@@ -22,6 +22,7 @@ import {
   Share2,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Square,
   SquareStop,
   User,
@@ -429,6 +430,7 @@ export function SeasonalStudioPanel({
   initialAlbumId,
   onBackHome,
   onOpenReels,
+  onOpenAlbumOffer,
   onOpenVideoCredits,
   onActivityChange,
   externalCommand,
@@ -438,6 +440,7 @@ export function SeasonalStudioPanel({
   initialAlbumId?: string | null;
   onBackHome?: () => void;
   onOpenReels?: () => void;
+  onOpenAlbumOffer?: () => void;
   onOpenVideoCredits?: () => void;
   onActivityChange?: (activity: StudioWorkspaceActivity) => void;
   externalCommand?: { id: number; text: string };
@@ -1142,69 +1145,117 @@ export function SeasonalStudioPanel({
     guideTo('darkroom', true);
 
     onCommandReply?.(
-      `Passo 3 em andamento · Revelando ${finalQueue.length} cenas do "${activeAlbum?.title ?? 'Álbum'}" em **${batchSpec.label}** em paralelo…`,
+      `Passo 3 em andamento · Revelando a 1ª foto do "${activeAlbum?.title ?? 'Álbum'}" em **${batchSpec.label}**…`,
     );
 
-    let nextIndex = 0;
     let completedCount = 0;
     let succeededCount = 0;
+    let stoppedAtFreePreview = false;
 
-    const worker = async () => {
-      while (!abortPackRef.current) {
-        const myIndex = nextIndex++;
-        if (myIndex >= finalQueue.length) break;
-        const scene = finalQueue[myIndex];
+    // Step A: Always reveal the 1st scene first so unpaid users get 1 instant real watermarked
+    // preview (saving 93% of AI credits) before choosing to unlock all 15 clean 2K posts via Pix.
+    const firstScene = finalQueue[0];
+    setDarkroomSlots((prev) =>
+      prev.map((slot, idx) => (idx === 0 ? { ...slot, status: 'rendering' } : slot)),
+    );
+    const firstResult = await executeSceneSwap(
+      firstScene,
+      base64,
+      mime,
+      previewUrl,
+      batchFormat,
+      { silentBusy: true },
+    );
+    completedCount = 1;
+    if (firstResult.artwork) succeededCount = 1;
+    setDarkroomSlots((prev) =>
+      prev.map((slot, idx) =>
+        idx === 0
+          ? {
+              ...slot,
+              status: firstResult.artwork ? 'done' : 'error',
+              artworkId: firstResult.artwork?.id,
+              imageUrl: firstResult.artwork?.imageUrl,
+            }
+          : slot,
+      ),
+    );
+    setPackProgress({
+      current: 1,
+      total: firstResult.artwork?.watermarked ? 1 : finalQueue.length,
+      currentTitle: firstScene.title,
+    });
 
-        setDarkroomSlots((prev) =>
-          prev.map((slot, idx) => (idx === myIndex ? { ...slot, status: 'rendering' } : slot)),
-        );
+    if (firstResult.fatalGatewayError) {
+      abortPackRef.current = true;
+    } else if (firstResult.artwork?.watermarked) {
+      stoppedAtFreePreview = true;
+    } else if (finalQueue.length > 1 && !abortPackRef.current) {
+      // Paid account: continue revealing the remaining 14 scenes in parallel
+      let nextIndex = 1;
+      const worker = async () => {
+        while (!abortPackRef.current) {
+          const myIndex = nextIndex++;
+          if (myIndex >= finalQueue.length) break;
+          const scene = finalQueue[myIndex];
 
-        const { artwork: created, fatalGatewayError } = await executeSceneSwap(
-          scene,
-          base64,
-          mime,
-          previewUrl,
-          batchFormat,
-          { silentBusy: true },
-        );
+          setDarkroomSlots((prev) =>
+            prev.map((slot, idx) => (idx === myIndex ? { ...slot, status: 'rendering' } : slot)),
+          );
 
-        if (fatalGatewayError) {
-          abortPackRef.current = true;
+          const { artwork: created, fatalGatewayError } = await executeSceneSwap(
+            scene,
+            base64,
+            mime,
+            previewUrl,
+            batchFormat,
+            { silentBusy: true },
+          );
+
+          if (fatalGatewayError) {
+            abortPackRef.current = true;
+          }
+
+          completedCount++;
+          if (created) succeededCount++;
+
+          setDarkroomSlots((prev) =>
+            prev.map((slot, idx) =>
+              idx === myIndex
+                ? {
+                    ...slot,
+                    status: created ? 'done' : 'error',
+                    artworkId: created?.id,
+                    imageUrl: created?.imageUrl,
+                  }
+                : slot,
+            ),
+          );
+          setPackProgress({
+            current: completedCount,
+            total: finalQueue.length,
+            currentTitle: scene.title,
+          });
         }
+      };
 
-        completedCount++;
-        if (created) succeededCount++;
-
-        setDarkroomSlots((prev) =>
-          prev.map((slot, idx) =>
-            idx === myIndex
-              ? {
-                  ...slot,
-                  status: created ? 'done' : 'error',
-                  artworkId: created?.id,
-                  imageUrl: created?.imageUrl,
-                }
-              : slot,
-          ),
-        );
-        setPackProgress({
-          current: completedCount,
-          total: finalQueue.length,
-          currentTitle: scene.title,
-        });
-      }
-    };
-
-    const workerCount = Math.min(BATCH_CONCURRENCY, finalQueue.length);
-    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      const workerCount = Math.min(BATCH_CONCURRENCY, finalQueue.length - 1);
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    }
 
     setPackProgress(null);
     setDarkroomSlots([]);
     if (succeededCount > 0) {
       guideTo('results', true);
-      onCommandReply?.(
-        `### Álbum pronto em ${batchSpec.label}\n${succeededCount} de ${finalQueue.length} fotos reveladas no palco acima.\n1. Arraste o comparador **Antes / Depois** para conferir os detalhes.\n2. Navegue pelas miniaturas ou amplie em tela cheia.\n3. Clique em **Baixar todas (.ZIP)** para salvar todas juntas.`,
-      );
+      if (stoppedAtFreePreview) {
+        onCommandReply?.(
+          `### Sua 1ª prévia real em 2K ficou pronta!\nConfira o resultado acima com marca d’água de prévia.\n\nGostou da fidelidade? Clique em **Liberar 15 postagens · R$ 50 no Pix** logo abaixo da foto para gerar e baixar todo o álbum completo em 2K limpo (R$ 3,33/foto · sem mensalidade).`,
+        );
+      } else {
+        onCommandReply?.(
+          `### Álbum pronto em ${batchSpec.label}\n${succeededCount} de ${finalQueue.length} fotos reveladas no palco acima.\n1. Arraste o comparador **Antes / Depois** para conferir os detalhes.\n2. Navegue pelas miniaturas ou amplie em tela cheia.\n3. Clique em **Baixar todas (.ZIP)** para salvar todas juntas.`,
+        );
+      }
     }
   };
 
@@ -1362,8 +1413,9 @@ export function SeasonalStudioPanel({
 
   const handleDownloadFormatted = async (art: GeneratedArtwork, targetFormat: StudioOutputFormat) => {
     if (art.watermarked) {
-      setErrorMsg('Esta é uma prévia protegida. Assine um plano ou libere o álbum para baixar sem marca d’água.');
-      onOpenVideoCredits?.();
+      setErrorMsg('Esta é sua prévia protegida. Libere as 15 postagens em 2K sem marca d’água por R$ 50 no Pix.');
+      if (onOpenAlbumOffer) onOpenAlbumOffer();
+      else onOpenVideoCredits?.();
       return;
     }
     const key = `${art.id}-${targetFormat}`;
@@ -1382,8 +1434,9 @@ export function SeasonalStudioPanel({
   const handleDownloadAllArts = async () => {
     if (generatedResults.length === 0) return;
     if (hasWatermarkedResults) {
-      setErrorMsg('Suas prévias estão protegidas com marca d’água. Faça upgrade ou libere o álbum para baixar o .ZIP em HD limpo.');
-      onOpenVideoCredits?.();
+      setErrorMsg('Gostou da prévia? Libere as 15 postagens completas em 2K sem marca d’água por R$ 50 no Pix.');
+      if (onOpenAlbumOffer) onOpenAlbumOffer();
+      else onOpenVideoCredits?.();
       return;
     }
     const formatsToExport: StudioOutputFormat[] = deliverAllFormats
@@ -2477,6 +2530,48 @@ export function SeasonalStudioPanel({
                             </span>
                           </button>
                         )}
+                        {focusedArt.watermarked && (
+                          <div
+                            style={{
+                              marginTop: 12,
+                              padding: '14px 16px',
+                              borderRadius: 16,
+                              background: 'linear-gradient(135deg, rgba(229,72,77,0.16), rgba(14,14,18,0.92))',
+                              border: '1px solid rgba(229,72,77,0.42)',
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 12,
+                            }}
+                          >
+                            <div style={{ minWidth: 210, flex: '1 1 240px' }}>
+                              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#ffffff' }}>
+                                Gostou da sua prévia real? Libere as 15 postagens em 2K sem marca d&apos;água
+                              </div>
+                              <div style={{ fontSize: 11.5, color: 'rgba(244,244,245,0.78)', marginTop: 3 }}>
+                                Apenas <strong style={{ color: '#fff' }}>R$ 50 no Pix</strong> (R$ 3,33/foto · sem mensalidade) · Garantia de fidelidade: não ficou igualzinho? Refazemos grátis.
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="ds-btn ds-btn-primary ds-btn-sm"
+                              onClick={() => (onOpenAlbumOffer ? onOpenAlbumOffer() : onOpenVideoCredits?.())}
+                              style={{
+                                background: '#E5484D',
+                                color: '#fff',
+                                border: 'none',
+                                padding: '10px 18px',
+                                borderRadius: 999,
+                                fontWeight: 700,
+                                fontSize: 12.5,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              <Sparkles size={13} /> Liberar 15 postagens · R$ 50 no Pix
+                            </button>
+                          </div>
+                        )}
                         <div className="seas-cinema-nav-row">
                           <button
                             type="button"
@@ -3214,7 +3309,7 @@ export function SeasonalStudioPanel({
                     >
                       <Download size={13} />{' '}
                       {currentLbArt.watermarked
-                        ? 'Desbloquear em HD limpo'
+                        ? 'Liberar 15 fotos · R$ 50 no Pix'
                         : `Baixar em HD (${lbSpec.shortLabel})`}
                     </button>
                   </div>

@@ -1741,6 +1741,7 @@ function SpaceContent() {
                           initialAlbumId={activeStudioAlbumId}
                           onBackHome={() => setView('home')}
                           onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
+                          onOpenAlbumOffer={() => setPostAlbumOfferOpen(true)}
                           onOpenVideoCredits={() => {
                             setAccountInitialTab('tokens');
                             setView('account');

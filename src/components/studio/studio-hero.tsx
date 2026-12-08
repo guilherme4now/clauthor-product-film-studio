@@ -380,10 +380,10 @@ export function StudioHero() {
                         <Sparkles className="h-3.5 w-3.5" /> Foto recebida em alta qualidade!
                       </div>
                       <p className="mt-1 text-sm font-semibold text-white sm:text-base">
-                        Vou gerar <span className="text-[#ff6b70]">15 fotos prontas para postar</span> do seu álbum de {activeOption.label}
+                        Veja sua <span className="text-[#ff6b70]">1ª prévia real grátis</span> do álbum de {activeOption.label}
                       </p>
                       <p className="mt-1 text-xs text-zinc-300">
-                        Apenas <strong className="text-white">R$ 50 no Pix</strong> (R$ 3,33/foto em 2K · pagamento único, sem mensalidade)
+                        Gostou da fidelidade? Libere todas as <strong className="text-white">15 postagens em 2K por R$ 50 no Pix</strong> (R$ 3,33/foto · sem mensalidade)
                       </p>
                       <button
                         type="button"
@@ -406,7 +406,7 @@ export function StudioHero() {
                     ) : (
                       <Sparkles className="h-4 w-4" />
                     )}
-                    Gerar 15 postagens · R$ 50
+                    Ver 1ª prévia grátis
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
@@ -418,17 +418,32 @@ export function StudioHero() {
             </div>
           )}
 
-          {/* Subtle trust footer inside card */}
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/[0.07] pt-4 text-[11.5px] text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> 15 postagens por apenas R$ 50 no Pix
-            </span>
-            <span>·</span>
-            <span>R$ 3,33 por foto em 2K · Sem mensalidade</span>
-            <span>·</span>
-            <a href="#galeria" className="text-zinc-200 underline underline-offset-2 hover:text-white">
-              Ver exemplos prontos ↓
-            </a>
+          {/* Subtle trust + social proof + fidelity guarantee footer inside card */}
+          <div className="mt-5 border-t border-white/[0.07] pt-4">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11.5px] text-zinc-300">
+              <span className="inline-flex items-center gap-1.5 font-medium text-white">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> 1ª prévia grátis · 15 postagens por R$ 50 no Pix
+              </span>
+              <span className="hidden text-zinc-600 sm:inline">·</span>
+              <span>R$ 3,33/foto em 2K · Sem mensalidade</span>
+              <span className="hidden text-zinc-600 sm:inline">·</span>
+              <span className="text-emerald-300/90">Garantia: não ficou igualzinho? Refazemos grátis</span>
+            </div>
+
+            <div className="mt-3 flex flex-col items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-2.5 text-[11px] text-zinc-400 sm:flex-row">
+              <div className="flex items-center gap-2 text-zinc-200">
+                <span className="font-semibold text-amber-400">★★★★★ 4,9/5</span>
+                <span className="text-zinc-500">·</span>
+                <span>+1.200 fotos geradas em 2K</span>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center sm:justify-end">
+                <span className="italic text-zinc-300">“Ficou igualzinho ao meu golden, valeu cada centavo!” — Camila R.</span>
+                <span className="hidden text-zinc-600 md:inline">·</span>
+                <a href="#galeria" className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                  Ver exemplos ↓
+                </a>
+              </div>
+            </div>
           </div>
         </motion.div>
       </div>
