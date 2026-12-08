@@ -129,9 +129,13 @@ const AdVideoStudio = lazy(() =>
 const KnowledgeLibraryPanel = lazy(() =>
   import('@/components/space/knowledge-library-panel').then((m) => ({ default: m.KnowledgeLibraryPanel }))
 );
+const ProposalsWorkspace = lazy(() =>
+  import('@/routes/propostas').then((m) => ({ default: m.ProposalsWorkspace }))
+);
 
 type View =
   | 'home'
+  | 'propostas'
   | 'ad-video'
   | 'library'
   | 'studio'
@@ -171,6 +175,7 @@ const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Esc
 
 const VIEWS: View[] = [
   'home',
+  'propostas',
   'ad-video',
   'library',
   'studio',
@@ -1443,6 +1448,7 @@ function SpaceContent() {
   const legalTeam = allTeams.find((t) => t.id === 'squad-juridico');
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
+    propostas: 'Propostas & Contratos',
     'ad-video': 'Vídeo Publicitário',
     library: 'Biblioteca de Conhecimento',
     studio: 'Estúdio de Álbuns',
@@ -2245,6 +2251,13 @@ function SpaceContent() {
 
             </div>
             </AgentWorkspaceLayout>
+          )}
+
+          {/* ── Propostas & Contratos nativo dentro do painel /space ── */}
+          {view === 'propostas' && (
+            <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Propostas &amp; Contratos…</p></div>}>
+              <ProposalsWorkspace embedded />
+            </Suspense>
           )}
 
           {/* ── Biblioteca de Conhecimento (RAG, Produtos, Marcas & Documentos) ── */}

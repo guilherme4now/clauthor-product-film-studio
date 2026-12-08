@@ -63,6 +63,10 @@ export const Route = createFileRoute('/propostas')({
 });
 
 function PropostasPage() {
+  return <ProposalsWorkspace embedded={false} />;
+}
+
+export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean }) {
   const generateAI = useServerFn(generateProposalAndContractWithAI);
   const sendInviteEmail = useServerFn(sendProposalInviteEmail);
   const [proposals, setProposals] = useState<ProposalRecord[]>([]);
@@ -327,10 +331,10 @@ function PropostasPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050507] text-[#F5F5F7]">
-      <Navbar />
+    <div className={embedded ? 'text-[#F5F5F7]' : 'min-h-screen bg-[#050507] text-[#F5F5F7]'}>
+      {!embedded && <Navbar />}
 
-      <main className="mx-auto max-w-6xl px-5 pb-24 pt-28 sm:px-8">
+      <main className={embedded ? 'mx-auto max-w-6xl px-1 pb-12 pt-2 sm:px-3' : 'mx-auto max-w-6xl px-5 pb-24 pt-28 sm:px-8'}>
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-6">
           <div className="max-w-2xl">
@@ -1007,7 +1011,7 @@ function PropostasPage() {
         )}
       </main>
 
-      <Footer />
+      {!embedded && <Footer />}
 
       <QuickAccountModal
         open={showQuickAuth}

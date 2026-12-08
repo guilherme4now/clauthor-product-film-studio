@@ -174,21 +174,6 @@ export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
     isBuiltIn: true,
   },
   {
-    id: 'pet-familia-pijama-gato',
-    title: 'Noite de Natal em Família',
-    alt: 'Pet com gorro de Papai Noel no centro de uma família sorridente usando pijamas xadrez vermelho diante da árvore iluminada e lareira.',
-    src: '/images/pets/pet-familia-pijama-gato.jpg',
-    swapPrompt:
-      'Replace ONLY the fluffy cream cat in the center of Image 1 with the exact pet (cat or dog) from Image 2, resting lovingly between the smiling children on the cozy rug while wearing the red velvet Santa hat with white plush trim. Preserve 100% of the uploaded pet’s species, coat color, markings, eyes, ears and proportions naturally so the children’s hands rest gently against its fur. Keep the entire smiling family in matching red plaid pajamas, the glowing Christmas tree, warm fireplace and golden cozy holiday ambiance of Image 1 completely intact.',
-    subjectType: 'pet',
-    petSpecies: 'both',
-    referenceSpecies: 'cat',
-    categories: ['Pets', 'Natal', 'Família'],
-    width: 1024,
-    height: 571,
-    isBuiltIn: true,
-  },
-  {
     id: 'pet-papai-noel-presentes',
     title: 'Pequeno Papai Noel · Presentes',
     alt: 'Pet vestido com roupinha completa de Papai Noel e gorro ao lado de saco de juta transbordando presentes, cortina vermelha e luzes bokeh com neve.',

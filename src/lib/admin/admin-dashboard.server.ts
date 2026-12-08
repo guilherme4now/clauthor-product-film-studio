@@ -1059,14 +1059,18 @@ export async function setAdminUserRole(
     if (insErr) return { ok: false, error: "Não foi possível promover a conta a admin." };
   }
 
-  await admin.from("audit_logs").insert({
-    profile_id: targetUserId,
-    actor_id: callerUserId,
-    event: makeAdmin ? "admin_promoted" : "admin_demoted",
-    detail: makeAdmin
-      ? "Conta promovida a administrador via user_roles."
-      : "Permissão de administrador revogada via user_roles.",
-  });
+  try {
+    await admin.from("audit_logs").insert({
+      profile_id: targetUserId,
+      actor_id: callerUserId,
+      event: makeAdmin ? "admin_promoted" : "admin_demoted",
+      detail: makeAdmin
+        ? "Conta promovida a administrador via user_roles."
+        : "Permissão de administrador revogada via user_roles.",
+    });
+  } catch {
+    // non-blocking audit log
+  }
 
   return { ok: true, role: makeAdmin ? "admin" : "member" };
 }
@@ -1095,12 +1099,16 @@ export async function updateAdminCustomerProfile(
     .eq("id", input.targetUserId);
   if (error) return { ok: false, error: "Não foi possível atualizar os dados cadastrais." };
 
-  await admin.from("audit_logs").insert({
-    profile_id: input.targetUserId,
-    actor_id: callerUserId,
-    event: "admin_profile_updated",
-    detail: `Dados atualizados: ${input.fullName.trim()} / ${input.companyName.trim() || "—"}.`,
-  });
+  try {
+    await admin.from("audit_logs").insert({
+      profile_id: input.targetUserId,
+      actor_id: callerUserId,
+      event: "admin_profile_updated",
+      detail: `Dados atualizados: ${input.fullName.trim()} / ${input.companyName.trim() || "—"}.`,
+    });
+  } catch {
+    // non-blocking audit log
+  }
   return { ok: true };
 }
 
@@ -1128,14 +1136,18 @@ export async function setAdminCustomerSuspension(
     return { ok: false, error: `Falha ao atualizar status da conta: ${error.message}` };
   }
 
-  await admin.from("audit_logs").insert({
-    profile_id: targetUserId,
-    actor_id: callerUserId,
-    event: suspended ? "admin_account_suspended" : "admin_account_reactivated",
-    detail: suspended
-      ? "Conta suspensa (bloqueada no Auth) pelo administrador."
-      : "Conta reativada (desbloqueada no Auth) pelo administrador.",
-  });
+  try {
+    await admin.from("audit_logs").insert({
+      profile_id: targetUserId,
+      actor_id: callerUserId,
+      event: suspended ? "admin_account_suspended" : "admin_account_reactivated",
+      detail: suspended
+        ? "Conta suspensa (bloqueada no Auth) pelo administrador."
+        : "Conta reativada (desbloqueada no Auth) pelo administrador.",
+    });
+  } catch {
+    // non-blocking audit log
+  }
 
   return { ok: true, suspended };
 }
@@ -1158,12 +1170,16 @@ export async function sendAdminCustomerPasswordReset(
     return { ok: false, error: error?.message || "Não foi possível gerar link de redefinição." };
   }
 
-  await admin.from("audit_logs").insert({
-    profile_id: targetUserId,
-    actor_id: callerUserId,
-    event: "admin_password_reset_generated",
-    detail: `Link de recuperação de senha gerado para ${email.trim()}.`,
-  });
+  try {
+    await admin.from("audit_logs").insert({
+      profile_id: targetUserId,
+      actor_id: callerUserId,
+      event: "admin_password_reset_generated",
+      detail: `Link de recuperação de senha gerado para ${email.trim()}.`,
+    });
+  } catch {
+    // non-blocking audit log
+  }
 
   return { ok: true, recoveryLink: data.properties.action_link };
 }
@@ -1184,12 +1200,16 @@ export async function deleteAdminCustomerAccount(
   }
 
   const admin = createServiceClient();
-  await admin.from("audit_logs").insert({
-    profile_id: callerUserId,
-    actor_id: callerUserId,
-    event: "admin_account_deleted",
-    detail: `Conta ${targetUserId} excluída permanentemente pelo administrador.`,
-  });
+  try {
+    await admin.from("audit_logs").insert({
+      profile_id: callerUserId,
+      actor_id: callerUserId,
+      event: "admin_account_deleted",
+      detail: `Conta ${targetUserId} excluída permanentemente pelo administrador.`,
+    });
+  } catch {
+    // non-blocking audit log
+  }
 
   const { error } = await admin.auth.admin.deleteUser(targetUserId);
   if (error) {

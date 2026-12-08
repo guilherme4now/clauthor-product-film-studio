@@ -76,7 +76,7 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-  { label: 'Propostas', href: '/propostas', icon: FileSignature },
+  { label: 'Propostas', href: '/space?view=propostas', icon: FileSignature },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
   { label: 'Histórico', href: '/space?view=history', icon: History },
@@ -94,7 +94,7 @@ const SIDEBAR_NEWS = [
   {
     tag: 'PETS',
     title: 'Álbum de Pets',
-    desc: 'Seu gato ou cachorro em 9 cenários exclusivos de estúdio.',
+    desc: 'Seu gato ou cachorro em cenários exclusivos de estúdio.',
     href: '/space?view=studio&album=album-pets',
     thumb: '/images/pets/pet-bengalas-neve-cachorro.jpg',
   },
@@ -111,6 +111,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
   if (pathname === '/admin') {
     const tabLabels: Record<string, string> = {
       dashboard: 'Painel',
+      growth: 'Crescimento & Retenção',
       accounts: 'Clientes',
       subs: 'Clientes',
       payments: 'Clientes',
@@ -130,6 +131,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
   if (pathname === '/space') {
     const viewLabels: Record<string, string> = {
       home: 'Chat',
+      propostas: 'Propostas & Contratos',
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',
