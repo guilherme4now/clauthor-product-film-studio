@@ -70,7 +70,7 @@ export async function saveGlobalBrandKit(kit: GlobalBrandKit, userId?: string): 
         instagram_handle: kit.handle,
         signature_text: kit.handle,
         default_cta: kit.defaultCta,
-        colors: { primary: kit.primaryColor, secondary: '#111111', text: '#ffffff' } as unknown as Json,
+        colors: { primary: kit.primaryColor, secondary: '#111111', text: '#ffffff' } as NonNullable<Json>,
         auto_apply: true,
         signature_position: 'top-right',
       });

@@ -99,7 +99,7 @@ export async function loadLatestCampaign(draftId: string): Promise<Campaign | nu
     .limit(1)
     .maybeSingle();
   if (error) throw new Error("Não foi possível carregar o vídeo deste rascunho.");
-  return data ? toCampaign(data as CampaignRow) : null;
+  return data ? toCampaign(data as unknown as CampaignRow) : null;
 }
 
 async function readFunctionError(error: unknown): Promise<string> {
