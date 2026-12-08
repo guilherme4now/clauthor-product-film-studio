@@ -163,6 +163,7 @@ export interface ClientSignatureProof {
   signerDocument: string;
   signerEmail: string;
   signatureDataUrl: string;
+  rubrica?: string;
   signedHash: string;
   signedAt: string;
   userAgent: string;

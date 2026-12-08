@@ -189,6 +189,30 @@ export function ProposalTemplateRenderer({
         </div>
       </div>
 
+      {/* Executive KPI Summary Strip */}
+      <div
+        className={`grid grid-cols-2 border-b sm:grid-cols-4 print:border-zinc-300 ${theme.divider}`}
+      >
+        {[
+          { label: 'Investimento', value: proposal.investmentLabel || 'Sob consulta' },
+          { label: 'Prazo estimado', value: proposal.timeline || 'A combinar' },
+          { label: 'Entregáveis', value: `${proposal.deliverables.length} itens inclusos` },
+          { label: 'Validade', value: `${proposal.validityDays} dias` },
+        ].map((metric, idx) => (
+          <div
+            key={metric.label}
+            className={`px-5 py-3.5 ${idx > 0 ? `border-l ${theme.divider}` : ''} print:border-zinc-300`}
+          >
+            <span className="block font-mono text-[10px] uppercase tracking-wider opacity-60">
+              {metric.label}
+            </span>
+            <strong className="mt-0.5 block text-xs font-semibold sm:text-[13px]">
+              {metric.value}
+            </strong>
+          </div>
+        ))}
+      </div>
+
       {/* Body */}
       <div className="space-y-8 p-6 sm:p-9">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2">

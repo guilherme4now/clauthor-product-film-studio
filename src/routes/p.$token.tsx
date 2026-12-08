@@ -94,7 +94,7 @@ function PublicProposalPage() {
     (cleanDocDigits.length === 11 || cleanDocDigits.length === 14) &&
     acceptedLegalTerms;
 
-  const handleConfirmSignature = async (dataUrl: string) => {
+  const handleConfirmSignature = async (dataUrl: string, rubrica?: string) => {
     if (!canSign) return;
     const now = new Date().toISOString();
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
@@ -106,6 +106,7 @@ function PublicProposalPage() {
         signerName: signerName.trim(),
         signerDocument: signerDocument.trim(),
         signerEmail: signerEmail.trim(),
+        rubrica: rubrica ?? '',
         investment: proposal.investmentLabel,
         clauses,
         signedAt: now,
@@ -118,6 +119,7 @@ function PublicProposalPage() {
       signerDocument: signerDocument.trim(),
       signerEmail: signerEmail.trim(),
       signatureDataUrl: dataUrl,
+      rubrica,
       signedHash: hash,
       signedAt: now,
       userAgent,
@@ -247,7 +249,7 @@ function PublicProposalPage() {
               <SignaturePad
                 signerName={signerName.trim()}
                 onCancel={() => setStep('proposal')}
-                onConfirm={(dataUrl) => void handleConfirmSignature(dataUrl)}
+                onConfirm={(dataUrl, rubrica) => void handleConfirmSignature(dataUrl, rubrica)}
               />
             ) : (
               <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-5 text-center text-xs text-zinc-400 print:hidden">
@@ -267,7 +269,7 @@ function PublicProposalPage() {
             <p className="mt-2 text-sm text-zinc-300 print:text-zinc-700">
               Assinatura registrada em <strong>{new Date(proof.signedAt).toLocaleString('pt-BR')}</strong> por{' '}
               <strong className="text-white print:text-black">{proof.signerName}</strong> (CPF/CNPJ:{' '}
-              {proof.signerDocument}).
+              {proof.signerDocument}){proof.rubrica ? ` · Rubrica: ${proof.rubrica}` : ''}.
             </p>
             <p className="mt-1 text-xs text-zinc-400 print:text-zinc-600">
               {proposal.title} · {proposal.investmentLabel}
@@ -279,7 +281,7 @@ function PublicProposalPage() {
                 <img
                   src={proof.signatureDataUrl}
                   alt="Assinatura confirmada"
-                  className="h-20 w-auto rounded-xl border border-white/15 bg-white p-2 print:border-zinc-300"
+                  className="h-24 w-auto rounded-xl border border-white/15 bg-white p-2 print:border-zinc-300"
                 />
               </div>
             )}
@@ -342,6 +344,9 @@ function PublicProposalPage() {
                         {copiedPix ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                         {copiedPix ? 'Código Pix copiado!' : 'Copiar Pix Copia e Cola'}
                       </button>
+                      <p className="text-[10.5px] text-zinc-500">
+                        Pagamento direto ao emissor (sem intermediação). Confira o nome do recebedor no app do seu banco antes de confirmar.
+                      </p>
                     </div>
                   </div>
                 </div>
