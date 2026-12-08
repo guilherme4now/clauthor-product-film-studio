@@ -329,8 +329,8 @@ export const integrationRegistry: IntegrationDef[] = [
     fields: [
       { key: 'api_url', label: 'EVOLUTION_API_URL', type: 'url', required: true, placeholder: 'https://evolution-clauthor.g8prospect.com', helpText: 'URL base do servidor Evolution API, sem / no final.', isSecret: false },
       { key: 'api_key', label: 'EVOLUTION_API_KEY', type: 'password', required: true, placeholder: 'Global API Key da Evolution', helpText: 'Global API Key do servidor Evolution. Fica restrita ao backend.', isSecret: true },
-      { key: 'instance', label: 'EVOLUTION_INSTANCE (opcional)', type: 'text', required: false, placeholder: 'clauthor', helpText: 'Opcional: se deixar vazio, o teste lista todas as instâncias do servidor.', isSecret: false },
-      { key: 'webhook_url', label: 'EVOLUTION_WEBHOOK_URL (opcional)', type: 'url', required: false, placeholder: 'https://clauthor.com/api/public/evolution/webhook?token=SEU_SEGREDO', helpText: 'Opcional: endpoint público com ?token= para receber eventos do WhatsApp.', isSecret: false },
+      { key: 'instance', label: 'EVOLUTION_INSTANCE (deixe vazio no SaaS)', type: 'text', required: false, placeholder: 'Deixe vazio (cada cliente cria a própria instância)', helpText: 'Deixe vazio no modo SaaS. Só preencha se quiser testar uma instância fixa já existente no servidor.', isSecret: false },
+      { key: 'webhook_url', label: 'EVOLUTION_WEBHOOK_URL (opcional)', type: 'url', required: false, placeholder: 'Deixe vazio (gerado automaticamente via EVOLUTION_WEBHOOK_SECRET)', helpText: 'Opcional: se preencher manualmente, use ?token=SEU_SEGREDO (nunca ?secret= vazio).', isSecret: false },
     ],
     envVars: ['EVOLUTION_API_URL', 'EVOLUTION_INSTANCE', 'EVOLUTION_API_KEY', 'EVOLUTION_WEBHOOK_URL'],
     edgeFunction: 'manage-integration',

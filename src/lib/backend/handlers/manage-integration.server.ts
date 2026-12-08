@@ -150,6 +150,18 @@ export async function handler(req: Request): Promise<Response> {
           });
           const stateBody = await stateResponse.text();
           if (!stateResponse.ok) {
+            if (stateResponse.status === 404) {
+              const listCheck = await fetch(`${apiUrl}/instance/fetchInstances`, {
+                headers,
+                signal: AbortSignal.timeout(10000),
+              });
+              if (listCheck.ok) {
+                const msg = `Servidor Evolution API está online e a API Key está válida! Porém a instância "${instance}" não existe. No modo SaaS (cada cliente cria sua própria instância no QR Code), apague o campo EVOLUTION_INSTANCE e deixe vazio.`;
+                await markIntegrationConfigured(integrationId);
+                await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+                return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+              }
+            }
             const msg = `Evolution API respondeu ${stateResponse.status} ao consultar a instância ${instance}.`;
             await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
             return new Response(JSON.stringify({ success: false, message: msg, providerResponse: stateBody.slice(0, 500) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
