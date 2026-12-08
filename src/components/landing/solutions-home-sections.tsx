@@ -1,10 +1,65 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, ArrowUpRight, Check, Play } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Play, Sparkles } from 'lucide-react';
 import Link from '@/lib/next-compat/link';
+import { useRouter } from '@/lib/next-compat/navigation';
 import { SOLUTIONS_CATALOG } from '@/lib/solutions/solutions-catalog';
 
-const EASE_APPLE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const EASE_CLAY: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+const CLAY_PROMPT_PRESETS = [
+  { label: 'Criar 15 fotos 2K do meu produto', href: '/estudio' },
+  { label: 'Gerar proposta + contrato com Pix direto', href: '/propostas' },
+  { label: 'Planejar 30 dias de conteúdo para Instagram', href: '/solucoes' },
+  { label: 'Abrir meu time de IA agora', href: '/space' },
+];
+
+const CLAY_PRODUCT_TABS = [
+  {
+    id: 'estudio',
+    label: 'Estúdio 2K',
+    eyebrow: 'FOTOGRAFIA COMERCIAL COM IA',
+    title: 'Transforme 1 foto do celular em 15 fotos de estúdio.',
+    desc: 'Fidelidade absoluta ao seu produto real. Teste a 1ª prévia gratuitamente e desbloqueie o álbum completo pronto para vender.',
+    href: '/estudio',
+    cta: 'Abrir Estúdio 2K',
+    metrics: ['1ª prévia grátis', '15 fotos em 2K', 'Pix R$ 50 sem mensalidade'],
+    kind: 'studio' as const,
+  },
+  {
+    id: 'propostas',
+    label: 'Propostas & Contratos',
+    eyebrow: 'FECHAMENTO COMERCIAL EM 1 CLIQUE',
+    title: 'Crie propostas, envie no WhatsApp e receba Pix direto após assinatura.',
+    desc: 'IA redige proposta + 6 cláusulas jurídicas, 7 templates visuais, assinatura cursiva com rubrica, SHA-256 e QR Code Pix direto na sua conta (0% taxa).',
+    href: '/propostas',
+    cta: 'Criar proposta agora',
+    metrics: ['7 templates visuais', 'Assinatura cursiva + SHA-256', 'Pix direto 0% taxa'],
+    kind: 'proposal' as const,
+  },
+  {
+    id: 'conteudo',
+    label: 'Conteúdo 30 Dias',
+    eyebrow: 'MARKETING & CALENDÁRIO EDITORIAL',
+    title: 'Calendário de 4 semanas, roteiros de Reels e legendas no tom da sua marca.',
+    desc: 'Sem prompts genéricos: o sistema aprende seu negócio uma vez e entrega peças prontas com sua aprovação antes de publicar.',
+    href: '/solucoes',
+    cta: 'Explorar soluções',
+    metrics: ['30 dias estruturados', 'Tom de voz da marca', 'Aprovação humana'],
+    kind: 'calendar' as const,
+  },
+  {
+    id: 'workspace',
+    label: 'Time de Agentes',
+    eyebrow: 'ORQUESTRAÇÃO EM TEMPO REAL',
+    title: 'Coordene agentes especialistas em um só painel com histórico auditável.',
+    desc: 'Do briefing ao artefato final: veja cada etapa, edite qualquer entrega, pause em 1 clique e exporte tudo livremente.',
+    href: '/space',
+    cta: 'Entrar no painel',
+    metrics: ['Controle humano total', 'Histórico versionado', 'Exportação livre'],
+    kind: 'workspace' as const,
+  },
+];
 
 const DEMO_STAGES = [
   {
@@ -12,7 +67,7 @@ const DEMO_STAGES = [
     num: '01',
     label: 'Briefing recebido',
     tag: 'Estruturado',
-    title: 'Objetivo, público, canal e prazo organizados em 10 campos editáveis.',
+    title: 'Objetivo, público, canal e prazo organizados em campos editáveis.',
     docName: 'briefing-estruturado.md',
     lines: [
       { k: 'Objetivo', v: 'Atrair agendamentos particulares no WhatsApp' },
@@ -133,153 +188,116 @@ const GOVERNANCE_SPECS = [
   },
 ];
 
-const QUICK_LAUNCH_OUTCOMES = [
-  {
-    id: 'estudio',
-    tag: 'Visual 2K',
-    title: 'Estúdio de Fotos',
-    desc: '15 fotos do seu produto em estúdio',
-    href: '/estudio',
-  },
-  {
-    id: 'propostas',
-    tag: 'Comercial',
-    title: 'Propostas & Contratos',
-    desc: 'Envie no WhatsApp com assinatura SHA-256',
-    href: '/propostas',
-  },
-  {
-    id: 'solucoes',
-    tag: 'Marketing',
-    title: 'Conteúdo 30 Dias',
-    desc: 'Calendário, Reels e legendas prontas',
-    href: '/solucoes',
-  },
-  {
-    id: 'space',
-    tag: 'Workspace',
-    title: 'Abrir meu Time',
-    desc: 'Converse e aprove entregas em tempo real',
-    href: '/space',
-  },
-];
-
 export function OutcomeHero() {
   const prefersReducedMotion = useReducedMotion();
-  const [hoveredDock, setHoveredDock] = useState<string | null>(null);
+  const router = useRouter();
+  const [promptInput, setPromptInput] = useState('');
+
+  const handlePromptSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = promptInput.trim().toLowerCase();
+    if (q.includes('proposta') || q.includes('contrato')) {
+      router.push('/propostas');
+    } else if (q.includes('foto') || q.includes('álbum') || q.includes('album') || q.includes('estúdio')) {
+      router.push('/estudio');
+    } else {
+      router.push('/space');
+    }
+  };
 
   return (
-    <section className="relative overflow-hidden bg-[#000000] px-5 pb-20 pt-20 sm:px-8 sm:pt-24 lg:pb-28">
-      {/* Subtle crimson studio halo behind the plush squad */}
-      <div
-        className="pointer-events-none absolute left-1/2 top-10 h-[440px] w-[760px] -translate-x-1/2 opacity-40"
-        style={{
-          background:
-            'radial-gradient(ellipse 55% 48% at 50% 42%, rgba(229,72,77,0.22), rgba(255,255,255,0.03) 50%, transparent 74%)',
-        }}
-        aria-hidden="true"
-      />
-
-      <div className="relative mx-auto max-w-5xl">
-        {/* Seamless Hero Visual Stage — pure #000000 blend, zero boxes */}
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.85, ease: EASE_APPLE }}
-          className="relative mx-auto max-w-[760px] select-none"
-        >
-          <img
-            src="/images/clauthor-hero-squad.png"
-            alt="CLauthor — Equipe de agentes de IA"
-            className="mx-auto block h-auto w-full object-contain"
-            loading="eager"
-            decoding="async"
-          />
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 sm:h-28"
-            style={{
-              background: 'linear-gradient(to top, #000000 12%, rgba(0,0,0,0) 100%)',
-            }}
-            aria-hidden="true"
-          />
-        </motion.div>
-
-        {/* Minimalist Swiss Headline & Primary Actions */}
+    <section className="relative overflow-hidden bg-[#FAF9F6] px-5 pb-20 pt-16 text-[#111111] sm:px-8 sm:pt-24 lg:pb-28">
+      <div className="mx-auto max-w-5xl">
+        {/* Clay.com Signature Editorial Headline & Pill CTAs */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.12, ease: EASE_APPLE }}
-          className="-mt-2 text-center sm:-mt-5"
+          transition={{ duration: 0.65, ease: EASE_CLAY }}
+          className="text-center"
         >
-          <h1 className="mx-auto max-w-3xl font-[family-name:var(--font-sora)] text-[2.25rem] font-semibold leading-[1.05] tracking-[-0.044em] text-[#F5F5F7] sm:text-[3.6rem] lg:text-[4.6rem]">
-            Sua equipe de IA que planeja, cria e entrega
+          <h1 className="mx-auto max-w-4xl font-[family-name:var(--font-sora)] text-[2.45rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#111111] sm:text-[4rem] lg:text-[5rem]">
+            Construa sistemas de IA para fazer sua empresa crescer
             <span className="text-[#E5484D]">.</span>
           </h1>
 
-          <p className="mx-auto mt-5 max-w-xl text-[15px] font-normal leading-[1.65] text-[#8E8E97] sm:text-[17px]">
-            Fotos de produto em 2K, propostas com assinatura digital e conteúdo de 30 dias — tudo coordenado em um só lugar, com sua aprovação antes de cada ação.
+          <p className="mx-auto mt-6 max-w-2xl text-[16px] font-normal leading-[1.6] text-[#52525B] sm:text-[18.5px]">
+            Fotos de produto em 2K, propostas com assinatura digital e Pix direto, conteúdo e times de agentes — tudo em um só lugar com aprovação humana.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/space"
-              className="group inline-flex items-center gap-2.5 rounded-full bg-[#F5F5F7] px-7 py-3.5 text-[13.5px] font-semibold text-[#000000] transition-all duration-300 hover:scale-[1.02] hover:bg-white"
+              className="group inline-flex items-center gap-2 rounded-full bg-[#111111] px-7 py-3.5 text-[14px] font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-black"
             >
               Começar gratuitamente
-              <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
             <Link
               href="/execucoes/demo-conteudo-30-dias"
-              className="group inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.03] px-6 py-3.5 text-[13.5px] font-medium text-[#E4E4E7] transition-all duration-300 hover:border-white/35 hover:bg-white/[0.07] hover:text-white"
+              className="group inline-flex items-center gap-2 rounded-full border border-[#D6D3CB] bg-white px-7 py-3.5 text-[14px] font-semibold text-[#111111] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#111111]"
             >
-              <Play className="h-3.5 w-3.5 text-[#E5484D] transition-transform duration-300 group-hover:scale-110" />
+              <Play className="h-3.5 w-3.5 text-[#E5484D]" />
               Ver demonstração real
             </Link>
           </div>
         </motion.div>
 
-        {/* Interactive Quick-Launch Dock — 1-tap entry to every core outcome */}
+        {/* Sculptural Museum Diorama Frame — Clay playful 3D centerpiece with your plush clauthor squad */}
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.75, delay: 0.22, ease: EASE_APPLE }}
-          className="mx-auto mt-14 max-w-4xl"
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.8, delay: 0.12, ease: EASE_CLAY }}
+          className="relative mx-auto mt-12 overflow-hidden rounded-[28px] border border-black/10 bg-[#000000] px-4 pt-6 shadow-[0_32px_90px_-28px_rgba(17,17,17,0.32)] sm:mt-14 sm:px-10 sm:pt-10"
         >
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {QUICK_LAUNCH_OUTCOMES.map((item) => {
-              const isHovered = hoveredDock === item.id;
-              return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  onMouseEnter={() => setHoveredDock(item.id)}
-                  onMouseLeave={() => setHoveredDock(null)}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left transition-all duration-300 hover:border-white/25 hover:bg-white/[0.05]"
-                >
-                  {isHovered && !prefersReducedMotion && (
-                    <motion.span
-                      layoutId="hero-dock-glow"
-                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                      className="pointer-events-none absolute inset-x-4 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#E5484D] to-transparent"
-                    />
-                  )}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#7A7A85]">
-                      {item.tag}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#6E6E77] transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
-                  </div>
-                  <div className="mt-3">
-                    <strong className="block font-[family-name:var(--font-sora)] text-[14px] font-medium text-[#F5F5F7]">
-                      {item.title}
-                    </strong>
-                    <span className="mt-1 block text-[12px] leading-snug text-[#8E8E97]">
-                      {item.desc}
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
+          <img
+            src="/images/clauthor-hero-squad.png"
+            alt="CLauthor — Equipe de agentes de IA"
+            className="mx-auto block h-auto w-full max-w-[760px] object-contain"
+            loading="eager"
+            decoding="async"
+          />
+        </motion.div>
+
+        {/* Clay.com Signature "What do you want to build?" Interactive Prompt Bar */}
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, delay: 0.22, ease: EASE_CLAY }}
+          className="mx-auto mt-10 max-w-3xl"
+        >
+          <form
+            onSubmit={handlePromptSubmit}
+            className="flex flex-col gap-2 rounded-2xl border border-[#E7E5DF] bg-white p-2 shadow-[0_12px_36px_-18px_rgba(17,17,17,0.14)] sm:flex-row sm:items-center"
+          >
+            <div className="flex flex-1 items-center gap-2.5 px-3 py-2">
+              <Sparkles className="h-4 w-4 shrink-0 text-[#E5484D]" />
+              <input
+                type="text"
+                value={promptInput}
+                onChange={(e) => setPromptInput(e.target.value)}
+                placeholder="O que você quer criar hoje? Ex.: proposta comercial, 15 fotos 2K..."
+                className="w-full bg-transparent text-sm text-[#111111] placeholder:text-[#8E8E97] focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-black"
+            >
+              Começar
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </form>
+
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+            {CLAY_PROMPT_PRESETS.map((preset) => (
+              <Link
+                key={preset.label}
+                href={preset.href}
+                className="rounded-full border border-[#E7E5DF] bg-white px-3.5 py-1.5 text-xs font-medium text-[#52525B] transition-colors hover:border-[#111111] hover:text-[#111111]"
+              >
+                {preset.label}
+              </Link>
+            ))}
           </div>
         </motion.div>
       </div>
@@ -289,165 +307,247 @@ export function OutcomeHero() {
 
 export function WhatToSolveSection() {
   const prefersReducedMotion = useReducedMotion();
+  const [activeTabId, setActiveTabId] = useState(CLAY_PRODUCT_TABS[0].id);
+  const activeTab = CLAY_PRODUCT_TABS.find((t) => t.id === activeTabId) ?? CLAY_PRODUCT_TABS[0];
 
   return (
     <section
       id="solucoes-hoje"
-      className="scroll-mt-20 border-t border-white/[0.06] bg-[#000000] px-5 py-24 sm:px-8 lg:py-32"
+      className="scroll-mt-20 border-t border-[#E7E5DF] bg-white px-5 py-24 text-[#111111] sm:px-8 lg:py-32"
     >
       <div className="mx-auto max-w-6xl">
-        {/* Visual Product Proof — Show, don't just tell (Apple / Linear standard) */}
-        <div className="mb-24 grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <Link
-            href="/estudio"
-            className="group relative overflow-hidden rounded-[26px] border border-white/[0.08] bg-[#08080B] p-7 transition-all duration-500 hover:border-white/25 sm:p-9"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#8E8E97]">
-                Estúdio 2K · Pix R$ 50
-              </span>
-              <ArrowUpRight className="h-4 w-4 text-[#7A7A85] transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
-            </div>
-            <h2 className="mt-4 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-white sm:text-3xl">
-              15 fotos de estúdio do seu produto real.
-            </h2>
-            <p className="mt-2 max-w-md text-sm leading-relaxed text-[#8E8E97]">
-              Envie 1 foto do celular, teste a 1ª prévia grátis e desbloqueie o álbum completo pronto para baixar ou postar.
-            </p>
-            <div className="mt-7 grid grid-cols-3 gap-2.5">
-              {[
-                '/images/christmas/natal-produto-globo-cristal-neve.jpg',
-                '/images/pets/pet-bengalas-neve-cachorro.jpg',
-                '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
-              ].map((src) => (
-                <div
-                  key={src}
-                  className="aspect-[4/5] overflow-hidden rounded-xl border border-white/[0.08] bg-black"
+        {/* Clay.com Interactive Tabbed Product Stage */}
+        <div className="text-center">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
+            Plataforma completa
+          </span>
+          <h2 className="mx-auto mt-3 max-w-2xl font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
+            O que equipes modernas constroem no CLauthor
+          </h2>
+
+          {/* Pill Tab Switcher */}
+          <div className="mt-8 inline-flex flex-wrap justify-center gap-2 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-1.5">
+            {CLAY_PRODUCT_TABS.map((tab) => {
+              const active = tab.id === activeTabId;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTabId(tab.id)}
+                  className={`relative rounded-xl px-4 py-2 text-xs font-semibold transition-colors sm:text-[13px] ${
+                    active ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
+                  }`}
                 >
-                  <img
-                    src={src}
-                    alt="Exemplo real gerado no Estúdio CLauthor"
-                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    loading="lazy"
-                  />
-                </div>
-              ))}
-            </div>
-          </Link>
-
-          <Link
-            href="/propostas"
-            className="group relative flex flex-col justify-between overflow-hidden rounded-[26px] border border-white/[0.08] bg-[#08080B] p-7 transition-all duration-500 hover:border-white/25 sm:p-9"
-          >
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#8E8E97]">
-                  Propostas &amp; Contratos · 7 templates
-                </span>
-                <ArrowUpRight className="h-4 w-4 text-[#7A7A85] transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
-              </div>
-              <h2 className="mt-4 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-white sm:text-3xl">
-                Feche clientes no WhatsApp com assinatura SHA-256.
-              </h2>
-              <p className="mt-2 max-w-md text-sm leading-relaxed text-[#8E8E97]">
-                IA redige proposta e contrato em 30s, você escolhe o template visual e o cliente assina direto pelo celular.
-              </p>
-            </div>
-
-            {/* Minimalist Live Document Preview Card */}
-            <div className="mt-7 rounded-2xl border border-white/[0.08] bg-[#0E0E13] p-5 transition-transform duration-500 group-hover:-translate-y-1">
-              <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
-                <span className="font-mono text-[10.5px] uppercase tracking-wider text-[#8E8E97]">
-                  Proposta v1 · White-label
-                </span>
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                  Assinado · SHA-256
-                </span>
-              </div>
-              <div className="mt-4 flex items-end justify-between gap-4">
-                <div>
-                  <strong className="block font-[family-name:var(--font-sora)] text-base font-medium text-white">
-                    Campanha de Lançamento 30 Dias
-                  </strong>
-                  <span className="mt-0.5 block text-xs text-[#8E8E97]">
-                    Link público · WhatsApp · E-mail · PDF A4
-                  </span>
-                </div>
-                <strong className="shrink-0 font-[family-name:var(--font-sora)] text-lg font-semibold text-white">
-                  R$ 4.800
-                </strong>
-              </div>
-            </div>
-          </Link>
+                  {active && (
+                    <motion.span
+                      layoutId="clay-product-tab-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 rounded-xl bg-[#111111]"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.65, ease: EASE_APPLE }}
-          className="flex flex-col justify-between gap-6 md:flex-row md:items-end"
-        >
+        {/* Active Tab Stage Card */}
+        <div className="mt-8 overflow-hidden rounded-[28px] border border-[#E7E5DF] bg-[#FAF9F6] p-6 sm:p-10">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab.id}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.3, ease: EASE_CLAY }}
+              className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12"
+            >
+              <div className="lg:col-span-5">
+                <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#E5484D]">
+                  {activeTab.eyebrow}
+                </span>
+                <h3 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-tight tracking-[-0.03em] text-[#111111] sm:text-3xl">
+                  {activeTab.title}
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-[#52525B]">
+                  {activeTab.desc}
+                </p>
+                <ul className="mt-5 space-y-2 text-xs font-medium text-[#27272A]">
+                  {activeTab.metrics.map((m) => (
+                    <li key={m} className="flex items-center gap-2">
+                      <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                      {m}
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href={activeTab.href}
+                  className="mt-7 inline-flex items-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 hover:bg-black"
+                >
+                  {activeTab.cta}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              <div className="lg:col-span-7">
+                {activeTab.kind === 'studio' && (
+                  <div className="grid grid-cols-3 gap-3 rounded-2xl border border-[#E7E5DF] bg-white p-3 shadow-sm">
+                    {[
+                      '/images/christmas/natal-produto-globo-cristal-neve.jpg',
+                      '/images/pets/pet-bengalas-neve-cachorro.jpg',
+                      '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
+                    ].map((src) => (
+                      <div key={src} className="aspect-[4/5] overflow-hidden rounded-xl bg-[#F3F1EC]">
+                        <img
+                          src={src}
+                          alt="Foto real gerada no Estúdio 2K CLauthor"
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab.kind === 'proposal' && (
+                  <div className="rounded-2xl border border-[#E7E5DF] bg-white p-6 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E5DF] pb-4">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[#71717A]">
+                        Proposta Comercial · White-label
+                      </span>
+                      <span className="rounded-full bg-emerald-50 px-3 py-1 font-mono text-[10.5px] font-semibold text-emerald-700">
+                        Assinado · SHA-256 + Pix Direto
+                      </span>
+                    </div>
+                    <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+                      <div>
+                        <strong className="block font-[family-name:var(--font-sora)] text-xl font-semibold text-[#111111]">
+                          Campanha de Lançamento 30 Dias
+                        </strong>
+                        <span className="mt-1 block text-xs text-[#52525B]">
+                          7 templates · Assinatura cursiva + rubrica · WhatsApp &amp; E-mail
+                        </span>
+                      </div>
+                      <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold text-[#111111]">
+                        R$ 4.800
+                      </strong>
+                    </div>
+                    <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl bg-[#FAF9F6] p-3 text-center text-[11px]">
+                      <div>
+                        <span className="block text-[#71717A]">Prazo</span>
+                        <strong className="text-[#111111]">15 dias</strong>
+                      </div>
+                      <div>
+                        <span className="block text-[#71717A]">Taxa Pix</span>
+                        <strong className="text-emerald-700">0% direto</strong>
+                      </div>
+                      <div>
+                        <span className="block text-[#71717A]">Validade</span>
+                        <strong className="text-[#111111]">7 dias</strong>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab.kind === 'calendar' && (
+                  <div className="space-y-2.5 rounded-2xl border border-[#E7E5DF] bg-white p-5 shadow-sm">
+                    {[
+                      { day: 'Dia 01 · Reels', text: 'Gancho de 3s + roteiro validado + CTA WhatsApp', status: 'Aprovado' },
+                      { day: 'Dia 03 · Carrossel', text: '5 provas claras para acelerar a decisão de compra', status: 'Aprovado' },
+                      { day: 'Dia 07 · Oferta', text: 'Post de conversão com prova real e link direto', status: 'Aguardando ok' },
+                    ].map((row) => (
+                      <div
+                        key={row.day}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E5DF] bg-[#FAF9F6] px-4 py-3 text-xs"
+                      >
+                        <div>
+                          <span className="font-mono text-[10.5px] font-semibold text-[#E5484D]">{row.day}</span>
+                          <p className="mt-0.5 font-medium text-[#111111]">{row.text}</p>
+                        </div>
+                        <span className="rounded-full bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#52525B] border border-[#E7E5DF]">
+                          {row.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab.kind === 'workspace' && (
+                  <div className="space-y-3 rounded-2xl border border-[#E7E5DF] bg-white p-6 shadow-sm">
+                    <div className="flex items-center justify-between border-b border-[#E7E5DF] pb-3 text-xs">
+                      <span className="font-mono text-[11px] uppercase text-[#71717A]">Workspace CLauthor</span>
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                        <span className="h-2 w-2 rounded-full bg-emerald-500" /> Online
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-[#111111]">
+                      “Crie a proposta, gere as 15 fotos do produto e prepare o calendário de 30 dias — pause antes de enviar para o cliente.”
+                    </p>
+                    <div className="grid grid-cols-2 gap-2.5 pt-2 text-xs">
+                      <div className="rounded-xl bg-[#FAF9F6] p-3">
+                        <strong className="block text-[#111111]">Aprovação humana</strong>
+                        <span className="text-[#71717A]">Nenhuma ação externa sem seu clique</span>
+                      </div>
+                      <div className="rounded-xl bg-[#FAF9F6] p-3">
+                        <strong className="block text-[#111111]">Memória da empresa</strong>
+                        <span className="text-[#71717A]">Tom de voz e ofertas sempre aplicados</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Clean Solutions Directory Index */}
+        <div className="mt-24 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-xl">
-            <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#7A7A85]">
-              Soluções
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
+              Soluções prontas
             </span>
-            <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#F5F5F7] sm:text-[2.75rem] sm:leading-[1.08]">
+            <h2 className="mt-2 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-4xl">
               O que você quer resolver hoje?
             </h2>
           </div>
           <Link
             href="/solucoes"
-            className="group inline-flex items-center gap-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-white"
+            className="group inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] transition-colors hover:text-[#111111]"
           >
             Explorar todas as soluções
-            <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
-        </motion.div>
+        </div>
 
-        {/* Ultra-minimalist hairline architectural index (no nested boxes, pure breathing room) */}
-        <div className="mt-14 grid grid-cols-1 gap-x-10 gap-y-2 md:grid-cols-2">
+        <div className="mt-10 grid grid-cols-1 gap-x-10 gap-y-2 md:grid-cols-2">
           {SOLUTIONS_CATALOG.map((sol, idx) => (
-            <motion.div
+            <Link
               key={sol.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.5, delay: idx * 0.05, ease: EASE_APPLE }}
+              href={`/solucoes?solucao=${sol.id}`}
+              className="group flex h-full flex-col justify-between border-t border-[#E7E5DF] py-6 transition-colors hover:border-[#111111]"
             >
-              <Link
-                href={`/solucoes?solucao=${sol.id}`}
-                className="group flex h-full flex-col justify-between border-t border-white/[0.08] py-7 transition-colors duration-300 hover:border-white/25"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="font-mono text-[11px] text-[#6E6E77] transition-colors group-hover:text-[#E5484D]">
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <span className="font-mono text-[11px] text-[#6E6E77]">
-                      {sol.estimatedTime}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-4">
-                    <h3 className="font-[family-name:var(--font-sora)] text-xl font-medium tracking-[-0.02em] text-[#F5F5F7] transition-transform duration-300 group-hover:translate-x-1 sm:text-[1.35rem]">
-                      {sol.name}
-                    </h3>
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 text-[#8E8E97] transition-all duration-300 group-hover:border-white/40 group-hover:bg-white group-hover:text-[#050507]">
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-
-                  <p className="mt-2.5 text-[14px] leading-relaxed text-[#8E8E97]">
-                    {sol.expectedOutcome}
-                  </p>
+              <div>
+                <div className="flex items-center justify-between gap-4 font-mono text-[11px] text-[#71717A]">
+                  <span className="transition-colors group-hover:text-[#E5484D]">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span>{sol.estimatedTime}</span>
                 </div>
-
-                <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#6E6E77]">
-                  <span>{sol.deliverables.slice(0, 3).join(' · ')}</span>
+                <div className="mt-2.5 flex items-center justify-between gap-4">
+                  <h3 className="font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl">
+                    {sol.name}
+                  </h3>
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E7E5DF] text-[#52525B] transition-all group-hover:border-[#111111] group-hover:bg-[#111111] group-hover:text-white">
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
                 </div>
-              </Link>
-            </motion.div>
+                <p className="mt-2 text-sm leading-relaxed text-[#52525B]">{sol.expectedOutcome}</p>
+              </div>
+              <div className="mt-4 text-[11.5px] text-[#71717A]">
+                {sol.deliverables.slice(0, 3).join(' · ')}
+              </div>
+            </Link>
           ))}
         </div>
       </div>
@@ -457,7 +557,7 @@ export function WhatToSolveSection() {
 
 export function RealExecutionDemoSection() {
   const prefersReducedMotion = useReducedMotion();
-  const [activeIdx, setActiveIdx] = useState(5); // Highlights human approval first
+  const [activeIdx, setActiveIdx] = useState(5);
   const [userTouched, setUserTouched] = useState(false);
 
   useEffect(() => {
@@ -473,26 +573,19 @@ export function RealExecutionDemoSection() {
   return (
     <section
       id="execucao-real"
-      className="scroll-mt-20 border-t border-white/[0.06] bg-[#07070A] px-5 py-24 sm:px-8 lg:py-32"
+      className="scroll-mt-20 border-t border-[#E7E5DF] bg-[#FAF9F6] px-5 py-24 text-[#111111] sm:px-8 lg:py-32"
     >
       <div className="mx-auto max-w-6xl">
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.65, ease: EASE_APPLE }}
-          className="max-w-2xl"
-        >
-          <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#7A7A85]">
+        <div className="max-w-2xl">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
             Execução transparente
           </span>
-          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#F5F5F7] sm:text-[2.75rem] sm:leading-[1.08]">
+          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
             Trabalho concreto em andamento, não agentes conversando.
           </h2>
-        </motion.div>
+        </div>
 
-        <div className="mt-14 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-          {/* Left: Minimalist vertical stage rail with fluid layoutId indicator */}
+        <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
           <div className="lg:col-span-5" role="tablist" aria-label="Etapas de uma execução real">
             {DEMO_STAGES.map((stage, idx) => {
               const active = idx === activeIdx;
@@ -506,63 +599,50 @@ export function RealExecutionDemoSection() {
                     setUserTouched(true);
                     setActiveIdx(idx);
                   }}
-                  className={`relative flex w-full items-center justify-between gap-4 border-l py-3.5 pl-5 pr-2 text-left transition-colors duration-200 ${
+                  className={`relative flex w-full items-center justify-between gap-4 border-l-2 py-3.5 pl-5 pr-2 text-left transition-colors ${
                     active
-                      ? 'border-transparent text-white'
-                      : 'border-white/[0.08] text-[#7A7A85] hover:text-[#D4D4D8]'
+                      ? 'border-[#111111] text-[#111111]'
+                      : 'border-[#E7E5DF] text-[#71717A] hover:text-[#111111]'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="demo-stage-rail"
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute bottom-0 left-[-1px] top-0 w-[2px] bg-[#E5484D]"
-                    />
-                  )}
                   <span className="flex items-center gap-3 text-[14px] font-medium">
-                    <span className="font-mono text-[11px] opacity-55">{stage.num}</span>
+                    <span className="font-mono text-[11px] opacity-60">{stage.num}</span>
                     {stage.label}
                   </span>
-                  <span className="font-mono text-[10.5px] opacity-65">{stage.tag}</span>
+                  <span className="font-mono text-[10.5px] opacity-70">{stage.tag}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Right: Sculpted obsidian sheet with AnimatePresence */}
           <div className="lg:col-span-7">
-            <div className="overflow-hidden rounded-[24px] border border-white/[0.09] bg-[#0B0B0F] shadow-[0_30px_90px_-30px_rgba(0,0,0,0.9)]">
-              <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4">
-                <span className="font-mono text-[11.5px] text-[#8E8E97]">{activeStage.docName}</span>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#D4D4D8]">
+            <div className="overflow-hidden rounded-[24px] border border-[#E7E5DF] bg-white shadow-[0_24px_60px_-28px_rgba(17,17,17,0.14)]">
+              <div className="flex items-center justify-between border-b border-[#E7E5DF] px-6 py-4">
+                <span className="font-mono text-[11.5px] text-[#71717A]">{activeStage.docName}</span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#111111]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
                   {activeStage.tag}
                 </span>
               </div>
 
-              <div className="min-h-[300px] p-6 sm:p-8">
+              <div className="min-h-[290px] p-6 sm:p-8">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeStage.id}
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
-                    transition={{ duration: 0.32, ease: EASE_APPLE }}
+                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+                    transition={{ duration: 0.28, ease: EASE_CLAY }}
                   >
-                    <h3 className="font-[family-name:var(--font-sora)] text-xl font-medium leading-snug tracking-[-0.02em] text-white sm:text-2xl">
+                    <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold leading-snug tracking-[-0.02em] text-[#111111] sm:text-2xl">
                       {activeStage.title}
                     </h3>
 
-                    <dl className="mt-7 divide-y divide-white/[0.07] border-y border-white/[0.07]">
+                    <dl className="mt-6 divide-y divide-[#E7E5DF] border-y border-[#E7E5DF]">
                       {activeStage.lines.map((row) => (
-                        <div
-                          key={row.k}
-                          className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-12 sm:gap-4"
-                        >
-                          <dt className="font-mono text-[11.5px] text-[#7A7A85] sm:col-span-3">
-                            {row.k}
-                          </dt>
-                          <dd className="flex items-start gap-2 text-[14px] text-[#E4E4E7] sm:col-span-9">
+                        <div key={row.k} className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-12 sm:gap-4">
+                          <dt className="font-mono text-[11.5px] text-[#71717A] sm:col-span-3">{row.k}</dt>
+                          <dd className="flex items-start gap-2 text-[14px] text-[#27272A] sm:col-span-9">
                             <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E5484D]" />
                             <span>{row.v}</span>
                           </dd>
@@ -573,16 +653,16 @@ export function RealExecutionDemoSection() {
                 </AnimatePresence>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.07] bg-white/[0.015] px-6 py-4 sm:px-8">
-                <span className="text-xs text-[#7A7A85]">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E7E5DF] bg-[#FAF9F6] px-6 py-4 sm:px-8">
+                <span className="text-xs text-[#71717A]">
                   Teste aprovar, editar ou pausar nesta execução
                 </span>
                 <Link
                   href="/execucoes/demo-conteudo-30-dias"
-                  className="group inline-flex items-center gap-2 text-xs font-semibold text-white transition-colors hover:text-[#ff7d82]"
+                  className="group inline-flex items-center gap-2 text-xs font-semibold text-[#111111] hover:text-[#E5484D]"
                 >
                   Abrir execução interativa
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </div>
             </div>
@@ -594,43 +674,27 @@ export function RealExecutionDemoSection() {
 }
 
 export function GovernanceTrustSection() {
-  const prefersReducedMotion = useReducedMotion();
-
   return (
-    <section className="border-t border-white/[0.06] bg-[#050507] px-5 py-24 sm:px-8 lg:py-32">
+    <section className="border-t border-[#E7E5DF] bg-white px-5 py-24 text-[#111111] sm:px-8 lg:py-32">
       <div className="mx-auto max-w-6xl">
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.65, ease: EASE_APPLE }}
-          className="max-w-2xl"
-        >
-          <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#7A7A85]">
+        <div className="max-w-2xl">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
             Governança
           </span>
-          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#F5F5F7] sm:text-[2.75rem] sm:leading-[1.08]">
+          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
             Controle humano em cada decisão importante.
           </h2>
-        </motion.div>
+        </div>
 
-        {/* Dieter Rams hairline spec grid — zero heavy boxes, pure clarity */}
-        <div className="mt-14 grid grid-cols-1 gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {GOVERNANCE_SPECS.map((item, idx) => (
-            <motion.div
-              key={item.num}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.5, delay: idx * 0.05, ease: EASE_APPLE }}
-              className="border-t border-white/[0.08] pt-6"
-            >
-              <span className="font-mono text-[11px] text-[#6E6E77]">{item.num}</span>
-              <h3 className="mt-3 font-[family-name:var(--font-sora)] text-[17px] font-medium tracking-[-0.015em] text-[#F5F5F7]">
+        <div className="mt-12 grid grid-cols-1 gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          {GOVERNANCE_SPECS.map((item) => (
+            <div key={item.num} className="border-t border-[#E7E5DF] pt-6">
+              <span className="font-mono text-[11px] font-semibold text-[#E5484D]">{item.num}</span>
+              <h3 className="mt-3 font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.015em] text-[#111111]">
                 {item.title}
               </h3>
-              <p className="mt-2 text-[14px] leading-[1.65] text-[#8E8E97]">{item.desc}</p>
-            </motion.div>
+              <p className="mt-2 text-sm leading-relaxed text-[#52525B]">{item.desc}</p>
+            </div>
           ))}
         </div>
       </div>

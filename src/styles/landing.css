@@ -1,5 +1,24 @@
 /* Public primitives — token-driven, shared with both color schemes. */
 .public-site { min-height:100dvh; background:var(--bg); color:var(--text); font-family:var(--font-inter),sans-serif; }
+.public-site.is-clay {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --surface-2: #f3f1ec;
+  --border: #e7e5df;
+  --border-2: #d6d3cb;
+  --text: #111111;
+  --text-2: #52525b;
+  --text-3: #71717a;
+  --btn-primary-bg: #111111;
+  --btn-primary-fg: #ffffff;
+  background: #faf9f6;
+  color: #111111;
+}
+.public-site.is-clay .nav {
+  background: rgba(250, 249, 246, 0.86);
+  border-bottom: 1px solid #e7e5df;
+}
+.public-site.is-clay .nav-brand img { filter: none !important; }
 html:not(.light) .public-site :is(.nav-brand, .infl-brand, .year-end-brand) img { filter:none; }
 .public-dark-section,
 .public-site :is(.hero-solutions-panel, .hero-product-preview, .hero-solutions-modal-demo, .aw-layout) {

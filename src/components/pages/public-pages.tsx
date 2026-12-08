@@ -16,7 +16,7 @@ import { useI18n } from '@/lib/i18n/provider';
 
 export function HomePage() {
   return (
-    <div className="public-site">
+    <div className="public-site is-clay">
       <Navbar />
       <OutcomeHero />
       <WhatToSolveSection />
