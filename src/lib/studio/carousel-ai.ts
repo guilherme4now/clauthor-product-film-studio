@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
+import { GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE } from '@/lib/studio/biometric-fidelity-rule';
 
 export const carouselCopyRequestSchema = z.object({
   topic: z.string().trim().min(2).max(280),
@@ -60,7 +61,7 @@ export function buildEditorialVisualPrompt(req: EditorialVisualRequest): string 
 
   if (req.referenceImage) {
     base.push(
-      `REFERENCE IMAGE — STRICT PRESERVATION: Use the attached reference photo as the exact real hero product or person in the scene, strictly preserving facial identity, skin tone, hair, product shape, colors, label, and proportions without reshaping or inventing details.`,
+      `REFERENCE IMAGE — STRICT PRESERVATION: Use the attached reference photo as the exact real hero product or person in the scene, strictly preserving product shape, colors, label, and proportions without reshaping or inventing details.\n\n${GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE}`,
     );
   }
 

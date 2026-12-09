@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
+import { GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE } from '@/lib/studio/biometric-fidelity-rule';
 
 /** Max product photo size accepted for album image generation (data URL chars). */
 export const MAX_PRODUCT_DATA_URL = 7_000_000;
@@ -41,7 +42,8 @@ export function buildAlbumScenePrompt(req: AlbumImageRequest): string {
   const formatLine = FORMAT_PROMPT_LABEL[req.outputFormat ?? 'feed-4-5'];
   return [
     `Crie uma fotografia editorial/publicitária excepcionalmente fotorrealista, ${formatLine}, usando EXATAMENTE o produto ou pessoa da imagem de referência enviada.`,
-    'REFERENCE IMAGE — STRICT PRESERVATION: Preserve fielmente identidade, estrutura facial (se houver pessoa), forma, cores, rótulo, logotipo, textura e proporções exatas da imagem enviada. Nunca invente outro produto, não altere textos da embalagem e não deforme rostos ou mãos.',
+    'REFERENCE IMAGE — STRICT PRESERVATION: Preserve fielmente identidade, forma, cores, rótulo, logotipo, textura e proporções exatas da imagem enviada. Nunca invente outro produto e não altere textos da embalagem.',
+    GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE,
     'CROSS-CATEGORY CLEANUP: Mantenha apenas o cenário, iluminação, pedestal e atmosfera do tema; remova ou evite quaisquer elementos secundários de nicho que não combinem com o produto real enviado (ex.: grãos de café, respingos de líquido, pós ou acessórios de outro produto).',
     `SCENE (${req.sceneIndex + 1} de ${req.sceneCount}): ${scene}.`,
     req.theme ? `Tema visual: ${req.theme}.` : '',

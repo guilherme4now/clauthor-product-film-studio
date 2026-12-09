@@ -1,3 +1,5 @@
+import { GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE } from "@/lib/studio/biometric-fidelity-rule";
+
 export type InfluencerLightingOption =
   | "soft daylight"
   | "golden hour"
@@ -79,7 +81,8 @@ export function buildInfluencerPhotorealisticImagePrompt(
     ? `Create an exceptionally photorealistic image of the person shown in the uploaded reference image.
 
 REFERENCE IMAGE — STRICT PRESERVATION:
-Preserve the subject’s recognizable identity, facial structure, age, skin tone, hairstyle, expression, pose, clothing, accessories, and overall composition from the reference image. Do not reshape the face, change the person’s identity, beautify them into a different person, or introduce new features. Keep the same number of people and preserve the scene unless the user explicitly requests a change.`
+${GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE}
+Keep the same number of people and preserve the scene unless the user explicitly requests a change.`
     : `Create an exceptionally photorealistic photograph of a believable, natural adult creator/influencer${personaText ? `: ${personaText}` : ""}.
 
 AUTOMATIC INFLUENCER PERSONA — AUTHENTIC IDENTITY:
