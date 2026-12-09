@@ -29,6 +29,8 @@ describe('Regra global de fidelidade biométrica (13 pontos) + harmonização de
     for (const pattern of REQUIRED_TRAITS) {
       expect(GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE).toMatch(pattern);
     }
+    expect(MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE).toMatch(/EXACTLY 1 head/i);
+    expect(MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE).toMatch(/NEVER generate two heads/i);
     expect(MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE).toMatch(/ZERO AI beautification/i);
     expect(MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE).toMatch(/ZERO slimming/i);
     expect(MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE).toMatch(/8K/i);

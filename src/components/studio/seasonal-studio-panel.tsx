@@ -17,6 +17,7 @@ import {
   Maximize2,
   Package,
   PawPrint,
+  Plus,
   RefreshCw,
   Share2,
   SlidersHorizontal,
@@ -24,6 +25,7 @@ import {
   Sparkles,
   Square,
   SquareStop,
+  Trash2,
   User,
   Users,
   Video,
@@ -513,6 +515,13 @@ export function SeasonalStudioPanel({
   const lightboxTouchStartX = useRef<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const MAX_REGENS_PER_PHOTO = 2;
+  const MAX_EXTRA_REPLACEMENTS = 2;
+  const [regenCountByScene, setRegenCountByScene] = useState<Record<string, number>>({});
+  const [deletedSceneIds, setDeletedSceneIds] = useState<string[]>([]);
+  const [extraReplacementCount, setExtraReplacementCount] = useState<number>(0);
+  const [replacingArtId, setReplacingArtId] = useState<string | null>(null);
+  const [generatingReplacement, setGeneratingReplacement] = useState<boolean>(false);
 
   const openLightboxAt = (idx: number, initialZoom = 1) => {
     setLightboxZoom(initialZoom);
@@ -1118,11 +1127,18 @@ export function SeasonalStudioPanel({
         format: targetFormat,
         watermarked: Boolean('watermarked' in res && res.watermarked),
       };
-      setGeneratedResults((prev) => [
-        created,
-        ...prev.filter((item) => item.scene.id !== scene.id),
-      ]);
-      setActiveResultIdx(0);
+      setGeneratedResults((prev) => {
+        const existingIdx = prev.findIndex((item) => item.scene.id === scene.id);
+        if (existingIdx >= 0) {
+          const next = [...prev];
+          next[existingIdx] = created;
+          return next;
+        }
+        return [created, ...prev];
+      });
+      if (!options?.silentBusy) {
+        setActiveResultIdx(0);
+      }
       setStagePreviewFormat(null);
       saveCreativeItem({
         kind: 'scene',
@@ -1302,6 +1318,9 @@ export function SeasonalStudioPanel({
         setUploadedMime(mime);
         setUploadedPreview(dataUrl);
         setUploadedBase64(base64);
+        setRegenCountByScene({});
+        setDeletedSceneIds([]);
+        setExtraReplacementCount(0);
         const pending = pendingActionRef.current;
         pendingActionRef.current = null;
         if (pending?.type === 'single' && base64) {
@@ -1341,6 +1360,108 @@ export function SeasonalStudioPanel({
         );
       }
     });
+  };
+
+  const getRemainingRegens = (sceneId: string): number => {
+    if (videoCredits.isAdmin) return MAX_REGENS_PER_PHOTO;
+    return Math.max(0, MAX_REGENS_PER_PHOTO - (regenCountByScene[sceneId] ?? 0));
+  };
+
+  const remainingExtraReplacements = videoCredits.isAdmin
+    ? MAX_EXTRA_REPLACEMENTS
+    : Math.max(0, MAX_EXTRA_REPLACEMENTS - extraReplacementCount);
+
+  const handleRegenerateArtwork = async (art: GeneratedArtwork) => {
+    if (!uploadedBase64) {
+      pendingActionRef.current = { type: 'single', scene: art.scene };
+      guideTo('upload', true);
+      fileInputRef.current?.click();
+      return;
+    }
+    if (!videoCredits.isAdmin && getRemainingRegens(art.scene.id) <= 0) {
+      setErrorMsg('Esta foto já usou as 2 trocas incluídas. Você pode excluí-la e gerar outra cena nova.');
+      return;
+    }
+    setReplacingArtId(art.id);
+    setErrorMsg('');
+    try {
+      const { artwork } = await executeSceneSwap(
+        art.scene,
+        uploadedBase64,
+        uploadedMime,
+        uploadedPreview,
+        art.format,
+        { silentBusy: true },
+      );
+      if (artwork) {
+        setRegenCountByScene((prev) => ({
+          ...prev,
+          [art.scene.id]: (prev[art.scene.id] ?? 0) + 1,
+        }));
+        onCommandReply?.(`Foto **${art.scene.title}** refeita com sucesso no mesmo lugar do álbum.`);
+      }
+    } finally {
+      setReplacingArtId(null);
+    }
+  };
+
+  const handleDeleteArtwork = (art: GeneratedArtwork) => {
+    setDeletedSceneIds((prev) => (prev.includes(art.scene.id) ? prev : [...prev, art.scene.id]));
+    setGeneratedResults((prev) => {
+      const next = prev.filter((item) => item.id !== art.id);
+      setActiveResultIdx((cur) => Math.max(0, Math.min(cur, next.length - 1)));
+      if (next.length === 0) {
+        setLightboxIdx(null);
+      } else {
+        setLightboxIdx((cur) => (cur === null ? null : Math.max(0, Math.min(cur, next.length - 1))));
+      }
+      return next;
+    });
+    setStagePreviewFormat(null);
+  };
+
+  const findNextUnusedScene = (): SceneCard | null => {
+    const activeIds = new Set(generatedResults.map((r) => r.scene.id));
+    const deletedSet = new Set(deletedSceneIds);
+    const preferred = filteredScenes.find((s) => !activeIds.has(s.id) && !deletedSet.has(s.id));
+    if (preferred) return preferred;
+    return filteredScenes.find((s) => !activeIds.has(s.id)) ?? null;
+  };
+
+  const handleGenerateReplacementScene = async () => {
+    if (!uploadedBase64) {
+      guideTo('upload', true);
+      fileInputRef.current?.click();
+      return;
+    }
+    if (!videoCredits.isAdmin && remainingExtraReplacements <= 0) {
+      setErrorMsg('Você já usou as 2 fotos substitutas extras deste álbum.');
+      return;
+    }
+    const nextScene = findNextUnusedScene();
+    if (!nextScene) {
+      setErrorMsg('Todas as cenas disponíveis deste álbum já foram usadas.');
+      return;
+    }
+    setGeneratingReplacement(true);
+    setErrorMsg('');
+    try {
+      const { artwork } = await executeSceneSwap(
+        nextScene,
+        uploadedBase64,
+        uploadedMime,
+        uploadedPreview,
+        outputFormat,
+        { silentBusy: true },
+      );
+      if (artwork) {
+        setExtraReplacementCount((c) => c + 1);
+        setActiveResultIdx(0);
+        onCommandReply?.(`Nova foto substituta **${nextScene.title}** adicionada ao seu álbum.`);
+      }
+    } finally {
+      setGeneratingReplacement(false);
+    }
   };
 
   const handleTriggerFullPack = () => {
@@ -2800,9 +2921,7 @@ export function SeasonalStudioPanel({
                             <div
                               style={{
                                 display: 'grid',
-                                gridTemplateColumns: focusedArt.watermarked
-                                  ? 'repeat(2, minmax(0, 1fr))'
-                                  : 'repeat(auto-fit, minmax(120px, 1fr))',
+                                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                                 gap: 8,
                               }}
                             >
@@ -2847,17 +2966,48 @@ export function SeasonalStudioPanel({
                                 style={{ justifyContent: 'center' }}
                                 onClick={() => openLightboxAt(safeIdx, 2)}
                               >
-                                <ZoomIn size={12} /> Inspecionar rosto
+                                <ZoomIn size={12} /> Zoom 4x no rosto
                               </button>
+
+                              {(() => {
+                                const rem = getRemainingRegens(focusedArt.scene.id);
+                                const isRegenHere = replacingArtId === focusedArt.id;
+                                return (
+                                  <button
+                                    type="button"
+                                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                                    style={{ justifyContent: 'center' }}
+                                    disabled={isBusy || replacingArtId !== null || generatingReplacement || rem <= 0}
+                                    onClick={() => void handleRegenerateArtwork(focusedArt)}
+                                    title={
+                                      rem > 0
+                                        ? `Refazer esta mesma foto no mesmo lugar (${rem} de ${MAX_REGENS_PER_PHOTO} trocas restantes)`
+                                        : 'Limite de 2 trocas atingido nesta foto — exclua para gerar uma cena nova'
+                                    }
+                                  >
+                                    {isRegenHere ? (
+                                      <>
+                                        <LoaderCircle size={12} className="ms-spinner" /> Refazendo…
+                                      </>
+                                    ) : (
+                                      <>
+                                        <RefreshCw size={12} />{' '}
+                                        {rem > 0 ? `Refazer (${rem}/${MAX_REGENS_PER_PHOTO})` : 'Sem trocas'}
+                                      </>
+                                    )}
+                                  </button>
+                                );
+                              })()}
 
                               <button
                                 type="button"
                                 className="ds-btn ds-btn-secondary ds-btn-sm"
-                                style={{ justifyContent: 'center' }}
-                                disabled={isBusy}
-                                onClick={() => handleGenerateOneClick(focusedArt.scene)}
+                                style={{ justifyContent: 'center', color: 'rgba(255,255,255,0.78)' }}
+                                disabled={replacingArtId === focusedArt.id || generatingReplacement}
+                                onClick={() => handleDeleteArtwork(focusedArt)}
+                                title="Excluir esta foto do álbum (não entra no .ZIP)"
                               >
-                                <RefreshCw size={12} /> Refazer foto
+                                <Trash2 size={12} /> Excluir foto
                               </button>
                             </div>
                           </div>
@@ -3120,58 +3270,90 @@ export function SeasonalStudioPanel({
                     </div>
 
                     {/* Responsive 15-Photo Contact Sheet Grid (3 cols mobile · 5 cols desktop) */}
-                    {generatedResults.length > 1 && (
+                    {(generatedResults.length > 1 || deletedSceneIds.length > 0) && (
                       <>
-                        <div className="seas-filmstrip-header">
+                        <div className="seas-filmstrip-header" style={{ flexWrap: 'wrap' }}>
                           <span>
-                            <strong>Todas as {generatedResults.length} fotos do álbum</strong> · toque para visualizar ou ampliar até 4x
+                            <strong>Todas as {generatedResults.length} foto{generatedResults.length > 1 ? 's' : ''} do álbum</strong> · toque para visualizar ou ampliar até 4x
                           </span>
-                          <span>{String(safeIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')}</span>
-                        </div>
-                        <div className="seas-filmstrip" role="listbox" aria-label="Todas as fotos geradas do álbum">
-                          {generatedResults.map((item, idx) => (
-                            <div
-                              key={item.id}
-                              role="option"
-                              tabIndex={0}
-                              aria-selected={idx === safeIdx}
-                              className={`seas-filmstrip-item ${idx === safeIdx ? 'is-active' : ''}`}
-                              onClick={() => {
-                                setActiveResultIdx(idx);
-                                setStagePreviewFormat(null);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  setActiveResultIdx(idx);
-                                  setStagePreviewFormat(null);
-                                }
-                              }}
-                            >
-                              <img src={item.imageUrl} alt={item.scene.title} loading="lazy" />
-                              <span>{String(idx + 1).padStart(2, '0')}</span>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            {deletedSceneIds.length > 0 && remainingExtraReplacements > 0 && findNextUnusedScene() && (
                               <button
                                 type="button"
-                                className="seas-filmstrip-zoom"
-                                aria-label={`Dar zoom na foto ${idx + 1}`}
-                                title="Abrir com zoom até 4x"
-                                onClick={(e) => {
-                                  e.stopPropagation();
+                                className="ds-btn ds-btn-primary ds-btn-sm"
+                                style={{
+                                  background: '#ffffff',
+                                  color: '#09090b',
+                                  border: 'none',
+                                  fontWeight: 700,
+                                  borderRadius: 999,
+                                  padding: '6px 13px',
+                                }}
+                                disabled={isBusy || replacingArtId !== null || generatingReplacement}
+                                onClick={() => void handleGenerateReplacementScene()}
+                              >
+                                {generatingReplacement ? (
+                                  <>
+                                    <LoaderCircle size={12} className="ms-spinner" /> Gerando substituta…
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus size={12} /> Gerar foto substituta ({remainingExtraReplacements}/{MAX_EXTRA_REPLACEMENTS})
+                                  </>
+                                )}
+                              </button>
+                            )}
+                            <span>{String(safeIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')}</span>
+                          </div>
+                        </div>
+                        {generatedResults.length > 1 && (
+                          <div className="seas-filmstrip" role="listbox" aria-label="Todas as fotos geradas do álbum">
+                            {generatedResults.map((item, idx) => (
+                              <div
+                                key={item.id}
+                                role="option"
+                                tabIndex={0}
+                                aria-selected={idx === safeIdx}
+                                className={`seas-filmstrip-item ${idx === safeIdx ? 'is-active' : ''}`}
+                                onClick={() => {
                                   setActiveResultIdx(idx);
-                                  openLightboxAt(idx, 2);
+                                  setStagePreviewFormat(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    setActiveResultIdx(idx);
+                                    setStagePreviewFormat(null);
+                                  }
                                 }}
                               >
-                                <ZoomIn size={12} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
+                                <img src={item.imageUrl} alt={item.scene.title} loading="lazy" />
+                                <span>{String(idx + 1).padStart(2, '0')}</span>
+                                <button
+                                  type="button"
+                                  className="seas-filmstrip-zoom"
+                                  aria-label={`Dar zoom na foto ${idx + 1}`}
+                                  title="Abrir com zoom até 4x"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveResultIdx(idx);
+                                    openLightboxAt(idx, 2);
+                                  }}
+                                >
+                                  <ZoomIn size={12} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
                 ) : (
                   <div className="seas-results-grid">
                     {generatedResults.map((res, idx) => {
+                      const rem = getRemainingRegens(res.scene.id);
+                      const isRegenHere = replacingArtId === res.id;
                       return (
                         <div key={res.id} className="seas-result-card">
                           <BeforeAfterSlider
@@ -3267,10 +3449,24 @@ export function SeasonalStudioPanel({
                               <button
                                 type="button"
                                 className="ds-btn ds-btn-ghost ds-btn-sm"
-                                disabled={isBusy}
-                                onClick={() => handleGenerateOneClick(res.scene)}
+                                disabled={isBusy || replacingArtId !== null || generatingReplacement || rem <= 0}
+                                onClick={() => void handleRegenerateArtwork(res)}
                               >
-                                <RefreshCw size={12} /> Refazer
+                                {isRegenHere ? (
+                                  <LoaderCircle size={12} className="ms-spinner" />
+                                ) : (
+                                  <RefreshCw size={12} />
+                                )}
+                                {isRegenHere ? 'Refazendo…' : `Refazer (${rem})`}
+                              </button>
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-ghost ds-btn-sm"
+                                disabled={isRegenHere || generatingReplacement}
+                                onClick={() => handleDeleteArtwork(res)}
+                                title="Excluir esta foto do álbum"
+                              >
+                                <Trash2 size={12} /> Excluir
                               </button>
                             </div>
                           </div>
