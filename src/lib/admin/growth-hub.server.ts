@@ -2,6 +2,10 @@ import { createServiceClient } from "@/lib/backend/clients.server";
 import { storageProvider } from "@/lib/ai/providers.server";
 import { PLAN_PRICE, isActivePayingAccount, resolveAccountRevenueBrl } from "./admin-metrics";
 import {
+  buildPlanPriceOverrides,
+  readDynamicPricingCatalog,
+} from "@/lib/billing/plans-store.server";
+import {
   DEFAULT_JOURNEYS,
   assignAbBucket,
   canContactUser,
@@ -345,6 +349,7 @@ async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
     }
   }
 
+  const dynamicPriceOverrides = buildPlanPriceOverrides(await readDynamicPricingCatalog());
   let planMrr = 0;
   const profiles: UserRetentionProfile[] = (profilesRes.data ?? []).map((p: Record<string, unknown>) => {
     const id = String(p.id);
@@ -355,7 +360,7 @@ async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
     const subscriptionStatus = String(p.subscription_status ?? "none");
     const paymentProvider = typeof p.payment_provider === "string" ? p.payment_provider : null;
     const planPrice = isActivePayingAccount({ role, plan, subscription_status: subscriptionStatus })
-      ? resolveAccountRevenueBrl({ plan, payment_provider: paymentProvider })
+      ? resolveAccountRevenueBrl({ plan, payment_provider: paymentProvider }, dynamicPriceOverrides)
       : 0;
     if (role !== "admin") planMrr += planPrice;
 

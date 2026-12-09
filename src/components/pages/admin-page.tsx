@@ -63,7 +63,9 @@ import {
   resolveAdminTab,
   resolveTicketReplyStatus,
   type AdminTabKey,
+  type PlanPriceOverrides,
 } from "@/lib/admin/admin-metrics";
+import { getPublicPricingCatalog } from "@/lib/billing/plans-store.functions";
 
 type AgentRow = {
   id: string;
@@ -661,11 +663,39 @@ function AdminContent() {
     void load(true);
   };
 
+  const fetchPublicPricing = useServerFn(getPublicPricingCatalog);
+  const [priceOverrides, setPriceOverrides] = useState<PlanPriceOverrides | undefined>(undefined);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicPricing()
+      .then((res) => {
+        if (!active || !res.ok) return;
+        const planPrices: Record<string, number> = {};
+        for (const p of res.plans) {
+          if (Number.isFinite(p.monthlyPriceBrl)) planPrices[p.id] = p.monthlyPriceBrl;
+        }
+        setPriceOverrides({
+          planPrices,
+          singleAlbumPriceBrl: res.singleAlbumOffer.priceBrl,
+        });
+      })
+      .catch(() => {
+        // Keep defaults on error
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchPublicPricing]);
+
   const stats = useMemo(
-    () => computeAdminStats(customers, supportTickets),
-    [customers, supportTickets],
+    () => computeAdminStats(customers, supportTickets, undefined, priceOverrides),
+    [customers, supportTickets, priceOverrides],
   );
-  const revenueTrend = useMemo(() => computeRevenueTrend(customers), [customers]);
+  const revenueTrend = useMemo(
+    () => computeRevenueTrend(customers, undefined, priceOverrides),
+    [customers, priceOverrides],
+  );
 
   const filteredTickets = useMemo(() => {
     if (ticketFilter === "all") return supportTickets;

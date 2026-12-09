@@ -46,7 +46,7 @@ function makeBlankPlan(preset: 'standard' | 'enterprise'): DynamicPlanSpec {
       status: 'active',
       badge: 'Enterprise',
       ctaLabel: 'Falar com vendas',
-      ctaUrl: 'https://wa.me/5511999999999?text=Quero%20um%20plano%20Enterprise%20Clauthor',
+      ctaUrl: '',
       features: [
         'Volume sob medida de fotos de estúdio sem marca d’água',
         'Gerente de conta dedicado, SLA prioritário e onboarding guiado',
