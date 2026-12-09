@@ -56,12 +56,18 @@ const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'b
 };
 
 /**
- * Built-in catalog swapPrompts were authored referencing "Image 1" as the scene template
- * and "Image 2" as the customer photo. When we pass the Customer Photo FIRST (Image 1)
- * for people/pets so Gemini anchors biometric identity & biotipo first, we cleanly remap
- * those references so there is zero contradiction in the prompt.
+ * Built-in & Admin-uploaded swapPrompts may reference "Image 1" as the scene template
+ * and "Image 2" as the customer photo (or omit image numbers entirely).
+ * When we pass the Customer Photo FIRST (Image 1) for people/pets so Gemini anchors
+ * biometric identity, height & biotipo first, we safely remap those references.
  */
 function adaptScenePromptForSubjectFirst(rawPrompt: string): string {
+  if (!/\bImage\s*[12]\b/i.test(rawPrompt)) {
+    return `${rawPrompt} Place the EXACT customer from Image 1 into this scene from Image 2.`;
+  }
+  if (/Image\s*1\s*\(the real customer\)/i.test(rawPrompt)) {
+    return rawPrompt;
+  }
   return rawPrompt
     .replace(/\bImage\s*1\b/gi, '__SCENE_TEMPLATE__')
     .replace(/\bImage\s*2\b/gi, 'Image 1 (the real customer)')
@@ -295,7 +301,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       `Scene art direction: ${resolvedScenePrompt}`,
       babyGenderDirective,
       CATEGORY_DIRECTIVE[data.subjectCategory],
-      'LIGHTING, SKIN & CLOSE-UP INTEGRATION: Match directional key light, soft fill shadows, warm/cool color bounce, and specular highlights from the studio set onto the subject’s skin, hair, eyes, and clothing so the photo looks genuinely shot on set with an 85mm f/2.0 full-frame lens (crisp eye catchlights, natural skin pores, realistic hair/beard strands, zero pasted-on cut-out edges, zero plastic/AI smoothing).',
+      '8K SCENE COLOR & LIGHT HARMONIZATION (MANDATORY — WORKS FOR EVERY BUILT-IN AND FUTURE UPLOADED SCENE): Match the subject’s face, neck, hands, hair, beard, eyes, teeth, and clothing 1:1 to the EXACT color temperature (Kelvin), ambient color cast/tint (warm tungsten/firelight, cool winter snow, emerald studio strobe, crimson editorial key, golden hour, etc.), directional key light angle, shadow density, specular highlights, rim light, film grain, and exposure/contrast curve of the Scene Template. The face and skin MUST live inside the exact same light and color space as the scene — NEVER brighter, colder, warmer, or flatter than the background, with ZERO cut-out or pasted-on look. Render in ultra-sharp 8K full-frame 85mm f/2.0 editorial studio clarity (razor-sharp iris & natural catchlights, realistic skin pores and subsurface scattering, individual hair/beard strands, true fabric texture, zero plastic AI smoothing).',
       UNIVERSAL_PHOTOREALISM_DIRECTIVE,
       `ASPECT RATIO: Output MUST natively fill ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}) edge-to-edge without black bars or borders. ${formatSpec.promptDirective}`,
       data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',

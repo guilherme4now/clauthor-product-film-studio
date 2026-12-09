@@ -86,44 +86,47 @@ export function buildDefaultSwapPrompt(input: {
           : 'the exact pet (dog or cat) from Image 2';
     return [
       `Replace ONLY the pet in Image 1 with ${speciesClause} inside this exact scene: ${sceneContext}${themeLabel}.`,
-      'Preserve 100% of the uploaded pet’s real species (whether dog or cat), breed, coat colors, fur length, markings, eye color, ear shape, nose/snout, whiskers and natural expression.',
-      'Adapt any costume, hat, antlers, blanket or festive accessories naturally to the uploaded pet’s real anatomy and size without distorting its face.',
-      'Keep the exact background, props, color grading, studio lighting, shadows and cinematic depth of field from Image 1. Ultra-photorealistic 8K pet portrait, no watermarks or text.',
+      'Preserve 100% of the uploaded pet’s real species (dog or cat), breed, coat colors, fur length, markings, exact eye color & shape, ear shape, nose/snout, whiskers, real body size/build and natural expression.',
+      'Adapt any costume, hat, antlers, blanket or accessories naturally to the uploaded pet’s real anatomy without distorting its face.',
+      'Harmonize fur, eyes, and shadows seamlessly into the exact color temperature, directional studio lighting, contrast and 8K photographic sharpness of Image 1. No watermarks or invented text.',
     ].join(' ');
   }
 
   if (input.subjectType === 'produto') {
     return [
-      `Replace ONLY the featured product in Image 1 with the EXACT product from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
-      'Preserve label typography, logo, shape, cap, colors, reflections and proportions with 100% fidelity.',
-      'Keep the exact composition, lighting, shadows, props and commercial luxury art direction of Image 1. Photorealistic studio advertising photo, no watermarks.',
+      `Replace ONLY the featured placeholder product in Image 1 with the EXACT product from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Preserve 100% of the product’s real label typography, logo, shape, cap, colors, material reflections and true physical scale while removing unrelated props from the placeholder product.',
+      'Harmonize shadows, ambient reflections, color temperature and directional studio lighting seamlessly into Image 1 with ultra-sharp 8K commercial advertising clarity. No watermarks.',
     ].join(' ');
   }
 
   if (input.subjectType === 'mulher') {
     return [
-      `Replace ONLY the woman in Image 1 with the EXACT woman from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
-      'Strictly preserve her recognizable identity, facial structure, age, skin tone, eyes, natural skin microdetail, hairstyle and expression while keeping the exact wardrobe, pose, lighting, props and editorial composition of Image 1.',
+      `Replace ONLY the placeholder woman in Image 1 with the EXACT woman from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Preserve 100% of her real face, bone structure, age, skin tone, exact natural eye color, teeth/smile, expression, hair, height proportions and real physical build (biotipo), tailoring Image 1’s outfit naturally onto her real body.',
+      'Match her skin tone, lighting direction, color temperature, soft shadows and highlights 1:1 with Image 1’s environment so she belongs completely in the scene in ultra-sharp 8K full-frame 85mm studio quality.',
     ].join(' ');
   }
 
   if (input.subjectType === 'homem') {
     return [
-      `Replace ONLY the man in Image 1 with the EXACT man from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
-      'Strictly preserve his recognizable identity, facial structure, age, skin tone, eyes, beard/stubble (if any), natural skin microdetail, hairstyle and expression while keeping the exact wardrobe, pose, lighting, props and editorial composition of Image 1.',
+      `Replace ONLY the placeholder man in Image 1 with the EXACT man from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Preserve 100% of his real face, bone structure, jawline, age, skin tone, exact natural eye color, teeth/smile, expression, hair, beard/stubble (or clean-shaven), height proportions and real physical build (biotipo), tailoring Image 1’s outfit naturally onto his real body.',
+      'Match his face, skin, hair, and beard 1:1 to Image 1’s exact color temperature, directional key light, soft fill shadows and contrast curve in ultra-sharp 8K full-frame 85mm studio quality.',
     ].join(' ');
   }
 
   if (input.subjectType === 'bebe') {
     return [
-      `Place the exact baby from Image 2 naturally into the scene of Image 1: ${sceneContext}${themeLabel}.`,
-      'Preserve facial identity, expression, skin tone, hair and delicate proportions faithfully while matching soft studio lighting, wardrobe and background of Image 1.',
+      `Replace ONLY the placeholder baby in Image 1 with the EXACT baby from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Preserve 100% of the baby’s real face, age/size, chubby cheeks, exact natural eye color, smile/teeth, warm skin tone and exact hair length/curl texture.',
+      'Harmonize the baby’s skin and hair seamlessly into Image 1’s exact warm studio lighting, color grading and soft shadows in ultra-sharp 8K photographic quality.',
     ].join(' ');
   }
 
   return [
-    `Place the exact people/family from Image 2 naturally into the scene of Image 1: ${sceneContext}${themeLabel}.`,
-    'Preserve facial identities, hair, expressions and natural poses while maintaining the outfits, festive atmosphere, lighting and editorial composition of Image 1.',
+    `Replace ONLY the placeholder people/family in Image 1 with the EXACT people from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+    'Preserve every person’s real face, exact eye color, natural teeth/smile, expression, hair, age, height proportions and physical build (biotipo), harmonizing skin tones, directional lighting and color grading 1:1 with Image 1 in ultra-sharp 8K studio quality.',
   ].join(' ');
 }
 
@@ -815,28 +818,6 @@ export const BUILTIN_NATAL_PERSON_SCENES: StudioAlbumScene[] = [
       'Replace ONLY the smiling woman in Image 1 with the EXACT woman from Image 2, keeping the playful close-up editorial pose wearing the lustrous burgundy satin mock-neck top and gold hoop earrings while holding the miniature forest-green gift box with red satin ribbon playfully in front of one eye. Strictly preserve the uploaded woman’s recognizable facial identity, facial structure, age, skin tone, natural skin microdetail, visible eye, radiant smile and hairstyle. Keep the rich crimson backdrop with blurred green and red ornaments and crisp fashion studio lighting of Image 1.',
     subjectType: 'mulher',
     categories: ['Mulher', 'Natal', 'Divertido'],
-    isBuiltIn: true,
-  },
-  {
-    id: 'natal-homem-enfeite-arvore',
-    title: 'Enfeite Natalino na Árvore',
-    alt: 'Homem transformado em enfeite natalino pendurado no galho da árvore com suéter de renas e luzes douradas ao fundo.',
-    src: '/images/christmas/natal-homem-enfeite-arvore.png',
-    swapPrompt:
-      'Replace ONLY the man’s face/head on the hanging Christmas tree ornament figurine in Image 1 with the EXACT man from Image 2, strictly preserving his recognizable facial identity, facial structure, age, skin tone, eyes, hair, beard/stubble (if any) and warm smile. Keep the playful bobblehead ornament proportions, golden hanging loop attached to the evergreen pine branch, red reindeer knit sweater, khaki pants, white sneakers, sparkling red/gold baubles, plaid bow and warm golden bokeh lights of Image 1.',
-    subjectType: 'homem',
-    categories: ['Homem', 'Natal', 'Criativo'],
-    isBuiltIn: true,
-  },
-  {
-    id: 'natal-homem-globo-neve',
-    title: 'Globo de Neve Natalino',
-    alt: 'Homem em miniatura dentro de um globo de neve iluminado com árvore de Natal, boneco de neve e presentes.',
-    src: '/images/christmas/natal-homem-globo-neve.png',
-    swapPrompt:
-      'Replace ONLY the man inside the glass Christmas snow globe in Image 1 with the EXACT man from Image 2, strictly preserving his recognizable facial identity, facial structure, age, skin tone, eyes, hair, beard/stubble (if any) and joyful expression. Keep the red reindeer knit sweater, dark jeans, white sneakers, crystal snow globe dome with falling snowflakes, lit Christmas tree, cheerful snowman, wrapped red and gold gifts and festive pine-and-ribbon wooden base of Image 1 (replace or remove the engraved plaque name if the user specifies another name, otherwise keep clean festive gold plaque without invented text).',
-    subjectType: 'homem',
-    categories: ['Homem', 'Natal', 'Criativo'],
     isBuiltIn: true,
   },
   {
@@ -1763,13 +1744,21 @@ function deduplicateScenes(scenes: StudioAlbumScene[]): StudioAlbumScene[] {
  * Merges built-in albums with admin-stored overrides, newly uploaded scenes, custom albums, and deletions.
  * Admin-added scenes appear first in built-in albums so new uploads are immediately visible.
  */
+const RETIRED_BUILTIN_SCENE_IDS = new Set<string>([
+  'natal-homem-globo-neve',
+  'natal-homem-enfeite-arvore',
+]);
+
 export function mergeStudioAlbums(
   store: StudioAlbumsStore | null | undefined,
   builtIns: StudioAlbum[] = BUILTIN_STUDIO_ALBUMS,
 ): StudioAlbum[] {
   const safeStore = store ?? EMPTY_STUDIO_ALBUMS_STORE;
   const deletedAlbums = new Set(Array.isArray(safeStore.deletedAlbumIds) ? safeStore.deletedAlbumIds : []);
-  const deletedScenes = new Set(Array.isArray(safeStore.deletedSceneIds) ? safeStore.deletedSceneIds : []);
+  const deletedScenes = new Set([
+    ...RETIRED_BUILTIN_SCENE_IDS,
+    ...(Array.isArray(safeStore.deletedSceneIds) ? safeStore.deletedSceneIds : []),
+  ]);
   const storedById = new Map<string, StudioAlbum>(
     (Array.isArray(safeStore.albums) ? safeStore.albums : []).map((a) => [a.id, a]),
   );

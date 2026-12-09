@@ -436,17 +436,17 @@ export async function suggestStudioScenePromptServer(
 
   const subjectRule =
     input.subjectType === 'pet'
-      ? 'This scene is for a Pet Album. The prompt MUST instruct the image model to replace ONLY the pet in Image 1 with the exact uploaded pet (explicitly supporting BOTH dogs and cats — "dog or cat") from Image 2, adapting any costume/hat/props naturally to canine or feline anatomy while preserving exact coat color, markings, eyes, ears, snout/whiskers and expression.'
+      ? 'This scene is for a Pet Album. The prompt MUST instruct replacing ONLY the pet in Image 1 with the exact uploaded pet ("dog or cat") from Image 2, preserving exact coat color, markings, eye color, ear shape, snout/whiskers, body size/build and expression, while harmonizing fur and eyes into the exact color temperature and lighting of Image 1 in 8K quality.'
       : input.subjectType === 'produto'
-        ? 'This scene is for a Product Album. The prompt MUST instruct replacing ONLY the featured product in Image 1 with the exact uploaded product from Image 2, preserving label typography, logo, shape and packaging 100%.'
-        : 'The prompt MUST instruct placing the exact uploaded person/family/baby from Image 2 naturally into the scene of Image 1 while preserving facial identity, lighting, wardrobe and props.';
+        ? 'This scene is for a Product Album. The prompt MUST instruct replacing ONLY the featured product in Image 1 with the exact uploaded product from Image 2, removing unrelated placeholder props, preserving label typography, logo, shape and packaging 100%, and matching directional lighting, contact shadows and color grading in 8K commercial quality.'
+        : 'The prompt MUST instruct replacing ONLY the placeholder person/family/baby in Image 1 with the exact customer from Image 2 — preserving 100% of their real face, exact eye color, natural teeth/smile, expression, hair/beard, height proportions and real physical build (biotipo), refitting the wardrobe naturally onto their body, and harmonizing their face/skin color temperature, key light, shadows and rim light 1:1 with Image 1 in 8K editorial quality.';
 
   const res = await visionAIProvider.analyzeMedia({
     systemPrompt:
-      'You are an Art Director creating precision AI image-swap prompts for Clauthor Studio. Reply ONLY with valid JSON: {"title":"Short Portuguese title (max 50 chars)","alt":"Portuguese visual description (max 180 chars)","swapPrompt":"Detailed English image-editing prompt (max 650 chars)"}.',
-    userPrompt: `Album theme: ${input.theme}. Suggested title: ${input.title || '(create one)'}.\n${subjectRule}\nDescribe all lighting, outfit/props, colors and background details of this reference photo accurately in swapPrompt.`,
+      'You are a Master Art Director & Studio Lighting Specialist creating precision 8K AI image-swap prompts for Clauthor Studio. Reply ONLY with valid JSON: {"title":"Short Portuguese title (max 50 chars)","alt":"Portuguese visual description (max 180 chars)","swapPrompt":"Detailed English 8K image-editing prompt (max 750 chars)"}.',
+    userPrompt: `Album theme: ${input.theme}. Suggested title: ${input.title || '(create one)'}.\n${subjectRule}\nIn swapPrompt, explicitly describe: (1) exact key light direction & color temperature (warm firelight, cool snowy daylight, studio strobe, rim light), (2) camera distance/framing (close-up, medium, full-body), (3) wardrobe/props/background colors so the customer's face and skin match the exact color and lighting of this uploaded scene seamlessly.`,
     images: [{ dataUrl, label: 'Reference scene' }],
-    maxTokens: 700,
+    maxTokens: 780,
   });
 
   if (!res.ok) {
