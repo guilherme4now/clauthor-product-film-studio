@@ -363,7 +363,7 @@ async function computeAdminKpiSummary(): Promise<
     admin
       .from("company_profiles")
       .select(
-        "id, full_name, company_name, role, plan, subscription_status, tokens_used, tokens_limit, tokens_reserved, credits, onboarding_completed, created_at",
+        "id, full_name, company_name, role, plan, subscription_status, payment_provider, tokens_used, tokens_limit, tokens_reserved, credits, onboarding_completed, created_at",
       )
       .limit(2000),
     admin
@@ -419,6 +419,7 @@ async function computeAdminKpiSummary(): Promise<
     role: string;
     plan: string;
     subscription_status: string;
+    payment_provider: string | null;
     tokens_used: number;
     tokens_limit: number;
     tokens_reserved: number;

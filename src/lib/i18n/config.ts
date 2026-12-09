@@ -13,7 +13,7 @@ export const LOCALE_META: Record<Locale, { htmlLang: string; ogLocale: string; p
   es: { htmlLang: 'es', ogLocale: 'es_ES', prefix: '/es', short: 'ES' },
 };
 
-export const PUBLIC_PATHS = ['/', '/login', '/termos-uso', '/politica-privacidade'] as const;
+export const PUBLIC_PATHS = ['/', '/estudio', '/login', '/termos-uso', '/politica-privacidade'] as const;
 
 export function isLocale(value: string | null | undefined): value is Locale {
   return value !== null && value !== undefined && (LOCALES as readonly string[]).includes(value);

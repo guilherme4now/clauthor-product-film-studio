@@ -20,11 +20,19 @@ export function Navbar() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  const studioHref = localizedPath(locale, '/estudio');
+  const navCopy =
+    locale === 'en'
+      ? { studio: 'Studio', proposals: 'Proposals', solutions: 'Solutions', plans: 'Pricing' }
+      : locale === 'es'
+        ? { studio: 'Estudio', proposals: 'Propuestas', solutions: 'Soluciones', plans: 'Planes' }
+        : { studio: 'Estúdio', proposals: 'Propostas', solutions: 'Soluções', plans: 'Planos' };
+
   const links = [
-    { label: 'Estúdio', href: '/estudio', isRoute: true, highlight: true },
-    { label: 'Propostas', href: '/propostas', isRoute: true, highlight: false },
-    { label: 'Soluções', href: '/solucoes', isRoute: true, highlight: false },
-    { label: 'Planos', href: `${home}#planos`, isRoute: false, highlight: false },
+    { label: navCopy.studio, href: studioHref, isRoute: true, highlight: true },
+    { label: navCopy.proposals, href: '/propostas', isRoute: true, highlight: false },
+    { label: navCopy.solutions, href: '/solucoes', isRoute: true, highlight: false },
+    { label: navCopy.plans, href: `${home}#planos`, isRoute: false, highlight: false },
   ];
 
   return (

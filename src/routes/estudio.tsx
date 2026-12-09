@@ -20,7 +20,7 @@ export const Route = createFileRoute("/estudio")({
   component: EstudioPage,
 });
 
-function EstudioPage() {
+export function EstudioPage() {
   return (
     <main className="public-site is-clay min-h-screen scroll-smooth bg-[#FAF9F6] text-[#111111] antialiased">
       <ClayScrollProgress />

@@ -10,6 +10,8 @@ import { ArrowRight, ArrowUpRight, Check, Play, Sparkles } from 'lucide-react';
 import Link from '@/lib/next-compat/link';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { SOLUTIONS_CATALOG } from '@/lib/solutions/solutions-catalog';
+import { localizedPath } from '@/lib/i18n/config';
+import { useI18n } from '@/lib/i18n/provider';
 import { ClayParallaxFrame, ClayReveal, ClayScrollTrack } from './clay-motion';
 
 const EASE_CLAY: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -215,17 +217,131 @@ const GOVERNANCE_SPECS = [
 ];
 
 export function OutcomeHero() {
+  const { locale } = useI18n();
   const prefersReducedMotion = useReducedMotion();
   const router = useRouter();
   const [promptInput, setPromptInput] = useState('');
 
+  const studioHref = localizedPath(locale, '/estudio');
+
+  const copy =
+    locale === 'en'
+      ? {
+          eyebrow: 'AI Studio · 1st preview free',
+          title: 'Your brand in motion, effortlessly',
+          subtitlePre: 'Turn 1 phone photo into ',
+          subtitleStrong1: '15 studio-grade 2K posts',
+          subtitleMid: ', send ',
+          subtitleStrong2: 'signable proposals',
+          subtitleAnd: ', and plan ',
+          subtitleStrong3: '30 days of content',
+          subtitleEnd: ' — all with your approval.',
+          primaryCta: 'Start for free',
+          secondaryCta: 'Try 2K Studio free',
+          placeholder: 'What would you like to create today? e.g. 15 studio photos, proposal...',
+          submit: 'Start',
+          presets: [
+            { label: 'Create 15 2K photos of my product', href: studioHref },
+            { label: 'Generate proposal + signable contract', href: '/propostas' },
+            { label: 'Plan 30 days of Instagram content', href: '/solucoes' },
+            { label: 'Open my AI workspace now', href: '/space' },
+          ],
+          ribbonCards: [
+            { tag: '2K Studio', title: '15 commercial photos in 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: studioHref },
+            { tag: 'Proposals', title: 'Contract + signature + direct Pix', img: '/images/christmas/natal-produto-bengala-serum.jpg', href: '/propostas' },
+            { tag: 'Pet 2K', title: 'Cinematic shoot from 1 photo', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: studioHref },
+            { tag: 'Creatives', title: 'Ready-to-launch campaign packs', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: studioHref },
+            { tag: 'Content', title: '30 days of Reels & captions', img: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', href: '/solucoes' },
+          ],
+          pills: [
+            '1st 2K preview free',
+            'Direct Pix 0% fee',
+            'Signature + SHA-256 audit',
+            '7 proposal templates',
+            'Human approval before publishing',
+            '30-day editorial calendar',
+            '1-click WhatsApp & Email',
+            'No subscription in 2K Studio',
+          ],
+        }
+      : locale === 'es'
+        ? {
+            eyebrow: 'Estudio IA · 1ª vista previa gratis',
+            title: 'Tu marca en movimiento, sin esfuerzo',
+            subtitlePre: 'Convierte 1 foto del móvil en ',
+            subtitleStrong1: '15 publicaciones de estudio 2K',
+            subtitleMid: ', envía ',
+            subtitleStrong2: 'propuestas con firma',
+            subtitleAnd: ' y planifica ',
+            subtitleStrong3: '30 días de contenido',
+            subtitleEnd: ' — todo con tu aprobación.',
+            primaryCta: 'Empezar gratis',
+            secondaryCta: 'Probar Estudio 2K gratis',
+            placeholder: '¿Qué quieres crear hoy? Ej.: 15 fotos 2K, propuesta comercial...',
+            submit: 'Empezar',
+            presets: [
+              { label: 'Crear 15 fotos 2K de mi producto', href: studioHref },
+              { label: 'Generar propuesta + contrato con firma', href: '/propostas' },
+              { label: 'Planificar 30 días para Instagram', href: '/solucoes' },
+              { label: 'Abrir mi equipo de IA ahora', href: '/space' },
+            ],
+            ribbonCards: [
+              { tag: 'Estudio 2K', title: '15 fotos comerciales en 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: studioHref },
+              { tag: 'Propuestas', title: 'Contrato + firma + Pix directo', img: '/images/christmas/natal-produto-bengala-serum.jpg', href: '/propostas' },
+              { tag: 'Mascotas 2K', title: 'Sesión cinematográfica con 1 foto', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: studioHref },
+              { tag: 'Creativos', title: 'Empaques y campañas listas', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: studioHref },
+              { tag: 'Contenido', title: '30 días de Reels y textos', img: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', href: '/solucoes' },
+            ],
+            pills: [
+              '1ª vista previa 2K gratis',
+              'Pix directo 0% comisión',
+              'Firma cursiva + SHA-256',
+              '7 plantillas de propuesta',
+              'Aprobación humana antes de enviar',
+              'Calendario editorial de 30 días',
+              'WhatsApp y E-mail en 1 clic',
+              'Sin suscripción en Estudio 2K',
+            ],
+          }
+        : {
+            eyebrow: 'Estúdio IA · 1ª prévia grátis',
+            title: 'Sua marca em movimento, sem esforço',
+            subtitlePre: 'Transforme 1 foto do celular em ',
+            subtitleStrong1: '15 postagens de estúdio em 2K',
+            subtitleMid: ', envie ',
+            subtitleStrong2: 'propostas com assinatura',
+            subtitleAnd: ' e organize ',
+            subtitleStrong3: '30 dias de conteúdo',
+            subtitleEnd: ' — sempre com sua aprovação.',
+            primaryCta: 'Começar gratuitamente',
+            secondaryCta: 'Testar Estúdio 2K grátis',
+            placeholder: 'O que você quer criar hoje? Ex.: 15 fotos 2K, proposta comercial...',
+            submit: 'Começar',
+            presets: CLAY_PROMPT_PRESETS.map((p) => ({
+              ...p,
+              href: p.href === '/estudio' ? studioHref : p.href,
+            })),
+            ribbonCards: SCROLL_RIBBON_TOP.map((c) => ({
+              ...c,
+              href: c.href === '/estudio' ? studioHref : c.href,
+            })),
+            pills: SCROLL_RIBBON_PILLS,
+          };
+
   const handlePromptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const q = promptInput.trim().toLowerCase();
-    if (q.includes('proposta') || q.includes('contrato')) {
+    if (q.includes('proposta') || q.includes('contrato') || q.includes('proposal')) {
       router.push('/propostas');
-    } else if (q.includes('foto') || q.includes('álbum') || q.includes('album') || q.includes('estúdio')) {
-      router.push('/estudio');
+    } else if (
+      q.includes('foto') ||
+      q.includes('álbum') ||
+      q.includes('album') ||
+      q.includes('estúdio') ||
+      q.includes('studio') ||
+      q.includes('photo')
+    ) {
+      router.push(studioHref);
     } else {
       router.push('/space');
     }
@@ -233,51 +349,54 @@ export function OutcomeHero() {
 
   return (
     <section className="relative overflow-x-clip bg-[#FAF9F6] px-5 pb-20 pt-14 text-[#111111] sm:px-8 sm:pt-20 lg:pb-24">
-      <div className="mx-auto max-w-5xl">
-        {/* Persuasive Editorial Headline & Pill CTAs */}
+      <div className="mx-auto max-w-4xl">
+        {/* Clean Silicon Valley Headline — less is more */}
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, ease: EASE_CLAY }}
+          transition={{ duration: 0.6, ease: EASE_CLAY }}
           className="text-center"
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#52525B] shadow-sm">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white/90 px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-[#52525B] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
-            Zero prompts · Zero ferramentas · 100% pronto
+            {copy.eyebrow}
           </span>
 
-          <h1 className="mx-auto mt-6 max-w-4xl font-[family-name:var(--font-sora)] text-[2.25rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#111111] sm:text-[3.6rem] lg:text-[4.5rem]">
-            Você não precisa de prompt, nem de ferramentas. Nossos agentes cuidam de tudo e te entregam pronto
+          <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[2rem] font-semibold leading-[1.08] tracking-[-0.035em] text-[#111111] sm:text-[2.85rem] lg:text-[3.35rem]">
+            {copy.title}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
-          <p className="mx-auto mt-6 max-w-2xl text-[16px] font-normal leading-[1.6] text-[#52525B] sm:text-[18.5px]">
-            Esqueça prompts complicados e dez ferramentas abertas. Peça em português simples e receba pronto:{' '}
-            <strong className="font-semibold text-[#111111]">fotos de estúdio em 2K</strong>,{' '}
-            <strong className="font-semibold text-[#111111]">propostas com contrato assinado</strong> e{' '}
-            <strong className="font-semibold text-[#111111]">30 dias de conteúdo</strong> — tudo com sua aprovação antes de publicar.
+          <p className="mx-auto mt-4 max-w-xl text-[15px] font-normal leading-[1.6] text-[#52525B] sm:text-[17px]">
+            {copy.subtitlePre}
+            <strong className="font-medium text-[#111111]">{copy.subtitleStrong1}</strong>
+            {copy.subtitleMid}
+            <strong className="font-medium text-[#111111]">{copy.subtitleStrong2}</strong>
+            {copy.subtitleAnd}
+            <strong className="font-medium text-[#111111]">{copy.subtitleStrong3}</strong>
+            {copy.subtitleEnd}
           </p>
 
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
-              href="/space"
-              className="group inline-flex items-center gap-2 rounded-full bg-[#111111] px-7 py-3.5 text-[14px] font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-black"
-            >
-              Começar gratuitamente
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-            </Link>
-            <Link
-              href="/estudio"
-              className="group inline-flex items-center gap-2 rounded-full border border-[#D6D3CB] bg-white px-7 py-3.5 text-[14px] font-semibold text-[#111111] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#111111]"
+              href={studioHref}
+              className="group inline-flex items-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-[13.5px] font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-black"
             >
               <Play className="h-3.5 w-3.5 text-[#E5484D]" />
-              Testar Estúdio 2K grátis
+              {copy.secondaryCta}
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+            </Link>
+            <Link
+              href="/space"
+              className="group inline-flex items-center gap-2 rounded-full border border-[#D6D3CB] bg-white px-6 py-3 text-[13.5px] font-semibold text-[#111111] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#111111]"
+            >
+              {copy.primaryCta}
             </Link>
           </div>
         </motion.div>
 
         {/* Sculptural Museum Diorama Frame — Continuous 3D Perspective Scroll Tilt */}
-        <ClayParallaxFrame className="mt-12 sm:mt-14">
+        <ClayParallaxFrame className="mt-10 sm:mt-12">
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -286,7 +405,7 @@ export function OutcomeHero() {
           >
             <img
               src="/images/clauthor-hero-squad.webp"
-              alt="CLauthor — Equipe de agentes de IA"
+              alt="CLauthor — AI Studio"
               width={1024}
               height={574}
               className="mx-auto block h-auto w-full max-w-[760px] object-contain"
@@ -297,12 +416,12 @@ export function OutcomeHero() {
           </motion.div>
         </ClayParallaxFrame>
 
-        {/* Clay.com Signature "What do you want to build?" Interactive Prompt Bar */}
+        {/* Interactive Prompt Bar */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, delay: 0.22, ease: EASE_CLAY }}
-          className="mx-auto mt-10 max-w-3xl"
+          className="mx-auto mt-9 max-w-3xl"
         >
           <form
             onSubmit={handlePromptSubmit}
@@ -314,7 +433,7 @@ export function OutcomeHero() {
                 type="text"
                 value={promptInput}
                 onChange={(e) => setPromptInput(e.target.value)}
-                placeholder="O que você quer criar hoje? Ex.: proposta comercial, 15 fotos 2K..."
+                placeholder={copy.placeholder}
                 className="w-full bg-transparent text-sm text-[#111111] placeholder:text-[#8E8E97] focus:outline-none"
               />
             </div>
@@ -322,13 +441,13 @@ export function OutcomeHero() {
               type="submit"
               className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-black"
             >
-              Começar
+              {copy.submit}
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </form>
 
           <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
-            {CLAY_PROMPT_PRESETS.map((preset) => (
+            {copy.presets.map((preset) => (
               <Link
                 key={preset.label}
                 href={preset.href}
@@ -342,9 +461,9 @@ export function OutcomeHero() {
       </div>
 
       {/* Continuous Scroll-Scrubbed Opposing Horizontal Showcase Ribbons */}
-      <div className="mt-16 space-y-4">
+      <div className="mt-14 space-y-4">
         <ClayScrollTrack direction="left" distance={180} className="flex w-max gap-4 px-4">
-          {[...SCROLL_RIBBON_TOP, ...SCROLL_RIBBON_TOP].map((card, i) => (
+          {[...copy.ribbonCards, ...copy.ribbonCards].map((card, i) => (
             <Link
               key={`${card.title}-${i}`}
               href={card.href}
@@ -371,7 +490,7 @@ export function OutcomeHero() {
         </ClayScrollTrack>
 
         <ClayScrollTrack direction="right" distance={150} className="flex w-max gap-2.5 px-4">
-          {[...SCROLL_RIBBON_PILLS, ...SCROLL_RIBBON_PILLS].map((pill, i) => (
+          {[...copy.pills, ...copy.pills].map((pill, i) => (
             <span
               key={`${pill}-${i}`}
               className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-4 py-2 text-xs font-medium text-[#52525B]"
@@ -387,9 +506,119 @@ export function OutcomeHero() {
 }
 
 export function WhatToSolveSection() {
+  const { locale } = useI18n();
   const prefersReducedMotion = useReducedMotion();
-  const [activeTabId, setActiveTabId] = useState(CLAY_PRODUCT_TABS[0].id);
-  const activeTab = CLAY_PRODUCT_TABS.find((t) => t.id === activeTabId) ?? CLAY_PRODUCT_TABS[0];
+  const studioHref = localizedPath(locale, '/estudio');
+
+  const tabs =
+    locale === 'en'
+      ? [
+          {
+            id: 'estudio',
+            label: '2K Studio',
+            eyebrow: 'AI COMMERCIAL PHOTOGRAPHY',
+            title: 'Turn 1 phone photo into 15 studio-grade images.',
+            desc: 'True fidelity to your real product or portrait. Try your 1st preview free and unlock the complete album ready to post.',
+            href: studioHref,
+            cta: 'Open 2K Studio',
+            metrics: ['1st preview free', '15 photos in 2K', 'One-time · no subscription'],
+            kind: 'studio' as const,
+          },
+          {
+            id: 'propostas',
+            label: 'Proposals & Contracts',
+            eyebrow: 'ONE-CLICK DEAL CLOSING',
+            title: 'Create proposals, share on WhatsApp, and get paid right after signature.',
+            desc: 'AI drafts your proposal + legal clauses, 7 visual templates, cursive signature with SHA-256 audit, and direct Pix payment.',
+            href: '/propostas',
+            cta: 'Create proposal now',
+            metrics: ['7 visual templates', 'Signature + SHA-256', '0% direct Pix fee'],
+            kind: 'proposal' as const,
+          },
+          {
+            id: 'conteudo',
+            label: '30-Day Content',
+            eyebrow: 'MARKETING & EDITORIAL CALENDAR',
+            title: '4-week calendar, Reels scripts, and captions in your brand voice.',
+            desc: 'No generic prompts: the system learns your business once and delivers ready-to-approve posts.',
+            href: '/solucoes',
+            cta: 'Explore solutions',
+            metrics: ['30 structured days', 'Your brand voice', 'Human approval'],
+            kind: 'calendar' as const,
+          },
+          {
+            id: 'workspace',
+            label: 'AI Workspace',
+            eyebrow: 'REAL-TIME ORCHESTRATION',
+            title: 'Coordinate specialized agents in one panel with full audit history.',
+            desc: 'From briefing to final deliverable: inspect every step, edit anything, pause in 1 click, and export freely.',
+            href: '/space',
+            cta: 'Open workspace',
+            metrics: ['Full human control', 'Versioned history', 'Free export'],
+            kind: 'workspace' as const,
+          },
+        ]
+      : locale === 'es'
+        ? [
+            {
+              id: 'estudio',
+              label: 'Estudio 2K',
+              eyebrow: 'FOTOGRAFÍA COMERCIAL CON IA',
+              title: 'Convierte 1 foto del móvil en 15 fotos de estudio.',
+              desc: 'Fidelidad real a tu producto o retrato. Prueba la 1ª vista previa gratis y desbloquea el álbum completo listo para publicar.',
+              href: studioHref,
+              cta: 'Abrir Estudio 2K',
+              metrics: ['1ª vista previa gratis', '15 fotos en 2K', 'Pago único sin mensualidad'],
+              kind: 'studio' as const,
+            },
+            {
+              id: 'propostas',
+              label: 'Propuestas y Contratos',
+              eyebrow: 'CIERRE COMERCIAL EN 1 CLIC',
+              title: 'Crea propuestas, envía por WhatsApp y cobra directo tras la firma.',
+              desc: 'IA redacta propuesta + cláusulas legales, 7 plantillas visuales, firma cursiva con SHA-256 y cobro directo sin comisiones.',
+              href: '/propostas',
+              cta: 'Crear propuesta ahora',
+              metrics: ['7 plantillas visuales', 'Firma cursiva + SHA-256', 'Cobro directo 0% tasa'],
+              kind: 'proposal' as const,
+            },
+            {
+              id: 'conteudo',
+              label: 'Contenido 30 Días',
+              eyebrow: 'MARKETING Y CALENDARIO EDITORIAL',
+              title: 'Calendario de 4 semanas, guiones de Reels y textos con la voz de tu marca.',
+              desc: 'Sin prompts genéricos: el sistema aprende tu negocio una vez y entrega piezas listas para tu aprobación.',
+              href: '/solucoes',
+              cta: 'Explorar soluciones',
+              metrics: ['30 días estructurados', 'Voz de tu marca', 'Aprobación humana'],
+              kind: 'calendar' as const,
+            },
+            {
+              id: 'workspace',
+              label: 'Equipo de Agentes',
+              eyebrow: 'ORQUESTACIÓN EN TIEMPO REAL',
+              title: 'Coordina agentes especialistas en un solo panel con historial auditable.',
+              desc: 'Del briefing al entregable final: revisa cada paso, edita cualquier pieza, pausa en 1 clic y exporta libremente.',
+              href: '/space',
+              cta: 'Entrar al panel',
+              metrics: ['Control humano total', 'Historial versionado', 'Exportación libre'],
+              kind: 'workspace' as const,
+            },
+          ]
+        : CLAY_PRODUCT_TABS.map((t) => ({
+            ...t,
+            href: t.href === '/estudio' ? studioHref : t.href,
+          }));
+
+  const sectionCopy =
+    locale === 'en'
+      ? { eyebrow: 'Complete platform', heading: 'What modern teams build on CLauthor' }
+      : locale === 'es'
+        ? { eyebrow: 'Plataforma completa', heading: 'Lo que equipos modernos construyen en CLauthor' }
+        : { eyebrow: 'Plataforma completa', heading: 'O que equipes modernas constroem no CLauthor' };
+
+  const [activeTabId, setActiveTabId] = useState(tabs[0].id);
+  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
 
   return (
     <section
@@ -397,18 +626,18 @@ export function WhatToSolveSection() {
       className="scroll-mt-20 border-t border-[#E7E5DF] bg-white px-5 py-24 text-[#111111] sm:px-8 lg:py-32"
     >
       <div className="mx-auto max-w-6xl">
-        {/* Clay.com Interactive Tabbed Product Stage */}
+        {/* Interactive Tabbed Product Stage */}
         <ClayReveal className="text-center">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
-            Plataforma completa
+            {sectionCopy.eyebrow}
           </span>
-          <h2 className="mx-auto mt-3 max-w-2xl font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
-            O que equipes modernas constroem no CLauthor
+          <h2 className="mx-auto mt-3 max-w-2xl font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-[2.35rem] sm:leading-[1.1]">
+            {sectionCopy.heading}
           </h2>
 
           {/* Pill Tab Switcher */}
           <div className="mt-8 inline-flex flex-wrap justify-center gap-2 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-1.5">
-            {CLAY_PRODUCT_TABS.map((tab) => {
+            {tabs.map((tab) => {
               const active = tab.id === activeTabId;
               return (
                 <button
@@ -638,10 +867,33 @@ export function WhatToSolveSection() {
 }
 
 export function RealExecutionDemoSection() {
+  const { locale } = useI18n();
   const prefersReducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLElement | null>(null);
   const [activeIdx, setActiveIdx] = useState(0);
   const [userTouched, setUserTouched] = useState(false);
+
+  const demoCopy =
+    locale === 'en'
+      ? {
+          eyebrow: 'Transparent execution · scroll to explore',
+          heading: 'Concrete work in progress, not endless chatbots.',
+          footerNote: 'Try approving, editing, or pausing this run',
+          footerCta: 'Open interactive run',
+        }
+      : locale === 'es'
+        ? {
+            eyebrow: 'Ejecución transparente · desplaza para explorar',
+            heading: 'Trabajo concreto en marcha, no chatbots sin fin.',
+            footerNote: 'Prueba aprobar, editar o pausar esta ejecución',
+            footerCta: 'Abrir ejecución interactiva',
+          }
+        : {
+            eyebrow: 'Execução transparente · role para avançar',
+            heading: 'Trabalho concreto em andamento, não agentes conversando.',
+            footerNote: 'Teste aprovar, editar ou pausar nesta execução',
+            footerCta: 'Abrir execução interativa',
+          };
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
@@ -676,10 +928,10 @@ export function RealExecutionDemoSection() {
       <div className="mx-auto max-w-6xl">
         <ClayReveal className="max-w-2xl">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
-            Execução transparente · role para avançar
+            {demoCopy.eyebrow}
           </span>
-          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
-            Trabalho concreto em andamento, não agentes conversando.
+          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-[2.35rem] sm:leading-[1.1]">
+            {demoCopy.heading}
           </h2>
         </ClayReveal>
 
@@ -755,13 +1007,13 @@ export function RealExecutionDemoSection() {
 
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E7E5DF] bg-[#FAF9F6] px-6 py-4 sm:px-8">
                 <span className="text-xs text-[#71717A]">
-                  Teste aprovar, editar ou pausar nesta execução
+                  {demoCopy.footerNote}
                 </span>
                 <Link
                   href="/execucoes/demo-conteudo-30-dias"
                   className="group inline-flex items-center gap-2 text-xs font-semibold text-[#111111] hover:text-[#E5484D]"
                 >
-                  Abrir execução interativa
+                  {demoCopy.footerCta}
                   <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </div>
@@ -774,20 +1026,54 @@ export function RealExecutionDemoSection() {
 }
 
 export function GovernanceTrustSection() {
+  const { locale } = useI18n();
+  const govCopy =
+    locale === 'en'
+      ? {
+          eyebrow: 'Governance',
+          heading: 'Human control over every important decision.',
+          specs: [
+            { num: '01', title: 'Approval before action', desc: 'Publishing content, sending WhatsApp messages, or updating prices only happens after your explicit approval.' },
+            { num: '02', title: 'Full audit history', desc: 'Every step logs what was done, when it ran, which system executed it, and the exact outcome.' },
+            { num: '03', title: 'Visible sources', desc: 'Always know which briefing, brand guideline, or document each deliverable used.' },
+            { num: '04', title: 'Separated permissions', desc: 'Agents propose, the system validates, you authorize, and connectors execute. Credentials stay protected.' },
+            { num: '05', title: 'Pause or cancel in 1 click', desc: 'Continuous operational control to pause, edit, reject, or stop any run instantly.' },
+            { num: '06', title: 'Free export', desc: 'Your documents, calendars, scripts, and reports stay versioned and ready to export anywhere.' },
+          ],
+        }
+      : locale === 'es'
+        ? {
+            eyebrow: 'Gobernanza',
+            heading: 'Control humano en cada decisión importante.',
+            specs: [
+              { num: '01', title: 'Aprobación antes de actuar', desc: 'Publicar contenido, enviar mensajes por WhatsApp o cambiar precios solo ocurre tras tu autorización explícita.' },
+              { num: '02', title: 'Historial completo', desc: 'Cada paso registra qué se hizo, cuándo ocurrió, qué sistema lo ejecutó y cuál fue el resultado.' },
+              { num: '03', title: 'Fuentes siempre visibles', desc: 'Sabe exactamente en qué briefing, regla de marca o documento se basó cada entregable.' },
+              { num: '04', title: 'Permisos separados', desc: 'El agente propone, el sistema valida, tú autorizas y el conector ejecuta. Las credenciales nunca se exponen.' },
+              { num: '05', title: 'Pausa o cancela en 1 clic', desc: 'Control operativo continuo para pausar, editar, rechazar o detener cualquier ejecución al instante.' },
+              { num: '06', title: 'Exportación libre', desc: 'Tus documentos, calendarios, guiones e informes quedan versionados y listos para llevar adonde quieras.' },
+            ],
+          }
+        : {
+            eyebrow: 'Governança',
+            heading: 'Controle humano em cada decisão importante.',
+            specs: GOVERNANCE_SPECS,
+          };
+
   return (
     <section className="border-t border-[#E7E5DF] bg-white px-5 py-24 text-[#111111] sm:px-8 lg:py-32">
       <div className="mx-auto max-w-6xl">
         <ClayReveal className="max-w-2xl">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
-            Governança
+            {govCopy.eyebrow}
           </span>
-          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] sm:leading-[1.08]">
-            Controle humano em cada decisão importante.
+          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-[2.35rem] sm:leading-[1.1]">
+            {govCopy.heading}
           </h2>
         </ClayReveal>
 
         <div className="mt-12 grid grid-cols-1 gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {GOVERNANCE_SPECS.map((item, idx) => (
+          {govCopy.specs.map((item, idx) => (
             <ClayReveal key={item.num} delay={(idx % 3) * 0.08} y={20} className="border-t border-[#E7E5DF] pt-6">
               <span className="font-mono text-[11px] font-semibold text-[#E5484D]">{item.num}</span>
               <h3 className="mt-3 font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.015em] text-[#111111]">

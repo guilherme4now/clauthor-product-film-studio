@@ -1,6 +1,6 @@
 import { createServiceClient } from "@/lib/backend/clients.server";
 import { storageProvider } from "@/lib/ai/providers.server";
-import { PLAN_PRICE, isActivePayingAccount } from "./admin-metrics";
+import { PLAN_PRICE, isActivePayingAccount, resolveAccountRevenueBrl } from "./admin-metrics";
 import {
   DEFAULT_JOURNEYS,
   assignAbBucket,
@@ -253,6 +253,7 @@ async function dispatchRealEmail(params: {
 async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
   profiles: UserRetentionProfile[];
   squadsMrr: number;
+  planMrr: number;
 }> {
   const admin = createServiceClient();
   const now = new Date();
@@ -264,7 +265,7 @@ async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
       admin
         .from("company_profiles")
         .select(
-          "id, full_name, company_name, role, plan, subscription_status, tokens_used, tokens_limit, credits, onboarding_completed, created_at",
+          "id, full_name, company_name, role, plan, subscription_status, payment_provider, tokens_used, tokens_limit, credits, onboarding_completed, created_at",
         )
         .order("created_at", { ascending: false })
         .limit(1000),
@@ -344,6 +345,7 @@ async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
     }
   }
 
+  let planMrr = 0;
   const profiles: UserRetentionProfile[] = (profilesRes.data ?? []).map((p: Record<string, unknown>) => {
     const id = String(p.id);
     const auth = authMap.get(id);
@@ -351,9 +353,11 @@ async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
     const plan = String(p.plan ?? "essential");
     const role = String(p.role ?? "member");
     const subscriptionStatus = String(p.subscription_status ?? "none");
+    const paymentProvider = typeof p.payment_provider === "string" ? p.payment_provider : null;
     const planPrice = isActivePayingAccount({ role, plan, subscription_status: subscriptionStatus })
-      ? PLAN_PRICE[plan] || 0
+      ? resolveAccountRevenueBrl({ plan, payment_provider: paymentProvider })
       : 0;
+    if (role !== "admin") planMrr += planPrice;
 
     const rawInput: RawGrowthUserInput = {
       id,
@@ -381,7 +385,7 @@ async function loadRealRetentionProfiles(store: GrowthHubStore): Promise<{
     return evaluateUserBehaviorAndChurnRisk(rawInput, now, store);
   });
 
-  return { profiles, squadsMrr };
+  return { profiles, squadsMrr, planMrr };
 }
 
 export async function fetchAdminGrowthHubSnapshot(
@@ -395,7 +399,7 @@ export async function fetchAdminGrowthHubSnapshot(
     readGrowthStore(),
     detectChannelReadiness(),
   ]);
-  const { profiles, squadsMrr } = await loadRealRetentionProfiles(store);
+  const { profiles, squadsMrr, planMrr } = await loadRealRetentionProfiles(store);
 
   const members = profiles.filter((u) => u.role !== "admin");
   const activeUsers = members.filter(
@@ -430,15 +434,6 @@ export async function fetchAdminGrowthHubSnapshot(
   ).length;
   const canceledSubscriptions = members.filter((u) => u.subscriptionStatus === "canceled").length;
 
-  const planMrr = members
-    .filter((u) =>
-      isActivePayingAccount({
-        role: u.role,
-        plan: u.plan,
-        subscription_status: u.subscriptionStatus,
-      }),
-    )
-    .reduce((sum, u) => sum + (PLAN_PRICE[u.plan] || 0), 0);
   const mrrBrl = planMrr + squadsMrr;
   const denom = activeSubscriptions + canceledSubscriptions;
   const churnRatePct = denom > 0 ? Number(((canceledSubscriptions / denom) * 100).toFixed(1)) : 0;

@@ -25,7 +25,7 @@ async function buildOperationalSnapshot(): Promise<string> {
     admin
       .from("company_profiles")
       .select(
-        "id, full_name, company_name, company_segment, role, plan, subscription_status, tokens_used, tokens_limit, created_at",
+        "id, full_name, company_name, company_segment, role, plan, subscription_status, payment_provider, tokens_used, tokens_limit, created_at",
       )
       .order("created_at", { ascending: false })
       .limit(200),
@@ -57,6 +57,7 @@ async function buildOperationalSnapshot(): Promise<string> {
     role: string;
     plan: string;
     subscription_status: string;
+    payment_provider: string | null;
     tokens_used: number;
     tokens_limit: number;
     created_at: string;

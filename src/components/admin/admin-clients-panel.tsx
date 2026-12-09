@@ -260,8 +260,12 @@ export function AdminClientsPanel({
                       </small>
                     </td>
                     <td>
-                      <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
-                        <span className="ds-badge ds-badge-info">{PLAN_LABEL[row.plan]}</span>
+                      <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
+                        <span className="ds-badge ds-badge-info">
+                          {row.payment_provider === "mercadopago" && row.plan === "essential"
+                            ? "Álbum Avulso · R$ 50"
+                            : PLAN_LABEL[row.plan]}
+                        </span>
                         <span
                           className={`ds-badge ${
                             row.subscription_status === "active"

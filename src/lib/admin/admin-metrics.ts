@@ -39,6 +39,8 @@ export const PLAN_PRICE: Record<string, number> = {
   enterprise: 497,
 };
 
+export const SINGLE_ALBUM_PRICE_BRL = 50;
+
 export type AdminAccountMetricRow = {
   id: string;
   role: "member" | "admin" | string;
@@ -47,7 +49,26 @@ export type AdminAccountMetricRow = {
   tokens_limit: number;
   created_at: string;
   subscription_status: string;
+  payment_provider?: string | null;
 };
+
+/**
+ * Identifies customers who purchased a one-time R$ 50 album via Mercado Pago
+ * (their base `plan` column remains `essential`, so they must never be billed as R$ 97/mo).
+ */
+export function isSingleAlbumPurchase(
+  row: Pick<AdminAccountMetricRow, "plan" | "payment_provider">,
+): boolean {
+  return row.payment_provider === "mercadopago" && row.plan === "essential";
+}
+
+/** Resolves the real BRL value for an active paying account (R$ 50 for Mercado Pago single album). */
+export function resolveAccountRevenueBrl(
+  row: Pick<AdminAccountMetricRow, "plan" | "payment_provider">,
+): number {
+  if (isSingleAlbumPurchase(row)) return SINGLE_ALBUM_PRICE_BRL;
+  return PLAN_PRICE[row.plan] || 0;
+}
 
 export type AdminSupportTicketStatus = "open" | "in_progress" | "resolved" | "closed";
 
@@ -89,7 +110,7 @@ export function computeAdminStats(
     supportTickets.reduce((n, t) => (predicate(t) ? n + 1 : n), 0);
 
   const payingRows = rows.filter(isActivePayingAccount);
-  const mrr = payingRows.reduce((sum, r) => sum + (PLAN_PRICE[r.plan] || 0), 0);
+  const mrr = payingRows.reduce((sum, r) => sum + resolveAccountRevenueBrl(r), 0);
   const canceledSubs = count((r) => r.subscription_status === "canceled");
   const sameMonth = (d: Date) =>
     d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
@@ -147,7 +168,7 @@ export function computeRevenueTrend(
 
     points.push({
       month: `${monthNames[target.getMonth()]}/${String(target.getFullYear()).slice(-2)}`,
-      mrr: payingUpToMonth.reduce((sum, r) => sum + (PLAN_PRICE[r.plan] || 0), 0),
+      mrr: payingUpToMonth.reduce((sum, r) => sum + resolveAccountRevenueBrl(r), 0),
       users: upToMonth.length,
     });
   }

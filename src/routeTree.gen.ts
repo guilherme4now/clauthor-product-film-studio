@@ -26,6 +26,7 @@ import { Route as TermosUsoRouteImport } from './routes/termos-uso'
 import { Route as TimeDeInfluencerIaRouteImport } from './routes/time-de-influencer-ia'
 import { Route as TimeVendaDeFimDeAnoRouteImport } from './routes/time-venda-de-fim-de-ano'
 import { Route as LangIndexRouteImport } from './routes/$lang.index'
+import { Route as LangEstudioRouteImport } from './routes/$lang.estudio'
 import { Route as LangLoginRouteImport } from './routes/$lang.login'
 import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.politica-privacidade'
 import { Route as LangTermosUsoRouteImport } from './routes/$lang.termos-uso'
@@ -121,6 +122,11 @@ const LangIndexRoute = LangIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LangRoute,
 } as any)
+const LangEstudioRoute = LangEstudioRouteImport.update({
+  id: '/estudio',
+  path: '/estudio',
+  getParentRoute: () => LangRoute,
+} as any)
 const LangLoginRoute = LangLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -186,6 +192,7 @@ export interface FileRoutesByFullPath {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/$lang/estudio': typeof LangEstudioRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByTo {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/$lang/estudio': typeof LangEstudioRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
@@ -242,6 +250,7 @@ export interface FileRoutesById {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/$lang/estudio': typeof LangEstudioRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
@@ -272,6 +281,7 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
+    | '/$lang/estudio'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
@@ -299,6 +309,7 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
+    | '/$lang/estudio'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
@@ -327,6 +338,7 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
+    | '/$lang/estudio'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
@@ -485,6 +497,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LangIndexRouteImport
       parentRoute: typeof LangRoute
     }
+    '/$lang/estudio': {
+      id: '/$lang/estudio'
+      path: '/estudio'
+      fullPath: '/$lang/estudio'
+      preLoaderRoute: typeof LangEstudioRouteImport
+      parentRoute: typeof LangRoute
+    }
     '/$lang/login': {
       id: '/$lang/login'
       path: '/login'
@@ -552,6 +571,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface LangRouteChildren {
+  LangEstudioRoute: typeof LangEstudioRoute
   LangLoginRoute: typeof LangLoginRoute
   LangPoliticaPrivacidadeRoute: typeof LangPoliticaPrivacidadeRoute
   LangTermosUsoRoute: typeof LangTermosUsoRoute
@@ -559,6 +579,7 @@ interface LangRouteChildren {
 }
 
 const LangRouteChildren: LangRouteChildren = {
+  LangEstudioRoute: LangEstudioRoute,
   LangLoginRoute: LangLoginRoute,
   LangPoliticaPrivacidadeRoute: LangPoliticaPrivacidadeRoute,
   LangTermosUsoRoute: LangTermosUsoRoute,

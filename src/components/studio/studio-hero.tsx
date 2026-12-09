@@ -27,6 +27,7 @@ import {
   saveStudioAlbumDraft,
 } from '@/lib/onboarding/unified-session';
 import { ClayScrollTrack } from '@/components/landing/clay-motion';
+import { useI18n } from '@/lib/i18n/provider';
 
 const LazyQuickAccountModal = lazy(() =>
   import('@/components/auth/quick-account-modal').then((m) => ({
@@ -128,6 +129,7 @@ function uploadHintForSubject(subjectType: AlbumSubjectType): string {
 export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 
 export function StudioHero() {
+  const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>([]);
   const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(null);
@@ -141,6 +143,97 @@ export function StudioHero() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadStepRef = useRef<HTMLDivElement | null>(null);
   const generateStepRef = useRef<HTMLDivElement | null>(null);
+
+  const copy =
+    locale === 'en'
+      ? {
+          eyebrow: 'AI Photo Studio · 1st preview free',
+          title: '1 phone photo. 15 studio-grade posts',
+          subtitlePre: 'True fidelity to your product, pet, or portrait. Try your ',
+          subtitleStrong1: '1st real preview free',
+          subtitleMid: ' in seconds and unlock the full album for ',
+          subtitleStrong2: 'R$ 50 one-time',
+          subtitleEnd: ' — no subscription.',
+          calloutEyebrow: 'One-click studio',
+          calloutTitle: 'Create 15 ready-to-post images in one click.',
+          calloutDesc: 'Pick your album below, upload 1 phone photo, and get 15 crisp images ready for Instagram, WhatsApp, and ads.',
+          calloutCta: 'Browse album scenes',
+          step1Title: 'Choose what you want to photograph',
+          step2Title: 'Upload 1 clear photo',
+          uploadPreparing: 'Preparing your photo…',
+          uploadCta: 'Tap here to upload your photo',
+          uploadHint: 'Phone or desktop · good lighting ensures maximum 2K fidelity',
+          photoReady: 'Photo ready',
+          previewLabel: '1st real preview free',
+          unlockNotePre: 'Then unlock all ',
+          unlockNoteStrong: '15 posts in 2K for R$ 50 via Pix or up to 5x by card',
+          unlockNoteEnd: ' (no subscription)',
+          changePhoto: 'Change image',
+          generateCta: 'See 1st free preview',
+          trustMain: '1st preview free · R$ 50 via Pix or up to 5x by card',
+          trustNoSub: 'No subscription',
+          trustFidelity: 'True product & portrait fidelity',
+          exploreScenes: 'Explore 24+ 2K scenes ↓',
+        }
+      : locale === 'es'
+        ? {
+            eyebrow: 'Estudio Fotográfico IA · 1ª vista previa gratis',
+            title: '1 foto del móvil. 15 publicaciones de estudio',
+            subtitlePre: 'Fidelidad real a tu producto, mascota o retrato. Prueba tu ',
+            subtitleStrong1: '1ª vista previa gratis',
+            subtitleMid: ' en segundos y desbloquea el álbum completo por ',
+            subtitleStrong2: 'R$ 50 pago único',
+            subtitleEnd: ' — sin suscripción.',
+            calloutEyebrow: 'Estudio en un clic',
+            calloutTitle: 'Con un solo clic, creas 15 publicaciones.',
+            calloutDesc: 'Elige el álbum abajo, sube 1 foto del móvil y recibe 15 imágenes listas para Instagram, WhatsApp y anuncios.',
+            calloutCta: 'Ver escenas del álbum',
+            step1Title: 'Elige qué quieres fotografiar',
+            step2Title: 'Sube 1 foto nítida',
+            uploadPreparing: 'Preparando tu foto…',
+            uploadCta: 'Toca aquí para subir tu foto',
+            uploadHint: 'Móvil o ordenador · buena luz garantiza máxima fidelidad en 2K',
+            photoReady: 'Foto lista',
+            previewLabel: '1ª vista previa gratis',
+            unlockNotePre: 'Luego desbloquea las ',
+            unlockNoteStrong: '15 publicaciones en 2K por R$ 50 vía Pix o hasta 5x con tarjeta',
+            unlockNoteEnd: ' (sin suscripción)',
+            changePhoto: 'Cambiar imagen',
+            generateCta: 'Ver 1ª vista previa gratis',
+            trustMain: '1ª vista previa gratis · R$ 50 en Pix o hasta 5x con tarjeta',
+            trustNoSub: 'Sin suscripción',
+            trustFidelity: 'Fidelidad real a tu producto y rostro',
+            exploreScenes: 'Explorar 24+ escenas 2K ↓',
+          }
+        : {
+            eyebrow: 'Estúdio de Fotografia IA · 1ª prévia grátis',
+            title: '1 foto do celular. 15 postagens de estúdio',
+            subtitlePre: 'Fidelidade real ao seu produto, pet ou retrato. Teste sua ',
+            subtitleStrong1: '1ª prévia grátis',
+            subtitleMid: ' em segundos e libere o álbum completo por ',
+            subtitleStrong2: 'R$ 50 no Pix ou até 5x no cartão',
+            subtitleEnd: ' — sem mensalidade.',
+            calloutEyebrow: 'Um clique · 15 postagens',
+            calloutTitle: 'Com apenas um clique, você cria 15 postagens.',
+            calloutDesc: 'Escolha o álbum abaixo, envie 1 foto do celular e receba 15 imagens prontas para Instagram, WhatsApp e anúncios.',
+            calloutCta: 'Escolher fotos do álbum',
+            step1Title: 'Escolha o que você quer fotografar',
+            step2Title: 'Envie 1 foto nítida',
+            uploadPreparing: 'Preparando sua foto…',
+            uploadCta: 'Toque aqui para enviar sua foto',
+            uploadHint: 'Celular ou computador · boa iluminação garante máxima fidelidade em 2K',
+            photoReady: 'Foto pronta',
+            previewLabel: '1ª prévia real grátis',
+            unlockNotePre: 'Depois libere todas as ',
+            unlockNoteStrong: '15 postagens em 2K por R$ 50 no Pix ou em até 5x no cartão',
+            unlockNoteEnd: ' (R$ 3,33/foto à vista · sem mensalidade)',
+            changePhoto: 'Trocar imagem',
+            generateCta: 'Ver 1ª prévia grátis',
+            trustMain: '1ª prévia grátis · R$ 50 no Pix ou em até 5x no cartão',
+            trustNoSub: 'Sem mensalidade',
+            trustFidelity: 'Fidelidade real ao seu produto',
+            exploreScenes: 'Explorar 24+ cenários 2K ↓',
+          };
 
   useEffect(() => {
     let active = true;
@@ -159,10 +252,36 @@ export function StudioHero() {
   }, [fetchPublished]);
 
   const expressOptions = useMemo<ExpressOption[]>(() => {
-    if (publishedAlbums.length === 0) return DEFAULT_EXPRESS_OPTIONS;
+    const localizedDefaults = DEFAULT_EXPRESS_OPTIONS.map((opt) => {
+      if (locale === 'en') {
+        const map: Record<string, { label: string; subtitle: string }> = {
+          pet: { label: 'Pet', subtitle: 'Cat or dog' },
+          bebe: { label: 'Baby', subtitle: 'Boy or girl' },
+          homem: { label: 'Men', subtitle: 'Male portrait' },
+          mulher: { label: 'Women', subtitle: 'Female portrait' },
+          produto: { label: 'Your Product', subtitle: 'Commercial HD photo' },
+        };
+        const tr = map[opt.id];
+        return tr ? { ...opt, label: tr.label, subtitle: tr.subtitle } : opt;
+      }
+      if (locale === 'es') {
+        const map: Record<string, { label: string; subtitle: string }> = {
+          pet: { label: 'Mascota', subtitle: 'Perro o gato' },
+          bebe: { label: 'Bebé', subtitle: 'Niño o niña' },
+          homem: { label: 'Hombre', subtitle: 'Retrato masculino' },
+          mulher: { label: 'Mujer', subtitle: 'Retrato femenino' },
+          produto: { label: 'Tu Producto', subtitle: 'Foto comercial HD' },
+        };
+        const tr = map[opt.id];
+        return tr ? { ...opt, label: tr.label, subtitle: tr.subtitle } : opt;
+      }
+      return opt;
+    });
+
+    if (publishedAlbums.length === 0) return localizedDefaults;
     const byId = new Map(publishedAlbums.map((a) => [a.id, a]));
 
-    const baseOptions = DEFAULT_EXPRESS_OPTIONS.map((opt) => {
+    const baseOptions = localizedDefaults.map((opt) => {
       const matched = byId.get(opt.albumId);
       if (!matched) return opt;
       const customCover = matched.scenes.find((s) => s.isBuiltIn === false || Boolean(s.storagePath))?.src;
@@ -192,7 +311,7 @@ export function StudioHero() {
     }));
 
     return [...baseOptions, ...customOptions];
-  }, [publishedAlbums]);
+  }, [publishedAlbums, locale]);
 
   const activeOption = expressOptions.find((o) => o.id === selectedId) ?? null;
 
@@ -313,36 +432,38 @@ export function StudioHero() {
   return (
     <section
       id="topo"
-      className="relative overflow-x-clip bg-[#FAF9F6] pt-28 pb-20 text-[#111111] sm:pt-36 lg:pb-24"
+      className="relative overflow-x-clip bg-[#FAF9F6] pt-28 pb-20 text-[#111111] sm:pt-32 lg:pb-24"
     >
-      <div className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-        {/* Editorial Museum Headline */}
+      <div className="relative mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+        {/* Clean Silicon Valley Editorial Headline — less is more */}
         <motion.div
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           className="text-center"
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#52525B] shadow-sm">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white/90 px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-[#52525B] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
-            Estúdio de Fotografia 2K com IA · 1ª prévia grátis
+            {copy.eyebrow}
           </span>
 
-          <h1 className="mx-auto mt-6 max-w-4xl font-[family-name:var(--font-sora)] text-[2.35rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#111111] sm:text-[3.75rem] lg:text-[4.65rem]">
-            1 foto do celular. 15 fotos de estúdio 2K prontas para vender
+          <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.08] tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] lg:text-[3.25rem]">
+            {copy.title}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
-          <p className="mx-auto mt-5 max-w-2xl text-[16px] leading-[1.6] text-[#52525B] sm:text-[18px]">
-            Fidelidade absoluta ao seu produto, pet ou retrato. Gere sua{' '}
-            <strong className="font-semibold text-[#111111]">1ª prévia real grátis</strong> em segundos e libere o álbum completo por{' '}
-            <strong className="font-semibold text-[#111111]">R$ 50 no Pix ou em até 5x no cartão</strong> — sem mensalidade.
+          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-[#52525B] sm:text-[16.5px]">
+            {copy.subtitlePre}
+            <strong className="font-medium text-[#111111]">{copy.subtitleStrong1}</strong>
+            {copy.subtitleMid}
+            <strong className="font-medium text-[#111111]">{copy.subtitleStrong2}</strong>
+            {copy.subtitleEnd}
           </p>
         </motion.div>
       </div>
 
       {/* Continuous Scroll-Scrubbed 2K Museum Editorial Ribbon */}
-      <div className="mt-12">
+      <div className="mt-10">
         <ClayScrollTrack direction="left" distance={190} className="flex w-max gap-4 px-5">
           {[...HERO_GALLERY_RIBBON, ...HERO_GALLERY_RIBBON].map((item, idx) => (
             <div
@@ -367,32 +488,32 @@ export function StudioHero() {
         </ClayScrollTrack>
       </div>
 
-      <div id="criar" className="relative mx-auto mt-14 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
-        {/* High-Conversion Commercial Callout Banner */}
+      <div id="criar" className="relative mx-auto mt-12 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
+        {/* Refined Silicon Valley Inline Callout Strip */}
         <motion.div
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-6 flex flex-col items-center justify-between gap-4 rounded-[26px] border border-[#111111]/10 bg-[#111111] px-6 py-6 text-center text-white shadow-[0_24px_64px_-24px_rgba(17,17,17,0.45)] sm:flex-row sm:px-9 sm:py-7 sm:text-left"
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          className="mb-5 flex flex-col items-center justify-between gap-4 rounded-[22px] border border-[#E7E5DF] bg-white px-6 py-5 text-center shadow-[0_12px_36px_-24px_rgba(17,17,17,0.12)] sm:flex-row sm:px-8 sm:text-left"
         >
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#E5484D]/20 px-3 py-1 font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#FF8084]">
-              <Sparkles className="h-3 w-3" />
-              IA de Estúdio 2K · Resultado Imediato
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#E5484D]">
+              <Sparkles className="h-3.5 w-3.5" />
+              {copy.calloutEyebrow}
             </span>
-            <h2 className="font-[family-name:var(--font-sora)] text-xl font-bold leading-tight tracking-[-0.025em] text-white sm:text-2xl lg:text-[1.85rem]">
-              COM APENAS UM CLIQUE, VOCÊ CRIA 15 POSTAGENS!
+            <h2 className="font-[family-name:var(--font-sora)] text-lg font-semibold leading-snug tracking-[-0.025em] text-[#111111] sm:text-xl">
+              {copy.calloutTitle}
             </h2>
-            <p className="text-xs text-zinc-300 sm:text-sm">
-              Escolha o álbum abaixo, envie 1 foto do celular e receba 15 imagens prontas para Instagram, WhatsApp e anúncios.
+            <p className="text-xs leading-relaxed text-[#52525B] sm:text-[13.5px]">
+              {copy.calloutDesc}
             </p>
           </div>
           <a
             href="#galeria"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#E5484D] px-6 py-3.5 text-xs font-bold uppercase tracking-[0.06em] text-white shadow-lg shadow-[#E5484D]/30 transition-all hover:-translate-y-0.5 hover:bg-[#d13b40] sm:text-sm"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white transition-all hover:-translate-y-0.5 hover:bg-black sm:text-[13px]"
           >
-            Escolher fotos do álbum
-            <ArrowRight className="h-4 w-4" />
+            {copy.calloutCta}
+            <ArrowRight className="h-3.5 w-3.5" />
           </a>
         </motion.div>
 
@@ -408,8 +529,8 @@ export function StudioHero() {
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#111111] font-mono text-xs font-semibold text-white">
                 01
               </span>
-              <span className="font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl lg:text-2xl">
-                Escolha o que você quer fotografar em 2K
+              <span className="font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.02em] text-[#111111] sm:text-lg lg:text-xl">
+                {copy.step1Title}
               </span>
             </div>
             {activeOption && (
@@ -494,7 +615,7 @@ export function StudioHero() {
                   </span>
                   <div>
                     <p className="text-base font-semibold text-[#111111] sm:text-lg">
-                      Envie 1 foto nítida
+                      {copy.step2Title}
                     </p>
                     <p className="text-xs text-[#52525B] sm:text-sm">{activeOption.uploadHint}</p>
                   </div>
@@ -526,10 +647,10 @@ export function StudioHero() {
                   </span>
                   <div>
                     <span className="block text-base font-semibold text-[#111111] sm:text-lg">
-                      {preparing ? 'Preparando sua foto…' : 'Toque aqui para enviar sua foto'}
+                      {preparing ? copy.uploadPreparing : copy.uploadCta}
                     </span>
                     <span className="mt-1 block text-xs text-[#52525B] sm:text-sm">
-                      Celular ou computador · boa iluminação garante máxima fidelidade em 2K
+                      {copy.uploadHint}
                     </span>
                   </div>
                 </button>
@@ -546,20 +667,22 @@ export function StudioHero() {
                     />
                     <div>
                       <div className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-emerald-700">
-                        <Check className="h-4 w-4" /> Foto pronta
+                        <Check className="h-4 w-4" /> {copy.photoReady}
                       </div>
                       <p className="mt-1 text-base font-semibold text-[#111111] sm:text-lg">
-                        1ª prévia real grátis · {activeOption.label}
+                        {copy.previewLabel} · {activeOption.label}
                       </p>
                       <p className="mt-1 text-xs text-[#52525B] sm:text-sm">
-                        Depois libere todas as <strong className="text-[#111111]">15 postagens em 2K por R$ 50 no Pix ou em até 5x no cartão</strong> (R$ 3,33/foto à vista · sem mensalidade)
+                        {copy.unlockNotePre}
+                        <strong className="text-[#111111]">{copy.unlockNoteStrong}</strong>
+                        {copy.unlockNoteEnd}
                       </p>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
                         className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#52525B] underline underline-offset-4 hover:text-[#111111] sm:text-sm"
                       >
-                        <RefreshCw className="h-3.5 w-3.5" /> Trocar imagem
+                        <RefreshCw className="h-3.5 w-3.5" /> {copy.changePhoto}
                       </button>
                     </div>
                   </div>
@@ -575,7 +698,7 @@ export function StudioHero() {
                     ) : (
                       <Sparkles className="h-4 w-4 text-[#E5484D]" />
                     )}
-                    Ver 1ª prévia grátis
+                    {copy.generateCta}
                     <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
                   </button>
                 </div>
@@ -591,18 +714,18 @@ export function StudioHero() {
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E5DF] pt-5 text-xs text-[#52525B] sm:text-sm">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <span className="inline-flex items-center gap-2 font-medium text-[#111111]">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" /> 1ª prévia grátis · R$ 50 no Pix ou em até 5x no cartão
+                <ShieldCheck className="h-4 w-4 text-emerald-600" /> {copy.trustMain}
               </span>
               <span className="hidden sm:inline">·</span>
-              <span>Sem mensalidade</span>
+              <span>{copy.trustNoSub}</span>
               <span className="hidden sm:inline">·</span>
-              <span>Fidelidade absoluta ao seu produto</span>
+              <span>{copy.trustFidelity}</span>
             </div>
             <a
               href="#galeria"
               className="font-semibold text-[#111111] underline underline-offset-4 transition-colors hover:text-[#E5484D]"
             >
-              Explorar 24+ cenários 2K ↓
+              {copy.exploreScenes}
             </a>
           </div>
         </motion.div>

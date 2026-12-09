@@ -94,4 +94,32 @@ describe('Auditoria SaaS — Fluxos Críticos (Seleção Compartilhada, Pagament
     expect(SINGLE_ALBUM_OFFER.description.toLowerCase()).not.toContain('sem juros');
     expect(SINGLE_ALBUM_OFFER.installmentsCount).toBe(5);
   });
+
+  it('contabiliza comprador de álbum avulso Mercado Pago como R$ 50 (e não R$ 97) no Admin', async () => {
+    const { computeAdminStats, resolveAccountRevenueBrl } = await import('@/lib/admin/admin-metrics');
+    expect(
+      resolveAccountRevenueBrl({ plan: 'essential', payment_provider: 'mercadopago' }),
+    ).toBe(50);
+    expect(
+      resolveAccountRevenueBrl({ plan: 'essential', payment_provider: 'stripe' }),
+    ).toBe(97);
+
+    const stats = computeAdminStats(
+      [
+        {
+          id: 'u-rodrigo',
+          role: 'member',
+          plan: 'essential',
+          payment_provider: 'mercadopago',
+          subscription_status: 'active',
+          tokens_used: 1200,
+          tokens_limit: 20000,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      [],
+    );
+    expect(stats.mrr).toBe(50);
+    expect(stats.arpu).toBe(50);
+  });
 });
