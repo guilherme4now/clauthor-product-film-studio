@@ -747,9 +747,24 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold text-zinc-200">
-                    {prop.contract?.status === 'Assinado' ? 'Contrato assinado' : prop.status}
-                  </span>
+                  {(() => {
+                    const signed =
+                      prop.contract?.status === 'Assinado' ||
+                      Boolean(prop.clientSignature) ||
+                      Boolean(prop.signedAt) ||
+                      prop.status === 'Assinada pelo cliente';
+                    return (
+                      <span
+                        className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                          signed
+                            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                            : 'border-white/12 bg-white/[0.04] text-zinc-200'
+                        }`}
+                      >
+                        {signed ? 'Assinado' : prop.status}
+                      </span>
+                    );
+                  })()}
                 </div>
               </button>
             ))}
@@ -989,148 +1004,222 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
               </div>
             )}
 
-            {detailTab === 'contrato' && (
-              <div className="mt-6 space-y-6">
-                {!activeProposal.contract ? (
-                  <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B0B0F] p-10 text-center">
-                    <p className="text-sm text-zinc-300">Esta proposta ainda não foi convertida em contrato.</p>
-                    <button
-                      type="button"
-                      onClick={handleConvertToContract}
-                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#F5F5F7] px-5 py-2.5 text-xs font-semibold text-[#050507] hover:bg-white"
-                    >
-                      <FileSignature className="h-4 w-4" /> Gerar contrato agora
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {/* Contract header + SHA-256 badge */}
-                    <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
-                      <div className="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                          <span className="font-mono text-[11px] uppercase tracking-wider text-[#8E8E97]">
-                            {activeProposal.contract.id} · v{activeProposal.contract.version}
-                          </span>
-                          <h2 className="mt-1 font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
-                            {activeProposal.contract.title}
-                          </h2>
-                        </div>
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                            activeProposal.contract.status === 'Assinado'
-                              ? 'bg-emerald-500/15 text-emerald-300'
-                              : 'bg-amber-500/15 text-amber-200'
-                          }`}
-                        >
-                          {activeProposal.contract.status}
-                        </span>
-                      </div>
+            {detailTab === 'contrato' && (() => {
+              const clientProof = activeProposal.clientSignature;
+              const isClientSigned = Boolean(
+                clientProof || activeProposal.signedAt || activeProposal.status === 'Assinada pelo cliente',
+              );
+              const effectiveClauses =
+                activeProposal.contract && activeProposal.contract.clauses.length > 0
+                  ? activeProposal.contract.clauses
+                  : buildDefaultClauses(activeProposal);
+              const isLocked = isClientSigned || activeProposal.contract?.status === 'Assinado';
 
-                      {activeProposal.contract.documentHash && (
-                        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-2.5 text-xs text-emerald-200">
+              return (
+                <div className="mt-6 space-y-6">
+                  {/* Remote Client Signature Proof Banner (synced in real time from /p/$token) */}
+                  {clientProof && (
+                    <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-6">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="space-y-1">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Assinado digitalmente pelo cliente
+                          </span>
+                          <h3 className="font-[family-name:var(--font-sora)] text-lg font-semibold text-white">
+                            {clientProof.signerName}
+                          </h3>
+                          <p className="text-xs text-zinc-300">
+                            CPF/CNPJ: <strong className="text-white">{clientProof.signerDocument}</strong>
+                            {clientProof.signerEmail ? ` · ${clientProof.signerEmail}` : ''}
+                            {clientProof.rubrica ? ` · Rubrica: ${clientProof.rubrica}` : ''}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            Registrado em {new Date(clientProof.signedAt).toLocaleString('pt-BR')}
+                          </p>
+                        </div>
+                        {clientProof.signatureDataUrl && (
+                          <img
+                            src={clientProof.signatureDataUrl}
+                            alt={`Assinatura de ${clientProof.signerName}`}
+                            className="h-20 w-auto rounded-xl border border-white/15 bg-white p-1.5"
+                          />
+                        )}
+                      </div>
+                      {clientProof.signedHash && (
+                        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-black/30 px-4 py-2.5 text-xs text-emerald-200">
                           <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-                          <span>Integridade SHA-256:</span>
+                          <span>Certificado SHA-256:</span>
                           <code className="break-all font-mono text-[11px] text-white">
-                            {activeProposal.contract.documentHash}
+                            {clientProof.signedHash}
                           </code>
                         </div>
                       )}
                     </div>
+                  )}
 
-                    {/* Editable clauses */}
-                    <div className="space-y-4 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                        Cláusulas do contrato (editáveis)
-                      </h3>
-                      {(activeProposal.contract.clauses.length > 0
-                        ? activeProposal.contract.clauses
-                        : buildDefaultClauses(activeProposal)
-                      ).map((clause) => (
-                        <div key={clause.id} className="border-t border-white/[0.07] pt-4 first:border-t-0 first:pt-0">
-                          <strong className="block text-sm font-medium text-white">{clause.title}</strong>
-                          <textarea
-                            rows={3}
-                            value={clause.body}
-                            onChange={(e) => handleUpdateClause(clause.id, e.target.value)}
-                            className="mt-2 w-full rounded-xl border border-white/10 bg-[#060609] p-3 text-xs leading-relaxed text-zinc-200 focus:border-white/35 focus:outline-none"
-                          />
-                        </div>
-                      ))}
+                  {!activeProposal.contract && !clientProof ? (
+                    <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B0B0F] p-10 text-center">
+                      <p className="text-sm text-zinc-300">
+                        As cláusulas padrão já estão vinculadas ao link público do cliente. Clique abaixo se quiser
+                        personalizar cláusulas ou assinar como Contratada antes de enviar.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleConvertToContract}
+                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#F5F5F7] px-5 py-2.5 text-xs font-semibold text-[#050507] hover:bg-white"
+                      >
+                        <FileSignature className="h-4 w-4" /> Abrir contrato para edição / assinatura
+                      </button>
                     </div>
-
-                    {/* Signatories + Canvas Signature */}
-                    <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                        Signatários &amp; Assinatura Eletrônica
-                      </h3>
-                      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                        {activeProposal.contract.signatories.map((sig) => (
-                          <div
-                            key={sig.id}
-                            className="rounded-xl border border-white/[0.08] bg-[#07070A] p-4"
+                  ) : (
+                    <>
+                      {/* Contract header + SHA-256 badge */}
+                      <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div>
+                            <span className="font-mono text-[11px] uppercase tracking-wider text-[#8E8E97]">
+                              {activeProposal.contract?.id ?? activeProposal.id} · v{activeProposal.contract?.version ?? activeProposal.version}
+                            </span>
+                            <h2 className="mt-1 font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
+                              {activeProposal.contract?.title ?? `Contrato — ${activeProposal.title}`}
+                            </h2>
+                          </div>
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                              isLocked
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : 'bg-amber-500/15 text-amber-200'
+                            }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[10.5px] uppercase text-[#8E8E97]">{sig.role}</span>
-                              {sig.signedAt ? (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
-                                  <CheckCircle2 className="h-3.5 w-3.5" /> Assinado
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-amber-200">Pendente</span>
-                              )}
-                            </div>
-                            <strong className="mt-1 block text-sm text-white">{sig.name}</strong>
-                            <span className="block text-xs text-zinc-500">{sig.email}</span>
+                            {isClientSigned
+                              ? 'Assinado pelo cliente'
+                              : activeProposal.contract?.status ?? 'Aguardando assinatura'}
+                          </span>
+                        </div>
 
-                            {sig.signatureDataUrl ? (
-                              <div className="mt-3">
-                                <img
-                                  src={sig.signatureDataUrl}
-                                  alt={`Assinatura de ${sig.name}`}
-                                  className="h-16 w-auto rounded-lg border border-white/15 bg-white p-1"
-                                />
-                                <span className="mt-1 block text-[10.5px] text-zinc-500">
-                                  Registrada em {new Date(sig.signedAt!).toLocaleString('pt-BR')}
-                                </span>
-                              </div>
+                        {activeProposal.contract?.documentHash && !clientProof && (
+                          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-2.5 text-xs text-emerald-200">
+                            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                            <span>Integridade SHA-256:</span>
+                            <code className="break-all font-mono text-[11px] text-white">
+                              {activeProposal.contract.documentHash}
+                            </code>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Clauses (editable before signing, locked after signing) */}
+                      <div className="space-y-4 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                            {isLocked ? 'Cláusulas do contrato (travadas após assinatura)' : 'Cláusulas do contrato (editáveis)'}
+                          </h3>
+                        </div>
+                        {effectiveClauses.map((clause) => (
+                          <div key={clause.id} className="border-t border-white/[0.07] pt-4 first:border-t-0 first:pt-0">
+                            <strong className="block text-sm font-medium text-white">{clause.title}</strong>
+                            {isLocked || !activeProposal.contract ? (
+                              <p className="mt-2 whitespace-pre-wrap rounded-xl border border-white/[0.06] bg-[#060609] p-3 text-xs leading-relaxed text-zinc-300">
+                                {clause.body}
+                              </p>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() => setSigningSignatoryId(sig.id)}
-                                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-4 py-2 text-xs font-semibold text-[#050507] hover:bg-white"
-                              >
-                                <PenLine className="h-3.5 w-3.5" /> Assinar agora
-                              </button>
+                              <textarea
+                                rows={3}
+                                value={clause.body}
+                                onChange={(e) => handleUpdateClause(clause.id, e.target.value)}
+                                className="mt-2 w-full rounded-xl border border-white/10 bg-[#060609] p-3 text-xs leading-relaxed text-zinc-200 focus:border-white/35 focus:outline-none"
+                              />
                             )}
                           </div>
                         ))}
                       </div>
 
-                      {signingSignatoryId && (
-                        <div className="mt-5">
-                          <SignaturePad
-                            signerName={
-                              activeProposal.contract.signatories.find((s) => s.id === signingSignatoryId)?.name ??
-                              'Signatário'
-                            }
-                            onCancel={() => setSigningSignatoryId(null)}
-                            onConfirm={async (dataUrl) => {
-                              const updated = await signContractAsSignatory(
-                                activeProposal,
-                                signingSignatoryId,
-                                dataUrl,
+                      {/* Signatories + Canvas Signature */}
+                      {activeProposal.contract && (
+                        <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+                          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                            Signatários &amp; Assinatura Eletrônica
+                          </h3>
+                          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                            {activeProposal.contract.signatories.map((sig) => {
+                              const isClientRole = /contratante|cliente/i.test(sig.role);
+                              const resolvedImg = sig.signatureDataUrl || (isClientRole ? clientProof?.signatureDataUrl : undefined);
+                              const resolvedSignedAt = sig.signedAt || (isClientRole ? clientProof?.signedAt : undefined);
+                              const resolvedName = (isClientRole && clientProof?.signerName) || sig.name;
+                              return (
+                                <div
+                                  key={sig.id}
+                                  className="rounded-xl border border-white/[0.08] bg-[#07070A] p-4"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-mono text-[10.5px] uppercase text-[#8E8E97]">{sig.role}</span>
+                                    {resolvedSignedAt ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+                                        <CheckCircle2 className="h-3.5 w-3.5" /> Assinado
+                                      </span>
+                                    ) : (
+                                      <span className="text-[11px] text-amber-200">Pendente</span>
+                                    )}
+                                  </div>
+                                  <strong className="mt-1 block text-sm text-white">{resolvedName}</strong>
+                                  <span className="block text-xs text-zinc-500">
+                                    {sig.email}
+                                    {isClientRole && clientProof?.signerDocument ? ` · ${clientProof.signerDocument}` : ''}
+                                  </span>
+
+                                  {resolvedImg ? (
+                                    <div className="mt-3">
+                                      <img
+                                        src={resolvedImg}
+                                        alt={`Assinatura de ${resolvedName}`}
+                                        className="h-16 w-auto rounded-lg border border-white/15 bg-white p-1"
+                                      />
+                                      <span className="mt-1 block text-[10.5px] text-zinc-500">
+                                        Registrada em {new Date(resolvedSignedAt!).toLocaleString('pt-BR')}
+                                        {isClientRole && clientProof?.rubrica ? ` · Rubrica: ${clientProof.rubrica}` : ''}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSigningSignatoryId(sig.id)}
+                                      className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-4 py-2 text-xs font-semibold text-[#050507] hover:bg-white"
+                                    >
+                                      <PenLine className="h-3.5 w-3.5" /> Assinar agora
+                                    </button>
+                                  )}
+                                </div>
                               );
-                              refreshAndSelect(updated);
-                              setSigningSignatoryId(null);
-                            }}
-                          />
+                            })}
+                          </div>
+
+                          {signingSignatoryId && (
+                            <div className="mt-5">
+                              <SignaturePad
+                                signerName={
+                                  activeProposal.contract.signatories.find((s) => s.id === signingSignatoryId)?.name ??
+                                  'Signatário'
+                                }
+                                onCancel={() => setSigningSignatoryId(null)}
+                                onConfirm={async (dataUrl) => {
+                                  const updated = await signContractAsSignatory(
+                                    activeProposal,
+                                    signingSignatoryId,
+                                    dataUrl,
+                                  );
+                                  refreshAndSelect(updated);
+                                  setSigningSignatoryId(null);
+                                }}
+                              />
+                            </div>
+                          )}
                         </div>
                       )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
 
             {detailTab === 'auditoria' && (
               <div className="mt-6 space-y-3 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
