@@ -336,7 +336,7 @@ export function StudioHero() {
           <p className="mx-auto mt-5 max-w-2xl text-[16px] leading-[1.6] text-[#52525B] sm:text-[18px]">
             Fidelidade absoluta ao seu produto, pet ou retrato. Gere sua{' '}
             <strong className="font-semibold text-[#111111]">1ª prévia real grátis</strong> em segundos e libere o álbum completo por{' '}
-            <strong className="font-semibold text-[#111111]">R$ 50 no Pix ou 5x de R$ 10 sem juros</strong> — sem mensalidade.
+            <strong className="font-semibold text-[#111111]">R$ 50 no Pix ou em até 5x no cartão</strong> — sem mensalidade.
           </p>
         </motion.div>
       </div>
@@ -368,6 +368,34 @@ export function StudioHero() {
       </div>
 
       <div id="criar" className="relative mx-auto mt-14 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
+        {/* High-Conversion Commercial Callout Banner */}
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="mb-6 flex flex-col items-center justify-between gap-4 rounded-[26px] border border-[#111111]/10 bg-[#111111] px-6 py-6 text-center text-white shadow-[0_24px_64px_-24px_rgba(17,17,17,0.45)] sm:flex-row sm:px-9 sm:py-7 sm:text-left"
+        >
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#E5484D]/20 px-3 py-1 font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#FF8084]">
+              <Sparkles className="h-3 w-3" />
+              IA de Estúdio 2K · Resultado Imediato
+            </span>
+            <h2 className="font-[family-name:var(--font-sora)] text-xl font-bold leading-tight tracking-[-0.025em] text-white sm:text-2xl lg:text-[1.85rem]">
+              COM APENAS UM CLIQUE, VOCÊ CRIA 15 POSTAGENS!
+            </h2>
+            <p className="text-xs text-zinc-300 sm:text-sm">
+              Escolha o álbum abaixo, envie 1 foto do celular e receba 15 imagens prontas para Instagram, WhatsApp e anúncios.
+            </p>
+          </div>
+          <a
+            href="#galeria"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#E5484D] px-6 py-3.5 text-xs font-bold uppercase tracking-[0.06em] text-white shadow-lg shadow-[#E5484D]/30 transition-all hover:-translate-y-0.5 hover:bg-[#d13b40] sm:text-sm"
+          >
+            Escolher fotos do álbum
+            <ArrowRight className="h-4 w-4" />
+          </a>
+        </motion.div>
+
         {/* Sculptural White Clay Studio Dock */}
         <motion.div
           initial={{ opacity: 0, y: 24 }}
@@ -524,7 +552,7 @@ export function StudioHero() {
                         1ª prévia real grátis · {activeOption.label}
                       </p>
                       <p className="mt-1 text-xs text-[#52525B] sm:text-sm">
-                        Depois libere todas as <strong className="text-[#111111]">15 postagens em 2K por R$ 50 no Pix ou 5x de R$ 10 sem juros</strong> (R$ 3,33/foto · sem mensalidade)
+                        Depois libere todas as <strong className="text-[#111111]">15 postagens em 2K por R$ 50 no Pix ou em até 5x no cartão</strong> (R$ 3,33/foto à vista · sem mensalidade)
                       </p>
                       <button
                         type="button"
@@ -563,7 +591,7 @@ export function StudioHero() {
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E5DF] pt-5 text-xs text-[#52525B] sm:text-sm">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <span className="inline-flex items-center gap-2 font-medium text-[#111111]">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" /> 1ª prévia grátis · R$ 50 no Pix ou 5x de R$ 10 sem juros
+                <ShieldCheck className="h-4 w-4 text-emerald-600" /> 1ª prévia grátis · R$ 50 no Pix ou em até 5x no cartão
               </span>
               <span className="hidden sm:inline">·</span>
               <span>Sem mensalidade</span>

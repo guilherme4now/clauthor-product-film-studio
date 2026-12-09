@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowUpRight, Check, Maximize2, Plus } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { IconContactSheet, IconPetMark } from '@/components/studio/studio-icons';
-import Link from '@/lib/next-compat/link';
 import {
   BUILTIN_STUDIO_ALBUMS,
   filterPublishedAlbums,
@@ -11,6 +10,20 @@ import {
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
+import {
+  clearSharedAlbumSelection,
+  loadSharedAlbumSelection,
+  saveSharedAlbumSelection,
+  subscribeSharedAlbumSelection,
+  toggleSharedAlbumScene,
+  type SelectedAlbumSceneRef,
+} from '@/lib/studio/album-selection-store';
+
+const LazyQuickAccountModal = lazy(() =>
+  import('@/components/auth/quick-account-modal').then((m) => ({
+    default: m.QuickAccountModal,
+  })),
+);
 
 type DisplayScene = StudioAlbumScene & {
   albumId: string;
@@ -72,24 +85,76 @@ export function StudioGallery() {
   const [albums, setAlbums] = useState<StudioAlbum[]>(DEFAULT_ESTUDIO_ALBUMS);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
-  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [pickedIds, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
+  const [pickedScenes, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
+    () => loadSharedAlbumSelection().selectedScenes,
+  );
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
+  const [authModalTargetUrl, setAuthModalTargetUrl] = useState<string | null>(null);
+  const [authModalAlbumLabel, setAuthModalAlbumLabel] = useState<string>('Álbum 2K · Clauthor');
 
-  const togglePick = (sceneId: string) => {
-    setPickedIds((prev) => {
-      if (prev.includes(sceneId)) return prev.filter((id) => id !== sceneId);
-      if (prev.length >= 15) return prev;
-      return [...prev, sceneId];
+  useEffect(() => {
+    const sync = () => {
+      const current = loadSharedAlbumSelection();
+      setPickedIds(current.selectedSceneIds);
+      setPickedScenes(current.selectedScenes);
+    };
+    sync();
+    return subscribeSharedAlbumSelection((state) => {
+      setPickedIds(state.selectedSceneIds);
+      setPickedScenes(state.selectedScenes);
     });
+  }, []);
+
+  const togglePick = (item: DisplayScene) => {
+    const next = toggleSharedAlbumScene({
+      id: item.id,
+      albumId: item.albumId,
+      title: item.title,
+      src: item.src,
+      storagePath: item.storagePath,
+      subjectType: item.subjectType,
+    });
+    setPickedIds(next.selectedSceneIds);
+    setPickedScenes(next.selectedScenes);
   };
 
-  const persistPickedScenes = () => {
-    if (typeof window === 'undefined' || pickedIds.length === 0) return;
-    try {
-      window.sessionStorage.setItem('clauthor_preselected_scenes', JSON.stringify(pickedIds));
-    } catch {
-      // ignore storage errors
+  const handleClearPicks = () => {
+    const next = clearSharedAlbumSelection();
+    setPickedIds(next.selectedSceneIds);
+    setPickedScenes(next.selectedScenes);
+  };
+
+  const handleContinueToStudio = async (targetAlbumId?: string, label?: string) => {
+    const resolvedAlbumId =
+      targetAlbumId ||
+      pickedScenes[0]?.albumId ||
+      (selectedAlbumId !== 'all' ? selectedAlbumId : albums[0]?.id);
+    if (pickedIds.length > 0 && resolvedAlbumId) {
+      saveSharedAlbumSelection({
+        albumId: resolvedAlbumId,
+        selectedSceneIds: pickedIds,
+        selectedScenes: pickedScenes,
+      });
     }
+    const targetUrl = `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}`;
+    try {
+      const { supabase } = await import('@/lib/supabase');
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.user) {
+        window.location.assign(targetUrl);
+        return;
+      }
+    } catch {
+      // fall through to auth modal
+    }
+    setAuthModalAlbumLabel(
+      label ||
+        (pickedIds.length > 0
+          ? `${pickedIds.length} ${pickedIds.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} · Álbum 2K`
+          : 'Estúdio de Álbuns 2K'),
+    );
+    setAuthModalTargetUrl(targetUrl);
   };
 
   useEffect(() => {
@@ -220,20 +285,20 @@ export function StudioGallery() {
               </div>
               <p className="mt-1 text-xs text-[#52525B]">{activeAlbum.subtitle}</p>
             </div>
-            <Link
-              href={`/space?view=studio&album=${activeAlbum.id}`}
-              onClick={persistPickedScenes}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-black"
+            <button
+              type="button"
+              onClick={() => void handleContinueToStudio(activeAlbum.id, activeAlbum.title)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-black"
             >
               {activeAlbum.subjectType === 'pet' ? 'Usar com meu gato ou cachorro' : 'Usar este álbum no chat'}
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            </button>
           </div>
         )}
 
         {displayedItems.length > 0 ? (
           <>
-            <div className="mt-8 grid grid-cols-2 gap-3.5 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {displayedItems.map((item) => {
                 const pickIndex = pickedIds.indexOf(item.id);
                 const isPicked = pickIndex !== -1;
@@ -243,16 +308,16 @@ export function StudioGallery() {
                     role="button"
                     tabIndex={0}
                     aria-pressed={isPicked}
-                    onClick={() => togglePick(item.id)}
+                    onClick={() => togglePick(item)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        togglePick(item.id);
+                        togglePick(item);
                       }
                     }}
-                    className={`group relative cursor-pointer overflow-hidden rounded-[22px] border bg-[#FAF9F6] text-left transition-all duration-300 select-none hover:-translate-y-1 ${
+                    className={`group relative cursor-pointer overflow-hidden rounded-[24px] border bg-[#FAF9F6] text-left transition-all duration-300 select-none hover:-translate-y-1 ${
                       isPicked
-                        ? 'border-[#E5484D] ring-2 ring-[#E5484D]/55 shadow-lg shadow-[#E5484D]/15'
+                        ? 'border-[#E5484D] ring-2 ring-[#E5484D]/60 shadow-lg shadow-[#E5484D]/15'
                         : 'border-[#E7E5DF] hover:border-[#111111]/40 hover:shadow-xl hover:shadow-black/10'
                     }`}
                   >
@@ -260,28 +325,28 @@ export function StudioGallery() {
                       <img
                         src={item.src}
                         alt={item.alt}
-                        width={400}
-                        height={500}
+                        width={480}
+                        height={600}
                         loading="lazy"
                         decoding="async"
-                        className="h-full w-full bg-zinc-900 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                        className="h-full w-full bg-zinc-900 object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                       />
                       {/* Subtle dark vignette at bottom for crisp legibility */}
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
                     </div>
 
                     {/* Top-left badge: Selected number OR category */}
                     {isPicked ? (
-                      <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#E5484D] px-2.5 py-1 text-[10.5px] font-bold text-white shadow-md">
-                        <Check className="h-3 w-3" strokeWidth={2.5} /> #{pickIndex + 1}
+                      <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#E5484D] px-3 py-1 text-xs font-bold text-white shadow-md">
+                        <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> #{pickIndex + 1}
                       </span>
                     ) : (
-                      <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-[#070708]/75 px-2.5 py-1 text-[9.5px] font-medium uppercase tracking-[0.1em] text-zinc-200 backdrop-blur-md">
+                      <span className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/15 bg-[#070708]/75 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.1em] text-zinc-200 backdrop-blur-md">
                         {item.subjectType === 'pet' ? 'Pet' : item.albumTheme}
                       </span>
                     )}
 
-                    {/* Top-right dedicated Zoom button (only opens lightbox when explicitly clicked) */}
+                    {/* Top-right dedicated Zoom button */}
                     <button
                       type="button"
                       onClick={(e) => {
@@ -290,18 +355,18 @@ export function StudioGallery() {
                       }}
                       aria-label={`Ampliar ${item.title}`}
                       title="Ver foto ampliada"
-                      className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-[#070708]/80 text-zinc-200 backdrop-blur-md transition-all hover:scale-105 hover:border-white/50 hover:bg-black hover:text-white"
+                      className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-[#070708]/80 text-zinc-200 backdrop-blur-md transition-all hover:scale-105 hover:border-white/50 hover:bg-black hover:text-white"
                     >
-                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Maximize2 className="h-4 w-4" aria-hidden="true" />
                     </button>
 
                     {/* Always-visible prominent bottom Select bar */}
-                    <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-2.5 sm:p-3">
-                      <span className="line-clamp-1 text-[11.5px] font-medium text-white/95 sm:text-xs">
+                    <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2.5 p-3.5 sm:p-4">
+                      <span className="line-clamp-1 text-sm font-semibold text-white sm:text-[13px]">
                         {item.title}
                       </span>
                       <div
-                        className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-bold transition-all sm:text-xs ${
+                        className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all sm:text-[13px] ${
                           isPicked
                             ? 'bg-[#E5484D] text-white shadow-md shadow-[#E5484D]/35'
                             : 'bg-white text-[#070708] group-hover:bg-zinc-100'
@@ -309,12 +374,12 @@ export function StudioGallery() {
                       >
                         {isPicked ? (
                           <>
-                            <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                            <Check className="h-4 w-4" strokeWidth={2.5} />
                             Selecionada
                           </>
                         ) : (
                           <>
-                            <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+                            <Plus className="h-4 w-4" strokeWidth={2.5} />
                             Selecionar
                           </>
                         )}
@@ -344,32 +409,53 @@ export function StudioGallery() {
           </div>
         )}
 
-        {/* Sticky selection bar — cleared from floating Chat IA widget on desktop & mobile */}
+        {/* Sticky selection bar — shows selected thumbnails and opens QuickAccountModal if logged out */}
         {pickedIds.length > 0 && (() => {
           const resolvedTargetAlbumId =
-            activeAlbum?.id ?? allScenes.find((s) => s.id === pickedIds[0])?.albumId;
+            activeAlbum?.id ??
+            pickedScenes[0]?.albumId ??
+            allScenes.find((s) => s.id === pickedIds[0])?.albumId;
           return (
             <div className="sticky bottom-20 sm:bottom-6 z-30 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/40 bg-[#0A0A0E]/95 px-4 py-3.5 sm:pr-56 shadow-2xl backdrop-blur-xl">
-              <div className="text-xs sm:text-sm text-zinc-200">
-                <strong className="text-white">{pickedIds.length}/15</strong>{' '}
-                {pickedIds.length === 1 ? 'cenário selecionado' : 'cenários selecionados'} para o seu álbum
+              <div className="flex items-center gap-3">
+                {pickedScenes.length > 0 && (
+                  <div className="flex -space-x-2">
+                    {pickedScenes.slice(0, 4).map((s) => (
+                      <img
+                        key={s.id}
+                        src={s.src}
+                        alt={s.title}
+                        className="h-9 w-9 rounded-lg border-2 border-[#0A0A0E] object-cover"
+                      />
+                    ))}
+                    {pickedScenes.length > 4 && (
+                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border-2 border-[#0A0A0E] bg-white/10 text-[11px] font-bold text-white">
+                        +{pickedScenes.length - 4}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="text-xs sm:text-sm text-zinc-200">
+                  <strong className="text-white">{pickedIds.length}/15</strong>{' '}
+                  {pickedIds.length === 1 ? 'foto selecionada' : 'fotos selecionadas'}
+                </div>
               </div>
               <div className="flex w-full sm:w-auto items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setPickedIds([])}
-                  className="rounded-full border border-white/15 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-white/35 hover:text-white"
+                  onClick={handleClearPicks}
+                  className="rounded-full border border-white/15 px-3.5 py-2.5 text-xs font-medium text-zinc-300 hover:border-white/35 hover:text-white"
                 >
                   Limpar
                 </button>
-                <Link
-                  href={`/space?view=studio${resolvedTargetAlbumId ? `&album=${resolvedTargetAlbumId}` : ''}`}
-                  onClick={persistPickedScenes}
-                  className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
+                <button
+                  type="button"
+                  onClick={() => void handleContinueToStudio(resolvedTargetAlbumId)}
+                  className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
                 >
-                  Criar álbum com {pickedIds.length} {pickedIds.length === 1 ? 'cena' : 'cenas'}
+                  Continuar com {pickedIds.length} {pickedIds.length === 1 ? 'foto' : 'fotos'}
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                </button>
               </div>
             </div>
           );
@@ -393,7 +479,7 @@ export function StudioGallery() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => togglePick(selected.id)}
+                    onClick={() => togglePick(selected)}
                     className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
                       pickedIds.includes(selected.id)
                         ? 'bg-[#E5484D] text-white'
@@ -406,18 +492,22 @@ export function StudioGallery() {
                       </>
                     ) : (
                       <>
-                        <Plus className="h-3.5 w-3.5" /> Selecionar esta cena
+                        <Plus className="h-3.5 w-3.5" /> Selecionar esta foto
                       </>
                     )}
                   </button>
-                  <Link
-                    href={`/space?view=studio&album=${selected.albumId}`}
-                    onClick={persistPickedScenes}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!pickedIds.includes(selected.id)) togglePick(selected);
+                      setSelected(null);
+                      void handleContinueToStudio(selected.albumId, selected.albumTitle);
+                    }}
                     className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/[0.12]"
                   >
-                    Ir para o Estúdio
+                    Continuar no Estúdio
                     <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
+                  </button>
                 </div>
               </div>
               <img
@@ -429,6 +519,22 @@ export function StudioGallery() {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      {authModalTargetUrl && (
+        <Suspense fallback={null}>
+          <LazyQuickAccountModal
+            open
+            source="album"
+            albumLabel={authModalAlbumLabel}
+            onClose={() => setAuthModalTargetUrl(null)}
+            onSuccess={() => {
+              const dest = authModalTargetUrl;
+              setAuthModalTargetUrl(null);
+              window.location.assign(dest);
+            }}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

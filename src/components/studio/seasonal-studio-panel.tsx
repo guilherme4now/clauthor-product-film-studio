@@ -59,6 +59,11 @@ import {
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
 import {
+  loadSharedAlbumSelection,
+  saveSharedAlbumSelection,
+  subscribeSharedAlbumSelection,
+} from '@/lib/studio/album-selection-store';
+import {
   ALBUM_MOTION_PRESETS,
   getAlbumVideoBalance,
   pollAlbumPhotoVideo,
@@ -825,26 +830,17 @@ export function SeasonalStudioPanel({
     }
     if (!userEditedSelectionRef.current && lastSelectionScopeRef.current !== scopeKey) {
       lastSelectionScopeRef.current = scopeKey;
-      // Honor scenes picked directly on the public /estudio gallery if present
-      let preselected: string[] = [];
-      if (typeof window !== 'undefined') {
-        try {
-          const raw = window.sessionStorage.getItem('clauthor_preselected_scenes');
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-              const validIds = new Set(filteredScenes.map((s) => s.id));
-              preselected = parsed.filter((id): id is string => typeof id === 'string' && validIds.has(id)).slice(0, 15);
-              if (preselected.length > 0) {
-                window.sessionStorage.removeItem('clauthor_preselected_scenes');
-                userEditedSelectionRef.current = true;
-              }
-            }
-          }
-        } catch {
-          // ignore storage errors
-        }
+      // Honor persistent shared selection from /estudio gallery or /space chat
+      const shared = loadSharedAlbumSelection();
+      const validIds = new Set(filteredScenes.map((s) => s.id));
+      let preselected = shared.selectedSceneIds
+        .filter((id) => validIds.has(id))
+        .slice(0, 15);
+
+      if (preselected.length > 0) {
+        userEditedSelectionRef.current = true;
       }
+
       setSelectedSceneIds(
         preselected.length > 0
           ? preselected
@@ -852,6 +848,20 @@ export function SeasonalStudioPanel({
       );
     }
   }, [activeAlbum?.id, natalFilter, petFilter, filteredScenes]);
+
+  // Keep studio selection live-synced when modified from Chat or another tab
+  useEffect(() => {
+    return subscribeSharedAlbumSelection((state) => {
+      if (!activeAlbum) return;
+      if (state.selectedSceneIds.length === 0) return;
+      const validIds = new Set(albumScenes.map((s) => s.id));
+      const matching = state.selectedSceneIds.filter((id) => validIds.has(id)).slice(0, 15);
+      if (matching.length > 0) {
+        userEditedSelectionRef.current = true;
+        setSelectedSceneIds(matching);
+      }
+    });
+  }, [activeAlbum, albumScenes]);
 
   // Smoothly scroll to generated results on mobile/desktop as soon as the first art arrives
   useEffect(() => {
@@ -1565,15 +1575,33 @@ export function SeasonalStudioPanel({
   const toggleSceneInPack = (sceneId: string) => {
     userEditedSelectionRef.current = true;
     setSelectedSceneIds((prev) => {
+      let nextIds: string[];
       if (prev.includes(sceneId)) {
-        return prev.filter((id) => id !== sceneId);
-      }
-      if (prev.length >= 15) {
+        nextIds = prev.filter((id) => id !== sceneId);
+      } else if (prev.length >= 15) {
         setErrorMsg('Você já selecionou 15 criativos (máximo por lote). Desmarque um para trocar.');
         return prev;
+      } else {
+        setErrorMsg('');
+        nextIds = [...prev, sceneId];
       }
-      setErrorMsg('');
-      return [...prev, sceneId];
+      const nextScenes = nextIds
+        .map((id) => albumScenes.find((s) => s.id === id))
+        .filter((s): s is SceneCard => Boolean(s))
+        .map((s) => ({
+          id: s.id,
+          albumId: s.albumId,
+          title: s.title,
+          src: s.src,
+          storagePath: s.storagePath,
+          subjectType: s.subjectType,
+        }));
+      saveSharedAlbumSelection({
+        albumId: activeAlbum?.id ?? nextScenes[0]?.albumId ?? null,
+        selectedSceneIds: nextIds,
+        selectedScenes: nextScenes,
+      });
+      return nextIds;
     });
   };
 

@@ -96,6 +96,14 @@ import {
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
+import {
+  clearSharedAlbumSelection,
+  loadSharedAlbumSelection,
+  removeSharedAlbumScene,
+  subscribeSharedAlbumSelection,
+  toggleSharedAlbumScene,
+  type SharedAlbumSelectionState,
+} from '@/lib/studio/album-selection-store';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
 import { suggestChatActions, type ChatActionTarget } from '@/lib/chat/chat-action-suggestions';
@@ -404,6 +412,16 @@ function SpaceContent() {
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() =>
     filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
   );
+  const [sharedSelection, setSharedSelection] = useState<SharedAlbumSelectionState>(() =>
+    loadSharedAlbumSelection(),
+  );
+  const [albumPickerOpen, setAlbumPickerOpen] = useState(false);
+  const [albumPickerTabId, setAlbumPickerTabId] = useState<string>('all');
+
+  useEffect(() => {
+    setSharedSelection(loadSharedAlbumSelection());
+    return subscribeSharedAlbumSelection((next) => setSharedSelection(next));
+  }, []);
   const [adVideoActivity, setAdVideoActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const [adVideoPrompt, setAdVideoPrompt] = useState({ id: 0, text: '' });
   const [adVideoImageBatch, setAdVideoImageBatch] = useState<{ id: number; files: File[] }>({ id: 0, files: [] });
@@ -1870,6 +1888,15 @@ function SpaceContent() {
                       <button
                         type="button"
                         className="ms-chat-icon-btn"
+                        title="Abrir seletor de fotos dos álbuns"
+                        aria-label="Escolher fotos do álbum"
+                        onClick={() => setAlbumPickerOpen(true)}
+                      >
+                        <Images size={15} strokeWidth={1.65} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ms-chat-icon-btn"
                         data-tour="library-btn"
                         title="Abrir Biblioteca de Conhecimento"
                         aria-label="Abrir Biblioteca"
@@ -1898,6 +1925,223 @@ function SpaceContent() {
                     </button>
                   </div>
                 </div>
+
+                {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
+                {sharedSelection.selectedScenes.length > 0 && (
+                  <div
+                    role="region"
+                    aria-label="Fotos selecionadas do álbum"
+                    style={{
+                      marginTop: 10,
+                      borderRadius: 16,
+                      border: '1px solid var(--border-1)',
+                      background: 'var(--surface-2)',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-1)' }}>
+                        {sharedSelection.selectedScenes.length} {sharedSelection.selectedScenes.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} do álbum
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-ghost ds-btn-sm"
+                          onClick={() => setAlbumPickerOpen(true)}
+                        >
+                          <Plus size={12} /> Alterar fotos
+                        </button>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-primary ds-btn-sm"
+                          onClick={() => {
+                            const targetAlbumId = sharedSelection.albumId || sharedSelection.selectedScenes[0]?.albumId || NATAL_ALBUM_ID;
+                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
+                            openStudioAlbumInChat(targetAlbumId, targetAlbum?.title || 'Álbum 2K');
+                          }}
+                        >
+                          Criar com estas fotos <ArrowRight size={12} />
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
+                      {sharedSelection.selectedScenes.map((scene) => (
+                        <div
+                          key={scene.id}
+                          style={{
+                            position: 'relative',
+                            width: 54,
+                            height: 68,
+                            flexShrink: 0,
+                            borderRadius: 10,
+                            overflow: 'hidden',
+                            border: '1px solid var(--border-1)',
+                          }}
+                        >
+                          <img
+                            src={scene.src}
+                            alt={scene.title}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                          <button
+                            type="button"
+                            aria-label={`Remover ${scene.title}`}
+                            onClick={() => removeSharedAlbumScene(scene.id)}
+                            style={{
+                              position: 'absolute',
+                              top: 2,
+                              right: 2,
+                              width: 18,
+                              height: 18,
+                              borderRadius: 999,
+                              background: 'rgba(0,0,0,0.75)',
+                              color: '#fff',
+                              border: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {albumPickerOpen && (
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Selecionar fotos dos álbuns"
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) setAlbumPickerOpen(false);
+                    }}
+                    style={{
+                      position: 'fixed',
+                      inset: 0,
+                      zIndex: 85,
+                      background: 'rgba(0,0,0,0.65)',
+                      backdropFilter: 'blur(4px)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 16,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '100%',
+                        maxWidth: 880,
+                        maxHeight: '88vh',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        borderRadius: 22,
+                        border: '1px solid var(--border-1)',
+                        background: 'var(--surface-1)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border-1)' }}>
+                        <div>
+                          <strong style={{ fontSize: 15, color: 'var(--text-1)' }}>Seletor rápido de álbuns</strong>
+                          <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
+                            {sharedSelection.selectedSceneIds.length}/15 selecionadas · sincronizado com o Estúdio e o Chat
+                          </div>
+                        </div>
+                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setAlbumPickerOpen(false)} aria-label="Fechar seletor">
+                          <X size={16} />
+                        </button>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '10px 18px', borderBottom: '1px solid var(--border-1)' }}>
+                        <button
+                          type="button"
+                          className={`ds-btn ds-btn-sm ${albumPickerTabId === 'all' ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
+                          onClick={() => setAlbumPickerTabId('all')}
+                        >
+                          Todos
+                        </button>
+                        {publishedAlbums.map((alb) => (
+                          <button
+                            key={alb.id}
+                            type="button"
+                            className={`ds-btn ds-btn-sm ${albumPickerTabId === alb.id ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
+                            onClick={() => setAlbumPickerTabId(alb.id)}
+                          >
+                            {alb.title} ({alb.scenes.length})
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 12 }}>
+                        {(albumPickerTabId === 'all'
+                          ? publishedAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
+                          : (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId }))
+                        ).slice(0, 60).map((scene) => {
+                          const picked = sharedSelection.selectedSceneIds.includes(scene.id);
+                          return (
+                            <button
+                              key={`${scene.albumId}-${scene.id}`}
+                              type="button"
+                              onClick={() =>
+                                toggleSharedAlbumScene({
+                                  id: scene.id,
+                                  albumId: scene.albumId,
+                                  title: scene.title,
+                                  src: scene.src,
+                                  storagePath: scene.storagePath,
+                                  subjectType: scene.subjectType,
+                                })
+                              }
+                              style={{
+                                position: 'relative',
+                                aspectRatio: '4/5',
+                                borderRadius: 14,
+                                overflow: 'hidden',
+                                border: picked ? '2px solid #E5484D' : '1px solid var(--border-1)',
+                                padding: 0,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                                background: '#111',
+                              }}
+                            >
+                              <img src={scene.src} alt={scene.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
+                              {picked && (
+                                <span style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 999, background: '#E5484D', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                  <Check size={13} />
+                                </span>
+                              )}
+                              <div style={{ position: 'absolute', insetInline: 0, bottom: 0, padding: '18px 8px 6px', background: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)', color: '#fff', fontSize: 11, fontWeight: 600 }}>
+                                {scene.title}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border-1)', gap: 8, flexWrap: 'wrap' }}>
+                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => clearSharedAlbumSelection()}>
+                          Limpar seleção
+                        </button>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-primary ds-btn-sm"
+                          onClick={() => {
+                            setAlbumPickerOpen(false);
+                            const targetAlbumId = sharedSelection.albumId || (albumPickerTabId !== 'all' ? albumPickerTabId : NATAL_ALBUM_ID);
+                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
+                            openStudioAlbumInChat(targetAlbumId, targetAlbum?.title || 'Álbum 2K');
+                          }}
+                        >
+                          Usar {sharedSelection.selectedSceneIds.length || 15} fotos no Estúdio <ArrowRight size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
                 {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
