@@ -1,9 +1,11 @@
 import '@/styles/workspace.css';
 import Image from '@/lib/next-compat/image';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
 import { ArrowRight, Check, ChevronLeft, Eye, EyeOff, Loader2, LockKeyhole, MessageCircle, Sparkles } from 'lucide-react';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { supabase } from '@/lib/supabase';
+import { ensureUserProfile } from '@/lib/account/ensure-profile.functions';
 import { normalizeWhatsappDigits, whatsappPseudoEmail } from '@/lib/whatsapp-auth';
 
 type AuthMode = 'login' | 'signup';
@@ -50,9 +52,11 @@ function authErrorMessage(error: { message: string; code?: string }, mode: AuthM
 
 export function AuthPanel() {
   const router = useRouter();
+  const callEnsureProfile = useServerFn(ensureUserProfile);
   const [mode, setMode] = useState<AuthMode>('login');
   const [authMethod, setAuthMethod] = useState<AuthMethod>('email');
   const [showPassword, setShowPassword] = useState(false);
+  const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [step, setStep] = useState<OnboardingStep>(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -123,27 +127,24 @@ export function AuthPanel() {
   const toggleOption = (field: 'goals' | 'tools', value: string) => setForm((current) => ({ ...current, [field]: current[field].includes(value) ? current[field].filter((item) => item !== value) : [...current[field], value] }));
 
   const resumeAfterAuth = async (id: string) => {
-    const { data: profile } = await supabase.from('company_profiles').select('id, onboarding_completed, role').eq('id', id).maybeSingle();
-    setUserId(id);
-    if (profile?.role === 'admin') {
-      router.replace('/admin');
-      return;
+    try {
+      window.localStorage.setItem('clauthor_keep_signed_in', keepSignedIn ? '1' : '0');
+    } catch {
+      // ignore storage errors
     }
-    if (!profile) {
-      try {
-        await supabase.from('company_profiles').upsert(
-          {
-            id,
-            full_name: form.fullName.trim() || '',
-            company_name: form.fullName.trim() || 'Meu Espaço Clauthor',
-            company_segment: 'Outro',
-            company_size: 'Só eu',
-            onboarding_completed: true,
-          } as never,
-          { onConflict: 'id' },
-        );
-      } catch {
-        /* non-blocking */
+    setUserId(id);
+    try {
+      const ensured = await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
+      if (ensured?.role === 'admin') {
+        router.replace('/admin');
+        return;
+      }
+    } catch {
+      // fallback to profile query
+      const { data: profile } = await supabase.from('company_profiles').select('id, role').eq('id', id).maybeSingle();
+      if (profile?.role === 'admin') {
+        router.replace('/admin');
+        return;
       }
     }
     router.replace('/space');
@@ -403,8 +404,8 @@ export function AuthPanel() {
               </div>
 
               <div className="auth-tabs">
-                <button className={mode === 'login' ? 'is-active' : ''} onClick={() => { setMode('login'); setErrorMessage(''); setSuccessMessage(''); }}>Entrar</button>
-                <button className={mode === 'signup' ? 'is-active' : ''} onClick={() => { setMode('signup'); setErrorMessage(''); setSuccessMessage(''); }}>Criar conta</button>
+                <button type="button" className={mode === 'login' ? 'is-active' : ''} onClick={() => { setMode('login'); setErrorMessage(''); setSuccessMessage(''); }}>Entrar</button>
+                <button type="button" className={mode === 'signup' ? 'is-active' : ''} onClick={() => { setMode('signup'); setErrorMessage(''); setSuccessMessage(''); }}>Criar conta</button>
               </div>
 
               <div className="auth-method-switch">
@@ -416,26 +417,31 @@ export function AuthPanel() {
                 </button>
               </div>
 
-              <form className="auth-form" onSubmit={handleAuth}>
+              <form className="auth-form" method="post" autoComplete="on" onSubmit={handleAuth}>
                 {authMethod === 'email' ? (
-                  <label>E-mail
-                    <input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="voce@empresa.com" required autoComplete="email" inputMode="email" />
+                  <label htmlFor="auth-email">E-mail
+                    <input id="auth-email" name="email" type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="voce@empresa.com" required autoComplete="username" inputMode="email" />
                   </label>
                 ) : (
-                  <label>WhatsApp
-                    <input type="tel" value={form.phone} onChange={(event) => updateField('phone', formatBrPhone(event.target.value))} placeholder="(11) 99999-9999" required autoComplete="tel" inputMode="tel" />
+                  <label htmlFor="auth-phone">WhatsApp
+                    <input id="auth-phone" name="tel" type="tel" value={form.phone} onChange={(event) => updateField('phone', formatBrPhone(event.target.value))} placeholder="(11) 99999-9999" required autoComplete="tel" inputMode="tel" />
                     <span className="auth-form-hint">
                       Entre ou crie sua conta direto com seu número de WhatsApp e uma senha.
                     </span>
                   </label>
                 )}
-                <label>Senha
+                <label htmlFor="auth-password">Senha
                   <div className="auth-password-field">
-                    <input type={showPassword ? 'text' : 'password'} value={form.password} onChange={(event) => updateField('password', event.target.value)} placeholder="Mínimo de 6 caracteres" minLength={6} required autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
+                    <input id="auth-password" name="password" type={showPassword ? 'text' : 'password'} value={form.password} onChange={(event) => updateField('password', event.target.value)} placeholder="Mínimo de 6 caracteres" minLength={6} required autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
                     <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}>
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
+                </label>
+
+                <label className="auth-legal-consent">
+                  <input type="checkbox" checked={keepSignedIn} onChange={(event) => setKeepSignedIn(event.target.checked)} />
+                  <span>Permanecer conectado neste dispositivo</span>
                 </label>
 
                 {mode === 'signup' ? (

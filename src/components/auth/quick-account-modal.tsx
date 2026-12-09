@@ -97,6 +97,7 @@ export function QuickAccountModal({
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [infoMessage, setInfoMessage] = useState("");
@@ -105,6 +106,7 @@ export function QuickAccountModal({
     if (!open) return;
     setError("");
     setInfoMessage("");
+    setSubmitting(false);
   }, [open]);
 
   useEffect(() => {
@@ -129,10 +131,10 @@ export function QuickAccountModal({
   const subtitle =
     mode === "login"
       ? isAlbumFlow
-        ? "Entre para abrir seu álbum e ver suas fotos em 2K agora."
+        ? "Entre para abrir o painel exatamente com as fotos que você selecionou."
         : "Entre na sua conta para continuar com o plano escolhido."
       : isAlbumFlow
-        ? "Só E-mail (ou WhatsApp) + senha em 10 segundos. Você já entra com sua foto pronta."
+        ? "Informe seu e-mail e crie uma senha. Suas fotos selecionadas ficam salvas."
         : "Cadastro rápido para seguir direto para a ativação do seu plano.";
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -140,7 +142,8 @@ export function QuickAccountModal({
     setError("");
     setInfoMessage("");
 
-    if (!password || password.length < 6) {
+    const cleanPassword = password;
+    if (!cleanPassword || cleanPassword.length < 6) {
       setError("Digite uma senha com pelo menos 6 caracteres.");
       return;
     }
@@ -155,22 +158,26 @@ export function QuickAccountModal({
         return;
       }
       authEmail = whatsappPseudoEmail(normalizedPhone);
-    } else if (!authEmail || !authEmail.includes("@")) {
+    } else if (!authEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmail)) {
       setError("Digite um e-mail válido.");
       return;
     }
 
     setSubmitting(true);
     try {
-      const continuity = buildCloudContinuityPayload();
-      const metadata = {
+      try {
+        window.localStorage.setItem("clauthor_keep_signed_in", keepSignedIn ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+
+      const metadata: Record<string, string | undefined> = {
         full_name: fullName.trim() || undefined,
         whatsapp: normalizedPhone ?? undefined,
         contact_method: contactMethod,
         entry_source: source,
         selected_plan: selectedPlan?.planId ?? undefined,
         selected_billing: selectedPlan?.billing ?? undefined,
-        clauthor_continuity: continuity,
       };
 
       const redirectTarget = isAlbumFlow
@@ -181,7 +188,7 @@ export function QuickAccountModal({
         mode === "signup"
           ? await supabase.auth.signUp({
               email: authEmail,
-              password,
+              password: cleanPassword,
               options: {
                 emailRedirectTo: redirectTarget,
                 data: metadata,
@@ -189,7 +196,7 @@ export function QuickAccountModal({
             })
           : await supabase.auth.signInWithPassword({
               email: authEmail,
-              password,
+              password: cleanPassword,
             });
 
       if (result.error) {
@@ -205,10 +212,14 @@ export function QuickAccountModal({
         return;
       }
 
-      if (mode === "login" && result.data.session) {
-        void supabase.auth
-          .updateUser({ data: { clauthor_continuity: continuity } })
-          .catch(() => {});
+      // Persist lightweight continuity without blocking or bloating signup metadata
+      if (result.data.session) {
+        try {
+          const continuity = buildCloudContinuityPayload();
+          void supabase.auth.updateUser({ data: { clauthor_continuity: continuity } }).catch(() => {});
+        } catch {
+          // non-blocking
+        }
       }
 
       // If Supabase requires email confirmation and didn't issue an active session yet
@@ -216,7 +227,7 @@ export function QuickAccountModal({
         if (contactMethod === "whatsapp") {
           const signInRetry = await supabase.auth.signInWithPassword({
             email: authEmail,
-            password,
+            password: cleanPassword,
           });
           if (signInRetry.data.session && signInRetry.data.user) {
             try {
@@ -232,7 +243,6 @@ export function QuickAccountModal({
             });
             return;
           }
-          // Avoid dead-end "confirm your email" on a pseudo WhatsApp email
           setContactMethod("email");
           setError(
             "Para ativar sua conta agora, informe seu E-mail acima (a confirmação por e-mail está ativa no servidor).",
@@ -241,7 +251,7 @@ export function QuickAccountModal({
           return;
         }
         setInfoMessage(
-          "Conta criada! Confirme o link enviado ao seu e-mail para entrar direto no Estúdio com sua foto pronta.",
+          "Conta criada! Confirme o link enviado ao seu e-mail para entrar direto no Estúdio com suas fotos selecionadas.",
         );
         setSubmitting(false);
         return;
@@ -251,23 +261,7 @@ export function QuickAccountModal({
       try {
         await callEnsureProfile({ data: { fullName: fullName.trim() || undefined } });
       } catch {
-        if (mode === "signup") {
-          try {
-            await supabase.from("company_profiles").upsert(
-              {
-                id: user.id,
-                full_name: fullName.trim() || "",
-                company_name: fullName.trim() || "Meu Espaço Clauthor",
-                company_segment: "Outro",
-                company_size: "Só eu",
-                onboarding_completed: true,
-              },
-              { onConflict: "id" },
-            );
-          } catch {
-            // Non-blocking: /space will also self-heal via ensureUserProfile
-          }
-        }
+        // /space also self-heals via ensureUserProfile on mount
       }
 
       onSuccess({
@@ -346,15 +340,17 @@ export function QuickAccountModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="cl-quick-auth-form" noValidate>
+        <form onSubmit={handleSubmit} method="post" className="cl-quick-auth-form" autoComplete="on">
           {contactMethod === "email" ? (
-            <label className="cl-quick-auth-field">
+            <label className="cl-quick-auth-field" htmlFor="quick-auth-email">
               <span>E-mail</span>
               <div className="cl-quick-auth-input-wrap">
                 <Mail size={15} className="cl-quick-auth-icon" aria-hidden="true" />
                 <input
+                  id="quick-auth-email"
+                  name="email"
                   type="email"
-                  autoComplete="email"
+                  autoComplete="username"
                   placeholder="voce@suaempresa.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -364,11 +360,13 @@ export function QuickAccountModal({
               </div>
             </label>
           ) : (
-            <label className="cl-quick-auth-field">
+            <label className="cl-quick-auth-field" htmlFor="quick-auth-whatsapp">
               <span>WhatsApp (com DDD)</span>
               <div className="cl-quick-auth-input-wrap">
                 <MessageCircle size={15} className="cl-quick-auth-icon" aria-hidden="true" />
                 <input
+                  id="quick-auth-whatsapp"
+                  name="tel"
                   type="tel"
                   inputMode="numeric"
                   autoComplete="tel"
@@ -382,11 +380,13 @@ export function QuickAccountModal({
             </label>
           )}
 
-          <label className="cl-quick-auth-field">
+          <label className="cl-quick-auth-field" htmlFor="quick-auth-password">
             <span>{mode === "login" ? "Senha" : "Crie uma senha"}</span>
             <div className="cl-quick-auth-input-wrap">
               <Lock size={15} className="cl-quick-auth-icon" aria-hidden="true" />
               <input
+                id="quick-auth-password"
+                name="password"
                 type={showPassword ? "text" : "password"}
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 placeholder="Mínimo de 6 caracteres"
@@ -407,13 +407,15 @@ export function QuickAccountModal({
           </label>
 
           {mode === "signup" && (
-            <label className="cl-quick-auth-field">
+            <label className="cl-quick-auth-field" htmlFor="quick-auth-name">
               <span>
                 Nome <small>(opcional)</small>
               </span>
               <div className="cl-quick-auth-input-wrap">
                 <User size={15} className="cl-quick-auth-icon" aria-hidden="true" />
                 <input
+                  id="quick-auth-name"
+                  name="name"
                   type="text"
                   autoComplete="name"
                   placeholder="Como podemos te chamar?"
@@ -423,6 +425,26 @@ export function QuickAccountModal({
               </div>
             </label>
           )}
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 12,
+              color: "#a1a1aa",
+              cursor: "pointer",
+              userSelect: "none",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={keepSignedIn}
+              onChange={(e) => setKeepSignedIn(e.target.checked)}
+              style={{ width: 15, height: 15, accentColor: "#E5484D" }}
+            />
+            <span>Permanecer conectado neste dispositivo</span>
+          </label>
 
           {error && (
             <div className="cl-quick-auth-alert is-error" role="alert">
