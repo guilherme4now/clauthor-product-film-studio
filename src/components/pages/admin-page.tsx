@@ -38,6 +38,7 @@ import { AdminProductionPanel } from "@/components/admin/admin-production-panel"
 import { AdminClientsPanel } from "@/components/admin/admin-clients-panel";
 import { AdminAlbumsPanel } from "@/components/admin/admin-albums-panel";
 import { AdminPaymentsAlertsPanel } from "@/components/admin/admin-payments-alerts-panel";
+import { AdminPlansPanel } from "@/components/admin/admin-plans-panel";
 import { AdminGrowthHub } from "@/components/admin/admin-growth-hub";
 import {
   adjustUserVideoCredits,
@@ -871,6 +872,7 @@ function AdminContent() {
       {view === "accounts" && (
         <div className="admin-pane">
           <div className="admin-scroll-area">
+            <AdminPlansPanel />
             <AdminPaymentsAlertsPanel mode="payments" />
             <AdminClientsPanel
               customers={customers}

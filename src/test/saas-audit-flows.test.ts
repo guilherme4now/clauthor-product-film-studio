@@ -122,4 +122,45 @@ describe('Auditoria SaaS — Fluxos Críticos (Seleção Compartilhada, Pagament
     expect(stats.mrr).toBe(50);
     expect(stats.arpu).toBe(50);
   });
+
+  it('sincroniza preços dinâmicos de planos e Enterprise criados no Admin com o cálculo de receita', async () => {
+    const { buildDefaultPricingCatalog, buildPlanPriceOverrides, formatSingleAlbumOffer } =
+      await import('@/lib/billing/plans-store.server');
+    const { resolveAccountRevenueBrl } = await import('@/lib/admin/admin-metrics');
+
+    const catalog = buildDefaultPricingCatalog();
+    catalog.singleAlbumOffer.priceBrl = 65;
+    catalog.plans.push({
+      id: 'enterprise-vip',
+      name: 'Enterprise VIP',
+      studioName: 'Enterprise VIP',
+      tagline: 'Operação dedicada',
+      billingType: 'custom_enterprise',
+      monthlyPriceBrl: 1990,
+      annualPriceBrl: 1590,
+      customPriceLabel: 'Sob consulta',
+      tokensLimit: 50_000_000,
+      approxPhotos: 1000,
+      creditsIncluded: 100,
+      approxAlbumVideos: 50,
+      approxInfluencerVideos: 30,
+      status: 'active',
+      features: ['SLA dedicado'],
+      studioFeatures: ['SLA dedicado'],
+      sortOrder: 99,
+    });
+
+    const overrides = buildPlanPriceOverrides(catalog);
+    expect(
+      resolveAccountRevenueBrl({ plan: 'essential', payment_provider: 'mercadopago' }, overrides),
+    ).toBe(65);
+    expect(
+      resolveAccountRevenueBrl({ plan: 'enterprise-vip', payment_provider: 'stripe' }, overrides),
+    ).toBe(1990);
+
+    const formatted = formatSingleAlbumOffer(catalog.singleAlbumOffer);
+    expect(formatted.priceBrl).toBe(65);
+    expect(formatted.priceCents).toBe(6500);
+    expect(formatted.description).not.toContain('2K');
+  });
 });

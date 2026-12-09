@@ -15,36 +15,36 @@ export function StudioNavbar() {
   const copy =
     locale === 'en'
       ? {
-          badge: 'Studio 2K',
+          badge: 'Photo Studio',
           home: 'Home',
           proposals: 'Proposals',
           solutions: 'Solutions',
-          scenes: '2K Scenes',
+          scenes: 'Scenes',
           plans: 'Pricing',
-          cta: 'Create 2K album',
+          cta: 'Create album',
           openMenu: 'Open menu',
           closeMenu: 'Close menu',
         }
       : locale === 'es'
         ? {
-            badge: 'Estudio 2K',
+            badge: 'Estudio',
             home: 'Inicio',
             proposals: 'Propuestas',
             solutions: 'Soluciones',
-            scenes: 'Escenas 2K',
+            scenes: 'Escenas',
             plans: 'Planes',
-            cta: 'Crear álbum 2K',
+            cta: 'Crear álbum',
             openMenu: 'Abrir menú',
             closeMenu: 'Cerrar menú',
           }
         : {
-            badge: 'Estúdio 2K',
+            badge: 'Estúdio',
             home: 'Início',
             proposals: 'Propostas',
             solutions: 'Soluções',
-            scenes: 'Cenários 2K',
+            scenes: 'Cenários',
             plans: 'Planos',
-            cta: 'Criar álbum 2K',
+            cta: 'Criar álbum',
             openMenu: 'Abrir menu',
             closeMenu: 'Fechar menu',
           };

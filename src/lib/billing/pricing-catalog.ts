@@ -195,10 +195,10 @@ export const SINGLE_ALBUM_OFFER: SingleAlbumOffer = {
   priceLabel: "R$ 50,00",
   badge: "R$ 3,33/foto à vista · Pix ou até 5x no cartão · Sem mensalidade",
   description:
-    "Libere seu álbum completo com 15 fotos em 2K pagando R$ 50 à vista no Pix ou parcelado em até 5x no cartão (com juros calculados pelo Mercado Pago).",
+    "Libere seu álbum completo com 15 fotos de estúdio pagando R$ 50 à vista no Pix ou parcelado em até 5x no cartão (com juros calculados pelo Mercado Pago).",
   ctaLabel: "Liberar 15 postagens · R$ 50 à vista ou até 5x",
   highlights: [
-    "15 fotos prontas para postar em alta resolução (2K)",
+    "15 fotos prontas para postar com qualidade de estúdio",
     "Apenas R$ 3,33 por foto à vista — sem assinatura nem renovação",
     "Pix à vista (R$ 50,00) ou parcelado em até 5x no cartão pelo Mercado Pago",
     "Continue exatamente de onde parou no seu álbum",

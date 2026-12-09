@@ -6,6 +6,10 @@ import {
   safePercent,
   type DailyTokenPoint,
 } from "./admin-metrics";
+import {
+  buildPlanPriceOverrides,
+  readDynamicPricingCatalog,
+} from "@/lib/billing/plans-store.server";
 
 export type AdminTokenOverviewUser = {
   id: string;
@@ -434,7 +438,13 @@ async function computeAdminKpiSummary(): Promise<
     priority: string;
   }>;
 
-  const baseStats = computeAdminStats(profiles, tickets, now);
+  const dynamicCatalog = await readDynamicPricingCatalog();
+  const baseStats = computeAdminStats(
+    profiles,
+    tickets,
+    now,
+    buildPlanPriceOverrides(dynamicCatalog),
+  );
 
   const teamSubs = (teamSubsRes.data ?? []) as Array<{
     squad_id: string;

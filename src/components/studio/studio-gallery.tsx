@@ -91,7 +91,7 @@ export function StudioGallery() {
   );
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
   const [authModalTargetUrl, setAuthModalTargetUrl] = useState<string | null>(null);
-  const [authModalAlbumLabel, setAuthModalAlbumLabel] = useState<string>('Álbum 2K · Clauthor');
+  const [authModalAlbumLabel, setAuthModalAlbumLabel] = useState<string>('Álbum de Estúdio · Clauthor');
 
   useEffect(() => {
     const sync = () => {
@@ -151,8 +151,8 @@ export function StudioGallery() {
     setAuthModalAlbumLabel(
       label ||
         (pickedIds.length > 0
-          ? `${pickedIds.length} ${pickedIds.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} · Álbum 2K`
-          : 'Estúdio de Álbuns 2K'),
+          ? `${pickedIds.length} ${pickedIds.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} · Álbum de Estúdio`
+          : 'Estúdio de Álbuns'),
     );
     setAuthModalTargetUrl(targetUrl);
   };
@@ -205,7 +205,7 @@ export function StudioGallery() {
           <div className="max-w-2xl">
             <p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-[#71717A]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
-              Galeria editorial 2K
+              Galeria editorial
             </p>
             <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-[1.1] tracking-[-0.035em] text-[#111111] sm:text-4xl lg:text-[2.75rem]">
               Toque nas fotos para montar seu álbum personalizado.

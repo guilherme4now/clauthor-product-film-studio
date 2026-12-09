@@ -1,6 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { Check, Film, Lock, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { CURRENCY_GUIDE, GLOBAL_PLANS, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
+import { getPublicPricingCatalog } from "@/lib/billing/plans-store.functions";
+import type { DynamicPlanSpec } from "@/lib/billing/plans-store.server";
 import { useI18n } from "@/lib/i18n/provider";
 import { useRouter } from "@/lib/next-compat/navigation";
 import { saveSitePlanSelection, type SelectedPlanDraft } from "@/lib/onboarding/unified-session";
@@ -11,13 +14,13 @@ const LazyQuickAccountModal = lazy(() =>
   })),
 );
 
-const plans = GLOBAL_PLANS.map((plan) => ({
-  id: plan.id,
-  name: plan.name,
-  monthly: plan.monthlyPriceBrl,
-  annual: plan.annualPriceBrl,
-  featured: Boolean(plan.highlighted),
-  creditsIncluded: plan.creditsIncluded,
+const FALLBACK_PLANS: DynamicPlanSpec[] = GLOBAL_PLANS.map((plan, idx) => ({
+  ...plan,
+  billingType: "subscription",
+  status: "active",
+  badge: plan.highlighted ? "Mais escolhido" : undefined,
+  isBuiltIn: true,
+  sortOrder: (idx + 1) * 10,
 }));
 
 type PlanCopy = {
@@ -31,20 +34,47 @@ type PlanCopy = {
 export function Pricing() {
   const { locale, t, raw } = useI18n();
   const router = useRouter();
+  const fetchPublicCatalog = useServerFn(getPublicPricingCatalog);
+  const [livePlans, setLivePlans] = useState<DynamicPlanSpec[]>(FALLBACK_PLANS);
   const [billing, setBilling] = useState<"monthly" | "annual">("annual");
   const [quickPlan, setQuickPlan] = useState<SelectedPlanDraft | null>(null);
   const copy = raw<Record<string, PlanCopy>>("pricing.plans");
   const guide = CURRENCY_GUIDE[locale === "en" ? "en" : locale === "es" ? "es" : "pt-BR"];
 
-  const handleSelectPlan = async (planId: GlobalPlanId, planName: string) => {
-    const selection: SelectedPlanDraft = { planId, billing, planName };
+  useEffect(() => {
+    let mounted = true;
+    void fetchPublicCatalog()
+      .then((res) => {
+        if (mounted && res.ok && res.plans.length > 0) {
+          setLivePlans(res.plans);
+        }
+      })
+      .catch(() => {
+        // Fallback to built-in plans offline
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [fetchPublicCatalog]);
+
+  const handleSelectPlan = async (plan: DynamicPlanSpec, displayName: string) => {
+    if (plan.status === "coming_soon") return;
+    if (plan.ctaUrl && /^https?:\/\//i.test(plan.ctaUrl)) {
+      window.open(plan.ctaUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const safePlanId: GlobalPlanId =
+      plan.id === "essential" || plan.id === "scale" || plan.id === "enterprise"
+        ? plan.id
+        : "enterprise";
+    const selection: SelectedPlanDraft = { planId: safePlanId, billing, planName: displayName };
     saveSitePlanSelection(selection);
     try {
       const { supabase } = await import("@/lib/supabase");
       const { data } = await supabase.auth.getSession();
       if (data.session) {
         router.push(
-          `/space?view=account&plan=${encodeURIComponent(planId)}&billing=${billing}&from=site`,
+          `/space?view=account&plan=${encodeURIComponent(plan.id)}&billing=${billing}&from=site`,
         );
         return;
       }
@@ -104,40 +134,63 @@ export function Pricing() {
         </div>
 
         <div className="pricing-grid">
-          {plans.map((plan) => {
-            const planCopy = copy[plan.id];
-            const activePrice = isAnnual ? plan.annual : plan.monthly;
+          {livePlans.map((plan) => {
+            const planCopy = locale !== "pt-BR" ? copy[plan.id] : undefined;
+            const displayName = planCopy?.name || plan.name;
+            const displayDesc = planCopy?.desc || plan.tagline;
+            const displayFeatures =
+              planCopy?.features && plan.isBuiltIn ? planCopy.features : plan.features;
+            const activePrice = isAnnual ? plan.annualPriceBrl : plan.monthlyPriceBrl;
+            const hasCustomPrice = Boolean(plan.customPriceLabel?.trim());
+            const comingSoon = plan.status === "coming_soon";
             return (
-              <div key={plan.id} className={`plan-card ${plan.featured ? "featured" : ""}`}>
-                {plan.featured && <span className="plan-badge">{t("pricing.badge")}</span>}
-                <h3>{planCopy.name}</h3>
-                <p className="desc">{planCopy.desc}</p>
+              <div key={plan.id} className={`plan-card ${plan.highlighted ? "featured" : ""}`}>
+                {(plan.highlighted || plan.badge || comingSoon) && (
+                  <span className="plan-badge">
+                    {comingSoon ? "Em breve" : plan.badge || t("pricing.badge")}
+                  </span>
+                )}
+                <h3>{displayName}</h3>
+                <p className="desc">{displayDesc}</p>
                 <div className="plan-price">
-                  <small>R$</small>
-                  <strong>{activePrice}</strong>
-                  <small>{t("pricing.perMonth")}</small>
-                  {isAnnual && <span className="plan-strike">R$ {plan.monthly}</span>}
+                  {hasCustomPrice ? (
+                    <strong>{plan.customPriceLabel}</strong>
+                  ) : (
+                    <>
+                      <small>R$</small>
+                      <strong>{activePrice}</strong>
+                      <small>
+                        {plan.billingType === "one_time" ? "/único" : t("pricing.perMonth")}
+                      </small>
+                      {isAnnual && plan.monthlyPriceBrl > plan.annualPriceBrl && (
+                        <span className="plan-strike">R$ {plan.monthlyPriceBrl}</span>
+                      )}
+                    </>
+                  )}
                 </div>
-                {isAnnual && <p className="plan-annual-hint">{billedYearlyNote}</p>}
+                {isAnnual && !hasCustomPrice && plan.billingType === "subscription" && (
+                  <p className="plan-annual-hint">{billedYearlyNote}</p>
+                )}
                 <p className="plan-tokens">
                   <Zap
                     size={12}
                     style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }}
                   />
-                  {planCopy.tokens}
-                  {planCopy.videoCredits ? (
+                  {planCopy?.tokens ??
+                    `${plan.approxPhotos} fotos (${(plan.tokensLimit / 1_000_000).toFixed(1)}M tokens)`}
+                  {plan.creditsIncluded > 0 ? (
                     <>
                       <br />
                       <Film
                         size={12}
                         style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }}
                       />
-                      {planCopy.videoCredits}
+                      {planCopy?.videoCredits ?? `${plan.creditsIncluded} créditos de vídeo`}
                     </>
                   ) : null}
                 </p>
                 <ul>
-                  {planCopy.features.map((f) => (
+                  {displayFeatures.map((f) => (
                     <li key={f}>
                       <Check size={14} /> {f}
                     </li>
@@ -146,9 +199,10 @@ export function Pricing() {
                 <button
                   type="button"
                   className="plan-cta"
-                  onClick={() => void handleSelectPlan(plan.id, planCopy.name || plan.name)}
+                  disabled={comingSoon}
+                  onClick={() => void handleSelectPlan(plan, displayName)}
                 >
-                  {t("pricing.cta")}
+                  {comingSoon ? "Em breve" : plan.ctaLabel || t("pricing.cta")}
                 </button>
               </div>
             );

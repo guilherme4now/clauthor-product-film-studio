@@ -2,6 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { createServiceClient } from "@/lib/backend/clients.server";
 import { SINGLE_ALBUM_OFFER, TOKENS_PER_ALBUM_PHOTO } from "@/lib/billing/pricing-catalog";
+import {
+  formatSingleAlbumOffer,
+  readDynamicPricingCatalog,
+} from "@/lib/billing/plans-store.server";
 import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
 import {
   upsertPaymentLedgerRecord,
@@ -77,8 +81,9 @@ export const getMercadoPagoInstallments = createServerFn({ method: "GET" })
     options: MercadoPagoInstallmentOption[];
     source: "mercadopago_api" | "unavailable";
   }> => {
-    const amount = Number(SINGLE_ALBUM_OFFER.priceBrl.toFixed(2));
-    const maxInstallments = SINGLE_ALBUM_OFFER.installmentsCount;
+    const liveOffer = formatSingleAlbumOffer((await readDynamicPricingCatalog()).singleAlbumOffer);
+    const amount = Number(liveOffer.priceBrl.toFixed(2));
+    const maxInstallments = liveOffer.installmentsCount;
     const mpToken = await resolveMercadoPagoToken();
     if (!mpToken) {
       return { ok: false, amountBrl: amount, maxInstallments, options: [], source: "unavailable" };
@@ -223,28 +228,29 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             { id: "atm" },
           ];
 
+          const liveOffer = formatSingleAlbumOffer((await readDynamicPricingCatalog()).singleAlbumOffer);
           const prefBody: Record<string, unknown> = {
             items: [
               {
-                id: SINGLE_ALBUM_OFFER.id,
-                title: `Clauthor — Álbum 2K (${SINGLE_ALBUM_OFFER.postsCount} fotos)`,
+                id: liveOffer.id,
+                title: `Clauthor — Álbum de Estúdio (${liveOffer.postsCount} fotos)`,
                 quantity: 1,
                 currency_id: "BRL",
-                unit_price: Number(SINGLE_ALBUM_OFFER.priceBrl.toFixed(2)),
+                unit_price: Number(liveOffer.priceBrl.toFixed(2)),
               },
             ],
             payer: prefPayer,
             payment_methods: {
               excluded_payment_types: excludedTypes,
-              installments: SINGLE_ALBUM_OFFER.installmentsCount,
-              default_installments: preferCard ? SINGLE_ALBUM_OFFER.installmentsCount : 1,
+              installments: liveOffer.installmentsCount,
+              default_installments: preferCard ? liveOffer.installmentsCount : 1,
             },
             statement_descriptor: "CLAUTHOR",
             metadata: {
               user_id: user.id,
               album_id: data.albumId,
-              posts_count: SINGLE_ALBUM_OFFER.postsCount,
-              offer_id: SINGLE_ALBUM_OFFER.id,
+              posts_count: liveOffer.postsCount,
+              offer_id: liveOffer.id,
               payment_method: preferCard ? "credit_card" : "pix",
             },
             external_reference: `${user.id}:${data.albumId}`,
@@ -341,16 +347,19 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           if (data.payerCpf && data.payerCpf.length === 11) {
             payerObj.identification = { type: "CPF", number: data.payerCpf };
           }
+          const livePixOffer = formatSingleAlbumOffer(
+            (await readDynamicPricingCatalog()).singleAlbumOffer,
+          );
           const bodyPayload: Record<string, unknown> = {
-            transaction_amount: Number(SINGLE_ALBUM_OFFER.priceBrl.toFixed(2)),
-            description: `Clauthor — Álbum (${SINGLE_ALBUM_OFFER.postsCount} postagens)`,
+            transaction_amount: Number(livePixOffer.priceBrl.toFixed(2)),
+            description: `Clauthor — Álbum (${livePixOffer.postsCount} postagens)`,
             payment_method_id: "pix",
             payer: payerObj,
             metadata: {
               user_id: user.id,
               album_id: data.albumId,
-              posts_count: SINGLE_ALBUM_OFFER.postsCount,
-              offer_id: SINGLE_ALBUM_OFFER.id,
+              posts_count: livePixOffer.postsCount,
+              offer_id: livePixOffer.id,
             },
           };
           if (notificationUrl) {

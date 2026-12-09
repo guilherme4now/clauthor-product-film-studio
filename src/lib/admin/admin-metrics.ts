@@ -62,11 +62,22 @@ export function isSingleAlbumPurchase(
   return row.payment_provider === "mercadopago" && row.plan === "essential";
 }
 
-/** Resolves the real BRL value for an active paying account (R$ 50 for Mercado Pago single album). */
+export type PlanPriceOverrides = {
+  planPrices?: Record<string, number>;
+  singleAlbumPriceBrl?: number;
+};
+
+/** Resolves the real BRL value for an active paying account (uses live Admin catalog prices when provided). */
 export function resolveAccountRevenueBrl(
   row: Pick<AdminAccountMetricRow, "plan" | "payment_provider">,
+  overrides?: PlanPriceOverrides,
 ): number {
-  if (isSingleAlbumPurchase(row)) return SINGLE_ALBUM_PRICE_BRL;
+  if (isSingleAlbumPurchase(row)) {
+    return overrides?.singleAlbumPriceBrl ?? SINGLE_ALBUM_PRICE_BRL;
+  }
+  if (overrides?.planPrices && row.plan in overrides.planPrices) {
+    return overrides.planPrices[row.plan] ?? 0;
+  }
   return PLAN_PRICE[row.plan] || 0;
 }
 
@@ -103,6 +114,7 @@ export function computeAdminStats(
   rows: readonly AdminAccountMetricRow[],
   supportTickets: readonly AdminTicketMetricRow[],
   now: Date = new Date(),
+  priceOverrides?: PlanPriceOverrides,
 ) {
   const count = (predicate: (r: AdminAccountMetricRow) => boolean) =>
     rows.reduce((n, r) => (predicate(r) ? n + 1 : n), 0);
@@ -110,7 +122,7 @@ export function computeAdminStats(
     supportTickets.reduce((n, t) => (predicate(t) ? n + 1 : n), 0);
 
   const payingRows = rows.filter(isActivePayingAccount);
-  const mrr = payingRows.reduce((sum, r) => sum + resolveAccountRevenueBrl(r), 0);
+  const mrr = payingRows.reduce((sum, r) => sum + resolveAccountRevenueBrl(r, priceOverrides), 0);
   const canceledSubs = count((r) => r.subscription_status === "canceled");
   const sameMonth = (d: Date) =>
     d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
@@ -143,6 +155,7 @@ export function computeAdminStats(
 export function computeRevenueTrend(
   rows: readonly AdminAccountMetricRow[],
   now: Date = new Date(),
+  priceOverrides?: PlanPriceOverrides,
 ): Array<{ month: string; mrr: number; users: number }> {
   const monthNames = [
     "Jan",
@@ -168,7 +181,7 @@ export function computeRevenueTrend(
 
     points.push({
       month: `${monthNames[target.getMonth()]}/${String(target.getFullYear()).slice(-2)}`,
-      mrr: payingUpToMonth.reduce((sum, r) => sum + resolveAccountRevenueBrl(r), 0),
+      mrr: payingUpToMonth.reduce((sum, r) => sum + resolveAccountRevenueBrl(r, priceOverrides), 0),
       users: upToMonth.length,
     });
   }

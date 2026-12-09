@@ -36,8 +36,8 @@ const LazyQuickAccountModal = lazy(() =>
 );
 
 const HERO_GALLERY_RIBBON = [
-  { src: '/images/christmas/natal-produto-globo-cristal-neve.jpg', label: 'Produto · Globo 2K' },
-  { src: '/images/pets/pet-bengalas-neve-cachorro.jpg', label: 'Pet · Editorial 2K' },
+  { src: '/images/christmas/natal-produto-globo-cristal-neve.jpg', label: 'Produto · Editorial' },
+  { src: '/images/pets/pet-bengalas-neve-cachorro.jpg', label: 'Pet · Estúdio' },
   { src: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', label: 'Retrato Feminino' },
   { src: '/images/christmas/natal-produto-bengala-serum.jpg', label: 'Cosméticos HD' },
   { src: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', label: 'Criativo Colecionável' },
@@ -162,18 +162,18 @@ export function StudioHero() {
           step2Title: 'Upload 1 clear photo',
           uploadPreparing: 'Preparing your photo…',
           uploadCta: 'Tap here to upload your photo',
-          uploadHint: 'Phone or desktop · good lighting ensures maximum 2K fidelity',
+          uploadHint: 'Phone or desktop · good lighting ensures maximum studio fidelity',
           photoReady: 'Photo ready',
           previewLabel: '1st real preview free',
           unlockNotePre: 'Then unlock all ',
-          unlockNoteStrong: '15 posts in 2K for R$ 50 via Pix or up to 5x by card',
+          unlockNoteStrong: '15 studio posts for R$ 50 via Pix or up to 5x by card',
           unlockNoteEnd: ' (no subscription)',
           changePhoto: 'Change image',
           generateCta: 'See 1st free preview',
           trustMain: '1st preview free · R$ 50 via Pix or up to 5x by card',
           trustNoSub: 'No subscription',
           trustFidelity: 'True product & portrait fidelity',
-          exploreScenes: 'Explore 24+ 2K scenes ↓',
+          exploreScenes: 'Explore 24+ studio scenes ↓',
         }
       : locale === 'es'
         ? {
@@ -192,18 +192,18 @@ export function StudioHero() {
             step2Title: 'Sube 1 foto nítida',
             uploadPreparing: 'Preparando tu foto…',
             uploadCta: 'Toca aquí para subir tu foto',
-            uploadHint: 'Móvil o ordenador · buena luz garantiza máxima fidelidad en 2K',
+            uploadHint: 'Móvil o ordenador · buena luz garantiza máxima fidelidad de estudio',
             photoReady: 'Foto lista',
             previewLabel: '1ª vista previa gratis',
             unlockNotePre: 'Luego desbloquea las ',
-            unlockNoteStrong: '15 publicaciones en 2K por R$ 50 vía Pix o hasta 5x con tarjeta',
+            unlockNoteStrong: '15 publicaciones de estudio por R$ 50 vía Pix o hasta 5x con tarjeta',
             unlockNoteEnd: ' (sin suscripción)',
             changePhoto: 'Cambiar imagen',
             generateCta: 'Ver 1ª vista previa gratis',
             trustMain: '1ª vista previa gratis · R$ 50 en Pix o hasta 5x con tarjeta',
             trustNoSub: 'Sin suscripción',
             trustFidelity: 'Fidelidad real a tu producto y rostro',
-            exploreScenes: 'Explorar 24+ escenas 2K ↓',
+            exploreScenes: 'Explorar 24+ escenas de estudio ↓',
           }
         : {
             eyebrow: 'Estúdio de Fotografia IA · 1ª prévia grátis',
@@ -221,18 +221,18 @@ export function StudioHero() {
             step2Title: 'Envie 1 foto nítida',
             uploadPreparing: 'Preparando sua foto…',
             uploadCta: 'Toque aqui para enviar sua foto',
-            uploadHint: 'Celular ou computador · boa iluminação garante máxima fidelidade em 2K',
+            uploadHint: 'Celular ou computador · boa iluminação garante máxima fidelidade',
             photoReady: 'Foto pronta',
             previewLabel: '1ª prévia real grátis',
             unlockNotePre: 'Depois libere todas as ',
-            unlockNoteStrong: '15 postagens em 2K por R$ 50 no Pix ou em até 5x no cartão',
+            unlockNoteStrong: '15 postagens de estúdio por R$ 50 no Pix ou em até 5x no cartão',
             unlockNoteEnd: ' (R$ 3,33/foto à vista · sem mensalidade)',
             changePhoto: 'Trocar imagem',
             generateCta: 'Ver 1ª prévia grátis',
             trustMain: '1ª prévia grátis · R$ 50 no Pix ou em até 5x no cartão',
             trustNoSub: 'Sem mensalidade',
             trustFidelity: 'Fidelidade real ao seu produto',
-            exploreScenes: 'Explorar 24+ cenários 2K ↓',
+            exploreScenes: 'Explorar 24+ cenários de estúdio ↓',
           };
 
   useEffect(() => {
@@ -303,7 +303,7 @@ export function StudioHero() {
       subtitle:
         album.subtitle && album.subtitle.length <= 36
           ? album.subtitle
-          : `${album.scenes.length} ${album.scenes.length === 1 ? 'cenário' : 'cenários'} 2K`,
+          : `${album.scenes.length} ${album.scenes.length === 1 ? 'cenário' : 'cenários'}`,
       uploadHint: uploadHintForSubject(album.subjectType),
       thumb: album.coverSrc || album.scenes[0]?.src || '/images/christmas/natal-mulher-bola-gigante-casaco.jpg',
       albumId: album.id,
