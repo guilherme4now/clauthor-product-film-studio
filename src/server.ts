@@ -77,20 +77,34 @@ const PUBLIC_SSR_CACHEABLE_PATHS = new Set([
 const PUBLIC_SSR_CACHE_TTL_MS = 15_000;
 const PUBLIC_SSR_CACHE_MAX_ENTRIES = 32;
 const PUBLIC_EDGE_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+const PRESERVED_CACHE_HEADERS = [
+  "content-type",
+  "vary",
+  "x-robots-tag",
+  "link",
+  "etag",
+  "last-modified",
+] as const;
 
 type CachedSsrHtml = {
   body: ArrayBuffer;
   status: number;
-  contentType: string;
+  headers: Array<[string, string]>;
   expiresAt: number;
 };
 
+// Pure resolved-value cache only (never share in-flight I/O Promises across requests:
+// Cloudflare Workers enforces strict per-request I/O isolation).
 const publicSsrCache = new Map<string, CachedSsrHtml>();
-const publicSsrInFlight = new Map<string, Promise<CachedSsrHtml | null>>();
 
-function getPublicCacheKey(request: Request): string | null {
+/** Clears the in-memory public SSR HTML cache (used in tests). */
+export function clearPublicSsrCache(): void {
+  publicSsrCache.clear();
+}
+
+export function getPublicCacheKey(request: Request): string | null {
   if (request.method !== "GET") return null;
-  if (request.headers.has("authorization")) return null;
+  if (request.headers.has("authorization") || request.headers.has("cookie")) return null;
   const accept = request.headers.get("accept") ?? "";
   if (accept && !accept.includes("text/html") && !accept.includes("*/*")) return null;
 
@@ -104,12 +118,15 @@ function getPublicCacheKey(request: Request): string | null {
   const pathname = url.pathname.length > 1 && url.pathname.endsWith("/")
     ? url.pathname.slice(0, -1)
     : url.pathname;
-  return PUBLIC_SSR_CACHEABLE_PATHS.has(pathname) ? pathname : null;
+  if (!PUBLIC_SSR_CACHEABLE_PATHS.has(pathname)) return null;
+  return `${url.origin}${pathname}`;
 }
 
 function buildCachedHtmlResponse(entry: CachedSsrHtml, cacheState: "HIT" | "MISS"): Response {
   const headers = new Headers(SECURITY_HEADERS);
-  headers.set("content-type", entry.contentType);
+  for (const [k, v] of entry.headers) {
+    headers.set(k, v);
+  }
   headers.set("cache-control", PUBLIC_EDGE_CACHE_CONTROL);
   headers.set("x-ssr-cache", cacheState);
   return new Response(entry.body.slice(0), {
@@ -138,39 +155,34 @@ export default {
     try {
       const cacheKey = getPublicCacheKey(request);
       if (cacheKey) {
-        const now = Date.now();
         const cached = publicSsrCache.get(cacheKey);
-        if (cached && now < cached.expiresAt) {
+        if (cached && Date.now() < cached.expiresAt) {
           return buildCachedHtmlResponse(cached, "HIT");
         }
+      }
 
-        const inflight = publicSsrInFlight.get(cacheKey);
-        if (inflight) {
-          const shared = await inflight;
-          if (shared) return buildCachedHtmlResponse(shared, "HIT");
-        }
+      const handler = await getServerEntry();
+      const response = await handler.fetch(request, env, ctx);
+      const normalized = await normalizeCatastrophicSsrResponse(response);
 
-        let capturedResponse: Response | null = null;
-        const renderTask = (async (): Promise<CachedSsrHtml | null> => {
-          const handler = await getServerEntry();
-          const rawRes = await handler.fetch(request, env, ctx);
-          const normalized = await normalizeCatastrophicSsrResponse(rawRes);
-          const contentType = normalized.headers.get("content-type") ?? "";
-          const canCache =
-            normalized.status === 200 &&
-            contentType.includes("text/html") &&
-            !normalized.headers.has("set-cookie");
+      if (cacheKey) {
+        const contentType = normalized.headers.get("content-type") ?? "";
+        const canCache =
+          normalized.status === 200 &&
+          contentType.includes("text/html") &&
+          !normalized.headers.has("set-cookie");
 
-          if (!canCache) {
-            capturedResponse = withSecurityHeaders(normalized);
-            return null;
-          }
-
+        if (canCache) {
           const body = await normalized.arrayBuffer();
+          const preserved: Array<[string, string]> = [];
+          for (const headerName of PRESERVED_CACHE_HEADERS) {
+            const val = normalized.headers.get(headerName);
+            if (val) preserved.push([headerName, val]);
+          }
           const entry: CachedSsrHtml = {
             body,
             status: normalized.status,
-            contentType,
+            headers: preserved,
             expiresAt: Date.now() + PUBLIC_SSR_CACHE_TTL_MS,
           };
           if (publicSsrCache.size >= PUBLIC_SSR_CACHE_MAX_ENTRIES && !publicSsrCache.has(cacheKey)) {
@@ -178,20 +190,10 @@ export default {
             if (oldest) publicSsrCache.delete(oldest);
           }
           publicSsrCache.set(cacheKey, entry);
-          return entry;
-        })().finally(() => {
-          publicSsrInFlight.delete(cacheKey);
-        });
-
-        publicSsrInFlight.set(cacheKey, renderTask);
-        const fresh = await renderTask;
-        if (fresh) return buildCachedHtmlResponse(fresh, "MISS");
-        if (capturedResponse) return capturedResponse;
+          return buildCachedHtmlResponse(entry, "MISS");
+        }
       }
 
-      const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      const normalized = await normalizeCatastrophicSsrResponse(response);
       return withSecurityHeaders(normalized);
     } catch (error) {
       console.error(error);

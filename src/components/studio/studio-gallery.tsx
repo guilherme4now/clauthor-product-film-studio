@@ -160,7 +160,7 @@ export function StudioGallery() {
             aria-selected={selectedAlbumId === 'all'}
             onClick={() => {
               setSelectedAlbumId('all');
-              setVisibleCount(24);
+              setVisibleCount(INITIAL_VISIBLE_SCENES);
             }}
             className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
               selectedAlbumId === 'all'
@@ -182,7 +182,7 @@ export function StudioGallery() {
                 aria-selected={active}
                 onClick={() => {
                   setSelectedAlbumId(album.id);
-                  setVisibleCount(24);
+                  setVisibleCount(INITIAL_VISIBLE_SCENES);
                 }}
                 className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
                   active

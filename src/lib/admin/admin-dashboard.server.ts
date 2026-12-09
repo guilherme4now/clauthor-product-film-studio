@@ -1,4 +1,5 @@
 import { createServiceClient } from "@/lib/backend/clients.server";
+import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
 import {
   aggregateDailyTokenUsage,
   computeAdminStats,
@@ -111,28 +112,20 @@ const toNum = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const ADMIN_ROLE_TTL_MS = 60_000;
 const ADMIN_SNAPSHOT_TTL_MS = 20_000;
 
-const adminRoleCache = new Map<string, { isAdmin: boolean; expiresAt: number }>();
+// Pure resolved-value caches only (never share cross-request I/O Promises in Cloudflare Workers).
 let tokenOverviewCache: { data: AdminTokenOverview; expiresAt: number } | null = null;
-let tokenOverviewInFlight: Promise<{ ok: true; data: AdminTokenOverview } | { ok: false; error: string }> | null = null;
 let kpiSummaryCache: { data: AdminKpiSummary; expiresAt: number } | null = null;
-let kpiSummaryInFlight: Promise<{ ok: true; data: AdminKpiSummary } | { ok: false; error: string }> | null = null;
 
 /** Clears cached admin KPI/token snapshots (called automatically on admin mutations). */
-export function invalidateAdminDashboardCache(opts?: { userId?: string }): void {
+export function invalidateAdminDashboardCache(): void {
   tokenOverviewCache = null;
   kpiSummaryCache = null;
-  if (opts?.userId) {
-    adminRoleCache.delete(opts.userId);
-  }
 }
 
+/** Always verifies admin role directly against `user_roles` (no local cache) so revocations take effect immediately and transient DB errors never lock out admins. */
 async function requireAdminRole(userId: string): Promise<boolean> {
-  const cached = adminRoleCache.get(userId);
-  if (cached && Date.now() < cached.expiresAt) return cached.isAdmin;
-
   const admin = createServiceClient();
   const { data, error } = await admin
     .from("user_roles")
@@ -140,13 +133,7 @@ async function requireAdminRole(userId: string): Promise<boolean> {
     .eq("user_id", userId)
     .eq("role", "admin")
     .maybeSingle();
-  const isAdmin = !error && Boolean(data);
-  if (adminRoleCache.size >= 256 && !adminRoleCache.has(userId)) {
-    const oldest = adminRoleCache.keys().next().value;
-    if (oldest) adminRoleCache.delete(oldest);
-  }
-  adminRoleCache.set(userId, { isAdmin, expiresAt: Date.now() + ADMIN_ROLE_TTL_MS });
-  return isAdmin;
+  return !error && Boolean(data);
 }
 
 export async function fetchAdminTokenOverview(
@@ -159,78 +146,68 @@ export async function fetchAdminTokenOverview(
   if (tokenOverviewCache && Date.now() < tokenOverviewCache.expiresAt) {
     return { ok: true, data: tokenOverviewCache.data };
   }
-  if (tokenOverviewInFlight) return tokenOverviewInFlight;
 
-  const task = (async (): Promise<
-    { ok: true; data: AdminTokenOverview } | { ok: false; error: string }
-  > => {
-    const admin = createServiceClient();
-    const [reserveRes, profilesRes] = await Promise.all([
-      admin
-        .from("token_reserve")
-        .select("id, total_tokens, updated_at")
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      admin
-        .from("company_profiles")
-        .select(
-          "id, full_name, company_name, plan, tokens_used, tokens_limit, tokens_reserved, credits",
-        )
-        .order("tokens_used", { ascending: false })
-        .limit(500),
-    ]);
+  const admin = createServiceClient();
+  const [reserveRes, profilesRes] = await Promise.all([
+    admin
+      .from("token_reserve")
+      .select("id, total_tokens, updated_at")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("company_profiles")
+      .select(
+        "id, full_name, company_name, plan, tokens_used, tokens_limit, tokens_reserved, credits",
+      )
+      .order("tokens_used", { ascending: false })
+      .limit(500),
+  ]);
 
-    if (profilesRes.error) {
-      console.error("[admin-token-overview] profiles error:", profilesRes.error.message);
-      return { ok: false, error: "Não foi possível consultar o consumo de tokens das contas." };
-    }
+  if (profilesRes.error) {
+    console.error("[admin-token-overview] profiles error:", profilesRes.error.message);
+    return { ok: false, error: "Não foi possível consultar o consumo de tokens das contas." };
+  }
 
-    const reserveRow = reserveRes.data as {
-      total_tokens?: unknown;
-      updated_at?: string | null;
-    } | null;
-    const reserveTotal = toNum(reserveRow?.total_tokens);
-    const reserveUpdatedAt = reserveRow?.updated_at ?? null;
+  const reserveRow = reserveRes.data as {
+    total_tokens?: unknown;
+    updated_at?: string | null;
+  } | null;
+  const reserveTotal = toNum(reserveRow?.total_tokens);
+  const reserveUpdatedAt = reserveRow?.updated_at ?? null;
 
-    const users: AdminTokenOverviewUser[] = (
-      (profilesRes.data ?? []) as Array<Record<string, unknown>>
-    ).map((u) => ({
-      id: String(u.id),
-      full_name: typeof u.full_name === "string" ? u.full_name : null,
-      company_name: typeof u.company_name === "string" ? u.company_name : null,
-      plan: typeof u.plan === "string" ? u.plan : "essential",
-      tokens_used: toNum(u.tokens_used),
-      tokens_limit: toNum(u.tokens_limit),
-      tokens_reserved: toNum(u.tokens_reserved),
-      credits: toNum(u.credits),
-    }));
+  const users: AdminTokenOverviewUser[] = (
+    (profilesRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((u) => ({
+    id: String(u.id),
+    full_name: typeof u.full_name === "string" ? u.full_name : null,
+    company_name: typeof u.company_name === "string" ? u.company_name : null,
+    plan: typeof u.plan === "string" ? u.plan : "essential",
+    tokens_used: toNum(u.tokens_used),
+    tokens_limit: toNum(u.tokens_limit),
+    tokens_reserved: toNum(u.tokens_reserved),
+    credits: toNum(u.credits),
+  }));
 
-    const consumedTotal = users.reduce((sum, u) => sum + u.tokens_used, 0);
-    const allocatedTotal = users.reduce((sum, u) => sum + u.tokens_limit, 0);
-    const reservedInFlight = users.reduce((sum, u) => sum + u.tokens_reserved, 0);
-    const totalVideoCredits = users.reduce((sum, u) => sum + u.credits, 0);
-    const available = Math.max(0, reserveTotal - consumedTotal - reservedInFlight);
+  const consumedTotal = users.reduce((sum, u) => sum + u.tokens_used, 0);
+  const allocatedTotal = users.reduce((sum, u) => sum + u.tokens_limit, 0);
+  const reservedInFlight = users.reduce((sum, u) => sum + u.tokens_reserved, 0);
+  const totalVideoCredits = users.reduce((sum, u) => sum + u.credits, 0);
+  const available = Math.max(0, reserveTotal - consumedTotal - reservedInFlight);
 
-    const data: AdminTokenOverview = {
-      reserve_total: reserveTotal,
-      reserve_updated_at: reserveUpdatedAt,
-      consumed_total: consumedTotal,
-      allocated_total: allocatedTotal,
-      reserved_in_flight: reservedInFlight,
-      available,
-      user_count: users.length,
-      total_video_credits: totalVideoCredits,
-      users,
-    };
-    tokenOverviewCache = { data, expiresAt: Date.now() + ADMIN_SNAPSHOT_TTL_MS };
-    return { ok: true, data };
-  })().finally(() => {
-    tokenOverviewInFlight = null;
-  });
-
-  tokenOverviewInFlight = task;
-  return task;
+  const data: AdminTokenOverview = {
+    reserve_total: reserveTotal,
+    reserve_updated_at: reserveUpdatedAt,
+    consumed_total: consumedTotal,
+    allocated_total: allocatedTotal,
+    reserved_in_flight: reservedInFlight,
+    available,
+    user_count: users.length,
+    total_video_credits: totalVideoCredits,
+    users,
+  };
+  tokenOverviewCache = { data, expiresAt: Date.now() + ADMIN_SNAPSHOT_TTL_MS };
+  return { ok: true, data };
 }
 
 export async function updateAdminTokenReserve(
@@ -357,13 +334,8 @@ export async function fetchAdminKpiSummary(
   if (kpiSummaryCache && Date.now() < kpiSummaryCache.expiresAt) {
     return { ok: true, data: kpiSummaryCache.data };
   }
-  if (kpiSummaryInFlight) return kpiSummaryInFlight;
 
-  const task = computeAdminKpiSummary().finally(() => {
-    kpiSummaryInFlight = null;
-  });
-  kpiSummaryInFlight = task;
-  return task;
+  return computeAdminKpiSummary();
 }
 
 async function computeAdminKpiSummary(): Promise<
@@ -1128,7 +1100,8 @@ export async function setAdminUserRole(
     // non-blocking audit log
   }
 
-  invalidateAdminDashboardCache({ userId: targetUserId });
+  invalidateAdminDashboardCache();
+  invalidateSubscriptionStatusCache(targetUserId);
   return { ok: true, role: makeAdmin ? "admin" : "member" };
 }
 
@@ -1208,6 +1181,7 @@ export async function setAdminCustomerSuspension(
   }
 
   invalidateAdminDashboardCache();
+  invalidateSubscriptionStatusCache(targetUserId);
   return { ok: true, suspended };
 }
 
@@ -1274,7 +1248,8 @@ export async function deleteAdminCustomerAccount(
   if (error) {
     return { ok: false, error: `Falha ao excluir conta: ${error.message}` };
   }
-  invalidateAdminDashboardCache({ userId: targetUserId });
+  invalidateAdminDashboardCache();
+  invalidateSubscriptionStatusCache(targetUserId);
   return { ok: true };
 }
 

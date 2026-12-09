@@ -285,11 +285,18 @@ export async function handler(req: Request): Promise<Response> {
           : event.type === "invoice.payment_failed"
           ? "past_due"
           : "active";
-      await admin
+      const { data: updatedProfiles } = await admin
         .from("company_profiles")
         .update({ subscription_status: nextStatus })
-        .eq("payment_customer_id", customerId);
-      invalidateSubscriptionStatusCache();
+        .eq("payment_customer_id", customerId)
+        .select("id");
+      if (Array.isArray(updatedProfiles) && updatedProfiles.length > 0) {
+        for (const row of updatedProfiles as Array<{ id?: string }>) {
+          if (row.id) invalidateSubscriptionStatusCache(row.id);
+        }
+      } else {
+        invalidateSubscriptionStatusCache();
+      }
     }
     return Response.json({ received: true }, { status: 200 });
   }

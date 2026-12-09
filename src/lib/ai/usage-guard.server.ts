@@ -94,17 +94,29 @@ async function getCachedSubscriptionStatus(userId: string): Promise<string> {
   }
 
   const admin = createServiceClient();
-  const { data: billingRow } = await admin
+  const { data: billingRow, error } = await admin
     .from('company_profiles')
     .select('subscription_status')
     .eq('id', userId)
     .maybeSingle();
+
+  // Fail closed on transient DB errors: never cache empty/failed reads as non-delinquent
+  if (error) {
+    subscriptionStatusCache.delete(userId);
+    throw new Error(`subscription_status lookup failed: ${error.message}`);
+  }
+
   const subStatus = String(
     (billingRow as { subscription_status?: string | null } | null)?.subscription_status ?? '',
   ).toLowerCase();
 
-  // Only cache non-delinquent states so payment regularization takes effect immediately
-  if (subStatus !== 'past_due' && subStatus !== 'unpaid' && subStatus !== 'canceled') {
+  // Only cache verified non-delinquent profile rows so delinquency & payment regularization stay accurate
+  if (
+    billingRow &&
+    subStatus !== 'past_due' &&
+    subStatus !== 'unpaid' &&
+    subStatus !== 'canceled'
+  ) {
     if (subscriptionStatusCache.size >= MAX_TRACKED_KEYS && !subscriptionStatusCache.has(userId)) {
       const firstKey = subscriptionStatusCache.keys().next().value;
       if (firstKey) subscriptionStatusCache.delete(firstKey);
@@ -123,12 +135,13 @@ async function isAdminUser(userId: string): Promise<boolean> {
 
   try {
     const admin = createServiceClient();
-    const { data } = await admin
+    const { data, error } = await admin
       .from('user_roles')
       .select('role')
       .eq('user_id', userId)
       .eq('role', 'admin')
       .limit(1);
+    if (error) return false;
     const isAdmin = Array.isArray(data) && data.length > 0;
     if (adminRoleCache.size >= MAX_TRACKED_KEYS && !adminRoleCache.has(userId)) {
       const firstKey = adminRoleCache.keys().next().value;

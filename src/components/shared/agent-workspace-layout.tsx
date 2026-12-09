@@ -1,3 +1,4 @@
+import '@/styles/workspace.css';
 import { useState, type ReactNode } from 'react';
 import {
   Check,

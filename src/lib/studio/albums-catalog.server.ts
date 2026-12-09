@@ -20,25 +20,20 @@ const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24; // 24h
 const SIGNED_URL_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12h (half of signed URL lifetime)
 const MAX_SIGNED_URL_CACHE = 500;
 const CATALOG_CACHE_TTL_MS = 60_000; // 60s TTL for public album listings
-const ADMIN_ROLE_CACHE_TTL_MS = 60_000;
 
+// Pure resolved-value caches only (no cross-request Promise/I/O sharing for Cloudflare Workers safety).
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
-const signedUrlInFlight = new Map<string, Promise<string | null>>();
 let rawStoreCache: { store: StudioAlbumsStore; expiresAt: number } | null = null;
-let rawStoreInFlight: Promise<StudioAlbumsStore> | null = null;
 const publishedAlbumsCache = new Map<string, { albums: StudioAlbum[]; expiresAt: number }>();
-const publishedAlbumsInFlight = new Map<string, Promise<StudioAlbum[]>>();
-const adminRoleCache = new Map<string, { isAdmin: boolean; expiresAt: number }>();
 
 /** Clears in-memory catalog & signed URL caches (called on Admin writes and tests). */
-export function clearStudioAlbumsCache(opts?: { includeSignedUrls?: boolean }): void {
+export function clearStudioAlbumsCache(opts?: { includeSignedUrls?: boolean; paths?: string[] }): void {
   rawStoreCache = null;
-  rawStoreInFlight = null;
   publishedAlbumsCache.clear();
-  publishedAlbumsInFlight.clear();
   if (opts?.includeSignedUrls) {
     signedUrlCache.clear();
-    signedUrlInFlight.clear();
+  } else if (opts?.paths) {
+    for (const p of opts.paths) signedUrlCache.delete(p);
   }
 }
 
@@ -49,33 +44,23 @@ async function getCachedSignedUrl(storagePath: string): Promise<string | null> {
     return cached.url;
   }
 
-  const inflight = signedUrlInFlight.get(storagePath);
-  if (inflight) return inflight;
-
-  const task = storageProvider
-    .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS)
-    .then((signed) => {
-      if (signed) {
-        if (signedUrlCache.size >= MAX_SIGNED_URL_CACHE && !signedUrlCache.has(storagePath)) {
-          const oldest = signedUrlCache.keys().next().value;
-          if (oldest) signedUrlCache.delete(oldest);
-        }
-        signedUrlCache.set(storagePath, { url: signed, expiresAt: Date.now() + SIGNED_URL_CACHE_TTL_MS });
+  try {
+    const signed = await storageProvider.createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+    if (signed) {
+      if (signedUrlCache.size >= MAX_SIGNED_URL_CACHE && !signedUrlCache.has(storagePath)) {
+        const oldest = signedUrlCache.keys().next().value;
+        if (oldest) signedUrlCache.delete(oldest);
       }
-      return signed;
-    })
-    .catch(() => null)
-    .finally(() => {
-      signedUrlInFlight.delete(storagePath);
-    });
-
-  signedUrlInFlight.set(storagePath, task);
-  return task;
+      signedUrlCache.set(storagePath, { url: signed, expiresAt: Date.now() + SIGNED_URL_CACHE_TTL_MS });
+    }
+    return signed;
+  } catch {
+    return null;
+  }
 }
 
+/** Always verifies admin role directly against `user_roles` (no local cache) so revocations take effect immediately. */
 async function requireAdminRole(userId: string): Promise<boolean> {
-  const cached = adminRoleCache.get(userId);
-  if (cached && Date.now() < cached.expiresAt) return cached.isAdmin;
   try {
     const admin = createServiceClient();
     const { data, error } = await admin
@@ -84,13 +69,7 @@ async function requireAdminRole(userId: string): Promise<boolean> {
       .eq('user_id', userId)
       .eq('role', 'admin')
       .maybeSingle();
-    const isAdmin = !error && Boolean(data);
-    if (adminRoleCache.size >= 256 && !adminRoleCache.has(userId)) {
-      const oldest = adminRoleCache.keys().next().value;
-      if (oldest) adminRoleCache.delete(oldest);
-    }
-    adminRoleCache.set(userId, { isAdmin, expiresAt: Date.now() + ADMIN_ROLE_CACHE_TTL_MS });
-    return isAdmin;
+    return !error && Boolean(data);
   } catch {
     return false;
   }
@@ -113,40 +92,37 @@ function decodeBase64ToBytes(rawBase64: string): Uint8Array {
   return bytes;
 }
 
-async function readRawStore(opts?: { bypassCache?: boolean }): Promise<StudioAlbumsStore> {
+async function readRawStore(
+  opts?: { bypassCache?: boolean },
+): Promise<{ store: StudioAlbumsStore; ok: boolean }> {
   if (!opts?.bypassCache && rawStoreCache && Date.now() < rawStoreCache.expiresAt) {
-    return rawStoreCache.store;
-  }
-  if (!opts?.bypassCache && rawStoreInFlight) {
-    return rawStoreInFlight;
+    return { store: rawStoreCache.store, ok: true };
   }
 
-  const task = storageProvider
-    .readJson<StudioAlbumsStore>(CATALOG_STORE_PATH, EMPTY_STUDIO_ALBUMS_STORE)
-    .then((raw) => {
-      const normalized: StudioAlbumsStore = {
-        version: raw.version ?? 1,
-        albums: Array.isArray(raw.albums) ? raw.albums : [],
-        deletedAlbumIds: Array.isArray(raw.deletedAlbumIds) ? raw.deletedAlbumIds : [],
-        deletedSceneIds: Array.isArray(raw.deletedSceneIds) ? raw.deletedSceneIds : [],
-      };
-      rawStoreCache = { store: normalized, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
-      return normalized;
-    })
-    .catch(() => EMPTY_STUDIO_ALBUMS_STORE)
-    .finally(() => {
-      rawStoreInFlight = null;
-    });
-
-  if (!opts?.bypassCache) {
-    rawStoreInFlight = task;
+  try {
+    const raw = await storageProvider.readJson<StudioAlbumsStore>(
+      CATALOG_STORE_PATH,
+      EMPTY_STUDIO_ALBUMS_STORE,
+    );
+    const normalized: StudioAlbumsStore = {
+      version: raw.version ?? 1,
+      albums: Array.isArray(raw.albums) ? raw.albums : [],
+      deletedAlbumIds: Array.isArray(raw.deletedAlbumIds) ? raw.deletedAlbumIds : [],
+      deletedSceneIds: Array.isArray(raw.deletedSceneIds) ? raw.deletedSceneIds : [],
+    };
+    rawStoreCache = { store: normalized, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+    return { store: normalized, ok: true };
+  } catch {
+    return { store: EMPTY_STUDIO_ALBUMS_STORE, ok: false };
   }
-  return task;
 }
 
-async function writeRawStore(store: StudioAlbumsStore): Promise<void> {
+async function writeRawStore(
+  store: StudioAlbumsStore,
+  removedPaths?: string[],
+): Promise<void> {
   await storageProvider.writeJson(CATALOG_STORE_PATH, store);
-  clearStudioAlbumsCache();
+  clearStudioAlbumsCache({ paths: removedPaths });
   rawStoreCache = { store, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
 }
 
@@ -197,27 +173,21 @@ export async function listPublishedAlbumsServer(
     return cached.albums;
   }
 
-  const inflight = publishedAlbumsInFlight.get(cacheKey);
-  if (inflight) return inflight;
+  const { store, ok } = await readRawStore();
+  const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
+  const filtered = surface
+    ? filterPublishedAlbums(merged, surface)
+    : merged.filter((a) => a.isPublished && a.scenes.length > 0);
+  const hydrated = await hydrateAlbums(filtered);
 
-  const task = (async () => {
-    const store = await readRawStore();
-    const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
-    const filtered = surface
-      ? filterPublishedAlbums(merged, surface)
-      : merged.filter((a) => a.isPublished && a.scenes.length > 0);
-    const hydrated = await hydrateAlbums(filtered);
+  // Never cache degraded fallback results when storage read failed transiently
+  if (ok) {
     publishedAlbumsCache.set(cacheKey, {
       albums: hydrated,
       expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
     });
-    return hydrated;
-  })().finally(() => {
-    publishedAlbumsInFlight.delete(cacheKey);
-  });
-
-  publishedAlbumsInFlight.set(cacheKey, task);
-  return task;
+  }
+  return hydrated;
 }
 
 export async function listAdminAlbumsServer(
@@ -226,7 +196,7 @@ export async function listAdminAlbumsServer(
   if (!(await requireAdminRole(callerUserId))) {
     return { ok: false, error: 'Acesso restrito a administradores.' };
   }
-  const store = await readRawStore();
+  const { store } = await readRawStore({ bypassCache: true });
   const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
   const hydrated = await hydrateAlbums(merged);
   return { ok: true, albums: hydrated };
@@ -252,7 +222,7 @@ export async function upsertStudioAlbumServer(
     return { ok: false, error: 'Acesso restrito a administradores.' };
   }
 
-  const store = await readRawStore();
+  const { store } = await readRawStore({ bypassCache: true });
   const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
   const existing = input.id ? merged.find((a) => a.id === input.id) : undefined;
   const albumId = existing?.id ?? `album-${slugifyAlbumTitle(input.title)}-${Date.now().toString(36)}`;
@@ -303,15 +273,15 @@ export async function deleteStudioAlbumServer(
     return { ok: false, error: 'Acesso restrito a administradores.' };
   }
 
-  const store = await readRawStore();
+  const { store } = await readRawStore({ bypassCache: true });
   const target = store.albums.find((a) => a.id === albumId);
-  if (target) {
-    const pathsToRemove = target.scenes
-      .map((s) => s.storagePath)
-      .filter((p): p is string => Boolean(p && p.startsWith(SCENE_IMAGE_PREFIX)));
-    if (pathsToRemove.length > 0) {
-      await storageProvider.removeFiles(pathsToRemove).catch(() => {});
-    }
+  const pathsToRemove = target
+    ? target.scenes
+        .map((s) => s.storagePath)
+        .filter((p): p is string => Boolean(p && p.startsWith(SCENE_IMAGE_PREFIX)))
+    : [];
+  if (pathsToRemove.length > 0) {
+    await storageProvider.removeFiles(pathsToRemove).catch(() => {});
   }
 
   const nextStore: StudioAlbumsStore = {
@@ -320,7 +290,7 @@ export async function deleteStudioAlbumServer(
     deletedAlbumIds: Array.from(new Set([...store.deletedAlbumIds, albumId])),
   };
 
-  await writeRawStore(nextStore);
+  await writeRawStore(nextStore, pathsToRemove);
   const hydrated = await hydrateAlbums(mergeStudioAlbums(nextStore, BUILTIN_STUDIO_ALBUMS));
   return { ok: true, albums: hydrated };
 }
@@ -352,7 +322,7 @@ export async function uploadStudioAlbumSceneServer(
     return { ok: false, error: 'A imagem deve ter entre 1 KB e 8 MB.' };
   }
 
-  const store = await readRawStore();
+  const { store } = await readRawStore({ bypassCache: true });
   const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
   const album = merged.find((a) => a.id === input.albumId);
   if (!album) {
@@ -441,7 +411,7 @@ export async function updateStudioAlbumSceneServer(
     return { ok: false, error: 'Acesso restrito a administradores.' };
   }
 
-  const store = await readRawStore();
+  const { store } = await readRawStore({ bypassCache: true });
   const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
   const album = merged.find((a) => a.id === input.albumId);
   if (!album) {
@@ -498,11 +468,13 @@ export async function deleteStudioAlbumSceneServer(
     return { ok: false, error: 'Acesso restrito a administradores.' };
   }
 
-  const store = await readRawStore();
+  const { store } = await readRawStore({ bypassCache: true });
   const existingStored = store.albums.find((a) => a.id === albumId);
   const sceneToDelete = existingStored?.scenes.find((s) => s.id === sceneId);
+  const removedPaths: string[] = [];
   if (sceneToDelete?.storagePath && sceneToDelete.storagePath.startsWith(SCENE_IMAGE_PREFIX)) {
-    await storageProvider.removeFiles([sceneToDelete.storagePath]).catch(() => {});
+    removedPaths.push(sceneToDelete.storagePath);
+    await storageProvider.removeFiles(removedPaths).catch(() => {});
   }
 
   const nextAlbums = store.albums.map((a) =>
@@ -521,7 +493,7 @@ export async function deleteStudioAlbumSceneServer(
     deletedSceneIds: Array.from(new Set([...store.deletedSceneIds, sceneId])),
   };
 
-  await writeRawStore(nextStore);
+  await writeRawStore(nextStore, removedPaths);
   const hydrated = await hydrateAlbums(mergeStudioAlbums(nextStore, BUILTIN_STUDIO_ALBUMS));
   return { ok: true, albums: hydrated };
 }

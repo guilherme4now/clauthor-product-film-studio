@@ -1,3 +1,4 @@
+import "@/styles/onboarding-unified.css";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { MessageSquare, Send, Sparkles, X } from "lucide-react";
 import { ChatMessageBody } from "@/components/space/chat-message-renderer";
