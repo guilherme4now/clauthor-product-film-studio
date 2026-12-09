@@ -336,7 +336,7 @@ export function StudioHero() {
           <p className="mx-auto mt-5 max-w-2xl text-[16px] leading-[1.6] text-[#52525B] sm:text-[18px]">
             Fidelidade absoluta ao seu produto, pet ou retrato. Gere sua{' '}
             <strong className="font-semibold text-[#111111]">1ª prévia real grátis</strong> em segundos e libere o álbum completo por{' '}
-            <strong className="font-semibold text-[#111111]">R$ 50 no Pix</strong> — sem mensalidade.
+            <strong className="font-semibold text-[#111111]">R$ 50 no Pix ou 5x de R$ 10 sem juros</strong> — sem mensalidade.
           </p>
         </motion.div>
       </div>
@@ -524,7 +524,7 @@ export function StudioHero() {
                         1ª prévia real grátis · {activeOption.label}
                       </p>
                       <p className="mt-1 text-xs text-[#52525B] sm:text-sm">
-                        Depois libere todas as <strong className="text-[#111111]">15 postagens em 2K por R$ 50 no Pix</strong> (R$ 3,33/foto · sem mensalidade)
+                        Depois libere todas as <strong className="text-[#111111]">15 postagens em 2K por R$ 50 no Pix ou 5x de R$ 10 sem juros</strong> (R$ 3,33/foto · sem mensalidade)
                       </p>
                       <button
                         type="button"
@@ -563,7 +563,7 @@ export function StudioHero() {
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E5DF] pt-5 text-xs text-[#52525B] sm:text-sm">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <span className="inline-flex items-center gap-2 font-medium text-[#111111]">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" /> 1ª prévia grátis · R$ 50 no Pix (R$ 3,33/foto)
+                <ShieldCheck className="h-4 w-4 text-emerald-600" /> 1ª prévia grátis · R$ 50 no Pix ou 5x de R$ 10 sem juros
               </span>
               <span className="hidden sm:inline">·</span>
               <span>Sem mensalidade</span>

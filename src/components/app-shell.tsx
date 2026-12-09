@@ -76,9 +76,9 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-  { label: 'Propostas', href: '/space?view=propostas', icon: FileSignature },
+  { label: 'Propostas', href: '/space?view=propostas', icon: FileSignature, comingSoon: true, badge: 'Em breve' },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
+  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack, comingSoon: true, badge: 'Em breve' },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
@@ -87,7 +87,7 @@ const SIDEBAR_NEWS = [
   {
     tag: 'NATAL',
     title: 'Álbum de Natal',
-    desc: '25 cenários exclusivos para substituir pelo seu produto em 1 clique.',
+    desc: 'Cenários exclusivos 2K para substituir pela sua foto em 1 clique.',
     href: '/space?view=studio&album=album-natal-produtos',
     thumb: '/images/christmas/natal-produto-globo-cristal-neve.jpg',
   },
@@ -99,11 +99,11 @@ const SIDEBAR_NEWS = [
     thumb: '/images/pets/pet-bengalas-neve-cachorro.jpg',
   },
   {
-    tag: 'VÍDEO',
-    title: 'Time Publicitário',
-    desc: 'Storyboard e vídeo comercial direto na conversa.',
-    href: '/space?view=home&team=time-publicitario',
-    thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
+    tag: 'BEBÊS',
+    title: 'Bebê · Meu Primeiro Natal',
+    desc: 'Ensaios infantis delicados para menino ou menina em 2K.',
+    href: '/space?view=studio&album=album-natal-bebe',
+    thumb: '/images/christmas/natal-bebe-negro-meu-primeiro-natal.jpg',
   },
 ];
 

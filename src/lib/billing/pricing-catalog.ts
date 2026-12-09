@@ -166,7 +166,10 @@ export interface SingleAlbumOffer {
   postsCount: number;
   priceBrl: number;
   priceCents: number;
-  paymentMethod: "pix";
+  installmentsCount: number;
+  installmentPriceBrl: number;
+  installmentLabel: string;
+  paymentMethod: "pix" | "card";
   title: string;
   priceLabel: string;
   badge: string;
@@ -184,17 +187,20 @@ export const SINGLE_ALBUM_OFFER: SingleAlbumOffer = {
   postsCount: 15,
   priceBrl: 50,
   priceCents: 5000,
+  installmentsCount: 5,
+  installmentPriceBrl: 10,
+  installmentLabel: "5x de R$ 10,00 sem juros",
   paymentMethod: "pix",
   title: "15 postagens prontas · Apenas R$ 50",
   priceLabel: "R$ 50,00",
-  badge: "R$ 3,33 por foto · Pix único · Sem mensalidade",
+  badge: "R$ 3,33/foto · Pix ou 5x de R$ 10 sem juros · Sem mensalidade",
   description:
-    "Libere seu álbum completo com 15 fotos prontas para postar em alta resolução (2K) pagando uma única vez no Pix.",
-  ctaLabel: "Liberar 15 postagens por R$ 50 no Pix",
+    "Libere seu álbum completo com 15 fotos prontas para postar em alta resolução (2K) no Pix ou em até 5x de R$ 10 sem juros no cartão.",
+  ctaLabel: "Liberar 15 postagens · R$ 50 (Pix ou 5x de R$ 10)",
   highlights: [
     "15 fotos prontas para postar em alta resolução (2K)",
     "Apenas R$ 3,33 por foto — sem assinatura nem renovação",
-    "Pagamento único via Pix com liberação automática",
+    "Pix à vista ou até 5x de R$ 10,00 sem juros no cartão (Mercado Pago)",
     "Continue exatamente de onde parou no seu álbum",
   ],
 };

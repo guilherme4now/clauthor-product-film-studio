@@ -1951,11 +1951,11 @@ function SpaceContent() {
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
 
-                      <button
-                        type="button"
+                      <div
                         className="ms-visual-studio-card"
-                        onClick={openInfluencerInChat}
-                        title="Crie sua Influencer de IA hiper-realista com foto de referência ou no automático"
+                        aria-disabled="true"
+                        style={{ opacity: 0.6, cursor: 'not-allowed' }}
+                        title="Influencer de IA · Em breve"
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
@@ -1966,29 +1966,17 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">ULTRA REALISMO</span>
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
                           <strong>Influencer de IA</strong>
-                          <span>Com sua foto ou no automático — pele e olhar reais</span>
+                          <span>Disponível em breve nos planos Upgrade</span>
                         </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </div>
                     </div>
 
-                    {/* Crisp tactile creation dock for Video, Carrossel IA, Reels, Pets and extra albums */}
-                    <div className="ms-create-dock" role="group" aria-label="Criar agora no chat">
-                      <button type="button" className="ms-create-chip" onClick={openCreativesInChat} title="Criar carrosséis com fotografia IA, anúncios e cards editoriais">
-                        <IconGridCanvas size={14} strokeWidth={1.55} />
-                        <span>Carrossel &amp; Artes IA</span>
-                      </button>
-                      <button type="button" className="ms-create-chip" onClick={openAdTeamInChat} title="Criar vídeo publicitário e anúncio comercial">
-                        <IconFrame size={14} strokeWidth={1.55} />
-                        <span>Vídeo Publicitário</span>
-                      </button>
-                      <button type="button" className="ms-create-chip" onClick={openReelsInChat} title="Criar roteiros e vídeos verticais 9:16">
-                        <IconContactSheet size={14} strokeWidth={1.55} />
-                        <span>Reels 9:16</span>
-                      </button>
-                      <button type="button" className="ms-create-chip" onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')} title="Seu gato ou cachorro em 9 cenários exclusivos">
+                    {/* Crisp tactile creation dock — Albums active, other studio modes Em breve */}
+                    <div className="ms-create-dock" role="group" aria-label="Álbuns e ferramentas">
+                      <button type="button" className="ms-create-chip" onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')} title="Seu gato ou cachorro em cenários exclusivos">
                         <IconPetMark size={14} strokeWidth={1.55} />
                         <span>Álbum de Pets</span>
                       </button>
@@ -2004,6 +1992,18 @@ function SpaceContent() {
                           <span>{album.title}</span>
                         </button>
                       ))}
+                      <button type="button" className="ms-create-chip is-subtle" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }} title="Carrossel & Artes IA · Em breve">
+                        <IconGridCanvas size={14} strokeWidth={1.55} />
+                        <span>Carrossel &amp; Artes · Em breve</span>
+                      </button>
+                      <button type="button" className="ms-create-chip is-subtle" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }} title="Vídeo Publicitário · Em breve">
+                        <IconFrame size={14} strokeWidth={1.55} />
+                        <span>Vídeo Publicitário · Em breve</span>
+                      </button>
+                      <button type="button" className="ms-create-chip is-subtle" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }} title="Reels 9:16 · Em breve">
+                        <IconContactSheet size={14} strokeWidth={1.55} />
+                        <span>Reels 9:16 · Em breve</span>
+                      </button>
                       <button
                         type="button"
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}

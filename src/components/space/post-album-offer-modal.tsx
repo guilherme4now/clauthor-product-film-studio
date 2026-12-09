@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   Copy,
+  CreditCard,
   ExternalLink,
   Loader2,
   Lock,
@@ -55,6 +56,7 @@ export function PostAlbumOfferModal({
   const requestPixCheckout = useServerFn(createSingleAlbumPixCheckout);
   const pollPixStatus = useServerFn(checkSingleAlbumPixStatus);
   const [mode, setMode] = useState<"pix" | "subscription">("pix");
+  const [singlePayMethod, setSinglePayMethod] = useState<"pix" | "card">("pix");
   const [selectedPlanId, setSelectedPlanId] = useState<GlobalPlanId>("scale");
   const [payerCpf, setPayerCpf] = useState("");
   const [pixLoading, setPixLoading] = useState(false);
@@ -75,7 +77,7 @@ export function PostAlbumOfferModal({
   const isHostedCheckoutReady =
     pixFeedback?.type === "success" && !isPixQrReady && Boolean(pixFeedback.checkoutUrl);
 
-  // Real-time Pix confirmation polling (every 4s) so payment auto-unlocks and starts generating 15 clean photos
+  // Real-time Pix / Card confirmation polling (every 4s) so payment auto-unlocks and starts generating 15 clean photos
   useEffect(() => {
     if (!open || (!isPixQrReady && !isHostedCheckoutReady) || pixApproved) return;
     let active = true;
@@ -83,7 +85,7 @@ export function PostAlbumOfferModal({
 
     const checkOnce = async () => {
       try {
-        const res = await pollPixStatus({ data: { paymentId: pixFeedback?.paymentId } });
+        const res = await pollPixStatus({ data: { paymentId: pixFeedback?.paymentId, albumId } });
         if (!active || !res?.paid) return;
         setPixApproved(true);
         patchOnboardingSession(() => ({
@@ -161,6 +163,7 @@ export function PostAlbumOfferModal({
           albumId,
           returnOrigin: typeof window !== "undefined" ? window.location.origin : "",
           payerCpf: payerCpf.replace(/\D/g, ""),
+          paymentMethod: singlePayMethod,
         },
       });
       if (res.ok) {
@@ -205,11 +208,14 @@ export function PostAlbumOfferModal({
   };
 
   const isPixMode = mode === "pix";
+  const isCardSelected = isPixMode && singlePayMethod === "card";
   const summaryTitle = isPixMode
     ? `Álbum 2K · ${SINGLE_ALBUM_OFFER.postsCount} fotos`
     : `Assinatura ${selectedPlan.name}`;
   const summarySubtitle = isPixMode
-    ? `${albumTitle} · Pagamento único`
+    ? isCardSelected
+      ? `${albumTitle} · Até ${SINGLE_ALBUM_OFFER.installmentLabel}`
+      : `${albumTitle} · Pagamento único no Pix`
     : `${selectedPlan.tokensLimit / 1_000_000}M tokens/mês · ${selectedPlan.creditsIncluded} créditos de vídeo`;
   const summaryPrice = isPixMode
     ? SINGLE_ALBUM_OFFER.priceLabel
@@ -321,15 +327,16 @@ export function PostAlbumOfferModal({
                       <Lock className="h-3.5 w-3.5" />
                     </div>
                     <div className="mt-7 font-mono text-lg font-semibold tracking-wider">
-                      {SINGLE_ALBUM_OFFER.priceLabel}
+                      {isCardSelected ? SINGLE_ALBUM_OFFER.installmentLabel : SINGLE_ALBUM_OFFER.priceLabel}
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[11px] opacity-90">
-                      <span>Pix ou Cartão de Crédito</span>
+                      <span>{isCardSelected ? "Total R$ 50,00 · Cartão de Crédito" : "Pix ou Cartão até 5x sem juros"}</span>
                       <span>Liberação automática</span>
                     </div>
                   </div>
                   <p className="text-xs leading-relaxed text-[#52525B]">
-                    Seu link seguro do Mercado Pago está pronto. Pague via <strong>Pix ou Cartão</strong> e suas 15 fotos 2K são liberadas automaticamente.
+                    Seu link seguro do Mercado Pago está pronto. Pague em até{" "}
+                    <strong>{SINGLE_ALBUM_OFFER.installmentLabel}</strong> no cartão ou via <strong>Pix</strong> e suas 15 fotos 2K são liberadas automaticamente.
                   </p>
                   <a
                     href={pixFeedback.checkoutUrl}
@@ -339,25 +346,92 @@ export function PostAlbumOfferModal({
                   >
                     Abrir checkout Mercado Pago <ExternalLink className="h-3.5 w-3.5" />
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => setPixFeedback(null)}
+                    className="w-full text-center text-[11.5px] font-medium text-[#52525B] underline underline-offset-4 hover:text-[#111111]"
+                  >
+                    Trocar forma de pagamento
+                  </button>
                 </div>
               ) : (
-                <div className="space-y-5">
-                  {/* Sculptural Clean Visual Card (inspired by modern Stripe/Apple checkout) */}
-                  <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#526BF5] via-[#758AF8] to-[#A5B4FC] p-5 text-white shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <QrCode className="h-5 w-5 opacity-90" />
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] opacity-95">
-                        PIX · 2K
-                      </span>
-                    </div>
-                    <div className="mt-8 font-mono text-xl font-semibold tracking-wide">
-                      {SINGLE_ALBUM_OFFER.priceLabel}
-                    </div>
-                    <div className="mt-3 flex items-center justify-between text-[11.5px] opacity-90">
-                      <span>15 fotos sem marca d&apos;água</span>
-                      <span>R$ 3,33/foto</span>
-                    </div>
+                <div className="space-y-4">
+                  {/* Pix vs Cartão 5x sem juros toggle */}
+                  <div
+                    role="tablist"
+                    aria-label="Forma de pagamento do álbum"
+                    className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#F2F2F6] p-1"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={singlePayMethod === "pix"}
+                      onClick={() => {
+                        setSinglePayMethod("pix");
+                        setPixFeedback(null);
+                      }}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+                        singlePayMethod === "pix"
+                          ? "bg-white text-[#111111] shadow-sm"
+                          : "text-[#52525B] hover:text-[#111111]"
+                      }`}
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                      Pix · R$ 50
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={singlePayMethod === "card"}
+                      onClick={() => {
+                        setSinglePayMethod("card");
+                        setPixFeedback(null);
+                      }}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+                        singlePayMethod === "card"
+                          ? "bg-white text-[#111111] shadow-sm"
+                          : "text-[#52525B] hover:text-[#111111]"
+                      }`}
+                    >
+                      <CreditCard className="h-3.5 w-3.5" />
+                      Cartão · 5x R$ 10
+                    </button>
                   </div>
+
+                  {/* Sculptural Clean Visual Card */}
+                  {isCardSelected ? (
+                    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#18181B] via-[#27272A] to-[#3F3F46] p-5 text-white shadow-sm">
+                      <div className="flex items-center justify-between">
+                        <CreditCard className="h-5 w-5 opacity-90" />
+                        <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] opacity-95">
+                          MERCADO PAGO · SEM JUROS
+                        </span>
+                      </div>
+                      <div className="mt-7 font-mono text-lg font-semibold tracking-wide">
+                        {SINGLE_ALBUM_OFFER.installmentLabel}
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between text-[11.5px] opacity-90">
+                        <span>Total {SINGLE_ALBUM_OFFER.priceLabel} · 15 fotos 2K</span>
+                        <span>Liberação imediata</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#526BF5] via-[#758AF8] to-[#A5B4FC] p-5 text-white shadow-sm">
+                      <div className="flex items-center justify-between">
+                        <QrCode className="h-5 w-5 opacity-90" />
+                        <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] opacity-95">
+                          PIX · 2K
+                        </span>
+                      </div>
+                      <div className="mt-7 font-mono text-xl font-semibold tracking-wide">
+                        {SINGLE_ALBUM_OFFER.priceLabel}
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between text-[11.5px] opacity-90">
+                        <span>15 fotos sem marca d&apos;água</span>
+                        <span>R$ 3,33/foto</span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Minimal Clean Input */}
                   <div>
@@ -432,7 +506,7 @@ export function PostAlbumOfferModal({
                   onClick={() => setMode("pix")}
                   className="text-xs font-medium text-[#4F46E5] underline underline-offset-4 transition-colors hover:text-[#3730A3]"
                 >
-                  Voltar para pagamento único (Pix R$ 50)
+                  Voltar para álbum avulso (Pix R$ 50 ou 5x R$ 10)
                 </button>
               </div>
             )}
@@ -464,6 +538,14 @@ export function PostAlbumOfferModal({
                 <span>Subtotal</span>
                 <span className="font-medium text-[#111111]">{summaryPrice}</span>
               </div>
+              {isCardSelected && (
+                <div className="flex items-center justify-between text-[#52525B]">
+                  <span>Parcelamento</span>
+                  <span className="font-semibold text-emerald-700">
+                    {SINGLE_ALBUM_OFFER.installmentLabel}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-[#52525B]">
                 <span>Marca d&apos;água</span>
                 <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
@@ -478,7 +560,7 @@ export function PostAlbumOfferModal({
 
             <div className="mt-4 flex items-center justify-between border-t border-[#F1F1F4] pt-4 text-sm font-bold text-[#111111]">
               <span>Total</span>
-              <span>{summaryPrice}</span>
+              <span>{isCardSelected ? SINGLE_ALBUM_OFFER.installmentLabel : summaryPrice}</span>
             </div>
 
             {pixFeedback && pixFeedback.type !== "success" && (
@@ -511,12 +593,14 @@ export function PostAlbumOfferModal({
                     {pixLoading ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Gerando pagamento…
+                        {isCardSelected ? "Abrindo Mercado Pago…" : "Gerando Pix…"}
                       </>
                     ) : isPixQrReady ? (
                       "Gerar novo QR Code Pix"
+                    ) : isCardSelected ? (
+                      `Pagar no cartão · ${SINGLE_ALBUM_OFFER.installmentLabel}`
                     ) : (
-                      `Finalizar compra · ${SINGLE_ALBUM_OFFER.priceLabel}`
+                      `Finalizar compra no Pix · ${SINGLE_ALBUM_OFFER.priceLabel}`
                     )}
                   </button>
                 )

@@ -3545,7 +3545,7 @@ export function SeasonalStudioPanel({
                       {exportingKey === 'all'
                         ? 'Empacotando .ZIP…'
                         : hasWatermarkedResults
-                          ? `Liberar 15 postagens · R$ 50 no Pix`
+                          ? `Liberar 15 postagens · R$ 50 (Pix ou 5x R$ 10)`
                           : `Baixar todas (.ZIP · ${generatedResults.length})`}
                     </button>
                   </div>

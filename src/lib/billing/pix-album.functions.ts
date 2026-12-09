@@ -59,15 +59,24 @@ async function resolveMercadoPagoToken(): Promise<string> {
  */
 export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { albumId: string; returnOrigin?: string; payerCpf?: string }) => {
-    const albumId =
-      typeof input?.albumId === "string" && input.albumId.trim()
-        ? input.albumId.trim()
-        : "album-natal-produtos";
-    const returnOrigin = typeof input?.returnOrigin === "string" ? input.returnOrigin.trim() : "";
-    const payerCpf = typeof input?.payerCpf === "string" ? input.payerCpf.replace(/\D/g, "").slice(0, 11) : "";
-    return { albumId, returnOrigin, payerCpf };
-  })
+  .inputValidator(
+    (input: {
+      albumId: string;
+      returnOrigin?: string;
+      payerCpf?: string;
+      paymentMethod?: "pix" | "card";
+    }) => {
+      const albumId =
+        typeof input?.albumId === "string" && input.albumId.trim()
+          ? input.albumId.trim()
+          : "album-natal-produtos";
+      const returnOrigin = typeof input?.returnOrigin === "string" ? input.returnOrigin.trim() : "";
+      const payerCpf =
+        typeof input?.payerCpf === "string" ? input.payerCpf.replace(/\D/g, "").slice(0, 11) : "";
+      const paymentMethod = input?.paymentMethod === "card" ? "card" : "pix";
+      return { albumId, returnOrigin, payerCpf, paymentMethod };
+    },
+  )
   .handler(async ({ data, context }): Promise<SingleAlbumPixResult> => {
     const { data: userData } = await context.supabase.auth.getUser();
     const user = userData.user;
@@ -92,11 +101,11 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
         postsCount: SINGLE_ALBUM_OFFER.postsCount,
         albumId: data.albumId,
         message:
-          "O pagamento via Pix ainda está sendo conectado no servidor (cole o Access Token do Mercado Pago em Admin → APIs → Mercado Pago).",
+          "O pagamento via Mercado Pago ainda está sendo conectado no servidor (cole o Access Token do Mercado Pago em Admin → APIs → Mercado Pago).",
       };
     }
 
-    // Real Mercado Pago Pix payment creation when MERCADO_PAGO_ACCESS_TOKEN is configured (Secrets or Admin APIs)
+    // Real Mercado Pago checkout creation (Pix QR Code or Credit Card up to 5x R$ 10 sem juros)
     if (mpToken) {
       try {
         const candidateOrigin =
@@ -115,6 +124,106 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             ? rawEmail
             : `cliente-${user.id.slice(0, 8)}@clauthor.com`;
         const fallbackPayerEmail = `pagador-${user.id.slice(0, 8)}@clauthor.com`;
+
+        const createCheckoutProPreference = async (
+          preferCard: boolean,
+        ): Promise<SingleAlbumPixResult | null> => {
+          const prefPayer: Record<string, unknown> = { email: primaryEmail };
+          if (data.payerCpf && data.payerCpf.length === 11) {
+            prefPayer.identification = { type: "CPF", number: data.payerCpf };
+          }
+
+          const excludedTypes: Array<{ id: string }> = [
+            { id: "ticket" },
+            { id: "atm" },
+          ];
+
+          const prefBody: Record<string, unknown> = {
+            items: [
+              {
+                id: SINGLE_ALBUM_OFFER.id,
+                title: `Clauthor — Álbum 2K (${SINGLE_ALBUM_OFFER.postsCount} fotos)`,
+                quantity: 1,
+                currency_id: "BRL",
+                unit_price: Number(SINGLE_ALBUM_OFFER.priceBrl.toFixed(2)),
+              },
+            ],
+            payer: prefPayer,
+            payment_methods: {
+              excluded_payment_types: excludedTypes,
+              installments: SINGLE_ALBUM_OFFER.installmentsCount,
+              default_installments: preferCard ? SINGLE_ALBUM_OFFER.installmentsCount : 1,
+            },
+            statement_descriptor: "CLAUTHOR",
+            metadata: {
+              user_id: user.id,
+              album_id: data.albumId,
+              posts_count: SINGLE_ALBUM_OFFER.postsCount,
+              offer_id: SINGLE_ALBUM_OFFER.id,
+              payment_method: preferCard ? "credit_card" : "pix",
+            },
+            external_reference: `${user.id}:${data.albumId}`,
+          };
+
+          if (cleanOrigin) {
+            prefBody.back_urls = {
+              success: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=paid`,
+              pending: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=pending`,
+              failure: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=failure`,
+            };
+            prefBody.auto_return = "approved";
+          }
+          if (notificationUrl) {
+            prefBody.notification_url = notificationUrl;
+          }
+
+          const prefRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${mpToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(prefBody),
+            signal: AbortSignal.timeout(15_000),
+          });
+          const prefJson = (await prefRes.json().catch(() => ({}))) as {
+            id?: string;
+            init_point?: string;
+            sandbox_init_point?: string;
+            message?: string;
+          };
+          const hostedUrl = prefJson.init_point || prefJson.sandbox_init_point;
+          if (prefRes.ok && hostedUrl) {
+            return {
+              ok: true,
+              status: "pending_pix",
+              provider: "mercadopago",
+              amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
+              postsCount: SINGLE_ALBUM_OFFER.postsCount,
+              albumId: data.albumId,
+              paymentId: prefJson.id,
+              checkoutUrl: hostedUrl,
+              message: preferCard
+                ? `Checkout seguro Mercado Pago pronto! Parcele em até ${SINGLE_ALBUM_OFFER.installmentLabel} no cartão.`
+                : `Checkout seguro Mercado Pago pronto! Pague via Pix ou em até ${SINGLE_ALBUM_OFFER.installmentLabel} no cartão.`,
+            };
+          }
+          return null;
+        };
+
+        // Credit Card flow: open Mercado Pago Checkout Pro directly with up to 5x R$ 10 sem juros
+        if (data.paymentMethod === "card") {
+          const cardPref = await createCheckoutProPreference(true);
+          if (cardPref) return cardPref;
+          return {
+            ok: false,
+            amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
+            postsCount: SINGLE_ALBUM_OFFER.postsCount,
+            albumId: data.albumId,
+            message:
+              "Não foi possível iniciar o checkout de cartão no Mercado Pago agora. Verifique o Access Token em Admin → APIs.",
+          };
+        }
 
         const requestMpPix = async (payerEmail: string) => {
           const payerObj: Record<string, unknown> = {
@@ -178,71 +287,11 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           ({ res, payload } = await requestMpPix(fallbackPayerEmail));
         }
 
-        // Automatic Fallback: if direct Pix API rejects (e.g. "Error in Financial Identity Use Case" when
-        // collector Pix key isn't active yet or CPF validation is required), create a Mercado Pago Checkout Pro
-        // preference so the customer can immediately pay via Pix or Card without getting blocked!
+        // Automatic Fallback: if direct Pix API rejects, create a Mercado Pago Checkout Pro preference
         if (!res.ok) {
           try {
-            const prefBody: Record<string, unknown> = {
-              items: [
-                {
-                  id: SINGLE_ALBUM_OFFER.id,
-                  title: `Clauthor — Álbum 2K (${SINGLE_ALBUM_OFFER.postsCount} fotos)`,
-                  quantity: 1,
-                  currency_id: "BRL",
-                  unit_price: Number(SINGLE_ALBUM_OFFER.priceBrl.toFixed(2)),
-                },
-              ],
-              payer: { email: primaryEmail },
-              metadata: {
-                user_id: user.id,
-                album_id: data.albumId,
-                posts_count: SINGLE_ALBUM_OFFER.postsCount,
-                offer_id: SINGLE_ALBUM_OFFER.id,
-              },
-              external_reference: `${user.id}:${data.albumId}`,
-            };
-            if (cleanOrigin) {
-              prefBody.back_urls = {
-                success: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=paid`,
-                pending: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=pending`,
-                failure: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=failure`,
-              };
-              prefBody.auto_return = "approved";
-            }
-            if (notificationUrl) {
-              prefBody.notification_url = notificationUrl;
-            }
-
-            const prefRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${mpToken}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify(prefBody),
-              signal: AbortSignal.timeout(15_000),
-            });
-            const prefJson = (await prefRes.json().catch(() => ({}))) as {
-              id?: string;
-              init_point?: string;
-              sandbox_init_point?: string;
-            };
-            const hostedUrl = prefJson.init_point || prefJson.sandbox_init_point;
-            if (prefRes.ok && hostedUrl) {
-              return {
-                ok: true,
-                status: "pending_pix",
-                provider: "mercadopago",
-                amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
-                postsCount: SINGLE_ALBUM_OFFER.postsCount,
-                albumId: data.albumId,
-                paymentId: prefJson.id,
-                checkoutUrl: hostedUrl,
-                message:
-                  "Checkout seguro Mercado Pago pronto! Conclua via Pix ou Cartão no link abaixo.",
-              };
-            }
+            const fallbackPref = await createCheckoutProPreference(false);
+            if (fallbackPref) return fallbackPref;
           } catch {
             // fall through to detailed error below
           }
@@ -288,7 +337,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
           postsCount: SINGLE_ALBUM_OFFER.postsCount,
           albumId: data.albumId,
-          message: "Erro ao conectar com o gateway Pix. Tente novamente em instantes.",
+          message: "Erro ao conectar com o Mercado Pago. Tente novamente em instantes.",
         };
       }
     }
@@ -304,108 +353,156 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
     };
   });
 
+async function creditApprovedMercadoPagoPayment(
+  admin: ReturnType<typeof createServiceClient>,
+  userId: string,
+  paymentId: string,
+  postsCountRaw?: number | string,
+): Promise<void> {
+  const detailKey = `mp:${paymentId}`;
+  const { data: dup } = await admin
+    .from("subscription_events")
+    .select("id")
+    .eq("event", "mercadopago_pix_album_paid")
+    .eq("detail", detailKey)
+    .maybeSingle();
+
+  if (dup) return;
+
+  const postsCount = Math.max(
+    SINGLE_ALBUM_OFFER.postsCount,
+    Number(postsCountRaw ?? SINGLE_ALBUM_OFFER.postsCount) || SINGLE_ALBUM_OFFER.postsCount,
+  );
+  const tokensToCredit = postsCount * TOKENS_PER_ALBUM_PHOTO;
+  const { data: profile } = await admin
+    .from("company_profiles")
+    .select("tokens_limit, tokens_used")
+    .eq("id", userId)
+    .maybeSingle();
+  const baseTokens = Math.max(
+    Number(profile?.tokens_limit ?? 0),
+    Number(profile?.tokens_used ?? 0),
+  );
+
+  await admin
+    .from("company_profiles")
+    .update({
+      tokens_limit: baseTokens + tokensToCredit,
+      subscription_status: "active",
+      payment_provider: "mercadopago",
+    })
+    .eq("id", userId);
+
+  await admin.from("subscription_events").insert({
+    profile_id: userId,
+    actor_id: userId,
+    event: "mercadopago_pix_album_paid",
+    detail: detailKey,
+  });
+
+  await admin.from("audit_logs").insert({
+    profile_id: userId,
+    actor_id: userId,
+    event: "mercadopago_pix_album_paid",
+    detail: `Pagamento Mercado Pago aprovado via verificação ativa (${detailKey}): +${postsCount} fotos limpas liberadas.`,
+  });
+}
+
 /**
- * Polls Mercado Pago / Supabase for Pix payment approval and idempotently credits
+ * Polls Mercado Pago / Supabase for Pix or Credit Card payment approval and idempotently credits
  * the 15-post album immediately on approval (even if webhook delivery is delayed).
  */
 export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { paymentId?: string }) => ({
+  .inputValidator((input: { paymentId?: string; albumId?: string }) => ({
     paymentId: typeof input?.paymentId === "string" ? input.paymentId.trim() : "",
+    albumId: typeof input?.albumId === "string" ? input.albumId.trim() : "",
   }))
   .handler(async ({ data, context }) => {
     const userId = context.userId;
     const admin = createServiceClient();
+    const mpToken = await resolveMercadoPagoToken();
 
     if (data.paymentId) {
-      const detailKey = `mp:${data.paymentId}`;
-      const { data: existingEvent } = await admin
-        .from("subscription_events")
-        .select("id")
-        .eq("event", "mercadopago_pix_album_paid")
-        .eq("detail", detailKey)
-        .maybeSingle();
+      const isDirectPaymentId = /^\d+$/.test(data.paymentId);
+      if (isDirectPaymentId) {
+        const detailKey = `mp:${data.paymentId}`;
+        const { data: existingEvent } = await admin
+          .from("subscription_events")
+          .select("id")
+          .eq("event", "mercadopago_pix_album_paid")
+          .eq("detail", detailKey)
+          .maybeSingle();
 
-      if (existingEvent) {
-        return { ok: true as const, paid: true, status: "approved" };
-      }
+        if (existingEvent) {
+          return { ok: true as const, paid: true, status: "approved" };
+        }
 
-      const mpToken = await resolveMercadoPagoToken();
-      if (mpToken) {
+        if (mpToken) {
+          try {
+            const verifyRes = await fetch(
+              `https://api.mercadopago.com/v1/payments/${encodeURIComponent(data.paymentId)}`,
+              {
+                headers: { Authorization: `Bearer ${mpToken}` },
+                signal: AbortSignal.timeout(10_000),
+              },
+            );
+            if (verifyRes.ok) {
+              const payment = (await verifyRes.json().catch(() => ({}))) as {
+                status?: string;
+                metadata?: { user_id?: string; posts_count?: number | string };
+              };
+              if (
+                payment.status === "approved" &&
+                (!payment.metadata?.user_id || payment.metadata.user_id === userId)
+              ) {
+                await creditApprovedMercadoPagoPayment(
+                  admin,
+                  userId,
+                  data.paymentId,
+                  payment.metadata?.posts_count,
+                );
+                return { ok: true as const, paid: true, status: "approved" };
+              }
+              return {
+                ok: true as const,
+                paid: false,
+                status: payment.status || "pending",
+              };
+            }
+          } catch {
+            // fall through to profile check
+          }
+        }
+      } else if (mpToken && data.albumId) {
+        // Checkout Pro preference ID: search for approved payment matching this user + album
         try {
-          const verifyRes = await fetch(
-            `https://api.mercadopago.com/v1/payments/${encodeURIComponent(data.paymentId)}`,
+          const extRef = `${userId}:${data.albumId}`;
+          const searchRes = await fetch(
+            `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(extRef)}&status=approved&sort=date_created&criteria=desc&limit=1`,
             {
               headers: { Authorization: `Bearer ${mpToken}` },
               signal: AbortSignal.timeout(10_000),
             },
           );
-          if (verifyRes.ok) {
-            const payment = (await verifyRes.json().catch(() => ({}))) as {
-              status?: string;
-              metadata?: { user_id?: string; posts_count?: number | string };
+          if (searchRes.ok) {
+            const searchJson = (await searchRes.json().catch(() => ({}))) as {
+              results?: Array<{
+                id?: number | string;
+                status?: string;
+                metadata?: { user_id?: string; posts_count?: number | string };
+              }>;
             };
-            if (
-              payment.status === "approved" &&
-              (!payment.metadata?.user_id || payment.metadata.user_id === userId)
-            ) {
-              // Double-check idempotency right before crediting
-              const { data: dup } = await admin
-                .from("subscription_events")
-                .select("id")
-                .eq("event", "mercadopago_pix_album_paid")
-                .eq("detail", detailKey)
-                .maybeSingle();
-
-              if (!dup) {
-                const postsCount = Math.max(
-                  SINGLE_ALBUM_OFFER.postsCount,
-                  Number(payment.metadata?.posts_count ?? SINGLE_ALBUM_OFFER.postsCount) ||
-                    SINGLE_ALBUM_OFFER.postsCount,
-                );
-                const tokensToCredit = postsCount * TOKENS_PER_ALBUM_PHOTO;
-                const { data: profile } = await admin
-                  .from("company_profiles")
-                  .select("tokens_limit, tokens_used")
-                  .eq("id", userId)
-                  .maybeSingle();
-                const baseTokens = Math.max(
-                  Number(profile?.tokens_limit ?? 0),
-                  Number(profile?.tokens_used ?? 0),
-                );
-
-                await admin
-                  .from("company_profiles")
-                  .update({
-                    tokens_limit: baseTokens + tokensToCredit,
-                    subscription_status: "active",
-                    payment_provider: "mercadopago",
-                  })
-                  .eq("id", userId);
-
-                await admin.from("subscription_events").insert({
-                  profile_id: userId,
-                  actor_id: userId,
-                  event: "mercadopago_pix_album_paid",
-                  detail: detailKey,
-                });
-
-                await admin.from("audit_logs").insert({
-                  profile_id: userId,
-                  actor_id: userId,
-                  event: "mercadopago_pix_album_paid",
-                  detail: `Pix aprovado via verificação ativa (${detailKey}): +${postsCount} fotos limpas liberadas.`,
-                });
-              }
-
+            const matched = searchJson.results?.[0];
+            if (matched?.id && matched.status === "approved") {
+              await creditApprovedMercadoPagoPayment(
+                admin,
+                userId,
+                String(matched.id),
+                matched.metadata?.posts_count,
+              );
               return { ok: true as const, paid: true, status: "approved" };
             }
-
-            return {
-              ok: true as const,
-              paid: false,
-              status: payment.status || "pending",
-            };
           }
         } catch {
           // fall through to profile check

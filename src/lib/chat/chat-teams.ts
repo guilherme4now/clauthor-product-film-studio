@@ -68,6 +68,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
       'branding',
     ],
     mode: 'ad-team',
+    comingSoon: true,
   },
   {
     id: CHAT_TEAM_PET_ALBUM_ID,
@@ -96,6 +97,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['marketing', 'tráfego', 'campanha', 'copywriting', 'conversão', 'redes sociais', 'anúncios', 'lançamentos'],
     mode: 'squad',
     squadId: 'squad-marketing',
+    comingSoon: true,
   },
   {
     id: 'squad-reels-ia',
@@ -109,6 +111,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['conteúdo', 'reels', 'vídeos', 'redes sociais', 'dualidade', 'social', 'viral', 'instagram', 'tiktok'],
     mode: 'reels',
     squadId: 'squad-reels-ia',
+    comingSoon: true,
   },
   {
     id: 'squad-influencer-ia',
@@ -122,6 +125,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['influenciador', 'influencer', 'foto de influencer', 'vídeo de influencer', 'avatar', 'vídeo', 'ugc', 'publicidade', 'produto'],
     mode: 'influencer',
     squadId: 'squad-influencer-ia',
+    comingSoon: true,
   },
   {
     id: 'squad-oferta-irresistivel',
@@ -135,6 +139,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['estratégia', 'branding', 'posicionamento', 'oferta', 'lançamentos', 'marca', 'copywriting'],
     mode: 'squad',
     squadId: 'squad-oferta-irresistivel',
+    comingSoon: true,
   },
   {
     id: 'squad-closer-dm',
@@ -148,6 +153,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['vendas', 'fechamento', 'dm', 'whatsapp', 'copywriting', 'leads', 'comercial'],
     mode: 'squad',
     squadId: 'squad-closer-dm',
+    comingSoon: true,
   },
   {
     id: 'squad-atendimento-vip',
@@ -161,6 +167,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['atendimento', 'suporte', 'faq', 'clientes', 'whatsapp', 'pós-venda'],
     mode: 'squad',
     squadId: 'squad-atendimento-vip',
+    comingSoon: true,
   },
   {
     id: 'squad-seasonal-studio',
@@ -186,6 +193,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['finanças', 'financeiro', 'cfo', 'lucro', 'margem', 'roas', 'estratégia', 'preço'],
     mode: 'squad',
     squadId: 'squad-cfo-lucro',
+    comingSoon: true,
   },
   {
     id: 'squad-hooks-3s',
@@ -198,6 +206,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['copywriting', 'copy', 'ganchos', 'hooks', 'conteúdo', 'vídeos', 'redes sociais'],
     mode: 'squad',
     squadId: 'squad-hooks-3s',
+    comingSoon: true,
   },
   {
     id: 'squad-carrossel-viral',
@@ -209,6 +218,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['carrossel', 'redes sociais', 'conteúdo', 'branding', 'instagram'],
     mode: 'squad',
     squadId: 'squad-carrossel-viral',
+    comingSoon: true,
   },
   {
     id: 'squad-juridico',
@@ -220,6 +230,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['jurídico', 'contratos', 'compliance', 'legal', 'regras'],
     mode: 'squad',
     squadId: 'squad-juridico',
+    comingSoon: true,
   },
 ];
 
