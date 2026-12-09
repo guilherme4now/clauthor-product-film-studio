@@ -1992,7 +1992,7 @@ function SpaceContent() {
                         <IconPetMark size={14} strokeWidth={1.55} />
                         <span>Álbum de Pets</span>
                       </button>
-                      {extraAdminAlbums.slice(0, 3).map((album) => (
+                      {extraAdminAlbums.map((album) => (
                         <button
                           key={album.id}
                           type="button"
