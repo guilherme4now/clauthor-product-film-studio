@@ -1,4 +1,4 @@
-
+import '@/styles/workspace.css';
 import { useState, useEffect, useRef, useCallback, type ComponentType } from 'react';
 import Link from '@/lib/next-compat/link';
 import Image from '@/lib/next-compat/image';

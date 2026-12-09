@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Navbar } from '@/components/landing/navbar';
 import {
   GovernanceTrustSection,
@@ -10,10 +11,13 @@ import { CallToAction } from '@/components/landing/call-to-action';
 import { Footer } from '@/components/landing/footer';
 import { FAQ } from '@/components/landing/faq';
 import { LegalDocument } from '@/components/landing/legal-document';
-import { AuthPanel } from '@/components/auth/auth-panel';
 import { ClayScrollProgress } from '@/components/landing/clay-motion';
 import { getMessages } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
+
+const LazyAuthPanel = lazy(() =>
+  import('@/components/auth/auth-panel').then((m) => ({ default: m.AuthPanel })),
+);
 
 export function HomePage() {
   return (
@@ -47,5 +51,9 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
 }
 
 export function LoginPage() {
-  return <AuthPanel />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
+      <LazyAuthPanel />
+    </Suspense>
+  );
 }

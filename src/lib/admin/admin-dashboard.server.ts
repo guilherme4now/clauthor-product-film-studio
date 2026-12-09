@@ -111,7 +111,28 @@ const toNum = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+const ADMIN_ROLE_TTL_MS = 60_000;
+const ADMIN_SNAPSHOT_TTL_MS = 20_000;
+
+const adminRoleCache = new Map<string, { isAdmin: boolean; expiresAt: number }>();
+let tokenOverviewCache: { data: AdminTokenOverview; expiresAt: number } | null = null;
+let tokenOverviewInFlight: Promise<{ ok: true; data: AdminTokenOverview } | { ok: false; error: string }> | null = null;
+let kpiSummaryCache: { data: AdminKpiSummary; expiresAt: number } | null = null;
+let kpiSummaryInFlight: Promise<{ ok: true; data: AdminKpiSummary } | { ok: false; error: string }> | null = null;
+
+/** Clears cached admin KPI/token snapshots (called automatically on admin mutations). */
+export function invalidateAdminDashboardCache(opts?: { userId?: string }): void {
+  tokenOverviewCache = null;
+  kpiSummaryCache = null;
+  if (opts?.userId) {
+    adminRoleCache.delete(opts.userId);
+  }
+}
+
 async function requireAdminRole(userId: string): Promise<boolean> {
+  const cached = adminRoleCache.get(userId);
+  if (cached && Date.now() < cached.expiresAt) return cached.isAdmin;
+
   const admin = createServiceClient();
   const { data, error } = await admin
     .from("user_roles")
@@ -119,7 +140,13 @@ async function requireAdminRole(userId: string): Promise<boolean> {
     .eq("user_id", userId)
     .eq("role", "admin")
     .maybeSingle();
-  return !error && Boolean(data);
+  const isAdmin = !error && Boolean(data);
+  if (adminRoleCache.size >= 256 && !adminRoleCache.has(userId)) {
+    const oldest = adminRoleCache.keys().next().value;
+    if (oldest) adminRoleCache.delete(oldest);
+  }
+  adminRoleCache.set(userId, { isAdmin, expiresAt: Date.now() + ADMIN_ROLE_TTL_MS });
+  return isAdmin;
 }
 
 export async function fetchAdminTokenOverview(
@@ -129,57 +156,63 @@ export async function fetchAdminTokenOverview(
     return { ok: false, error: "Acesso restrito a administradores." };
   }
 
-  const admin = createServiceClient();
-  const [reserveRes, profilesRes] = await Promise.all([
-    admin
-      .from("token_reserve")
-      .select("id, total_tokens, updated_at")
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    admin
-      .from("company_profiles")
-      .select(
-        "id, full_name, company_name, plan, tokens_used, tokens_limit, tokens_reserved, credits",
-      )
-      .order("tokens_used", { ascending: false })
-      .limit(500),
-  ]);
-
-  if (profilesRes.error) {
-    console.error("[admin-token-overview] profiles error:", profilesRes.error.message);
-    return { ok: false, error: "Não foi possível consultar o consumo de tokens das contas." };
+  if (tokenOverviewCache && Date.now() < tokenOverviewCache.expiresAt) {
+    return { ok: true, data: tokenOverviewCache.data };
   }
+  if (tokenOverviewInFlight) return tokenOverviewInFlight;
 
-  const reserveRow = reserveRes.data as {
-    total_tokens?: unknown;
-    updated_at?: string | null;
-  } | null;
-  const reserveTotal = toNum(reserveRow?.total_tokens);
-  const reserveUpdatedAt = reserveRow?.updated_at ?? null;
+  const task = (async (): Promise<
+    { ok: true; data: AdminTokenOverview } | { ok: false; error: string }
+  > => {
+    const admin = createServiceClient();
+    const [reserveRes, profilesRes] = await Promise.all([
+      admin
+        .from("token_reserve")
+        .select("id, total_tokens, updated_at")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from("company_profiles")
+        .select(
+          "id, full_name, company_name, plan, tokens_used, tokens_limit, tokens_reserved, credits",
+        )
+        .order("tokens_used", { ascending: false })
+        .limit(500),
+    ]);
 
-  const users: AdminTokenOverviewUser[] = (
-    (profilesRes.data ?? []) as Array<Record<string, unknown>>
-  ).map((u) => ({
-    id: String(u.id),
-    full_name: typeof u.full_name === "string" ? u.full_name : null,
-    company_name: typeof u.company_name === "string" ? u.company_name : null,
-    plan: typeof u.plan === "string" ? u.plan : "essential",
-    tokens_used: toNum(u.tokens_used),
-    tokens_limit: toNum(u.tokens_limit),
-    tokens_reserved: toNum(u.tokens_reserved),
-    credits: toNum(u.credits),
-  }));
+    if (profilesRes.error) {
+      console.error("[admin-token-overview] profiles error:", profilesRes.error.message);
+      return { ok: false, error: "Não foi possível consultar o consumo de tokens das contas." };
+    }
 
-  const consumedTotal = users.reduce((sum, u) => sum + u.tokens_used, 0);
-  const allocatedTotal = users.reduce((sum, u) => sum + u.tokens_limit, 0);
-  const reservedInFlight = users.reduce((sum, u) => sum + u.tokens_reserved, 0);
-  const totalVideoCredits = users.reduce((sum, u) => sum + u.credits, 0);
-  const available = Math.max(0, reserveTotal - consumedTotal - reservedInFlight);
+    const reserveRow = reserveRes.data as {
+      total_tokens?: unknown;
+      updated_at?: string | null;
+    } | null;
+    const reserveTotal = toNum(reserveRow?.total_tokens);
+    const reserveUpdatedAt = reserveRow?.updated_at ?? null;
 
-  return {
-    ok: true,
-    data: {
+    const users: AdminTokenOverviewUser[] = (
+      (profilesRes.data ?? []) as Array<Record<string, unknown>>
+    ).map((u) => ({
+      id: String(u.id),
+      full_name: typeof u.full_name === "string" ? u.full_name : null,
+      company_name: typeof u.company_name === "string" ? u.company_name : null,
+      plan: typeof u.plan === "string" ? u.plan : "essential",
+      tokens_used: toNum(u.tokens_used),
+      tokens_limit: toNum(u.tokens_limit),
+      tokens_reserved: toNum(u.tokens_reserved),
+      credits: toNum(u.credits),
+    }));
+
+    const consumedTotal = users.reduce((sum, u) => sum + u.tokens_used, 0);
+    const allocatedTotal = users.reduce((sum, u) => sum + u.tokens_limit, 0);
+    const reservedInFlight = users.reduce((sum, u) => sum + u.tokens_reserved, 0);
+    const totalVideoCredits = users.reduce((sum, u) => sum + u.credits, 0);
+    const available = Math.max(0, reserveTotal - consumedTotal - reservedInFlight);
+
+    const data: AdminTokenOverview = {
       reserve_total: reserveTotal,
       reserve_updated_at: reserveUpdatedAt,
       consumed_total: consumedTotal,
@@ -189,8 +222,15 @@ export async function fetchAdminTokenOverview(
       user_count: users.length,
       total_video_credits: totalVideoCredits,
       users,
-    },
-  };
+    };
+    tokenOverviewCache = { data, expiresAt: Date.now() + ADMIN_SNAPSHOT_TTL_MS };
+    return { ok: true, data };
+  })().finally(() => {
+    tokenOverviewInFlight = null;
+  });
+
+  tokenOverviewInFlight = task;
+  return task;
 }
 
 export async function updateAdminTokenReserve(
@@ -238,6 +278,7 @@ export async function updateAdminTokenReserve(
     detail: `Reserva global ajustada para ${totalTokens.toLocaleString("pt-BR")} tokens`,
   });
 
+  invalidateAdminDashboardCache();
   return { ok: true, totalTokens };
 }
 
@@ -313,6 +354,21 @@ export async function fetchAdminKpiSummary(
     return { ok: false, error: "Acesso restrito a administradores." };
   }
 
+  if (kpiSummaryCache && Date.now() < kpiSummaryCache.expiresAt) {
+    return { ok: true, data: kpiSummaryCache.data };
+  }
+  if (kpiSummaryInFlight) return kpiSummaryInFlight;
+
+  const task = computeAdminKpiSummary().finally(() => {
+    kpiSummaryInFlight = null;
+  });
+  kpiSummaryInFlight = task;
+  return task;
+}
+
+async function computeAdminKpiSummary(): Promise<
+  { ok: true; data: AdminKpiSummary } | { ok: false; error: string }
+> {
   const admin = createServiceClient();
   const now = new Date();
   const dayMs = 24 * 60 * 60 * 1000;
@@ -554,84 +610,83 @@ export async function fetchAdminKpiSummary(
     reelsProjects.length +
     waMessages30d.length;
 
-  return {
-    ok: true,
-    data: {
-      generatedAt: now.toISOString(),
-      finance: {
-        planMrr: baseStats.mrr,
-        squadsMrr,
-        totalMrr,
-        arr: totalMrr * 12,
-        arpu: baseStats.activeSubs > 0 ? Math.round(totalMrr / baseStats.activeSubs) : 0,
-        payingAccounts: baseStats.activeSubs,
-        activeTeamSubs: activeTeamSubsList.length,
-        trialAccounts,
-        pastDueAccounts: baseStats.pastDueSubs,
-        canceledAccounts: baseStats.canceledSubs,
-        conversionRate: safePercent(baseStats.activeSubs, nonAdminCount),
-        churnRate: baseStats.churnRate,
-      },
-      users: {
-        total: profiles.length,
-        admins: baseStats.adminCount,
-        members: nonAdminCount,
-        newToday,
-        newLast7d: baseStats.newThisWeek,
-        newLast30d,
-        activeUsers: baseStats.activeUsers,
-        inactiveUsers: baseStats.inactiveUsers,
-        onboardingCompleted,
-        onboardingRate: safePercent(onboardingCompleted, profiles.length),
-      },
-      tokens: {
-        reserveTotal,
-        reserveAvailable,
-        reserveUsedPct,
-        consumedTotal: baseStats.totalTokensUsed,
-        allocatedTotal: baseStats.totalTokensLimit,
-        reservedInFlight,
-        tokensLast30d,
-      },
-      production: {
-        totalAiOperations,
-        agentRunsTotal: agentRuns.length,
-        agentRuns30d: agentRuns30dList.length,
-        agentSuccessRate: safePercent(agentCompleted, agentRuns.length),
-        squadRunsTotal: squadRuns.length,
-        squadRuns30d: squadRuns30dList.length,
-        squadSuccessRate: safePercent(squadCompleted, squadRuns.length),
-        videosTotal: videos.length,
-        videosCompleted,
-        videos30d: videos30dList.length,
-        videoCreditsInCirculation,
-        videoCreditsConsumed,
-        influencerCampaignsTotal: influencerCampaigns.length,
-        reelsProjectsTotal: reelsProjects.length,
-        whatsappConnected,
-        whatsappMessages30d: waMessages30d.length,
-      },
-      supportAndHealth: {
-        openTickets: baseStats.openTickets,
-        highPriorityTickets,
-        resolvedTickets: baseStats.resolvedTickets,
-        unresolvedErrors,
-        unresolvedWarnings,
-      },
-      channelActivity: [
-        { name: "Agentes", count: agentRuns.length },
-        { name: "Times IA", count: squadRuns.length },
-        { name: "Vídeos IA", count: videos.length },
-        { name: "Influencer", count: influencerCampaigns.length },
-        { name: "Reels", count: reelsProjects.length },
-        { name: "WhatsApp 30d", count: waMessages30d.length },
-      ],
-      dailyUsage30d,
-      topAccounts,
-      topAgents,
-      topTeams,
+  const data: AdminKpiSummary = {
+    generatedAt: now.toISOString(),
+    finance: {
+      planMrr: baseStats.mrr,
+      squadsMrr,
+      totalMrr,
+      arr: totalMrr * 12,
+      arpu: baseStats.activeSubs > 0 ? Math.round(totalMrr / baseStats.activeSubs) : 0,
+      payingAccounts: baseStats.activeSubs,
+      activeTeamSubs: activeTeamSubsList.length,
+      trialAccounts,
+      pastDueAccounts: baseStats.pastDueSubs,
+      canceledAccounts: baseStats.canceledSubs,
+      conversionRate: safePercent(baseStats.activeSubs, nonAdminCount),
+      churnRate: baseStats.churnRate,
     },
+    users: {
+      total: profiles.length,
+      admins: baseStats.adminCount,
+      members: nonAdminCount,
+      newToday,
+      newLast7d: baseStats.newThisWeek,
+      newLast30d,
+      activeUsers: baseStats.activeUsers,
+      inactiveUsers: baseStats.inactiveUsers,
+      onboardingCompleted,
+      onboardingRate: safePercent(onboardingCompleted, profiles.length),
+    },
+    tokens: {
+      reserveTotal,
+      reserveAvailable,
+      reserveUsedPct,
+      consumedTotal: baseStats.totalTokensUsed,
+      allocatedTotal: baseStats.totalTokensLimit,
+      reservedInFlight,
+      tokensLast30d,
+    },
+    production: {
+      totalAiOperations,
+      agentRunsTotal: agentRuns.length,
+      agentRuns30d: agentRuns30dList.length,
+      agentSuccessRate: safePercent(agentCompleted, agentRuns.length),
+      squadRunsTotal: squadRuns.length,
+      squadRuns30d: squadRuns30dList.length,
+      squadSuccessRate: safePercent(squadCompleted, squadRuns.length),
+      videosTotal: videos.length,
+      videosCompleted,
+      videos30d: videos30dList.length,
+      videoCreditsInCirculation,
+      videoCreditsConsumed,
+      influencerCampaignsTotal: influencerCampaigns.length,
+      reelsProjectsTotal: reelsProjects.length,
+      whatsappConnected,
+      whatsappMessages30d: waMessages30d.length,
+    },
+    supportAndHealth: {
+      openTickets: baseStats.openTickets,
+      highPriorityTickets,
+      resolvedTickets: baseStats.resolvedTickets,
+      unresolvedErrors,
+      unresolvedWarnings,
+    },
+    channelActivity: [
+      { name: "Agentes", count: agentRuns.length },
+      { name: "Times IA", count: squadRuns.length },
+      { name: "Vídeos IA", count: videos.length },
+      { name: "Influencer", count: influencerCampaigns.length },
+      { name: "Reels", count: reelsProjects.length },
+      { name: "WhatsApp 30d", count: waMessages30d.length },
+    ],
+    dailyUsage30d,
+    topAccounts,
+    topAgents,
+    topTeams,
   };
+  kpiSummaryCache = { data, expiresAt: Date.now() + ADMIN_SNAPSHOT_TTL_MS };
+  return { ok: true, data };
 }
 
 export type AdminCustomerRow = {
@@ -870,6 +925,7 @@ export async function adjustAdminVideoCredits(
     detail: `${sign} créditos de vídeo ajustados pelo admin (saldo: ${nextCredits})`,
   });
 
+  invalidateAdminDashboardCache();
   return { ok: true, newCredits: nextCredits };
 }
 
@@ -1072,6 +1128,7 @@ export async function setAdminUserRole(
     // non-blocking audit log
   }
 
+  invalidateAdminDashboardCache({ userId: targetUserId });
   return { ok: true, role: makeAdmin ? "admin" : "member" };
 }
 
@@ -1109,6 +1166,7 @@ export async function updateAdminCustomerProfile(
   } catch {
     // non-blocking audit log
   }
+  invalidateAdminDashboardCache();
   return { ok: true };
 }
 
@@ -1149,6 +1207,7 @@ export async function setAdminCustomerSuspension(
     // non-blocking audit log
   }
 
+  invalidateAdminDashboardCache();
   return { ok: true, suspended };
 }
 
@@ -1215,6 +1274,7 @@ export async function deleteAdminCustomerAccount(
   if (error) {
     return { ok: false, error: `Falha ao excluir conta: ${error.message}` };
   }
+  invalidateAdminDashboardCache({ userId: targetUserId });
   return { ok: true };
 }
 

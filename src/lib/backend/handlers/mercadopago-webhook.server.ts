@@ -1,5 +1,6 @@
 import { createServiceClient } from "../clients.server";
 import { SINGLE_ALBUM_OFFER, TOKENS_PER_ALBUM_PHOTO } from "@/lib/billing/pricing-catalog";
+import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
 
 type MercadoPagoPayment = {
   id?: number | string;
@@ -129,6 +130,7 @@ export async function handler(req: Request): Promise<Response> {
       payment_provider: "mercadopago",
     })
     .eq("id", userId);
+  invalidateSubscriptionStatusCache(userId);
 
   await admin.from("subscription_events").insert({
     profile_id: userId,

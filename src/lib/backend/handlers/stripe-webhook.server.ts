@@ -1,4 +1,5 @@
 import { createServiceClient } from "../clients.server";
+import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
 
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -224,6 +225,7 @@ export async function handler(req: Request): Promise<Response> {
             ...(session.customer ? { payment_customer_id: session.customer } : {}),
           })
           .eq("id", userId);
+        invalidateSubscriptionStatusCache(userId);
         await admin.from("subscription_events").insert({
           profile_id: userId,
           actor_id: userId,
@@ -287,6 +289,7 @@ export async function handler(req: Request): Promise<Response> {
         .from("company_profiles")
         .update({ subscription_status: nextStatus })
         .eq("payment_customer_id", customerId);
+      invalidateSubscriptionStatusCache();
     }
     return Response.json({ received: true }, { status: 200 });
   }

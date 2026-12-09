@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Check, Film, Lock, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { CURRENCY_GUIDE, GLOBAL_PLANS, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
 import { useI18n } from "@/lib/i18n/provider";
 import { useRouter } from "@/lib/next-compat/navigation";
-import { supabase } from "@/lib/supabase";
-import { QuickAccountModal } from "@/components/auth/quick-account-modal";
 import { saveSitePlanSelection, type SelectedPlanDraft } from "@/lib/onboarding/unified-session";
+
+const LazyQuickAccountModal = lazy(() =>
+  import("@/components/auth/quick-account-modal").then((m) => ({
+    default: m.QuickAccountModal,
+  })),
+);
 
 const plans = GLOBAL_PLANS.map((plan) => ({
   id: plan.id,
@@ -36,6 +40,7 @@ export function Pricing() {
     const selection: SelectedPlanDraft = { planId, billing, planName };
     saveSitePlanSelection(selection);
     try {
+      const { supabase } = await import("@/lib/supabase");
       const { data } = await supabase.auth.getSession();
       if (data.session) {
         router.push(
@@ -150,20 +155,24 @@ export function Pricing() {
           })}
         </div>
 
-        <QuickAccountModal
-          open={Boolean(quickPlan)}
-          source="site"
-          selectedPlan={quickPlan}
-          onClose={() => setQuickPlan(null)}
-          onSuccess={() => {
-            const targetPlan = quickPlan?.planId ?? "scale";
-            const targetBilling = quickPlan?.billing ?? billing;
-            setQuickPlan(null);
-            router.push(
-              `/space?view=account&plan=${encodeURIComponent(targetPlan)}&billing=${targetBilling}&from=site`,
-            );
-          }}
-        />
+        {quickPlan && (
+          <Suspense fallback={null}>
+            <LazyQuickAccountModal
+              open
+              source="site"
+              selectedPlan={quickPlan}
+              onClose={() => setQuickPlan(null)}
+              onSuccess={() => {
+                const targetPlan = quickPlan?.planId ?? "scale";
+                const targetBilling = quickPlan?.billing ?? billing;
+                setQuickPlan(null);
+                router.push(
+                  `/space?view=account&plan=${encodeURIComponent(targetPlan)}&billing=${targetBilling}&from=site`,
+                );
+              }}
+            />
+          </Suspense>
+        )}
 
         {/* Localized Tokens vs Video Credits clarity box */}
         <div

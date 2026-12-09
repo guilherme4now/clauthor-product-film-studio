@@ -1,0 +1,9 @@
+/*
+ * Workspace, Auth, Influencer Wizard & Mobile App stylesheets.
+ * Code-split out of root src/styles.css so public landing, studio and proposal
+ * routes avoid downloading ~340 KB of unused render-blocking CSS on first paint.
+ */
+@import "./chat-studio.css";
+@import "./onboarding-unified.css";
+@import "./space-modern-views.css";
+@import "./mobile-app-experience.css";

@@ -17,8 +17,65 @@ import {
 const CATALOG_STORE_PATH = 'system/studio-albums/catalog.json';
 const SCENE_IMAGE_PREFIX = 'system/studio-albums/images/';
 const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24; // 24h
+const SIGNED_URL_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12h (half of signed URL lifetime)
+const MAX_SIGNED_URL_CACHE = 500;
+const CATALOG_CACHE_TTL_MS = 60_000; // 60s TTL for public album listings
+const ADMIN_ROLE_CACHE_TTL_MS = 60_000;
+
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const signedUrlInFlight = new Map<string, Promise<string | null>>();
+let rawStoreCache: { store: StudioAlbumsStore; expiresAt: number } | null = null;
+let rawStoreInFlight: Promise<StudioAlbumsStore> | null = null;
+const publishedAlbumsCache = new Map<string, { albums: StudioAlbum[]; expiresAt: number }>();
+const publishedAlbumsInFlight = new Map<string, Promise<StudioAlbum[]>>();
+const adminRoleCache = new Map<string, { isAdmin: boolean; expiresAt: number }>();
+
+/** Clears in-memory catalog & signed URL caches (called on Admin writes and tests). */
+export function clearStudioAlbumsCache(opts?: { includeSignedUrls?: boolean }): void {
+  rawStoreCache = null;
+  rawStoreInFlight = null;
+  publishedAlbumsCache.clear();
+  publishedAlbumsInFlight.clear();
+  if (opts?.includeSignedUrls) {
+    signedUrlCache.clear();
+    signedUrlInFlight.clear();
+  }
+}
+
+async function getCachedSignedUrl(storagePath: string): Promise<string | null> {
+  const now = Date.now();
+  const cached = signedUrlCache.get(storagePath);
+  if (cached && now < cached.expiresAt) {
+    return cached.url;
+  }
+
+  const inflight = signedUrlInFlight.get(storagePath);
+  if (inflight) return inflight;
+
+  const task = storageProvider
+    .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS)
+    .then((signed) => {
+      if (signed) {
+        if (signedUrlCache.size >= MAX_SIGNED_URL_CACHE && !signedUrlCache.has(storagePath)) {
+          const oldest = signedUrlCache.keys().next().value;
+          if (oldest) signedUrlCache.delete(oldest);
+        }
+        signedUrlCache.set(storagePath, { url: signed, expiresAt: Date.now() + SIGNED_URL_CACHE_TTL_MS });
+      }
+      return signed;
+    })
+    .catch(() => null)
+    .finally(() => {
+      signedUrlInFlight.delete(storagePath);
+    });
+
+  signedUrlInFlight.set(storagePath, task);
+  return task;
+}
 
 async function requireAdminRole(userId: string): Promise<boolean> {
+  const cached = adminRoleCache.get(userId);
+  if (cached && Date.now() < cached.expiresAt) return cached.isAdmin;
   try {
     const admin = createServiceClient();
     const { data, error } = await admin
@@ -27,7 +84,13 @@ async function requireAdminRole(userId: string): Promise<boolean> {
       .eq('user_id', userId)
       .eq('role', 'admin')
       .maybeSingle();
-    return !error && Boolean(data);
+    const isAdmin = !error && Boolean(data);
+    if (adminRoleCache.size >= 256 && !adminRoleCache.has(userId)) {
+      const oldest = adminRoleCache.keys().next().value;
+      if (oldest) adminRoleCache.delete(oldest);
+    }
+    adminRoleCache.set(userId, { isAdmin, expiresAt: Date.now() + ADMIN_ROLE_CACHE_TTL_MS });
+    return isAdmin;
   } catch {
     return false;
   }
@@ -50,63 +113,111 @@ function decodeBase64ToBytes(rawBase64: string): Uint8Array {
   return bytes;
 }
 
-async function readRawStore(): Promise<StudioAlbumsStore> {
-  try {
-    const raw = await storageProvider.readJson<StudioAlbumsStore>(
-      CATALOG_STORE_PATH,
-      EMPTY_STUDIO_ALBUMS_STORE,
-    );
-    return {
-      version: raw.version ?? 1,
-      albums: Array.isArray(raw.albums) ? raw.albums : [],
-      deletedAlbumIds: Array.isArray(raw.deletedAlbumIds) ? raw.deletedAlbumIds : [],
-      deletedSceneIds: Array.isArray(raw.deletedSceneIds) ? raw.deletedSceneIds : [],
-    };
-  } catch {
-    return EMPTY_STUDIO_ALBUMS_STORE;
+async function readRawStore(opts?: { bypassCache?: boolean }): Promise<StudioAlbumsStore> {
+  if (!opts?.bypassCache && rawStoreCache && Date.now() < rawStoreCache.expiresAt) {
+    return rawStoreCache.store;
   }
+  if (!opts?.bypassCache && rawStoreInFlight) {
+    return rawStoreInFlight;
+  }
+
+  const task = storageProvider
+    .readJson<StudioAlbumsStore>(CATALOG_STORE_PATH, EMPTY_STUDIO_ALBUMS_STORE)
+    .then((raw) => {
+      const normalized: StudioAlbumsStore = {
+        version: raw.version ?? 1,
+        albums: Array.isArray(raw.albums) ? raw.albums : [],
+        deletedAlbumIds: Array.isArray(raw.deletedAlbumIds) ? raw.deletedAlbumIds : [],
+        deletedSceneIds: Array.isArray(raw.deletedSceneIds) ? raw.deletedSceneIds : [],
+      };
+      rawStoreCache = { store: normalized, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+      return normalized;
+    })
+    .catch(() => EMPTY_STUDIO_ALBUMS_STORE)
+    .finally(() => {
+      rawStoreInFlight = null;
+    });
+
+  if (!opts?.bypassCache) {
+    rawStoreInFlight = task;
+  }
+  return task;
 }
 
 async function writeRawStore(store: StudioAlbumsStore): Promise<void> {
   await storageProvider.writeJson(CATALOG_STORE_PATH, store);
+  clearStudioAlbumsCache();
+  rawStoreCache = { store, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
 }
 
-/** Hydrates any admin-uploaded storage paths into fresh signed URLs so images render across /estudio, /space and /admin. */
+/** Hydrates any admin-uploaded storage paths into cached signed URLs (deduplicated per path) so images render across /estudio, /space and /admin without N+1 storage calls. */
 async function hydrateAlbums(albums: StudioAlbum[]): Promise<StudioAlbum[]> {
-  return Promise.all(
-    albums.map(async (album) => {
-      const hydratedScenes = await Promise.all(
-        album.scenes.map(async (scene) => {
-          if (!scene.storagePath) return scene;
-          const signed = await storageProvider
-            .createSignedUrl(scene.storagePath, SIGNED_URL_TTL_SECONDS)
-            .catch(() => null);
-          return signed ? { ...scene, src: signed } : scene;
-        }),
-      );
-      const cover =
-        album.coverSrc && !album.coverSrc.startsWith('storage:')
-          ? hydratedScenes.find((s) => s.storagePath && album.coverSrc.includes(s.storagePath))?.src ||
-            album.coverSrc
-          : hydratedScenes[0]?.src || album.coverSrc;
-      return {
-        ...album,
-        coverSrc: cover || hydratedScenes[0]?.src || '',
-        scenes: hydratedScenes,
-      };
-    }),
-  );
+  const uniquePaths = new Set<string>();
+  for (const album of albums) {
+    for (const scene of album.scenes) {
+      if (scene.storagePath) uniquePaths.add(scene.storagePath);
+    }
+  }
+
+  const signedMap = new Map<string, string>();
+  if (uniquePaths.size > 0) {
+    await Promise.all(
+      Array.from(uniquePaths).map(async (path) => {
+        const url = await getCachedSignedUrl(path);
+        if (url) signedMap.set(path, url);
+      }),
+    );
+  }
+
+  return albums.map((album) => {
+    const hydratedScenes = album.scenes.map((scene) => {
+      if (!scene.storagePath) return scene;
+      const signed = signedMap.get(scene.storagePath);
+      return signed ? { ...scene, src: signed } : scene;
+    });
+    const cover =
+      album.coverSrc && !album.coverSrc.startsWith('storage:')
+        ? hydratedScenes.find((s) => s.storagePath && album.coverSrc.includes(s.storagePath))?.src ||
+          album.coverSrc
+        : hydratedScenes[0]?.src || album.coverSrc;
+    return {
+      ...album,
+      coverSrc: cover || hydratedScenes[0]?.src || '',
+      scenes: hydratedScenes,
+    };
+  });
 }
 
 export async function listPublishedAlbumsServer(
   surface?: 'estudio' | 'chat',
 ): Promise<StudioAlbum[]> {
-  const store = await readRawStore();
-  const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
-  const filtered = surface
-    ? filterPublishedAlbums(merged, surface)
-    : merged.filter((a) => a.isPublished && a.scenes.length > 0);
-  return hydrateAlbums(filtered);
+  const cacheKey = surface ?? 'all';
+  const cached = publishedAlbumsCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.albums;
+  }
+
+  const inflight = publishedAlbumsInFlight.get(cacheKey);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    const store = await readRawStore();
+    const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
+    const filtered = surface
+      ? filterPublishedAlbums(merged, surface)
+      : merged.filter((a) => a.isPublished && a.scenes.length > 0);
+    const hydrated = await hydrateAlbums(filtered);
+    publishedAlbumsCache.set(cacheKey, {
+      albums: hydrated,
+      expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
+    });
+    return hydrated;
+  })().finally(() => {
+    publishedAlbumsInFlight.delete(cacheKey);
+  });
+
+  publishedAlbumsInFlight.set(cacheKey, task);
+  return task;
 }
 
 export async function listAdminAlbumsServer(

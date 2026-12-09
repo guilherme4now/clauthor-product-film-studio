@@ -255,7 +255,7 @@ export const BUILTIN_PET_SCENES: StudioAlbumScene[] = [
     id: 'pet-bola-dourada-cachorro',
     title: 'Bola Dourada na Árvore · Selfie Pet',
     alt: 'Pet sorridente usando suéter vermelho natalino visto dentro de uma bola de Natal dourada pendurada com laço de veludo vermelho na árvore iluminada.',
-    src: '/images/pets/pet-bola-dourada-cachorro.png',
+    src: '/images/pets/pet-bola-dourada-cachorro.webp',
     swapPrompt:
       'Replace ONLY the black-and-white dog inside the golden Christmas tree ornament in Image 1 with the exact pet (dog or cat) from Image 2 wearing the red Nordic knit holiday sweater with a joyful expression inside the reflective golden glass bauble. Preserve 100% of the uploaded pet’s real species, breed, coat colors, markings, eyes and expression. Keep the golden bauble rim, crimson velvet bow with gold trim, evergreen pine branches and warm golden bokeh lights from Image 1.',
     subjectType: 'pet',

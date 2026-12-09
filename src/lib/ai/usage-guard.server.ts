@@ -69,8 +69,53 @@ export function clearRateLimitWindows(): void {
   rateWindows.clear();
 }
 
-/** Short-lived cache of admin role lookups so 7-image albums don't re-query user_roles 7 times. */
+/** Short-lived cache of admin role lookups so 15-image albums don't re-query user_roles 15 times. */
 const adminRoleCache = new Map<string, { isAdmin: boolean; expiresAt: number }>();
+
+/** Short-lived cache of non-delinquent subscription statuses (30s) to halve sequential DB queries during album batches. */
+const SUB_STATUS_CACHE_TTL_MS = 30_000;
+const subscriptionStatusCache = new Map<string, { status: string; expiresAt: number }>();
+
+export function invalidateSubscriptionStatusCache(userId?: string): void {
+  if (userId) {
+    subscriptionStatusCache.delete(userId);
+    adminRoleCache.delete(userId);
+    return;
+  }
+  subscriptionStatusCache.clear();
+  adminRoleCache.clear();
+}
+
+async function getCachedSubscriptionStatus(userId: string): Promise<string> {
+  const now = Date.now();
+  const cached = subscriptionStatusCache.get(userId);
+  if (cached && now < cached.expiresAt) {
+    return cached.status;
+  }
+
+  const admin = createServiceClient();
+  const { data: billingRow } = await admin
+    .from('company_profiles')
+    .select('subscription_status')
+    .eq('id', userId)
+    .maybeSingle();
+  const subStatus = String(
+    (billingRow as { subscription_status?: string | null } | null)?.subscription_status ?? '',
+  ).toLowerCase();
+
+  // Only cache non-delinquent states so payment regularization takes effect immediately
+  if (subStatus !== 'past_due' && subStatus !== 'unpaid' && subStatus !== 'canceled') {
+    if (subscriptionStatusCache.size >= MAX_TRACKED_KEYS && !subscriptionStatusCache.has(userId)) {
+      const firstKey = subscriptionStatusCache.keys().next().value;
+      if (firstKey) subscriptionStatusCache.delete(firstKey);
+    }
+    subscriptionStatusCache.set(userId, { status: subStatus, expiresAt: now + SUB_STATUS_CACHE_TTL_MS });
+  } else {
+    subscriptionStatusCache.delete(userId);
+  }
+
+  return subStatus;
+}
 
 async function isAdminUser(userId: string): Promise<boolean> {
   const cached = adminRoleCache.get(userId);
@@ -85,6 +130,10 @@ async function isAdminUser(userId: string): Promise<boolean> {
       .eq('role', 'admin')
       .limit(1);
     const isAdmin = Array.isArray(data) && data.length > 0;
+    if (adminRoleCache.size >= MAX_TRACKED_KEYS && !adminRoleCache.has(userId)) {
+      const firstKey = adminRoleCache.keys().next().value;
+      if (firstKey) adminRoleCache.delete(firstKey);
+    }
     adminRoleCache.set(userId, { isAdmin, expiresAt: Date.now() + 60_000 });
     return isAdmin;
   } catch {
@@ -118,15 +167,7 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
   }
 
   try {
-    const admin = createServiceClient();
-    const { data: billingRow } = await admin
-      .from('company_profiles')
-      .select('subscription_status')
-      .eq('id', userId)
-      .maybeSingle();
-    const subStatus = String(
-      (billingRow as { subscription_status?: string | null } | null)?.subscription_status ?? '',
-    ).toLowerCase();
+    const subStatus = await getCachedSubscriptionStatus(userId);
     if (subStatus === 'past_due' || subStatus === 'unpaid' || subStatus === 'canceled') {
       return {
         ok: false,
@@ -136,6 +177,7 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
       };
     }
 
+    const admin = createServiceClient();
     const { error } = await admin.rpc('reserve_agent_tokens', {
       p_user_id: userId,
       p_tokens: cfg.reserveTokens,

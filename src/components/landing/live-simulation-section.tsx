@@ -1,4 +1,4 @@
-
+import '@/styles/workspace.css';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, ChevronRight, Pause, Play, RotateCcw, UserRound } from 'lucide-react';
 import { AgentGlyph } from './agent-glyph';

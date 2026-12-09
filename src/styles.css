@@ -6,12 +6,8 @@
 @source "../src";
 @import "tw-animate-css";
 @import "./styles/app.css";
-@import "./styles/chat-studio.css";
 @import "./styles/landing.css";
 @import "./styles/whatsapp-cta.css";
-@import "./styles/onboarding-unified.css";
-@import "./styles/space-modern-views.css";
-@import "./styles/mobile-app-experience.css";
 
 @custom-variant dark (&:is(.dark *));
 

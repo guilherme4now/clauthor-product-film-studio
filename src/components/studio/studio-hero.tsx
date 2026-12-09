@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -13,14 +13,18 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
-import { QuickAccountModal } from '@/components/auth/quick-account-modal';
-import { supabase } from '@/lib/supabase';
 import { NATAL_ALBUM_ID, PET_ALBUM_ID } from '@/lib/studio/albums-catalog';
 import {
   createCompactPreviewDataUrl,
   saveStudioAlbumDraft,
 } from '@/lib/onboarding/unified-session';
 import { ClayScrollTrack } from '@/components/landing/clay-motion';
+
+const LazyQuickAccountModal = lazy(() =>
+  import('@/components/auth/quick-account-modal').then((m) => ({
+    default: m.QuickAccountModal,
+  })),
+);
 
 const HERO_GALLERY_RIBBON = [
   { src: '/images/christmas/natal-produto-globo-cristal-neve.jpg', label: 'Produto · Globo 2K' },
@@ -208,6 +212,7 @@ export function StudioHero() {
     if (!activeOption || !photoDataUrl) return;
     setPreparing(true);
     try {
+      const { supabase } = await import('@/lib/supabase');
       const { data } = await supabase.auth.getSession();
       if (data.session?.user) {
         persistExpressDraftAndRedirect();
@@ -483,16 +488,20 @@ export function StudioHero() {
       </div>
 
       {/* Fast Account Modal (WhatsApp or Email + Password only) */}
-      <QuickAccountModal
-        open={showAuthModal}
-        source="album"
-        albumLabel={activeOption ? `Álbum de Natal · ${activeOption.label} (15 fotos)` : 'Álbum de Natal (15 fotos)'}
-        onClose={() => setShowAuthModal(false)}
-        onSuccess={() => {
-          setShowAuthModal(false);
-          persistExpressDraftAndRedirect();
-        }}
-      />
+      {showAuthModal && (
+        <Suspense fallback={null}>
+          <LazyQuickAccountModal
+            open
+            source="album"
+            albumLabel={activeOption ? `Álbum de Natal · ${activeOption.label} (15 fotos)` : 'Álbum de Natal (15 fotos)'}
+            onClose={() => setShowAuthModal(false)}
+            onSuccess={() => {
+              setShowAuthModal(false);
+              persistExpressDraftAndRedirect();
+            }}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import '@/styles/workspace.css';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { ArrowRight, ChevronRight, Play } from 'lucide-react';
 import { buildTeamTemplates, type TeamCopy, type TeamTemplate } from '@/lib/product-squads-data';

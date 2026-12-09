@@ -18,15 +18,58 @@ type DisplayScene = StudioAlbumScene & {
   albumTheme: string;
 };
 
+const INITIAL_VISIBLE_SCENES = 12;
+const DEFAULT_ESTUDIO_ALBUMS = filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio');
+
+function buildScenesByAlbum(albums: StudioAlbum[]): Map<string, DisplayScene[]> {
+  const map = new Map<string, DisplayScene[]>();
+  for (const album of albums) {
+    const seenInAlbum = new Set<string>();
+    const list: DisplayScene[] = [];
+    for (const scene of album.scenes) {
+      if (scene.subjectType === 'familia') continue;
+      const key = scene.storagePath || scene.src;
+      if (seenInAlbum.has(key)) continue;
+      seenInAlbum.add(key);
+      list.push({
+        ...scene,
+        albumId: album.id,
+        albumTitle: album.title,
+        albumTheme: album.theme,
+      });
+    }
+    map.set(album.id, list);
+  }
+  return map;
+}
+
+function buildAllScenes(
+  albums: StudioAlbum[],
+  scenesByAlbumId: Map<string, DisplayScene[]>,
+): DisplayScene[] {
+  const seen = new Set<string>();
+  const list: DisplayScene[] = [];
+  for (const album of albums) {
+    for (const scene of scenesByAlbumId.get(album.id) ?? []) {
+      const key = scene.storagePath || scene.src;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(scene);
+    }
+  }
+  return list;
+}
+
+const DEFAULT_SCENES_BY_ALBUM = buildScenesByAlbum(DEFAULT_ESTUDIO_ALBUMS);
+const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES_BY_ALBUM);
+
 export function StudioGallery() {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
-  const [albums, setAlbums] = useState<StudioAlbum[]>(() =>
-    filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'),
-  );
+  const [albums, setAlbums] = useState<StudioAlbum[]>(DEFAULT_ESTUDIO_ALBUMS);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
-  const [visibleCount, setVisibleCount] = useState<number>(24);
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
 
   const togglePick = (sceneId: string) => {
     setPickedIds((prev) => {
@@ -61,41 +104,18 @@ export function StudioGallery() {
     };
   }, [fetchPublished]);
 
-  const scenesByAlbumId = useMemo(() => {
-    const map = new Map<string, DisplayScene[]>();
-    for (const album of albums) {
-      const seenInAlbum = new Set<string>();
-      const list: DisplayScene[] = [];
-      for (const scene of album.scenes) {
-        if (scene.subjectType === 'familia') continue;
-        const key = scene.storagePath || scene.src;
-        if (seenInAlbum.has(key)) continue;
-        seenInAlbum.add(key);
-        list.push({
-          ...scene,
-          albumId: album.id,
-          albumTitle: album.title,
-          albumTheme: album.theme,
-        });
-      }
-      map.set(album.id, list);
-    }
-    return map;
-  }, [albums]);
+  const scenesByAlbumId = useMemo(
+    () => (albums === DEFAULT_ESTUDIO_ALBUMS ? DEFAULT_SCENES_BY_ALBUM : buildScenesByAlbum(albums)),
+    [albums],
+  );
 
-  const allScenes: DisplayScene[] = useMemo(() => {
-    const seen = new Set<string>();
-    const list: DisplayScene[] = [];
-    for (const album of albums) {
-      for (const scene of scenesByAlbumId.get(album.id) ?? []) {
-        const key = scene.storagePath || scene.src;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        list.push(scene);
-      }
-    }
-    return list;
-  }, [albums, scenesByAlbumId]);
+  const allScenes: DisplayScene[] = useMemo(
+    () =>
+      albums === DEFAULT_ESTUDIO_ALBUMS
+        ? DEFAULT_ALL_SCENES
+        : buildAllScenes(albums, scenesByAlbumId),
+    [albums, scenesByAlbumId],
+  );
 
   const visibleItems = useMemo(() => {
     if (selectedAlbumId === 'all') return allScenes;
@@ -236,6 +256,8 @@ export function StudioGallery() {
                       <img
                         src={item.src}
                         alt={item.alt}
+                        width={400}
+                        height={500}
                         loading="lazy"
                         decoding="async"
                         className="h-full w-full bg-zinc-900 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"

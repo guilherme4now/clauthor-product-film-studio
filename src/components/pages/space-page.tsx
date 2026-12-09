@@ -130,7 +130,7 @@ const KnowledgeLibraryPanel = lazy(() =>
   import('@/components/space/knowledge-library-panel').then((m) => ({ default: m.KnowledgeLibraryPanel }))
 );
 const ProposalsWorkspace = lazy(() =>
-  import('@/routes/propostas').then((m) => ({ default: m.ProposalsWorkspace }))
+  import('@/components/proposals/proposals-workspace').then((m) => ({ default: m.ProposalsWorkspace }))
 );
 
 type View =

@@ -1,3 +1,4 @@
+import '@/styles/workspace.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Clapperboard, LoaderCircle, Save, Sliders, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';

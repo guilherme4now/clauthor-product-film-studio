@@ -1,4 +1,4 @@
-
+import '@/styles/workspace.css';
 import Image from '@/lib/next-compat/image';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, Eye, EyeOff, Loader2, LockKeyhole, MessageCircle, Sparkles } from 'lucide-react';

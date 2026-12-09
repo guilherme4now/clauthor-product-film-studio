@@ -285,10 +285,13 @@ export function OutcomeHero() {
             className="relative mx-auto overflow-hidden rounded-[28px] border border-black/10 bg-[#000000] px-4 pt-6 shadow-[0_36px_100px_-28px_rgba(17,17,17,0.36)] sm:px-10 sm:pt-10"
           >
             <img
-              src="/images/clauthor-hero-squad.png"
+              src="/images/clauthor-hero-squad.webp"
               alt="CLauthor — Equipe de agentes de IA"
+              width={1024}
+              height={574}
               className="mx-auto block h-auto w-full max-w-[760px] object-contain"
               loading="eager"
+              fetchPriority="high"
               decoding="async"
             />
           </motion.div>
