@@ -42,6 +42,7 @@ export type FailoverChatResult =
 
 export const DEFAULT_GEMINI_IMAGE_MODELS = [
   'gemini-3-pro-image-preview',
+  'gemini-nano-banana-2.1',
   'gemini-3.1-flash-image-preview',
   'gemini-2.5-flash-image',
 ] as const;
@@ -312,6 +313,7 @@ async function tryLovableImage(
 
   const lovableModels = [
     'google/gemini-3-pro-image',
+    'google/gemini-3.1-flash-image',
     'google/gemini-3.1-flash-lite-image',
     'google/gemini-2.5-flash-image',
   ] as const;
@@ -332,7 +334,7 @@ async function tryLovableImage(
   for (const model of lovableModels) {
     try {
       const res =
-        model === 'google/gemini-3-pro-image'
+        model === 'google/gemini-3-pro-image' || model === 'google/gemini-3.1-flash-image'
           ? await generateImage({
               model,
               messages: [{ role: 'user', content: userContent }],
@@ -434,7 +436,7 @@ async function tryGoogleGeminiDirectImage(
                 ? {
                     responseModalities: ['IMAGE', 'TEXT'],
                     imageConfig:
-                      model === 'gemini-3-pro-image-preview'
+                      model === 'gemini-3-pro-image-preview' || model === 'gemini-nano-banana-2.1'
                         ? { aspectRatio, imageSize: '2K' }
                         : { aspectRatio },
                   }
