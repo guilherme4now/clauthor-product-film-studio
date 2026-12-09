@@ -5031,14 +5031,15 @@
 }
 
 .seas-fmt-dl-btn:hover {
-  border-color: var(--border-2);
-  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
 }
 
 .seas-fmt-dl-btn.is-primary {
-  border-color: rgba(225, 29, 72, 0.5);
-  background: rgba(225, 29, 72, 0.14);
-  color: #ffffff;
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #09090b;
 }
 
 .seas-scene-card.is-in-pack {

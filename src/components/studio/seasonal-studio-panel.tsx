@@ -2789,10 +2789,6 @@ export function SeasonalStudioPanel({
                                   })
                                 }
                                 title="Publicar agora ou agendar nas redes sociais via Postiz (Instagram, TikTok, LinkedIn, YouTube, X, Threads, Pinterest)"
-                                style={{
-                                  borderColor: 'rgba(139, 92, 246, 0.45)',
-                                  color: '#ddd6fe',
-                                }}
                               >
                                 <CalendarClock size={11} />
                                 Agendar (Postiz)
@@ -2806,22 +2802,22 @@ export function SeasonalStudioPanel({
                           <div
                             className="seas-cinema-downloads-block"
                             style={{
-                              border: '1px solid rgba(52, 211, 153, 0.28)',
-                              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(255, 255, 255, 0.02))',
+                              border: '1px solid rgba(255, 255, 255, 0.08)',
+                              background: 'rgba(255, 255, 255, 0.02)',
                               borderRadius: 14,
-                              padding: 12,
+                              padding: 14,
                             }}
                           >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                              <span className="seas-step-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                                <Film size={12} color="#34d399" /> VÍDEO NATALINO ANIMADO · GRÁTIS (0 CRÉDITOS)
+                              <span className="seas-step-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, color: '#f4f4f5' }}>
+                                <Film size={12} color="#a1a1aa" /> VÍDEO ANIMADO · GRÁTIS
                               </span>
-                              <span style={{ fontSize: 11, color: '#6ee7b7', fontWeight: 600 }}>
-                                Neve + Brilhos + Zoom 9:16
+                              <span style={{ fontSize: 11, color: '#71717a', fontWeight: 500 }}>
+                                9:16 · 0 créditos
                               </span>
                             </div>
 
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
                               {(
                                 [
                                   { id: 'snow-gold', label: 'Neve + Brilhos Dourados' },
@@ -2840,7 +2836,7 @@ export function SeasonalStudioPanel({
                               ))}
                             </div>
 
-                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                               <button
                                 type="button"
                                 className="ds-btn ds-btn-primary ds-btn-sm"
@@ -2907,17 +2903,17 @@ export function SeasonalStudioPanel({
                         <div
                           className="seas-cinema-downloads-block"
                           style={{
-                            border: '1px solid rgba(225, 29, 72, 0.25)',
-                            background: 'linear-gradient(135deg, rgba(225, 29, 72, 0.08), rgba(255, 255, 255, 0.02))',
+                            border: '1px solid rgba(255, 255, 255, 0.08)',
+                            background: 'rgba(255, 255, 255, 0.02)',
                             borderRadius: 14,
-                            padding: 12,
+                            padding: 14,
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                            <span className="seas-step-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                              <Video size={12} color="#e11d48" /> TRANSFORMAR ESTA FOTO EM VÍDEO ANIMADO
+                            <span className="seas-step-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, color: '#f4f4f5' }}>
+                              <Video size={12} color="#a1a1aa" /> VÍDEO IA EM MOVIMENTO
                             </span>
-                            <span style={{ fontSize: 11, opacity: 0.78 }}>
+                            <span style={{ fontSize: 11, color: '#71717a' }}>
                               {videoCredits.isAdmin
                                 ? 'Admin · livre'
                                 : videoCredits.loaded
