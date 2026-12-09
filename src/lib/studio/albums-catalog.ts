@@ -102,31 +102,31 @@ export function buildDefaultSwapPrompt(input: {
 
   if (input.subjectType === 'mulher') {
     return [
-      `Replace ONLY the placeholder woman in Image 1 with the EXACT woman from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
-      'Preserve 100% of her real face, bone structure, age, skin tone, exact natural eye color, teeth/smile, expression, hair, height proportions and real physical build (biotipo), tailoring Image 1’s outfit naturally onto her real body.',
-      'Match her skin tone, lighting direction, color temperature, soft shadows and highlights 1:1 with Image 1’s environment so she belongs completely in the scene in ultra-sharp 8K full-frame 85mm studio quality.',
+      `Completely erase the placeholder woman in Image 1 and re-photograph the EXACT real woman from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Preserve 100% of her real face, bone structure, facial traits, nose, mouth, lips, natural smile/teeth, exact natural eye color, natural eyebrow shape/thickness, natural eyelash length, hair color/length/texture, hands/fingers, age, skin tone, real body WEIGHT (peso), real HEIGHT (altura), and full BODY silhouette — ZERO AI beautification, ZERO slimming, ZERO head-swap onto a thin template body; tailor Image 1’s outfit naturally around her real body.',
+      'Match her face, hands, skin tone, lighting direction, color temperature, soft shadows and highlights 1:1 with Image 1’s environment in ultra-sharp 8K full-frame 85mm studio quality.',
     ].join(' ');
   }
 
   if (input.subjectType === 'homem') {
     return [
-      `Replace ONLY the placeholder man in Image 1 with the EXACT man from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
-      'Preserve 100% of his real face, bone structure, jawline, age, skin tone, exact natural eye color, teeth/smile, expression, hair, beard/stubble (or clean-shaven), height proportions and real physical build (biotipo), tailoring Image 1’s outfit naturally onto his real body.',
-      'Match his face, skin, hair, and beard 1:1 to Image 1’s exact color temperature, directional key light, soft fill shadows and contrast curve in ultra-sharp 8K full-frame 85mm studio quality.',
+      `Completely erase the placeholder man in Image 1 and re-photograph the EXACT real man from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Preserve 100% of his real face, bone structure, facial traits, jawline, nose, mouth, lips, natural smile/teeth, exact natural eye color, natural eyebrows, eyelashes, hair, beard/stubble (or clean-shaven), hands/fingers, age, skin tone, real body WEIGHT (peso), real HEIGHT (altura), and full BODY silhouette — ZERO slimming, ZERO head-swap onto a different template body; tailor Image 1’s outfit naturally around his real body.',
+      'Match his face, hands, skin, hair, and beard 1:1 to Image 1’s exact color temperature, directional key light, soft fill shadows and contrast curve in ultra-sharp 8K full-frame 85mm studio quality.',
     ].join(' ');
   }
 
   if (input.subjectType === 'bebe') {
     return [
-      `Replace ONLY the placeholder baby in Image 1 with the EXACT baby from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
-      'Preserve 100% of the baby’s real face, age/size, chubby cheeks, exact natural eye color, smile/teeth, warm skin tone and exact hair length/curl texture.',
-      'Harmonize the baby’s skin and hair seamlessly into Image 1’s exact warm studio lighting, color grading and soft shadows in ultra-sharp 8K photographic quality.',
+      `Completely erase the placeholder baby in Image 1 and re-photograph the EXACT real baby from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+      'Preserve 100% of the baby’s real face, age/size/weight, chubby cheeks, tiny hands, nose, mouth, exact natural eye color, eyebrows, eyelashes, smile/teeth, warm skin tone and exact hair length/curl texture.',
+      'Harmonize the baby’s skin, hands, and hair seamlessly into Image 1’s exact warm studio lighting, color grading and soft shadows in ultra-sharp 8K photographic quality.',
     ].join(' ');
   }
 
   return [
-    `Replace ONLY the placeholder people/family in Image 1 with the EXACT people from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
-    'Preserve every person’s real face, exact eye color, natural teeth/smile, expression, hair, age, height proportions and physical build (biotipo), harmonizing skin tones, directional lighting and color grading 1:1 with Image 1 in ultra-sharp 8K studio quality.',
+    `Completely erase the placeholder people/family in Image 1 and re-photograph the EXACT real people from Image 2 inside this scene: ${sceneContext}${themeLabel}.`,
+    'Preserve every person’s exact face, nose, mouth, natural smile/teeth, eye color, eyebrows, eyelashes, hair, hands, age, real body weight, height proportions and physical build (biotipo) with zero beautification or slimming, harmonizing skin tones, directional lighting and color grading 1:1 with Image 1 in ultra-sharp 8K studio quality.',
   ].join(' ');
 }
 
@@ -1612,6 +1612,20 @@ export const BUILTIN_NATAL_SCENES: StudioAlbumScene[] = [
   }),
 ];
 
+const RETIRED_BUILTIN_SCENE_IDS = new Set<string>([
+  'natal-homem-globo-neve',
+  'natal-homem-enfeite-arvore',
+  'natal-mulher-grade-16-poses',
+  'natal-mulher-enfeite-galho-arvore',
+  'natal-mulher-miniatura-na-mao',
+  'natal-mulher-clones-arvore-azul',
+  'natal-mulher-dentro-globo-neve',
+]);
+
+const ACTIVE_BUILTIN_NATAL_SCENES = BUILTIN_NATAL_SCENES.filter(
+  (scene) => !RETIRED_BUILTIN_SCENE_IDS.has(scene.id),
+);
+
 export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
   {
     id: PET_ALBUM_ID,
@@ -1642,14 +1656,14 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     showInChat: true,
     isPublished: true,
     isBuiltIn: true,
-    scenes: BUILTIN_NATAL_SCENES,
+    scenes: ACTIVE_BUILTIN_NATAL_SCENES,
     updatedAt: '2026-12-07T00:00:00.000Z',
   },
   {
     id: 'album-natal-homem',
     slug: 'homem-no-natal',
     title: 'Homem no Natal',
-    subtitle: 'Ensaio masculino editorial e divertido: Alpes, Papai Noel, Grinch, Globo de Neve e Lareira',
+    subtitle: 'Ensaio masculino editorial e divertido: Alpes, Papai Noel, Grinch, Estúdio e Lareira',
     theme: 'Natal · Homem',
     badge: '2K Novo',
     subjectType: 'homem',
@@ -1658,7 +1672,7 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     showInChat: true,
     isPublished: true,
     isBuiltIn: true,
-    scenes: BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'homem'),
+    scenes: ACTIVE_BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'homem'),
     updatedAt: '2026-12-07T00:00:00.000Z',
   },
   {
@@ -1674,7 +1688,7 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     showInChat: true,
     isPublished: true,
     isBuiltIn: true,
-    scenes: BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'mulher'),
+    scenes: ACTIVE_BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'mulher'),
     updatedAt: '2026-12-07T00:00:00.000Z',
   },
   {
@@ -1690,7 +1704,7 @@ export const BUILTIN_STUDIO_ALBUMS: StudioAlbum[] = [
     showInChat: true,
     isPublished: true,
     isBuiltIn: true,
-    scenes: BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'bebe'),
+    scenes: ACTIVE_BUILTIN_NATAL_SCENES.filter((s) => s.subjectType === 'bebe'),
     updatedAt: '2026-12-07T00:00:00.000Z',
   },
   {
@@ -1744,11 +1758,6 @@ function deduplicateScenes(scenes: StudioAlbumScene[]): StudioAlbumScene[] {
  * Merges built-in albums with admin-stored overrides, newly uploaded scenes, custom albums, and deletions.
  * Admin-added scenes appear first in built-in albums so new uploads are immediately visible.
  */
-const RETIRED_BUILTIN_SCENE_IDS = new Set<string>([
-  'natal-homem-globo-neve',
-  'natal-homem-enfeite-arvore',
-]);
-
 export function mergeStudioAlbums(
   store: StudioAlbumsStore | null | undefined,
   builtIns: StudioAlbum[] = BUILTIN_STUDIO_ALBUMS,

@@ -32,43 +32,52 @@ const sceneSwapSchema = z.object({
 });
 
 const UNIVERSAL_HUMAN_BIOMETRIC_LOCK =
-  'MASTER BIOMETRIC & ANATOMICAL PRESERVATION (100% NON-NEGOTIABLE ACROSS EVERY SHOT — CLOSE-UP, MEDIUM & FULL-BODY): ' +
-  '(1) FACE & TRAITS: Preserve the EXACT real person from Image 1 — identical skull/bone structure, forehead, cheekbones, nose bridge/tip/nostrils, ears, jawline, chin, facial asymmetry, natural age, skin tone, freckles/moles, and micro-texture. ' +
-  '(2) EYES & EYE COLOR: Preserve the EXACT eye shape, eyelid fold, eyebrows, eyelashes, AND EXACT NATURAL IRIS/EYE COLOR from Image 1 (NEVER shift brown eyes to blue/green or alter eye color/size). ' +
-  '(3) TEETH, LIPS & EXPRESSION: Preserve exact lip fullness, natural teeth shape/alignment/smile (NEVER invent generic porcelain veneers or alter their natural smile), and authentic micro-expression. ' +
-  '(4) HAIR & BEARD: Preserve exact hairline, hair length, curl/wave texture, volume, color, and exact beard/mustache/stubble density & shape (or clean-shaven if clean-shaven in Image 1). ' +
-  '(5) HEIGHT, PHYSICAL BUILD & BIOTIPO: Strictly preserve the customer’s real height proportions, physical build (porte físico: slim, athletic, muscular, broad-shouldered, stocky, curvy, or plus-size), biotipo, neck thickness, shoulder breadth, chest/torso/arm proportions, and natural head-to-body scale from Image 1 — tailor and refit Image 2’s outfit naturally onto THEIR real body instead of pasting their head onto the template model’s body. ' +
-  '(6) STUDIO RELIGHTING & CLOSE-UP DETAIL: Relight skin, eyes, teeth, hair, and wardrobe seamlessly with the exact directional key light, soft fill shadows, rim light, and ambient color bounce of Image 2; render optically true 85mm full-frame close-up microdetail (natural skin pores, realistic eye catchlights, crisp hair strands, zero plastic AI smoothing, zero pasted-on cut-out edges).';
+  'MASTER 13-POINT ANATOMICAL & ZERO-BEAUTIFICATION BIOMETRIC LOCK (100% NON-NEGOTIABLE — CLOSE-UP, MEDIUM & FULL-BODY): ' +
+  'CRITICAL ANTI-HEAD-SWAP RULE: NEVER paste Image 1’s head onto Image 2’s template model body. Completely ERASE the template person’s face, hair, hands, weight, height, and body from Image 2 and re-photograph the EXACT REAL PERSON from Image 1 inside Image 2’s set, wearing a tailored version of Image 2’s outfit fitted to THEIR real body. ' +
+  '(1) FACE & TRAITS (ROSTO E TRAÇOS): Preserve 100% of the exact skull/bone structure, face width/roundness, forehead, cheekbones, cheeks, jawline, chin, natural facial asymmetry, age, skin tone, freckles/moles, and authentic skin micro-texture from Image 1. ZERO AI beautification, ZERO face slimming, ZERO Instagram filter, ZERO invented heavy makeup not present in Image 1. ' +
+  '(2) NOSE (NARIZ): Preserve the EXACT nose bridge width/height, dorsal contour, nasal tip shape/width, and nostrils from Image 1 — NEVER narrow, slim, shorten, or lift the nose. ' +
+  '(3) EYES, EYEBROWS & EYELASHES (OLHOS, SOBRANCELHAS E CÍLIOS): Preserve the EXACT eye shape, eye size, eyelid crease/hood, eye spacing, AND EXACT natural iris/eye color from Image 1 (NEVER shift iris color or enlarge eyes). Strictly preserve the EXACT natural eyebrow shape, thickness, arch, density, and hair direction (NEVER pluck/thin/re-arch into generic model brows) AND the EXACT natural eyelash length & volume (NEVER add heavy fake mascara or false eyelashes not shown in Image 1). ' +
+  '(4) MOUTH, LIPS & SMILE (BOCA, LÁBIOS E SORRISO): Preserve the EXACT upper/lower lip shape, lip fullness, Cupid’s bow, mouth width, smile lines, and natural teeth shape/size/alignment from Image 1 — NEVER plump lips, NEVER invent porcelain veneers, and NEVER force an artificial exaggerated grin or duck-face pout that changes their real mouth and smile. ' +
+  '(5) HAIR & BEARD (CABELO E BARBA): Preserve the EXACT hair color, root tone, hairline, parting, length, straight/wavy/curly/coily texture, volume, and styling from Image 1 (NEVER replace with generic long flowing stock-model hair) and exact beard/stubble density (or clean-shaven if clean-shaven in Image 1). ' +
+  '(6) WEIGHT, HEIGHT & REAL BODY (PESO, ALTURA E CORPO): Strictly preserve the customer’s REAL body weight (peso), real height proportions (altura), body mass, neck thickness, shoulder breadth, bust/chest, torso, waist, hips, tummy, upper arms, forearms, and thighs from Image 1 — ZERO slimming, ZERO weight loss, ZERO swapping onto a skinny editorial model body! Drape and tailor Image 2’s outfit naturally around THEIR exact weight and body silhouette. ' +
+  '(7) HANDS, WRISTS & FINGERS (MÃOS): Render anatomically accurate human hands (5 natural fingers per hand, natural joints and nail style) matching the customer’s EXACT skin tone, hand fullness/weight, finger proportions, and wrist thickness from Image 1 — NEVER leave skinny or mismatched template model hands from Image 2.';
 
 const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet', string> = {
   produto:
     'CROSS-CATEGORY PRODUCT REPLACEMENT & PROP CLEANUP: Replace the placeholder product in the Scene Template with the EXACT product from the Customer Photo. Keep the studio set, background, lighting, pedestal, snow, ornaments, pine branches, ribbons, and camera angle from the Scene Template, BUT COMPLETELY REMOVE the old placeholder product AND any niche-specific secondary props that do not belong to the customer’s product. Preserve 100% of the customer product’s exact label, typography, logo, shape, colors, packaging, material reflections, and true physical scale with realistic contact shadows.',
   mulher:
-    `${UNIVERSAL_HUMAN_BIOMETRIC_LOCK} IMAGE ROLES: Image 1 is the REAL CUSTOMER WOMAN; Image 2 is ONLY the studio set, lighting, framing, and outfit reference — COMPLETELY ERASE the template woman’s face, eyes, teeth, hair, height, and body build from Image 2. NEVER alter or replace secondary characters (Santa Claus, Grinch, elves, snowmen).`,
+    `${UNIVERSAL_HUMAN_BIOMETRIC_LOCK} IMAGE ROLES: Image 1 is the REAL CUSTOMER WOMAN; Image 2 is ONLY the studio set, lighting, framing, and outfit reference — COMPLETELY ERASE the template woman’s face, nose, mouth, smile, eyes, eyebrows, eyelashes, hair, hands, weight, height, and body build from Image 2. ZERO glamourization, ZERO body slimming, ZERO model-face morphing. NEVER alter or replace secondary characters (Santa Claus, Grinch, elves, snowmen, pets).`,
   homem:
-    `${UNIVERSAL_HUMAN_BIOMETRIC_LOCK} IMAGE ROLES: Image 1 is the REAL CUSTOMER MAN; Image 2 is ONLY the studio set, lighting, framing, and outfit reference — COMPLETELY ERASE the template man’s face, eyes, teeth, beard, hair, height, and body build from Image 2. NEVER replace or merge his face onto Santa Claus, the Grinch, elves, snowmen, or any secondary character.`,
+    `${UNIVERSAL_HUMAN_BIOMETRIC_LOCK} IMAGE ROLES: Image 1 is the REAL CUSTOMER MAN; Image 2 is ONLY the studio set, lighting, framing, and outfit reference — COMPLETELY ERASE the template man’s face, nose, mouth, smile, eyes, eyebrows, eyelashes, beard, hair, hands, weight, height, and body build from Image 2. ZERO body slimming or model-face morphing. NEVER replace or merge his face onto Santa Claus, the Grinch, elves, snowmen, or any secondary character.`,
   familia:
-    `${UNIVERSAL_HUMAN_BIOMETRIC_LOCK} IMAGE ROLES: Image 1 is the REAL CUSTOMER FAMILY; Image 2 is ONLY the set, lighting, and festive styling reference. Reproduce every person from Image 1 with 100% biometric, height, biotipo, eye-color, teeth, and expression fidelity, naturally relit by Image 2’s studio lighting.`,
+    `${UNIVERSAL_HUMAN_BIOMETRIC_LOCK} IMAGE ROLES: Image 1 is the REAL CUSTOMER FAMILY; Image 2 is ONLY the set, lighting, and festive styling reference. Reproduce every person from Image 1 with 100% facial, nose, mouth, smile, eyebrow, eyelash, hair, hand, weight, height, and body fidelity, naturally relit by Image 2’s studio lighting.`,
   bebe:
-    `${UNIVERSAL_HUMAN_BIOMETRIC_LOCK} BABY SPECIFICS: Image 1 is the REAL CUSTOMER BABY; Image 2 is ONLY the set, props, lighting, and festive styling reference — COMPLETELY ERASE the template baby from Image 2. Preserve the baby’s exact age/size, chubby cheeks, eye color, smile/teeth, exact warm skin tone, and EXACT hair (length, curl pattern, volume — NEVER shorten curly/afro hair).`,
+    `${UNIVERSAL_HUMAN_BIOMETRIC_LOCK} BABY SPECIFICS: Image 1 is the REAL CUSTOMER BABY; Image 2 is ONLY the set, props, lighting, and festive styling reference — COMPLETELY ERASE the template baby from Image 2. Preserve the baby’s exact age/size/weight, chubby cheeks, tiny hands, nose, mouth, eye color, eyebrows, eyelashes, smile/teeth, exact warm skin tone, and EXACT hair (length, curl pattern, volume — NEVER shorten curly/afro hair).`,
   pet:
-    'ABSOLUTE 1:1 PET IDENTITY, SIZE & RELIGHTING LOCK: Image 1 is the REAL CUSTOMER PET (dog or cat). Image 2 is ONLY the set, lighting, and festive prop reference — COMPLETELY ERASE the template pet from Image 2. Reproduce 100% of the exact pet from Image 1: exact species, breed, coat colors, fur length/texture, facial markings, exact eye color & shape, ear shape, snout/whiskers, real body size/build (porte físico), and authentic expression. Relight its fur and eyes naturally with Image 2’s studio lighting and shadows.',
+    'ABSOLUTE 1:1 PET IDENTITY, SIZE & RELIGHTING LOCK: Image 1 is the REAL CUSTOMER PET (dog or cat). Image 2 is ONLY the set, lighting, and festive prop reference — COMPLETELY ERASE the template pet from Image 2. Reproduce 100% of the exact pet from Image 1: exact species, breed, coat colors, fur length/texture, facial markings, exact eye color & shape, ear shape, snout/whiskers, paws, real body weight/size/build (porte físico), and authentic expression. Relight its fur and eyes naturally with Image 2’s studio lighting and shadows.',
 };
 
 /**
  * Built-in & Admin-uploaded swapPrompts may reference "Image 1" as the scene template
  * and "Image 2" as the customer photo (or omit image numbers entirely).
  * When we pass the Customer Photo FIRST (Image 1) for people/pets so Gemini anchors
- * biometric identity, height & biotipo first, we safely remap those references.
+ * biometric identity, weight, height, hands & facial traits first, we remap references
+ * AND strip any template hairstyle/expression wording that could override Image 1.
  */
 function adaptScenePromptForSubjectFirst(rawPrompt: string): string {
-  if (!/\bImage\s*[12]\b/i.test(rawPrompt)) {
-    return `${rawPrompt} Place the EXACT customer from Image 1 into this scene from Image 2.`;
+  const cleaned = rawPrompt
+    .replace(/\bflowing hair\b/gi, 'the exact real hair from Image 2')
+    .replace(/\bplayful kiss-face pose\b/gi, 'natural relaxed portrait pose')
+    .replace(/\bwith a cute playful pout\b/gi, 'with their natural expression from Image 2')
+    .replace(/\b(?:warm radiant smile|radiant smile|bright smile|laughing smile|warm laugh)\b/gi, 'their natural expression/smile from Image 2');
+
+  if (!/\bImage\s*[12]\b/i.test(cleaned)) {
+    return `${cleaned} Completely erase the template person in Image 2 and re-photograph the EXACT real customer from Image 1 (preserving their exact face, nose, mouth, smile, eyes, eyebrows, eyelashes, hair, hands, weight, height, and body) inside Image 2’s set and lighting.`;
   }
-  if (/Image\s*1\s*\(the real customer\)/i.test(rawPrompt)) {
-    return rawPrompt;
+  if (/Image\s*1\s*\(the real customer\)/i.test(cleaned)) {
+    return cleaned;
   }
-  return rawPrompt
+  return cleaned
     .replace(/\bImage\s*1\b/gi, '__SCENE_TEMPLATE__')
     .replace(/\bImage\s*2\b/gi, 'Image 1 (the real customer)')
     .replace(/__SCENE_TEMPLATE__/g, 'Image 2 (the scene template)');
@@ -270,13 +279,20 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       : 'PREVIEW WATERMARK (UNPAID ACCOUNT): Place ONE small, clean, semi-transparent white label reading "CLAUTHOR PRÉVIA" ONLY in the bottom-right margin (at ~35% opacity). CRITICAL: NEVER place watermark text over the subject’s face, eyes, hair, or main lighting area.';
 
     const serverSceneMeta = data.sceneId ? SERVER_BUILTIN_SCENE_PROMPTS.get(data.sceneId) : undefined;
+    const validCategories = ['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet'] as const;
+    type EffectiveCategory = (typeof validCategories)[number];
+    const effectiveCategory: EffectiveCategory =
+      serverSceneMeta?.subjectType && (validCategories as readonly string[]).includes(serverSceneMeta.subjectType)
+        ? (serverSceneMeta.subjectType as EffectiveCategory)
+        : data.subjectCategory;
+
     const rawScenePrompt =
       serverSceneMeta?.swapPrompt ||
       data.scenePrompt?.trim() ||
       `Place the exact subject from Image 2 into the studio scene and lighting of "${data.sceneTitle}" from Image 1.`;
 
-    const isBabyScene = serverSceneMeta?.subjectType === 'bebe' || data.subjectCategory === 'bebe';
-    const isSubjectFirst = data.subjectCategory !== 'produto';
+    const isBabyScene = effectiveCategory === 'bebe';
+    const isSubjectFirst = effectiveCategory !== 'produto';
 
     const resolvedScenePrompt = isSubjectFirst
       ? adaptScenePromptForSubjectFirst(rawScenePrompt)
@@ -284,24 +300,24 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
     const babyGenderDirective = isBabyScene
       ? data.babyGender === 'menino'
-        ? 'STRICT BABY BOY ADAPTATION: The baby in Image 1 is a BABY BOY. Completely remove any hair bows, headbands, frills or dresses from Image 2 and dress the baby boy in a charming matching Christmas baby boy outfit (such as a red/cream knit romper, velvet overalls or festive collared shirt/suspenders and optional Santa beanie), while keeping 100% of the baby boy’s real face and hair from Image 1.'
+        ? 'STRICT BABY BOY ADAPTATION: The baby in Image 1 is a BABY BOY. Completely remove any hair bows, headbands, frills or dresses from Image 2 and dress the baby boy in a charming matching Christmas baby boy outfit (such as a red/cream knit romper, velvet overalls or festive collared shirt/suspenders and optional Santa beanie), while keeping 100% of the baby boy’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
         : data.babyGender === 'menina'
-          ? 'STRICT BABY GIRL ADAPTATION: The baby in Image 1 is a BABY GIRL. Style the baby girl naturally in a charming festive Christmas outfit while keeping 100% of the baby girl’s real face and hair from Image 1.'
-          : 'STRICT BABY GENDER RESPECT: Detect the real gender of the baby in Image 1 and strictly adapt the holiday outfit, headwear and accessories from Image 2 to match that baby’s gender while keeping 100% of the baby’s real face and hair from Image 1.'
+          ? 'STRICT BABY GIRL ADAPTATION: The baby in Image 1 is a BABY GIRL. Style the baby girl naturally in a charming festive Christmas outfit while keeping 100% of the baby girl’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
+          : 'STRICT BABY GENDER RESPECT: Detect the real gender of the baby in Image 1 and strictly adapt the holiday outfit, headwear and accessories from Image 2 to match that baby’s gender while keeping 100% of the baby’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
       : '';
 
     const prompt = [
-      'You are a world-class editorial portrait photographer, studio lighting director, and biometric identity specialist.',
+      'You are a world-class editorial portrait photographer, studio lighting director, and forensic biometric identity specialist.',
       isSubjectFirst
-        ? `PRIMARY SUBJECT (IMAGE 1): The real customer shown in Image 1. Their exact face, identity, age, skin tone, hair/beard, and REAL BODY BUILD (biotipo & head-to-shoulder proportions) MUST remain 100% recognizable and faithful.`
+        ? `PRIMARY SUBJECT (IMAGE 1 — ABSOLUTE SOURCE OF TRUTH): The REAL customer shown in Image 1. You MUST reproduce 100% of their exact face, facial traits, nose, mouth, lips, natural smile/teeth, eyes & iris color, eyebrows, eyelashes, hair/beard, hands & fingers, real body WEIGHT (peso), real HEIGHT (altura), and full BODY silhouette from Image 1 with ZERO beautification and ZERO slimming.`
         : `SCENE TEMPLATE (IMAGE 1): "${data.sceneTitle}". Keep its studio set, lighting, and camera angle, removing the old placeholder product.`,
       isSubjectFirst
-        ? `TARGET STUDIO SET & LIGHTING (IMAGE 2): "${data.sceneTitle}". Borrow ONLY the set, Christmas props, camera framing, studio lighting direction, color grading, and outfit style from Image 2 — completely discarding the template person/pet from Image 2.`
+        ? `TARGET STUDIO SET & LIGHTING (IMAGE 2 — SET & OUTFIT REFERENCE ONLY): "${data.sceneTitle}". Completely ERASE the template person/pet (their face, hair, hands, skinny body, weight, height, and pose silhouette) from Image 2. Borrow ONLY the studio set, Christmas props, lighting direction, color grading, and outfit design, tailored naturally onto Image 1’s real body.`
         : `REAL CUSTOMER PRODUCT (IMAGE 2): Copy this exact product, label, typography, logo, shape, and materials 1:1 into Image 1.`,
+      CATEGORY_DIRECTIVE[effectiveCategory],
       `Scene art direction: ${resolvedScenePrompt}`,
       babyGenderDirective,
-      CATEGORY_DIRECTIVE[data.subjectCategory],
-      '8K SCENE COLOR & LIGHT HARMONIZATION (MANDATORY — WORKS FOR EVERY BUILT-IN AND FUTURE UPLOADED SCENE): Match the subject’s face, neck, hands, hair, beard, eyes, teeth, and clothing 1:1 to the EXACT color temperature (Kelvin), ambient color cast/tint (warm tungsten/firelight, cool winter snow, emerald studio strobe, crimson editorial key, golden hour, etc.), directional key light angle, shadow density, specular highlights, rim light, film grain, and exposure/contrast curve of the Scene Template. The face and skin MUST live inside the exact same light and color space as the scene — NEVER brighter, colder, warmer, or flatter than the background, with ZERO cut-out or pasted-on look. Render in ultra-sharp 8K full-frame 85mm f/2.0 editorial studio clarity (razor-sharp iris & natural catchlights, realistic skin pores and subsurface scattering, individual hair/beard strands, true fabric texture, zero plastic AI smoothing).',
+      '8K SCENE COLOR & LIGHT HARMONIZATION (MANDATORY — WORKS FOR EVERY BUILT-IN AND FUTURE UPLOADED SCENE): Match the subject’s face, neck, hands, arms, hair, beard, eyes, teeth, and clothing 1:1 to the EXACT color temperature (Kelvin), ambient color cast/tint (warm tungsten/firelight, cool winter snow, emerald studio strobe, crimson editorial key, golden hour, etc.), directional key light angle, shadow density, specular highlights, rim light, film grain, and exposure/contrast curve of the Scene Template. The face, hands, and skin MUST live inside the exact same light and color space as the scene — NEVER brighter, colder, warmer, or flatter than the background, with ZERO cut-out or pasted-on look. Render in ultra-sharp 8K full-frame 85mm f/2.0 editorial studio clarity (razor-sharp iris & natural catchlights, realistic eyebrows/eyelashes, natural skin pores and subsurface scattering, individual hair strands, realistic 5-finger hands matching Image 1’s skin tone and fullness, true fabric texture, zero plastic AI smoothing).',
       UNIVERSAL_PHOTOREALISM_DIRECTIVE,
       `ASPECT RATIO: Output MUST natively fill ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}) edge-to-edge without black bars or borders. ${formatSpec.promptDirective}`,
       data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
@@ -311,10 +327,10 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       .join('\n\n');
 
     const isPersonCategory =
-      data.subjectCategory === 'bebe' ||
-      data.subjectCategory === 'mulher' ||
-      data.subjectCategory === 'homem' ||
-      data.subjectCategory === 'familia';
+      effectiveCategory === 'bebe' ||
+      effectiveCategory === 'mulher' ||
+      effectiveCategory === 'homem' ||
+      effectiveCategory === 'familia';
 
     const referenceImageDataUrls = isSubjectFirst
       ? [subjectDataUrl, sceneDataUrl]
@@ -322,12 +338,12 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
     const referenceImageLabels = isPersonCategory
       ? [
-          '=== IMAGE 1 (PRIMARY IDENTITY & BIOTIPO ANCHOR): REAL CUSTOMER PHOTO — PRESERVE THIS EXACT FACE, EYES, NOSE, JAWLINE, HAIR, BEARD, SKIN TONE, AGE AND REAL BODY BUILD (BIOTIPO) 100% ===',
-          '=== IMAGE 2 (SET, LIGHTING & OUTFIT TEMPLATE ONLY): COMPLETELY ERASE THE TEMPLATE PERSON’S FACE AND BODY BUILD — KEEP ONLY THE STUDIO SET, PROPS, LIGHTING AND OUTFIT STYLE REFITTED TO IMAGE 1 ===',
+          '=== IMAGE 1 (ABSOLUTE IDENTITY, FACE, HANDS & BODY ANCHOR): REAL CUSTOMER PHOTO — PRESERVE 100% OF THIS EXACT FACE, NOSE, MOUTH, SMILE, EYES, EYEBROWS, EYELASHES, HAIR, HANDS, WEIGHT (PESO), HEIGHT (ALTURA), AND REAL BODY (CORPO) — ZERO BEAUTIFICATION, ZERO SLIMMING ===',
+          '=== IMAGE 2 (STUDIO SET, LIGHTING & OUTFIT DESIGN ONLY): COMPLETELY ERASE THE TEMPLATE PERSON’S FACE, HAIR, HANDS, WEIGHT & BODY — RE-PHOTOGRAPH IMAGE 1’S REAL PERSON INSIDE THIS SET WITH THIS OUTFIT TAILORED TO IMAGE 1’S REAL BODY ===',
         ]
-      : data.subjectCategory === 'pet'
+      : effectiveCategory === 'pet'
         ? [
-            '=== IMAGE 1 (PRIMARY PET IDENTITY ANCHOR): REAL CUSTOMER PET — PRESERVE THIS EXACT SPECIES, BREED, COAT, FACE, EYES, EARS AND BODY SIZE 100% ===',
+            '=== IMAGE 1 (PRIMARY PET IDENTITY ANCHOR): REAL CUSTOMER PET — PRESERVE THIS EXACT SPECIES, BREED, COAT, FACE, EYES, EARS, PAWS AND BODY WEIGHT/SIZE 100% ===',
             '=== IMAGE 2 (SET & LIGHTING TEMPLATE ONLY): ERASE THE TEMPLATE PET — KEEP ONLY THE STUDIO SET, PROPS AND LIGHTING ===',
           ]
         : [

@@ -69,7 +69,7 @@ describe('Multi-Provider AI Failover & 1000-User Scale Shields', () => {
     });
     expect(imgNoKey[0]).toBe('lovable');
 
-    expect(DEFAULT_GEMINI_IMAGE_MODELS).toContain('gemini-nano-banana-2.1');
+    expect(DEFAULT_GEMINI_IMAGE_MODELS[0]).toBe('gemini-3-pro-image-preview');
     expect(DEFAULT_GEMINI_IMAGE_MODELS).toContain('gemini-2.5-flash-image');
     expect(DEFAULT_GEMINI_TEXT_MODELS).toContain('gemini-2.5-flash');
     expect(DEFAULT_GEMINI_TEXT_MODELS).toContain('gemini-2.5-flash-lite');

@@ -41,10 +41,9 @@ export type FailoverChatResult =
   | { ok: false; code: 'payment_required' | 'rate_limited' | 'error'; error: string };
 
 export const DEFAULT_GEMINI_IMAGE_MODELS = [
-  'gemini-nano-banana-2.1',
-  'gemini-3.1-flash-lite-image',
-  'gemini-2.5-flash-image',
   'gemini-3-pro-image-preview',
+  'gemini-3.1-flash-image-preview',
+  'gemini-2.5-flash-image',
 ] as const;
 
 export const DEFAULT_GEMINI_TEXT_MODELS = [
@@ -434,7 +433,10 @@ async function tryGoogleGeminiDirectImage(
               generationConfig: includeImageConfig
                 ? {
                     responseModalities: ['IMAGE', 'TEXT'],
-                    imageConfig: { aspectRatio },
+                    imageConfig:
+                      model === 'gemini-3-pro-image-preview'
+                        ? { aspectRatio, imageSize: '2K' }
+                        : { aspectRatio },
                   }
                 : {
                     responseModalities: ['IMAGE', 'TEXT'],
@@ -448,7 +450,7 @@ async function tryGoogleGeminiDirectImage(
 
       if (resp.status === 400) {
         const errTxt = await resp.text().catch(() => '');
-        if (/imageConfig|aspectRatio/i.test(errTxt)) {
+        if (/imageConfig|aspectRatio|imageSize/i.test(errTxt)) {
           resp = await sendRequest(false);
         } else {
           // Billing-disabled free-tier keys often return 400 with "free tier" / "billing" message for image output

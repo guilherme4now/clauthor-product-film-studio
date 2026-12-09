@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowLeft,
   Baby,
-  CalendarClock,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -34,7 +33,6 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { shareAlbumNatively, shareImageNatively } from '@/lib/studio/native-share';
-import { PostizScheduleModal } from '@/components/studio/postiz-schedule-modal';
 import { ViralReferralCard } from '@/components/studio/viral-referral-card';
 import {
   renderFreeChristmasReel,
@@ -515,12 +513,6 @@ export function SeasonalStudioPanel({
   const lightboxTouchStartX = useRef<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
-  const [postizTarget, setPostizTarget] = useState<{
-    imageUrl: string;
-    title: string;
-    caption: string;
-    filename: string;
-  } | null>(null);
 
   const openLightboxAt = (idx: number, initialZoom = 1) => {
     setLightboxZoom(initialZoom);
@@ -1088,6 +1080,7 @@ export function SeasonalStudioPanel({
       guideTo('darkroom', true);
     }
     setErrorMsg('');
+    const resolvedCategory: SubjectCategory = scene.subjectType || subject;
     try {
       const res = await runSceneSwap({
         data: {
@@ -1097,8 +1090,8 @@ export function SeasonalStudioPanel({
           sceneTitle: scene.title,
           // Built-in scene prompts are resolved exclusively on the server by sceneId (anti-reverse-engineering).
           scenePrompt: scene.isBuiltIn ? undefined : scene.swapPrompt || scene.alt,
-          subjectCategory: subject,
-          babyGender: scene.subjectType === 'bebe' || subject === 'bebe' ? babyGender : undefined,
+          subjectCategory: resolvedCategory,
+          babyGender: resolvedCategory === 'bebe' ? babyGender : undefined,
           subjectImageBase64: base64,
           subjectMimeType: mime,
           outputFormat: targetFormat,
@@ -1121,7 +1114,7 @@ export function SeasonalStudioPanel({
         scene,
         imageUrl: res.imageDataUrl,
         beforePreview: previewUrl || scene.src,
-        category: subject,
+        category: resolvedCategory,
         format: targetFormat,
         watermarked: Boolean('watermarked' in res && res.watermarked),
       };
@@ -1135,7 +1128,7 @@ export function SeasonalStudioPanel({
         kind: 'scene',
         title: `${scene.title} (${getStudioFormatSpec(targetFormat).shortLabel})`,
         subtitle: `${activeAlbum?.title ?? 'Estúdio'} · ${scene.seasonTag}`,
-        caption: buildReadyCaption(scene.title, subject, targetFormat),
+        caption: buildReadyCaption(scene.title, resolvedCategory, targetFormat),
       });
       if (!options?.silentBusy) {
         setDarkroomSlots([]);
@@ -2804,7 +2797,15 @@ export function SeasonalStudioPanel({
                             </button>
 
                             {/* Secondary Functional Row */}
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: focusedArt.watermarked
+                                  ? 'repeat(2, minmax(0, 1fr))'
+                                  : 'repeat(auto-fit, minmax(120px, 1fr))',
+                                gap: 8,
+                              }}
+                            >
                               {!focusedArt.watermarked && (
                                 <button
                                   type="button"
@@ -2837,28 +2838,6 @@ export function SeasonalStudioPanel({
                                     <Share2 size={12} />
                                   )}
                                   Compartilhar
-                                </button>
-                              )}
-
-                              {!focusedArt.watermarked && (
-                                <button
-                                  type="button"
-                                  className="ds-btn ds-btn-secondary ds-btn-sm"
-                                  style={{ justifyContent: 'center' }}
-                                  onClick={() =>
-                                    setPostizTarget({
-                                      imageUrl: focusedArt.imageUrl,
-                                      title: focusedArt.scene.title,
-                                      caption: buildReadyCaption(
-                                        focusedArt.scene.title,
-                                        focusedArt.category,
-                                        activeStageFormat,
-                                      ),
-                                      filename: `clauthor-${focusedArt.scene.id}.png`,
-                                    })
-                                  }
-                                >
-                                  <CalendarClock size={12} /> Agendar post
                                 </button>
                               )}
 
@@ -3831,15 +3810,6 @@ export function SeasonalStudioPanel({
               </div>
             )}
           </section>
-
-      <PostizScheduleModal
-        open={Boolean(postizTarget)}
-        onClose={() => setPostizTarget(null)}
-        imageUrl={postizTarget?.imageUrl ?? ''}
-        title={postizTarget?.title ?? ''}
-        initialCaption={postizTarget?.caption ?? ''}
-        filename={postizTarget?.filename}
-      />
     </div>
   );
 }
