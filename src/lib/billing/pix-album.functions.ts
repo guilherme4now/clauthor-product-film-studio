@@ -59,13 +59,14 @@ async function resolveMercadoPagoToken(): Promise<string> {
  */
 export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { albumId: string; returnOrigin?: string }) => {
+  .inputValidator((input: { albumId: string; returnOrigin?: string; payerCpf?: string }) => {
     const albumId =
       typeof input?.albumId === "string" && input.albumId.trim()
         ? input.albumId.trim()
         : "album-natal-produtos";
     const returnOrigin = typeof input?.returnOrigin === "string" ? input.returnOrigin.trim() : "";
-    return { albumId, returnOrigin };
+    const payerCpf = typeof input?.payerCpf === "string" ? input.payerCpf.replace(/\D/g, "").slice(0, 11) : "";
+    return { albumId, returnOrigin, payerCpf };
   })
   .handler(async ({ data, context }): Promise<SingleAlbumPixResult> => {
     const { data: userData } = await context.supabase.auth.getUser();
@@ -76,7 +77,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
         amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
         postsCount: SINGLE_ALBUM_OFFER.postsCount,
         albumId: data.albumId,
-        message: "Faça login para gerar o pagamento Pix do seu álbum.",
+        message: "Faça login para gerar o pagamento do seu álbum.",
       };
     }
 
@@ -91,7 +92,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
         postsCount: SINGLE_ALBUM_OFFER.postsCount,
         albumId: data.albumId,
         message:
-          "O pagamento via Pix ainda está sendo conectado no servidor (cole o Access Token do Mercado Pago em Admin → APIs → Mercado Pago). Nenhuma cobrança foi gerada e seu álbum continua salvo.",
+          "O pagamento via Pix ainda está sendo conectado no servidor (cole o Access Token do Mercado Pago em Admin → APIs → Mercado Pago).",
       };
     }
 
@@ -102,9 +103,10 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           data.returnOrigin && /^https:\/\/(?!localhost|127\.0\.0\.1)/i.test(data.returnOrigin)
             ? data.returnOrigin
             : process.env.APP_PUBLIC_URL?.trim() || "";
+        const cleanOrigin = candidateOrigin.replace(/\/+$/, "");
         const notificationUrl =
-          candidateOrigin && /^https:\/\/(?!localhost|127\.0\.0\.1)/i.test(candidateOrigin)
-            ? `${candidateOrigin.replace(/\/+$/, "")}/api/public/mercadopago/webhook`
+          cleanOrigin && /^https:\/\/(?!localhost|127\.0\.0\.1)/i.test(cleanOrigin)
+            ? `${cleanOrigin}/api/public/mercadopago/webhook`
             : undefined;
 
         const rawEmail = user.email?.trim() || "";
@@ -115,15 +117,19 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
         const fallbackPayerEmail = `pagador-${user.id.slice(0, 8)}@clauthor.com`;
 
         const requestMpPix = async (payerEmail: string) => {
+          const payerObj: Record<string, unknown> = {
+            email: payerEmail,
+            first_name: "Cliente",
+            last_name: "Clauthor",
+          };
+          if (data.payerCpf && data.payerCpf.length === 11) {
+            payerObj.identification = { type: "CPF", number: data.payerCpf };
+          }
           const bodyPayload: Record<string, unknown> = {
             transaction_amount: Number(SINGLE_ALBUM_OFFER.priceBrl.toFixed(2)),
             description: `Clauthor — Álbum (${SINGLE_ALBUM_OFFER.postsCount} postagens)`,
             payment_method_id: "pix",
-            payer: {
-              email: payerEmail,
-              first_name: "Cliente",
-              last_name: "Clauthor",
-            },
+            payer: payerObj,
             metadata: {
               user_id: user.id,
               album_id: data.albumId,
@@ -172,13 +178,81 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           ({ res, payload } = await requestMpPix(fallbackPayerEmail));
         }
 
+        // Automatic Fallback: if direct Pix API rejects (e.g. "Error in Financial Identity Use Case" when
+        // collector Pix key isn't active yet or CPF validation is required), create a Mercado Pago Checkout Pro
+        // preference so the customer can immediately pay via Pix or Card without getting blocked!
         if (!res.ok) {
+          try {
+            const prefBody: Record<string, unknown> = {
+              items: [
+                {
+                  id: SINGLE_ALBUM_OFFER.id,
+                  title: `Clauthor — Álbum 2K (${SINGLE_ALBUM_OFFER.postsCount} fotos)`,
+                  quantity: 1,
+                  currency_id: "BRL",
+                  unit_price: Number(SINGLE_ALBUM_OFFER.priceBrl.toFixed(2)),
+                },
+              ],
+              payer: { email: primaryEmail },
+              metadata: {
+                user_id: user.id,
+                album_id: data.albumId,
+                posts_count: SINGLE_ALBUM_OFFER.postsCount,
+                offer_id: SINGLE_ALBUM_OFFER.id,
+              },
+              external_reference: `${user.id}:${data.albumId}`,
+            };
+            if (cleanOrigin) {
+              prefBody.back_urls = {
+                success: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=paid`,
+                pending: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=pending`,
+                failure: `${cleanOrigin}/space?view=studio&album=${encodeURIComponent(data.albumId)}&checkout=failure`,
+              };
+              prefBody.auto_return = "approved";
+            }
+            if (notificationUrl) {
+              prefBody.notification_url = notificationUrl;
+            }
+
+            const prefRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${mpToken}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(prefBody),
+              signal: AbortSignal.timeout(15_000),
+            });
+            const prefJson = (await prefRes.json().catch(() => ({}))) as {
+              id?: string;
+              init_point?: string;
+              sandbox_init_point?: string;
+            };
+            const hostedUrl = prefJson.init_point || prefJson.sandbox_init_point;
+            if (prefRes.ok && hostedUrl) {
+              return {
+                ok: true,
+                status: "pending_pix",
+                provider: "mercadopago",
+                amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
+                postsCount: SINGLE_ALBUM_OFFER.postsCount,
+                albumId: data.albumId,
+                paymentId: prefJson.id,
+                checkoutUrl: hostedUrl,
+                message:
+                  "Checkout seguro Mercado Pago pronto! Conclua via Pix ou Cartão no link abaixo.",
+              };
+            }
+          } catch {
+            // fall through to detailed error below
+          }
+
           const detail =
             payload.cause?.[0]?.description ||
             payload.message ||
             `Mercado Pago retornou HTTP ${res.status}.`;
           const friendlyHint = /key|pix|financial/i.test(detail)
-            ? " Verifique se sua conta Mercado Pago tem uma Chave Pix ativa cadastrada."
+            ? " Ative uma Chave Pix na sua conta Mercado Pago (ou verifique se o Access Token em Admin → APIs é de Produção APP_USR-...)."
             : "";
           return {
             ok: false,
