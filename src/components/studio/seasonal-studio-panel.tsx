@@ -123,7 +123,7 @@ type DarkroomSlot = {
 
 type GuidedTarget = 'format' | 'upload' | 'launch' | 'darkroom' | 'results' | null;
 
-const MAX_UPLOAD_EDGE = 1280;
+const MAX_UPLOAD_EDGE = 1600;
 const BATCH_CONCURRENCY = 2;
 
 /** Minimalist 2040 circular reload progress ring with smooth arc fill + orbiting halo. */
@@ -233,7 +233,7 @@ function optimizeReferencePhoto(
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, targetW, targetH);
           const outMime = file.type === 'image/png' && file.size < 900 * 1024 ? 'image/png' : 'image/jpeg';
-          const optimizedUrl = canvas.toDataURL(outMime, 0.88);
+          const optimizedUrl = canvas.toDataURL(outMime, 0.94);
           resolve({ dataUrl: optimizedUrl, base64: optimizedUrl.split(',')[1] ?? '', mime: outMime });
         } catch {
           resolve({ dataUrl: rawUrl, base64: rawUrl.split(',')[1] ?? '', mime: file.type || 'image/jpeg' });
