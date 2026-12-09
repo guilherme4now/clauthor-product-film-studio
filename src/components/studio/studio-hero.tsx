@@ -283,31 +283,31 @@ export function StudioHero() {
         </ClayScrollTrack>
       </div>
 
-      <div id="criar" className="relative mx-auto mt-14 max-w-5xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
+      <div id="criar" className="relative mx-auto mt-14 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
         {/* Sculptural White Clay Studio Dock */}
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.72, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-[30px] border border-[#E7E5DF] bg-white p-5 shadow-[0_32px_90px_-32px_rgba(17,17,17,0.16)] sm:p-8"
+          className="rounded-[32px] border border-[#E7E5DF] bg-white p-6 shadow-[0_32px_90px_-32px_rgba(17,17,17,0.16)] sm:p-10 lg:p-12"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-5">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#111111] font-mono text-[10.5px] font-semibold text-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-6 sm:pb-7">
+            <div className="flex items-center gap-3.5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#111111] font-mono text-xs font-semibold text-white">
                 01
               </span>
-              <span className="font-[family-name:var(--font-sora)] text-sm font-semibold text-[#111111] sm:text-base">
+              <span className="font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl lg:text-2xl">
                 Escolha o que você quer fotografar em 2K
               </span>
             </div>
             {activeOption && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-700">
-                <Check className="h-3 w-3" /> {activeOption.label}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 py-1.5 font-mono text-xs font-semibold text-emerald-700">
+                <Check className="h-3.5 w-3.5" /> {activeOption.label}
               </span>
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-3.5">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-5 lg:gap-5">
             {EXPRESS_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const isSelected = selectedId === opt.id;
@@ -316,41 +316,41 @@ export function StudioHero() {
                 <motion.button
                   key={opt.id}
                   type="button"
-                  whileHover={{ y: -3 }}
+                  whileHover={{ y: -4 }}
                   whileTap={{ scale: 0.985 }}
                   transition={{ duration: 0.2 }}
                   onClick={() => handleSelectOption(opt)}
                   aria-pressed={isSelected}
-                  className={`group relative flex flex-col overflow-hidden rounded-[20px] border text-left transition-all duration-200 ${
-                    isFullRowMobile ? 'col-span-2 sm:col-span-1' : ''
+                  className={`group relative flex flex-col overflow-hidden rounded-[24px] border text-left transition-all duration-200 ${
+                    isFullRowMobile ? 'col-span-2 md:col-span-1' : ''
                   } ${
                     isSelected
                       ? 'border-[#111111] bg-[#FAF9F6] ring-2 ring-[#111111]/15 shadow-md'
                       : 'border-[#E7E5DF] bg-[#FAF9F6] hover:border-[#111111]/40 hover:bg-white'
                   }`}
                 >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F3F1EC]">
+                  <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#F3F1EC]">
                     <img
                       src={opt.thumb}
                       alt={opt.label}
                       loading="eager"
-                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                      className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                     {isSelected && (
-                      <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] text-white shadow-md">
-                        <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                      <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#E5484D] text-white shadow-md">
+                        <Check className="h-4 w-4" strokeWidth={2.5} />
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-1 flex-col justify-between p-3">
-                    <div className="flex items-center gap-1.5">
-                      <Icon className="h-3.5 w-3.5 shrink-0 text-[#71717A] transition-colors group-hover:text-[#111111]" />
-                      <strong className="text-xs font-semibold text-[#111111] sm:text-[13px]">
+                  <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
+                    <div className="flex items-center gap-2">
+                      <Icon className="h-4 w-4 shrink-0 text-[#71717A] transition-colors group-hover:text-[#111111] sm:h-[18px] sm:w-[18px]" />
+                      <strong className="text-sm font-semibold text-[#111111] sm:text-base lg:text-[17px]">
                         {opt.label}
                       </strong>
                     </div>
-                    <span className="mt-0.5 text-[11px] text-[#71717A]">{opt.subtitle}</span>
+                    <span className="mt-1 text-xs text-[#71717A] sm:text-[13px]">{opt.subtitle}</span>
                   </div>
                 </motion.button>
               );
@@ -364,21 +364,21 @@ export function StudioHero() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-7 border-t border-[#E7E5DF] pt-6"
+              className="mt-8 border-t border-[#E7E5DF] pt-7"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#E5484D] font-mono text-[10.5px] font-semibold text-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-5">
+                <div className="flex items-center gap-3.5">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#E5484D] font-mono text-xs font-semibold text-white">
                     02
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-[#111111] sm:text-[15px]">
+                    <p className="text-base font-semibold text-[#111111] sm:text-lg">
                       Envie 1 foto nítida
                     </p>
-                    <p className="text-xs text-[#52525B]">{activeOption.uploadHint}</p>
+                    <p className="text-xs text-[#52525B] sm:text-sm">{activeOption.uploadHint}</p>
                   </div>
                 </div>
-                <span className="font-mono text-[11px] text-[#71717A]">JPG · PNG · WebP</span>
+                <span className="font-mono text-xs text-[#71717A]">JPG · PNG · WebP</span>
               </div>
 
               <input
@@ -394,20 +394,20 @@ export function StudioHero() {
                   type="button"
                   disabled={preparing}
                   onClick={() => fileInputRef.current?.click()}
-                  className="group flex w-full flex-col items-center justify-center gap-3 rounded-[22px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-5 py-10 text-center transition-all duration-300 hover:border-[#111111] hover:bg-white"
+                  className="group flex w-full flex-col items-center justify-center gap-3.5 rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-12 text-center transition-all duration-300 hover:border-[#111111] hover:bg-white"
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E7E5DF] bg-white text-[#111111] shadow-sm transition-transform duration-300 group-hover:scale-105">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full border border-[#E7E5DF] bg-white text-[#111111] shadow-sm transition-transform duration-300 group-hover:scale-105">
                     {preparing ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
+                      <Loader2 className="h-6 w-6 animate-spin" />
                     ) : (
-                      <Camera className="h-5 w-5" />
+                      <Camera className="h-6 w-6" />
                     )}
                   </span>
                   <div>
-                    <span className="block text-sm font-semibold text-[#111111] sm:text-[15px]">
+                    <span className="block text-base font-semibold text-[#111111] sm:text-lg">
                       {preparing ? 'Preparando sua foto…' : 'Toque aqui para enviar sua foto'}
                     </span>
-                    <span className="mt-1 block text-xs text-[#52525B]">
+                    <span className="mt-1 block text-xs text-[#52525B] sm:text-sm">
                       Celular ou computador · boa iluminação garante máxima fidelidade em 2K
                     </span>
                   </div>
@@ -415,30 +415,30 @@ export function StudioHero() {
               ) : (
                 <div
                   ref={generateStepRef}
-                  className="flex flex-col gap-5 rounded-[22px] border border-[#E7E5DF] bg-[#FAF9F6] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+                  className="flex flex-col gap-5 rounded-[24px] border border-[#E7E5DF] bg-[#FAF9F6] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
                 >
                   <div className="flex items-center gap-4">
                     <img
                       src={photoDataUrl}
                       alt="Foto enviada"
-                      className="h-20 w-20 shrink-0 rounded-2xl border border-[#E7E5DF] object-cover shadow-sm"
+                      className="h-24 w-24 shrink-0 rounded-2xl border border-[#E7E5DF] object-cover shadow-sm"
                     />
                     <div>
-                      <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-emerald-700">
-                        <Check className="h-3.5 w-3.5" /> Foto pronta
+                      <div className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-emerald-700">
+                        <Check className="h-4 w-4" /> Foto pronta
                       </div>
-                      <p className="mt-1 text-sm font-semibold text-[#111111] sm:text-[15px]">
+                      <p className="mt-1 text-base font-semibold text-[#111111] sm:text-lg">
                         1ª prévia real grátis · {activeOption.label}
                       </p>
-                      <p className="mt-1 text-xs text-[#52525B]">
+                      <p className="mt-1 text-xs text-[#52525B] sm:text-sm">
                         Depois libere todas as <strong className="text-[#111111]">15 postagens em 2K por R$ 50 no Pix</strong> (R$ 3,33/foto · sem mensalidade)
                       </p>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#52525B] underline underline-offset-4 hover:text-[#111111]"
+                        className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#52525B] underline underline-offset-4 hover:text-[#111111] sm:text-sm"
                       >
-                        <RefreshCw className="h-3 w-3" /> Trocar imagem
+                        <RefreshCw className="h-3.5 w-3.5" /> Trocar imagem
                       </button>
                     </div>
                   </div>
@@ -447,7 +447,7 @@ export function StudioHero() {
                     type="button"
                     disabled={preparing}
                     onClick={() => void handleGenerateClick()}
-                    className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-7 py-3.5 text-[13.5px] font-semibold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-black disabled:opacity-60 sm:w-auto sm:shrink-0"
+                    className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-8 py-4 text-sm font-semibold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-black disabled:opacity-60 sm:w-auto sm:shrink-0 sm:text-[15px]"
                   >
                     {preparing ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -461,16 +461,16 @@ export function StudioHero() {
               )}
 
               {uploadError && (
-                <p className="mt-2.5 text-xs font-medium text-[#E5484D]">{uploadError}</p>
+                <p className="mt-2.5 text-xs font-medium text-[#E5484D] sm:text-sm">{uploadError}</p>
               )}
             </motion.div>
           )}
 
           {/* Hairline minimalist trust footer */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E5DF] pt-4 text-[11.5px] text-[#52525B]">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#111111]">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> 1ª prévia grátis · R$ 50 no Pix (R$ 3,33/foto)
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E5DF] pt-5 text-xs text-[#52525B] sm:text-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <span className="inline-flex items-center gap-2 font-medium text-[#111111]">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" /> 1ª prévia grátis · R$ 50 no Pix (R$ 3,33/foto)
               </span>
               <span className="hidden sm:inline">·</span>
               <span>Sem mensalidade</span>
