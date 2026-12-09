@@ -121,9 +121,12 @@ export const CONTENT_PROPOSAL_PRESETS: Array<{
   },
 ];
 
+export type ProposalDocumentMode = 'proposal_and_contract' | 'contract_only';
+
 export interface ProposalRecord {
   id: string;
   shareToken?: string;
+  documentMode?: ProposalDocumentMode;
   generatedByAI: boolean;
   showWatermark?: boolean;
   templateId?: ProposalVisualTemplateId;
@@ -284,6 +287,7 @@ export function encodeProposalShareToken(proposal: ProposalRecord): string {
   if (proposal.issuerWhatsApp) compact.iw = normalizeWhatsAppDigits(proposal.issuerWhatsApp);
   if (proposal.issuerPixKey) compact.px = proposal.issuerPixKey.trim();
   if (proposal.issuerPaymentLink) compact.pl = proposal.issuerPaymentLink.trim();
+  if (proposal.documentMode === 'contract_only') compact.dm = 'c';
   if (proposal.showWatermark) compact.wm = 1;
   if (proposal.contract?.clauses && proposal.contract.clauses.length > 0) {
     compact.cl = proposal.contract.clauses.slice(0, 8).map((c) => [c.title, c.body]);
@@ -320,6 +324,7 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
 
     const record: ProposalRecord = {
       id: typeof c.id === 'string' ? c.id : `shared-${Date.now().toString(36)}`,
+      documentMode: c.dm === 'c' ? 'contract_only' : 'proposal_and_contract',
       generatedByAI: false,
       showWatermark: c.wm === 1 || c.wm === true,
       templateId: (typeof c.tp === 'string' ? c.tp : 'modern') as ProposalVisualTemplateId,
@@ -351,7 +356,7 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
           timestamp: now,
           action: 'Link público visualizado',
           actor: 'Cliente',
-          detail: 'Proposta aberta via link compartilhável.',
+          detail: 'Documento aberto via link compartilhável.',
         },
       ],
     };
@@ -378,19 +383,29 @@ export function decodeProposalShareToken(token: string): ProposalRecord | null {
 export function buildProposalPublicLink(proposal: ProposalRecord, origin: string): string {
   const cleanOrigin = origin.replace(/\/+$/, '');
   const token = proposal.shareToken?.trim() || encodeProposalShareToken(proposal);
-  return `${cleanOrigin}/p/${token}`;
+  const query = proposal.documentMode === 'contract_only' ? '?modo=contrato' : '';
+  return `${cleanOrigin}/p/${token}${query}`;
 }
 
 export function buildProposalWhatsAppUrl(proposal: ProposalRecord, publicLink: string): string {
   const greeting = proposal.clientName ? `Olá ${proposal.clientName}!` : 'Olá!';
   const issuerLine = proposal.issuerName ? ` por ${proposal.issuerName}` : '';
-  const text = [
-    `${greeting} Segue a proposta comercial "${proposal.title}" (${proposal.investmentLabel}) preparada${issuerLine} para ${proposal.clientCompany || 'você'}:`,
-    '',
-    publicLink,
-    '',
-    'Você pode revisar todos os detalhes, aceitar e assinar o contrato direto pelo celular.',
-  ].join('\n');
+  const isContractOnly = proposal.documentMode === 'contract_only';
+  const text = isContractOnly
+    ? [
+        `${greeting} Segue o contrato "${proposal.title}" (${proposal.investmentLabel}) preparado${issuerLine} para ${proposal.clientCompany || 'você'}:`,
+        '',
+        publicLink,
+        '',
+        'Você pode revisar as cláusulas e assinar eletronicamente direto pelo celular.',
+      ].join('\n')
+    : [
+        `${greeting} Segue a proposta comercial "${proposal.title}" (${proposal.investmentLabel}) preparada${issuerLine} para ${proposal.clientCompany || 'você'}:`,
+        '',
+        publicLink,
+        '',
+        'Você pode revisar todos os detalhes, aceitar e assinar o contrato direto pelo celular.',
+      ].join('\n');
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
@@ -401,7 +416,7 @@ export function buildWhatsAppConfirmationUrl(
   const digits = normalizeWhatsAppDigits(proposal.issuerWhatsApp);
   const when = new Date(proof.signedAt).toLocaleString('pt-BR');
   const text = [
-    `Olá${proposal.issuerName ? ` equipe ${proposal.issuerName}` : ''}! Acabei de aceitar e assinar a proposta "${proposal.title}" (${proposal.investmentLabel}).`,
+    `Olá${proposal.issuerName ? ` equipe ${proposal.issuerName}` : ''}! Acabei de aceitar e assinar "${proposal.title}" (${proposal.investmentLabel}).`,
     `Signatário: ${proof.signerName} (CPF/CNPJ: ${proof.signerDocument})`,
     `Data/Hora: ${when}`,
     `Protocolo SHA-256: ${proof.signedHash.slice(0, 24)}`,
@@ -409,6 +424,51 @@ export function buildWhatsAppConfirmationUrl(
   return digits
     ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
     : `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function buildWhatsAppRevisionUrl(
+  proposal: ProposalRecord,
+  kind: 'revision' | 'decline',
+  message: string,
+  clientName?: string,
+): string {
+  const digits = normalizeWhatsAppDigits(proposal.issuerWhatsApp);
+  const who = clientName?.trim() || proposal.clientName || 'Cliente';
+  const header =
+    kind === 'revision'
+      ? `Olá${proposal.issuerName ? ` equipe ${proposal.issuerName}` : ''}! Sou ${who} e gostaria de pedir um ajuste na proposta "${proposal.title}" (${proposal.investmentLabel}) [Status: Em revisão]:`
+      : `Olá${proposal.issuerName ? ` equipe ${proposal.issuerName}` : ''}! Sou ${who}. Sobre a proposta "${proposal.title}" (${proposal.investmentLabel}), não vou seguir agora:`;
+  const text = [header, '', message.trim() || 'Podemos conversar sobre os detalhes?'].join('\n');
+  return digits
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function buildEmailRevisionMailtoUrl(
+  proposal: ProposalRecord,
+  kind: 'revision' | 'decline',
+  message: string,
+  clientName?: string,
+): string {
+  const to = proposal.issuerEmail?.trim() || '';
+  const who = clientName?.trim() || proposal.clientName || 'Cliente';
+  const subject = encodeURIComponent(
+    kind === 'revision'
+      ? `[Em revisão] Pedido de ajuste — ${proposal.title}`
+      : `Retorno sobre a proposta — ${proposal.title}`,
+  );
+  const body = encodeURIComponent(
+    [
+      `Olá${proposal.issuerName ? ` ${proposal.issuerName}` : ''},`,
+      '',
+      kind === 'revision'
+        ? `Sou ${who} e gostaria de solicitar um ajuste na proposta "${proposal.title}" (${proposal.investmentLabel}):`
+        : `Sou ${who}. No momento não vou seguir com a proposta "${proposal.title}" (${proposal.investmentLabel}):`,
+      '',
+      message.trim() || 'Podemos alinhar os detalhes?',
+    ].join('\n'),
+  );
+  return `mailto:${to}?subject=${subject}&body=${body}`;
 }
 
 const STORAGE_KEY = 'clauthor_proposals_v1';
@@ -549,6 +609,12 @@ export function saveProposal(proposal: ProposalRecord): ProposalRecord {
   if (idx >= 0) all[idx] = next;
   else all.unshift(next);
   writeAll(all);
+  return next;
+}
+
+export function deleteProposal(id: string): ProposalRecord[] {
+  const next = readAll().filter((p) => p.id !== id);
+  writeAll(next);
   return next;
 }
 

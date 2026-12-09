@@ -111,3 +111,95 @@ export const sendProposalInviteEmail = createServerFn({ method: 'POST' })
       return { ok: false, error: 'Erro de conexão ao enviar e-mail pela Resend API.' };
     }
   });
+
+export interface ClientProposalFeedbackInput {
+  issuerEmail: string;
+  issuerName: string;
+  clientName: string;
+  proposalTitle: string;
+  investmentLabel: string;
+  kind: 'revision' | 'decline';
+  message: string;
+}
+
+export type ClientProposalFeedbackResult =
+  | { ok: true; delivered: true; message: string }
+  | { ok: false; needsResendSecret?: boolean; error: string };
+
+/**
+ * Public server function called from /p/$token when a client requests an adjustment
+ * ("Pedir ajuste / negociar") or declines a proposal, notifying the issuer by email.
+ */
+export const notifyProposalClientFeedback = createServerFn({ method: 'POST' })
+  .inputValidator((input: ClientProposalFeedbackInput) => ({
+    issuerEmail: String(input.issuerEmail || '').trim().slice(0, 180),
+    issuerName: String(input.issuerName || 'CLauthor').trim().slice(0, 120),
+    clientName: String(input.clientName || 'Cliente').trim().slice(0, 120),
+    proposalTitle: String(input.proposalTitle || 'Proposta Comercial').trim().slice(0, 180),
+    investmentLabel: String(input.investmentLabel || '').trim().slice(0, 80),
+    kind: (input.kind === 'decline' ? 'decline' : 'revision') as 'revision' | 'decline',
+    message: String(input.message || '').trim().slice(0, 1500),
+  }))
+  .handler(async ({ data }): Promise<ClientProposalFeedbackResult> => {
+    if (!data.issuerEmail || !data.issuerEmail.includes('@')) {
+      return { ok: false, needsResendSecret: true, error: 'E-mail do emissor não configurado nesta proposta.' };
+    }
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    if (!resendKey) {
+      return {
+        ok: false,
+        needsResendSecret: true,
+        error: 'Envio automático por e-mail ainda não ativado no servidor — use o botão do WhatsApp ou app de e-mail.',
+      };
+    }
+
+    const from =
+      process.env.RESEND_FROM_EMAIL?.trim() || `${data.issuerName} <onboarding@resend.dev>`;
+    const isRevision = data.kind === 'revision';
+    const badge = isRevision ? 'EM REVISÃO · PEDIDO DE AJUSTE' : 'PROPOSTA NÃO ACEITA';
+    const subject = isRevision
+      ? `Pedido de ajuste na proposta "${data.proposalTitle}" — ${data.clientName}`
+      : `Retorno sobre a proposta "${data.proposalTitle}" — ${data.clientName}`;
+
+    const html = `
+      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:32px 24px;color:#111827;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;">
+        <p style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#6b7280;margin:0 0 12px;">
+          ${escapeHtml(badge)}
+        </p>
+        <h1 style="font-size:20px;line-height:1.3;margin:0 0 14px;color:#09090b;">
+          ${escapeHtml(data.clientName)} respondeu sua proposta
+        </h1>
+        <p style="font-size:14px;line-height:1.6;color:#374151;margin:0 0 16px;">
+          <strong>Proposta:</strong> ${escapeHtml(data.proposalTitle)}${data.investmentLabel ? ` (${escapeHtml(data.investmentLabel)})` : ''}
+        </p>
+        <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:16px;font-size:14px;line-height:1.6;color:#111827;white-space:pre-wrap;">
+          ${escapeHtml(data.message || (isRevision ? 'O cliente solicitou uma revisão antes de assinar.' : 'O cliente informou que não vai seguir agora.'))}
+        </div>
+        <p style="font-size:12px;color:#6b7280;margin:20px 0 0;">
+          Responda rápido ao cliente pelo WhatsApp ou ajuste a proposta no seu painel CLauthor.
+        </p>
+      </div>
+    `;
+
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from,
+          to: [data.issuerEmail],
+          subject,
+          html,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: `Não foi possível enviar o e-mail (${res.status}).` };
+      }
+      return { ok: true, delivered: true, message: 'Notificação enviada por e-mail com sucesso!' };
+    } catch {
+      return { ok: false, error: 'Erro de conexão ao notificar por e-mail.' };
+    }
+  });

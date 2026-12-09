@@ -26,6 +26,7 @@ export function hydrateProposalFromRow(row: ProposalRow): ProposalRecord {
   return {
     id: row.id,
     shareToken: row.share_token,
+    documentMode: rawPayload.documentMode ?? 'proposal_and_contract',
     generatedByAI: Boolean(rawPayload.generatedByAI),
     showWatermark: rawPayload.showWatermark,
     templateId: rawPayload.templateId ?? 'modern',
@@ -165,5 +166,15 @@ export async function signPublicProposalByToken(
     return hydrateProposalFromRow(data[0]);
   } catch {
     return null;
+  }
+}
+
+export async function deleteProposalFromSupabase(id: string): Promise<void> {
+  try {
+    const { data: userRes } = await supabase.auth.getUser();
+    if (!userRes.user?.id) return;
+    await supabase.from('proposals').delete().eq('id', id).eq('user_id', userRes.user.id);
+  } catch {
+    // non-blocking
   }
 }

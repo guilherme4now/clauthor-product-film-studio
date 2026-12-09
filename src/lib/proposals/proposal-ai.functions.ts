@@ -85,7 +85,8 @@ export const generateProposalAndContractWithAI = createServerFn({ method: 'POST'
         .replace(/^```\s*/i, '')
         .replace(/```\s*$/i, '')
         .trim();
-      const parsed = JSON.parse(cleaned) as Partial<GeneratedProposalPayload>;
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned) as Partial<GeneratedProposalPayload>;
 
       const payload: GeneratedProposalPayload = {
         title: parsed.title?.trim() || data.serviceDescription.slice(0, 80),

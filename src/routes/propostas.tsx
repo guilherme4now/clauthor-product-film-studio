@@ -4,6 +4,8 @@ import { useServerFn } from '@tanstack/react-start';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileSignature,
   FileText,
@@ -17,10 +19,10 @@ import {
   Printer,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
-import { ClayReveal, ClayScrollProgress } from '@/components/landing/clay-motion';
 import { QuickAccountModal } from '@/components/auth/quick-account-modal';
 import { SignaturePad } from '@/components/proposals/signature-pad';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
@@ -31,6 +33,7 @@ import {
   buildProposalWhatsAppUrl,
   CONTENT_PROPOSAL_PRESETS,
   convertProposalToContract,
+  deleteProposal,
   listProposals,
   loadIssuerProfile,
   saveIssuerProfile,
@@ -39,12 +42,14 @@ import {
   VISUAL_PROPOSAL_TEMPLATES,
   type ContractClause,
   type ProposalContentPresetId,
+  type ProposalDocumentMode,
   type ProposalRecord,
   type ProposalVisualTemplateId,
 } from '@/lib/proposals/proposal-contract-store';
 import { generateProposalAndContractWithAI } from '@/lib/proposals/proposal-ai.functions';
 import { sendProposalInviteEmail } from '@/lib/proposals/proposal-email.functions';
 import {
+  deleteProposalFromSupabase,
   fetchProposalsFromSupabase,
   syncProposalToSupabase,
 } from '@/lib/proposals/proposal-supabase';
@@ -60,7 +65,7 @@ export const Route = createFileRoute('/propostas')({
       {
         name: 'description',
         content:
-          'Crie propostas comerciais com IA, converta em contrato em 1 clique, edite cláusulas e colete assinatura eletrônica com hash SHA-256.',
+          'Crie propostas comerciais ou contratos diretos com IA, rubrica, letra cursiva, assinatura eletrônica SHA-256 e pagamento direto.',
       },
     ],
   }),
@@ -69,6 +74,14 @@ export const Route = createFileRoute('/propostas')({
 
 function PropostasPage() {
   return <ProposalsWorkspace embedded={false} />;
+}
+
+function normalizePaymentUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.includes('.')) return `https://${trimmed}`;
+  return trimmed;
 }
 
 export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean }) {
@@ -88,14 +101,19 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
   const [showQuickAuth, setShowQuickAuth] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  // Document creation mode: Proposal + Contract OR Contract Only
+  const [documentMode, setDocumentMode] = useState<ProposalDocumentMode>('proposal_and_contract');
+  const [showIssuerSettings, setShowIssuerSettings] = useState(false);
+
   // White-label issuer fields (saved once & reused)
   const [issuerName, setIssuerName] = useState('');
+  const [issuerEmail, setIssuerEmail] = useState('');
   const [issuerWhatsApp, setIssuerWhatsApp] = useState('');
   const [issuerDocument, setIssuerDocument] = useState('');
   const [issuerPixKey, setIssuerPixKey] = useState('');
   const [issuerPaymentLink, setIssuerPaymentLink] = useState('');
 
-  // New proposal form
+  // New proposal / contract form
   const [clientName, setClientName] = useState('');
   const [clientCompany, setClientCompany] = useState('');
   const [clientEmail, setClientEmail] = useState('');
@@ -126,11 +144,15 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
 
     const savedIssuer = loadIssuerProfile();
     const ctxCompanyName = loadCompanyContext().company.companyName?.trim() || '';
-    setIssuerName(savedIssuer.issuerName || ctxCompanyName);
+    const resolvedIssuerName = savedIssuer.issuerName || ctxCompanyName;
+    setIssuerName(resolvedIssuerName);
+    setIssuerEmail(savedIssuer.issuerEmail || '');
     setIssuerWhatsApp(savedIssuer.issuerWhatsApp);
     setIssuerDocument(savedIssuer.issuerDocument);
     setIssuerPixKey(savedIssuer.issuerPixKey);
     setIssuerPaymentLink(savedIssuer.issuerPaymentLink ?? '');
+    // Open issuer block automatically only if nothing was saved yet
+    setShowIssuerSettings(!resolvedIssuerName && !savedIssuer.issuerWhatsApp);
 
     let realtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 
@@ -158,11 +180,17 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
     void supabase.auth.getSession().then(({ data }) => {
       const signed = Boolean(data.session);
       setIsSignedIn(signed);
+      if (data.session?.user?.email) {
+        setIssuerEmail((prev) => prev.trim() || data.session!.user!.email || '');
+      }
       if (signed) void loadCloudAndSubscribe();
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       const signed = Boolean(session);
       setIsSignedIn(signed);
+      if (session?.user?.email) {
+        setIssuerEmail((prev) => prev.trim() || session.user.email || '');
+      }
       if (signed) void loadCloudAndSubscribe();
     });
     return () => {
@@ -185,32 +213,58 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
     });
   };
 
+  const handleDeleteProposal = (id: string) => {
+    const remaining = deleteProposal(id);
+    void deleteProposalFromSupabase(id);
+    setProposals(remaining);
+    if (activeId === id) {
+      setActiveId(remaining[0]?.id ?? null);
+      if (remaining.length === 0) setViewMode('list');
+    }
+  };
+
   const handleCreateProposal = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
     setQuotaNotice('');
-    if (!clientName.trim() || !serviceDescription.trim()) {
-      setFormError('Informe pelo menos o nome do cliente e o serviço/escopo da proposta.');
+
+    if (!clientName.trim()) {
+      setFormError('Informe o nome do cliente para gerar o documento.');
+      return;
+    }
+    if (!serviceDescription.trim()) {
+      setFormError('Descreva rapidamente o serviço ou escopo do projeto.');
+      return;
+    }
+    const cleanClientEmail = clientEmail.trim();
+    if (cleanClientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanClientEmail)) {
+      setFormError('O e-mail do cliente parece inválido. Corrija ou deixe em branco.');
       return;
     }
 
     const cleanIssuerName = issuerName.trim();
+    const cleanIssuerEmail = issuerEmail.trim();
     const cleanIssuerWhatsApp = issuerWhatsApp.trim();
     const cleanIssuerDocument = issuerDocument.trim();
     const cleanIssuerPixKey = issuerPixKey.trim();
-    const cleanIssuerPaymentLink = issuerPaymentLink.trim();
+    const cleanIssuerPaymentLink = normalizePaymentUrl(issuerPaymentLink);
+    if (cleanIssuerPaymentLink !== issuerPaymentLink) {
+      setIssuerPaymentLink(cleanIssuerPaymentLink);
+    }
+
     saveIssuerProfile({
       issuerName: cleanIssuerName,
+      issuerEmail: cleanIssuerEmail,
       issuerWhatsApp: cleanIssuerWhatsApp,
       issuerDocument: cleanIssuerDocument,
       issuerPixKey: cleanIssuerPixKey,
       issuerPaymentLink: cleanIssuerPaymentLink,
-      issuerEmail: '',
     });
 
     const now = new Date().toISOString();
     const id = `prop-${Date.now().toString(36)}`;
     let generatedClauses: ContractClause[] | undefined;
+    const isContractOnly = documentMode === 'contract_only';
 
     const { data: sessionData } = await supabase.auth.getSession();
     if (sessionData.session) {
@@ -230,15 +284,17 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
         });
         if (!aiRes.ok) {
           setQuotaNotice(
-            aiRes.error || 'Seus tokens de IA acabaram. Criamos a versão estruturada para você não perder o cliente.',
+            aiRes.error || 'Geramos a versão estruturada pronta para você revisar e enviar sem perder tempo.',
           );
         } else {
           generatedClauses = aiRes.data.clauses;
           const record: ProposalRecord = {
             id,
+            documentMode,
             generatedByAI: true,
             showWatermark: false,
             issuerName: cleanIssuerName || undefined,
+            issuerEmail: cleanIssuerEmail || undefined,
             issuerWhatsApp: cleanIssuerWhatsApp || undefined,
             issuerDocument: cleanIssuerDocument || undefined,
             issuerPixKey: cleanIssuerPixKey || undefined,
@@ -246,15 +302,15 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             title: aiRes.data.title,
             clientName: clientName.trim(),
             clientCompany: clientCompany.trim() || clientName.trim(),
-            clientEmail: clientEmail.trim(),
+            clientEmail: cleanClientEmail,
             scopeSummary: aiRes.data.scopeSummary,
             deliverables: aiRes.data.deliverables,
             investmentLabel: investmentLabel.trim() || 'A combinar',
             paymentTerms: paymentTerms.trim() || '50% no aceite + 50% na entrega',
-            timeline: timeline.trim() || '15 dias',
+            timeline: timeline.trim() || '15 dias úteis',
             validityDays: 7,
             differentials: aiRes.data.differentials,
-            status: 'Aguardando aprovação',
+            status: isContractOnly ? 'Convertida em contrato' : 'Aguardando aprovação',
             version: 1,
             createdAt: now,
             updatedAt: now,
@@ -262,47 +318,48 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
               {
                 id: `ev-${Date.now()}`,
                 timestamp: now,
-                action: `Proposta e minuta geradas com IA (${aiRes.provider})`,
+                action: isContractOnly
+                  ? `Contrato direto gerado com IA (${aiRes.provider})`
+                  : `Proposta e minuta geradas com IA (${aiRes.provider})`,
                 actor: cleanIssuerName || 'Motor CLauthor',
-                detail: 'Pronta para revisão humana antes de enviar ou converter em contrato.',
+                detail: 'Pronto para revisão e envio ao cliente.',
               },
             ],
           };
           const saved = saveProposal(record);
-          // Attach pre-generated clauses seamlessly when converted
-          if (generatedClauses && generatedClauses.length > 0) {
-            const withContractDraft = saveProposal({
-              ...saved,
-              contract: {
-                id: `ctr-${Date.now().toString(36)}`,
-                title: `Contrato de Prestação de Serviços — ${saved.title}`,
-                status: 'Rascunho',
-                version: 1,
-                clauses: generatedClauses,
-                signatories: [
-                  {
-                    id: 'sig-contratante',
-                    name: saved.clientName,
-                    role: 'Contratante',
-                    email: saved.clientEmail || 'cliente@empresa.com.br',
-                  },
-                  {
-                    id: 'sig-contratada',
-                    name: cleanIssuerName || 'Responsável pela Contratada',
-                    role: 'Contratada',
-                    email: 'comercial@empresa.com.br',
-                  },
-                ],
-                createdAt: now,
-                updatedAt: now,
-              },
-            });
-            refreshAndSelect(withContractDraft);
-          } else {
-            refreshAndSelect(saved);
-          }
+          const clausesToUse =
+            generatedClauses && generatedClauses.length > 0
+              ? generatedClauses
+              : buildDefaultClauses(saved);
+          const withContractDraft = saveProposal({
+            ...saved,
+            contract: {
+              id: `ctr-${Date.now().toString(36)}`,
+              title: `Contrato de Prestação de Serviços — ${saved.title}`,
+              status: isContractOnly ? 'Aguardando assinatura' : 'Rascunho',
+              version: 1,
+              clauses: clausesToUse,
+              signatories: [
+                {
+                  id: 'sig-contratante',
+                  name: saved.clientName,
+                  role: 'Contratante',
+                  email: saved.clientEmail || 'cliente@empresa.com.br',
+                },
+                {
+                  id: 'sig-contratada',
+                  name: cleanIssuerName || 'Responsável pela Contratada',
+                  role: 'Contratada',
+                  email: cleanIssuerEmail || 'comercial@empresa.com.br',
+                },
+              ],
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+          refreshAndSelect(withContractDraft);
           setViewMode('detail');
-          setDetailTab('proposta');
+          setDetailTab(isContractOnly ? 'contrato' : 'proposta');
           setAiLoading(false);
           return;
         }
@@ -313,12 +370,14 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
       }
     }
 
-    // Structured fallback (signed-out demo or quota exceeded)
-    const fallbackRecord: ProposalRecord = {
+    // Structured fallback (signed-out demo or AI fallback)
+    const fallbackBase: ProposalRecord = {
       id,
+      documentMode,
       generatedByAI: false,
       showWatermark: !sessionData.session,
       issuerName: cleanIssuerName || undefined,
+      issuerEmail: cleanIssuerEmail || undefined,
       issuerWhatsApp: cleanIssuerWhatsApp || undefined,
       issuerDocument: cleanIssuerDocument || undefined,
       issuerPixKey: cleanIssuerPixKey || undefined,
@@ -326,7 +385,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
       title: serviceDescription.trim().slice(0, 80),
       clientName: clientName.trim(),
       clientCompany: clientCompany.trim() || clientName.trim(),
-      clientEmail: clientEmail.trim(),
+      clientEmail: cleanClientEmail,
       scopeSummary: serviceDescription.trim(),
       deliverables: [
         `Planejamento e execução de ${serviceDescription.trim().slice(0, 60)}`,
@@ -341,7 +400,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
         'Aprovação explícita antes de qualquer ação externa',
         'Transparência total de escopo, prazo e investimento',
       ],
-      status: 'Aguardando aprovação',
+      status: isContractOnly ? 'Convertida em contrato' : 'Aguardando aprovação',
       version: 1,
       createdAt: now,
       updatedAt: now,
@@ -349,17 +408,18 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
         {
           id: `ev-${Date.now()}`,
           timestamp: now,
-          action: 'Proposta criada (modo estruturado)',
-          actor: 'Usuário',
-          detail: 'Faça login para gerar propostas e cláusulas personalizadas com IA.',
+          action: isContractOnly ? 'Contrato direto criado' : 'Proposta criada (modo estruturado)',
+          actor: cleanIssuerName || 'Usuário',
+          detail: 'Pronto para personalização e envio.',
         },
       ],
     };
 
-    const saved = saveProposal(fallbackRecord);
-    refreshAndSelect(saved);
+    const saved = saveProposal(fallbackBase);
+    const finalRecord = isContractOnly ? convertProposalToContract(saved) : saved;
+    refreshAndSelect(finalRecord);
     setViewMode('detail');
-    setDetailTab('proposta');
+    setDetailTab(isContractOnly ? 'contrato' : 'proposta');
   };
 
   const handleConvertToContract = () => {
@@ -401,384 +461,552 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
     <div
       className={
         embedded
-          ? 'rounded-2xl border border-white/[0.08] bg-[#07070B] p-4 text-[#F5F5F7] sm:p-6'
-          : 'public-site is-clay min-h-screen bg-[#FAF9F6] text-[#111111]'
+          ? 'rounded-3xl border border-white/15 bg-[#050507] p-4 text-[#F5F5F7] shadow-[0_0_48px_-18px_rgba(255,255,255,0.18)] sm:p-6'
+          : 'min-h-screen bg-[#050507] text-[#F5F5F7]'
       }
     >
-      {!embedded && <ClayScrollProgress />}
       {!embedded && <Navbar />}
 
-      <main className={embedded ? 'mx-auto max-w-6xl' : 'mx-auto max-w-6xl px-5 pb-24 pt-20 sm:px-8 sm:pt-24'}>
-        {/* Header */}
-        <ClayReveal
-          className={`flex flex-wrap items-end justify-between gap-4 border-b pb-6 ${
-            embedded ? 'border-white/[0.07]' : 'border-[#E7E5DF]'
-          }`}
-        >
+      <main className={embedded ? 'mx-auto max-w-6xl' : 'mx-auto max-w-6xl px-5 pb-24 pt-24 sm:px-8 sm:pt-28'}>
+        {/* Ultra-Minimalist 2-Color Header */}
+        <header className="flex flex-wrap items-end justify-between gap-5 border-b border-white/[0.08] pb-7">
           <div className="max-w-2xl">
-            {!embedded && (
-              <>
-                <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-3.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#52525B] shadow-sm">
-                  Propostas &amp; Contratos
-                </span>
-                <h1 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.06] tracking-[-0.04em] text-[#111111] sm:text-5xl">
-                  Da proposta ao contrato assinado em minutos
-                  <span className="text-[#E5484D]">.</span>
-                </h1>
-              </>
-            )}
-            <p className={`${embedded ? 'text-[#8E8E97]' : 'mt-3 text-[#52525B]'} text-sm leading-relaxed`}>
-              Estruture propostas comerciais com IA, escolha entre 7 templates, envie no WhatsApp ou e-mail e colete assinatura eletrônica com hash SHA-256 e Pix direto (0% taxa).
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-zinc-300">
+              Propostas &amp; Contratos
+            </span>
+            <h1 className="mt-4 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-4xl">
+              {embedded
+                ? 'Propostas e contratos prontos para assinar'
+                : 'Feche contratos no link — da proposta à assinatura SHA-256.'}
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
+              Envie proposta + contrato juntos ou vá direto ao contrato. O cliente assina em cursiva com rubrica, pede ajuste em 1 clique ou paga direto para você.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {viewMode !== 'list' && (
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
-                className={
-                  embedded
-                    ? 'rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-white/35 hover:text-white'
-                    : 'rounded-full border border-[#D6D3CB] bg-white px-4 py-2 text-xs font-semibold text-[#111111] hover:border-[#111111]'
-                }
+                className="rounded-full border border-white/18 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-zinc-200 transition-colors hover:border-white/45 hover:text-white"
               >
-                Ver todas ({proposals.length})
+                Todos ({proposals.length})
               </button>
             )}
             <button
               type="button"
               onClick={() => {
                 setFormError('');
+                setDocumentMode('contract_only');
                 setViewMode('new');
               }}
-              className={
-                embedded
-                  ? 'inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-5 py-2.5 text-xs font-semibold text-[#050507] transition-colors hover:bg-white'
-                  : 'inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-6 py-3 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-black'
-              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:border-white/50 hover:bg-white/[0.1]"
+            >
+              <FileSignature className="h-3.5 w-3.5" /> Só contrato
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFormError('');
+                setDocumentMode('proposal_and_contract');
+                setViewMode('new');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#050507] shadow-[0_0_24px_-6px_rgba(255,255,255,0.45)] transition-opacity hover:opacity-90"
             >
               <Plus className="h-3.5 w-3.5" /> Nova proposta
             </button>
           </div>
-        </ClayReveal>
+        </header>
 
-        {/* Guided 3-step onboarding strip */}
-        <ClayReveal delay={0.06} className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {[
-            { n: '01', title: 'Proposta + Contrato em 30s', desc: 'IA monta escopo + 6 cláusulas em 7 templates' },
-            { n: '02', title: 'Cliente assina no link', desc: 'Assinatura cursiva + rubrica + SHA-256 em tempo real' },
-            { n: '03', title: 'Pagamento + NF-e (Em breve)', desc: 'QR Code ou Link de pagamento após assinar · NF-e em breve' },
-          ].map((step) => (
-            <div
-              key={step.n}
-              className={
-                embedded
-                  ? 'flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3'
-                  : 'flex items-start gap-3 rounded-2xl border border-[#E7E5DF] bg-white px-4 py-3.5 shadow-sm'
-              }
-            >
-              <span className="font-mono text-[11px] font-semibold text-[#E5484D]">{step.n}</span>
-              <div>
-                <strong className={`block text-xs font-semibold ${embedded ? 'text-white' : 'text-[#111111]'}`}>
-                  {step.title}
-                </strong>
-                <span className={`text-[11px] ${embedded ? 'text-[#8E8E97]' : 'text-[#52525B]'}`}>
-                  {step.desc}
-                </span>
-              </div>
-            </div>
-          ))}
-        </ClayReveal>
-
-        {/* Guest onboarding CTA */}
+        {/* Guest onboarding strip — monochrome */}
         {!isSignedIn && (
-          <ClayReveal
-            delay={0.1}
-            className={
-              embedded
-                ? 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-3.5'
-                : 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E5DF] bg-white px-5 py-3.5 shadow-sm'
-            }
-          >
-            <div className={`text-xs ${embedded ? 'text-zinc-300' : 'text-[#52525B]'}`}>
-              <strong className={embedded ? 'text-white' : 'text-[#111111]'}>Modo demonstração ativo:</strong> crie sua conta grátis em 10s para
-              redigir propostas e contratos com IA e remover o selo CLauthor (White-label).
-            </div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/14 bg-[#09090C] px-5 py-3.5">
+            <p className="text-xs text-zinc-300">
+              <strong className="text-white">Modo teste:</strong> entre na sua conta para gerar textos e cláusulas sob medida com IA e salvar na nuvem em tempo real.
+            </p>
             <button
               type="button"
               onClick={() => setShowQuickAuth(true)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#E5484D] px-4 py-2 text-xs font-bold text-white hover:bg-[#d33a40]"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#050507] hover:bg-zinc-200"
             >
-              <Sparkles className="h-3.5 w-3.5" /> Criar conta grátis (10s)
+              <Sparkles className="h-3.5 w-3.5" /> Entrar / Criar conta
             </button>
-          </ClayReveal>
+          </div>
         )}
 
-        {/* Quota / Tokens alert */}
+        {/* Quota / info notice */}
         {quotaNotice && (
-          <div
-            className={
-              embedded
-                ? 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-5 py-3.5 text-xs text-amber-100'
-                : 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-xs text-amber-950'
-            }
-          >
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/20 bg-white/[0.04] px-5 py-3.5 text-xs text-zinc-200">
             <span>{quotaNotice}</span>
             <a
               href="/tokens"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-400 px-4 py-1.5 text-xs font-bold text-black hover:bg-amber-300"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-[#050507] hover:bg-zinc-200"
             >
-              Recarregar tokens
+              Ver tokens
             </a>
           </div>
         )}
 
-        <div
-          className={
-            embedded
-              ? ''
-              : 'mt-8 rounded-[28px] border border-black/10 bg-[#09090D] p-5 text-[#F5F5F7] shadow-[0_28px_72px_-28px_rgba(17,17,17,0.22)] sm:p-7'
-          }
-        >
-        {/* CREATE NEW PROPOSAL */}
+        {/* CREATE NEW PROPOSAL / CONTRACT — 2-Column Split-Screen with Live Preview */}
         {viewMode === 'new' && (
-          <form
-            onSubmit={(e) => void handleCreateProposal(e)}
-            className="mx-auto mt-2 max-w-3xl rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 sm:p-8"
-          >
-            <h2 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
-              Criar nova proposta comercial
-            </h2>
-            <p className="mt-1 text-xs text-[#8E8E97]">
-              Preencha o essencial — quando você estiver logado, o CLauthor redige a proposta e a minuta de contrato sob medida com IA.
-            </p>
+          <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.12fr)_minmax(320px,0.88fr)] lg:items-start">
+            <form
+              noValidate
+              onSubmit={(e) => void handleCreateProposal(e)}
+              className="rounded-[24px] border border-white/18 bg-[#09090C] p-6 shadow-[0_0_48px_-18px_rgba(255,255,255,0.2)] sm:p-7"
+            >
+              {/* Segmented Mode Toggle: Proposta + Contrato vs Só Contrato */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-5">
+                <div>
+                  <h2 className="font-[family-name:var(--font-sora)] text-lg font-semibold text-white">
+                    {documentMode === 'contract_only' ? 'Novo contrato direto' : 'Nova proposta comercial'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-zinc-400">
+                    {documentMode === 'contract_only'
+                      ? 'O link do cliente já abre direto nas cláusulas + assinatura com rubrica.'
+                      : 'O cliente revisa a proposta, pode pedir ajuste ou aceitar e assinar o contrato.'}
+                  </p>
+                </div>
 
-            <div className="mt-5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="block font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
-                  Seus dados na proposta (salvos automaticamente)
-                </span>
-                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-200">
-                  NF-e / NFS-e · Em breve
-                </span>
+                <div
+                  className="inline-grid grid-cols-2 gap-1 rounded-full border border-white/15 bg-[#050507] p-1"
+                  role="tablist"
+                  aria-label="Tipo de documento"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={documentMode === 'proposal_and_contract'}
+                    onClick={() => setDocumentMode('proposal_and_contract')}
+                    className={`rounded-full px-3.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                      documentMode === 'proposal_and_contract'
+                        ? 'bg-white text-[#050507]'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    Proposta + Contrato
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={documentMode === 'contract_only'}
+                    onClick={() => setDocumentMode('contract_only')}
+                    className={`rounded-full px-3.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                      documentMode === 'contract_only'
+                        ? 'bg-white text-[#050507]'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    Só Contrato
+                  </button>
+                </div>
               </div>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+              {/* Collapsible Issuer Profile (never clutters repeated creation) */}
+              <div className="mt-5 rounded-2xl border border-white/10 bg-[#050507]">
+                <button
+                  type="button"
+                  onClick={() => setShowIssuerSettings((v) => !v)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                >
+                  <div className="min-w-0">
+                    <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-400">
+                      Seus dados (salvos automaticamente)
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-white">
+                      {issuerName || 'Sua marca'}
+                      {issuerEmail ? ` · ${issuerEmail}` : ''}
+                      {issuerWhatsApp ? ` · ${issuerWhatsApp}` : ''}
+                    </span>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-3 py-1 text-[11px] font-medium text-zinc-300">
+                    {showIssuerSettings ? 'Fechar' : 'Editar'}
+                    {showIssuerSettings ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                  </span>
+                </button>
+
+                {showIssuerSettings && (
+                  <div className="grid grid-cols-1 gap-3 border-t border-white/[0.08] p-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-[11px] text-zinc-400">Sua empresa / marca</span>
+                      <input
+                        type="text"
+                        value={issuerName}
+                        onChange={(e) => setIssuerName(e.target.value)}
+                        placeholder="Ex.: Studio Silva"
+                        className="mt-1 w-full rounded-xl border border-white/14 bg-[#09090C] px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/45 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-zinc-400">Seu e-mail (receber pedidos de ajuste)</span>
+                      <input
+                        type="text"
+                        inputMode="email"
+                        value={issuerEmail}
+                        onChange={(e) => setIssuerEmail(e.target.value)}
+                        placeholder="contato@suaempresa.com.br"
+                        className="mt-1 w-full rounded-xl border border-white/14 bg-[#09090C] px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/45 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-zinc-400">Seu WhatsApp (retorno do cliente)</span>
+                      <input
+                        type="tel"
+                        value={issuerWhatsApp}
+                        onChange={(e) => setIssuerWhatsApp(e.target.value)}
+                        placeholder="(11) 99999-9999"
+                        className="mt-1 w-full rounded-xl border border-white/14 bg-[#09090C] px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/45 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-zinc-400">Seu CNPJ / CPF (opcional)</span>
+                      <input
+                        type="text"
+                        value={issuerDocument}
+                        onChange={(e) => setIssuerDocument(e.target.value)}
+                        placeholder="00.000.000/0001-00"
+                        className="mt-1 w-full rounded-xl border border-white/14 bg-[#09090C] px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/45 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-zinc-400">Chave para QR Code pós-assinatura (opcional)</span>
+                      <input
+                        type="text"
+                        value={issuerPixKey}
+                        onChange={(e) => setIssuerPixKey(e.target.value)}
+                        placeholder="CPF, CNPJ, e-mail ou celular"
+                        className="mt-1 w-full rounded-xl border border-white/14 bg-[#09090C] px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/45 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-zinc-400">Link de pagamento (opcional)</span>
+                      <input
+                        type="text"
+                        value={issuerPaymentLink}
+                        onChange={(e) => setIssuerPaymentLink(e.target.value)}
+                        placeholder="pay.suaempresa.com.br/checkout"
+                        className="mt-1 w-full rounded-xl border border-white/14 bg-[#09090C] px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/45 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              {/* Essential 4-step clean inputs */}
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-[11px] text-zinc-400">Sua empresa / marca</span>
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-zinc-400">
+                    Nome do cliente *
+                  </span>
                   <input
                     type="text"
-                    value={issuerName}
-                    onChange={(e) => setIssuerName(e.target.value)}
-                    placeholder="Ex.: Studio Silva"
-                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="Ex.: Carlos Mendes"
+                    className="mt-1.5 w-full rounded-xl border border-white/14 bg-[#050507] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/50 focus:outline-none"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-zinc-400">Seu WhatsApp (retorno)</span>
-                  <input
-                    type="tel"
-                    value={issuerWhatsApp}
-                    onChange={(e) => setIssuerWhatsApp(e.target.value)}
-                    placeholder="(11) 99999-9999"
-                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[11px] text-zinc-400">Seu CNPJ / CPF (opcional)</span>
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-zinc-400">
+                    Empresa (opcional)
+                  </span>
                   <input
                     type="text"
-                    value={issuerDocument}
-                    onChange={(e) => setIssuerDocument(e.target.value)}
-                    placeholder="00.000.000/0001-00"
-                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[11px] text-zinc-400">QR Code de pagamento (chave opcional · só na página após assinar)</span>
-                  <input
-                    type="text"
-                    value={issuerPixKey}
-                    onChange={(e) => setIssuerPixKey(e.target.value)}
-                    placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória"
-                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                    value={clientCompany}
+                    onChange={(e) => setClientCompany(e.target.value)}
+                    placeholder="Ex.: Mendes Odontologia"
+                    className="mt-1.5 w-full rounded-xl border border-white/14 bg-[#050507] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/50 focus:outline-none"
                   />
                 </label>
                 <label className="block sm:col-span-2">
-                  <span className="text-[11px] text-zinc-400">Link de pagamento (opcional — Stripe, Mercado Pago, Asaas, InfinitePay...)</span>
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-zinc-400">
+                    Serviço / Escopo do projeto *
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={serviceDescription}
+                    onChange={(e) => setServiceDescription(e.target.value)}
+                    placeholder="Ex.: Gestão de conteúdo de 30 dias + 15 criativos em 2K + tráfego pago para WhatsApp"
+                    className="mt-1.5 w-full rounded-xl border border-white/14 bg-[#050507] px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder:text-zinc-600 focus:border-white/50 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-zinc-400">
+                    Valor total
+                  </span>
                   <input
-                    type="url"
-                    value={issuerPaymentLink}
-                    onChange={(e) => setIssuerPaymentLink(e.target.value)}
-                    placeholder="https://pay.suaempresa.com.br/checkout"
-                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                    type="text"
+                    value={investmentLabel}
+                    onChange={(e) => setInvestmentLabel(e.target.value)}
+                    placeholder="R$ 2.500,00"
+                    className="mt-1.5 w-full rounded-xl border border-white/14 bg-[#050507] px-3.5 py-2.5 text-sm text-white focus:border-white/50 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-zinc-400">
+                    Prazo estimado
+                  </span>
+                  <input
+                    type="text"
+                    value={timeline}
+                    onChange={(e) => setTimeline(e.target.value)}
+                    placeholder="15 dias úteis"
+                    className="mt-1.5 w-full rounded-xl border border-white/14 bg-[#050507] px-3.5 py-2.5 text-sm text-white focus:border-white/50 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-zinc-400">
+                    Condições de pagamento
+                  </span>
+                  <input
+                    type="text"
+                    value={paymentTerms}
+                    onChange={(e) => setPaymentTerms(e.target.value)}
+                    placeholder="50% no aceite + 50% na entrega"
+                    className="mt-1.5 w-full rounded-xl border border-white/14 bg-[#050507] px-3.5 py-2.5 text-sm text-white focus:border-white/50 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-zinc-400">
+                    E-mail do cliente (opcional)
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="email"
+                    value={clientEmail}
+                    onChange={(e) => setClientEmail(e.target.value)}
+                    placeholder="cliente@empresa.com.br"
+                    className="mt-1.5 w-full rounded-xl border border-white/14 bg-[#050507] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/50 focus:outline-none"
                   />
                 </label>
               </div>
-            </div>
 
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Nome do cliente</span>
-                <input
-                  type="text"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder="Ex.: Carlos Mendes"
-                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Empresa do cliente</span>
-                <input
-                  type="text"
-                  value={clientCompany}
-                  onChange={(e) => setClientCompany(e.target.value)}
-                  placeholder="Ex.: Mendes Odontologia"
-                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
-                />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">E-mail do cliente (opcional)</span>
-                <input
-                  type="email"
-                  value={clientEmail}
-                  onChange={(e) => setClientEmail(e.target.value)}
-                  placeholder="cliente@empresa.com.br"
-                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
-                />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                  Serviço / Escopo do projeto
+              {formError && (
+                <p className="mt-4 rounded-xl border border-white/30 bg-white/[0.06] px-4 py-2.5 text-xs font-medium text-white">
+                  {formError}
+                </p>
+              )}
+
+              <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-white/[0.08] pt-5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  className="rounded-full border border-white/15 px-4 py-2.5 text-xs font-medium text-zinc-300 hover:border-white/40 hover:text-white"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={aiLoading}
+                  className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-xs font-bold text-[#050507] shadow-[0_0_24px_-6px_rgba(255,255,255,0.45)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  {aiLoading
+                    ? documentMode === 'contract_only'
+                      ? 'Gerando contrato com IA…'
+                      : 'Gerando proposta e contrato…'
+                    : documentMode === 'contract_only'
+                      ? 'Gerar contrato pronto'
+                      : 'Gerar proposta + contrato'}
+                </button>
+              </div>
+            </form>
+
+            {/* LIVE REAL-TIME PREVIEW CARD (Updates as you type) */}
+            <aside className="rounded-[24px] border border-white/16 bg-[#09090C] p-6 shadow-[0_0_40px_-18px_rgba(255,255,255,0.18)] lg:sticky lg:top-24">
+              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-4">
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400">
+                  Prévia em tempo real
                 </span>
-                <textarea
-                  rows={3}
-                  value={serviceDescription}
-                  onChange={(e) => setServiceDescription(e.target.value)}
-                  placeholder="Ex.: Gestão de conteúdo de 30 dias + campanha de captação no WhatsApp + 15 criativos em 2K"
-                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Investimento</span>
-                <input
-                  type="text"
-                  value={investmentLabel}
-                  onChange={(e) => setInvestmentLabel(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Prazo estimado</span>
-                <input
-                  type="text"
-                  value={timeline}
-                  onChange={(e) => setTimeline(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
-                />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Condições de pagamento</span>
-                <input
-                  type="text"
-                  value={paymentTerms}
-                  onChange={(e) => setPaymentTerms(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none"
-                />
-              </label>
-            </div>
+                <span className="rounded-full border border-white/20 bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-white">
+                  {documentMode === 'contract_only' ? 'Só Contrato' : 'Proposta + Contrato'}
+                </span>
+              </div>
 
-            {formError && (
-              <p className="mt-4 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2 text-xs text-red-200">
-                {formError}
-              </p>
-            )}
+              <div className="mt-5 space-y-4">
+                <div>
+                  <span className="text-[11px] text-zinc-500">
+                    {issuerName.trim() || 'Sua empresa'} → {clientName.trim() || 'Nome do cliente'}
+                    {clientCompany.trim() ? ` (${clientCompany.trim()})` : ''}
+                  </span>
+                  <h3 className="mt-1 font-[family-name:var(--font-sora)] text-lg font-semibold leading-snug text-white">
+                    {serviceDescription.trim()
+                      ? serviceDescription.trim().slice(0, 72)
+                      : documentMode === 'contract_only'
+                        ? 'Contrato de Prestação de Serviços'
+                        : 'Sua proposta comercial aparecerá aqui'}
+                  </h3>
+                </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-white/[0.08] pt-5">
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className="rounded-full border border-white/15 px-4 py-2.5 text-xs text-zinc-300 hover:text-white"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={aiLoading}
-                className="inline-flex items-center gap-2 rounded-full bg-[#E5484D] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#d33a40] disabled:opacity-60"
-              >
-                {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                {aiLoading ? 'Gerando proposta e contrato…' : 'Gerar proposta comercial'}
-              </button>
-            </div>
-          </form>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-white/10 bg-[#050507] p-3">
+                    <span className="block font-mono text-[9.5px] uppercase tracking-wider text-zinc-500">
+                      Investimento
+                    </span>
+                    <strong className="mt-1 block text-sm font-semibold text-white">
+                      {investmentLabel.trim() || 'A combinar'}
+                    </strong>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[#050507] p-3">
+                    <span className="block font-mono text-[9.5px] uppercase tracking-wider text-zinc-500">
+                      Prazo
+                    </span>
+                    <strong className="mt-1 block text-sm font-semibold text-white">
+                      {timeline.trim() || '15 dias úteis'}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-[#050507] p-3.5 text-xs leading-relaxed text-zinc-300">
+                  <span className="block font-mono text-[9.5px] uppercase tracking-wider text-zinc-500">
+                    O que o cliente vai conseguir fazer no link
+                  </span>
+                  <ul className="mt-2 space-y-1.5 text-[11.5px] text-zinc-300">
+                    {documentMode === 'proposal_and_contract' && (
+                      <li className="flex items-center gap-2">
+                        <Check className="h-3.5 w-3.5 shrink-0 text-white" /> Revisar proposta ou pedir ajuste em 1 clique
+                      </li>
+                    )}
+                    <li className="flex items-center gap-2">
+                      <Check className="h-3.5 w-3.5 shrink-0 text-white" /> Assinar contrato (desenho ou cursiva) + rubrica
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="h-3.5 w-3.5 shrink-0 text-white" /> Certificado SHA-256 + sincronização em tempo real
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="h-3.5 w-3.5 shrink-0 text-white" />
+                      {issuerPaymentLink || issuerPixKey
+                        ? 'Pagar direto pelo seu Link / QR Code pós-assinatura'
+                        : 'Baixar comprovante PDF · NF-e em breve'}
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </aside>
+          </div>
         )}
 
         {/* LIST VIEW */}
         {viewMode === 'list' && (
-          <div className="mt-8 space-y-3">
-            {proposals.map((prop) => (
-              <button
-                key={prop.id}
-                type="button"
-                onClick={() => {
-                  setActiveId(prop.id);
-                  setDetailTab(prop.contract && prop.status === 'Convertida em contrato' ? 'contrato' : 'proposta');
-                  setViewMode('detail');
-                }}
-                className="group flex w-full flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0B0B0F] p-5 text-left transition-colors hover:border-white/25"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[11px] text-[#7A7A85]">{prop.clientCompany}</span>
-                    <span className="text-zinc-600">·</span>
-                    <span className="text-xs font-semibold text-white">{prop.investmentLabel}</span>
-                    {prop.generatedByAI && (
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                        IA
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="mt-1.5 font-[family-name:var(--font-sora)] text-lg font-medium text-white">
-                    {prop.title}
-                  </h3>
-                  <p className="mt-1 line-clamp-1 text-xs text-[#8E8E97]">{prop.scopeSummary}</p>
+          <div className="mt-7 space-y-3">
+            {proposals.length === 0 ? (
+              <div className="rounded-[24px] border border-dashed border-white/18 bg-[#09090C] p-12 text-center">
+                <h2 className="font-[family-name:var(--font-sora)] text-lg font-semibold text-white">
+                  Nenhuma proposta ou contrato ainda
+                </h2>
+                <p className="mt-1.5 text-xs text-zinc-400">
+                  Crie sua primeira proposta comercial ou contrato direto em menos de 30 segundos.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDocumentMode('proposal_and_contract');
+                      setViewMode('new');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#050507] hover:bg-zinc-200"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Nova proposta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDocumentMode('contract_only');
+                      setViewMode('new');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-5 py-2.5 text-xs font-semibold text-white hover:border-white/45"
+                  >
+                    <FileSignature className="h-3.5 w-3.5" /> Só contrato
+                  </button>
                 </div>
+              </div>
+            ) : (
+              proposals.map((prop) => {
+                const signed =
+                  prop.contract?.status === 'Assinado' ||
+                  Boolean(prop.clientSignature) ||
+                  Boolean(prop.signedAt) ||
+                  prop.status === 'Assinada pelo cliente';
+                const isContractOnly = prop.documentMode === 'contract_only';
+                return (
+                  <div
+                    key={prop.id}
+                    className="group flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/12 bg-[#09090C] p-5 transition-all hover:border-white/35 hover:shadow-[0_0_32px_-16px_rgba(255,255,255,0.22)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveId(prop.id);
+                        setDetailTab(
+                          isContractOnly || (prop.contract && prop.status === 'Convertida em contrato')
+                            ? 'contrato'
+                            : 'proposta',
+                        );
+                        setViewMode('detail');
+                      }}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[11px] text-zinc-400">
+                          {prop.clientCompany || prop.clientName}
+                        </span>
+                        <span className="text-zinc-600">·</span>
+                        <span className="text-xs font-semibold text-white">{prop.investmentLabel}</span>
+                        {isContractOnly && (
+                          <span className="rounded-full border border-white/18 bg-white/[0.06] px-2 py-0.5 font-mono text-[9.5px] uppercase text-zinc-200">
+                            Só Contrato
+                          </span>
+                        )}
+                        {prop.generatedByAI && (
+                          <span className="rounded-full border border-white/15 bg-white/[0.04] px-2 py-0.5 font-mono text-[9.5px] uppercase text-zinc-300">
+                            IA
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="mt-1.5 font-[family-name:var(--font-sora)] text-base font-semibold text-white sm:text-lg">
+                        {prop.title}
+                      </h3>
+                      <p className="mt-1 line-clamp-1 text-xs text-zinc-400">{prop.scopeSummary}</p>
+                    </button>
 
-                <div className="flex items-center gap-3">
-                  {(() => {
-                    const signed =
-                      prop.contract?.status === 'Assinado' ||
-                      Boolean(prop.clientSignature) ||
-                      Boolean(prop.signedAt) ||
-                      prop.status === 'Assinada pelo cliente';
-                    return (
+                    <div className="flex items-center gap-2.5">
                       <span
                         className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${
                           signed
-                            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                            : 'border-white/12 bg-white/[0.04] text-zinc-200'
+                            ? 'border-white bg-white text-[#050507]'
+                            : 'border-white/15 bg-white/[0.04] text-zinc-200'
                         }`}
                       >
                         {signed ? 'Assinado' : prop.status}
                       </span>
-                    );
-                  })()}
-                </div>
-              </button>
-            ))}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProposal(prop.id)}
+                        title="Excluir documento"
+                        aria-label={`Excluir ${prop.title}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-white/12 text-zinc-500 transition-colors hover:border-white/40 hover:text-white"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         )}
 
         {/* DETAIL VIEW (PROPOSTA + CONTRATO + ASSINATURA + AUDITORIA) */}
         {viewMode === 'detail' && activeProposal && (
-          <div className="mt-8">
-            {/* Tabs + export actions */}
+          <div className="mt-7">
+            {/* Clean 2-color Tabs + Share Actions */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div className="flex flex-wrap gap-2">
                 {[
-                  { id: 'proposta' as const, label: 'Proposta', icon: FileText },
+                  ...(activeProposal.documentMode === 'contract_only'
+                    ? []
+                    : [{ id: 'proposta' as const, label: 'Proposta', icon: FileText }]),
                   { id: 'contrato' as const, label: 'Contrato & Assinatura', icon: FileSignature },
                   { id: 'auditoria' as const, label: `Auditoria (${activeProposal.auditTrail.length})`, icon: History },
                 ].map((tab) => {
@@ -792,7 +1020,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                       className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                         active
                           ? 'border-white bg-white text-[#050507]'
-                          : 'border-white/12 bg-white/[0.03] text-zinc-300 hover:text-white'
+                          : 'border-white/14 bg-white/[0.03] text-zinc-300 hover:border-white/35 hover:text-white'
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" /> {tab.label}
@@ -811,9 +1039,9 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                     setCopiedLink(true);
                     window.setTimeout(() => setCopiedLink(false), 2400);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.05] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.12]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-white hover:border-white/45"
                 >
-                  {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Link2 className="h-3.5 w-3.5" />}
+                  {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
                   {copiedLink ? 'Link copiado!' : 'Copiar link'}
                 </button>
                 <a
@@ -827,7 +1055,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                   }
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#050507] hover:bg-zinc-200"
                 >
                   <MessageCircle className="h-3.5 w-3.5" /> Enviar no WhatsApp
                 </a>
@@ -841,10 +1069,10 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                     const toEmail = activeProposal.clientEmail?.trim() || '';
                     const openMailto = () => {
                       const subject = encodeURIComponent(
-                        `Proposta Comercial: ${activeProposal.title}`,
+                        `${activeProposal.documentMode === 'contract_only' ? 'Contrato' : 'Proposta Comercial'}: ${activeProposal.title}`,
                       );
                       const body = encodeURIComponent(
-                        `Olá ${activeProposal.clientName || ''}!\n\nSegue a proposta "${activeProposal.title}" (${activeProposal.investmentLabel}) para sua revisão e assinatura eletrônica:\n\n${link}\n\nVocê pode visualizar e assinar direto pelo celular ou computador.`,
+                        `Olá ${activeProposal.clientName || ''}!\n\nSegue o link de "${activeProposal.title}" (${activeProposal.investmentLabel}) para sua revisão e assinatura eletrônica:\n\n${link}\n\nVocê pode visualizar e assinar direto pelo celular ou computador.`,
                       );
                       window.open(`mailto:${toEmail}?subject=${subject}&body=${body}`, '_blank');
                     };
@@ -853,8 +1081,8 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                       openMailto();
                       setEmailFeedback(
                         toEmail
-                          ? 'Abrindo seu app de e-mail com o link da proposta (faça login para envio automático pelo servidor).'
-                          : 'Preencha o e-mail do cliente para disparo automático — abrimos seu app de e-mail com a mensagem pronta.',
+                          ? 'Abrindo seu app de e-mail com o link pronto.'
+                          : 'Abrimos seu app de e-mail com a mensagem pronta (preencha o destinatário).',
                       );
                       return;
                     }
@@ -879,31 +1107,31 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                       }
                     } catch {
                       openMailto();
-                      setEmailFeedback('Abrindo seu app de e-mail com o link da proposta.');
+                      setEmailFeedback('Abrindo seu app de e-mail com o link.');
                     } finally {
                       setSendingEmail(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.05] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-white hover:border-white/45 disabled:opacity-60"
                 >
                   {sendingEmail ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Mail className="h-3.5 w-3.5" />
                   )}
-                  Enviar por E-mail
+                  E-mail
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/14 px-3.5 py-2 text-xs text-zinc-300 hover:border-white/40 hover:text-white"
                 >
                   <Printer className="h-3.5 w-3.5" /> PDF
                 </button>
                 <button
                   type="button"
                   onClick={handleExportJson}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/14 px-3.5 py-2 text-xs text-zinc-300 hover:border-white/40 hover:text-white"
                 >
                   <Download className="h-3.5 w-3.5" /> JSON
                 </button>
@@ -911,21 +1139,21 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             </div>
 
             {emailFeedback && (
-              <div className="mt-4 rounded-xl border border-white/12 bg-white/[0.03] px-4 py-2.5 text-xs text-zinc-200">
+              <div className="mt-4 rounded-xl border border-white/18 bg-white/[0.04] px-4 py-2.5 text-xs text-zinc-200">
                 {emailFeedback}
               </div>
             )}
 
-            {detailTab === 'proposta' && (
+            {detailTab === 'proposta' && activeProposal.documentMode !== 'contract_only' && (
               <div className="mt-6 space-y-6">
-                {/* 7 Templates bar: 5 Visual Styles + 2 Content Presets */}
-                <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B0F] p-4 sm:p-5">
+                {/* Templates Bar */}
+                <div className="rounded-2xl border border-white/12 bg-[#09090C] p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#8E8E97]">
-                      5 templates visuais + 2 modelos de conteúdo
+                    <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-zinc-400">
+                      Estilo visual da proposta
                     </span>
-                    <span className="text-[11px] text-[#7A7A85]">
-                      O link compartilhado no WhatsApp abre exatamente no template escolhido
+                    <span className="text-[11px] text-zinc-500">
+                      O link enviado ao cliente abre exatamente neste layout
                     </span>
                   </div>
 
@@ -945,19 +1173,17 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                           }}
                           className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
                             active
-                              ? 'border-white/60 bg-white/[0.08]'
-                              : 'border-white/[0.08] bg-[#07070A] hover:border-white/25'
+                              ? 'border-white bg-white/[0.09] shadow-[0_0_20px_-8px_rgba(255,255,255,0.45)]'
+                              : 'border-white/10 bg-[#050507] hover:border-white/30'
                           }`}
                         >
                           <span
-                            className="h-7 w-7 shrink-0 rounded-lg border border-white/15"
+                            className="h-6 w-6 shrink-0 rounded-lg border border-white/15"
                             style={{ background: tpl.gradient }}
                           />
-                          <div className="min-w-0">
-                            <strong className="block text-[11.5px] font-medium leading-tight text-white">
-                              {tpl.name}
-                            </strong>
-                          </div>
+                          <strong className="block truncate text-[11.5px] font-medium leading-tight text-white">
+                            {tpl.name}
+                          </strong>
                         </button>
                       );
                     })}
@@ -981,7 +1207,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                           className={`rounded-full border px-3.5 py-1.5 text-[11.5px] font-medium transition-colors ${
                             active
                               ? 'border-white bg-white text-[#050507]'
-                              : 'border-white/12 bg-white/[0.03] text-zinc-300 hover:text-white'
+                              : 'border-white/14 bg-white/[0.03] text-zinc-300 hover:text-white'
                           }`}
                         >
                           {preset.name}
@@ -1017,12 +1243,12 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
 
               return (
                 <div className="mt-6 space-y-6">
-                  {/* Remote Client Signature Proof Banner (synced in real time from /p/$token) */}
+                  {/* Remote Client Signature Proof Banner */}
                   {clientProof && (
-                    <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-6">
+                    <div className="rounded-[24px] border border-white/30 bg-[#09090C] p-6 shadow-[0_0_40px_-14px_rgba(255,255,255,0.28)]">
                       <div className="flex flex-wrap items-start justify-between gap-4">
                         <div className="space-y-1">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-white">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Assinado digitalmente pelo cliente
                           </span>
                           <h3 className="font-[family-name:var(--font-sora)] text-lg font-semibold text-white">
@@ -1041,13 +1267,13 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                           <img
                             src={clientProof.signatureDataUrl}
                             alt={`Assinatura de ${clientProof.signerName}`}
-                            className="h-20 w-auto rounded-xl border border-white/15 bg-white p-1.5"
+                            className="h-20 w-auto rounded-xl border border-white/20 bg-white p-1.5"
                           />
                         )}
                       </div>
                       {clientProof.signedHash && (
-                        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-black/30 px-4 py-2.5 text-xs text-emerald-200">
-                          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-[#050507] px-4 py-2.5 text-xs text-zinc-200">
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-white" />
                           <span>Certificado SHA-256:</span>
                           <code className="break-all font-mono text-[11px] text-white">
                             {clientProof.signedHash}
@@ -1058,26 +1284,25 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                   )}
 
                   {!activeProposal.contract && !clientProof ? (
-                    <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B0B0F] p-10 text-center">
+                    <div className="rounded-2xl border border-dashed border-white/18 bg-[#09090C] p-10 text-center">
                       <p className="text-sm text-zinc-300">
-                        As cláusulas padrão já estão vinculadas ao link público do cliente. Clique abaixo se quiser
-                        personalizar cláusulas ou assinar como Contratada antes de enviar.
+                        As cláusulas padrão já estão vinculadas ao link público do cliente. Clique abaixo para personalizar cláusulas ou assinar como Contratada antes de enviar.
                       </p>
                       <button
                         type="button"
                         onClick={handleConvertToContract}
-                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#F5F5F7] px-5 py-2.5 text-xs font-semibold text-[#050507] hover:bg-white"
+                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#050507] hover:bg-zinc-200"
                       >
                         <FileSignature className="h-4 w-4" /> Abrir contrato para edição / assinatura
                       </button>
                     </div>
                   ) : (
                     <>
-                      {/* Contract header + SHA-256 badge */}
-                      <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+                      {/* Contract header */}
+                      <div className="rounded-2xl border border-white/14 bg-[#09090C] p-6">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div>
-                            <span className="font-mono text-[11px] uppercase tracking-wider text-[#8E8E97]">
+                            <span className="font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
                               {activeProposal.contract?.id ?? activeProposal.id} · v{activeProposal.contract?.version ?? activeProposal.version}
                             </span>
                             <h2 className="mt-1 font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
@@ -1085,10 +1310,10 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                             </h2>
                           </div>
                           <span
-                            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                            className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                               isLocked
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : 'bg-amber-500/15 text-amber-200'
+                                ? 'border-white bg-white text-[#050507]'
+                                : 'border-white/20 bg-white/[0.05] text-zinc-200'
                             }`}
                           >
                             {isClientSigned
@@ -1098,8 +1323,8 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                         </div>
 
                         {activeProposal.contract?.documentHash && !clientProof && (
-                          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-2.5 text-xs text-emerald-200">
-                            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-[#050507] px-4 py-2.5 text-xs text-zinc-200">
+                            <ShieldCheck className="h-4 w-4 shrink-0 text-white" />
                             <span>Integridade SHA-256:</span>
                             <code className="break-all font-mono text-[11px] text-white">
                               {activeProposal.contract.documentHash}
@@ -1108,18 +1333,16 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                         )}
                       </div>
 
-                      {/* Clauses (editable before signing, locked after signing) */}
-                      <div className="space-y-4 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                            {isLocked ? 'Cláusulas do contrato (travadas após assinatura)' : 'Cláusulas do contrato (editáveis)'}
-                          </h3>
-                        </div>
+                      {/* Clauses */}
+                      <div className="space-y-4 rounded-2xl border border-white/14 bg-[#09090C] p-6">
+                        <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                          {isLocked ? 'Cláusulas do contrato (travadas após assinatura)' : 'Cláusulas do contrato (editáveis)'}
+                        </h3>
                         {effectiveClauses.map((clause) => (
                           <div key={clause.id} className="border-t border-white/[0.07] pt-4 first:border-t-0 first:pt-0">
                             <strong className="block text-sm font-medium text-white">{clause.title}</strong>
                             {isLocked || !activeProposal.contract ? (
-                              <p className="mt-2 whitespace-pre-wrap rounded-xl border border-white/[0.06] bg-[#060609] p-3 text-xs leading-relaxed text-zinc-300">
+                              <p className="mt-2 whitespace-pre-wrap rounded-xl border border-white/[0.08] bg-[#050507] p-3 text-xs leading-relaxed text-zinc-300">
                                 {clause.body}
                               </p>
                             ) : (
@@ -1127,17 +1350,17 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                                 rows={3}
                                 value={clause.body}
                                 onChange={(e) => handleUpdateClause(clause.id, e.target.value)}
-                                className="mt-2 w-full rounded-xl border border-white/10 bg-[#060609] p-3 text-xs leading-relaxed text-zinc-200 focus:border-white/35 focus:outline-none"
+                                className="mt-2 w-full rounded-xl border border-white/12 bg-[#050507] p-3 text-xs leading-relaxed text-zinc-200 focus:border-white/45 focus:outline-none"
                               />
                             )}
                           </div>
                         ))}
                       </div>
 
-                      {/* Signatories + Canvas Signature */}
+                      {/* Signatories */}
                       {activeProposal.contract && (
-                        <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
-                          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                        <div className="rounded-2xl border border-white/14 bg-[#09090C] p-6">
+                          <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
                             Signatários &amp; Assinatura Eletrônica
                           </h3>
                           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1149,16 +1372,16 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                               return (
                                 <div
                                   key={sig.id}
-                                  className="rounded-xl border border-white/[0.08] bg-[#07070A] p-4"
+                                  className="rounded-xl border border-white/10 bg-[#050507] p-4"
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="font-mono text-[10.5px] uppercase text-[#8E8E97]">{sig.role}</span>
+                                    <span className="font-mono text-[10.5px] uppercase text-zinc-400">{sig.role}</span>
                                     {resolvedSignedAt ? (
-                                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-white">
                                         <CheckCircle2 className="h-3.5 w-3.5" /> Assinado
                                       </span>
                                     ) : (
-                                      <span className="text-[11px] text-amber-200">Pendente</span>
+                                      <span className="text-[11px] text-zinc-500">Pendente</span>
                                     )}
                                   </div>
                                   <strong className="mt-1 block text-sm text-white">{resolvedName}</strong>
@@ -1183,7 +1406,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                                     <button
                                       type="button"
                                       onClick={() => setSigningSignatoryId(sig.id)}
-                                      className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-4 py-2 text-xs font-semibold text-[#050507] hover:bg-white"
+                                      className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#050507] hover:bg-zinc-200"
                                     >
                                       <PenLine className="h-3.5 w-3.5" /> Assinar agora
                                     </button>
@@ -1222,11 +1445,11 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             })()}
 
             {detailTab === 'auditoria' && (
-              <div className="mt-6 space-y-3 rounded-2xl border border-white/10 bg-[#0B0B0F] p-6">
+              <div className="mt-6 space-y-3 rounded-2xl border border-white/14 bg-[#09090C] p-6">
                 {activeProposal.auditTrail.map((ev) => (
                   <div
                     key={ev.id}
-                    className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3 last:border-b-0 last:pb-0 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3 text-xs last:border-b-0 last:pb-0"
                   >
                     <div>
                       <strong className="text-sm text-white">{ev.action}</strong>
@@ -1241,7 +1464,6 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             )}
           </div>
         )}
-        </div>
       </main>
 
       {!embedded && <Footer />}

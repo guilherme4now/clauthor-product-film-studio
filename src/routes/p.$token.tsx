@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
+import { useServerFn } from '@tanstack/react-start';
 import {
   Check,
   CheckCircle2,
@@ -8,16 +9,21 @@ import {
   FileText,
   Loader2,
   Lock,
+  Mail,
   MessageCircle,
+  MessageSquareText,
   Printer,
   ShieldCheck,
+  XCircle,
 } from 'lucide-react';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
 import { SignaturePad } from '@/components/proposals/signature-pad';
 import { buildPixBrCode, parseBrlAmount } from '@/lib/proposals/pix-brcode';
 import {
   buildDefaultClauses,
+  buildEmailRevisionMailtoUrl,
   buildWhatsAppConfirmationUrl,
+  buildWhatsAppRevisionUrl,
   computeDocumentSha256,
   decodeProposalShareToken,
   listProposals,
@@ -30,12 +36,13 @@ import {
   fetchPublicProposalByToken,
   signPublicProposalByToken,
 } from '@/lib/proposals/proposal-supabase';
+import { notifyProposalClientFeedback } from '@/lib/proposals/proposal-email.functions';
 
 export const Route = createFileRoute('/p/$token')({
   head: () => ({
     meta: [
-      { title: 'Proposta Comercial — Visualização e Aceite Digital' },
-      { name: 'description', content: 'Visualize, aprove e assine sua proposta comercial com segurança.' },
+      { title: 'Proposta & Contrato — Visualização e Assinatura Digital' },
+      { name: 'description', content: 'Visualize, negocie e assine sua proposta ou contrato com segurança SHA-256.' },
     ],
   }),
   component: PublicProposalPage,
@@ -56,8 +63,16 @@ function formatCpfCnpjInput(raw: string): string {
     .replace(/(\d{4})(\d)/, '$1-$2');
 }
 
+const REVISION_QUICK_CHIPS = [
+  'Ajustar parcelamento / forma de pagamento',
+  'Ajustar prazo de entrega',
+  'Revisar um item do escopo',
+  'Tirar uma dúvida antes de assinar',
+];
+
 function PublicProposalPage() {
   const { token } = Route.useParams();
+  const sendFeedbackEmail = useServerFn(notifyProposalClientFeedback);
   const [proposal, setProposal] = useState<ProposalRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [step, setStep] = useState<'proposal' | 'sign' | 'signed'>('proposal');
@@ -68,6 +83,17 @@ function PublicProposalPage() {
   const [signerEmail, setSignerEmail] = useState('');
   const [acceptedLegalTerms, setAcceptedLegalTerms] = useState(false);
 
+  // Client adjustment / decline drawer
+  const [feedbackDrawer, setFeedbackDrawer] = useState<'closed' | 'revision' | 'decline'>('closed');
+  const [feedbackText, setFeedbackText] = useState('');
+  const [feedbackSending, setFeedbackSending] = useState(false);
+  const [feedbackSent, setFeedbackSent] = useState<{
+    kind: 'revision' | 'decline';
+    message: string;
+    emailDelivered: boolean;
+    note?: string;
+  } | null>(null);
+
   // Persisted signed receipt
   const [proof, setProof] = useState<ClientSignatureProof | null>(null);
   const [copiedPix, setCopiedPix] = useState(false);
@@ -76,6 +102,10 @@ function PublicProposalPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    const wantsContractOnlyFromQuery =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('modo') === 'contrato';
+
     void (async () => {
       // 1. Try cloud-synced proposal from Supabase `public.proposals`
       const remote = await fetchPublicProposalByToken(token);
@@ -89,6 +119,8 @@ function PublicProposalPage() {
         if (existingProof) {
           setProof(existingProof);
           setStep('signed');
+        } else if (wantsContractOnlyFromQuery || remote.proposal.documentMode === 'contract_only') {
+          setStep('sign');
         }
         setLoading(false);
         return;
@@ -105,6 +137,8 @@ function PublicProposalPage() {
         if (existingProof) {
           setProof(existingProof);
           setStep('signed');
+        } else if (wantsContractOnlyFromQuery || resolved.documentMode === 'contract_only') {
+          setStep('sign');
         }
       }
       setLoading(false);
@@ -118,8 +152,8 @@ function PublicProposalPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#050507] px-5 text-center text-white">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-[#E5484D]" />
-          <p className="text-sm text-zinc-400">Carregando proposta e contrato…</p>
+          <Loader2 className="h-6 w-6 animate-spin text-white" />
+          <p className="text-xs tracking-wide text-zinc-400">Carregando documento oficial…</p>
         </div>
       </div>
     );
@@ -128,17 +162,22 @@ function PublicProposalPage() {
   if (!proposal) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#050507] px-5 text-center text-white">
-        <div className="max-w-md">
-          <h1 className="font-[family-name:var(--font-sora)] text-2xl font-semibold">
-            Proposta não encontrada
+        <div className="max-w-md rounded-3xl border border-white/15 bg-[#09090C] p-8 shadow-[0_0_48px_-16px_rgba(255,255,255,0.2)]">
+          <h1 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
+            Documento não encontrado
           </h1>
-          <p className="mt-2 text-sm text-zinc-400">
+          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
             Verifique se o link foi copiado completo ou peça um novo envio pelo WhatsApp.
           </p>
         </div>
       </div>
     );
   }
+
+  const isContractOnly =
+    proposal.documentMode === 'contract_only' ||
+    (typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('modo') === 'contrato');
 
   const clauses = proposal.contract?.clauses ?? buildDefaultClauses(proposal);
   const cleanDocDigits = signerDocument.replace(/\D/g, '');
@@ -179,7 +218,6 @@ function PublicProposalPage() {
     };
 
     saveClientSignatureProof(token, newProof);
-    // Atomically lock & sync signature to Supabase `public.proposals`
     const updatedRemote = await signPublicProposalByToken(token, newProof);
     if (updatedRemote) {
       setProposal(updatedRemote);
@@ -188,74 +226,279 @@ function PublicProposalPage() {
     setStep('signed');
   };
 
+  const handleSubmitClientFeedback = async (kind: 'revision' | 'decline') => {
+    const cleanMsg = feedbackText.trim();
+    if (kind === 'revision' && cleanMsg.length < 3) return;
+    setFeedbackSending(true);
+    try {
+      let emailDelivered = false;
+      let note = '';
+      if (proposal.issuerEmail) {
+        const res = await sendFeedbackEmail({
+          data: {
+            issuerEmail: proposal.issuerEmail,
+            issuerName: proposal.issuerName || 'CLauthor',
+            clientName: signerName.trim() || proposal.clientName || 'Cliente',
+            proposalTitle: proposal.title,
+            investmentLabel: proposal.investmentLabel,
+            kind,
+            message: cleanMsg || (kind === 'decline' ? 'Não vou seguir no momento.' : 'Gostaria de ajustar alguns detalhes.'),
+          },
+        });
+        emailDelivered = res.ok;
+        note = res.ok ? res.message : res.error;
+      }
+      setFeedbackSent({
+        kind,
+        message: cleanMsg || (kind === 'decline' ? 'Não vou seguir no momento.' : 'Gostaria de ajustar alguns detalhes.'),
+        emailDelivered,
+        note,
+      });
+      setFeedbackDrawer('closed');
+    } catch {
+      setFeedbackSent({
+        kind,
+        message: cleanMsg || 'Gostaria de ajustar alguns detalhes.',
+        emailDelivered: false,
+      });
+      setFeedbackDrawer('closed');
+    } finally {
+      setFeedbackSending(false);
+    }
+  };
+
   const whatsappConfirmUrl = proof ? buildWhatsAppConfirmationUrl(proposal, proof) : '';
+
+  const renderFeedbackModule = () => (
+    <div className="mt-5 space-y-3 print:hidden">
+      {feedbackSent ? (
+        <div className="rounded-2xl border border-white/20 bg-[#09090C] p-5 shadow-[0_0_32px_-14px_rgba(255,255,255,0.22)]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white">
+                {feedbackSent.kind === 'revision' ? 'Em revisão' : 'Retorno registrado'}
+              </span>
+              <h3 className="mt-2 text-sm font-semibold text-white">
+                {feedbackSent.kind === 'revision'
+                  ? 'Pedido de ajuste pronto — avise direto no WhatsApp ou e-mail'
+                  : 'Retorno registrado — obrigado por avisar'}
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+                {feedbackSent.emailDelivered
+                  ? 'Notificação enviada automaticamente por e-mail para o responsável.'
+                  : 'Envie sua mensagem com 1 clique abaixo para agilizar o atendimento.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <a
+              href={buildWhatsAppRevisionUrl(
+                proposal,
+                feedbackSent.kind,
+                feedbackSent.message,
+                signerName || proposal.clientName,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#050507] transition-opacity hover:opacity-90"
+            >
+              <MessageCircle className="h-3.5 w-3.5" /> Enviar mensagem pronta no WhatsApp
+            </a>
+            {!feedbackSent.emailDelivered && proposal.issuerEmail && (
+              <a
+                href={buildEmailRevisionMailtoUrl(
+                  proposal,
+                  feedbackSent.kind,
+                  feedbackSent.message,
+                  signerName || proposal.clientName,
+                )}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2.5 text-xs font-semibold text-white hover:border-white/45"
+              >
+                <Mail className="h-3.5 w-3.5" /> Enviar por E-mail
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setFeedbackSent(null)}
+              className="text-xs text-zinc-400 underline underline-offset-4 hover:text-white"
+            >
+              Voltar ao documento
+            </button>
+          </div>
+        </div>
+      ) : feedbackDrawer === 'closed' ? (
+        <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#09090C] px-5 py-3.5">
+          <span className="text-xs text-zinc-400">Precisa ajustar prazo, valor ou escopo antes de assinar?</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setFeedbackText('');
+                setFeedbackDrawer('revision');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.04] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:border-white/45 hover:bg-white/[0.1]"
+            >
+              <MessageSquareText className="h-3.5 w-3.5" /> Pedir ajuste / negociar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFeedbackText('');
+                setFeedbackDrawer('decline');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3.5 py-1.5 text-xs text-zinc-400 transition-colors hover:border-white/25 hover:text-white"
+            >
+              <XCircle className="h-3.5 w-3.5" /> Não aceitar agora
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-white/20 bg-[#09090C] p-5 shadow-[0_0_36px_-16px_rgba(255,255,255,0.22)]">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-400">
+                {feedbackDrawer === 'revision' ? 'Solicitar ajuste · Em revisão' : 'Recusar proposta'}
+              </span>
+              <h3 className="mt-1 text-sm font-semibold text-white">
+                {feedbackDrawer === 'revision'
+                  ? 'O que você gostaria de ajustar?'
+                  : 'Quer deixar um motivo rápido? (opcional)'}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFeedbackDrawer('closed')}
+              className="text-xs text-zinc-400 hover:text-white"
+            >
+              Cancelar
+            </button>
+          </div>
+
+          {feedbackDrawer === 'revision' && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {REVISION_QUICK_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() =>
+                    setFeedbackText((prev) => (prev.trim() ? `${prev.trim()} · ${chip}` : chip))
+                  }
+                  className="rounded-full border border-white/15 bg-white/[0.03] px-3 py-1 text-[11px] text-zinc-300 transition-colors hover:border-white/40 hover:text-white"
+                >
+                  + {chip}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <textarea
+            rows={3}
+            value={feedbackText}
+            onChange={(e) => setFeedbackText(e.target.value)}
+            placeholder={
+              feedbackDrawer === 'revision'
+                ? 'Ex.: Gostaria de parcelar em 3x ou começar no dia 15…'
+                : 'Ex.: Vamos deixar para o próximo mês…'
+            }
+            className="mt-3 w-full rounded-xl border border-white/15 bg-[#050507] p-3 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-white/45 focus:outline-none"
+          />
+
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+            <a
+              href={buildWhatsAppRevisionUrl(
+                proposal,
+                feedbackDrawer,
+                feedbackText,
+                signerName || proposal.clientName,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-semibold text-white hover:border-white/45"
+            >
+              <MessageCircle className="h-3.5 w-3.5" /> Ir direto ao WhatsApp
+            </a>
+            <button
+              type="button"
+              disabled={feedbackSending || (feedbackDrawer === 'revision' && feedbackText.trim().length < 3)}
+              onClick={() => void handleSubmitClientFeedback(feedbackDrawer)}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-bold text-[#050507] transition-opacity hover:opacity-90 disabled:opacity-45"
+            >
+              {feedbackSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+              {feedbackDrawer === 'revision' ? 'Enviar pedido de ajuste' : 'Confirmar retorno'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-[#050507] px-4 py-10 text-[#F5F5F7] sm:px-8 sm:py-14 print:bg-white print:px-0 print:py-0 print:text-black">
       <div className="mx-auto max-w-4xl">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#7A7A85]">
-            {proposal.issuerName ? (
-              <>
-                {proposal.issuerName} <span className="text-[#E5484D]">·</span> proposta oficial
-              </>
-            ) : (
-              <>
-                clauthor<span className="text-[#E5484D]">.</span> proposta oficial
-              </>
-            )}
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-400">
+            {proposal.issuerName || 'CLauthor'} · {isContractOnly ? 'contrato oficial' : 'proposta oficial'}
           </span>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-300 hover:border-white/35 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.03] px-3.5 py-1.5 text-xs text-zinc-200 transition-colors hover:border-white/40 hover:text-white"
           >
             <Printer className="h-3.5 w-3.5" /> Baixar / Imprimir PDF
           </button>
         </div>
 
         {step === 'proposal' && (
-          <ProposalTemplateRenderer
-            proposal={proposal}
-            actionLabel="Aceitar proposta e assinar contrato"
-            onPrimaryAction={() => setStep('sign')}
-          />
+          <>
+            <ProposalTemplateRenderer
+              proposal={proposal}
+              actionLabel="Aceitar proposta e assinar contrato"
+              onPrimaryAction={() => setStep('sign')}
+            />
+            {renderFeedbackModule()}
+          </>
         )}
 
         {step === 'sign' && (
           <div className="space-y-6">
-            <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 print:border-zinc-300 print:bg-white print:text-black">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-4 print:border-zinc-300">
+            <div className="rounded-[24px] border border-white/18 bg-[#09090C] p-6 shadow-[0_0_48px_-18px_rgba(255,255,255,0.22)] sm:p-8 print:rounded-none print:border-zinc-300 print:bg-white print:text-black print:shadow-none">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-5 print:border-zinc-300">
                 <div>
-                  <span className="font-mono text-[11px] uppercase text-[#8E8E97] print:text-zinc-600">
-                    Contrato vinculado à proposta
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-zinc-400 print:text-zinc-600">
+                    {isContractOnly ? 'Contrato de prestação de serviços' : 'Contrato vinculado à proposta'}
                   </span>
-                  <h1 className="mt-1 font-[family-name:var(--font-sora)] text-xl font-semibold text-white print:text-black">
+                  <h1 className="mt-1 font-[family-name:var(--font-sora)] text-xl font-semibold text-white sm:text-2xl print:text-black">
                     {proposal.title}
                   </h1>
+                  <p className="mt-1 text-xs text-zinc-400 print:text-zinc-600">
+                    {proposal.investmentLabel} · {proposal.paymentTerms} · Prazo: {proposal.timeline}
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setStep('proposal')}
-                  className="text-xs text-zinc-400 underline underline-offset-4 hover:text-white print:hidden"
-                >
-                  ← Revisar proposta
-                </button>
+                {!isContractOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setStep('proposal')}
+                    className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-300 hover:border-white/40 hover:text-white print:hidden"
+                  >
+                    ← Revisar proposta
+                  </button>
+                )}
               </div>
-              <div className="mt-5 space-y-4">
+              <div className="mt-6 space-y-5">
                 {clauses.map((c) => (
                   <div key={c.id} className="text-xs leading-relaxed text-zinc-300 print:text-zinc-800">
-                    <strong className="block text-sm text-white print:text-black">{c.title}</strong>
-                    <p className="mt-1 whitespace-pre-wrap">{c.body}</p>
+                    <strong className="block text-sm font-semibold text-white print:text-black">{c.title}</strong>
+                    <p className="mt-1.5 whitespace-pre-wrap">{c.body}</p>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Signer Legal Identification */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B0B0F] p-6 print:hidden">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                <Lock className="h-3.5 w-3.5 text-emerald-400" />
+            <div className="rounded-[24px] border border-white/15 bg-[#09090C] p-6 print:hidden">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white">
+                <Lock className="h-3.5 w-3.5 text-white" />
                 Identificação do signatário (MP 2.200-2 / Lei 14.063/2020)
               </div>
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -265,7 +508,7 @@ function PublicProposalPage() {
                     value={signerName}
                     onChange={(e) => setSignerName(e.target.value)}
                     placeholder="Seu nome completo"
-                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-[#050507] px-3.5 py-2.5 text-xs text-white focus:border-white/45 focus:outline-none"
                   />
                 </label>
                 <label className="block">
@@ -274,7 +517,7 @@ function PublicProposalPage() {
                     value={signerDocument}
                     onChange={(e) => setSignerDocument(formatCpfCnpjInput(e.target.value))}
                     placeholder="000.000.000-00"
-                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-[#050507] px-3.5 py-2.5 text-xs text-white focus:border-white/45 focus:outline-none"
                   />
                 </label>
                 <label className="block">
@@ -284,17 +527,17 @@ function PublicProposalPage() {
                     value={signerEmail}
                     onChange={(e) => setSignerEmail(e.target.value)}
                     placeholder="voce@empresa.com.br"
-                    className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-[#050507] px-3.5 py-2.5 text-xs text-white focus:border-white/45 focus:outline-none"
                   />
                 </label>
               </div>
 
-              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs text-zinc-300">
+              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/12 bg-white/[0.02] p-3.5 text-xs text-zinc-300">
                 <input
                   type="checkbox"
                   checked={acceptedLegalTerms}
                   onChange={(e) => setAcceptedLegalTerms(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-emerald-500"
+                  className="mt-0.5 h-4 w-4 accent-white"
                 />
                 <span>
                   Declaro que li e concordo integralmente com o escopo, investimento ({proposal.investmentLabel}) e
@@ -306,23 +549,26 @@ function PublicProposalPage() {
             {canSign ? (
               <SignaturePad
                 signerName={signerName.trim()}
-                onCancel={() => setStep('proposal')}
+                onCancel={isContractOnly ? undefined : () => setStep('proposal')}
                 onConfirm={(dataUrl, rubrica) => void handleConfirmSignature(dataUrl, rubrica)}
               />
             ) : (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-5 text-center text-xs text-zinc-400 print:hidden">
-                Preencha seu <strong>Nome completo</strong>, um <strong>CPF ou CNPJ válido</strong> e marque o aceite
-                acima para liberar o quadro de assinatura.
+              <div className="rounded-2xl border border-dashed border-white/18 bg-white/[0.02] p-5 text-center text-xs text-zinc-400 print:hidden">
+                Preencha seu <strong className="text-white">Nome completo</strong>, um{' '}
+                <strong className="text-white">CPF ou CNPJ válido</strong> e marque o aceite acima para liberar o quadro
+                de assinatura.
               </div>
             )}
+
+            {isContractOnly && renderFeedbackModule()}
           </div>
         )}
 
         {step === 'signed' && proof && (
-          <div className="rounded-[24px] border border-emerald-500/35 bg-[#0B0B0F] p-7 text-center sm:p-10 print:rounded-none print:border-zinc-300 print:bg-white print:text-black">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400 print:text-emerald-700" />
+          <div className="rounded-[24px] border border-white/22 bg-[#09090C] p-7 text-center shadow-[0_0_52px_-16px_rgba(255,255,255,0.24)] sm:p-10 print:rounded-none print:border-zinc-300 print:bg-white print:text-black print:shadow-none">
+            <CheckCircle2 className="mx-auto h-12 w-12 text-white print:text-black" />
             <h1 className="mt-4 font-[family-name:var(--font-sora)] text-2xl font-semibold text-white print:text-black">
-              Proposta aceita e contrato assinado!
+              {isContractOnly ? 'Contrato assinado com sucesso!' : 'Proposta aceita e contrato assinado!'}
             </h1>
             <p className="mt-2 text-sm text-zinc-300 print:text-zinc-700">
               Assinatura registrada em <strong>{new Date(proof.signedAt).toLocaleString('pt-BR')}</strong> por{' '}
@@ -339,30 +585,30 @@ function PublicProposalPage() {
                 <img
                   src={proof.signatureDataUrl}
                   alt="Assinatura confirmada"
-                  className="h-24 w-auto rounded-xl border border-white/15 bg-white p-2 print:border-zinc-300"
+                  className="h-24 w-auto rounded-xl border border-white/20 bg-white p-2 print:border-zinc-300"
                 />
               </div>
             )}
 
-            <div className="mx-auto mt-5 max-w-xl rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3 text-xs text-emerald-200 print:border-zinc-300 print:bg-zinc-50 print:text-black">
-              <div className="inline-flex items-center gap-1.5 font-semibold">
-                <ShieldCheck className="h-4 w-4 text-emerald-400 print:text-black" /> Certificado de Integridade SHA-256
+            <div className="mx-auto mt-5 max-w-xl rounded-xl border border-white/15 bg-white/[0.03] px-4 py-3 text-xs text-zinc-200 print:border-zinc-300 print:bg-zinc-50 print:text-black">
+              <div className="inline-flex items-center gap-1.5 font-semibold text-white print:text-black">
+                <ShieldCheck className="h-4 w-4 text-white print:text-black" /> Certificado de Integridade SHA-256
               </div>
-              <code className="mt-1 block break-all font-mono text-[11px] text-white print:text-black">
+              <code className="mt-1 block break-all font-mono text-[11px] text-zinc-300 print:text-black">
                 {proof.signedHash}
               </code>
             </div>
 
             {/* Payment Link (Stripe, Mercado Pago, Asaas, InfinitePay, etc.) */}
             {proposal.issuerPaymentLink && /^https?:\/\//i.test(proposal.issuerPaymentLink.trim()) && (
-              <div className="mx-auto mt-6 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-left print:hidden">
+              <div className="mx-auto mt-6 max-w-xl rounded-2xl border border-white/15 bg-white/[0.03] p-5 text-left print:hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <span className="font-mono text-[10.5px] uppercase tracking-wider text-emerald-400">
+                    <span className="font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
                       Link de pagamento direto
                     </span>
                     <p className="mt-0.5 text-xs text-zinc-300">
-                      Conclua o pagamento com segurança diretamente com{' '}
+                      Conclua o pagamento diretamente com{' '}
                       <strong className="text-white">{proposal.issuerName || 'a contratada'}</strong>
                       {proposal.investmentLabel ? ` (${proposal.investmentLabel})` : ''}.
                     </p>
@@ -391,10 +637,10 @@ function PublicProposalPage() {
               if (!brCode) return null;
               const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(brCode)}`;
               return (
-                <div className="mx-auto mt-4 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-left print:hidden">
+                <div className="mx-auto mt-4 max-w-xl rounded-2xl border border-white/15 bg-white/[0.03] p-5 text-left print:hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
                     <div>
-                      <span className="font-mono text-[10.5px] uppercase tracking-wider text-emerald-400">
+                      <span className="font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
                         QR Code de pagamento · {proposal.issuerName || 'Contratada'}
                       </span>
                       <p className="mt-0.5 text-xs text-zinc-300">
@@ -409,7 +655,7 @@ function PublicProposalPage() {
                         src={qrUrl}
                         alt="QR Code de pagamento"
                         onError={() => setQrFailed(true)}
-                        className="h-36 w-36 shrink-0 rounded-xl border border-white/15 bg-white p-1.5"
+                        className="h-36 w-36 shrink-0 rounded-xl border border-white/20 bg-white p-1.5"
                       />
                     )}
                     <div className="min-w-0 flex-1 space-y-2.5 text-center sm:text-left">
@@ -426,7 +672,7 @@ function PublicProposalPage() {
                         }}
                         className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#050507] hover:bg-zinc-200"
                       >
-                        {copiedPix ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedPix ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                         {copiedPix ? 'Código copiado!' : 'Copiar código de pagamento'}
                       </button>
                       <p className="text-[10.5px] text-zinc-500">
@@ -453,7 +699,7 @@ function PublicProposalPage() {
                   </span>
                 </div>
               </div>
-              <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+              <span className="rounded-full border border-white/20 bg-white/[0.06] px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-200">
                 Em breve
               </span>
             </div>
@@ -463,7 +709,7 @@ function PublicProposalPage() {
                 href={whatsappConfirmUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-6 py-3 text-xs font-bold text-white hover:bg-emerald-500"
+                className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-bold text-[#050507] hover:bg-zinc-200"
               >
                 <MessageCircle className="h-4 w-4" />
                 {proposal.issuerWhatsApp
@@ -473,7 +719,7 @@ function PublicProposalPage() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-2 rounded-full border border-white/20 px-5 py-3 text-xs font-semibold text-white hover:bg-white/10"
+                className="inline-flex items-center gap-2 rounded-full border border-white/20 px-5 py-3 text-xs font-semibold text-white hover:border-white/45 hover:bg-white/[0.06]"
               >
                 <Printer className="h-4 w-4" /> Salvar comprovante PDF
               </button>
