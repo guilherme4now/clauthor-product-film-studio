@@ -135,7 +135,17 @@ export function formatSingleAlbumOffer(offer: DynamicSingleAlbumOffer): SingleAl
   };
 }
 
+const PRICING_CACHE_TTL_MS = 60_000;
+let pricingCatalogCache: { catalog: DynamicPricingCatalog; expiresAt: number } | null = null;
+
+export function invalidateDynamicPricingCache(): void {
+  pricingCatalogCache = null;
+}
+
 export async function readDynamicPricingCatalog(): Promise<DynamicPricingCatalog> {
+  if (pricingCatalogCache && Date.now() < pricingCatalogCache.expiresAt) {
+    return pricingCatalogCache.catalog;
+  }
   const defaults = buildDefaultPricingCatalog();
   try {
     const parsed = await storageProvider.readJson<Partial<DynamicPricingCatalog>>(
@@ -145,7 +155,7 @@ export async function readDynamicPricingCatalog(): Promise<DynamicPricingCatalog
     if (!parsed || !Array.isArray(parsed.plans) || parsed.plans.length === 0) {
       return defaults;
     }
-    return {
+    const resolved: DynamicPricingCatalog = {
       version: parsed.version ?? 1,
       updatedAt: parsed.updatedAt ?? defaults.updatedAt,
       singleAlbumOffer: {
@@ -154,6 +164,8 @@ export async function readDynamicPricingCatalog(): Promise<DynamicPricingCatalog
       },
       plans: [...parsed.plans].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
     };
+    pricingCatalogCache = { catalog: resolved, expiresAt: Date.now() + PRICING_CACHE_TTL_MS };
+    return resolved;
   } catch {
     return defaults;
   }
@@ -166,6 +178,7 @@ async function writeDynamicPricingCatalog(catalog: DynamicPricingCatalog): Promi
     plans: [...catalog.plans].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
   };
   await storageProvider.writeJson(CATALOG_PATH, next);
+  pricingCatalogCache = { catalog: next, expiresAt: Date.now() + PRICING_CACHE_TTL_MS };
   return next;
 }
 

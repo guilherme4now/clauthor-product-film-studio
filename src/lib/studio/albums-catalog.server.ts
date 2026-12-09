@@ -19,7 +19,7 @@ const SCENE_IMAGE_PREFIX = 'system/studio-albums/images/';
 const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24; // 24h
 const SIGNED_URL_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12h (half of signed URL lifetime)
 const MAX_SIGNED_URL_CACHE = 500;
-const CATALOG_CACHE_TTL_MS = 10_000; // 10s TTL for public album listings so Admin uploads appear quickly
+const CATALOG_CACHE_TTL_MS = 30_000; // 30s TTL for public album listings (invalidated immediately on Admin writes)
 
 // Pure resolved-value caches only (no cross-request Promise/I/O sharing for Cloudflare Workers safety).
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
