@@ -27,7 +27,6 @@ function buildScenesByAlbum(albums: StudioAlbum[]): Map<string, DisplayScene[]> 
     const seenInAlbum = new Set<string>();
     const list: DisplayScene[] = [];
     for (const scene of album.scenes) {
-      if (scene.subjectType === 'familia') continue;
       const key = scene.storagePath || scene.src;
       if (seenInAlbum.has(key)) continue;
       seenInAlbum.add(key);
@@ -48,16 +47,21 @@ function buildAllScenes(
   scenesByAlbumId: Map<string, DisplayScene[]>,
 ): DisplayScene[] {
   const seen = new Set<string>();
-  const list: DisplayScene[] = [];
+  const customList: DisplayScene[] = [];
+  const builtInList: DisplayScene[] = [];
   for (const album of albums) {
     for (const scene of scenesByAlbumId.get(album.id) ?? []) {
       const key = scene.storagePath || scene.src;
       if (seen.has(key)) continue;
       seen.add(key);
-      list.push(scene);
+      if (scene.isBuiltIn === false || Boolean(scene.storagePath)) {
+        customList.push(scene);
+      } else {
+        builtInList.push(scene);
+      }
     }
   }
-  return list;
+  return [...customList, ...builtInList];
 }
 
 const DEFAULT_SCENES_BY_ALBUM = buildScenesByAlbum(DEFAULT_ESTUDIO_ALBUMS);

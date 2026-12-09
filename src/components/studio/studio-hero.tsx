@@ -1,4 +1,5 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -12,8 +13,15 @@ import {
   ShieldCheck,
   Sparkles,
   User,
+  Users,
 } from 'lucide-react';
-import { NATAL_ALBUM_ID, PET_ALBUM_ID } from '@/lib/studio/albums-catalog';
+import {
+  NATAL_ALBUM_ID,
+  PET_ALBUM_ID,
+  type AlbumSubjectType,
+  type StudioAlbum,
+} from '@/lib/studio/albums-catalog';
+import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   createCompactPreviewDataUrl,
   saveStudioAlbumDraft,
@@ -35,10 +43,11 @@ const HERO_GALLERY_RIBBON = [
   { src: '/images/christmas/natal-homem-boneco-neve-alpes.jpg', label: 'Retrato Masculino' },
 ];
 
-export type ExpressSubjectId = 'pet' | 'bebe' | 'homem' | 'mulher' | 'produto';
+export type ExpressSubjectId = 'pet' | 'bebe' | 'homem' | 'mulher' | 'produto' | 'familia' | string;
 
 interface ExpressOption {
   id: ExpressSubjectId;
+  subjectType: AlbumSubjectType;
   label: string;
   subtitle: string;
   uploadHint: string;
@@ -47,9 +56,10 @@ interface ExpressOption {
   icon: typeof PawPrint;
 }
 
-const EXPRESS_OPTIONS: ExpressOption[] = [
+const DEFAULT_EXPRESS_OPTIONS: ExpressOption[] = [
   {
     id: 'pet',
+    subjectType: 'pet',
     label: 'Pet',
     subtitle: 'Gato ou cachorro',
     uploadHint: 'Foto nítida do rostinho do seu pet bem iluminado e de frente.',
@@ -59,33 +69,37 @@ const EXPRESS_OPTIONS: ExpressOption[] = [
   },
   {
     id: 'bebe',
+    subjectType: 'bebe',
     label: 'Bebê',
     subtitle: 'Menino ou menina',
     uploadHint: 'Foto clara e de frente do rostinho do bebê, sem filtros pesados.',
     thumb: '/images/christmas/natal-bebe-negro-meu-primeiro-natal.jpg',
-    albumId: NATAL_ALBUM_ID,
+    albumId: 'album-natal-bebe',
     icon: Baby,
   },
   {
     id: 'homem',
+    subjectType: 'homem',
     label: 'Homem',
     subtitle: 'Ensaio masculino',
     uploadHint: 'Selfie ou retrato nítido de frente com boa iluminação no rosto.',
     thumb: '/images/christmas/natal-homem-boneco-neve-alpes.jpg',
-    albumId: NATAL_ALBUM_ID,
+    albumId: 'album-natal-homem',
     icon: User,
   },
   {
     id: 'mulher',
+    subjectType: 'mulher',
     label: 'Mulher',
     subtitle: 'Ensaio feminino',
     uploadHint: 'Selfie ou retrato nítido de frente com boa luz e rosto visível.',
     thumb: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg',
-    albumId: NATAL_ALBUM_ID,
+    albumId: 'album-natal-mulher',
     icon: User,
   },
   {
     id: 'produto',
+    subjectType: 'produto',
     label: 'Seu Produto',
     subtitle: 'Foto comercial HD',
     uploadHint: 'Foto nítida do produto com o rótulo legível e boa iluminação.',
@@ -95,9 +109,27 @@ const EXPRESS_OPTIONS: ExpressOption[] = [
   },
 ];
 
+function iconForSubject(subjectType: AlbumSubjectType): typeof PawPrint {
+  if (subjectType === 'pet') return PawPrint;
+  if (subjectType === 'bebe') return Baby;
+  if (subjectType === 'produto') return Package;
+  if (subjectType === 'familia') return Users;
+  return User;
+}
+
+function uploadHintForSubject(subjectType: AlbumSubjectType): string {
+  if (subjectType === 'pet') return 'Foto nítida do rostinho do seu pet bem iluminado e de frente.';
+  if (subjectType === 'bebe') return 'Foto clara e de frente do rostinho do bebê, sem filtros pesados.';
+  if (subjectType === 'produto') return 'Foto nítida do produto com o rótulo legível e boa iluminação.';
+  if (subjectType === 'familia') return 'Foto nítida do casal ou família de frente, com os rostos bem iluminados.';
+  return 'Selfie ou retrato nítido de frente com boa iluminação no rosto.';
+}
+
 export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 
 export function StudioHero() {
+  const fetchPublished = useServerFn(getPublishedStudioAlbums);
+  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>([]);
   const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(null);
   const [photoDataUrl, setPhotoDataUrl] = useState<string>('');
   const [photoMime, setPhotoMime] = useState<string>('image/jpeg');
@@ -110,7 +142,59 @@ export function StudioHero() {
   const uploadStepRef = useRef<HTMLDivElement | null>(null);
   const generateStepRef = useRef<HTMLDivElement | null>(null);
 
-  const activeOption = EXPRESS_OPTIONS.find((o) => o.id === selectedId) ?? null;
+  useEffect(() => {
+    let active = true;
+    void fetchPublished({ data: { surface: 'estudio' } })
+      .then((res) => {
+        if (active && res.ok && res.albums.length > 0) {
+          setPublishedAlbums(res.albums);
+        }
+      })
+      .catch(() => {
+        // Keep built-in fallback options if server call fails offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchPublished]);
+
+  const expressOptions = useMemo<ExpressOption[]>(() => {
+    if (publishedAlbums.length === 0) return DEFAULT_EXPRESS_OPTIONS;
+    const byId = new Map(publishedAlbums.map((a) => [a.id, a]));
+
+    const baseOptions = DEFAULT_EXPRESS_OPTIONS.map((opt) => {
+      const matched = byId.get(opt.albumId);
+      if (!matched) return opt;
+      const customCover = matched.scenes.find((s) => s.isBuiltIn === false || Boolean(s.storagePath))?.src;
+      return {
+        ...opt,
+        thumb: customCover || opt.thumb,
+      };
+    });
+
+    const baseAlbumIds = new Set(DEFAULT_EXPRESS_OPTIONS.map((o) => o.albumId));
+    const customAlbums = publishedAlbums.filter(
+      (a) => !a.isBuiltIn && !baseAlbumIds.has(a.id) && a.scenes.length > 0,
+    );
+
+    const customOptions: ExpressOption[] = customAlbums.map((album) => ({
+      id: album.id,
+      subjectType: album.subjectType,
+      label: album.title,
+      subtitle:
+        album.subtitle && album.subtitle.length <= 36
+          ? album.subtitle
+          : `${album.scenes.length} ${album.scenes.length === 1 ? 'cenário' : 'cenários'} 2K`,
+      uploadHint: uploadHintForSubject(album.subjectType),
+      thumb: album.coverSrc || album.scenes[0]?.src || '/images/christmas/natal-mulher-bola-gigante-casaco.jpg',
+      albumId: album.id,
+      icon: iconForSubject(album.subjectType),
+    }));
+
+    return [...baseOptions, ...customOptions];
+  }, [publishedAlbums]);
+
+  const activeOption = expressOptions.find((o) => o.id === selectedId) ?? null;
 
   const handleSelectOption = (opt: ExpressOption) => {
     setSelectedId(opt.id);
@@ -184,7 +268,7 @@ export function StudioHero() {
           dataUrl: photoDataUrl,
           mime: photoMime,
           fileName: photoName,
-          subject: activeOption.id,
+          subject: activeOption.subjectType,
           albumId: activeOption.albumId,
           autoGenerate: true,
           createdAt: Date.now(),
@@ -197,14 +281,14 @@ export function StudioHero() {
     saveStudioAlbumDraft({
       albumId: activeOption.albumId,
       stage: 'config',
-      typeId: activeOption.id,
+      typeId: activeOption.subjectType,
       typeTitle: activeOption.label,
       imageCount: 15,
       uploadedImageDataUrl: photoDataUrl,
       uploadedImageName: photoName,
     });
 
-    const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.id)}&autogen=1`;
+    const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.subjectType)}&autogen=1`;
     window.location.assign(targetUrl);
   };
 
@@ -307,11 +391,20 @@ export function StudioHero() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-5 lg:gap-5">
-            {EXPRESS_OPTIONS.map((opt) => {
+          <div
+            className={`grid grid-cols-2 gap-4 lg:gap-5 ${
+              expressOptions.length <= 5
+                ? 'md:grid-cols-5'
+                : expressOptions.length === 6
+                  ? 'md:grid-cols-3 lg:grid-cols-6'
+                  : 'md:grid-cols-3 lg:grid-cols-4'
+            }`}
+          >
+            {expressOptions.map((opt, idx) => {
               const Icon = opt.icon;
               const isSelected = selectedId === opt.id;
-              const isFullRowMobile = opt.id === 'produto';
+              const isFullRowMobile =
+                expressOptions.length % 2 === 1 && idx === expressOptions.length - 1;
               return (
                 <motion.button
                   key={opt.id}
