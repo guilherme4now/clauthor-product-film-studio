@@ -299,14 +299,49 @@ export async function handler(req: Request): Promise<Response> {
             resetProviderCooldowns();
             const modeLabel =
               routingMode === "backup"
-                ? "Reserva automática (Motor ClauThor Padrão primeiro)"
-                : "PRINCIPAL (fotos, chat, roteiros e vídeos priorizam Google AI Studio)";
-            const msg = `Google AI Studio conectado e validado! Modo ativo: ${modeLabel}.`;
+                ? "Reserva automática"
+                : "PRINCIPAL";
+
+            // Probe actual image generation capability (Free Tier keys allow text but block image generation / quota)
+            let imageStatusLabel = "Geração de fotos: verificada";
+            let imageBlocked = false;
+            try {
+              const probeResp = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    contents: [{ role: "user", parts: [{ text: "A tiny minimal white dot on black background." }] }],
+                    generationConfig: { responseModalities: ["IMAGE", "TEXT"] },
+                  }),
+                  signal: AbortSignal.timeout(15000),
+                },
+              );
+              if (probeResp.ok) {
+                imageStatusLabel = "Geração de fotos 2K: LIBERADA (Faturamento/cota OK)";
+              } else if (probeResp.status === 429) {
+                imageBlocked = true;
+                imageStatusLabel = "Limite de cota atingido (HTTP 429) — faça upgrade de cota no Google AI Studio";
+              } else {
+                const probeErr = await probeResp.text().catch(() => "");
+                if (/free tier|billing|not enabled|quota|paid|permission/i.test(probeErr)) {
+                  imageBlocked = true;
+                  imageStatusLabel = "Fotos BLOQUEADAS no plano grátis — ative Faturamento (Billing) no Google AI Studio para liberar";
+                } else {
+                  imageStatusLabel = `Fotos retornaram HTTP ${probeResp.status} (texto OK; failover ativo)`;
+                }
+              }
+            } catch {
+              imageStatusLabel = "Texto OK (teste de foto expirou; tente novamente se necessário)";
+            }
+
+            const msg = `Google AI Studio conectado (${modeLabel}). ${imageStatusLabel}.`;
             await markIntegrationConfigured(integrationId);
             await userClient.rpc("update_integration_test_result", {
-              p_id: integrationId, p_status: "success", p_message: msg,
+              p_id: integrationId, p_status: imageBlocked ? "failed" : "success", p_message: msg,
             });
-            return new Response(JSON.stringify({ success: true, message: msg }), {
+            return new Response(JSON.stringify({ success: !imageBlocked, message: msg }), {
               headers: { ...corsHeaders, "Content-Type": "application/json" },
             });
           } catch {

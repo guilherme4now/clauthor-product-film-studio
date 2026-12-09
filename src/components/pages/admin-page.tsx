@@ -1207,12 +1207,103 @@ function AdminContent() {
                 <p style={{ fontSize: 12, color: "var(--text-2)", margin: 0, lineHeight: 1.5 }}>
                   {def.description}
                 </p>
+                {def.id === "google_gemini" && (() => {
+                  const configuredLimitRaw = Number(db?.config_data?.monthly_image_limit);
+                  const photoLimit =
+                    Number.isFinite(configuredLimitRaw) && configuredLimitRaw > 0
+                      ? Math.round(configuredLimitRaw)
+                      : 500;
+                  const photosUsed = Math.round((stats.totalTokensUsed || 0) / 50_000);
+                  const pct = Math.min(100, Math.round((photosUsed / photoLimit) * 100));
+                  const remaining = Math.max(0, photoLimit - photosUsed);
+                  const isCritical = pct >= 90;
+                  const isWarning = pct >= 75 && pct < 90;
+                  const barColor = isCritical
+                    ? "#ef4444"
+                    : isWarning
+                      ? "#f59e0b"
+                      : "#10b981";
+                  const statusText = isCritical
+                    ? "Limite atingido — faça upgrade agora!"
+                    : isWarning
+                      ? "Atenção: chegando ao limite (prepare o upgrade)"
+                      : `Dentro do limite · restam ~${remaining.toLocaleString("pt-BR")} fotos`;
+
+                  return (
+                    <div
+                      style={{
+                        borderRadius: 12,
+                        border: `1px solid ${isCritical ? "rgba(239,68,68,0.45)" : isWarning ? "rgba(245,158,11,0.4)" : "var(--border-1)"}`,
+                        background: "var(--surface-2)",
+                        padding: "10px 12px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 11.5 }}>
+                        <strong style={{ color: "var(--text-1)" }}>
+                          Consumo &amp; Limite de Fotos
+                        </strong>
+                        <span style={{ fontFamily: "monospace", fontWeight: 700, color: barColor }}>
+                          {photosUsed.toLocaleString("pt-BR")} / {photoLimit.toLocaleString("pt-BR")} ({pct}%)
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          height: 6,
+                          width: "100%",
+                          borderRadius: 999,
+                          background: "var(--border-1)",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            height: "100%",
+                            width: `${pct}%`,
+                            borderRadius: 999,
+                            background: barColor,
+                            transition: "width 0.3s ease",
+                          }}
+                        />
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, fontSize: 11 }}>
+                        <span style={{ color: isCritical || isWarning ? barColor : "var(--text-2)", fontWeight: isCritical || isWarning ? 600 : 400 }}>
+                          {statusText}
+                        </span>
+                        <a
+                          href="https://aistudio.google.com/usage"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: "var(--accent, #e5484d)", textDecoration: "underline", fontWeight: 600 }}
+                        >
+                          Ver cota no Google AI Studio ↗
+                        </a>
+                      </div>
+                      <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>
+                        Tokens totais da plataforma: {(stats.totalTokensUsed || 0).toLocaleString("pt-BR")} / {(stats.totalTokensLimit || 0).toLocaleString("pt-BR")} · Ajuste o limite em &ldquo;Configurar&rdquo;
+                      </div>
+                    </div>
+                  );
+                })()}
                 {db?.last_tested_at && (
-                  <div style={{ fontSize: 11, color: "var(--text-3)" }}>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color:
+                        db.last_test_status === "success"
+                          ? "var(--text-2)"
+                          : "hsl(var(--scheme-destructive))",
+                      lineHeight: 1.45,
+                    }}
+                  >
                     Último teste: {new Date(db.last_tested_at).toLocaleString("pt-BR")}
-                    {db.last_test_status === "success"
-                      ? " · OK"
-                      : ` · ${db.last_test_message ?? ""}`}
+                    {db.last_test_message
+                      ? ` · ${db.last_test_message}`
+                      : db.last_test_status === "success"
+                        ? " · OK"
+                        : ""}
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 6, marginTop: "auto", flexWrap: "wrap" }}>
@@ -1228,6 +1319,7 @@ function AdminContent() {
                                 routing_mode: "primary",
                                 image_model: "auto",
                                 text_model: "auto",
+                                monthly_image_limit: "500",
                                 ...db.config_data,
                               }
                             : db.config_data

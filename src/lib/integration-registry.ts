@@ -167,6 +167,16 @@ export const integrationRegistry: IntegrationDef[] = [
         ],
         helpText: 'Chat geral, times de agentes, Reels, propostas e WhatsApp.',
       },
+      {
+        key: 'monthly_image_limit',
+        label: 'Limite de Fotos para Alerta de Upgrade',
+        type: 'text',
+        required: false,
+        isSecret: false,
+        placeholder: '500',
+        helpText:
+          'Define a meta de fotos para o medidor do Admin avisar quando chegar em 75% e 90% do limite (padrão: 500 fotos).',
+      },
     ],
     envVars: ['GEMINI_API_KEY', 'GOOGLE_AI_STUDIO_API_KEY'],
     edgeFunction: 'run-squad',
