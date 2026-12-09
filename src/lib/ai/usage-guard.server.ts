@@ -196,11 +196,20 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
       p_tokens: cfg.reserveTokens,
     });
     if (error) {
+      const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
+      void pushAdminNotification({
+        category: 'quota_exceeded',
+        severity: 'warning',
+        userId,
+        feature: kind,
+        message: `Usuário atingiu o limite interno de tokens ao tentar executar "${kind}" (necessário: ${cfg.reserveTokens.toLocaleString('pt-BR')} tokens).`,
+        errorCode: 'quota_exceeded',
+      });
       return {
         ok: false,
         code: 'quota_exceeded',
         message:
-          'Seus tokens deste ciclo acabaram. Recarregue tokens em Minha Conta → Tokens para continuar criando.',
+          'Seus tokens deste ciclo acabaram. Recarregue tokens ou libere seu álbum em Minha Conta → Tokens para continuar criando.',
       };
     }
 

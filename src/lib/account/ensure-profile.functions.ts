@@ -47,16 +47,20 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
 
     if (existing) {
       const row = existing as EnsuredCompanyProfile;
-      // Ensure brand-new unused accounts always have enough quota for their 1st free watermarked preview
-      if (Number(row.tokens_used ?? 0) === 0 && Number(row.tokens_limit ?? 0) < TOKENS_PER_ALBUM_PHOTO) {
+      const used = Number(row.tokens_used ?? 0);
+      const limit = Number(row.tokens_limit ?? 0);
+      // Ensure new accounts that haven't generated their 1st free preview yet (even if they sent a couple chat messages)
+      // always have at least TOKENS_PER_ALBUM_PHOTO available for their 1st watermarked preview.
+      if (used < 10_000 && limit - used < TOKENS_PER_ALBUM_PHOTO) {
+        const nextLimit = used + TOKENS_PER_ALBUM_PHOTO;
         const { data: toppedUp } = await admin
           .from('company_profiles')
-          .update({ tokens_limit: TOKENS_PER_ALBUM_PHOTO })
+          .update({ tokens_limit: nextLimit })
           .eq('id', userId)
           .select(selectCols)
           .maybeSingle();
         if (toppedUp) return toppedUp as EnsuredCompanyProfile;
-        return { ...row, tokens_limit: TOKENS_PER_ALBUM_PHOTO };
+        return { ...row, tokens_limit: nextLimit };
       }
       return row;
     }

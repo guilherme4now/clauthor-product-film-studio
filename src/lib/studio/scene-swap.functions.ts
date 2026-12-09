@@ -362,6 +362,17 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       };
     }
 
+    const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
+    void pushAdminNotification({
+      category: result.code === 'payment_required' ? 'api_failure' : 'generation_error',
+      severity: 'error',
+      userId: context.userId,
+      userEmail: claimsEmail ?? undefined,
+      feature: `Estúdio (${data.sceneTitle})`,
+      message: result.error,
+      errorCode: result.code,
+    });
+
     return {
       ok: false as const,
       code: result.code,

@@ -37,6 +37,7 @@ import { AdminDashboardCockpit } from "@/components/admin/admin-dashboard-cockpi
 import { AdminProductionPanel } from "@/components/admin/admin-production-panel";
 import { AdminClientsPanel } from "@/components/admin/admin-clients-panel";
 import { AdminAlbumsPanel } from "@/components/admin/admin-albums-panel";
+import { AdminPaymentsAlertsPanel } from "@/components/admin/admin-payments-alerts-panel";
 import { AdminGrowthHub } from "@/components/admin/admin-growth-hub";
 import {
   adjustUserVideoCredits,
@@ -124,6 +125,7 @@ const EVENT_LABEL: Record<string, string> = {
   stripe_video_credits_purchase: "Créditos de vídeo (Stripe)",
   stripe_team_upgrade: "Upgrade de time (Stripe)",
   stripe_plan_upgrade: "Upgrade de plano (Stripe)",
+  mercadopago_pix_album_paid: "Compra de álbum (Mercado Pago)",
 };
 
 const TAB_TITLES: Record<AdminTabKey, { title: string; subtitle: string }> = {
@@ -867,28 +869,33 @@ function AdminContent() {
 
       {/* ── 2. Unified Clientes (Users + Subs + Payments + 360° Drawer) ── */}
       {view === "accounts" && (
-        <AdminClientsPanel
-          customers={customers}
-          userSubs={userSubs}
-          teamSettings={teamSettings}
-          selectedUser={selectedUser}
-          onSelectUser={setSelectedUser}
-          actingId={actingId}
-          actingSub={actingSub}
-          actingPayment={actingPayment}
-          onChangePlan={changePlan}
-          onPromote={promote}
-          onDemote={demote}
-          onGrantTeam={grantTeam}
-          onRevokeTeam={revokeTeam}
-          onSavePayment={savePayment}
-          onGrantTokens={handleGrantTokens}
-          onAdjustVideoCredits={handleAdjustVideoCredits}
-          onUpdateProfile={handleUpdateCustomerProfile}
-          onToggleSuspension={handleToggleCustomerSuspension}
-          onPasswordReset={handleCustomerPasswordReset}
-          onDeleteAccount={handleDeleteCustomerAccount}
-        />
+        <div className="admin-pane">
+          <div className="admin-scroll-area">
+            <AdminPaymentsAlertsPanel mode="payments" />
+            <AdminClientsPanel
+              customers={customers}
+              userSubs={userSubs}
+              teamSettings={teamSettings}
+              selectedUser={selectedUser}
+              onSelectUser={setSelectedUser}
+              actingId={actingId}
+              actingSub={actingSub}
+              actingPayment={actingPayment}
+              onChangePlan={changePlan}
+              onPromote={promote}
+              onDemote={demote}
+              onGrantTeam={grantTeam}
+              onRevokeTeam={revokeTeam}
+              onSavePayment={savePayment}
+              onGrantTokens={handleGrantTokens}
+              onAdjustVideoCredits={handleAdjustVideoCredits}
+              onUpdateProfile={handleUpdateCustomerProfile}
+              onToggleSuspension={handleToggleCustomerSuspension}
+              onPasswordReset={handleCustomerPasswordReset}
+              onDeleteAccount={handleDeleteCustomerAccount}
+            />
+          </div>
+        </div>
       )}
 
       {/* ── 3. Tokens & Créditos ── */}
@@ -1658,6 +1665,14 @@ function AdminContent() {
       {/* ── 7. Support ── */}
       {view === "support" && (
         <div className="admin-pane">
+          <AdminPaymentsAlertsPanel
+            mode="notifications"
+            onOpenUser={(uid) => {
+              const found = customers.find((c) => c.id === uid);
+              if (found) setSelectedUser(found);
+              router.replace("/admin?tab=accounts");
+            }}
+          />
           <div className="admin-pane-toolbar">
             <div className="admin-seg">
               <button
