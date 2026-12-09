@@ -1,5 +1,6 @@
 import { createServiceClient } from "../clients.server";
 import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
+import { upsertPaymentLedgerRecord } from "@/lib/billing/payments-ledger.server";
 
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -130,6 +131,27 @@ export async function handler(req: Request): Promise<Response> {
 
     const userId = session.metadata.user_id;
     const kind = session.metadata.kind;
+    const rawSessionObj = (event.data?.object ?? {}) as Record<string, unknown>;
+    const amountTotalCents = Number(rawSessionObj.amount_total ?? 0);
+    const amountBrl = Number.isFinite(amountTotalCents) && amountTotalCents > 0 ? amountTotalCents / 100 : 0;
+    const customerEmail =
+      typeof (rawSessionObj.customer_details as { email?: string } | undefined)?.email === "string"
+        ? (rawSessionObj.customer_details as { email?: string }).email
+        : undefined;
+
+    await upsertPaymentLedgerRecord({
+      provider: "stripe",
+      externalId: session.id,
+      userId,
+      userEmail: customerEmail,
+      albumId: session.metadata.plan_id || session.metadata.pack_id || session.metadata.squad_id || kind,
+      amountBrl,
+      totalPaidBrl: amountBrl,
+      paymentMethod: "Cartão (Stripe)",
+      installments: 1,
+      status: "approved",
+      historyDetail: `Stripe checkout.session.completed (${kind || "plan"})`,
+    });
 
     // 1. Video Credits Pack
     if (kind === "video_credits") {

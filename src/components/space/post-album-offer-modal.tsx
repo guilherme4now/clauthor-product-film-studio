@@ -13,7 +13,12 @@ import {
   X,
 } from "lucide-react";
 import { GLOBAL_PLANS, SINGLE_ALBUM_OFFER, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
-import { checkSingleAlbumPixStatus, createSingleAlbumPixCheckout } from "@/lib/billing/pix-album.functions";
+import {
+  checkSingleAlbumPixStatus,
+  createSingleAlbumPixCheckout,
+  getMercadoPagoInstallments,
+  type MercadoPagoInstallmentOption,
+} from "@/lib/billing/pix-album.functions";
 import { patchOnboardingSession, setPostAlbumOfferState } from "@/lib/onboarding/unified-session";
 
 export interface PostAlbumOfferModalProps {
@@ -31,6 +36,19 @@ function formatCpfInput(raw: string): string {
     .replace(/(\d{3})(\d)/, "$1.$2")
     .replace(/(\d{3})(\d)/, "$1.$2")
     .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+}
+
+function formatCnpjInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 14);
+  return digits
+    .replace(/(\d{2})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d)/, "$1/$2")
+    .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+}
+
+function formatBrl(value: number): string {
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
 function resolveQrImageSrc(qrCodeBase64?: string, pixCode?: string, fallbackToUrl?: boolean): string | null {
@@ -55,10 +73,20 @@ export function PostAlbumOfferModal({
 }: PostAlbumOfferModalProps) {
   const requestPixCheckout = useServerFn(createSingleAlbumPixCheckout);
   const pollPixStatus = useServerFn(checkSingleAlbumPixStatus);
+  const fetchInstallments = useServerFn(getMercadoPagoInstallments);
   const [mode, setMode] = useState<"pix" | "subscription">("pix");
   const [singlePayMethod, setSinglePayMethod] = useState<"pix" | "card">("pix");
+  const [installmentOptions, setInstallmentOptions] = useState<MercadoPagoInstallmentOption[]>([]);
+  const [selectedInstallmentCount, setSelectedInstallmentCount] = useState<number>(5);
   const [selectedPlanId, setSelectedPlanId] = useState<GlobalPlanId>("scale");
   const [payerCpf, setPayerCpf] = useState("");
+  const [wantsInvoice, setWantsInvoice] = useState(false);
+  const [fiscalType, setFiscalType] = useState<"pf" | "pj">("pf");
+  const [fiscalName, setFiscalName] = useState("");
+  const [fiscalDoc, setFiscalDoc] = useState("");
+  const [fiscalEmail, setFiscalEmail] = useState("");
+  const [fiscalMunicipal, setFiscalMunicipal] = useState("");
+  const [fiscalAddress, setFiscalAddress] = useState("");
   const [pixLoading, setPixLoading] = useState(false);
   const [pixApproved, setPixApproved] = useState(false);
   const [pixFeedback, setPixFeedback] = useState<{
@@ -76,6 +104,26 @@ export function PostAlbumOfferModal({
     pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
   const isHostedCheckoutReady =
     pixFeedback?.type === "success" && !isPixQrReady && Boolean(pixFeedback.checkoutUrl);
+
+  // Load real installment terms (1x-5x with real interest) from Mercado Pago API when modal opens
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void fetchInstallments()
+      .then((res) => {
+        if (active && res?.ok && res.options.length > 0) {
+          setInstallmentOptions(res.options);
+          const maxOpt = res.options[res.options.length - 1];
+          if (maxOpt) setSelectedInstallmentCount(maxOpt.installments);
+        }
+      })
+      .catch(() => {
+        // Honest fallback: checkout displays exact rates at Mercado Pago
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, fetchInstallments]);
 
   // Real-time Pix / Card confirmation polling (every 4s) so payment auto-unlocks and starts generating 15 clean photos
   useEffect(() => {
@@ -134,6 +182,10 @@ export function PostAlbumOfferModal({
     : null;
 
   const selectedPlan = GLOBAL_PLANS.find((p) => p.id === selectedPlanId) ?? GLOBAL_PLANS[1];
+  const activeInstallment =
+    installmentOptions.find((o) => o.installments === selectedInstallmentCount) ??
+    installmentOptions[installmentOptions.length - 1] ??
+    null;
 
   const handleDismiss = () => {
     setPostAlbumOfferState("dismissed");
@@ -158,12 +210,32 @@ export function PostAlbumOfferModal({
     setPixApproved(false);
     setQrImgFallback(false);
     try {
+      const fiscalPayload = wantsInvoice
+        ? fiscalType === "pf"
+          ? {
+              personType: "pf" as const,
+              fullName: fiscalName.trim(),
+              cpf: (fiscalDoc || payerCpf).replace(/\D/g, ""),
+              email: fiscalEmail.trim(),
+              address: fiscalAddress.trim() || undefined,
+            }
+          : {
+              personType: "pj" as const,
+              companyName: fiscalName.trim(),
+              cnpj: fiscalDoc.replace(/\D/g, ""),
+              municipalInscription: fiscalMunicipal.trim() || undefined,
+              email: fiscalEmail.trim(),
+              address: fiscalAddress.trim() || undefined,
+            }
+        : undefined;
+
       const res = await requestPixCheckout({
         data: {
           albumId,
           returnOrigin: typeof window !== "undefined" ? window.location.origin : "",
           payerCpf: payerCpf.replace(/\D/g, ""),
           paymentMethod: singlePayMethod,
+          fiscal: fiscalPayload,
         },
       });
       if (res.ok) {
@@ -209,13 +281,19 @@ export function PostAlbumOfferModal({
 
   const isPixMode = mode === "pix";
   const isCardSelected = isPixMode && singlePayMethod === "card";
+  const cardInstallmentSummary = activeInstallment
+    ? `${activeInstallment.installments}x de ${formatBrl(activeInstallment.installmentAmount)}${activeInstallment.installmentRate > 0 ? " (com juros)" : ""}`
+    : "Até 5x no cartão (com juros do Mercado Pago)";
+  const cardTotalLabel = activeInstallment
+    ? formatBrl(activeInstallment.totalAmount)
+    : `${SINGLE_ALBUM_OFFER.priceLabel} + juros`;
   const summaryTitle = isPixMode
     ? `Álbum 2K · ${SINGLE_ALBUM_OFFER.postsCount} fotos`
     : `Assinatura ${selectedPlan.name}`;
   const summarySubtitle = isPixMode
     ? isCardSelected
-      ? `${albumTitle} · Até ${SINGLE_ALBUM_OFFER.installmentLabel}`
-      : `${albumTitle} · Pagamento único no Pix`
+      ? `${albumTitle} · ${cardInstallmentSummary}`
+      : `${albumTitle} · À vista no Pix`
     : `${selectedPlan.tokensLimit / 1_000_000}M tokens/mês · ${selectedPlan.creditsIncluded} créditos de vídeo`;
   const summaryPrice = isPixMode
     ? SINGLE_ALBUM_OFFER.priceLabel
@@ -327,16 +405,16 @@ export function PostAlbumOfferModal({
                       <Lock className="h-3.5 w-3.5" />
                     </div>
                     <div className="mt-7 font-mono text-lg font-semibold tracking-wider">
-                      {isCardSelected ? SINGLE_ALBUM_OFFER.installmentLabel : SINGLE_ALBUM_OFFER.priceLabel}
+                      {isCardSelected ? cardInstallmentSummary : SINGLE_ALBUM_OFFER.priceLabel}
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[11px] opacity-90">
-                      <span>{isCardSelected ? "Total R$ 50,00 · Cartão de Crédito" : "Pix ou Cartão até 5x sem juros"}</span>
+                      <span>{isCardSelected ? `Total: ${cardTotalLabel}` : "À vista no Pix ou até 5x no cartão"}</span>
                       <span>Liberação automática</span>
                     </div>
                   </div>
                   <p className="text-xs leading-relaxed text-[#52525B]">
-                    Seu link seguro do Mercado Pago está pronto. Pague em até{" "}
-                    <strong>{SINGLE_ALBUM_OFFER.installmentLabel}</strong> no cartão ou via <strong>Pix</strong> e suas 15 fotos 2K são liberadas automaticamente.
+                    Seu link seguro do Mercado Pago está pronto. Conclua via{" "}
+                    <strong>{isCardSelected ? cardInstallmentSummary : "Pix ou Cartão (até 5x)"}</strong> e suas 15 fotos 2K são liberadas automaticamente após confirmação.
                   </p>
                   <a
                     href={pixFeedback.checkoutUrl}
@@ -356,7 +434,7 @@ export function PostAlbumOfferModal({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Pix vs Cartão 5x sem juros toggle */}
+                  {/* Pix vs Cartão até 5x toggle */}
                   <div
                     role="tablist"
                     aria-label="Forma de pagamento do álbum"
@@ -377,7 +455,7 @@ export function PostAlbumOfferModal({
                       }`}
                     >
                       <QrCode className="h-3.5 w-3.5" />
-                      Pix · R$ 50
+                      Pix · R$ 50 à vista
                     </button>
                     <button
                       type="button"
@@ -394,40 +472,67 @@ export function PostAlbumOfferModal({
                       }`}
                     >
                       <CreditCard className="h-3.5 w-3.5" />
-                      Cartão · 5x R$ 10
+                      Cartão · até 5x
                     </button>
                   </div>
 
                   {/* Sculptural Clean Visual Card */}
                   {isCardSelected ? (
-                    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#18181B] via-[#27272A] to-[#3F3F46] p-5 text-white shadow-sm">
-                      <div className="flex items-center justify-between">
-                        <CreditCard className="h-5 w-5 opacity-90" />
-                        <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] opacity-95">
-                          MERCADO PAGO · SEM JUROS
-                        </span>
+                    <div className="space-y-3">
+                      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#18181B] via-[#27272A] to-[#3F3F46] p-5 text-white shadow-sm">
+                        <div className="flex items-center justify-between">
+                          <CreditCard className="h-5 w-5 opacity-90" />
+                          <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] opacity-95">
+                            MERCADO PAGO · ATÉ 5X
+                          </span>
+                        </div>
+                        <div className="mt-6 font-mono text-base font-semibold tracking-wide sm:text-lg">
+                          {cardInstallmentSummary}
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between text-[11px] opacity-90">
+                          <span>Total: {cardTotalLabel}</span>
+                          <span>À vista: {SINGLE_ALBUM_OFFER.priceLabel}</span>
+                        </div>
                       </div>
-                      <div className="mt-7 font-mono text-lg font-semibold tracking-wide">
-                        {SINGLE_ALBUM_OFFER.installmentLabel}
-                      </div>
-                      <div className="mt-2.5 flex items-center justify-between text-[11.5px] opacity-90">
-                        <span>Total {SINGLE_ALBUM_OFFER.priceLabel} · 15 fotos 2K</span>
-                        <span>Liberação imediata</span>
-                      </div>
+
+                      {installmentOptions.length > 0 ? (
+                        <div>
+                          <label htmlFor="mp-installment-select" className="block text-xs font-semibold text-[#111111]">
+                            Simular parcelas (taxas oficiais Mercado Pago)
+                          </label>
+                          <select
+                            id="mp-installment-select"
+                            value={selectedInstallmentCount}
+                            onChange={(e) => setSelectedInstallmentCount(Number(e.target.value))}
+                            className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-white px-3 py-2.5 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none"
+                          >
+                            {installmentOptions.map((opt) => (
+                              <option key={opt.installments} value={opt.installments}>
+                                {opt.installments}x de {formatBrl(opt.installmentAmount)} · Total {formatBrl(opt.totalAmount)}
+                                {opt.installmentRate > 0 ? " (com juros)" : " (à vista)"}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] leading-relaxed text-[#52525B]">
+                          Parcelamento em até <strong>5x com juros</strong> calculados diretamente pelo Mercado Pago no checkout seguro (valor à vista: <strong>{SINGLE_ALBUM_OFFER.priceLabel}</strong>).
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#526BF5] via-[#758AF8] to-[#A5B4FC] p-5 text-white shadow-sm">
                       <div className="flex items-center justify-between">
                         <QrCode className="h-5 w-5 opacity-90" />
                         <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] opacity-95">
-                          PIX · 2K
+                          PIX · À VISTA
                         </span>
                       </div>
                       <div className="mt-7 font-mono text-xl font-semibold tracking-wide">
                         {SINGLE_ALBUM_OFFER.priceLabel}
                       </div>
                       <div className="mt-2.5 flex items-center justify-between text-[11.5px] opacity-90">
-                        <span>15 fotos sem marca d&apos;água</span>
+                        <span>15 fotos 2K sem marca d&apos;água</span>
                         <span>R$ 3,33/foto</span>
                       </div>
                     </div>
@@ -449,6 +554,93 @@ export function PostAlbumOfferModal({
                     />
                   </div>
 
+                  {/* Optional Fiscal / Nota Fiscal PF / PJ Section */}
+                  <div className="rounded-xl border border-[#E4E4E7] bg-[#FAFAFC] p-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#111111]">
+                      <input
+                        type="checkbox"
+                        checked={wantsInvoice}
+                        onChange={(e) => setWantsInvoice(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#111111]"
+                      />
+                      <span>Informar dados para Nota Fiscal (PF ou PJ)</span>
+                    </label>
+                    {wantsInvoice && (
+                      <div className="mt-3 space-y-2.5">
+                        <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-[#ECECF1] p-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFiscalType("pf");
+                              setFiscalDoc("");
+                            }}
+                            className={`rounded-md py-1.5 text-[11px] font-semibold ${
+                              fiscalType === "pf" ? "bg-white text-[#111111] shadow-sm" : "text-[#52525B]"
+                            }`}
+                          >
+                            Pessoa Física (CPF)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFiscalType("pj");
+                              setFiscalDoc("");
+                            }}
+                            className={`rounded-md py-1.5 text-[11px] font-semibold ${
+                              fiscalType === "pj" ? "bg-white text-[#111111] shadow-sm" : "text-[#52525B]"
+                            }`}
+                          >
+                            Pessoa Jurídica (CNPJ)
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={fiscalName}
+                          onChange={(e) => setFiscalName(e.target.value)}
+                          placeholder={fiscalType === "pf" ? "Nome completo" : "Razão Social"}
+                          className="w-full rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#111111]"
+                        />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={fiscalDoc}
+                          onChange={(e) =>
+                            setFiscalDoc(
+                              fiscalType === "pf"
+                                ? formatCpfInput(e.target.value)
+                                : formatCnpjInput(e.target.value),
+                            )
+                          }
+                          placeholder={fiscalType === "pf" ? "CPF (000.000.000-00)" : "CNPJ (00.000.000/0001-00)"}
+                          className="w-full rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#111111]"
+                        />
+                        <input
+                          type="email"
+                          value={fiscalEmail}
+                          onChange={(e) => setFiscalEmail(e.target.value)}
+                          placeholder="E-mail para envio da nota fiscal"
+                          className="w-full rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#111111]"
+                        />
+                        {fiscalType === "pj" && (
+                          <input
+                            type="text"
+                            value={fiscalMunicipal}
+                            onChange={(e) => setFiscalMunicipal(e.target.value)}
+                            placeholder="Inscrição Municipal / Estadual (opcional)"
+                            className="w-full rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#111111]"
+                          />
+                        )}
+                        <input
+                          type="text"
+                          value={fiscalAddress}
+                          onChange={(e) => setFiscalAddress(e.target.value)}
+                          placeholder={fiscalType === "pf" ? "Endereço (opcional)" : "Endereço fiscal completo"}
+                          className="w-full rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#111111]"
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -466,7 +658,7 @@ export function PostAlbumOfferModal({
                 <div>
                   <h3 className="text-sm font-semibold text-[#111111]">Assinatura Clauthor</h3>
                   <p className="mt-1 text-xs text-[#71717A]">
-                    Libere este álbum + agentes de IA, Reels Studio e propostas ilimitadas.
+                    Libere este álbum + créditos recorrentes de estúdio 2K.
                   </p>
                 </div>
 
@@ -506,7 +698,7 @@ export function PostAlbumOfferModal({
                   onClick={() => setMode("pix")}
                   className="text-xs font-medium text-[#4F46E5] underline underline-offset-4 transition-colors hover:text-[#3730A3]"
                 >
-                  Voltar para álbum avulso (Pix R$ 50 ou 5x R$ 10)
+                  Voltar para álbum avulso (Pix R$ 50 ou até 5x)
                 </button>
               </div>
             )}
@@ -535,15 +727,13 @@ export function PostAlbumOfferModal({
 
             <div className="mt-4 space-y-2.5 text-xs">
               <div className="flex items-center justify-between text-[#52525B]">
-                <span>Subtotal</span>
+                <span>Valor à vista</span>
                 <span className="font-medium text-[#111111]">{summaryPrice}</span>
               </div>
               {isCardSelected && (
                 <div className="flex items-center justify-between text-[#52525B]">
                   <span>Parcelamento</span>
-                  <span className="font-semibold text-emerald-700">
-                    {SINGLE_ALBUM_OFFER.installmentLabel}
-                  </span>
+                  <span className="font-semibold text-[#111111]">{cardInstallmentSummary}</span>
                 </div>
               )}
               <div className="flex items-center justify-between text-[#52525B]">
@@ -554,13 +744,13 @@ export function PostAlbumOfferModal({
               </div>
               <div className="flex items-center justify-between text-[#52525B]">
                 <span>Entrega</span>
-                <span className="font-medium text-[#111111]">Imediata (2K)</span>
+                <span className="font-medium text-[#111111]">Imediata após confirmação (2K)</span>
               </div>
             </div>
 
             <div className="mt-4 flex items-center justify-between border-t border-[#F1F1F4] pt-4 text-sm font-bold text-[#111111]">
-              <span>Total</span>
-              <span>{isCardSelected ? SINGLE_ALBUM_OFFER.installmentLabel : summaryPrice}</span>
+              <span>Total final</span>
+              <span>{isCardSelected ? cardTotalLabel : summaryPrice}</span>
             </div>
 
             {pixFeedback && pixFeedback.type !== "success" && (
@@ -598,7 +788,7 @@ export function PostAlbumOfferModal({
                     ) : isPixQrReady ? (
                       "Gerar novo QR Code Pix"
                     ) : isCardSelected ? (
-                      `Pagar no cartão · ${SINGLE_ALBUM_OFFER.installmentLabel}`
+                      `Pagar no cartão · ${cardInstallmentSummary}`
                     ) : (
                       `Finalizar compra no Pix · ${SINGLE_ALBUM_OFFER.priceLabel}`
                     )}
