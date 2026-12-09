@@ -30,6 +30,8 @@ import {
   Video,
   X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { shareAlbumNatively, shareImageNatively } from '@/lib/studio/native-share';
 import { PostizScheduleModal } from '@/components/studio/postiz-schedule-modal';
@@ -494,9 +496,19 @@ export function SeasonalStudioPanel({
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [generatedResults, setGeneratedResults] = useState<GeneratedArtwork[]>([]);
   const [galleryView, setGalleryView] = useState<'cinema' | 'grid'>('cinema');
+  const [resultActionTab, setResultActionTab] = useState<'download' | 'video' | 'more'>('download');
   const [activeResultIdx, setActiveResultIdx] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  const [lightboxZoom, setLightboxZoom] = useState<1 | 2>(1);
+  const [lightboxZoom, setLightboxZoom] = useState<number>(1);
+  const [lightboxPan, setLightboxPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lightboxDragRef = useRef<{ active: boolean; startX: number; startY: number; originX: number; originY: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    moved: false,
+  });
   const [showBeforeAfter, setShowBeforeAfter] = useState(false);
   const [refLightboxIdx, setRefLightboxIdx] = useState<number | null>(null);
   const showcaseTrackRef = useRef<HTMLDivElement | null>(null);
@@ -510,17 +522,37 @@ export function SeasonalStudioPanel({
     filename: string;
   } | null>(null);
 
+  const openLightboxAt = (idx: number, initialZoom = 1) => {
+    setLightboxZoom(initialZoom);
+    setLightboxPan({ x: 0, y: 0 });
+    setLightboxIdx(idx);
+  };
+
   useEffect(() => {
     if (lightboxIdx === null || generatedResults.length === 0) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        setLightboxZoom(1);
+        setLightboxPan({ x: 0, y: 0 });
         setLightboxIdx(null);
       } else if (event.key === 'ArrowRight') {
+        setLightboxZoom(1);
+        setLightboxPan({ x: 0, y: 0 });
         setLightboxIdx((i) => (i === null ? 0 : (i + 1) % generatedResults.length));
       } else if (event.key === 'ArrowLeft') {
+        setLightboxZoom(1);
+        setLightboxPan({ x: 0, y: 0 });
         setLightboxIdx((i) =>
           i === null ? 0 : (i - 1 + generatedResults.length) % generatedResults.length,
         );
+      } else if (event.key === '+' || event.key === '=') {
+        setLightboxZoom((z) => Math.min(4, Number((z + 0.5).toFixed(1))));
+      } else if (event.key === '-') {
+        setLightboxZoom((z) => {
+          const next = Math.max(1, Number((z - 0.5).toFixed(1)));
+          if (next === 1) setLightboxPan({ x: 0, y: 0 });
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -2483,9 +2515,9 @@ export function SeasonalStudioPanel({
                     <button
                       type="button"
                       className="ds-btn ds-btn-secondary ds-btn-sm"
-                      onClick={() => setLightboxIdx(safeIdx)}
+                      onClick={() => openLightboxAt(safeIdx, 1)}
                     >
-                      <Maximize2 size={13} /> Ver em tela cheia
+                      <ZoomIn size={13} /> Zoom em tela cheia
                     </button>
                   </div>
                 </div>
@@ -2511,30 +2543,26 @@ export function SeasonalStudioPanel({
                             }
                             format={activeStageFormat}
                             mode="stage"
-                            onExpand={() => {
-                              setLightboxZoom(1);
-                              setLightboxIdx(safeIdx);
-                            }}
+                            onExpand={() => openLightboxAt(safeIdx, 1)}
                           />
                         ) : (
                           <button
                             type="button"
-                            onClick={() => {
-                              setLightboxZoom(1);
-                              setLightboxIdx(safeIdx);
-                            }}
-                            aria-label="Abrir imagem em alta qualidade com zoom"
-                            title="Clique para abrir em tela cheia e dar zoom HD"
+                            onClick={() => openLightboxAt(safeIdx, 1)}
+                            aria-label="Abrir imagem em alta qualidade com zoom até 4x"
+                            title="Clique para abrir em tela cheia e dar zoom até 4x no rosto"
                             style={{
                               position: 'relative',
                               display: 'block',
                               width: '100%',
                               padding: 0,
-                              border: '1px solid rgba(255,255,255,0.12)',
-                              borderRadius: 18,
+                              border: '1px solid rgba(255,255,255,0.2)',
+                              borderRadius: 20,
                               overflow: 'hidden',
-                              background: '#09090d',
+                              background: '#050507',
                               cursor: 'zoom-in',
+                              boxShadow:
+                                '0 0 0 1px rgba(255,255,255,0.08) inset, 0 0 36px -12px rgba(255,255,255,0.22)',
                             }}
                           >
                             <img
@@ -2546,9 +2574,9 @@ export function SeasonalStudioPanel({
                               style={{
                                 display: 'block',
                                 width: '100%',
-                                maxHeight: '70vh',
+                                maxHeight: '68vh',
                                 objectFit: 'contain',
-                                background: '#09090d',
+                                background: '#050507',
                               }}
                             />
                             <span
@@ -2558,16 +2586,16 @@ export function SeasonalStudioPanel({
                                 left: 12,
                                 padding: '4px 10px',
                                 borderRadius: 999,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                letterSpacing: '0.04em',
-                                background: 'rgba(7,7,10,0.78)',
+                                fontSize: 10.5,
+                                fontWeight: 600,
+                                letterSpacing: '0.06em',
+                                background: 'rgba(5,5,7,0.82)',
                                 border: '1px solid rgba(255,255,255,0.18)',
-                                color: '#f8fafc',
+                                color: '#ffffff',
                                 backdropFilter: 'blur(8px)',
                               }}
                             >
-                              HD · {focusedSpec.width}×{focusedSpec.height}
+                              2K · {focusedSpec.width}×{focusedSpec.height}
                             </span>
                             <span
                               style={{
@@ -2577,28 +2605,28 @@ export function SeasonalStudioPanel({
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 5,
-                                padding: '5px 11px',
+                                padding: '6px 12px',
                                 borderRadius: 999,
                                 fontSize: 11,
                                 fontWeight: 600,
-                                background: 'rgba(7,7,10,0.82)',
-                                border: '1px solid rgba(255,255,255,0.2)',
-                                color: '#fff',
-                                backdropFilter: 'blur(8px)',
+                                background: 'rgba(255,255,255,0.94)',
+                                color: '#09090b',
+                                boxShadow: '0 8px 20px rgba(0,0,0,0.45)',
                               }}
                             >
-                              <Maximize2 size={12} /> Clique para zoom HD
+                              <ZoomIn size={12} /> Zoom até 4x
                             </span>
                           </button>
                         )}
+
                         {focusedArt.watermarked && (
                           <div
                             style={{
                               marginTop: 12,
                               padding: '14px 16px',
                               borderRadius: 16,
-                              background: 'linear-gradient(135deg, rgba(229,72,77,0.16), rgba(14,14,18,0.92))',
-                              border: '1px solid rgba(229,72,77,0.42)',
+                              background: '#0d0d11',
+                              border: '1px solid rgba(255,255,255,0.22)',
                               display: 'flex',
                               flexWrap: 'wrap',
                               alignItems: 'center',
@@ -2606,12 +2634,12 @@ export function SeasonalStudioPanel({
                               gap: 12,
                             }}
                           >
-                            <div style={{ minWidth: 210, flex: '1 1 240px' }}>
-                              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#ffffff' }}>
-                                Gostou da sua prévia real? Libere as 15 postagens em 2K sem marca d&apos;água
+                            <div style={{ minWidth: 200, flex: '1 1 220px' }}>
+                              <div style={{ fontSize: 13, fontWeight: 600, color: '#ffffff' }}>
+                                Libere todas as 15 fotos em 2K sem marca d&apos;água
                               </div>
-                              <div style={{ fontSize: 11.5, color: 'rgba(244,244,245,0.78)', marginTop: 3 }}>
-                                Apenas <strong style={{ color: '#fff' }}>R$ 50 no Pix</strong> (R$ 3,33/foto · sem mensalidade) · Garantia de fidelidade: não ficou igualzinho? Refazemos grátis.
+                              <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.62)', marginTop: 3 }}>
+                                Pagamento único de <strong style={{ color: '#fff' }}>R$ 50</strong> · sem mensalidade.
                               </div>
                             </div>
                             <button
@@ -2619,20 +2647,21 @@ export function SeasonalStudioPanel({
                               className="ds-btn ds-btn-primary ds-btn-sm"
                               onClick={() => (onOpenAlbumOffer ? onOpenAlbumOffer() : onOpenVideoCredits?.())}
                               style={{
-                                background: '#E5484D',
-                                color: '#fff',
+                                background: '#ffffff',
+                                color: '#09090b',
                                 border: 'none',
-                                padding: '10px 18px',
+                                padding: '9px 16px',
                                 borderRadius: 999,
                                 fontWeight: 700,
-                                fontSize: 12.5,
+                                fontSize: 12,
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              <Sparkles size={13} /> Liberar 15 postagens · R$ 50 no Pix
+                              <Sparkles size={13} /> Liberar 15 fotos · R$ 50
                             </button>
                           </div>
                         )}
+
                         <div className="seas-cinema-nav-row">
                           <button
                             type="button"
@@ -2663,419 +2692,502 @@ export function SeasonalStudioPanel({
                           </button>
                           <button
                             type="button"
-                            className="seas-fmt-dl-btn"
+                            className={`seas-fmt-dl-btn ${showBeforeAfter ? 'is-primary' : ''}`}
                             onClick={() => setShowBeforeAfter((v) => !v)}
                             aria-pressed={showBeforeAfter}
-                            title={showBeforeAfter ? 'Mostrar só a foto final limpa em HD' : 'Ativar comparação Antes / Depois'}
-                            style={{
-                              borderColor: showBeforeAfter ? 'rgba(229, 72, 77, 0.55)' : 'rgba(255,255,255,0.16)',
-                              color: showBeforeAfter ? '#fecaca' : '#e2e8f0',
-                            }}
+                            title={showBeforeAfter ? 'Mostrar foto final' : 'Comparar Antes / Depois'}
                           >
                             <SlidersHorizontal size={12} />
-                            {showBeforeAfter ? 'Ocultar Antes/Depois' : 'Antes / Depois'}
+                            Antes / Depois
                           </button>
                           <button
                             type="button"
                             className="seas-cinema-arrow"
-                            onClick={() => {
-                              setLightboxZoom(1);
-                              setLightboxIdx(safeIdx);
-                            }}
-                            aria-label="Ampliar em tela cheia"
-                            title="Ampliar em tela cheia com zoom HD"
+                            onClick={() => openLightboxAt(safeIdx, 2)}
+                            aria-label="Dar zoom no rosto em tela cheia"
+                            title="Ampliar 2x–4x no rosto"
                           >
-                            <Maximize2 size={14} />
+                            <ZoomIn size={14} />
                           </button>
                         </div>
                       </div>
 
+                      {/* RIGHT PANEL — Clean 2-Color Focused Action Card (Zero Clutter) */}
                       <div className="seas-cinema-meta">
-                        <span className="seas-cinema-badge">
-                          {focusedSpec.label} · {focusedSpec.width}×{focusedSpec.height}
-                        </span>
-                        <h4>{focusedArt.scene.title}</h4>
-                        <p>{focusedArt.scene.alt}</p>
-
-                        <div className="seas-cinema-downloads-block">
-                          <span className="seas-step-label">VISUALIZAR ENQUADRAMENTO NO PALCO</span>
-                          <div className="seas-result-format-downloads" role="tablist" aria-label="Enquadramento no palco">
-                            {STUDIO_OUTPUT_FORMATS.map((fmt) => (
-                              <button
-                                key={`preview-${fmt.id}`}
-                                type="button"
-                                role="tab"
-                                aria-selected={activeStageFormat === fmt.id}
-                                className={`seas-fmt-dl-btn ${activeStageFormat === fmt.id ? 'is-primary' : ''}`}
-                                onClick={() => setStagePreviewFormat(fmt.id)}
-                              >
-                                {fmt.shortLabel} ({fmt.ratioLabel})
-                              </button>
-                            ))}
-                          </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <span className="seas-cinema-badge">
+                            Foto {String(safeIdx + 1).padStart(2, '0')} · {focusedSpec.shortLabel}
+                          </span>
+                          <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
+                            {focusedSpec.width}×{focusedSpec.height}
+                          </span>
                         </div>
+                        <h4 style={{ margin: '6px 0 0' }}>{focusedArt.scene.title}</h4>
 
-                        <div className="seas-cinema-downloads-block">
-                          <span className="seas-step-label">BAIXAR ESTA FOTO EM ALTA RESOLUÇÃO</span>
-                          <div className="seas-result-format-downloads">
-                            {STUDIO_OUTPUT_FORMATS.map((fmt) => {
-                              const dlKey = `${focusedArt.id}-${fmt.id}`;
-                              return (
-                                <button
-                                  key={fmt.id}
-                                  type="button"
-                                  className={`seas-fmt-dl-btn ${fmt.id === activeStageFormat ? 'is-primary' : ''}`}
-                                  disabled={exportingKey === dlKey}
-                                  onClick={() => void handleDownloadFormatted(focusedArt, fmt.id)}
-                                  title={`Baixar PNG ${fmt.width}×${fmt.height}`}
-                                >
-                                  {exportingKey === dlKey ? (
-                                    <LoaderCircle size={11} className="ms-spinner" />
-                                  ) : (
-                                    <Download size={11} />
-                                  )}
-                                  {fmt.shortLabel}
-                                </button>
-                              );
-                            })}
-                            {!focusedArt.watermarked && (
-                              <button
-                                type="button"
-                                className="seas-fmt-dl-btn is-primary"
-                                disabled={exportingKey === `share-${focusedArt.id}`}
-                                onClick={async () => {
-                                  setExportingKey(`share-${focusedArt.id}`);
-                                  try {
-                                    const res = await shareImageNatively({
-                                      imageUrl: focusedArt.imageUrl,
-                                      filename: `clauthor-${focusedArt.scene.id}.png`,
-                                      title: focusedArt.scene.title,
-                                      caption: buildReadyCaption(focusedArt.scene.title, focusedArt.category, activeStageFormat),
-                                    });
-                                    if (!res.ok && !res.cancelled) {
-                                      setErrorMsg(res.message);
-                                    } else if (res.ok) {
-                                      setCopiedId(focusedArt.id);
-                                      setTimeout(() => setCopiedId(null), 2600);
-                                    }
-                                  } finally {
-                                    setExportingKey(null);
-                                  }
-                                }}
-                                title="Compartilhar foto direto no WhatsApp ou Instagram (sem precisar de login Meta)"
-                              >
-                                {exportingKey === `share-${focusedArt.id}` ? (
-                                  <LoaderCircle size={11} className="ms-spinner" />
-                                ) : (
-                                  <Share2 size={11} />
-                                )}
-                                WhatsApp / Instagram
-                              </button>
-                            )}
-                            {!focusedArt.watermarked && (
-                              <button
-                                type="button"
-                                className="seas-fmt-dl-btn"
-                                onClick={() =>
-                                  setPostizTarget({
-                                    imageUrl: focusedArt.imageUrl,
-                                    title: focusedArt.scene.title,
-                                    caption: buildReadyCaption(
-                                      focusedArt.scene.title,
-                                      focusedArt.category,
-                                      activeStageFormat,
-                                    ),
-                                    filename: `clauthor-${focusedArt.scene.id}.png`,
-                                  })
-                                }
-                                title="Publicar agora ou agendar nas redes sociais via Postiz (Instagram, TikTok, LinkedIn, YouTube, X, Threads, Pinterest)"
-                              >
-                                <CalendarClock size={11} />
-                                Agendar (Postiz)
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* 100% Free Browser-Native Christmas Animated Video (R$ 0,00 API cost) */}
-                        {!focusedArt.watermarked && (
-                          <div
-                            className="seas-cinema-downloads-block"
-                            style={{
-                              border: '1px solid rgba(255, 255, 255, 0.08)',
-                              background: 'rgba(255, 255, 255, 0.02)',
-                              borderRadius: 14,
-                              padding: 14,
-                            }}
+                        {/* 3-Tab Minimalist Segmented Control */}
+                        <div className="seas-action-tabs" role="tablist" aria-label="Ações da foto">
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={resultActionTab === 'download'}
+                            className={resultActionTab === 'download' ? 'is-active' : ''}
+                            onClick={() => setResultActionTab('download')}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                              <span className="seas-step-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, color: '#f4f4f5' }}>
-                                <Film size={12} color="#a1a1aa" /> VÍDEO ANIMADO · GRÁTIS
-                              </span>
-                              <span style={{ fontSize: 11, color: '#71717a', fontWeight: 500 }}>
-                                9:16 · 0 créditos
-                              </span>
-                            </div>
+                            Baixar
+                          </button>
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={resultActionTab === 'video'}
+                            className={resultActionTab === 'video' ? 'is-active' : ''}
+                            onClick={() => setResultActionTab('video')}
+                          >
+                            Animar vídeo
+                          </button>
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={resultActionTab === 'more'}
+                            className={resultActionTab === 'more' ? 'is-active' : ''}
+                            onClick={() => setResultActionTab('more')}
+                          >
+                            Legenda &amp; Mais
+                          </button>
+                        </div>
 
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                              {(
-                                [
-                                  { id: 'snow-gold', label: 'Neve + Brilhos Dourados' },
-                                  { id: 'gold-bokeh', label: 'Só Brilhos Dourados' },
-                                  { id: 'snow-only', label: 'Só Neve Caindo' },
-                                ] as const
-                              ).map((ef) => (
-                                <button
-                                  key={ef.id}
-                                  type="button"
-                                  className={`seas-fmt-dl-btn ${freeReelEffect === ef.id ? 'is-primary' : ''}`}
-                                  onClick={() => setFreeReelEffect(ef.id)}
-                                >
-                                  {ef.label}
-                                </button>
-                              ))}
-                            </div>
-
-                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-                              <button
-                                type="button"
-                                className="ds-btn ds-btn-primary ds-btn-sm"
-                                disabled={freeReelBusy !== null}
-                                onClick={() => void handleGenerateFreeChristmasReel('single', focusedArt)}
-                              >
-                                {freeReelBusy === 'single' ? (
-                                  <>
-                                    <LoaderCircle size={13} className="ms-spinner" /> Renderizando ({freeReelProgress}%)…
-                                  </>
-                                ) : (
-                                  <>
-                                    <Film size={13} /> Animar esta foto grátis
-                                  </>
-                                )}
-                              </button>
-                              {generatedResults.filter((r) => !r.watermarked).length > 1 && (
-                                <button
-                                  type="button"
-                                  className="ds-btn ds-btn-secondary ds-btn-sm"
-                                  disabled={freeReelBusy !== null}
-                                  onClick={() => void handleGenerateFreeChristmasReel('album', focusedArt)}
-                                >
-                                  {freeReelBusy === 'album' ? (
-                                    <>
-                                      <LoaderCircle size={13} className="ms-spinner" /> Montando álbum ({freeReelProgress}%)…
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Film size={13} /> Vídeo do Álbum Completo ({generatedResults.filter((r) => !r.watermarked).length} fotos · Grátis)
-                                    </>
-                                  )}
-                                </button>
-                              )}
-                            </div>
-
-                            {freeReelResult && (
-                              <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                <video
-                                  src={freeReelResult.url}
-                                  controls
-                                  playsInline
-                                  loop
-                                  style={{ width: '100%', maxHeight: 340, borderRadius: 10, background: '#000' }}
-                                />
-                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                  <a
-                                    href={freeReelResult.url}
-                                    download={`clauthor-natal-animado.${freeReelResult.extension}`}
-                                    className="ds-btn ds-btn-primary ds-btn-sm"
+                        {/* TAB 1: DOWNLOAD & SHARE (Essential actions only) */}
+                        {resultActionTab === 'download' && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 4 }}>
+                            <div className="seas-cinema-downloads-block">
+                              <span className="seas-step-label">FORMATO DE EXPORTAÇÃO</span>
+                              <div className="seas-result-format-downloads" role="tablist" aria-label="Formato">
+                                {STUDIO_OUTPUT_FORMATS.map((fmt) => (
+                                  <button
+                                    key={`preview-${fmt.id}`}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeStageFormat === fmt.id}
+                                    className={`seas-fmt-dl-btn ${activeStageFormat === fmt.id ? 'is-primary' : ''}`}
+                                    onClick={() => setStagePreviewFormat(fmt.id)}
                                   >
-                                    <Download size={12} /> Baixar vídeo (.{freeReelResult.extension.toUpperCase()} · {freeReelResult.durationSeconds}s)
-                                  </a>
-                                </div>
+                                    {fmt.shortLabel} · {fmt.ratioLabel}
+                                  </button>
+                                ))}
                               </div>
-                            )}
-                          </div>
-                        )}
+                            </div>
 
-                        {/* Viral Referral Loop right at the peak "wow" moment */}
-                        <ViralReferralCard compact />
-
-                        {/* Album Photo → Animated Video Module (2 Video Credits) */}
-                        <div
-                          className="seas-cinema-downloads-block"
-                          style={{
-                            border: '1px solid rgba(255, 255, 255, 0.08)',
-                            background: 'rgba(255, 255, 255, 0.02)',
-                            borderRadius: 14,
-                            padding: 14,
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                            <span className="seas-step-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, color: '#f4f4f5' }}>
-                              <Video size={12} color="#a1a1aa" /> VÍDEO IA EM MOVIMENTO
-                            </span>
-                            <span style={{ fontSize: 11, color: '#71717a' }}>
-                              {videoCredits.isAdmin
-                                ? 'Admin · livre'
-                                : videoCredits.loaded
-                                  ? `Saldo: ${videoCredits.credits} crédito(s) de vídeo`
-                                  : 'Verificando créditos…'}
-                            </span>
-                          </div>
-                          <p style={{ fontSize: 11.5, opacity: 0.75, margin: '6px 0 8px', lineHeight: 1.4 }}>
-                            Escolha o movimento e anime esta foto do álbum em vídeo HD 9:16 ({ALBUM_VIDEO_CREDITS_COST} créditos de vídeo).{' '}
-                            <span style={{ opacity: 0.8 }}>Seus Tokens continuam livres para fotos.</span>
-                          </p>
-                          <div className="seas-result-format-downloads" style={{ marginBottom: 8 }}>
-                            {ALBUM_MOTION_PRESETS.map((preset) => (
-                              <button
-                                key={preset.id}
-                                type="button"
-                                className={`seas-fmt-dl-btn ${motionStyle === preset.id ? 'is-primary' : ''}`}
-                                disabled={animatingArtId !== null}
-                                onClick={() => setMotionStyle(preset.id)}
-                                title={preset.hint}
-                              >
-                                {preset.label}
-                              </button>
-                            ))}
-                          </div>
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                            {/* Primary Single White CTA */}
                             <button
                               type="button"
-                              className="ds-btn ds-btn-primary ds-btn-sm"
-                              disabled={animatingArtId !== null}
-                              onClick={() => void handleAnimateArtwork(focusedArt)}
+                              className="ds-btn ds-btn-primary"
+                              style={{
+                                width: '100%',
+                                justifyContent: 'center',
+                                background: '#ffffff',
+                                color: '#09090b',
+                                border: 'none',
+                                height: 42,
+                                fontWeight: 700,
+                              }}
+                              disabled={exportingKey === `${focusedArt.id}-${activeStageFormat}`}
+                              onClick={() => void handleDownloadFormatted(focusedArt, activeStageFormat)}
                             >
-                              {animatingArtId === focusedArt.id ? (
+                              {exportingKey === `${focusedArt.id}-${activeStageFormat}` ? (
                                 <>
-                                  <LoaderCircle size={13} className="ms-spinner" /> Animando foto em vídeo HD…
-                                </>
-                              ) : animatedVideos[focusedArt.id] ? (
-                                <>
-                                  <RefreshCw size={12} /> Animar novamente ({ALBUM_VIDEO_CREDITS_COST} cr)
+                                  <LoaderCircle size={14} className="ms-spinner" /> Exportando PNG HD…
                                 </>
                               ) : (
                                 <>
-                                  <Video size={13} /> Animar esta foto em vídeo ({ALBUM_VIDEO_CREDITS_COST} créditos)
+                                  <Download size={14} /> Baixar em HD ({focusedSpec.shortLabel})
                                 </>
                               )}
                             </button>
-                            {onOpenVideoCredits && (
+
+                            {/* Secondary Functional Row */}
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                              {!focusedArt.watermarked && (
+                                <button
+                                  type="button"
+                                  className="ds-btn ds-btn-secondary ds-btn-sm"
+                                  style={{ justifyContent: 'center' }}
+                                  disabled={exportingKey === `share-${focusedArt.id}`}
+                                  onClick={async () => {
+                                    setExportingKey(`share-${focusedArt.id}`);
+                                    try {
+                                      const res = await shareImageNatively({
+                                        imageUrl: focusedArt.imageUrl,
+                                        filename: `clauthor-${focusedArt.scene.id}.png`,
+                                        title: focusedArt.scene.title,
+                                        caption: buildReadyCaption(focusedArt.scene.title, focusedArt.category, activeStageFormat),
+                                      });
+                                      if (!res.ok && !res.cancelled) {
+                                        setErrorMsg(res.message);
+                                      } else if (res.ok) {
+                                        setCopiedId(focusedArt.id);
+                                        setTimeout(() => setCopiedId(null), 2600);
+                                      }
+                                    } finally {
+                                      setExportingKey(null);
+                                    }
+                                  }}
+                                >
+                                  {exportingKey === `share-${focusedArt.id}` ? (
+                                    <LoaderCircle size={12} className="ms-spinner" />
+                                  ) : (
+                                    <Share2 size={12} />
+                                  )}
+                                  Compartilhar
+                                </button>
+                              )}
+
+                              {!focusedArt.watermarked && (
+                                <button
+                                  type="button"
+                                  className="ds-btn ds-btn-secondary ds-btn-sm"
+                                  style={{ justifyContent: 'center' }}
+                                  onClick={() =>
+                                    setPostizTarget({
+                                      imageUrl: focusedArt.imageUrl,
+                                      title: focusedArt.scene.title,
+                                      caption: buildReadyCaption(
+                                        focusedArt.scene.title,
+                                        focusedArt.category,
+                                        activeStageFormat,
+                                      ),
+                                      filename: `clauthor-${focusedArt.scene.id}.png`,
+                                    })
+                                  }
+                                >
+                                  <CalendarClock size={12} /> Agendar post
+                                </button>
+                              )}
+
                               <button
                                 type="button"
                                 className="ds-btn ds-btn-secondary ds-btn-sm"
-                                onClick={onOpenVideoCredits}
+                                style={{ justifyContent: 'center' }}
+                                onClick={() => openLightboxAt(safeIdx, 2)}
                               >
-                                <Zap size={12} /> Recarregar créditos
+                                <ZoomIn size={12} /> Inspecionar rosto
                               </button>
-                            )}
-                          </div>
 
-                          {videoError && (
-                            <div style={{ marginTop: 8, fontSize: 12, color: '#fda4af', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              <span>{videoError}</span>
-                              {videoNeedsCredits && onOpenVideoCredits && (
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-secondary ds-btn-sm"
+                                style={{ justifyContent: 'center' }}
+                                disabled={isBusy}
+                                onClick={() => handleGenerateOneClick(focusedArt.scene)}
+                              >
+                                <RefreshCw size={12} /> Refazer foto
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* TAB 2: ANIMATED VIDEO (Free 9:16 + AI Motion) */}
+                        {resultActionTab === 'video' && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 4 }}>
+                            {!focusedArt.watermarked && (
+                              <div
+                                style={{
+                                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                                  background: 'rgba(255, 255, 255, 0.02)',
+                                  borderRadius: 14,
+                                  padding: 14,
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                  <span className="seas-step-label" style={{ margin: 0, color: '#ffffff' }}>
+                                    REELS ANIMADO · GRÁTIS
+                                  </span>
+                                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>0 créditos</span>
+                                </div>
+
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                                  {(
+                                    [
+                                      { id: 'snow-gold', label: 'Neve + Brilhos' },
+                                      { id: 'gold-bokeh', label: 'Só Brilhos' },
+                                      { id: 'snow-only', label: 'Só Neve' },
+                                    ] as const
+                                  ).map((ef) => (
+                                    <button
+                                      key={ef.id}
+                                      type="button"
+                                      className={`seas-fmt-dl-btn ${freeReelEffect === ef.id ? 'is-primary' : ''}`}
+                                      onClick={() => setFreeReelEffect(ef.id)}
+                                    >
+                                      {ef.label}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                                  <button
+                                    type="button"
+                                    className="ds-btn ds-btn-primary ds-btn-sm"
+                                    disabled={freeReelBusy !== null}
+                                    onClick={() => void handleGenerateFreeChristmasReel('single', focusedArt)}
+                                  >
+                                    {freeReelBusy === 'single' ? (
+                                      <>
+                                        <LoaderCircle size={13} className="ms-spinner" /> Renderizando ({freeReelProgress}%)…
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Film size={13} /> Animar esta foto
+                                      </>
+                                    )}
+                                  </button>
+                                  {generatedResults.filter((r) => !r.watermarked).length > 1 && (
+                                    <button
+                                      type="button"
+                                      className="ds-btn ds-btn-secondary ds-btn-sm"
+                                      disabled={freeReelBusy !== null}
+                                      onClick={() => void handleGenerateFreeChristmasReel('album', focusedArt)}
+                                    >
+                                      {freeReelBusy === 'album' ? (
+                                        <>
+                                          <LoaderCircle size={13} className="ms-spinner" /> Montando ({freeReelProgress}%)…
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Film size={13} /> Vídeo do Álbum ({generatedResults.filter((r) => !r.watermarked).length} fotos)
+                                        </>
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+
+                                {freeReelResult && (
+                                  <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    <video
+                                      src={freeReelResult.url}
+                                      controls
+                                      playsInline
+                                      loop
+                                      style={{ width: '100%', maxHeight: 280, borderRadius: 10, background: '#000' }}
+                                    />
+                                    <a
+                                      href={freeReelResult.url}
+                                      download={`clauthor-natal-animado.${freeReelResult.extension}`}
+                                      className="ds-btn ds-btn-primary ds-btn-sm"
+                                      style={{ justifyContent: 'center' }}
+                                    >
+                                      <Download size={12} /> Baixar vídeo (.{freeReelResult.extension.toUpperCase()})
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            <div
+                              style={{
+                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                background: 'rgba(255, 255, 255, 0.02)',
+                                borderRadius: 14,
+                                padding: 14,
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <span className="seas-step-label" style={{ margin: 0, color: '#ffffff' }}>
+                                  VÍDEO IA CINEMATOGRÁFICO
+                                </span>
+                                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+                                  {videoCredits.isAdmin
+                                    ? 'Admin · livre'
+                                    : videoCredits.loaded
+                                      ? `${videoCredits.credits} créditos`
+                                      : '…'}
+                                </span>
+                              </div>
+
+                              <div className="seas-result-format-downloads" style={{ marginTop: 10, marginBottom: 10 }}>
+                                {ALBUM_MOTION_PRESETS.map((preset) => (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    className={`seas-fmt-dl-btn ${motionStyle === preset.id ? 'is-primary' : ''}`}
+                                    disabled={animatingArtId !== null}
+                                    onClick={() => setMotionStyle(preset.id)}
+                                    title={preset.hint}
+                                  >
+                                    {preset.label}
+                                  </button>
+                                ))}
+                              </div>
+
+                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                 <button
                                   type="button"
                                   className="ds-btn ds-btn-primary ds-btn-sm"
-                                  style={{ alignSelf: 'flex-start' }}
-                                  onClick={onOpenVideoCredits}
+                                  disabled={animatingArtId !== null}
+                                  onClick={() => void handleAnimateArtwork(focusedArt)}
                                 >
-                                  <Video size={12} /> Adicionar Créditos de Vídeo agora
+                                  {animatingArtId === focusedArt.id ? (
+                                    <>
+                                      <LoaderCircle size={13} className="ms-spinner" /> Animando…
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Video size={13} /> Gerar vídeo ({ALBUM_VIDEO_CREDITS_COST} créditos)
+                                    </>
+                                  )}
                                 </button>
+                                {onOpenVideoCredits && (
+                                  <button
+                                    type="button"
+                                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                                    onClick={onOpenVideoCredits}
+                                  >
+                                    <Zap size={12} /> Recarregar créditos
+                                  </button>
+                                )}
+                              </div>
+
+                              {videoError && (
+                                <div style={{ marginTop: 8, fontSize: 11.5, color: 'rgba(255,255,255,0.85)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  <span>{videoError}</span>
+                                  {videoNeedsCredits && onOpenVideoCredits && (
+                                    <button
+                                      type="button"
+                                      className="ds-btn ds-btn-primary ds-btn-sm"
+                                      style={{ alignSelf: 'flex-start' }}
+                                      onClick={onOpenVideoCredits}
+                                    >
+                                      <Video size={12} /> Adicionar Créditos
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+
+                              {animatedVideos[focusedArt.id] && (
+                                <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                  <video
+                                    src={animatedVideos[focusedArt.id]}
+                                    controls
+                                    autoPlay
+                                    loop
+                                    playsInline
+                                    style={{
+                                      width: '100%',
+                                      maxHeight: 280,
+                                      borderRadius: 10,
+                                      background: '#000',
+                                      border: '1px solid rgba(255,255,255,0.12)',
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="ds-btn ds-btn-primary ds-btn-sm"
+                                    onClick={() =>
+                                      triggerFileDownload(
+                                        animatedVideos[focusedArt.id],
+                                        `clauthor-${focusedArt.scene.id}-animado.mp4`,
+                                      )
+                                    }
+                                  >
+                                    <Download size={12} /> Baixar vídeo (.MP4)
+                                  </button>
+                                </div>
                               )}
                             </div>
-                          )}
+                          </div>
+                        )}
 
-                          {animatedVideos[focusedArt.id] && (
-                            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                              <video
-                                src={animatedVideos[focusedArt.id]}
-                                controls
-                                autoPlay
-                                loop
-                                playsInline
-                                style={{
-                                  width: '100%',
-                                  maxHeight: 340,
-                                  borderRadius: 12,
-                                  background: '#000',
-                                  border: '1px solid rgba(255,255,255,0.12)',
-                                }}
-                              />
+                        {/* TAB 3: CAPTION & REFERRAL */}
+                        {resultActionTab === 'more' && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 4 }}>
+                            <div
+                              style={{
+                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                background: 'rgba(255, 255, 255, 0.02)',
+                                borderRadius: 14,
+                                padding: 14,
+                              }}
+                            >
+                              <span className="seas-step-label" style={{ margin: 0, color: '#ffffff' }}>
+                                LEGENDA PRONTA PARA POSTAR
+                              </span>
+                              <p style={{ margin: '8px 0 12px', fontSize: 12, lineHeight: 1.55, color: 'rgba(255,255,255,0.72)' }}>
+                                {buildReadyCaption(focusedArt.scene.title, focusedArt.category, activeStageFormat)}
+                              </p>
                               <button
                                 type="button"
                                 className="ds-btn ds-btn-primary ds-btn-sm"
-                                onClick={() =>
-                                  triggerFileDownload(
-                                    animatedVideos[focusedArt.id],
-                                    `clauthor-${focusedArt.scene.id}-animado.mp4`,
-                                  )
-                                }
+                                onClick={() => {
+                                  const caption = buildReadyCaption(focusedArt.scene.title, focusedArt.category, activeStageFormat);
+                                  navigator.clipboard?.writeText(caption).catch(() => {});
+                                  setCopiedId(focusedArt.id);
+                                  setTimeout(() => setCopiedId((cur) => (cur === focusedArt.id ? null : cur)), 2500);
+                                }}
                               >
-                                <Download size={12} /> Baixar vídeo animado (.MP4)
+                                {copiedId === focusedArt.id ? (
+                                  <>
+                                    <Check size={12} /> Legenda copiada
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy size={12} /> Copiar legenda
+                                  </>
+                                )}
                               </button>
                             </div>
-                          )}
-                        </div>
 
-                        <div className="seas-result-actions">
-                          <button
-                            type="button"
-                            className="ds-btn ds-btn-secondary ds-btn-sm"
-                            onClick={() => {
-                              const caption = buildReadyCaption(focusedArt.scene.title, focusedArt.category, activeStageFormat);
-                              navigator.clipboard?.writeText(caption).catch(() => {});
-                              setCopiedId(focusedArt.id);
-                              setTimeout(() => setCopiedId((cur) => (cur === focusedArt.id ? null : cur)), 2500);
-                            }}
-                          >
-                            {copiedId === focusedArt.id ? (
-                              <>
-                                <Check size={12} /> Legenda copiada!
-                              </>
-                            ) : (
-                              <>
-                                <Copy size={12} /> Copiar legenda
-                              </>
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            className="ds-btn ds-btn-ghost ds-btn-sm"
-                            disabled={isBusy}
-                            onClick={() => handleGenerateOneClick(focusedArt.scene)}
-                          >
-                            <RefreshCw size={12} /> Refazer cena
-                          </button>
-                        </div>
+                            <ViralReferralCard compact />
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    {/* Interactive Filmstrip Contact Sheet */}
+                    {/* Responsive 15-Photo Contact Sheet Grid (3 cols mobile · 5 cols desktop) */}
                     {generatedResults.length > 1 && (
-                      <div className="seas-filmstrip" role="listbox" aria-label="Miniaturas do álbum gerado">
-                        {generatedResults.map((item, idx) => {
-                          const thumbSpec = getStudioFormatSpec(item.format);
-                          return (
-                            <button
+                      <>
+                        <div className="seas-filmstrip-header">
+                          <span>
+                            <strong>Todas as {generatedResults.length} fotos do álbum</strong> · toque para visualizar ou ampliar até 4x
+                          </span>
+                          <span>{String(safeIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')}</span>
+                        </div>
+                        <div className="seas-filmstrip" role="listbox" aria-label="Todas as fotos geradas do álbum">
+                          {generatedResults.map((item, idx) => (
+                            <div
                               key={item.id}
-                              type="button"
                               role="option"
+                              tabIndex={0}
                               aria-selected={idx === safeIdx}
-                              className={`seas-filmstrip-item format-${item.format} ${idx === safeIdx ? 'is-active' : ''}`}
-                              style={{ aspectRatio: thumbSpec.aspectCss }}
+                              className={`seas-filmstrip-item ${idx === safeIdx ? 'is-active' : ''}`}
                               onClick={() => {
                                 setActiveResultIdx(idx);
                                 setStagePreviewFormat(null);
                               }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setActiveResultIdx(idx);
+                                  setStagePreviewFormat(null);
+                                }
+                              }}
                             >
                               <img src={item.imageUrl} alt={item.scene.title} loading="lazy" />
                               <span>{String(idx + 1).padStart(2, '0')}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                              <button
+                                type="button"
+                                className="seas-filmstrip-zoom"
+                                aria-label={`Dar zoom na foto ${idx + 1}`}
+                                title="Abrir com zoom até 4x"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveResultIdx(idx);
+                                  openLightboxAt(idx, 2);
+                                }}
+                              >
+                                <ZoomIn size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </>
                     )}
                   </div>
                 ) : (
@@ -3098,7 +3210,7 @@ export function SeasonalStudioPanel({
                             mode="card"
                             onExpand={() => {
                               setActiveResultIdx(idx);
-                              setLightboxIdx(idx);
+                              openLightboxAt(idx, 1);
                             }}
                           />
                           <div className="seas-result-foot">
@@ -3110,11 +3222,12 @@ export function SeasonalStudioPanel({
                                 style={{ width: 26, height: 26 }}
                                 onClick={() => {
                                   setActiveResultIdx(idx);
-                                  setLightboxIdx(idx);
+                                  openLightboxAt(idx, 2);
                                 }}
-                                aria-label="Ampliar foto"
+                                aria-label="Ampliar e dar zoom no rosto"
+                                title="Abrir com zoom até 4x"
                               >
-                                <Maximize2 size={12} />
+                                <ZoomIn size={12} />
                               </button>
                             </div>
                             <div className="seas-result-format-downloads">
@@ -3242,17 +3355,41 @@ export function SeasonalStudioPanel({
             );
           })()}
 
-          {/* Fullscreen Optical Lightbox — uncropped full view + side arrows + keyboard + swipe + filmstrip */}
+          {/* Fullscreen 4x Optical Deep-Zoom Lightbox — inspect face & details up close on desktop & mobile */}
           {lightboxIdx !== null && generatedResults.length > 0 && (() => {
             const safeLbIdx = Math.max(0, Math.min(lightboxIdx, generatedResults.length - 1));
             const currentLbArt = generatedResults[safeLbIdx];
             const lbFormat = stagePreviewFormat ?? currentLbArt.format;
             const lbSpec = getStudioFormatSpec(lbFormat);
             const hasMany = generatedResults.length > 1;
-            const goPrev = () =>
-              setLightboxIdx((safeLbIdx - 1 + generatedResults.length) % generatedResults.length);
-            const goNext = () =>
-              setLightboxIdx((safeLbIdx + 1) % generatedResults.length);
+            const applyZoom = (nextZoom: number) => {
+              const clamped = Math.max(1, Math.min(4, Number(nextZoom.toFixed(1))));
+              setLightboxZoom(clamped);
+              if (clamped <= 1) {
+                setLightboxPan({ x: 0, y: 0 });
+              } else {
+                const maxPan = Math.round((clamped - 1) * 280);
+                setLightboxPan((prev) => ({
+                  x: Math.max(-maxPan, Math.min(maxPan, prev.x)),
+                  y: Math.max(-maxPan, Math.min(maxPan, prev.y)),
+                }));
+              }
+            };
+            const closeLightbox = () => {
+              setLightboxZoom(1);
+              setLightboxPan({ x: 0, y: 0 });
+              setLightboxIdx(null);
+            };
+            const goPrev = () => {
+              const nextIdx = (safeLbIdx - 1 + generatedResults.length) % generatedResults.length;
+              setActiveResultIdx(nextIdx);
+              openLightboxAt(nextIdx, 1);
+            };
+            const goNext = () => {
+              const nextIdx = (safeLbIdx + 1) % generatedResults.length;
+              setActiveResultIdx(nextIdx);
+              openLightboxAt(nextIdx, 1);
+            };
 
             return (
               <div
@@ -3260,11 +3397,13 @@ export function SeasonalStudioPanel({
                 role="dialog"
                 aria-modal="true"
                 aria-label={currentLbArt.scene.title}
-                onClick={() => setLightboxIdx(null)}
+                onClick={closeLightbox}
                 onTouchStart={(e) => {
+                  if (lightboxZoom > 1) return;
                   lightboxTouchStartX.current = e.touches[0]?.clientX ?? null;
                 }}
                 onTouchEnd={(e) => {
+                  if (lightboxZoom > 1) return;
                   const startX = lightboxTouchStartX.current;
                   lightboxTouchStartX.current = null;
                   const endX = e.changedTouches[0]?.clientX;
@@ -3279,29 +3418,48 @@ export function SeasonalStudioPanel({
                 <div className="seas-lightbox-panel" onClick={(e) => e.stopPropagation()}>
                   <div className="seas-lightbox-top">
                     <span className="seas-lightbox-counter">
-                      {String(safeLbIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')} · HD {lbSpec.width}×{lbSpec.height}
+                      {String(safeLbIdx + 1).padStart(2, '0')} / {String(generatedResults.length).padStart(2, '0')} · 2K {lbSpec.width}×{lbSpec.height}
                     </span>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <button
-                        type="button"
-                        className="seas-fmt-dl-btn"
-                        onClick={() => setLightboxZoom((z) => (z === 1 ? 2 : 1))}
-                        aria-pressed={lightboxZoom === 2}
-                        style={{
-                          borderColor: lightboxZoom === 2 ? 'rgba(229, 72, 77, 0.65)' : 'rgba(255,255,255,0.2)',
-                          color: '#fff',
-                        }}
-                      >
-                        <Maximize2 size={12} />
-                        {lightboxZoom === 2 ? 'Ajustar à tela (1x)' : 'Zoom HD (2x)'}
-                      </button>
+
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                      <div className="seas-lightbox-zoom-bar" role="group" aria-label="Controle de zoom até 4x">
+                        <button
+                          type="button"
+                          className="seas-lightbox-zoom-btn"
+                          disabled={lightboxZoom <= 1}
+                          onClick={() => applyZoom(lightboxZoom - 0.5)}
+                          aria-label="Diminuir zoom"
+                          title="Diminuir zoom (-)"
+                        >
+                          <ZoomOut size={14} />
+                        </button>
+                        {[1, 2, 3, 4].map((level) => (
+                          <button
+                            key={level}
+                            type="button"
+                            className={`seas-lightbox-zoom-btn ${Math.round(lightboxZoom) === level ? 'is-active' : ''}`}
+                            onClick={() => applyZoom(level)}
+                            aria-pressed={Math.round(lightboxZoom) === level}
+                          >
+                            {level}x
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="seas-lightbox-zoom-btn"
+                          disabled={lightboxZoom >= 4}
+                          onClick={() => applyZoom(lightboxZoom + 0.5)}
+                          aria-label="Aumentar zoom"
+                          title="Aumentar zoom (+)"
+                        >
+                          <ZoomIn size={14} />
+                        </button>
+                      </div>
+
                       <button
                         type="button"
                         className="seas-lightbox-close"
-                        onClick={() => {
-                          setLightboxZoom(1);
-                          setLightboxIdx(null);
-                        }}
+                        onClick={closeLightbox}
                         aria-label="Fechar visualização"
                       >
                         <X size={18} />
@@ -3314,10 +3472,7 @@ export function SeasonalStudioPanel({
                       <button
                         type="button"
                         className="seas-lightbox-nav is-prev"
-                        onClick={() => {
-                          setLightboxZoom(1);
-                          goPrev();
-                        }}
+                        onClick={goPrev}
                         aria-label="Foto anterior"
                       >
                         <ChevronLeft size={22} />
@@ -3327,10 +3482,60 @@ export function SeasonalStudioPanel({
                     <div
                       className="seas-lightbox-frame"
                       onContextMenu={currentLbArt.watermarked ? (e) => e.preventDefault() : undefined}
+                      onWheel={(e) => {
+                        e.preventDefault();
+                        const delta = e.deltaY < 0 ? 0.5 : -0.5;
+                        applyZoom(lightboxZoom + delta);
+                      }}
+                      onPointerDown={(e) => {
+                        if (lightboxZoom <= 1) {
+                          lightboxDragRef.current = {
+                            active: false,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            originX: 0,
+                            originY: 0,
+                            moved: false,
+                          };
+                          return;
+                        }
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        lightboxDragRef.current = {
+                          active: true,
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          originX: lightboxPan.x,
+                          originY: lightboxPan.y,
+                          moved: false,
+                        };
+                      }}
+                      onPointerMove={(e) => {
+                        const drag = lightboxDragRef.current;
+                        if (!drag.active || lightboxZoom <= 1) return;
+                        const dx = e.clientX - drag.startX;
+                        const dy = e.clientY - drag.startY;
+                        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+                          drag.moved = true;
+                        }
+                        const maxPan = Math.round((lightboxZoom - 1) * 280);
+                        setLightboxPan({
+                          x: Math.max(-maxPan, Math.min(maxPan, drag.originX + dx)),
+                          y: Math.max(-maxPan, Math.min(maxPan, drag.originY + dy)),
+                        });
+                      }}
+                      onPointerUp={(e) => {
+                        const drag = lightboxDragRef.current;
+                        if (drag.active && e.currentTarget.hasPointerCapture(e.pointerId)) {
+                          e.currentTarget.releasePointerCapture(e.pointerId);
+                        }
+                        drag.active = false;
+                      }}
+                      onPointerCancel={() => {
+                        lightboxDragRef.current.active = false;
+                      }}
                       style={{
-                        overflow: lightboxZoom === 2 ? 'auto' : 'hidden',
-                        maxHeight: '78vh',
-                        maxWidth: '92vw',
+                        touchAction: lightboxZoom > 1 ? 'none' : 'pan-y',
+                        cursor: lightboxZoom > 1 ? 'grab' : 'zoom-in',
                       }}
                     >
                       <img
@@ -3338,15 +3543,27 @@ export function SeasonalStudioPanel({
                         alt={currentLbArt.scene.title}
                         decoding="sync"
                         className="seas-lightbox-img"
-                        draggable={!currentLbArt.watermarked}
-                        onClick={() => setLightboxZoom((z) => (z === 1 ? 2 : 1))}
-                        title={lightboxZoom === 2 ? 'Clique para voltar ao tamanho normal' : 'Clique para dar zoom 2x em alta definição'}
+                        draggable={false}
+                        onClick={() => {
+                          if (lightboxDragRef.current.moved) {
+                            lightboxDragRef.current.moved = false;
+                            return;
+                          }
+                          if (lightboxZoom < 2) applyZoom(2);
+                          else if (lightboxZoom < 3) applyZoom(3);
+                          else if (lightboxZoom < 4) applyZoom(4);
+                          else applyZoom(1);
+                        }}
+                        title={
+                          lightboxZoom > 1
+                            ? 'Arraste para ver o rosto de perto · clique para avançar o zoom'
+                            : 'Clique para dar zoom de perto (2x, 3x, 4x)'
+                        }
                         style={{
-                          cursor: lightboxZoom === 2 ? 'zoom-out' : 'zoom-in',
-                          width: lightboxZoom === 2 ? '185%' : undefined,
-                          maxWidth: lightboxZoom === 2 ? 'none' : undefined,
-                          maxHeight: lightboxZoom === 2 ? 'none' : '76vh',
-                          transition: 'width 0.18s ease',
+                          transform: `translate3d(${lightboxPan.x}px, ${lightboxPan.y}px, 0) scale(${lightboxZoom})`,
+                          transition: lightboxDragRef.current.active
+                            ? 'none'
+                            : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                         }}
                       />
                     </div>
@@ -3355,10 +3572,7 @@ export function SeasonalStudioPanel({
                       <button
                         type="button"
                         className="seas-lightbox-nav is-next"
-                        onClick={() => {
-                          setLightboxZoom(1);
-                          goNext();
-                        }}
+                        onClick={goNext}
                         aria-label="Próxima foto"
                       >
                         <ChevronRight size={22} />
@@ -3369,21 +3583,28 @@ export function SeasonalStudioPanel({
                   <div className="seas-lightbox-bar">
                     <div>
                       <strong>{currentLbArt.scene.title}</strong>
-                      <span style={{ display: 'block', fontSize: 11, opacity: 0.72 }}>
-                        {lbSpec.label} · {lbSpec.width}×{lbSpec.height}
-                        {currentLbArt.watermarked
-                          ? ' · Prévia protegida com marca d’água'
-                          : ' · Use as setas ← → para navegar'}
+                      <span style={{ display: 'block', fontSize: 11.5, color: 'rgba(255,255,255,0.65)', marginTop: 2 }}>
+                        {lightboxZoom > 1
+                          ? `Zoom ${lightboxZoom}x ativo · arraste a foto para inspecionar rosto, olhos e detalhes`
+                          : currentLbArt.watermarked
+                            ? 'Clique na foto ou use 2x–4x para ver o rosto de perto · Prévia protegida'
+                            : 'Clique na foto ou use 2x–4x para ver o rosto de perto · Setas ← → para navegar'}
                       </span>
                     </div>
                     <button
                       type="button"
                       className="ds-btn ds-btn-primary ds-btn-sm"
+                      style={{
+                        background: '#ffffff',
+                        color: '#09090b',
+                        border: 'none',
+                        fontWeight: 700,
+                      }}
                       onClick={() => void handleDownloadFormatted(currentLbArt, lbFormat)}
                     >
                       <Download size={13} />{' '}
                       {currentLbArt.watermarked
-                        ? 'Liberar 15 fotos · R$ 50 no Pix'
+                        ? 'Liberar 15 fotos · R$ 50'
                         : `Baixar em HD (${lbSpec.shortLabel})`}
                     </button>
                   </div>
@@ -3398,8 +3619,8 @@ export function SeasonalStudioPanel({
                           aria-selected={idx === safeLbIdx}
                           className={`seas-lightbox-thumb ${idx === safeLbIdx ? 'is-active' : ''}`}
                           onClick={() => {
-                            setLightboxIdx(idx);
                             setActiveResultIdx(idx);
+                            openLightboxAt(idx, 1);
                           }}
                           title={item.scene.title}
                         >
