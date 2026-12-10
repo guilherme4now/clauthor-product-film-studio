@@ -147,18 +147,18 @@ export function StudioHero() {
   const copy =
     locale === 'en'
       ? {
-          eyebrow: 'AI Photo Studio · 1st preview free',
-          title: '1 phone photo. 15 studio-grade posts',
-          subtitlePre: 'True fidelity to your product, pet, or portrait. Try your ',
+          eyebrow: 'Zero prompts · 1 phone photo → 15 ready posts',
+          title: 'Zero prompts. 1 photo becomes 15 posts ready to sell',
+          subtitlePre: 'Forget complex AI commands and hours of editing. Upload 1 photo of your product, portrait, couple, baby, or pet — try your ',
           subtitleStrong1: '1st real preview free',
-          subtitleMid: ' in seconds and unlock the full album for ',
+          subtitleMid: ' in seconds and unlock all 15 posts for ',
           subtitleStrong2: 'R$ 50 one-time',
           subtitleEnd: ' — no subscription.',
-          calloutEyebrow: 'One-click studio',
+          calloutEyebrow: 'Zero prompts · Ready result',
           calloutTitle: 'Create 15 ready-to-post images in one click.',
-          calloutDesc: 'Pick your album below, upload 1 phone photo, and get 15 crisp images ready for Instagram, WhatsApp, and ads.',
-          calloutCta: 'Browse album scenes',
-          step1Title: 'Choose what you want to photograph',
+          calloutDesc: 'No prompts, no designer, no waiting. Pick your album below, upload 1 phone photo, and post today.',
+          calloutCta: 'Browse ready albums',
+          step1Title: 'Choose what you want to transform',
           step2Title: 'Upload 1 clear photo',
           uploadPreparing: 'Preparing your photo…',
           uploadCta: 'Tap here to upload your photo',
@@ -170,25 +170,25 @@ export function StudioHero() {
           unlockNoteEnd: ' (no subscription)',
           changePhoto: 'Change image',
           generateCta: 'See 1st free preview',
-          trustMain: '1st preview free · R$ 50 via Pix or up to 5x by card',
+          trustMain: 'Zero prompts · 1st preview free · R$ 50 via Pix or up to 5x by card',
           trustNoSub: 'No subscription',
           trustFidelity: 'True product & portrait fidelity',
-          exploreScenes: 'Explore 24+ studio scenes ↓',
+          exploreScenes: 'Explore 24+ ready scenes ↓',
         }
       : locale === 'es'
         ? {
-            eyebrow: 'Estudio Fotográfico IA · 1ª vista previa gratis',
-            title: '1 foto del móvil. 15 publicaciones de estudio',
-            subtitlePre: 'Fidelidad real a tu producto, mascota o retrato. Prueba tu ',
+            eyebrow: 'Sin prompts · 1 foto del móvil → 15 publicaciones listas',
+            title: 'Sin prompts. 1 foto se convierte en 15 publicaciones listas',
+            subtitlePre: 'Olvídate de comandos complicados y horas editando. Sube 1 foto de tu producto, retrato, pareja, bebé o mascota — prueba tu ',
             subtitleStrong1: '1ª vista previa gratis',
-            subtitleMid: ' en segundos y desbloquea el álbum completo por ',
+            subtitleMid: ' en segundos y desbloquea las 15 publicaciones por ',
             subtitleStrong2: 'R$ 50 pago único',
             subtitleEnd: ' — sin suscripción.',
-            calloutEyebrow: 'Estudio en un clic',
+            calloutEyebrow: 'Sin prompts · Resultado listo',
             calloutTitle: 'Con un solo clic, creas 15 publicaciones.',
-            calloutDesc: 'Elige el álbum abajo, sube 1 foto del móvil y recibe 15 imágenes listas para Instagram, WhatsApp y anuncios.',
-            calloutCta: 'Ver escenas del álbum',
-            step1Title: 'Elige qué quieres fotografiar',
+            calloutDesc: 'Sin prompts, sin diseñador, sin espera. Elige el álbum abajo, sube 1 foto y publica hoy mismo.',
+            calloutCta: 'Ver álbumes listos',
+            step1Title: 'Elige qué quieres transformar',
             step2Title: 'Sube 1 foto nítida',
             uploadPreparing: 'Preparando tu foto…',
             uploadCta: 'Toca aquí para subir tu foto',
@@ -200,24 +200,24 @@ export function StudioHero() {
             unlockNoteEnd: ' (sin suscripción)',
             changePhoto: 'Cambiar imagen',
             generateCta: 'Ver 1ª vista previa gratis',
-            trustMain: '1ª vista previa gratis · R$ 50 en Pix o hasta 5x con tarjeta',
+            trustMain: 'Sin prompts · 1ª vista previa gratis · R$ 50 en Pix o hasta 5x',
             trustNoSub: 'Sin suscripción',
             trustFidelity: 'Fidelidad real a tu producto y rostro',
-            exploreScenes: 'Explorar 24+ escenas de estudio ↓',
+            exploreScenes: 'Explorar 24+ escenas listas ↓',
           }
         : {
-            eyebrow: 'Estúdio de Fotografia IA · 1ª prévia grátis',
-            title: '1 foto do celular. 15 postagens de estúdio',
-            subtitlePre: 'Fidelidade real ao seu produto, pet ou retrato. Teste sua ',
+            eyebrow: 'Sem prompt · 1 foto do celular → 15 postagens prontas',
+            title: 'Sem prompt. 1 foto vira 15 postagens prontas para vender',
+            subtitlePre: 'Esqueça comandos complicados e horas editando. Envie 1 foto do seu produto, retrato, casal, bebê ou pet — teste sua ',
             subtitleStrong1: '1ª prévia grátis',
             subtitleMid: ' em segundos e libere o álbum completo por ',
             subtitleStrong2: 'R$ 50 no Pix ou até 5x no cartão',
             subtitleEnd: ' — sem mensalidade.',
-            calloutEyebrow: 'Um clique · 15 postagens',
+            calloutEyebrow: 'Sem prompt · Resultado na hora',
             calloutTitle: 'Com apenas um clique, você cria 15 postagens.',
-            calloutDesc: 'Escolha o álbum abaixo, envie 1 foto do celular e receba 15 imagens prontas para Instagram, WhatsApp e anúncios.',
+            calloutDesc: 'Sem prompt, sem designer, sem espera. Escolha o álbum abaixo, envie 1 foto e saia com sua campanha pronta para Instagram, WhatsApp e anúncios.',
             calloutCta: 'Escolher fotos do álbum',
-            step1Title: 'Escolha o que você quer fotografar',
+            step1Title: 'Escolha o que você quer transformar',
             step2Title: 'Envie 1 foto nítida',
             uploadPreparing: 'Preparando sua foto…',
             uploadCta: 'Toque aqui para enviar sua foto',
@@ -229,10 +229,10 @@ export function StudioHero() {
             unlockNoteEnd: ' (R$ 3,33/foto à vista · sem mensalidade)',
             changePhoto: 'Trocar imagem',
             generateCta: 'Ver 1ª prévia grátis',
-            trustMain: '1ª prévia grátis · R$ 50 no Pix ou em até 5x no cartão',
+            trustMain: 'Sem prompt · 1ª prévia grátis · R$ 50 no Pix ou até 5x no cartão',
             trustNoSub: 'Sem mensalidade',
             trustFidelity: 'Fidelidade real ao seu produto',
-            exploreScenes: 'Explorar 24+ cenários de estúdio ↓',
+            exploreScenes: 'Explorar 24+ cenários prontos ↓',
           };
 
   useEffect(() => {
@@ -737,7 +737,7 @@ export function StudioHero() {
           <LazyQuickAccountModal
             open
             source="album"
-            albumLabel={activeOption ? `Álbum de Natal · ${activeOption.label} (15 fotos)` : 'Álbum de Natal (15 fotos)'}
+            albumLabel={activeOption ? `Álbum de Estúdio · ${activeOption.label} (15 postagens)` : 'Álbum de Estúdio (15 postagens)'}
             onClose={() => setShowAuthModal(false)}
             onSuccess={() => {
               setShowAuthModal(false);

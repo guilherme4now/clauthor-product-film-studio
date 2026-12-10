@@ -227,37 +227,37 @@ export function OutcomeHero() {
   const copy =
     locale === 'en'
       ? {
-          eyebrow: 'AI Studio · 1st preview free',
-          title: 'Your brand in motion, effortlessly',
-          subtitlePre: 'Turn 1 phone photo into ',
-          subtitleStrong1: '15 studio-grade posts',
-          subtitleMid: ', send ',
+          eyebrow: 'Zero prompts · Ready-made solutions · Pure results',
+          title: 'Stop writing prompts. Get it done',
+          subtitlePre: 'No complex AI tools to learn. Pick a ready-made solution and walk away with ',
+          subtitleStrong1: '15 studio posts from 1 photo',
+          subtitleMid: ', ',
           subtitleStrong2: 'signable proposals',
-          subtitleAnd: ', and plan ',
+          subtitleAnd: ', and ',
           subtitleStrong3: '30 days of content',
-          subtitleEnd: ' — all with your approval.',
-          primaryCta: 'Start for free',
+          subtitleEnd: ' — ready to publish in minutes.',
+          primaryCta: 'Explore ready solutions',
           secondaryCta: 'Try Studio free',
-          placeholder: 'What would you like to create today? e.g. 15 studio photos, proposal...',
-          submit: 'Start',
+          placeholder: 'What result do you want today? e.g. 15 posts, commercial proposal...',
+          submit: 'Get result',
           presets: [
-            { label: 'Create 15 studio photos of my product', href: studioHref },
-            { label: 'Generate proposal + signable contract', href: '/propostas' },
-            { label: 'Plan 30 days of Instagram content', href: '/solucoes' },
+            { label: 'Turn 1 photo into 15 ready posts', href: studioHref },
+            { label: 'Close a client with proposal + contract', href: '/propostas' },
+            { label: 'Get 30 days of Instagram content done', href: '/solucoes' },
             { label: 'Open my AI workspace now', href: '/space' },
           ],
           ribbonCards: [
-            { tag: 'Studio', title: '15 commercial photos in 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: studioHref },
+            { tag: 'Ready Posts', title: '15 commercial photos in 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: studioHref },
             { tag: 'Proposals', title: 'Contract + signature + direct Pix', img: '/images/christmas/natal-produto-bengala-serum.jpg', href: '/propostas' },
-            { tag: 'Pet Studio', title: 'Cinematic shoot from 1 photo', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: studioHref },
-            { tag: 'Creatives', title: 'Ready-to-launch campaign packs', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: studioHref },
+            { tag: 'Pet & Family', title: 'Studio shoot from 1 phone photo', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: studioHref },
+            { tag: 'Campaigns', title: 'Ready-to-launch creative packs', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: studioHref },
             { tag: 'Content', title: '30 days of Reels & captions', img: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', href: '/solucoes' },
           ],
           pills: [
+            'Zero prompts required',
             '1st preview free',
             'Direct Pix 0% fee',
             'Signature + SHA-256 audit',
-            '7 proposal templates',
             'Human approval before publishing',
             '30-day editorial calendar',
             '1-click WhatsApp & Email',
@@ -266,37 +266,37 @@ export function OutcomeHero() {
         }
       : locale === 'es'
         ? {
-            eyebrow: 'Estudio IA · 1ª vista previa gratis',
-            title: 'Tu marca en movimiento, sin esfuerzo',
-            subtitlePre: 'Convierte 1 foto del móvil en ',
-            subtitleStrong1: '15 publicaciones de estudio',
-            subtitleMid: ', envía ',
+            eyebrow: 'Sin prompts · Soluciones listas · Solo resultados',
+            title: 'Deja de escribir prompts. Recíbelo listo',
+            subtitlePre: 'No necesitas aprender herramientas de IA. Elige una solución lista y obtén ',
+            subtitleStrong1: '15 publicaciones de estudio con 1 foto',
+            subtitleMid: ', ',
             subtitleStrong2: 'propuestas con firma',
-            subtitleAnd: ' y planifica ',
+            subtitleAnd: ' y ',
             subtitleStrong3: '30 días de contenido',
-            subtitleEnd: ' — todo con tu aprobación.',
-            primaryCta: 'Empezar gratis',
+            subtitleEnd: ' — listo para publicar en minutos.',
+            primaryCta: 'Ver soluciones listas',
             secondaryCta: 'Probar Estudio gratis',
-            placeholder: '¿Qué quieres crear hoy? Ej.: 15 fotos de estudio, propuesta comercial...',
-            submit: 'Empezar',
+            placeholder: '¿Qué resultado quieres hoy? Ej.: 15 publicaciones, propuesta comercial...',
+            submit: 'Crear ahora',
             presets: [
-              { label: 'Crear 15 fotos de estudio de mi producto', href: studioHref },
-              { label: 'Generar propuesta + contrato con firma', href: '/propostas' },
-              { label: 'Planificar 30 días para Instagram', href: '/solucoes' },
+              { label: 'Convertir 1 foto en 15 publicaciones', href: studioHref },
+              { label: 'Cerrar cliente con propuesta + contrato', href: '/propostas' },
+              { label: 'Recibir 30 días de contenido listo', href: '/solucoes' },
               { label: 'Abrir mi equipo de IA ahora', href: '/space' },
             ],
             ribbonCards: [
-              { tag: 'Estudio', title: '15 fotos comerciales en 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: studioHref },
+              { tag: 'Publicaciones', title: '15 fotos comerciales en 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: studioHref },
               { tag: 'Propuestas', title: 'Contrato + firma + Pix directo', img: '/images/christmas/natal-produto-bengala-serum.jpg', href: '/propostas' },
-              { tag: 'Mascotas', title: 'Sesión cinematográfica con 1 foto', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: studioHref },
-              { tag: 'Creativos', title: 'Empaques y campañas listas', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: studioHref },
+              { tag: 'Mascotas', title: 'Sesión de estudio con 1 foto', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: studioHref },
+              { tag: 'Campañas', title: 'Creativos listos para anunciar', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: studioHref },
               { tag: 'Contenido', title: '30 días de Reels y textos', img: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', href: '/solucoes' },
             ],
             pills: [
+              'Cero prompts',
               '1ª vista previa gratis',
               'Pix directo 0% comisión',
               'Firma cursiva + SHA-256',
-              '7 plantillas de propuesta',
               'Aprobación humana antes de enviar',
               'Calendario editorial de 30 días',
               'WhatsApp y E-mail en 1 clic',
@@ -304,19 +304,19 @@ export function OutcomeHero() {
             ],
           }
         : {
-            eyebrow: 'Estúdio IA · 1ª prévia grátis',
-            title: 'Sua marca em movimento, sem esforço',
-            subtitlePre: 'Transforme 1 foto do celular em ',
-            subtitleStrong1: '15 postagens de estúdio',
-            subtitleMid: ', envie ',
-            subtitleStrong2: 'propostas com assinatura',
-            subtitleAnd: ' e organize ',
+            eyebrow: 'Sem prompts · Soluções prontas · Só resultado',
+            title: 'Chega de escrever prompts. Receba pronto',
+            subtitlePre: 'Você não precisa aprender IA nem abrir dez ferramentas. Escolha a solução pronta e saia com ',
+            subtitleStrong1: '15 postagens de estúdio com 1 foto',
+            subtitleMid: ', ',
+            subtitleStrong2: 'propostas com contrato assinado',
+            subtitleAnd: ' e ',
             subtitleStrong3: '30 dias de conteúdo',
-            subtitleEnd: ' — sempre com sua aprovação.',
-            primaryCta: 'Começar gratuitamente',
+            subtitleEnd: ' — em minutos.',
+            primaryCta: 'Ver soluções prontas',
             secondaryCta: 'Testar Estúdio grátis',
-            placeholder: 'O que você quer criar hoje? Ex.: 15 fotos de estúdio, proposta comercial...',
-            submit: 'Começar',
+            placeholder: 'Qual resultado você quer pronto hoje? Ex.: 15 postagens, proposta comercial...',
+            submit: 'Receber pronto',
             presets: CLAY_PROMPT_PRESETS.map((p) => ({
               ...p,
               href: p.href === '/estudio' ? studioHref : p.href,
@@ -612,10 +612,10 @@ export function WhatToSolveSection() {
 
   const sectionCopy =
     locale === 'en'
-      ? { eyebrow: 'Complete platform', heading: 'What modern teams build on CLauthor' }
+      ? { eyebrow: 'Ready-made solutions', heading: 'Zero prompts. Pick the solution and get the result.' }
       : locale === 'es'
-        ? { eyebrow: 'Plataforma completa', heading: 'Lo que equipos modernos construyen en CLauthor' }
-        : { eyebrow: 'Plataforma completa', heading: 'O que equipes modernas constroem no CLauthor' };
+        ? { eyebrow: 'Soluciones listas', heading: 'Sin prompts. Elige la solución y recibe el resultado.' }
+        : { eyebrow: 'Soluções prontas', heading: 'Sem prompt. Escolha a solução e receba o resultado.' };
 
   const [activeTabId, setActiveTabId] = useState(tabs[0].id);
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];

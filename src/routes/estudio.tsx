@@ -14,8 +14,8 @@ import { buildSimpleHead } from "@/lib/i18n/seo";
 export const Route = createFileRoute("/estudio")({
   head: () =>
     buildSimpleHead(
-      "Clauthor Estúdio | Álbum de Natal com 1 Foto",
-      "Transforme 1 foto do seu produto, pet, bebê, homem ou mulher em um álbum de Natal com 15 fotos em alta qualidade.",
+      "Clauthor Estúdio | Sem Prompt: 1 Foto Vira 15 Postagens Prontas",
+      "Esqueça prompts complicados. Envie 1 foto do seu produto, retrato, casal, bebê ou pet e receba 15 postagens prontas de estúdio em minutos.",
     ),
   component: EstudioPage,
 });
