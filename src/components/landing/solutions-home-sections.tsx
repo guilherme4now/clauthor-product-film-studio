@@ -348,26 +348,26 @@ export function OutcomeHero() {
   };
 
   return (
-    <section className="relative overflow-x-clip bg-[#FAF9F6] px-5 pb-20 pt-14 text-[#111111] sm:px-8 sm:pt-20 lg:pb-24">
+    <section className="relative overflow-x-clip bg-[#FAF9F6] px-5 pb-16 pt-12 text-[#111111] sm:px-8 sm:pt-16 lg:pb-20">
       <div className="mx-auto max-w-4xl">
-        {/* Clean Silicon Valley Headline — less is more */}
+        {/* Clean Apple/Notion Headline — calm hierarchy, generous breathing room */}
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: EASE_CLAY }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           className="text-center"
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white/90 px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-[#52525B] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-[#52525B]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
             {copy.eyebrow}
           </span>
 
-          <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[2rem] font-semibold leading-[1.08] tracking-[-0.035em] text-[#111111] sm:text-[2.85rem] lg:text-[3.35rem]">
+          <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[2rem] font-semibold leading-[1.08] tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] lg:text-[3.25rem]">
             {copy.title}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
-          <p className="mx-auto mt-4 max-w-xl text-[15px] font-normal leading-[1.6] text-[#52525B] sm:text-[17px]">
+          <p className="mx-auto mt-4 max-w-[52ch] text-[15px] font-normal leading-[1.65] text-[#52525B] sm:text-[16.5px]">
             {copy.subtitlePre}
             <strong className="font-medium text-[#111111]">{copy.subtitleStrong1}</strong>
             {copy.subtitleMid}
@@ -377,10 +377,10 @@ export function OutcomeHero() {
             {copy.subtitleEnd}
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
             <Link
               href={studioHref}
-              className="group inline-flex items-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-[13.5px] font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-black"
+              className="group inline-flex items-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-[13.5px] font-medium text-white transition-all duration-200 hover:-translate-y-px hover:bg-black"
             >
               <Play className="h-3.5 w-3.5 text-[#E5484D]" />
               {copy.secondaryCta}
@@ -388,20 +388,20 @@ export function OutcomeHero() {
             </Link>
             <Link
               href="/space"
-              className="group inline-flex items-center gap-2 rounded-full border border-[#D6D3CB] bg-white px-6 py-3 text-[13.5px] font-semibold text-[#111111] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#111111]"
+              className="group inline-flex items-center gap-2 rounded-full border border-[#DFDDD6] bg-white px-6 py-3 text-[13.5px] font-medium text-[#111111] transition-all duration-200 hover:-translate-y-px hover:border-[#111111]/40"
             >
               {copy.primaryCta}
             </Link>
           </div>
         </motion.div>
 
-        {/* Sculptural Museum Diorama Frame — Continuous 3D Perspective Scroll Tilt */}
-        <ClayParallaxFrame className="mt-10 sm:mt-12">
+        {/* Product Showcase Frame — crisp Apple elevation */}
+        <ClayParallaxFrame className="mt-9 sm:mt-11">
           <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.8, delay: 0.12, ease: EASE_CLAY }}
-            className="relative mx-auto overflow-hidden rounded-[28px] border border-black/10 bg-[#000000] px-4 pt-6 shadow-[0_36px_100px_-28px_rgba(17,17,17,0.36)] sm:px-10 sm:pt-10"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            className="relative mx-auto overflow-hidden rounded-[24px] border border-black/10 bg-[#050507] px-4 pt-5 shadow-[0_24px_64px_-32px_rgba(17,17,17,0.28)] sm:px-9 sm:pt-8"
           >
             <img
               src="/images/clauthor-hero-squad.webp"

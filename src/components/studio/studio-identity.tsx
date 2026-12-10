@@ -1,32 +1,55 @@
 import { ArrowRight, Check } from 'lucide-react';
 import { IconDirectorMark, IconIdentityMark } from '@/components/studio/studio-icons';
 import { GALLERY_ITEMS, IDENTITY_POINTS, AGENT_ROSTER } from '@/lib/studio-content';
+import { useI18n } from '@/lib/i18n/provider';
 
 export function StudioIdentity() {
+  const { locale } = useI18n();
   const [primary, ...rest] = GALLERY_ITEMS;
 
+  const copy =
+    locale === 'en'
+      ? {
+          eyebrow: 'Visual fidelity',
+          titleTop: 'The scene changes.',
+          titleMuted: 'Your identity stays untouched.',
+          desc: 'Every image uses your original photo as a strict reference for face, silhouette, label, or fur — with natural studio lighting and zero artificial look.',
+        }
+      : locale === 'es'
+        ? {
+            eyebrow: 'Fidelidad visual',
+            titleTop: 'El escenario cambia.',
+            titleMuted: 'Tu identidad permanece intacta.',
+            desc: 'Cada entrega usa tu fotografía original como referencia estricta de rostro, etiqueta o pelaje — con iluminación natural de estudio y cero aspecto artificial.',
+          }
+        : {
+            eyebrow: 'Fidelidade visual',
+            titleTop: 'O cenário muda.',
+            titleMuted: 'Sua identidade permanece intacta.',
+            desc: 'Cada entrega usa a fotografia original como referência obrigatória de forma, cor, rótulo, rosto ou pelagem — com luz natural de estúdio e zero aspecto artificial.',
+          };
+
   return (
-    <section className="relative border-t border-white/[0.06] px-5 py-24 sm:px-8 lg:py-32">
-      <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-2 lg:gap-20">
+    <section className="relative border-t border-white/[0.06] px-5 py-20 sm:px-8 lg:py-24">
+      <div className="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2 lg:gap-16">
         <div>
-          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.26em] text-zinc-400">
+          <p className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
-            Fidelidade visual
+            {copy.eyebrow}
           </p>
-          <h2 className="mt-4 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl lg:text-[2.75rem]">
-            O cenário muda.
-            <span className="block text-zinc-500">Sua identidade permanece intacta.</span>
+          <h2 className="mt-3.5 font-[family-name:var(--font-sora)] text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-[#F5F5F7] sm:text-3xl lg:text-[2.35rem]">
+            {copy.titleTop}
+            <span className="block text-zinc-500">{copy.titleMuted}</span>
           </h2>
-          <p className="mt-6 text-[15px] leading-[1.7] text-zinc-400">
-            Cada entrega usa a fotografia original como referência obrigatória de forma, cor, rótulo, rosto ou pelagem —
-            com acabamento fotográfico natural e zero aspecto artificial.
+          <p className="mt-5 max-w-[52ch] text-[15px] leading-[1.68] text-zinc-400">
+            {copy.desc}
           </p>
 
-          <ul className="mt-9 grid gap-3 sm:grid-cols-2">
+          <ul className="mt-8 grid gap-2.5 sm:grid-cols-2">
             {IDENTITY_POINTS.map((point) => (
               <li
                 key={point}
-                className="flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3 text-[13px] text-zinc-300"
+                className="flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3 text-[13px] text-zinc-300"
               >
                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" aria-hidden="true" />
                 {point}
@@ -35,7 +58,7 @@ export function StudioIdentity() {
           </ul>
         </div>
 
-        <div className="rounded-3xl border border-white/[0.08] bg-[#0C0C0E] p-5 sm:p-6">
+        <div className="rounded-3xl border border-white/[0.08] bg-[#0E0E11] p-5 sm:p-6">
           <div className="grid grid-cols-[1fr_auto_1.35fr] items-center gap-3 sm:gap-5">
             <div className="flex aspect-[3/4] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-4 text-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-zinc-300">

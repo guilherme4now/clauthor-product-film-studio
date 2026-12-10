@@ -207,7 +207,7 @@ export function StudioGallery() {
               <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
               Galeria editorial
             </p>
-            <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-[1.1] tracking-[-0.035em] text-[#111111] sm:text-4xl lg:text-[2.75rem]">
+            <h2 className="mt-3 font-[family-name:var(--font-sora)] text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-[#111111] sm:text-3xl lg:text-[2.35rem]">
               Toque nas fotos para montar seu álbum personalizado.
             </h2>
           </div>

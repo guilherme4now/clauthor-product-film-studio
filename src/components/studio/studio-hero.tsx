@@ -488,29 +488,29 @@ export function StudioHero() {
         </ClayScrollTrack>
       </div>
 
-      <div id="criar" className="relative mx-auto mt-12 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
-        {/* Refined Silicon Valley Inline Callout Strip */}
+      <div id="criar" className="relative mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
+        {/* Notion-style warm paper callout strip so the white Studio Dock remains the primary focal surface */}
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-5 flex flex-col items-center justify-between gap-4 rounded-[22px] border border-[#E7E5DF] bg-white px-6 py-5 text-center shadow-[0_12px_36px_-24px_rgba(17,17,17,0.12)] sm:flex-row sm:px-8 sm:text-left"
+          transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+          className="mb-4 flex flex-col items-center justify-between gap-4 rounded-[20px] border border-[#E7E5DF] bg-[#F5F3EE] px-6 py-4 text-center sm:flex-row sm:px-7 sm:text-left"
         >
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#E5484D]">
+          <div className="space-y-0.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#E5484D]">
               <Sparkles className="h-3.5 w-3.5" />
               {copy.calloutEyebrow}
             </span>
-            <h2 className="font-[family-name:var(--font-sora)] text-lg font-semibold leading-snug tracking-[-0.025em] text-[#111111] sm:text-xl">
+            <h2 className="font-[family-name:var(--font-sora)] text-base font-semibold leading-snug tracking-[-0.02em] text-[#111111] sm:text-lg">
               {copy.calloutTitle}
             </h2>
-            <p className="text-xs leading-relaxed text-[#52525B] sm:text-[13.5px]">
+            <p className="text-xs leading-relaxed text-[#52525B] sm:text-[13px]">
               {copy.calloutDesc}
             </p>
           </div>
           <a
             href="#galeria"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white transition-all hover:-translate-y-0.5 hover:bg-black sm:text-[13px]"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-2.5 text-xs font-medium text-white transition-all hover:-translate-y-px hover:bg-black sm:text-[13px]"
           >
             {copy.calloutCta}
             <ArrowRight className="h-3.5 w-3.5" />
@@ -519,10 +519,10 @@ export function StudioHero() {
 
         {/* Sculptural White Clay Studio Dock */}
         <motion.div
-          initial={{ opacity: 0, y: 24 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.72, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-[32px] border border-[#E7E5DF] bg-white p-6 shadow-[0_32px_90px_-32px_rgba(17,17,17,0.16)] sm:p-10 lg:p-12"
+          transition={{ duration: 0.56, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+          className="rounded-[28px] border border-[#E7E5DF] bg-white p-6 shadow-[0_24px_64px_-32px_rgba(17,17,17,0.12)] sm:p-9 lg:p-11"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 pb-6 sm:pb-7">
             <div className="flex items-center gap-3.5">

@@ -7,17 +7,17 @@ import {
   useTransform,
 } from 'framer-motion';
 
-export const CLAY_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+export const CLAY_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 /**
- * Fixed top scroll progress indicator driven by spring physics.
+ * Subtle hairline top scroll progress indicator (Apple/Linear style).
  */
 export function ClayScrollProgress() {
   const prefersReducedMotion = useReducedMotion();
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
-    stiffness: 240,
-    damping: 30,
+    stiffness: 260,
+    damping: 34,
     restDelta: 0.001,
   });
 
@@ -27,7 +27,7 @@ export function ClayScrollProgress() {
     <motion.div
       aria-hidden="true"
       style={{ scaleX }}
-      className="pointer-events-none fixed inset-x-0 top-0 z-[70] h-[3px] origin-left bg-gradient-to-r from-[#E5484D] via-[#F97316] to-[#111111]"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[70] h-[1.5px] origin-left bg-[#111111]/75"
     />
   );
 }
@@ -41,14 +41,14 @@ interface ClayRevealProps {
 }
 
 /**
- * Tactile Clay-style scroll reveal with smooth spring-like deceleration.
+ * Calm, refined Apple/Notion scroll reveal — short vertical travel, zero bouncy zoom.
  */
 export function ClayReveal({
   children,
   className,
   delay = 0,
-  y = 40,
-  scale = 0.965,
+  y = 14,
+  scale = 1,
 }: ClayRevealProps) {
   const prefersReducedMotion = useReducedMotion();
 
@@ -61,7 +61,7 @@ export function ClayReveal({
       initial={{ opacity: 0, y, scale }}
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, amount: 0.12 }}
-      transition={{ duration: 0.72, delay, ease: CLAY_EASE }}
+      transition={{ duration: 0.52, delay, ease: CLAY_EASE }}
       className={className}
     >
       {children}
@@ -75,8 +75,7 @@ interface ClayParallaxFrameProps {
 }
 
 /**
- * Continuous scroll-scrubbed 3D perspective tilt + scale frame (Clay / Apple hero motion).
- * Reacts continuously to every pixel scrolled with silky spring inertia.
+ * Weightless, restrained scroll-linked elevation frame (Apple product showcase feel).
  */
 export function ClayParallaxFrame({ children, className }: ClayParallaxFrameProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -87,21 +86,21 @@ export function ClayParallaxFrame({ children, className }: ClayParallaxFrameProp
   });
 
   const smooth = useSpring(scrollYProgress, {
-    stiffness: 160,
-    damping: 26,
-    mass: 0.5,
+    stiffness: 180,
+    damping: 32,
+    mass: 0.45,
   });
 
-  const rotateX = useTransform(smooth, [0, 0.45, 1], [10, 0, -5]);
-  const y = useTransform(smooth, [0, 0.5, 1], [44, 0, -44]);
-  const scale = useTransform(smooth, [0, 0.45, 1], [0.93, 1.015, 0.96]);
+  const rotateX = useTransform(smooth, [0, 0.45, 1], [3, 0, -1.5]);
+  const y = useTransform(smooth, [0, 0.5, 1], [16, 0, -16]);
+  const scale = useTransform(smooth, [0, 0.45, 1], [0.985, 1, 0.99]);
 
   if (prefersReducedMotion) {
     return <div className={className}>{children}</div>;
   }
 
   return (
-    <div ref={ref} style={{ perspective: 1200 }} className="will-change-transform">
+    <div ref={ref} style={{ perspective: 1400 }} className="will-change-transform">
       <motion.div style={{ rotateX, y, scale, transformStyle: 'preserve-3d' }} className={className}>
         {children}
       </motion.div>
