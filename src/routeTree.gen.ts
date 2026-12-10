@@ -19,6 +19,7 @@ import { Route as IntegracoesRouteImport } from './routes/integracoes'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PoliticaPrivacidadeRouteImport } from './routes/politica-privacidade'
 import { Route as PropostasRouteImport } from './routes/propostas'
+import { Route as RepositoriosRouteImport } from './routes/repositorios'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SolucoesRouteImport } from './routes/solucoes'
 import { Route as SpaceRouteImport } from './routes/space'
@@ -32,10 +33,15 @@ import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.poli
 import { Route as LangTermosUsoRouteImport } from './routes/$lang.termos-uso'
 import { Route as ExecucoesIdRouteImport } from './routes/execucoes.$id'
 import { Route as PTokenRouteImport } from './routes/p.$token'
+import { Route as ApiCatalogRepositoriesRouteImport } from './routes/api/catalog/repositories'
 import { Route as ApiPublicGptActionRouteImport } from './routes/api/public/gpt-action'
+import { Route as ApiCatalogRepositoriesIdRouteImport } from './routes/api/catalog/repositories.$id'
+import { Route as ApiCatalogRepositoriesSyncRouteImport } from './routes/api/catalog/repositories.sync'
 import { Route as ApiPublicEvolutionWebhookRouteImport } from './routes/api/public/evolution/webhook'
 import { Route as ApiPublicMercadopagoWebhookRouteImport } from './routes/api/public/mercadopago/webhook'
 import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe/webhook'
+import { Route as ApiCatalogRepositoriesIdAddToBriefingRouteImport } from './routes/api/catalog/repositories.$id.add-to-briefing'
+import { Route as ApiCatalogRepositoriesIdRequestDeploymentReviewRouteImport } from './routes/api/catalog/repositories.$id.request-deployment-review'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -85,6 +91,11 @@ const PoliticaPrivacidadeRoute = PoliticaPrivacidadeRouteImport.update({
 const PropostasRoute = PropostasRouteImport.update({
   id: '/propostas',
   path: '/propostas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RepositoriosRoute = RepositoriosRouteImport.update({
+  id: '/repositorios',
+  path: '/repositorios',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -152,11 +163,28 @@ const PTokenRoute = PTokenRouteImport.update({
   path: '/p/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCatalogRepositoriesRoute = ApiCatalogRepositoriesRouteImport.update({
+  id: '/api/catalog/repositories',
+  path: '/api/catalog/repositories',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicGptActionRoute = ApiPublicGptActionRouteImport.update({
   id: '/api/public/gpt-action',
   path: '/api/public/gpt-action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCatalogRepositoriesIdRoute =
+  ApiCatalogRepositoriesIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => ApiCatalogRepositoriesRoute,
+  } as any)
+const ApiCatalogRepositoriesSyncRoute =
+  ApiCatalogRepositoriesSyncRouteImport.update({
+    id: '/sync',
+    path: '/sync',
+    getParentRoute: () => ApiCatalogRepositoriesRoute,
+  } as any)
 const ApiPublicEvolutionWebhookRoute =
   ApiPublicEvolutionWebhookRouteImport.update({
     id: '/api/public/evolution/webhook',
@@ -174,6 +202,18 @@ const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
   path: '/api/public/stripe/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCatalogRepositoriesIdAddToBriefingRoute =
+  ApiCatalogRepositoriesIdAddToBriefingRouteImport.update({
+    id: '/add-to-briefing',
+    path: '/add-to-briefing',
+    getParentRoute: () => ApiCatalogRepositoriesIdRoute,
+  } as any)
+const ApiCatalogRepositoriesIdRequestDeploymentReviewRoute =
+  ApiCatalogRepositoriesIdRequestDeploymentReviewRouteImport.update({
+    id: '/request-deployment-review',
+    path: '/request-deployment-review',
+    getParentRoute: () => ApiCatalogRepositoriesIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -186,6 +226,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/politica-privacidade': typeof PoliticaPrivacidadeRoute
   '/propostas': typeof PropostasRoute
+  '/repositorios': typeof RepositoriosRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
@@ -199,10 +240,15 @@ export interface FileRoutesByFullPath {
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
   '/$lang/': typeof LangIndexRoute
+  '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
+  '/api/catalog/repositories/sync': typeof ApiCatalogRepositoriesSyncRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
   '/api/public/mercadopago/webhook': typeof ApiPublicMercadopagoWebhookRoute
   '/api/public/stripe/webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/catalog/repositories/$id/add-to-briefing': typeof ApiCatalogRepositoriesIdAddToBriefingRoute
+  '/api/catalog/repositories/$id/request-deployment-review': typeof ApiCatalogRepositoriesIdRequestDeploymentReviewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -214,6 +260,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/politica-privacidade': typeof PoliticaPrivacidadeRoute
   '/propostas': typeof PropostasRoute
+  '/repositorios': typeof RepositoriosRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
@@ -227,10 +274,15 @@ export interface FileRoutesByTo {
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
   '/$lang': typeof LangIndexRoute
+  '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
+  '/api/catalog/repositories/sync': typeof ApiCatalogRepositoriesSyncRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
   '/api/public/mercadopago/webhook': typeof ApiPublicMercadopagoWebhookRoute
   '/api/public/stripe/webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/catalog/repositories/$id/add-to-briefing': typeof ApiCatalogRepositoriesIdAddToBriefingRoute
+  '/api/catalog/repositories/$id/request-deployment-review': typeof ApiCatalogRepositoriesIdRequestDeploymentReviewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -244,6 +296,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/politica-privacidade': typeof PoliticaPrivacidadeRoute
   '/propostas': typeof PropostasRoute
+  '/repositorios': typeof RepositoriosRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
@@ -257,10 +310,15 @@ export interface FileRoutesById {
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
   '/$lang/': typeof LangIndexRoute
+  '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
+  '/api/catalog/repositories/sync': typeof ApiCatalogRepositoriesSyncRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
   '/api/public/mercadopago/webhook': typeof ApiPublicMercadopagoWebhookRoute
   '/api/public/stripe/webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/catalog/repositories/$id/add-to-briefing': typeof ApiCatalogRepositoriesIdAddToBriefingRoute
+  '/api/catalog/repositories/$id/request-deployment-review': typeof ApiCatalogRepositoriesIdRequestDeploymentReviewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -275,6 +333,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/politica-privacidade'
     | '/propostas'
+    | '/repositorios'
     | '/sitemap.xml'
     | '/solucoes'
     | '/space'
@@ -288,10 +347,15 @@ export interface FileRouteTypes {
     | '/execucoes/$id'
     | '/p/$token'
     | '/$lang/'
+    | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/catalog/repositories/$id'
+    | '/api/catalog/repositories/sync'
     | '/api/public/evolution/webhook'
     | '/api/public/mercadopago/webhook'
     | '/api/public/stripe/webhook'
+    | '/api/catalog/repositories/$id/add-to-briefing'
+    | '/api/catalog/repositories/$id/request-deployment-review'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -303,6 +367,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/politica-privacidade'
     | '/propostas'
+    | '/repositorios'
     | '/sitemap.xml'
     | '/solucoes'
     | '/space'
@@ -316,10 +381,15 @@ export interface FileRouteTypes {
     | '/execucoes/$id'
     | '/p/$token'
     | '/$lang'
+    | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/catalog/repositories/$id'
+    | '/api/catalog/repositories/sync'
     | '/api/public/evolution/webhook'
     | '/api/public/mercadopago/webhook'
     | '/api/public/stripe/webhook'
+    | '/api/catalog/repositories/$id/add-to-briefing'
+    | '/api/catalog/repositories/$id/request-deployment-review'
   id:
     | '__root__'
     | '/'
@@ -332,6 +402,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/politica-privacidade'
     | '/propostas'
+    | '/repositorios'
     | '/sitemap.xml'
     | '/solucoes'
     | '/space'
@@ -345,10 +416,15 @@ export interface FileRouteTypes {
     | '/execucoes/$id'
     | '/p/$token'
     | '/$lang/'
+    | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/catalog/repositories/$id'
+    | '/api/catalog/repositories/sync'
     | '/api/public/evolution/webhook'
     | '/api/public/mercadopago/webhook'
     | '/api/public/stripe/webhook'
+    | '/api/catalog/repositories/$id/add-to-briefing'
+    | '/api/catalog/repositories/$id/request-deployment-review'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -362,6 +438,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PoliticaPrivacidadeRoute: typeof PoliticaPrivacidadeRoute
   PropostasRoute: typeof PropostasRoute
+  RepositoriosRoute: typeof RepositoriosRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SolucoesRoute: typeof SolucoesRoute
   SpaceRoute: typeof SpaceRoute
@@ -370,6 +447,7 @@ export interface RootRouteChildren {
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
   ExecucoesIdRoute: typeof ExecucoesIdRoute
   PTokenRoute: typeof PTokenRoute
+  ApiCatalogRepositoriesRoute: typeof ApiCatalogRepositoriesRouteWithChildren
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
   ApiPublicEvolutionWebhookRoute: typeof ApiPublicEvolutionWebhookRoute
   ApiPublicMercadopagoWebhookRoute: typeof ApiPublicMercadopagoWebhookRoute
@@ -446,6 +524,13 @@ declare module '@tanstack/react-router' {
       path: '/propostas'
       fullPath: '/propostas'
       preLoaderRoute: typeof PropostasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/repositorios': {
+      id: '/repositorios'
+      path: '/repositorios'
+      fullPath: '/repositorios'
+      preLoaderRoute: typeof RepositoriosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -539,12 +624,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/catalog/repositories': {
+      id: '/api/catalog/repositories'
+      path: '/api/catalog/repositories'
+      fullPath: '/api/catalog/repositories'
+      preLoaderRoute: typeof ApiCatalogRepositoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/gpt-action': {
       id: '/api/public/gpt-action'
       path: '/api/public/gpt-action'
       fullPath: '/api/public/gpt-action'
       preLoaderRoute: typeof ApiPublicGptActionRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/catalog/repositories/$id': {
+      id: '/api/catalog/repositories/$id'
+      path: '/$id'
+      fullPath: '/api/catalog/repositories/$id'
+      preLoaderRoute: typeof ApiCatalogRepositoriesIdRouteImport
+      parentRoute: typeof ApiCatalogRepositoriesRoute
+    }
+    '/api/catalog/repositories/sync': {
+      id: '/api/catalog/repositories/sync'
+      path: '/sync'
+      fullPath: '/api/catalog/repositories/sync'
+      preLoaderRoute: typeof ApiCatalogRepositoriesSyncRouteImport
+      parentRoute: typeof ApiCatalogRepositoriesRoute
     }
     '/api/public/evolution/webhook': {
       id: '/api/public/evolution/webhook'
@@ -567,6 +673,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/catalog/repositories/$id/add-to-briefing': {
+      id: '/api/catalog/repositories/$id/add-to-briefing'
+      path: '/add-to-briefing'
+      fullPath: '/api/catalog/repositories/$id/add-to-briefing'
+      preLoaderRoute: typeof ApiCatalogRepositoriesIdAddToBriefingRouteImport
+      parentRoute: typeof ApiCatalogRepositoriesIdRoute
+    }
+    '/api/catalog/repositories/$id/request-deployment-review': {
+      id: '/api/catalog/repositories/$id/request-deployment-review'
+      path: '/request-deployment-review'
+      fullPath: '/api/catalog/repositories/$id/request-deployment-review'
+      preLoaderRoute: typeof ApiCatalogRepositoriesIdRequestDeploymentReviewRouteImport
+      parentRoute: typeof ApiCatalogRepositoriesIdRoute
+    }
   }
 }
 
@@ -588,6 +708,40 @@ const LangRouteChildren: LangRouteChildren = {
 
 const LangRouteWithChildren = LangRoute._addFileChildren(LangRouteChildren)
 
+interface ApiCatalogRepositoriesIdRouteChildren {
+  ApiCatalogRepositoriesIdAddToBriefingRoute: typeof ApiCatalogRepositoriesIdAddToBriefingRoute
+  ApiCatalogRepositoriesIdRequestDeploymentReviewRoute: typeof ApiCatalogRepositoriesIdRequestDeploymentReviewRoute
+}
+
+const ApiCatalogRepositoriesIdRouteChildren: ApiCatalogRepositoriesIdRouteChildren =
+  {
+    ApiCatalogRepositoriesIdAddToBriefingRoute:
+      ApiCatalogRepositoriesIdAddToBriefingRoute,
+    ApiCatalogRepositoriesIdRequestDeploymentReviewRoute:
+      ApiCatalogRepositoriesIdRequestDeploymentReviewRoute,
+  }
+
+const ApiCatalogRepositoriesIdRouteWithChildren =
+  ApiCatalogRepositoriesIdRoute._addFileChildren(
+    ApiCatalogRepositoriesIdRouteChildren,
+  )
+
+interface ApiCatalogRepositoriesRouteChildren {
+  ApiCatalogRepositoriesIdRoute: typeof ApiCatalogRepositoriesIdRouteWithChildren
+  ApiCatalogRepositoriesSyncRoute: typeof ApiCatalogRepositoriesSyncRoute
+}
+
+const ApiCatalogRepositoriesRouteChildren: ApiCatalogRepositoriesRouteChildren =
+  {
+    ApiCatalogRepositoriesIdRoute: ApiCatalogRepositoriesIdRouteWithChildren,
+    ApiCatalogRepositoriesSyncRoute: ApiCatalogRepositoriesSyncRoute,
+  }
+
+const ApiCatalogRepositoriesRouteWithChildren =
+  ApiCatalogRepositoriesRoute._addFileChildren(
+    ApiCatalogRepositoriesRouteChildren,
+  )
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LangRoute: LangRouteWithChildren,
@@ -599,6 +753,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PoliticaPrivacidadeRoute: PoliticaPrivacidadeRoute,
   PropostasRoute: PropostasRoute,
+  RepositoriosRoute: RepositoriosRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SolucoesRoute: SolucoesRoute,
   SpaceRoute: SpaceRoute,
@@ -607,6 +762,7 @@ const rootRouteChildren: RootRouteChildren = {
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
   ExecucoesIdRoute: ExecucoesIdRoute,
   PTokenRoute: PTokenRoute,
+  ApiCatalogRepositoriesRoute: ApiCatalogRepositoriesRouteWithChildren,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
   ApiPublicEvolutionWebhookRoute: ApiPublicEvolutionWebhookRoute,
   ApiPublicMercadopagoWebhookRoute: ApiPublicMercadopagoWebhookRoute,
