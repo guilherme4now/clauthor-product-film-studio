@@ -8,6 +8,7 @@ import {
 } from "@/lib/billing/plans-store.server";
 import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
 import {
+  normalizeMercadoPagoStatus,
   upsertPaymentLedgerRecord,
   type FiscalCustomerData,
 } from "@/lib/billing/payments-ledger.server";
@@ -666,3 +667,283 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
     const paid = String(profileRow?.subscription_status ?? "").toLowerCase() === "active";
     return { ok: true as const, paid, status: paid ? "approved" : "pending" };
   });
+
+async function resolveMercadoPagoPublicKey(): Promise<string> {
+  const fromEnv =
+    process.env.MERCADOPAGO_PUBLIC_KEY?.trim() ||
+    process.env.VITE_MERCADOPAGO_PUBLIC_KEY?.trim() ||
+    "";
+  if (fromEnv) return fromEnv;
+  try {
+    const admin = createServiceClient();
+    const { data: cfg } = await admin
+      .from("integration_configs")
+      .select("config")
+      .eq("provider", "mercadopago")
+      .maybeSingle();
+    const configObj = (cfg?.config ?? {}) as Record<string, unknown>;
+    const key =
+      typeof configObj.public_key === "string"
+        ? configObj.public_key.trim()
+        : typeof configObj.publicKey === "string"
+          ? configObj.publicKey.trim()
+          : "";
+    return key;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Returns the Mercado Pago Public Key (safe for browser tokenization via MercadoPago.js v2)
+ * along with the live single-album price & max installments from Admin.
+ */
+export const getMercadoPagoPublicConfig = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{
+    ok: true;
+    publicKey: string | null;
+    amountBrl: number;
+    postsCount: number;
+    maxInstallments: number;
+  }> => {
+    const [publicKey, catalog] = await Promise.all([
+      resolveMercadoPagoPublicKey(),
+      readDynamicPricingCatalog(),
+    ]);
+    const liveOffer = formatSingleAlbumOffer(catalog.singleAlbumOffer);
+    return {
+      ok: true,
+      publicKey: publicKey || null,
+      amountBrl: liveOffer.priceBrl,
+      postsCount: liveOffer.postsCount,
+      maxInstallments: liveOffer.installmentsCount,
+    };
+  },
+);
+
+const CARD_REJECTION_MESSAGES: Record<string, string> = {
+  cc_rejected_insufficient_amount: "Saldo ou limite insuficiente no cartão.",
+  cc_rejected_bad_filled_security_code: "Código de segurança (CVV) inválido. Verifique e tente novamente.",
+  cc_rejected_bad_filled_date: "Data de validade do cartão inválida.",
+  cc_rejected_bad_filled_card_number: "Número do cartão inválido. Confira os dígitos.",
+  cc_rejected_call_for_authorize: "Seu banco pediu autorização para esta compra. Libere no app do banco e tente novamente.",
+  cc_rejected_high_risk: "Pagamento recusado por segurança pelo emissor. Tente outro cartão ou pague no Pix.",
+  cc_rejected_duplicated_payment: "Pagamento duplicado detectado. Aguarde alguns instantes.",
+};
+
+/**
+ * Processes an in-popup credit card payment using a PCI-DSS MercadoPago.js v2 card token.
+ * Never receives raw card numbers and never redirects the user away from the popup.
+ */
+export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (input: {
+      albumId: string;
+      token: string;
+      paymentMethodId: string;
+      issuerId?: string;
+      installments: number;
+      payerCpf: string;
+      payerEmail?: string;
+      fiscal?: Partial<FiscalCustomerData>;
+    }) => {
+      const albumId =
+        typeof input?.albumId === "string" && input.albumId.trim()
+          ? input.albumId.trim()
+          : "album-natal-produtos";
+      const token = typeof input?.token === "string" ? input.token.trim() : "";
+      const paymentMethodId =
+        typeof input?.paymentMethodId === "string" ? input.paymentMethodId.trim() : "";
+      const issuerId = typeof input?.issuerId === "string" ? input.issuerId.trim() : "";
+      const installments = Math.max(1, Math.min(12, Math.round(Number(input?.installments) || 1)));
+      const payerCpf =
+        typeof input?.payerCpf === "string" ? input.payerCpf.replace(/\D/g, "").slice(0, 11) : "";
+      const payerEmail = typeof input?.payerEmail === "string" ? input.payerEmail.trim() : "";
+      const fiscalCheck = input?.fiscal ? validateFiscalCustomerData(input.fiscal) : { valid: false };
+      return {
+        albumId,
+        token,
+        paymentMethodId,
+        issuerId,
+        installments,
+        payerCpf,
+        payerEmail,
+        fiscal: fiscalCheck.valid ? fiscalCheck.sanitized : undefined,
+      };
+    },
+  )
+  .handler(
+    async ({
+      data,
+      context,
+    }): Promise<{
+      ok: boolean;
+      paid: boolean;
+      status: string;
+      paymentId?: string;
+      message: string;
+    }> => {
+      const { data: userData } = await context.supabase.auth.getUser();
+      const user = userData.user;
+      if (!user) {
+        return { ok: false, paid: false, status: "unauthorized", message: "Faça login para concluir o pagamento." };
+      }
+      if (!data.token || !data.paymentMethodId) {
+        return {
+          ok: false,
+          paid: false,
+          status: "invalid_token",
+          message: "Dados do cartão incompletos. Verifique número, validade e CVV.",
+        };
+      }
+      if (data.payerCpf.length !== 11) {
+        return {
+          ok: false,
+          paid: false,
+          status: "invalid_cpf",
+          message: "Informe um CPF válido (11 dígitos) do titular do cartão.",
+        };
+      }
+
+      const mpToken = await resolveMercadoPagoToken();
+      if (!mpToken) {
+        return {
+          ok: false,
+          paid: false,
+          status: "not_configured",
+          message: "Mercado Pago não configurado no servidor.",
+        };
+      }
+
+      const liveOffer = formatSingleAlbumOffer((await readDynamicPricingCatalog()).singleAlbumOffer);
+      const safeInstallments = Math.min(data.installments, liveOffer.installmentsCount);
+      const payerEmail =
+        data.payerEmail && data.payerEmail.includes("@")
+          ? data.payerEmail
+          : user.email || "cliente@clauthor.com";
+
+      const admin = createServiceClient();
+      const idempotencyKey = `clauthor-card-${user.id.slice(0, 8)}-${data.token.slice(0, 16)}`;
+
+      const payload: Record<string, unknown> = {
+        transaction_amount: Number(liveOffer.priceBrl.toFixed(2)),
+        token: data.token,
+        description: `Clauthor — Álbum de Estúdio (${liveOffer.postsCount} postagens)`,
+        installments: safeInstallments,
+        payment_method_id: data.paymentMethodId,
+        payer: {
+          email: payerEmail,
+          identification: {
+            type: "CPF",
+            number: data.payerCpf,
+          },
+        },
+        metadata: {
+          user_id: user.id,
+          album_id: data.albumId,
+          posts_count: liveOffer.postsCount,
+          offer_id: liveOffer.id,
+          payment_method: "credit_card",
+        },
+        external_reference: `${user.id}:${data.albumId}`,
+      };
+      if (data.issuerId && /^\d+$/.test(data.issuerId)) {
+        payload.issuer_id = Number(data.issuerId);
+      }
+
+      try {
+        const res = await fetch("https://api.mercadopago.com/v1/payments", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${mpToken}`,
+            "Content-Type": "application/json",
+            "X-Idempotency-Key": idempotencyKey,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(15_000),
+        });
+
+        const mpJson = (await res.json().catch(() => ({}))) as {
+          id?: number | string;
+          status?: string;
+          status_detail?: string;
+          message?: string;
+          transaction_details?: {
+            total_paid_amount?: number;
+            installment_amount?: number;
+          };
+        };
+
+        const paymentId = mpJson.id ? String(mpJson.id) : undefined;
+        const normalizedStatus = normalizeMercadoPagoStatus(mpJson.status);
+        const totalPaid = Number(mpJson.transaction_details?.total_paid_amount ?? liveOffer.priceBrl);
+        const installmentVal = Number(
+          mpJson.transaction_details?.installment_amount ?? totalPaid / safeInstallments,
+        );
+
+        if (paymentId) {
+          await upsertPaymentLedgerRecord({
+            provider: "mercadopago",
+            externalId: paymentId,
+            userId: user.id,
+            userEmail: payerEmail,
+            albumId: data.albumId,
+            albumTitle: `Álbum (${liveOffer.postsCount} fotos)`,
+            amountBrl: liveOffer.priceBrl,
+            totalPaidBrl: totalPaid,
+            paymentMethod: `credit_card (${data.paymentMethodId})`,
+            installments: safeInstallments,
+            installmentAmountBrl: Number(installmentVal.toFixed(2)),
+            status: normalizedStatus,
+            statusDetail: mpJson.status_detail,
+            fiscal: data.fiscal,
+            nfseStatus: data.fiscal ? "pending_issuer_config" : "not_requested",
+            historyDetail: `Pagamento transparente no popup (${mpJson.status ?? "unknown"})`,
+          });
+        }
+
+        if (mpJson.status === "approved" && paymentId) {
+          await creditApprovedMercadoPagoPayment(admin, user.id, paymentId, liveOffer.postsCount);
+          return {
+            ok: true,
+            paid: true,
+            status: "approved",
+            paymentId,
+            message: "Pagamento aprovado! Liberando suas 15 fotos agora...",
+          };
+        }
+
+        if (mpJson.status === "in_process" || mpJson.status === "pending") {
+          return {
+            ok: true,
+            paid: false,
+            status: mpJson.status,
+            paymentId,
+            message: "Pagamento em análise pelo banco. Assim que confirmar, suas fotos serão liberadas automaticamente.",
+          };
+        }
+
+        const friendlyReason =
+          (mpJson.status_detail && CARD_REJECTION_MESSAGES[mpJson.status_detail]) ||
+          mpJson.message ||
+          "Pagamento recusado pelo emissor do cartão. Tente outro cartão ou pague à vista no Pix.";
+
+        return {
+          ok: false,
+          paid: false,
+          status: mpJson.status || "rejected",
+          paymentId,
+          message: friendlyReason,
+        };
+      } catch {
+        return {
+          ok: false,
+          paid: false,
+          status: "network_error",
+          message: "Erro de comunicação com o Mercado Pago. Tente novamente em instantes.",
+        };
+      }
+    },
+  );
+

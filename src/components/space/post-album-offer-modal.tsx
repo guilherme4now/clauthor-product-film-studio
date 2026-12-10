@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   Copy,
   CreditCard,
-  ExternalLink,
   Loader2,
   Lock,
   QrCode,
@@ -14,12 +13,65 @@ import {
 } from "lucide-react";
 import { GLOBAL_PLANS, SINGLE_ALBUM_OFFER, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
 import {
+  chargeSingleAlbumCardInPopup,
   checkSingleAlbumPixStatus,
   createSingleAlbumPixCheckout,
   getMercadoPagoInstallments,
+  getMercadoPagoPublicConfig,
   type MercadoPagoInstallmentOption,
 } from "@/lib/billing/pix-album.functions";
 import { patchOnboardingSession, setPostAlbumOfferState } from "@/lib/onboarding/unified-session";
+
+interface MercadoPagoSdkInstance {
+  createCardToken: (params: {
+    cardNumber: string;
+    cardholderName: string;
+    cardExpirationMonth: string;
+    cardExpirationYear: string;
+    securityCode: string;
+    identificationType: string;
+    identificationNumber: string;
+  }) => Promise<{ id?: string; message?: string }>;
+  getPaymentMethods: (params: { bin: string }) => Promise<{
+    results?: Array<{ id?: string; issuer?: { id?: number | string } }>;
+  }>;
+}
+
+declare global {
+  interface Window {
+    MercadoPago?: new (publicKey: string, options?: { locale?: string }) => MercadoPagoSdkInstance;
+  }
+}
+
+let mpSdkScriptPromise: Promise<void> | null = null;
+function loadMercadoPagoSdkV2(): Promise<void> {
+  if (typeof window === "undefined") return Promise.reject(new Error("no_window"));
+  if (window.MercadoPago) return Promise.resolve();
+  if (mpSdkScriptPromise) return mpSdkScriptPromise;
+  mpSdkScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://sdk.mercadopago.com/js/v2";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      mpSdkScriptPromise = null;
+      reject(new Error("mp_sdk_load_failed"));
+    };
+    document.head.appendChild(script);
+  });
+  return mpSdkScriptPromise;
+}
+
+function formatCardNumberInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, "$1 ").trim();
+}
+
+function formatExpiryInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
 
 export interface PostAlbumOfferModalProps {
   open: boolean;
@@ -72,13 +124,26 @@ export function PostAlbumOfferModal({
   onPixApproved,
 }: PostAlbumOfferModalProps) {
   const requestPixCheckout = useServerFn(createSingleAlbumPixCheckout);
+  const chargeCardInPopup = useServerFn(chargeSingleAlbumCardInPopup);
   const pollPixStatus = useServerFn(checkSingleAlbumPixStatus);
   const fetchInstallments = useServerFn(getMercadoPagoInstallments);
+  const fetchMpPublicConfig = useServerFn(getMercadoPagoPublicConfig);
+
   const [mode, setMode] = useState<"pix" | "subscription">("pix");
   const [singlePayMethod, setSinglePayMethod] = useState<"pix" | "card">("pix");
+  const [mpPublicKey, setMpPublicKey] = useState<string | null>(null);
+  const [liveAmountBrl, setLiveAmountBrl] = useState<number>(SINGLE_ALBUM_OFFER.priceBrl);
+  const [livePostsCount, setLivePostsCount] = useState<number>(SINGLE_ALBUM_OFFER.postsCount);
   const [installmentOptions, setInstallmentOptions] = useState<MercadoPagoInstallmentOption[]>([]);
   const [selectedInstallmentCount, setSelectedInstallmentCount] = useState<number>(5);
   const [selectedPlanId, setSelectedPlanId] = useState<GlobalPlanId>("scale");
+
+  // In-popup Card Form fields (tokenized directly via MercadoPago.js v2 — never sent raw to our server)
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardHolderName, setCardHolderName] = useState("");
+  const [cardExpiry, setCardExpiry] = useState("");
+  const [cardCvv, setCardCvv] = useState("");
+
   const [payerCpf, setPayerCpf] = useState("");
   const [wantsInvoice, setWantsInvoice] = useState(false);
   const [fiscalType, setFiscalType] = useState<"pf" | "pj">("pf");
@@ -95,20 +160,26 @@ export function PostAlbumOfferModal({
     paymentId?: string;
     pixCode?: string;
     qrCodeBase64?: string;
-    checkoutUrl?: string;
   } | null>(null);
   const [qrImgFallback, setQrImgFallback] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
 
   const isPixQrReady =
     pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
-  const isHostedCheckoutReady =
-    pixFeedback?.type === "success" && !isPixQrReady && Boolean(pixFeedback.checkoutUrl);
 
-  // Load real installment terms (1x-5x with real interest) from Mercado Pago API when modal opens
+  // Load Mercado Pago Public Key + live price + real installment terms when modal opens
   useEffect(() => {
     if (!open) return;
     let active = true;
+    void fetchMpPublicConfig()
+      .then((cfg) => {
+        if (!active || !cfg?.ok) return;
+        setMpPublicKey(cfg.publicKey);
+        setLiveAmountBrl(cfg.amountBrl);
+        setLivePostsCount(cfg.postsCount);
+      })
+      .catch(() => {});
+
     void fetchInstallments()
       .then((res) => {
         if (active && res?.ok && res.options.length > 0) {
@@ -117,17 +188,15 @@ export function PostAlbumOfferModal({
           if (maxOpt) setSelectedInstallmentCount(maxOpt.installments);
         }
       })
-      .catch(() => {
-        // Honest fallback: checkout displays exact rates at Mercado Pago
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
-  }, [open, fetchInstallments]);
+  }, [open, fetchInstallments, fetchMpPublicConfig]);
 
-  // Real-time Pix / Card confirmation polling (every 4s) so payment auto-unlocks and starts generating 15 clean photos
+  // Real-time Pix confirmation polling (every 4s) so payment auto-unlocks inside the popup
   useEffect(() => {
-    if (!open || (!isPixQrReady && !isHostedCheckoutReady) || pixApproved) return;
+    if (!open || !isPixQrReady || pixApproved) return;
     let active = true;
     let closeTimer: number | null = null;
 
@@ -166,7 +235,6 @@ export function PostAlbumOfferModal({
   }, [
     open,
     isPixQrReady,
-    isHostedCheckoutReady,
     pixApproved,
     pixFeedback?.paymentId,
     albumId,
@@ -229,12 +297,116 @@ export function PostAlbumOfferModal({
             }
         : undefined;
 
+      if (singlePayMethod === "card") {
+        if (!mpPublicKey) {
+          setPixFeedback({
+            type: "info",
+            text: "Para cobrar cartão diretamente neste popup sem redirecionar, adicione a Public Key do Mercado Pago (MERCADOPAGO_PUBLIC_KEY) nas variáveis de ambiente. Enquanto isso, você pode pagar no Pix aqui mesmo no popup.",
+          });
+          return;
+        }
+        const rawCard = cardNumber.replace(/\D/g, "");
+        const rawCpf = payerCpf.replace(/\D/g, "");
+        const [expMonth, expYearShort] = cardExpiry.split("/");
+        const expYear = expYearShort && expYearShort.length === 2 ? `20${expYearShort}` : expYearShort || "";
+        if (rawCard.length < 13 || !cardHolderName.trim() || !expMonth || expYear.length !== 4 || cardCvv.trim().length < 3) {
+          setPixFeedback({
+            type: "error",
+            text: "Preencha número do cartão, nome do titular, validade (MM/AA) e código CVV.",
+          });
+          return;
+        }
+        if (rawCpf.length !== 11) {
+          setPixFeedback({
+            type: "error",
+            text: "Informe o CPF completo (11 dígitos) do titular do cartão.",
+          });
+          return;
+        }
+
+        await loadMercadoPagoSdkV2();
+        if (!window.MercadoPago) {
+          setPixFeedback({
+            type: "error",
+            text: "Não foi possível carregar o módulo seguro de cartão do Mercado Pago. Tente novamente ou use o Pix.",
+          });
+          return;
+        }
+
+        const mp = new window.MercadoPago(mpPublicKey, { locale: "pt-BR" });
+        const [tokenRes, methodRes] = await Promise.all([
+          mp.createCardToken({
+            cardNumber: rawCard,
+            cardholderName: cardHolderName.trim(),
+            cardExpirationMonth: expMonth.padStart(2, "0"),
+            cardExpirationYear: expYear,
+            securityCode: cardCvv.trim(),
+            identificationType: "CPF",
+            identificationNumber: rawCpf,
+          }),
+          mp.getPaymentMethods({ bin: rawCard.slice(0, 6) }).catch(() => ({ results: [] })),
+        ]);
+
+        if (!tokenRes?.id) {
+          setPixFeedback({
+            type: "error",
+            text: tokenRes?.message || "Não foi possível validar os dados do cartão. Confira os campos e tente novamente.",
+          });
+          return;
+        }
+
+        const matchedMethod = methodRes?.results?.[0];
+        const paymentMethodId = matchedMethod?.id || (rawCard.startsWith("4") ? "visa" : "master");
+        const issuerId = matchedMethod?.issuer?.id ? String(matchedMethod.issuer.id) : undefined;
+
+        const cardRes = await chargeCardInPopup({
+          data: {
+            albumId,
+            token: tokenRes.id,
+            paymentMethodId,
+            issuerId,
+            installments: selectedInstallmentCount,
+            payerCpf: rawCpf,
+            payerEmail: fiscalEmail.trim() || undefined,
+            fiscal: fiscalPayload,
+          },
+        });
+
+        if (cardRes.ok && cardRes.paid) {
+          setPixApproved(true);
+          setPostAlbumOfferState("chose_album");
+          patchOnboardingSession(() => ({
+            albumEntitlement: {
+              albumId,
+              postsCount: livePostsCount,
+              status: "paid",
+              updatedAt: new Date().toISOString(),
+            },
+          }));
+          setPixFeedback({
+            type: "success",
+            text: cardRes.message,
+            paymentId: cardRes.paymentId,
+          });
+          window.setTimeout(() => {
+            onPixApproved?.();
+          }, 900);
+        } else {
+          setPixFeedback({
+            type: cardRes.ok ? "info" : "error",
+            text: cardRes.message,
+            paymentId: cardRes.paymentId,
+          });
+        }
+        return;
+      }
+
       const res = await requestPixCheckout({
         data: {
           albumId,
           returnOrigin: typeof window !== "undefined" ? window.location.origin : "",
           payerCpf: payerCpf.replace(/\D/g, ""),
-          paymentMethod: singlePayMethod,
+          paymentMethod: "pix",
           fiscal: fiscalPayload,
         },
       });
@@ -254,7 +426,6 @@ export function PostAlbumOfferModal({
           paymentId: res.paymentId,
           pixCode: res.pixCopyPaste,
           qrCodeBase64: res.qrCodeBase64,
-          checkoutUrl: res.checkoutUrl,
         });
       } else {
         setPixFeedback({
@@ -265,7 +436,7 @@ export function PostAlbumOfferModal({
     } catch {
       setPixFeedback({
         type: "error",
-        text: "Não conseguimos iniciar o pagamento agora. Seu álbum continua salvo.",
+        text: "Não conseguimos concluir o pagamento agora. Seu álbum continua salvo.",
       });
     } finally {
       setPixLoading(false);
@@ -279,16 +450,17 @@ export function PostAlbumOfferModal({
     window.setTimeout(() => setCopiedPix(false), 2600);
   };
 
+  const livePriceLabel = formatBrl(liveAmountBrl);
   const isPixMode = mode === "pix";
   const isCardSelected = isPixMode && singlePayMethod === "card";
   const cardInstallmentSummary = activeInstallment
     ? `${activeInstallment.installments}x de ${formatBrl(activeInstallment.installmentAmount)}${activeInstallment.installmentRate > 0 ? " (com juros)" : ""}`
-    : "Até 5x no cartão (com juros do Mercado Pago)";
+    : `Até 5x no cartão (com juros)`;
   const cardTotalLabel = activeInstallment
     ? formatBrl(activeInstallment.totalAmount)
-    : `${SINGLE_ALBUM_OFFER.priceLabel} + juros`;
+    : `${livePriceLabel} + juros`;
   const summaryTitle = isPixMode
-    ? `Álbum 2K · ${SINGLE_ALBUM_OFFER.postsCount} fotos`
+    ? `Álbum de Estúdio · ${livePostsCount} fotos`
     : `Assinatura ${selectedPlan.name}`;
   const summarySubtitle = isPixMode
     ? isCardSelected
@@ -296,7 +468,7 @@ export function PostAlbumOfferModal({
       : `${albumTitle} · À vista no Pix`
     : `${selectedPlan.tokensLimit / 1_000_000}M tokens/mês · ${selectedPlan.creditsIncluded} créditos de vídeo`;
   const summaryPrice = isPixMode
-    ? SINGLE_ALBUM_OFFER.priceLabel
+    ? livePriceLabel
     : `R$ ${selectedPlan.monthlyPriceBrl},00`;
 
   return (
@@ -386,51 +558,11 @@ export function PostAlbumOfferModal({
                     </div>
                   )}
 
-                  {pixFeedback?.checkoutUrl && (
-                    <a
-                      href={pixFeedback.checkoutUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4F46E5] underline underline-offset-4 hover:text-[#3730A3]"
-                    >
-                      Abrir no Mercado Pago <ExternalLink className="h-3 w-3" />
-                    </a>
+                  {pixApproved && (
+                    <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-4 w-4" /> Pagamento confirmado! Liberando suas fotos...
+                    </div>
                   )}
-                </div>
-              ) : isHostedCheckoutReady && pixFeedback?.checkoutUrl ? (
-                <div className="space-y-4">
-                  <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#4F6EF7] via-[#6B84FA] to-[#9AAEFD] p-5 text-white shadow-inner">
-                    <div className="flex items-center justify-between text-xs font-semibold opacity-90">
-                      <span>Mercado Pago · Checkout Seguro</span>
-                      <Lock className="h-3.5 w-3.5" />
-                    </div>
-                    <div className="mt-7 font-mono text-lg font-semibold tracking-wider">
-                      {isCardSelected ? cardInstallmentSummary : SINGLE_ALBUM_OFFER.priceLabel}
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-[11px] opacity-90">
-                      <span>{isCardSelected ? `Total: ${cardTotalLabel}` : "À vista no Pix ou até 5x no cartão"}</span>
-                      <span>Liberação automática</span>
-                    </div>
-                  </div>
-                  <p className="text-xs leading-relaxed text-[#52525B]">
-                    Seu link seguro do Mercado Pago está pronto. Conclua via{" "}
-                    <strong>{isCardSelected ? cardInstallmentSummary : "Pix ou Cartão (até 5x)"}</strong> e suas 15 fotos 2K são liberadas automaticamente após confirmação.
-                  </p>
-                  <a
-                    href={pixFeedback.checkoutUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-4 py-3 text-xs font-semibold text-white transition-colors hover:bg-black"
-                  >
-                    Abrir checkout Mercado Pago <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setPixFeedback(null)}
-                    className="w-full text-center text-[11.5px] font-medium text-[#52525B] underline underline-offset-4 hover:text-[#111111]"
-                  >
-                    Trocar forma de pagamento
-                  </button>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -455,7 +587,7 @@ export function PostAlbumOfferModal({
                       }`}
                     >
                       <QrCode className="h-3.5 w-3.5" />
-                      Pix · R$ 50 à vista
+                      Pix · {livePriceLabel}
                     </button>
                     <button
                       type="button"
@@ -476,49 +608,130 @@ export function PostAlbumOfferModal({
                     </button>
                   </div>
 
-                  {/* Sculptural Clean Visual Card */}
+                  {/* In-Popup Card Form (ZERO redirect, tokenized via MercadoPago.js v2) */}
                   {isCardSelected ? (
                     <div className="space-y-3">
-                      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#18181B] via-[#27272A] to-[#3F3F46] p-5 text-white shadow-sm">
+                      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#18181B] via-[#27272A] to-[#3F3F46] p-4 text-white shadow-sm">
                         <div className="flex items-center justify-between">
-                          <CreditCard className="h-5 w-5 opacity-90" />
-                          <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] opacity-95">
-                            MERCADO PAGO · ATÉ 5X
+                          <CreditCard className="h-4 w-4 opacity-90" />
+                          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] opacity-95">
+                            CARTÃO NO POPUP · SEM REDIRECIONAR
                           </span>
                         </div>
-                        <div className="mt-6 font-mono text-base font-semibold tracking-wide sm:text-lg">
+                        <div className="mt-4 font-mono text-sm font-semibold tracking-wide sm:text-base">
                           {cardInstallmentSummary}
                         </div>
-                        <div className="mt-2.5 flex items-center justify-between text-[11px] opacity-90">
+                        <div className="mt-1.5 flex items-center justify-between text-[11px] opacity-90">
                           <span>Total: {cardTotalLabel}</span>
-                          <span>À vista: {SINGLE_ALBUM_OFFER.priceLabel}</span>
+                          <span>À vista: {livePriceLabel}</span>
                         </div>
                       </div>
 
-                      {installmentOptions.length > 0 ? (
+                      <div className="space-y-2.5">
                         <div>
-                          <label htmlFor="mp-installment-select" className="block text-xs font-semibold text-[#111111]">
-                            Simular parcelas (taxas oficiais Mercado Pago)
+                          <label htmlFor="mp-card-number" className="block text-xs font-semibold text-[#111111]">
+                            Número do cartão
                           </label>
-                          <select
-                            id="mp-installment-select"
-                            value={selectedInstallmentCount}
-                            onChange={(e) => setSelectedInstallmentCount(Number(e.target.value))}
-                            className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-white px-3 py-2.5 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none"
-                          >
-                            {installmentOptions.map((opt) => (
-                              <option key={opt.installments} value={opt.installments}>
-                                {opt.installments}x de {formatBrl(opt.installmentAmount)} · Total {formatBrl(opt.totalAmount)}
-                                {opt.installmentRate > 0 ? " (com juros)" : " (à vista)"}
-                              </option>
-                            ))}
-                          </select>
+                          <input
+                            id="mp-card-number"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="cc-number"
+                            value={cardNumber}
+                            onChange={(e) => setCardNumber(formatCardNumberInput(e.target.value))}
+                            placeholder="0000 0000 0000 0000"
+                            className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 font-mono text-sm text-[#111111] placeholder:text-[#A1A1AA] focus:border-[#111111] focus:outline-none"
+                          />
                         </div>
-                      ) : (
-                        <p className="text-[11px] leading-relaxed text-[#52525B]">
-                          Parcelamento em até <strong>5x com juros</strong> calculados diretamente pelo Mercado Pago no checkout seguro (valor à vista: <strong>{SINGLE_ALBUM_OFFER.priceLabel}</strong>).
-                        </p>
-                      )}
+
+                        <div>
+                          <label htmlFor="mp-card-name" className="block text-xs font-semibold text-[#111111]">
+                            Nome impresso no cartão
+                          </label>
+                          <input
+                            id="mp-card-name"
+                            type="text"
+                            autoComplete="cc-name"
+                            value={cardHolderName}
+                            onChange={(e) => setCardHolderName(e.target.value.toUpperCase())}
+                            placeholder="COMO ESTÁ NO CARTÃO"
+                            className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-sm text-[#111111] placeholder:text-[#A1A1AA] focus:border-[#111111] focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <label htmlFor="mp-card-exp" className="block text-xs font-semibold text-[#111111]">
+                              Validade (MM/AA)
+                            </label>
+                            <input
+                              id="mp-card-exp"
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="cc-exp"
+                              value={cardExpiry}
+                              onChange={(e) => setCardExpiry(formatExpiryInput(e.target.value))}
+                              placeholder="12/29"
+                              className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 font-mono text-sm text-[#111111] placeholder:text-[#A1A1AA] focus:border-[#111111] focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="mp-card-cvv" className="block text-xs font-semibold text-[#111111]">
+                              CVV
+                            </label>
+                            <input
+                              id="mp-card-cvv"
+                              type="password"
+                              inputMode="numeric"
+                              autoComplete="cc-csc"
+                              maxLength={4}
+                              value={cardCvv}
+                              onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                              placeholder="123"
+                              className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 font-mono text-sm text-[#111111] placeholder:text-[#A1A1AA] focus:border-[#111111] focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {installmentOptions.length > 0 ? (
+                          <div>
+                            <label htmlFor="mp-installment-select" className="block text-xs font-semibold text-[#111111]">
+                              Parcelas (taxas oficiais Mercado Pago)
+                            </label>
+                            <select
+                              id="mp-installment-select"
+                              value={selectedInstallmentCount}
+                              onChange={(e) => setSelectedInstallmentCount(Number(e.target.value))}
+                              className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white px-3 py-2.5 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none"
+                            >
+                              {installmentOptions.map((opt) => (
+                                <option key={opt.installments} value={opt.installments}>
+                                  {opt.installments}x de {formatBrl(opt.installmentAmount)} · Total {formatBrl(opt.totalAmount)}
+                                  {opt.installmentRate > 0 ? " (com juros)" : " (à vista)"}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : (
+                          <div>
+                            <label htmlFor="mp-installment-fallback" className="block text-xs font-semibold text-[#111111]">
+                              Parcelas
+                            </label>
+                            <select
+                              id="mp-installment-fallback"
+                              value={selectedInstallmentCount}
+                              onChange={(e) => setSelectedInstallmentCount(Number(e.target.value))}
+                              className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white px-3 py-2.5 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none"
+                            >
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <option key={n} value={n}>
+                                  {n === 1 ? `1x de ${livePriceLabel} (à vista)` : `${n}x no cartão (com juros do Mercado Pago)`}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#526BF5] via-[#758AF8] to-[#A5B4FC] p-5 text-white shadow-sm">
@@ -529,19 +742,22 @@ export function PostAlbumOfferModal({
                         </span>
                       </div>
                       <div className="mt-7 font-mono text-xl font-semibold tracking-wide">
-                        {SINGLE_ALBUM_OFFER.priceLabel}
+                        {livePriceLabel}
                       </div>
                       <div className="mt-2.5 flex items-center justify-between text-[11.5px] opacity-90">
-                        <span>15 fotos 2K sem marca d&apos;água</span>
-                        <span>R$ 3,33/foto</span>
+                        <span>{livePostsCount} fotos de estúdio sem marca d&apos;água</span>
+                        <span>Liberação imediata</span>
                       </div>
                     </div>
                   )}
 
-                  {/* Minimal Clean Input */}
+                  {/* CPF input (required for Card, optional for Pix) */}
                   <div>
                     <label htmlFor="pix-cpf-input" className="block text-xs font-semibold text-[#111111]">
-                      CPF do pagador <span className="font-normal text-[#71717A]">(opcional)</span>
+                      CPF do titular{" "}
+                      <span className="font-normal text-[#71717A]">
+                        ({isCardSelected ? "obrigatório para cartão" : "opcional"})
+                      </span>
                     </label>
                     <input
                       id="pix-cpf-input"
@@ -744,7 +960,7 @@ export function PostAlbumOfferModal({
               </div>
               <div className="flex items-center justify-between text-[#52525B]">
                 <span>Entrega</span>
-                <span className="font-medium text-[#111111]">Imediata após confirmação (2K)</span>
+                <span className="font-medium text-[#111111]">Imediata após confirmação</span>
               </div>
             </div>
 
@@ -762,38 +978,39 @@ export function PostAlbumOfferModal({
               </div>
             )}
 
+            {pixApproved && (
+              <div
+                role="status"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>Pagamento aprovado! Liberando suas {livePostsCount} fotos agora...</span>
+              </div>
+            )}
+
             <div className="mt-5">
               {isPixMode ? (
-                isHostedCheckoutReady && pixFeedback?.checkoutUrl ? (
-                  <a
-                    href={pixFeedback.checkoutUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-3.5 text-xs font-semibold text-white transition-all hover:bg-black"
-                  >
-                    Finalizar no Mercado Pago <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={pixLoading}
-                    onClick={handleBuySingleAlbum}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-3.5 text-xs font-semibold text-white transition-all hover:bg-black disabled:opacity-60"
-                  >
-                    {pixLoading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        {isCardSelected ? "Abrindo Mercado Pago…" : "Gerando Pix…"}
-                      </>
-                    ) : isPixQrReady ? (
-                      "Gerar novo QR Code Pix"
-                    ) : isCardSelected ? (
-                      `Pagar no cartão · ${cardInstallmentSummary}`
-                    ) : (
-                      `Finalizar compra no Pix · ${SINGLE_ALBUM_OFFER.priceLabel}`
-                    )}
-                  </button>
-                )
+                <button
+                  type="button"
+                  disabled={pixLoading || pixApproved}
+                  onClick={handleBuySingleAlbum}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-3.5 text-xs font-semibold text-white transition-all hover:bg-black disabled:opacity-60"
+                >
+                  {pixLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {isCardSelected ? "Processando cartão…" : "Gerando Pix…"}
+                    </>
+                  ) : pixApproved ? (
+                    "Pagamento confirmado"
+                  ) : isPixQrReady ? (
+                    "Gerar novo QR Code Pix"
+                  ) : isCardSelected ? (
+                    `Pagar no cartão aqui · ${cardInstallmentSummary}`
+                  ) : (
+                    `Gerar Pix aqui · ${livePriceLabel}`
+                  )}
+                </button>
               ) : (
                 <button
                   type="button"
