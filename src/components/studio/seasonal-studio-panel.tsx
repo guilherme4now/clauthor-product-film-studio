@@ -93,6 +93,9 @@ import {
   type PhotoValidationResult,
 } from '@/lib/studio/photo-validation';
 import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
+import { Button } from '@/components/ui/button';
+import { PanelAlbumTour } from '@/components/studio/panel-album-tour';
+import { albumPrimaryAction } from '@/lib/studio/album-primary-action';
 
 /** Converts any generated album artwork into a clean JPEG data URL (<=1280px) guaranteed compatible with Veo image-to-video. */
 function ensureJpegForVeo(sourceUrl: string): Promise<string> {
@@ -507,6 +510,16 @@ export function SeasonalStudioPanel({
   const [photoValidationConfirmed, setPhotoValidationConfirmed] = useState(false);
   const [studioCredits, setStudioCredits] = useState<StudioCreditsSummary | null>(null);
   const [showCreditsHistory, setShowCreditsHistory] = useState(false);
+  const [albumTourOpen, setAlbumTourOpen] = useState(false);
+  useEffect(() => {
+    if (window.localStorage.getItem('clauthor-panel-album-tour-seen')) return;
+    const timer = window.setTimeout(() => setAlbumTourOpen(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const closeAlbumTour = () => {
+    window.localStorage.setItem('clauthor-panel-album-tour-seen', '1');
+    setAlbumTourOpen(false);
+  };
   const [customNote, setCustomNote] = useState<string>('');
 
   const refreshStudioCredits = () => {
@@ -812,6 +825,7 @@ export function SeasonalStudioPanel({
     if (match) {
       setSelectedAlbumId(match.id);
       setSubject(match.subjectType);
+      if (match.subjectType !== 'pet') setNatalFilter(match.subjectType);
       setPetFilter('all');
     }
   }, [initialAlbumId, albums]);
@@ -1192,6 +1206,9 @@ export function SeasonalStudioPanel({
           setDarkroomSlots([]);
         }
         const errCode = 'code' in res ? res.code : undefined;
+        if (errCode === 'payment_required' && studioCredits?.photosRemaining === 0 && !studioCredits.isAdmin) {
+          onOpenAlbumOffer?.();
+        }
         return {
           artwork: null,
           fatalGatewayError:
@@ -1247,7 +1264,16 @@ export function SeasonalStudioPanel({
     }
   };
 
-  const runBatchPack = async (base64: string, mime: string, previewUrl: string) => {
+  const runBatchPack = async (base64: string, mime: string, previewUrl: string, afterConfirmedPayment = false) => {
+    if (!afterConfirmedPayment && albumPrimaryAction({
+      hasPhoto: Boolean(base64),
+      hasPreview: generatedResults.some((art) => art.watermarked),
+      photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+      busy: false,
+    }) === 'checkout') {
+      onOpenAlbumOffer?.();
+      return;
+    }
     const sceneById = new Map(albumScenes.map((s) => [s.id, s]));
     const pickedScenes = selectedSceneIds
       .map((id) => sceneById.get(id))
@@ -1479,6 +1505,10 @@ export function SeasonalStudioPanel({
   };
 
   const handleGenerateOneClick = (scene: SceneCard) => {
+    if (uploadedBase64 && (generatedResults.some((art) => art.watermarked) || (studioCredits?.photosRemaining === 0 && !studioCredits.isAdmin))) {
+      onOpenAlbumOffer?.();
+      return;
+    }
     if (!uploadedBase64) {
       pendingActionRef.current = { type: 'single', scene };
       guideTo('upload', true);
@@ -1597,6 +1627,17 @@ export function SeasonalStudioPanel({
   };
 
   const handleTriggerFullPack = () => {
+    const action = albumPrimaryAction({
+      hasPhoto: Boolean(uploadedBase64),
+      hasPreview: generatedResults.some((art) => art.watermarked),
+      photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+      busy: isBusy || validatingPhoto,
+    });
+    if (action === 'busy') return;
+    if (action === 'checkout') {
+      onOpenAlbumOffer?.();
+      return;
+    }
     if (!uploadedBase64) {
       pendingActionRef.current = { type: 'pack' };
       guideTo('upload', true);
@@ -1871,7 +1912,7 @@ export function SeasonalStudioPanel({
         'Pagamento confirmado! Agora estamos preparando suas fotos. Você não precisa fazer mais nada.',
       );
       setGeneratedResults((prev) => prev.filter((item) => !item.watermarked));
-      void runBatchPack(b64, mime, preview);
+      void runBatchPack(b64, mime, preview, true);
     };
     window.addEventListener('clauthor:pix-album-approved', onPixApproved);
     return () => window.removeEventListener('clauthor:pix-album-approved', onPixApproved);
@@ -1970,6 +2011,11 @@ export function SeasonalStudioPanel({
 
   return (
     <div className={`seas-studio ${embedded ? 'is-embedded' : ''}`} data-tour="studio-pack">
+      <PanelAlbumTour active={albumTourOpen} onClose={closeAlbumTour} />
+      <div className="seas-album-actions" data-album-tour="continue">
+        <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour do álbum</Button>
+        {onOpenAlbumOffer && !studioCredits?.isAdmin && <Button size="sm" onClick={onOpenAlbumOffer}>Liberar álbum</Button>}
+      </div>
       <input
         ref={fileInputRef}
         type="file"
@@ -2743,6 +2789,7 @@ export function SeasonalStudioPanel({
 
             <div
               ref={uploadCardRef}
+              data-album-tour="photo"
               className={`seas-card ${guidedTarget === 'upload' && !uploadedPreview ? 'seas-guided-focus' : ''}`}
             >
               {guidedTarget === 'upload' && !uploadedPreview && (
@@ -2823,7 +2870,9 @@ export function SeasonalStudioPanel({
                   <span>
                     {isPetMode
                       ? 'PNG, JPG ou WebP · Pelagem, raça e olhar 100% preservados'
-                      : 'PNG, JPG ou WebP · Rótulo e detalhes 100% preservados'}
+                      : subject === 'produto'
+                        ? 'PNG, JPG ou WebP · Produto e rótulo como referência'
+                        : 'PNG, JPG ou WebP · Rosto visível, foto nítida e sem filtro'}
                   </span>
                 </div>
               )}
@@ -2868,11 +2917,13 @@ export function SeasonalStudioPanel({
                   <button
                     type="button"
                     className="ds-btn ds-btn-primary ds-btn-sm seas-pack-cta"
-                    disabled={isBusy || albumScenes.length === 0}
+                    disabled={isBusy || validatingPhoto || albumScenes.length === 0}
                     onClick={handleTriggerFullPack}
                   >
                     <IconFrame size={13} />
-                    {uploadedBase64
+                    {hasWatermarkedResults || (studioCredits?.photosRemaining === 0 && !studioCredits.isAdmin)
+                      ? 'Liberar álbum'
+                      : uploadedBase64
                       ? `Gerar ${selectedPackCount} cenários`
                       : `Enviar foto e gerar ${selectedPackCount} artes`}
                   </button>
@@ -4401,11 +4452,13 @@ export function SeasonalStudioPanel({
                 <button
                   type="button"
                   className="ds-btn ds-btn-primary ds-btn-sm"
-                  disabled={isBusy}
+                  disabled={isBusy || validatingPhoto}
                   onClick={handleTriggerFullPack}
                 >
                   <IconFrame size={13} />
-                  {uploadedBase64
+                  {hasWatermarkedResults || (studioCredits?.photosRemaining === 0 && !studioCredits.isAdmin)
+                    ? 'Liberar álbum'
+                    : uploadedBase64
                     ? `Gerar ${selectedSceneIds.length} escolhidos`
                     : `Enviar foto e gerar ${selectedSceneIds.length} escolhidos`}
                 </button>

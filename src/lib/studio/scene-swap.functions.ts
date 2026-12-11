@@ -9,6 +9,7 @@ import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-
 import { resolveServerWorkspaceAccess } from '@/lib/auth/tester-access.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { BUILTIN_STUDIO_ALBUMS } from '@/lib/studio/albums-catalog';
+import { adaptScenePromptForSubjectFirst } from '@/lib/studio/scene-direction';
 import {
   MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
   MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE,
@@ -59,25 +60,6 @@ const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'b
  * biometric identity, weight, height, hands & facial traits first, we remap references
  * AND strip any template hairstyle/expression wording that could override Image 1.
  */
-function adaptScenePromptForSubjectFirst(rawPrompt: string): string {
-  const cleaned = rawPrompt
-    .replace(/\bflowing hair\b/gi, 'the exact real hair from Image 2')
-    .replace(/\bplayful kiss-face pose\b/gi, 'natural relaxed portrait pose')
-    .replace(/\bwith a cute playful pout\b/gi, 'with their natural expression from Image 2')
-    .replace(/\b(?:warm radiant smile|radiant smile|bright smile|laughing smile|warm laugh)\b/gi, 'their natural expression/smile from Image 2');
-
-  if (!/\bImage\s*[12]\b/i.test(cleaned)) {
-    return `${cleaned} Completely erase the template person in Image 2 and re-photograph the EXACT real customer from Image 1 (preserving their exact face, nose, mouth, smile, eyes, eyebrows, eyelashes, hair, hands, weight, height, and body) inside Image 2’s set and lighting.`;
-  }
-  if (/Image\s*1\s*\(the real customer\)/i.test(cleaned)) {
-    return cleaned;
-  }
-  return cleaned
-    .replace(/\bImage\s*1\b/gi, '__SCENE_TEMPLATE__')
-    .replace(/\bImage\s*2\b/gi, 'Image 1 (the real customer)')
-    .replace(/__SCENE_TEMPLATE__/g, 'Image 2 (the scene template)');
-}
-
 function normalizeImageMime(rawMime: string, urlOrName: string): string {
   const clean = rawMime.split(';')[0]?.trim().toLowerCase() ?? '';
   if (clean === 'image/png' || clean === 'image/jpeg' || clean === 'image/webp') return clean;

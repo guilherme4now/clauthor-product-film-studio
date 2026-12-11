@@ -41,3 +41,6 @@
 - [x] Move Influencer IA creation into the workspace chat with real live progress and a playable 8s result; require product photo, simplify scripts and preserve the video on return
 - [x] WhatsApp: automatic, idempotent greeting with the contracted service (unit tested; live delivery still depends on the Evolution certificate repair)
 - [x] Workspace activity page: open WhatsApp conversations, generated videos and current credit balance (verified with demo account on desktop/mobile)
+
+- [x] Álbum: conta comum sem saldo identificada; continuação abre checkout, botões e tour no painel verificados em dois celulares e desktop, direção de identidade corrigida e testada; sem cobranças reais.
+- [ ] Álbum: pagamento bancário e nova prévia com a foto do cliente — aguardam publicação e teste do usuário; não criar cobrança real por conta própria.

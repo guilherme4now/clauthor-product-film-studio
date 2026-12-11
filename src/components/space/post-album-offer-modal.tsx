@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Check,
@@ -517,9 +518,9 @@ export function PostAlbumOfferModal({
     pixFeedback?.pixStatus === "cancelled" ||
     pixFeedback?.pixStatus === "rejected";
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[180] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="post-album-offer-title"
@@ -527,7 +528,7 @@ export function PostAlbumOfferModal({
         if (e.target === e.currentTarget && !pixLoading) handleDismiss();
       }}
     >
-      <div className="relative max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-[24px] bg-white text-[#111111] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.55)]">
+      <div className="relative max-h-[92dvh] w-full max-w-[460px] overflow-y-auto overscroll-contain rounded-[24px] bg-white text-[#111111] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.55)]">
         {/* Clean Header */}
         <div className="flex items-center justify-between border-b border-[#F1F1F4] px-5 py-4">
           <div>
@@ -1041,6 +1042,6 @@ export function PostAlbumOfferModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>, document.body,
   );
 }

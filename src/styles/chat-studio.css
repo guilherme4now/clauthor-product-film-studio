@@ -4786,6 +4786,31 @@
   gap: 16px;
 }
 
+.seas-album-actions {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.seas-panel-tour { position: fixed; inset: 0; z-index: 140; pointer-events: none; }
+.seas-panel-tour-focus { position: fixed; outline: 2px solid var(--text); outline-offset: 4px; border-radius: 8px; box-shadow: 0 0 0 9999px color-mix(in srgb, var(--bg) 60%, transparent); }
+.seas-panel-tour-card { position: fixed; bottom: 90px; left: max(12px, calc(50% - 180px)); width: min(360px, calc(100% - 24px)); padding: 16px; border-radius: 8px; background: var(--surface); color: var(--text); border: 1px solid var(--border); pointer-events: auto; }
+.seas-panel-tour-card header, .seas-panel-tour-card footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.seas-panel-tour-card header span { color: var(--text-2); font-size: 12px; }
+.seas-panel-tour-card h3 { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 16px; }
+.seas-panel-tour-card p { color: var(--text-2); font-size: 13px; line-height: 1.6; margin-bottom: 14px; }
+.seas-panel-tour-card footer div { display: flex; gap: 8px; }
+@media (min-width: 721px) { .seas-panel-tour-card { bottom: 24px; } }
+@media (max-width: 720px) {
+  .seas-pack-launcher, .seas-pack-launcher-info { min-width: 0; max-width: 100%; }
+  .seas-pack-cta { width: 100%; min-height: 44px; white-space: normal; }
+}
+
 .seas-format-bar {
   display: flex;
   flex-direction: column;
