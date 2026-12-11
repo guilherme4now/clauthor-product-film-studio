@@ -543,6 +543,26 @@ export function StudioHero() {
       id="topo"
       className="relative overflow-x-clip bg-[#FAF9F6] pt-28 pb-20 text-[#111111] sm:pt-32 lg:pb-24"
     >
+      {activeOption && (() => {
+        const next = !photoDataUrl
+          ? pickedScenes.length === 0
+            ? { href: '#galeria', step: '2', label: 'Escolha as imagens do álbum' }
+            : { href: '#etapa-sua-foto', step: '3', label: 'Envie a sua foto' }
+          : { href: '#etapa-sua-foto', step: '4', label: 'Gere o seu álbum' };
+        return (
+          <div className="fixed bottom-5 left-1/2 z-40 -translate-x-1/2">
+          <a
+            href={next.href}
+            data-testid="guided-next-step"
+            className="guide-led inline-flex items-center gap-2.5 rounded-full bg-[#111111] py-2.5 pl-2.5 pr-5 text-xs font-semibold text-white shadow-[0_18px_40px_-14px_rgba(17,17,17,0.55)] sm:text-sm"
+          >
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#E5484D] font-mono text-xs font-bold">{next.step}</span>
+            <span className="whitespace-nowrap">Próximo passo: {next.label}</span>
+            <span aria-hidden="true" className="animate-bounce">↓</span>
+          </a>
+          </div>
+        );
+      })()}
       <div className="relative mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
         {/* Clean Silicon Valley Editorial Headline — less is more */}
         <motion.div
@@ -796,7 +816,7 @@ export function StudioHero() {
               />
 
               {!photoDataUrl ? (
-                <div className="guide-led rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-10 text-center">
+                <div className={`${pickedScenes.length > 0 ? 'guide-led' : ''} rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-10 text-center`}>
                   <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#E7E5DF] bg-white text-[#111111] shadow-sm">
                     {preparing ? (
                       <Loader2 className="h-6 w-6 animate-spin" />
