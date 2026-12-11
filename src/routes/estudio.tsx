@@ -26,9 +26,7 @@ export function EstudioPage() {
       <ClayScrollProgress />
       <StudioNavbar />
       <StudioHero />
-      <ClayReveal y={32}>
-        <StudioGallery />
-      </ClayReveal>
+      <StudioGallery />
       <div className="rounded-t-[36px] bg-[#07070A] text-[#F5F5F7]">
         <ClayReveal y={32}>
           <StudioIdentity />

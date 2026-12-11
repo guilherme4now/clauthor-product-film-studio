@@ -24,16 +24,37 @@ export function StudioTour() {
 
   const step = index === null ? null : STEPS[index];
 
+  const getTarget = useCallback(() => {
+    if (!step) return null;
+    // On phones, point at an actual scene, not the multi-screen gallery.
+    if (index === 1 && window.innerWidth < 640) {
+      return document.querySelector('#galeria [role="button"][aria-pressed]')
+        ?? document.querySelector('#galeria h2');
+    }
+    return document.querySelector(step.selector);
+  }, [index, step]);
+
   const measure = useCallback(() => {
     if (!step) return setRect(null);
-    const el = document.querySelector(step.selector);
-    setRect(el ? el.getBoundingClientRect() : null);
-  }, [step]);
+    const el = getTarget();
+    const bounds = el?.getBoundingClientRect();
+    if (bounds && index === 1 && window.innerWidth < 640) {
+      const top = Math.max(bounds.top, 72);
+      const bottom = Math.min(bounds.bottom, window.innerHeight - 256);
+      setRect(bottom > top ? new DOMRect(bounds.left, top, bounds.width, bottom - top) : null);
+      return;
+    }
+    setRect(bounds ?? null);
+  }, [step, index, getTarget]);
 
   useEffect(() => {
     if (!step) return;
-    const el = document.querySelector(step.selector);
-    el?.scrollIntoView({ behavior: 'smooth', block: el.getBoundingClientRect().height > window.innerHeight * 0.6 ? 'start' : 'center' });
+    const el = getTarget();
+    if (el && index === 1 && window.innerWidth < 640) {
+      window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 88, behavior: 'smooth' });
+    } else {
+      el?.scrollIntoView({ behavior: 'smooth', block: el.getBoundingClientRect().height > window.innerHeight * 0.6 ? 'start' : 'center' });
+    }
     measure();
     const id = window.setInterval(measure, 250);
     window.addEventListener('scroll', measure, { passive: true });
@@ -43,7 +64,7 @@ export function StudioTour() {
       window.removeEventListener('scroll', measure);
       window.removeEventListener('resize', measure);
     };
-  }, [step, measure]);
+  }, [step, measure, index, getTarget]);
 
   const close = () => {
     window.localStorage.setItem(SEEN_KEY, '1');
@@ -70,8 +91,9 @@ export function StudioTour() {
   const below = !rect || rect.top < vh / 2;
   const cardW = Math.min(340, vw - 24);
   const anchorX = rect ? Math.min(Math.max(rect.left + rect.width / 2, 12 + cardW / 2), vw - 12 - cardW / 2) : vw / 2;
-  const top = !visible || !rect ? vh / 2 - 90 : below ? Math.min(rect.bottom + 22, vh - 200) : undefined;
-  const bottom = visible && rect && !below ? Math.max(vh - rect.top + 22, 12) : undefined;
+  const mobileImagesStep = index === 1 && vw < 640;
+  const top = mobileImagesStep ? undefined : !visible || !rect ? vh / 2 - 90 : below ? Math.min(rect.bottom + 22, vh - 200) : undefined;
+  const bottom = mobileImagesStep ? 16 : visible && rect && !below ? Math.max(vh - rect.top + 22, 12) : undefined;
 
   return (
     <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Tour guiado do álbum">
