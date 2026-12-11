@@ -711,29 +711,40 @@ async function generateImagePassOnce(input: {
     return {
       ok: false,
       code: 'rate_limited',
-      error: 'Muitas imagens ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
+      error: 'Muitas fotos sendo geradas ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
     };
   }
   if (state.sawPaymentRequired) {
+    console.error('[ai-failover:image] All image providers hit billing/quota limit:', state.lastError || 'unknown');
+    void import('@/lib/admin/admin-notifications.server')
+      .then(({ pushAdminNotification }) =>
+        pushAdminNotification({
+          category: 'api_failure',
+          severity: 'error',
+          feature: 'Estúdio de Imagens',
+          message: `Motores de imagem indisponíveis ou sem faturamento ativo: ${state.lastError || 'verifique Admin → Integrações'}.`,
+          errorCode: 'image_provider_payment_required',
+        }),
+      )
+      .catch(() => {});
     return {
       ok: false,
       code: 'payment_required',
-      error: hasAnyBackup
-        ? `Os motores de imagem atingiram o limite temporário ou precisam de faturamento ativo (${state.lastError || 'verifique os motores de IA em Admin → Integrações'}).`
-        : 'Os créditos de IA acabaram e nenhuma chave reserva (Google AI Studio, OpenRouter ou OpenAI) está ativa. Salve sua chave do Google AI Studio em Admin → Integrações.',
+      error: 'Nosso estúdio está com alta demanda neste momento. Aguarde alguns instantes e tente novamente — sua foto continua salva.',
     };
   }
   if (state.sawRateLimit) {
     return {
       ok: false,
       code: 'rate_limited',
-      error: 'Muitas imagens ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
+      error: 'Muitas fotos sendo geradas ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
     };
   }
+  console.error('[ai-failover:image] Image generation failed:', state.lastError || 'unknown');
   return {
     ok: false,
     code: 'error',
-    error: `Não foi possível gerar esta imagem agora (${state.lastError || 'tente novamente'}).`,
+    error: 'Não foi possível gerar esta foto agora. Tente novamente em instantes — sua foto continua salva.',
   };
 }
 
@@ -1022,12 +1033,11 @@ async function generateChatPassOnce(input: {
   }
 
   if (state.sawPaymentRequired) {
+    console.error('[ai-failover:chat] All chat providers hit billing/quota limit:', state.lastError || 'unknown');
     return {
       ok: false,
       code: 'payment_required',
-      error: hasAnyBackup
-        ? 'Todos os provedores de IA configurados atingiram o limite de créditos. Verifique suas chaves em Admin → Integrações.'
-        : 'Os créditos de IA acabaram e nenhuma chave reserva (Google AI Studio, Groq, OpenRouter, DeepSeek ou OpenAI) está ativa. Salve sua chave do Google AI Studio em Admin → Integrações.',
+      error: 'Nosso assistente está temporariamente com alta demanda. Aguarde alguns instantes e tente novamente.',
     };
   }
   if (state.sawRateLimit) {
