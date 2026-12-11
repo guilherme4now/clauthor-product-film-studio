@@ -344,9 +344,12 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
         const livePixOffer = formatSingleAlbumOffer(
           (await readDynamicPricingCatalog()).singleAlbumOffer,
         );
-        const requestedExpiration = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+        // Mercado Pago /v1/payments requires explicit timezone offset (e.g. -00:00), rejecting trailing 'Z'
+        const requestedExpiration = new Date(Date.now() + 30 * 60 * 1000)
+          .toISOString()
+          .replace("Z", "-00:00");
 
-        const requestMpPix = async (payerEmail: string) => {
+        const requestMpPix = async (payerEmail: string, includeExpiration: boolean) => {
           const payerObj: Record<string, unknown> = {
             email: payerEmail,
             first_name: "Cliente",
@@ -359,7 +362,6 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             transaction_amount: Number(livePixOffer.priceBrl.toFixed(2)),
             description: `Clauthor — Álbum (${livePixOffer.postsCount} postagens)`,
             payment_method_id: "pix",
-            date_of_expiration: requestedExpiration,
             payer: payerObj,
             metadata: {
               user_id: user.id,
@@ -368,6 +370,9 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
               offer_id: livePixOffer.id,
             },
           };
+          if (includeExpiration) {
+            bodyPayload.date_of_expiration = requestedExpiration;
+          }
           if (notificationUrl) {
             bodyPayload.notification_url = notificationUrl;
           }
@@ -398,40 +403,41 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           return { res, payload };
         };
 
-        let { res, payload } = await requestMpPix(primaryEmail);
+        let { res, payload } = await requestMpPix(primaryEmail, true);
 
-        // If the account owner is testing with their own Mercado Pago email, auto-retry with neutral payer email
-        const firstCause = payload.cause?.[0]?.description || payload.message || "";
+        // Retry 1: if Mercado Pago rejects date_of_expiration format on this account, retry without it
+        let firstCause = payload.cause?.[0]?.description || payload.message || "";
+        if (!res.ok && /expiration|date_of_expiration/i.test(firstCause)) {
+          ({ res, payload } = await requestMpPix(primaryEmail, false));
+          firstCause = payload.cause?.[0]?.description || payload.message || "";
+        }
+
+        // Retry 2: if the account owner is testing with their own Mercado Pago email, auto-retry with neutral payer email
         if (
           !res.ok &&
           primaryEmail !== fallbackPayerEmail &&
-          /collector|same user|payer/i.test(firstCause)
+          /collector|same user|payer|email/i.test(firstCause)
         ) {
-          ({ res, payload } = await requestMpPix(fallbackPayerEmail));
+          ({ res, payload } = await requestMpPix(fallbackPayerEmail, false));
+          firstCause = payload.cause?.[0]?.description || payload.message || "";
         }
 
-        // Automatic Fallback: if direct Pix API rejects, create a Mercado Pago Checkout Pro preference
         if (!res.ok) {
-          try {
-            const fallbackPref = await createCheckoutProPreference(false);
-            if (fallbackPref) return fallbackPref;
-          } catch {
-            // fall through to detailed error below
-          }
-
           const detail =
             payload.cause?.[0]?.description ||
             payload.message ||
             `Mercado Pago retornou HTTP ${res.status}.`;
-          const friendlyHint = /key|pix|financial/i.test(detail)
-            ? " Ative uma Chave Pix na sua conta Mercado Pago (ou verifique se o Access Token em Admin → APIs é de Produção APP_USR-...)."
-            : "";
+          const friendlyHint = /key|pix|financial|without key/i.test(detail)
+            ? " Cadastre e ative uma Chave Pix na sua conta Mercado Pago (ou verifique se o Access Token em Admin → APIs é de Produção APP_USR-...)."
+            : /unauthorized|401|invalid|token/i.test(detail)
+              ? " Verifique se o Access Token de Produção (APP_USR-...) em Admin → APIs → Mercado Pago está correto."
+              : "";
           return {
             ok: false,
             amountBrl: livePixOffer.priceBrl,
             postsCount: livePixOffer.postsCount,
             albumId: data.albumId,
-            message: `Não foi possível gerar o Pix (${detail}).${friendlyHint}`,
+            message: `Não foi possível gerar o QR Code Pix (${detail}).${friendlyHint}`,
           };
         }
 
@@ -441,6 +447,17 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
         const qrCode = payload.point_of_interaction?.transaction_data?.qr_code;
         const qrCodeBase64 = payload.point_of_interaction?.transaction_data?.qr_code_base64;
         const ticketUrl = payload.point_of_interaction?.transaction_data?.ticket_url;
+
+        if (!qrCode && !qrCodeBase64) {
+          return {
+            ok: false,
+            amountBrl: livePixOffer.priceBrl,
+            postsCount: livePixOffer.postsCount,
+            albumId: data.albumId,
+            message:
+              "O Mercado Pago criou a cobrança mas não retornou o QR Code Pix. Verifique se a sua conta Mercado Pago tem uma Chave Pix ativa cadastrada.",
+          };
+        }
 
         if (paymentId) {
           await upsertPaymentLedgerRecord({
