@@ -1,3 +1,4 @@
+import { StudioTour } from './studio-tour';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { motion } from 'framer-motion';
@@ -612,6 +613,7 @@ export function StudioHero() {
       id="topo"
       className="relative overflow-x-clip bg-[#FAF9F6] pt-28 pb-20 text-[#111111] sm:pt-32 lg:pb-24"
     >
+      <StudioTour />
       {activeOption && pickedScenes.length === 0 && (() => {
         const next = !photoDataUrl
           ? { href: '#galeria', step: '2', label: 'Escolha as imagens do álbum' }
@@ -757,6 +759,7 @@ export function StudioHero() {
           </div>
 
           <div
+            data-tour="album-options"
             className={`grid grid-cols-2 gap-4 lg:gap-5 ${!activeOption ? 'guide-led rounded-[28px] p-2 sm:p-3' : ''} ${
               expressOptions.length <= 5
                 ? 'md:grid-cols-5'
@@ -917,7 +920,7 @@ export function StudioHero() {
                   </div>
                 </>
               ) : (
-                <div ref={generateStepRef} className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+                <div ref={generateStepRef} data-tour="generate" className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
                   {/* LEFT COLUMN — Clean Scene Selection Mode */}
                   <div className="space-y-4 lg:col-span-7">
                     <div className="flex flex-wrap items-center justify-between gap-2">

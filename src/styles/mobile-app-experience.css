@@ -64,7 +64,6 @@ body {
     background: rgba(9, 9, 12, 0.92);
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
   }
 
   .cl-mobile-dock-item {

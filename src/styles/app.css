@@ -3474,3 +3474,14 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 }
 @keyframes guide-led-spin { to { --guide-led-angle: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .guide-led::before { animation: none; background: rgba(229,72,77,0.7); } }
+
+/* Mobile chat: everything fits one screen above the bottom dock — no page scroll to reach the composer. */
+@media (max-width:720px) {
+  .app-main:has(.ms-home-workspace):has(.cl-mobile-app-dock) { padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; }
+  .ms-home-workspace.is-live-popover { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:0; padding:4px; }
+  .ms-home-workspace.is-live-popover > .aw-main { grid-column:1; grid-row:1; }
+  .ms-home-workspace.is-live-popover .aw-live-pillbar { flex-wrap:nowrap; overflow-x:auto; gap:6px; padding:4px 2px; scrollbar-width:none; }
+  .ms-home-workspace.is-live-popover .aw-live-pillbar > * { flex-shrink:0; }
+  .ms-home-workspace .ms-chat-home.has-conversation .ms-chat-hero-input { min-height:44px; }
+  .ms-home-workspace .ms-chat-hero-box { padding:10px 12px; }
+}

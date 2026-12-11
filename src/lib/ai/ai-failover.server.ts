@@ -280,6 +280,7 @@ type ProviderAttemptState = {
   sawPaymentRequired: boolean;
   sawRateLimit: boolean;
   attemptedAny?: boolean;
+  sawContentBlocked?: boolean;
   lastError: string;
 };
 
@@ -389,6 +390,10 @@ async function tryLovableImage(
       if (error instanceof GatewayError) {
         console.error('[ai-failover:image] lovable error', model, error.code, error.httpStatus);
         state.lastError = error.message;
+        if (/PROHIBITED|moderation|blocked by the provider|SAFETY/i.test(`${error.code ?? ''} ${error.message}`)) {
+          state.sawContentBlocked = true;
+          break;
+        }
         const status = error.httpStatus ?? 0;
         if (hasOtherProvider && (status >= 500 || status === 0)) {
           continue;
@@ -707,6 +712,15 @@ async function generateImagePassOnce(input: {
     if (lastChance) return lastChance;
   }
 
+  if (state.sawContentBlocked) {
+    console.error('[ai-failover:image] Blocked by provider content safety:', state.lastError);
+    return {
+      ok: false,
+      code: 'error',
+      error:
+        'A IA recusou esta foto por segurança (ex.: menores de idade, nudez, marcas ou rostos famosos). Envie outra foto: um adulto, bem iluminado, de frente, com roupa comum.',
+    };
+  }
   if (state.sawRateLimit && !state.sawPaymentRequired) {
     return {
       ok: false,
