@@ -84,6 +84,15 @@ import {
 import { dataUrlToUint8Array, downloadZipArchive, type ZipEntry } from '@/lib/studio/zip-export';
 import { saveCreativeItem } from '@/lib/brand-kit-store';
 import { loadOnboardingSession, saveStudioAlbumDraft } from '@/lib/onboarding/unified-session';
+import {
+  getStudioCreditsSummary,
+  type StudioCreditsSummary,
+} from '@/lib/billing/studio-credits.functions';
+import {
+  areStudioCategoriesCompatible,
+  type PhotoValidationResult,
+} from '@/lib/studio/photo-validation';
+import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
 
 /** Converts any generated album artwork into a clean JPEG data URL (<=1280px) guaranteed compatible with Veo image-to-video. */
 function ensureJpegForVeo(sourceUrl: string): Promise<string> {
@@ -457,6 +466,8 @@ export function SeasonalStudioPanel({
   const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const runSceneSwap = useServerFn(generateSceneSwap);
   const fetchVideoBalance = useServerFn(getAlbumVideoBalance);
+  const fetchStudioCredits = useServerFn(getStudioCreditsSummary);
+  const runPhotoValidation = useServerFn(validateStudioPhoto);
   const startVideoAnim = useServerFn(startAlbumPhotoVideo);
   const pollVideoAnim = useServerFn(pollAlbumPhotoVideo);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -490,7 +501,36 @@ export function SeasonalStudioPanel({
   const [uploadedBase64, setUploadedBase64] = useState<string>('');
   const [uploadedMime, setUploadedMime] = useState<string>('image/jpeg');
   const [uploadedName, setUploadedName] = useState<string>('');
+  const [uploadedForCategory, setUploadedForCategory] = useState<SubjectCategory | null>(null);
+  const [photoValidation, setPhotoValidation] = useState<PhotoValidationResult | null>(null);
+  const [validatingPhoto, setValidatingPhoto] = useState(false);
+  const [photoValidationConfirmed, setPhotoValidationConfirmed] = useState(false);
+  const [studioCredits, setStudioCredits] = useState<StudioCreditsSummary | null>(null);
+  const [showCreditsHistory, setShowCreditsHistory] = useState(false);
   const [customNote, setCustomNote] = useState<string>('');
+
+  const refreshStudioCredits = () => {
+    void fetchStudioCredits()
+      .then((res) => {
+        if (res?.ok) setStudioCredits(res);
+      })
+      .catch(() => {
+        // ignore transient errors
+      });
+  };
+
+  const clearPhotoIfIncompatible = (nextCategory: SubjectCategory) => {
+    if (!uploadedBase64) return;
+    if (!areStudioCategoriesCompatible(uploadedForCategory, nextCategory)) {
+      setUploadedPreview('');
+      setUploadedBase64('');
+      setUploadedName('');
+      setUploadedForCategory(null);
+      setPhotoValidation(null);
+      setPhotoValidationConfirmed(false);
+      setErrorMsg('Categoria alterada. Envie uma foto compatível com o novo álbum selecionado.');
+    }
+  };
 
   const [generatingScene, setGeneratingScene] = useState<SceneCard | null>(null);
   const [packProgress, setPackProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
@@ -614,6 +654,7 @@ export function SeasonalStudioPanel({
 
   useEffect(() => {
     let active = true;
+    refreshStudioCredits();
     void fetchVideoBalance()
       .then((res) => {
         if (active && res.ok) {
@@ -1106,6 +1147,14 @@ export function SeasonalStudioPanel({
     options?: { silentBusy?: boolean },
   ): Promise<{ artwork: GeneratedArtwork | null; fatalGatewayError?: boolean }> => {
     const targetFormat = formatOverride ?? outputFormat;
+    if (photoValidation?.status === 'blocked') {
+      setErrorMsg(`${photoValidation.message} ${photoValidation.suggestion ?? ''}`.trim());
+      return { artwork: null, fatalGatewayError: true };
+    }
+    if (photoValidation?.status === 'needs_confirmation' && !photoValidationConfirmed) {
+      setErrorMsg('Confirme se a foto combina com o álbum escolhido ou envie outra imagem antes de gerar.');
+      return { artwork: null, fatalGatewayError: true };
+    }
     if (!options?.silentBusy) {
       setGeneratingScene(scene);
       setDarkroomSlots([{ scene, status: 'rendering' }]);
@@ -1114,6 +1163,9 @@ export function SeasonalStudioPanel({
     }
     setErrorMsg('');
     const resolvedCategory: SubjectCategory = scene.subjectType || subject;
+    const alreadyValidatedForCategory =
+      (photoValidation?.status === 'approved' || photoValidationConfirmed) &&
+      photoValidation?.targetCategory === resolvedCategory;
     try {
       const res = await runSceneSwap({
         data: {
@@ -1130,6 +1182,8 @@ export function SeasonalStudioPanel({
           outputFormat: targetFormat,
           customNote,
           originUrl: window.location.origin,
+          confirmedCategoryOverride: photoValidationConfirmed || undefined,
+          skipPhotoValidation: alreadyValidatedForCategory || undefined,
         },
       });
       if (!res.ok) {
@@ -1137,11 +1191,16 @@ export function SeasonalStudioPanel({
         if (!options?.silentBusy) {
           setDarkroomSlots([]);
         }
+        const errCode = 'code' in res ? res.code : undefined;
         return {
           artwork: null,
-          fatalGatewayError: 'code' in res && res.code === 'payment_required',
+          fatalGatewayError:
+            errCode === 'payment_required' ||
+            errCode === 'incompatible_photo' ||
+            errCode === 'photo_needs_confirmation',
         };
       }
+      refreshStudioCredits();
       const created: GeneratedArtwork = {
         id: `${scene.id}-${targetFormat}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         scene,
@@ -1341,10 +1400,23 @@ export function SeasonalStudioPanel({
     setUploadedName(file.name);
 
     void optimizeReferencePhoto(file)
-      .then(({ dataUrl, base64, mime }) => {
+      .then(async ({ dataUrl, base64, mime }) => {
         setUploadedMime(mime);
         setUploadedPreview(dataUrl);
         setUploadedBase64(base64);
+        setUploadedForCategory(subject);
+        setPhotoValidation(null);
+        setPhotoValidationConfirmed(false);
+
+        let ownerUserId: string | undefined;
+        try {
+          const { supabase } = await import('@/lib/supabase');
+          const { data: sessionData } = await supabase.auth.getSession();
+          ownerUserId = sessionData.session?.user?.id;
+        } catch {
+          // ignore
+        }
+
         saveStudioAlbumDraft({
           albumId: activeAlbum?.id ?? selectedAlbumId,
           stage: 'config',
@@ -1352,10 +1424,35 @@ export function SeasonalStudioPanel({
           typeTitle: activeAlbum?.title,
           uploadedImageDataUrl: dataUrl,
           uploadedImageName: file.name,
+          ownerUserId,
         });
         setRegenCountByScene({});
         setDeletedSceneIds([]);
         setExtraReplacementCount(0);
+
+        // Visually validate compatibility before allowing generation / consuming credits
+        setValidatingPhoto(true);
+        let validation: PhotoValidationResult | null = null;
+        try {
+          validation = await runPhotoValidation({
+            data: {
+              imageDataUrl: dataUrl,
+              targetCategory: subject,
+            },
+          });
+          setPhotoValidation(validation);
+        } catch {
+          setPhotoValidation(null);
+        } finally {
+          setValidatingPhoto(false);
+        }
+
+        if (validation && (validation.status === 'blocked' || validation.status === 'needs_confirmation')) {
+          pendingActionRef.current = null;
+          setErrorMsg(`${validation.message} ${validation.suggestion ?? ''}`.trim());
+          return;
+        }
+
         const pending = pendingActionRef.current;
         pendingActionRef.current = null;
         if (pending?.type === 'single' && base64) {
@@ -1571,6 +1668,23 @@ export function SeasonalStudioPanel({
           }
           const params = new URLSearchParams(window.location.search);
           autoGenerate = params.get('autogen') === '1';
+
+          // Strict account isolation: if the saved draft belongs to a DIFFERENT logged-in user, clear it immediately
+          if (draft.ownerUserId) {
+            const expectedOwner = draft.ownerUserId;
+            void import('@/lib/supabase').then(({ supabase }) =>
+              supabase.auth.getSession().then(({ data: sessionData }) => {
+                const currentUid = sessionData.session?.user?.id;
+                if (currentUid && currentUid !== expectedOwner) {
+                  setUploadedPreview('');
+                  setUploadedBase64('');
+                  setUploadedName('');
+                  setUploadedForCategory(null);
+                  expressAutoGenRef.current = { ready: false, fired: true };
+                }
+              }),
+            );
+          }
         }
       }
 
@@ -1584,6 +1698,7 @@ export function SeasonalStudioPanel({
       }
       if (targetSubject) {
         setSubject(targetSubject);
+        setUploadedForCategory(targetSubject);
         if (targetSubject !== 'pet') {
           setNatalFilter(targetSubject as 'produto' | 'mulher' | 'homem' | 'bebe');
         }
@@ -1728,6 +1843,7 @@ export function SeasonalStudioPanel({
     if (typeof window === 'undefined') return;
     const onPixApproved = () => {
       setErrorMsg('');
+      refreshStudioCredits();
       if (packProgress !== null) return;
 
       let b64 = uploadedBase64;
@@ -1967,6 +2083,146 @@ export function SeasonalStudioPanel({
         </div>
       </div>
 
+      {/* Individual Account Photo Credits Balance & History */}
+      {studioCredits && (
+        <div
+          className="mb-4 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white"
+          role="region"
+          aria-label="Saldo de créditos do Estúdio"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-emerald-400">
+                <Zap size={15} />
+              </span>
+              <div>
+                <p className="text-xs font-semibold text-white">
+                  {studioCredits.isAdmin
+                    ? 'Créditos do Estúdio: Ilimitado (Admin)'
+                    : `Saldo disponível: ${studioCredits.photosRemaining} ${studioCredits.photosRemaining === 1 ? 'foto' : 'fotos'}`}
+                </p>
+                <p className="text-[11px] text-white/60">
+                  {studioCredits.isAdmin
+                    ? 'Acesso administrativo ativo'
+                    : studioCredits.photosRemaining > 0
+                      ? '1 crédito = 1 foto gerada com sucesso · atualizado automaticamente'
+                      : 'Saldo zerado — compre um pacote para continuar gerando suas fotos'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreditsHistory((v) => !v)}
+                className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-white/85 transition-colors hover:bg-white/10"
+              >
+                {showCreditsHistory ? 'Ocultar histórico' : `Histórico (${studioCredits.history.length})`}
+              </button>
+              {!studioCredits.isAdmin && onOpenAlbumOffer && (
+                <button
+                  type="button"
+                  onClick={onOpenAlbumOffer}
+                  className="rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-black transition-colors hover:bg-white/90"
+                >
+                  {studioCredits.photosRemaining === 0 ? 'Comprar créditos' : '+ Créditos'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {showCreditsHistory && (
+            <div className="mt-3 border-t border-white/10 pt-3">
+              {studioCredits.history.length === 0 ? (
+                <p className="text-xs text-white/55">Nenhuma compra ou geração registrada ainda.</p>
+              ) : (
+                <ul className="max-h-44 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                  {studioCredits.history.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.03] px-2.5 py-1.5"
+                    >
+                      <span className="truncate text-white/80">{item.label}</span>
+                      <span
+                        className={`shrink-0 font-mono text-[11px] font-semibold ${
+                          item.kind === 'purchase' ? 'text-emerald-400' : 'text-white/65'
+                        }`}
+                      >
+                        {item.deltaPhotos > 0 ? `+${item.deltaPhotos}` : item.deltaPhotos} foto{Math.abs(item.deltaPhotos) === 1 ? '' : 's'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Visual Photo Validation Feedback (runs before consuming credits) */}
+      {validatingPhoto && (
+        <div
+          role="status"
+          className="mb-4 flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2.5 text-xs text-white/85"
+        >
+          <LoaderCircle size={14} className="animate-spin" />
+          Validando compatibilidade da foto com o álbum escolhido…
+        </div>
+      )}
+
+      {!validatingPhoto && photoValidation?.status === 'blocked' && (
+        <div
+          role="alert"
+          className="mb-4 rounded-2xl border border-red-400/40 bg-red-950/50 p-4 text-xs text-white"
+        >
+          <p className="font-semibold text-red-200">{photoValidation.title}</p>
+          <p className="mt-1 text-white/80">{photoValidation.message}</p>
+          {photoValidation.suggestion && (
+            <p className="mt-1 text-white/70">{photoValidation.suggestion}</p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-black hover:bg-white/90"
+            >
+              Enviar outra foto
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!validatingPhoto &&
+        photoValidation?.status === 'needs_confirmation' &&
+        !photoValidationConfirmed && (
+          <div
+            role="status"
+            className="mb-4 rounded-2xl border border-amber-400/40 bg-amber-950/40 p-4 text-xs text-white"
+          >
+            <p className="font-semibold text-amber-200">{photoValidation.title}</p>
+            <p className="mt-1 text-white/80">{photoValidation.message}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotoValidationConfirmed(true);
+                  setErrorMsg('');
+                }}
+                className="rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-black hover:bg-white/90"
+              >
+                Confirmar e continuar
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="rounded-full border border-white/25 px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/10"
+              >
+                Trocar foto
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* Dynamic Album Picker — synced live with Admin */}
           <div className="seas-album-bar" role="tablist" aria-label="Selecionar álbum pronto">
             {albums.map((album) => {
@@ -1979,9 +2235,11 @@ export function SeasonalStudioPanel({
                   aria-selected={active}
                   className={`seas-album-pill ${active ? 'is-active' : ''}`}
                   onClick={() => {
+                    clearPhotoIfIncompatible(album.subjectType);
                     setSelectedAlbumId(album.id);
                     setSubject(album.subjectType);
                     setPetFilter('all');
+                    setSelectedSceneIds([]);
                   }}
                 >
                   {album.subjectType === 'pet' ? (
@@ -2063,7 +2321,11 @@ export function SeasonalStudioPanel({
                         className={`seas-filter-chip ${natalFilter === f.id ? 'is-active' : ''}`}
                         onClick={() => {
                           setNatalFilter(f.id);
-                          if (f.id !== 'all') setSubject(f.id);
+                          if (f.id !== 'all') {
+                            clearPhotoIfIncompatible(f.id);
+                            setSubject(f.id);
+                            setSelectedSceneIds([]);
+                          }
                           showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
                         }}
                       >

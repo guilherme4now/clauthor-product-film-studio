@@ -16,6 +16,18 @@ export const generateAlbumImage = createServerFn({ method: 'POST' })
       const res = await createAlbumImage(data);
       if (res.ok) {
         await settleAiQuota(quota.reservation);
+        try {
+          const { createServiceClient } = await import('@/lib/backend/clients.server');
+          const admin = createServiceClient();
+          await admin.from('audit_logs').insert({
+            profile_id: context.userId,
+            actor_id: context.userId,
+            event: 'studio_photo_generated',
+            detail: `Foto de produto gerada${data.theme ? ` (${data.theme})` : ''} · -1 crédito de foto`,
+          });
+        } catch {
+          // non-blocking history log
+        }
       } else {
         await releaseAiQuota(quota.reservation);
       }

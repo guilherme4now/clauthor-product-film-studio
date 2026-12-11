@@ -38,7 +38,6 @@ import {
   Film,
   BookOpen,
   TrendingUp,
-  FileSignature,
 } from 'lucide-react';
 import {
   IconDialogue,
@@ -76,7 +75,6 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-  { label: 'Propostas', href: '/space?view=propostas', icon: FileSignature, comingSoon: true, badge: 'Em breve' },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack, comingSoon: true, badge: 'Em breve' },
   { label: 'Histórico', href: '/space?view=history', icon: History },

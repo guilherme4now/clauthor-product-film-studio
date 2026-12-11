@@ -2,10 +2,12 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { motion } from 'framer-motion';
 import {
+  ArrowDown,
   ArrowRight,
   Baby,
   Camera,
   Check,
+  LayoutGrid,
   Loader2,
   Package,
   PawPrint,
@@ -44,6 +46,11 @@ import {
 import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 import { ClayScrollTrack } from '@/components/landing/clay-motion';
 import { useI18n } from '@/lib/i18n/provider';
+import {
+  areStudioCategoriesCompatible,
+  type PhotoValidationResult,
+} from '@/lib/studio/photo-validation';
+import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
 
 const LazyQuickAccountModal = lazy(() =>
   import('@/components/auth/quick-account-modal').then((m) => ({
@@ -147,6 +154,7 @@ export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 export function StudioHero() {
   const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
+  const runPhotoValidation = useServerFn(validateStudioPhoto);
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>([]);
   const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(() => {
     const draft = loadOnboardingSession().albumDraft;
@@ -155,10 +163,19 @@ export function StudioHero() {
   const [photoDataUrl, setPhotoDataUrl] = useState<string>(
     () => loadOnboardingSession().albumDraft?.uploadedImageDataUrl || '',
   );
+  const [photoCategory, setPhotoCategory] = useState<AlbumSubjectType | null>(() => {
+    const t = loadOnboardingSession().albumDraft?.typeId;
+    return t === 'pet' || t === 'bebe' || t === 'homem' || t === 'mulher' || t === 'produto' || t === 'familia'
+      ? t
+      : null;
+  });
   const [photoMime, setPhotoMime] = useState<string>('image/jpeg');
   const [photoName, setPhotoName] = useState<string>(
     () => loadOnboardingSession().albumDraft?.uploadedImageName || '',
   );
+  const [photoValidation, setPhotoValidation] = useState<PhotoValidationResult | null>(null);
+  const [validatingPhoto, setValidatingPhoto] = useState(false);
+  const [photoValidationConfirmed, setPhotoValidationConfirmed] = useState(false);
   const [pickedScenes, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
     () => loadSharedAlbumSelection().selectedScenes,
   );
@@ -350,9 +367,26 @@ export function StudioHero() {
   const activeOption = expressOptions.find((o) => o.id === selectedId) ?? null;
 
   const handleSelectOption = (opt: ExpressOption) => {
+    const keepPhoto =
+      Boolean(photoDataUrl) && areStudioCategoriesCompatible(photoCategory, opt.subjectType);
     setSelectedId(opt.id);
     setUploadError('');
     setAutoSelectNotice('');
+    setPhotoValidation(null);
+    setPhotoValidationConfirmed(false);
+
+    if (!keepPhoto && photoDataUrl) {
+      setPhotoDataUrl('');
+      setPhotoName('');
+      setPhotoCategory(null);
+      saveSharedAlbumSelection({
+        albumId: opt.albumId,
+        selectedSceneIds: [],
+        selectedScenes: [],
+      });
+      setPickedScenes([]);
+    }
+
     emitGuidedAlbumSelection({
       albumId: opt.albumId,
       subjectType: opt.subjectType,
@@ -363,9 +397,9 @@ export function StudioHero() {
       stage: 'config',
       typeId: opt.subjectType,
       typeTitle: opt.label,
-      imageCount: pickedScenes.length || 15,
-      uploadedImageDataUrl: photoDataUrl || undefined,
-      uploadedImageName: photoName || undefined,
+      imageCount: keepPhoto ? pickedScenes.length || 15 : 15,
+      uploadedImageDataUrl: keepPhoto ? photoDataUrl : undefined,
+      uploadedImageName: keepPhoto ? photoName : undefined,
     });
     window.setTimeout(() => {
       uploadStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -499,8 +533,31 @@ export function StudioHero() {
       setPhotoDataUrl(compactUrl);
       setPhotoMime(resolvedMime);
       setPhotoName(resolvedName);
+      setPhotoCategory(activeOption?.subjectType ?? null);
+      setPhotoValidation(null);
+      setPhotoValidationConfirmed(false);
       // Persist immediately BEFORE login so photo is never lost or asked twice
       persistPhotoDraft(compactUrl, resolvedMime, resolvedName, activeOption);
+
+      if (activeOption) {
+        setValidatingPhoto(true);
+        void runPhotoValidation({
+          data: {
+            imageDataUrl: compactUrl,
+            targetCategory: activeOption.subjectType,
+          },
+        })
+          .then((res) => {
+            setPhotoValidation(res);
+          })
+          .catch(() => {
+            setPhotoValidation(null);
+          })
+          .finally(() => {
+            setValidatingPhoto(false);
+          });
+      }
+
       window.setTimeout(() => {
         generateStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 120);
@@ -511,6 +568,10 @@ export function StudioHero() {
     }
   };
 
+  const isPhotoBlocked = photoValidation?.status === 'blocked';
+  const needsPhotoConfirmation =
+    photoValidation?.status === 'needs_confirmation' && !photoValidationConfirmed;
+
   const persistExpressDraftAndRedirect = () => {
     if (!activeOption || !photoDataUrl) return;
     persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', activeOption);
@@ -520,6 +581,14 @@ export function StudioHero() {
 
   const handleGenerateClick = async () => {
     if (!activeOption || !photoDataUrl) return;
+    if (isPhotoBlocked) {
+      setUploadError(photoValidation?.message || 'Envie uma foto compatível com o álbum escolhido.');
+      return;
+    }
+    if (needsPhotoConfirmation) {
+      setUploadError('Confirme se a foto combina com o álbum ou envie outra imagem antes de gerar.');
+      return;
+    }
     // Always persist the full order (album + photo + selected scenes) BEFORE checking/opening login
     persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', activeOption);
     setPreparing(true);
@@ -543,11 +612,9 @@ export function StudioHero() {
       id="topo"
       className="relative overflow-x-clip bg-[#FAF9F6] pt-28 pb-20 text-[#111111] sm:pt-32 lg:pb-24"
     >
-      {activeOption && (() => {
+      {activeOption && pickedScenes.length === 0 && (() => {
         const next = !photoDataUrl
-          ? pickedScenes.length === 0
-            ? { href: '#galeria', step: '2', label: 'Escolha as imagens do álbum' }
-            : { href: '#etapa-sua-foto', step: '3', label: 'Envie a sua foto' }
+          ? { href: '#galeria', step: '2', label: 'Escolha as imagens do álbum' }
           : { href: '#etapa-sua-foto', step: '4', label: 'Gere o seu álbum' };
         return (
           <div className="fixed bottom-5 left-1/2 z-40 -translate-x-1/2">
@@ -748,13 +815,13 @@ export function StudioHero() {
             })}
           </div>
 
-          {/* ETAPA 1 — Friendly Confirmation Message & Next Step Guidance */}
-          {activeOption && (() => {
+          {/* ETAPA 1 — Friendly Confirmation Message & Next Step Guidance (hidden once photo is uploaded to reduce clutter) */}
+          {activeOption && !photoDataUrl && (() => {
             const conf = getAlbumConfirmationMessage(activeOption.subjectType, activeOption.label);
             return (
               <div
                 role="status"
-                className={`mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 sm:flex-row sm:items-center ${pickedScenes.length === 0 && !photoDataUrl ? 'guide-led' : ''}`}
+                className={`mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 sm:flex-row sm:items-center ${pickedScenes.length === 0 ? 'guide-led' : ''}`}
               >
                 <div className="space-y-1">
                   <p className="text-sm font-bold text-emerald-950 sm:text-base">
@@ -774,7 +841,7 @@ export function StudioHero() {
             );
           })()}
 
-          {/* ETAPA 3 — Personal Photo Upload (Gallery + Mobile Camera) */}
+          {/* ETAPA 3 & 4 — Photo Upload -> Unified Modern Review & Checkout */}
           {activeOption && (
             <motion.div
               id="etapa-sua-foto"
@@ -784,21 +851,6 @@ export function StudioHero() {
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               className="mt-8 scroll-mt-24 border-t border-[#E7E5DF] pt-7"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-5">
-                <div className="flex items-center gap-3.5">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#E5484D] font-mono text-xs font-semibold text-white">
-                    03
-                  </span>
-                  <div>
-                    <p className="text-base font-semibold text-[#111111] sm:text-lg">
-                      Agora envie uma foto sua para criarmos suas novas imagens!
-                    </p>
-                    <p className="text-xs text-[#52525B] sm:text-sm">{activeOption.uploadHint}</p>
-                  </div>
-                </div>
-                <span className="font-mono text-xs text-[#71717A]">JPG · PNG · WebP</span>
-              </div>
-
               <input
                 ref={fileInputRef}
                 type="file"
@@ -816,200 +868,369 @@ export function StudioHero() {
               />
 
               {!photoDataUrl ? (
-                <div className={`${pickedScenes.length > 0 ? 'guide-led' : ''} rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-10 text-center`}>
-                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#E7E5DF] bg-white text-[#111111] shadow-sm">
-                    {preparing ? (
-                      <Loader2 className="h-6 w-6 animate-spin" />
-                    ) : (
-                      <Camera className="h-6 w-6" />
-                    )}
-                  </span>
-                  <p className="mt-3 text-base font-semibold text-[#111111] sm:text-lg">
-                    {preparing ? copy.uploadPreparing : copy.uploadCta}
-                  </p>
-                  <p className="mt-1 text-xs text-[#52525B] sm:text-sm">{copy.uploadHint}</p>
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      disabled={preparing}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-xs font-bold text-white transition-colors hover:bg-black sm:text-sm"
-                    >
-                      Escolher da galeria
-                    </button>
-                    <button
-                      type="button"
-                      disabled={preparing}
-                      onClick={() => cameraInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-2 rounded-full border border-[#111111] bg-white px-6 py-3 text-xs font-bold text-[#111111] transition-colors hover:bg-[#FAF9F6] sm:text-sm"
-                    >
-                      <Camera className="h-4 w-4" /> Tirar foto agora
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div ref={generateStepRef} className="space-y-5">
-                  {/* Photo preview + change button */}
-                  <div className="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-4">
-                      <img
-                        src={photoDataUrl}
-                        alt="Foto enviada"
-                        className="h-20 w-20 shrink-0 rounded-2xl border border-[#E7E5DF] object-cover shadow-sm"
-                      />
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-5">
+                    <div className="flex items-center gap-3.5">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#E5484D] font-mono text-xs font-semibold text-white">
+                        03
+                      </span>
                       <div>
-                        <div className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-emerald-700">
-                          <Check className="h-4 w-4" /> Foto salva — não será preciso enviar novamente!
-                        </div>
-                        <p className="mt-0.5 text-sm font-semibold text-[#111111]">
-                          {photoName || 'Sua foto pessoal'} · {activeOption.label}
+                        <p className="text-base font-semibold text-[#111111] sm:text-lg">
+                          Agora envie uma foto sua para criarmos suas novas imagens!
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#52525B] underline underline-offset-4 hover:text-[#111111]"
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" /> {copy.changePhoto}
-                        </button>
+                        <p className="text-xs text-[#52525B] sm:text-sm">{activeOption.uploadHint}</p>
                       </div>
                     </div>
+                    <span className="font-mono text-xs text-[#71717A]">JPG · PNG · WebP</span>
                   </div>
 
-                  {/* OPÇÃO A (Manual) vs OPÇÃO B (Seleção Automática de 15 fotos) */}
-                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                    <div className="flex flex-col justify-between rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-4">
-                      <div>
-                        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
-                          Opção A · Manual
-                        </span>
-                        <h4 className="mt-1 text-sm font-bold text-[#111111]">
-                          Escolher as fotos manualmente
-                        </h4>
-                        <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-                          Explore a galeria abaixo e escolha individualmente cada cenário que você quer gerar ({pickedScenes.length}/15 selecionadas).
-                        </p>
-                      </div>
-                      <a
-                        href="#galeria"
-                        className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#111111] bg-white px-4 py-2.5 text-xs font-bold text-[#111111] transition-colors hover:bg-[#111111] hover:text-white"
-                      >
-                        Escolher imagens na galeria ↓
-                      </a>
-                    </div>
-
-                    <div className="guide-led flex flex-col justify-between rounded-2xl border border-[#E5484D]/35 bg-gradient-to-br from-[#FFF5F5] to-white p-4 shadow-sm">
-                      <div>
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#E5484D]">
-                          <Sparkles className="h-3 w-3" /> Opção B · Seleção Automática
-                        </span>
-                        <h4 className="mt-1 text-sm font-bold text-[#111111]">
-                          Quer deixar mais fácil? Nós selecionamos para você!
-                        </h4>
-                        <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-                          Com apenas um clique, nossa plataforma seleciona automaticamente 15 imagens do álbum escolhido, para você não precisar escolher uma por uma.
-                        </p>
-                        {autoSelectNotice && (
-                          <p className="mt-2 text-xs font-semibold text-emerald-700" role="status">
-                            {autoSelectNotice}
-                          </p>
-                        )}
-                      </div>
+                  <div className={`${pickedScenes.length > 0 ? 'guide-led' : ''} rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-10 text-center`}>
+                    <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#E7E5DF] bg-white text-[#111111] shadow-sm">
+                      {preparing ? (
+                        <Loader2 className="h-6 w-6 animate-spin" />
+                      ) : (
+                        <Camera className="h-6 w-6" />
+                      )}
+                    </span>
+                    <p className="mt-3 text-base font-semibold text-[#111111] sm:text-lg">
+                      {preparing ? copy.uploadPreparing : copy.uploadCta}
+                    </p>
+                    <p className="mt-1 text-xs text-[#52525B] sm:text-sm">{copy.uploadHint}</p>
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                       <button
                         type="button"
-                        onClick={handleAutoSelect15FromHero}
-                        className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-black"
+                        disabled={preparing}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center justify-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-xs font-bold text-white transition-colors hover:bg-black sm:text-sm"
                       >
-                        <Sparkles className="h-3.5 w-3.5 text-[#E5484D]" />
-                        SELECIONAR 15 FOTOS AUTOMATICAMENTE
+                        Escolher da galeria
+                      </button>
+                      <button
+                        type="button"
+                        disabled={preparing}
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="inline-flex items-center justify-center gap-2 rounded-full border border-[#111111] bg-white px-6 py-3 text-xs font-bold text-[#111111] transition-colors hover:bg-[#FAF9F6] sm:text-sm"
+                      >
+                        <Camera className="h-4 w-4" /> Tirar foto agora
                       </button>
                     </div>
                   </div>
-
-                  {/* ETAPA 4 — Resumo antes do pagamento */}
-                  <div className="rounded-[24px] border border-[#111111]/15 bg-[#FAF9F6] p-5 sm:p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E5DF] pb-4">
+                </>
+              ) : (
+                <div ref={generateStepRef} className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+                  {/* LEFT COLUMN — Clean Scene Selection Mode */}
+                  <div className="space-y-4 lg:col-span-7">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#E5484D]">
-                          Etapa 4 · Resumo do pedido
-                        </span>
-                        <h3 className="mt-1 text-base font-bold text-[#111111] sm:text-lg">
-                          Está quase pronto! Confira suas escolhas e vamos gerar suas fotos.
+                        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#71717A]">
+                          Escolha das cenas
+                        </p>
+                        <h3 className="mt-0.5 font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl">
+                          Como prefere montar seu álbum?
                         </h3>
                       </div>
-                      <div className="text-right">
-                        <span className="block text-[11px] text-[#71717A]">Valor total do álbum</span>
-                        <strong className="text-lg font-extrabold text-[#111111]">
-                          R$ {SINGLE_ALBUM_OFFER.priceBrl.toFixed(2).replace('.', ',')}
-                        </strong>
-                        <span className="block text-[11px] text-emerald-700">1ª prévia grátis · Pix ou até 5x</span>
-                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                          pickedScenes.length > 0
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-[#F4F3EE] text-[#52525B]'
+                        }`}
+                      >
+                        {pickedScenes.length > 0 && <Check className="h-3.5 w-3.5" strokeWidth={2.5} />}
+                        {pickedScenes.length > 0
+                          ? `${pickedScenes.length} de ${MAX_SELECTED_ALBUM_SCENES} selecionadas`
+                          : `${MAX_SELECTED_ALBUM_SCENES} cenas inclusas`}
+                      </span>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                      <div className="rounded-xl border border-[#E7E5DF] bg-white p-3">
-                        <span className="text-[11px] font-medium text-[#71717A]">Álbum escolhido</span>
-                        <p className="mt-0.5 text-sm font-bold text-[#111111]">{activeOption.label}</p>
-                        <p className="text-xs text-[#52525B]">{activeOption.subtitle}</p>
-                      </div>
-                      <div className="flex items-center gap-3 rounded-xl border border-[#E7E5DF] bg-white p-3">
-                        <img
-                          src={photoDataUrl}
-                          alt="Sua foto"
-                          className="h-11 w-11 shrink-0 rounded-lg object-cover"
-                        />
-                        <div className="min-w-0">
-                          <span className="text-[11px] font-medium text-[#71717A]">Sua fotografia</span>
-                          <p className="truncate text-xs font-bold text-[#111111]">
-                            {photoName || 'Foto carregada'}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {/* Recommended: 1-Click Automatic Selection */}
+                      <button
+                        type="button"
+                        onClick={handleAutoSelect15FromHero}
+                        className={`group relative flex flex-col justify-between rounded-[20px] border p-5 text-left transition-all duration-200 ${
+                          pickedScenes.length > 0 && Boolean(autoSelectNotice)
+                            ? 'border-[#111111] bg-[#FAF9F6] ring-1 ring-[#111111]'
+                            : 'border-[#E7E5DF] bg-white hover:border-[#111111]/40 hover:bg-[#FAF9F6]/60 hover:shadow-sm'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#111111] text-white">
+                              <Sparkles className="h-4 w-4 text-[#E5484D]" />
+                            </span>
+                            <span className="rounded-full bg-[#FFF1F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#E5484D]">
+                              Mais rápido
+                            </span>
+                          </div>
+                          <h4 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-[#111111]">
+                            Seleção automática
+                          </h4>
+                          <p className="mt-1 text-[13px] leading-relaxed text-[#52525B]">
+                            Selecionamos as 15 melhores cenas do álbum em 1 clique.
                           </p>
                         </div>
-                      </div>
-                      <div className="rounded-xl border border-[#E7E5DF] bg-white p-3">
-                        <span className="text-[11px] font-medium text-[#71717A]">Imagens do álbum</span>
-                        <p className="mt-0.5 text-sm font-bold text-[#111111]">
-                          {pickedScenes.length > 0
-                            ? `${pickedScenes.length} imagens selecionadas`
-                            : '15 imagens do álbum'}
-                        </p>
-                        {pickedScenes.length > 0 && (
-                          <div className="mt-1.5 flex -space-x-1.5">
-                            {pickedScenes.slice(0, 5).map((s) => (
+
+                        <div className="mt-4 flex items-center justify-between border-t border-[#ECEAE4] pt-3.5 text-xs font-semibold text-[#111111]">
+                          <span>
+                            {pickedScenes.length > 0 && autoSelectNotice
+                              ? '15 cenas selecionadas'
+                              : 'Selecionar 15 cenas'}
+                          </span>
+                          {pickedScenes.length > 0 && autoSelectNotice ? (
+                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white">
+                              <Check className="h-3 w-3" strokeWidth={3} />
+                            </span>
+                          ) : (
+                            <ArrowRight className="h-3.5 w-3.5 text-[#71717A] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[#111111]" />
+                          )}
+                        </div>
+                      </button>
+
+                      {/* Manual Selection in Gallery */}
+                      <a
+                        href="#galeria"
+                        className="group flex flex-col justify-between rounded-[20px] border border-[#E7E5DF] bg-white p-5 text-left transition-all duration-200 hover:border-[#111111]/40 hover:bg-[#FAF9F6]/60 hover:shadow-sm"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E7E5DF] bg-[#FAF9F6] text-[#111111]">
+                              <LayoutGrid className="h-4 w-4" />
+                            </span>
+                            <span className="font-mono text-[11px] font-medium text-[#71717A]">
+                              {pickedScenes.length}/{MAX_SELECTED_ALBUM_SCENES}
+                            </span>
+                          </div>
+                          <h4 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-[#111111]">
+                            Escolher na galeria
+                          </h4>
+                          <p className="mt-1 text-[13px] leading-relaxed text-[#52525B]">
+                            Navegue pelos cenários abaixo e escolha um por um.
+                          </p>
+                        </div>
+
+                        <div className="mt-4 flex items-center justify-between border-t border-[#ECEAE4] pt-3.5 text-xs font-semibold text-[#111111]">
+                          <span>Explorar galeria</span>
+                          <ArrowDown className="h-3.5 w-3.5 text-[#71717A] transition-transform duration-200 group-hover:translate-y-0.5 group-hover:text-[#111111]" />
+                        </div>
+                      </a>
+                    </div>
+
+                    {/* Visual confirmation strip when scenes are picked, or calm auto-curate reassurance */}
+                    {pickedScenes.length > 0 ? (
+                      <div
+                        role="status"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] px-4 py-3"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="flex -space-x-2">
+                            {pickedScenes.slice(0, 6).map((s) => (
                               <img
                                 key={s.id}
                                 src={s.src}
                                 alt={s.title}
-                                className="h-6 w-6 rounded-md border border-white object-cover"
+                                className="h-9 w-8 rounded-lg border-2 border-white object-cover object-top shadow-xs"
                               />
                             ))}
-                            {pickedScenes.length > 5 && (
-                              <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white bg-[#111111] text-[9px] font-bold text-white">
-                                +{pickedScenes.length - 5}
+                            {pickedScenes.length > 6 && (
+                              <span className="inline-flex h-9 w-8 items-center justify-center rounded-lg border-2 border-white bg-[#111111] font-mono text-[10px] font-bold text-white">
+                                +{pickedScenes.length - 6}
                               </span>
                             )}
                           </div>
-                        )}
+                          <p className="text-xs font-medium text-[#111111]">
+                            {pickedScenes.length} {pickedScenes.length === 1 ? 'cena pronta' : 'cenas prontas'} para gerar
+                          </p>
+                        </div>
+                        <a
+                          href="#galeria"
+                          className="text-xs font-semibold text-[#52525B] underline underline-offset-4 transition-colors hover:text-[#111111]"
+                        >
+                          Personalizar
+                        </a>
                       </div>
+                    ) : (
+                      <p className="text-xs leading-relaxed text-[#71717A]">
+                        Pode clicar direto em <strong className="font-medium text-[#111111]">{copy.generateCta}</strong> se preferir — selecionamos automaticamente as 15 melhores cenas do álbum {activeOption.label}.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* RIGHT COLUMN — Clean Single-Surface Editorial Order Summary */}
+                  <div className="rounded-[24px] border border-[#E7E5DF] bg-[#FAF9F6] p-5 sm:p-6 lg:col-span-5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#71717A]">
+                        Resumo do pedido
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <Check className="h-3 w-3" strokeWidth={2.5} /> Tudo pronto
+                      </span>
                     </div>
 
-                    <div className="mt-5 flex flex-col items-center justify-between gap-3 sm:flex-row">
-                      <p className="text-xs text-[#52525B]">
-                        Se você ainda não estiver logado, pediremos apenas login rápido — <strong>todo o seu pedido fica salvo</strong>.
-                      </p>
+                    {/* Unified Photo + Album Row (zero duplication) */}
+                    <div className="mt-4 flex items-center justify-between gap-3 border-b border-[#E7E5DF] pb-4">
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <div className="relative shrink-0">
+                          <img
+                            src={photoDataUrl}
+                            alt="Sua foto enviada"
+                            title={photoName || 'Sua foto'}
+                            className="h-14 w-14 rounded-2xl border border-[#E7E5DF] object-cover shadow-xs"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-[#FAF9F6]"
+                          >
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-[15px] font-semibold text-[#111111]">
+                            {activeOption.label}
+                          </p>
+                          <p className="truncate text-xs text-[#52525B]">
+                            {activeOption.subtitle} · Foto salva
+                          </p>
+                        </div>
+                      </div>
                       <button
                         type="button"
-                        disabled={preparing}
-                        onClick={() => void handleGenerateClick()}
-                        className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-8 py-4 text-sm font-semibold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-black disabled:opacity-60 sm:w-auto sm:shrink-0 sm:text-[15px]"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E7E5DF] bg-white px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors hover:border-[#111111]/30 hover:text-[#111111]"
                       >
-                        {preparing ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Sparkles className="h-4 w-4 text-[#E5484D]" />
-                        )}
-                        {copy.generateCta}
-                        <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+                        <RefreshCw className="h-3 w-3" /> Trocar
                       </button>
                     </div>
+
+                    {/* Clean Hairline Details */}
+                    <dl className="mt-4 space-y-2.5 text-xs sm:text-[13px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-[#52525B]">Cenários</dt>
+                        <dd className="font-semibold text-[#111111]">
+                          {pickedScenes.length > 0
+                            ? `${pickedScenes.length} selecionadas`
+                            : '15 cenas (seleção automática)'}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-[#52525B]">1ª prévia</dt>
+                        <dd className="font-semibold text-emerald-700">Grátis</dd>
+                      </div>
+                    </dl>
+
+                    <div className="mt-4 flex items-baseline justify-between border-t border-[#E7E5DF] pt-4">
+                      <div>
+                        <span className="block text-xs font-medium text-[#52525B]">Álbum completo</span>
+                        <span className="text-[11px] text-[#71717A]">Pix ou até 5x · sem mensalidade</span>
+                      </div>
+                      <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold tracking-[-0.03em] text-[#111111]">
+                        R$ {SINGLE_ALBUM_OFFER.priceBrl.toFixed(2).replace('.', ',')}
+                      </strong>
+                    </div>
+
+                    {validatingPhoto && (
+                      <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E7E5DF] bg-white px-3.5 py-2.5 text-xs text-[#52525B]">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#111111]" />
+                        Verificando compatibilidade da foto com o álbum…
+                      </div>
+                    )}
+
+                    {!validatingPhoto && isPhotoBlocked && photoValidation && (
+                      <div
+                        role="alert"
+                        className="mt-4 rounded-xl border border-[#E5484D]/35 bg-[#FFF5F5] p-3.5 text-xs text-[#111111]"
+                      >
+                        <p className="font-semibold text-[#B91C1C]">{photoValidation.title}</p>
+                        <p className="mt-1 leading-relaxed text-[#52525B]">{photoValidation.message}</p>
+                        {photoValidation.suggestion && (
+                          <p className="mt-1 leading-relaxed text-[#52525B]">{photoValidation.suggestion}</p>
+                        )}
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="rounded-full bg-[#111111] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-black"
+                          >
+                            Enviar outra foto
+                          </button>
+                          {photoValidation.suggestedCategory &&
+                            (() => {
+                              const suggestedOpt = expressOptions.find(
+                                (o) => o.subjectType === photoValidation.suggestedCategory,
+                              );
+                              if (!suggestedOpt) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPhotoCategory(suggestedOpt.subjectType);
+                                    setSelectedId(suggestedOpt.id);
+                                    setPhotoValidation(null);
+                                    setUploadError('');
+                                    persistPhotoDraft(
+                                      photoDataUrl,
+                                      photoMime,
+                                      photoName || 'foto-cliente.jpg',
+                                      suggestedOpt,
+                                    );
+                                  }}
+                                  className="rounded-full border border-[#111111]/25 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#111111] hover:bg-[#FAF9F6]"
+                                >
+                                  Usar álbum {suggestedOpt.label}
+                                </button>
+                              );
+                            })()}
+                        </div>
+                      </div>
+                    )}
+
+                    {!validatingPhoto && needsPhotoConfirmation && photoValidation && (
+                      <div
+                        role="status"
+                        className="mt-4 rounded-xl border border-amber-300 bg-amber-50/80 p-3.5 text-xs text-amber-950"
+                      >
+                        <p className="font-semibold">{photoValidation.title}</p>
+                        <p className="mt-1 leading-relaxed text-amber-900/90">{photoValidation.message}</p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPhotoValidationConfirmed(true);
+                              setUploadError('');
+                            }}
+                            className="rounded-full bg-[#111111] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-black"
+                          >
+                            Confirmar e continuar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="rounded-full border border-amber-400 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-amber-950 hover:bg-amber-50"
+                          >
+                            Trocar foto
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={preparing || validatingPhoto || isPhotoBlocked || needsPhotoConfirmation}
+                      onClick={() => void handleGenerateClick()}
+                      className="group mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-6 py-4 text-sm font-semibold text-white shadow-[0_12px_28px_-12px_rgba(17,17,17,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-black disabled:cursor-not-allowed disabled:opacity-50 sm:text-[15px]"
+                    >
+                      {preparing || validatingPhoto ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-4 w-4 text-[#E5484D]" />
+                      )}
+                      {copy.generateCta}
+                      <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                    </button>
+
+                    <p className="mt-3 text-center text-[11px] leading-relaxed text-[#71717A]">
+                      Login rápido na próxima etapa — seu pedido fica salvo.
+                    </p>
                   </div>
                 </div>
               )}

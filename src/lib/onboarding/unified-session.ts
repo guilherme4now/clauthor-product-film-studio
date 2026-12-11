@@ -24,6 +24,7 @@ export interface StudioAlbumDraftSnapshot {
   prompt?: string;
   uploadedImageDataUrl?: string;
   uploadedImageName?: string;
+  ownerUserId?: string;
   generatedImages?: Array<{ id: string; title: string; url: string }>;
   updatedAt: string;
 }

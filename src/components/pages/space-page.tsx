@@ -2169,6 +2169,35 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
+                    {/* Novidade · Em breve — Propostas & Contratos acima do Álbum */}
+                    <div
+                      className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left opacity-80"
+                      aria-disabled="true"
+                      title="Propostas & Contratos · Novidade em breve"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/85">
+                          <FileSignature size={17} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-[#E5484D]/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#F87171]">
+                              Novidade · Em breve
+                            </span>
+                            <strong className="truncate text-[13.5px] font-semibold text-white">
+                              Propostas &amp; Contratos
+                            </strong>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-white/60">
+                            Crie propostas comerciais com contrato, assinatura digital e Pix direto.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-white/65">
+                        <Clock size={12} aria-hidden="true" /> Em breve
+                      </span>
+                    </div>
+
                     {/* Playful Visual Album Showcase — real photo fans that open smoothly on hover */}
                     <div className="ms-visual-studio-grid" role="group" aria-label="Álbuns visuais em destaque">
                       <button
@@ -3173,14 +3202,6 @@ function SpaceContent() {
         >
           <Home size={19} />
           <span>Chat</span>
-        </button>
-        <button
-          type="button"
-          className={`cl-mobile-dock-item${view === 'propostas' ? ' is-active' : ''}`}
-          onClick={() => setView('propostas')}
-        >
-          <FileSignature size={19} />
-          <span>Propostas</span>
         </button>
         <button
           type="button"

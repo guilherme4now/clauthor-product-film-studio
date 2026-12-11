@@ -33,6 +33,8 @@ const sceneSwapSchema = z.object({
   outputFormat: z.enum(['reels', 'stories', 'feed-4-5', 'feed-1-1']).optional(),
   customNote: z.string().max(300).optional(),
   originUrl: z.string().url(),
+  confirmedCategoryOverride: z.boolean().optional(),
+  skipPhotoValidation: z.boolean().optional(),
 });
 
 const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet', string> = {
@@ -142,6 +144,45 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => sceneSwapSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const serverSceneMetaEarly = data.sceneId ? SERVER_BUILTIN_SCENE_PROMPTS.get(data.sceneId) : undefined;
+    const validCategoriesEarly = ['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet'] as const;
+    const targetCategoryForValidation =
+      serverSceneMetaEarly?.subjectType &&
+      (validCategoriesEarly as readonly string[]).includes(serverSceneMetaEarly.subjectType)
+        ? (serverSceneMetaEarly.subjectType as (typeof validCategoriesEarly)[number])
+        : data.subjectCategory;
+
+    if (!data.skipPhotoValidation) {
+      const earlyMime = normalizeImageMime(data.subjectMimeType, 'subject');
+      const earlyDataUrl = data.subjectImageBase64.startsWith('data:image/')
+        ? data.subjectImageBase64
+        : `data:${earlyMime};base64,${data.subjectImageBase64}`;
+      const { classifyAndValidateStudioPhoto } = await import(
+        '@/lib/studio/photo-validation.functions'
+      );
+      const validation = await classifyAndValidateStudioPhoto({
+        imageDataUrl: earlyDataUrl,
+        targetCategory: targetCategoryForValidation,
+        rateKey: context.userId,
+      });
+      if (validation.status === 'blocked') {
+        return {
+          ok: false as const,
+          code: 'incompatible_photo' as const,
+          notConfigured: false,
+          message: `${validation.message} ${validation.suggestion ?? ''}`.trim(),
+        };
+      }
+      if (validation.status === 'needs_confirmation' && !data.confirmedCategoryOverride) {
+        return {
+          ok: false as const,
+          code: 'photo_needs_confirmation' as const,
+          notConfigured: false,
+          message: `${validation.message} ${validation.suggestion ?? ''}`.trim(),
+        };
+      }
+    }
+
     const quota = await acquireAiQuota(context.userId, 'scene_swap');
     if (!quota.ok) {
       return {
@@ -354,6 +395,17 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     if (result.ok) {
       settled = true;
       await settleAiQuota(quota.reservation);
+      try {
+        const adminLog = createServiceClient();
+        await adminLog.from('audit_logs').insert({
+          profile_id: context.userId,
+          actor_id: context.userId,
+          event: 'studio_photo_generated',
+          detail: `${data.sceneTitle} (${effectiveCategory}) · -1 crédito de foto`,
+        });
+      } catch {
+        // non-blocking history log
+      }
       return {
         ok: true as const,
         imageDataUrl: result.imageDataUrl,

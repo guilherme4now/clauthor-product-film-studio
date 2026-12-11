@@ -519,73 +519,24 @@ async function creditApprovedMercadoPagoPayment(
   userId: string,
   paymentId: string,
   postsCountRaw?: number | string,
+  source: "active_check" | "popup_card" = "active_check",
 ): Promise<void> {
-  const detailKey = `mp:${paymentId}`;
-  const { data: dup } = await admin
-    .from("subscription_events")
-    .select("id")
-    .eq("event", "mercadopago_pix_album_paid")
-    .eq("detail", detailKey)
-    .maybeSingle();
-
-  if (dup) return;
-
-  const postsCount = Math.max(
-    SINGLE_ALBUM_OFFER.postsCount,
-    Number(postsCountRaw ?? SINGLE_ALBUM_OFFER.postsCount) || SINGLE_ALBUM_OFFER.postsCount,
+  const { creditApprovedMercadoPagoPaymentOnce } = await import(
+    "@/lib/billing/mercadopago-credit.server"
   );
-  const tokensToCredit = postsCount * TOKENS_PER_ALBUM_PHOTO;
-  const { data: profile } = await admin
-    .from("company_profiles")
-    .select("full_name, tokens_limit, tokens_used")
-    .eq("id", userId)
-    .maybeSingle();
-  const baseTokens = Math.max(
-    Number(profile?.tokens_limit ?? 0),
-    Number(profile?.tokens_used ?? 0),
-  );
-
-  await admin
-    .from("company_profiles")
-    .update({
-      tokens_limit: baseTokens + tokensToCredit,
-      subscription_status: "active",
-      payment_provider: "mercadopago",
-    })
-    .eq("id", userId);
-  invalidateSubscriptionStatusCache(userId);
-
-  await upsertPaymentLedgerRecord({
-    provider: "mercadopago",
-    externalId: paymentId,
+  await creditApprovedMercadoPagoPaymentOnce({
+    admin,
     userId,
-    userName: (profile as { full_name?: string | null } | null)?.full_name ?? undefined,
-    amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
-    totalPaidBrl: SINGLE_ALBUM_OFFER.priceBrl,
-    paymentMethod: "Mercado Pago",
-    installments: 1,
-    status: "approved",
-    historyDetail: "Pagamento confirmado via verificação ativa",
-  });
-
-  await admin.from("subscription_events").insert({
-    profile_id: userId,
-    actor_id: userId,
-    event: "mercadopago_pix_album_paid",
-    detail: detailKey,
-  });
-
-  await admin.from("audit_logs").insert({
-    profile_id: userId,
-    actor_id: userId,
-    event: "mercadopago_pix_album_paid",
-    detail: `Pagamento Mercado Pago aprovado via verificação ativa (${detailKey}): +${postsCount} fotos limpas liberadas.`,
+    paymentId,
+    postsCountRaw,
+    source,
   });
 }
 
 /**
  * Polls Mercado Pago / Supabase for Pix or Credit Card payment approval and idempotently credits
  * the 15-post album immediately on approval (even if webhook delivery is delayed).
+ * Never trusts browser state or previous subscription_status when verifying a specific paymentId.
  */
 export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -636,6 +587,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                   userId,
                   data.paymentId,
                   payment.metadata?.posts_count,
+                  "active_check",
                 );
                 return { ok: true as const, paid: true, status: "approved" };
               }
@@ -646,9 +598,11 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
               };
             }
           } catch {
-            // fall through to profile check
+            // Do not falsely approve on network error when verifying a specific paymentId
           }
         }
+
+        return { ok: true as const, paid: false, status: "pending" };
       } else if (mpToken && data.albumId) {
         // Checkout Pro preference ID: search for approved payment matching this user + album
         try {
@@ -675,23 +629,31 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                 userId,
                 String(matched.id),
                 matched.metadata?.posts_count,
+                "active_check",
               );
               return { ok: true as const, paid: true, status: "approved" };
             }
           }
         } catch {
-          // fall through to profile check
+          // Do not falsely approve on network error
         }
+        return { ok: true as const, paid: false, status: "pending" };
       }
     }
 
     const { data: profileRow } = await admin
       .from("company_profiles")
-      .select("subscription_status")
+      .select("subscription_status, tokens_limit, tokens_used")
       .eq("id", userId)
       .maybeSingle();
 
-    const paid = String(profileRow?.subscription_status ?? "").toLowerCase() === "active";
+    const remainingTokens = Math.max(
+      0,
+      Number(profileRow?.tokens_limit ?? 0) - Number(profileRow?.tokens_used ?? 0),
+    );
+    const paid =
+      String(profileRow?.subscription_status ?? "").toLowerCase() === "active" &&
+      remainingTokens >= TOKENS_PER_ALBUM_PHOTO;
     return { ok: true as const, paid, status: paid ? "approved" : "pending" };
   });
 

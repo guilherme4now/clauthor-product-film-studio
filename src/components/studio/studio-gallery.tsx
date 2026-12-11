@@ -335,38 +335,49 @@ export function StudioGallery() {
             <p className="mt-2 text-xs text-[#52525B]">
               {pickedIds.length === 0
                 ? 'Toque nas imagens abaixo para selecionar ou desmarcar. Você está cada vez mais perto de gerar suas fotos!'
-                : 'Ótimo! Suas imagens estão selecionadas. Agora falta apenas sua foto!'}
+                : hasSavedPhoto
+                  ? 'Tudo pronto! Suas imagens e sua foto estão salvas — confira o resumo acima para gerar.'
+                  : 'Ótimo! Suas imagens estão selecionadas. Agora falta apenas sua foto!'}
             </p>
           </div>
         </div>
 
-        {/* OPÇÃO B — Highlighted 1-Click Automatic Selection Card (user-consented only) */}
-        <div className="mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-[#E5484D]/30 bg-gradient-to-r from-[#FFF5F5] via-white to-[#FAF9F6] p-5 shadow-sm sm:flex-row sm:items-center">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#E5484D]">
-              <Sparkles className="h-3.5 w-3.5" /> Opção rápida · 1 clique
+        {/* 1-Click Automatic Selection Bar (hidden once 15/15 scenes are already selected) */}
+        {pickedIds.length < MAX_SELECTED_ALBUM_SCENES && (
+          <div className="mt-6 flex flex-col justify-between gap-4 rounded-[20px] border border-[#E7E5DF] bg-[#FAF9F6] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
+            <div className="flex items-start gap-3.5">
+              <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#111111] text-white">
+                <Sparkles className="h-4 w-4 text-[#E5484D]" />
+              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[#111111] sm:text-[15px]">
+                    Prefere mais rapidez? Selecionamos 15 cenas para você
+                  </h3>
+                  <span className="rounded-full bg-[#FFF1F1] px-2 py-0.5 text-[11px] font-semibold text-[#E5484D]">
+                    1 clique
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-[#52525B] sm:text-[13px]">
+                  Você pode visualizar, remover ou trocar qualquer imagem depois.
+                </p>
+                {autoSelectNotice && (
+                  <p className="mt-1.5 text-xs font-semibold text-emerald-700" role="status">
+                    {autoSelectNotice}
+                  </p>
+                )}
+              </div>
             </div>
-            <h3 className="mt-2 text-base font-bold text-[#111111] sm:text-lg">
-              Quer deixar mais fácil? Nós selecionamos para você!
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-[#52525B] sm:text-sm">
-              Com apenas um clique, nossa plataforma seleciona automaticamente 15 imagens do álbum escolhido, para você não precisar escolher uma por uma.
-            </p>
-            {autoSelectNotice && (
-              <p className="mt-2 text-xs font-semibold text-emerald-700" role="status">
-                {autoSelectNotice}
-              </p>
-            )}
+            <button
+              type="button"
+              onClick={handleAutoSelect15}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-3 text-xs font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-black sm:text-[13px]"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#E5484D]" />
+              Selecionar 15 cenas automaticamente
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleAutoSelect15}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-6 py-3.5 text-xs font-bold tracking-wide text-white shadow-md transition-all hover:-translate-y-0.5 hover:bg-black sm:text-[13px]"
-          >
-            <Sparkles className="h-4 w-4 text-[#E5484D]" />
-            SELECIONAR 15 FOTOS AUTOMATICAMENTE
-          </button>
-        </div>
+        )}
 
         {/* Selected images preview strip — user can inspect, remove or replace any auto/manual pick */}
         {pickedScenes.length > 0 && (

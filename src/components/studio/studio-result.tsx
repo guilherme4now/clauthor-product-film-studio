@@ -152,7 +152,9 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
       let dataUrl: string;
       try { dataUrl = await productToDataUrl(productFile); } catch { setGenError('Não consegui ler a foto do produto.'); return; }
       const count = baseImages.length;
+      let stoppedForQuota = false;
       const runOne = async (i: number) => {
+        if (stoppedForQuota) return;
         try {
           const res = await generateAlbumImage({ data: {
             productImage: dataUrl, sceneIndex: i, sceneCount: count,
@@ -160,8 +162,26 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
             sceneHint: draft.concept?.pieces[i]?.title?.slice(0, 400) || undefined,
           } });
           if (cancelled) return;
-          if (res.ok) setScenes((p) => p.map((s, j) => (j === i ? { status: 'done', src: res.image } : s)));
-          else { setScenes((p) => p.map((s, j) => (j === i ? { status: 'error' } : s))); setGenError(res.error); }
+          if (res.ok) {
+            setScenes((p) => p.map((s, j) => (j === i ? { status: 'done', src: res.image } : s)));
+            try {
+              const { saveCreativeItem } = await import('@/lib/brand-kit-store');
+              saveCreativeItem({
+                kind: 'scene',
+                title: draft.concept?.pieces[i]?.title || `Produto · Cena ${i + 1}`,
+                subtitle: theme?.name ? `Produto · ${theme.name}` : 'Estúdio de Produtos',
+                caption: draft.instruction || draft.concept?.pieces[i]?.title || 'Foto de produto gerada no Estúdio Clauthor',
+              });
+            } catch {
+              // ignore storage quota errors
+            }
+          } else {
+            setScenes((p) => p.map((s, j) => (j === i ? { status: 'error' } : s)));
+            setGenError(res.error);
+            if (/acabaram|tokens|créditos|assinatura/i.test(res.error)) {
+              stoppedForQuota = true;
+            }
+          }
         } catch {
           if (cancelled) return;
           setScenes((p) => p.map((s, j) => (j === i ? { status: 'error' } : s)));
@@ -169,7 +189,7 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
         }
       };
       for (let i = 0; i < count; i += 2) {
-        if (cancelled) return;
+        if (cancelled || stoppedForQuota) return;
         await Promise.all([runOne(i), i + 1 < count ? runOne(i + 1) : Promise.resolve()]);
       }
     })();

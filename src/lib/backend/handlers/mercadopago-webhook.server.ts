@@ -168,55 +168,29 @@ export async function handler(req: Request): Promise<Response> {
     return Response.json({ received: true, status: normalizedStatus }, { status: 200 });
   }
 
-  const detailKey = `mp:${paymentId}`;
+  const { creditApprovedMercadoPagoPaymentOnce } = await import(
+    "@/lib/billing/mercadopago-credit.server"
+  );
+  const creditRes = await creditApprovedMercadoPagoPaymentOnce({
+    admin,
+    userId,
+    paymentId,
+    postsCountRaw: payment.metadata?.posts_count,
+    methodLabel,
+    installments,
+    totalPaidBrl,
+    source: "webhook",
+    userName: payerName,
+    userEmail: payment.payer?.email,
+    albumId,
+  });
 
-  // Strict idempotency check
-  const { data: existing } = await admin
-    .from("subscription_events")
-    .select("id")
-    .eq("event", "mercadopago_pix_album_paid")
-    .eq("detail", detailKey)
-    .maybeSingle();
-
-  if (existing) {
+  if (creditRes.duplicate) {
     return Response.json({ received: true, duplicate: true }, { status: 200 });
   }
 
-  const postsCount = Math.max(
-    SINGLE_ALBUM_OFFER.postsCount,
-    Number(payment.metadata?.posts_count ?? SINGLE_ALBUM_OFFER.postsCount) || SINGLE_ALBUM_OFFER.postsCount,
+  return Response.json(
+    { received: true, credited: creditRes.credited, postsCount: creditRes.postsCount },
+    { status: 200 },
   );
-  const tokensToCredit = postsCount * TOKENS_PER_ALBUM_PHOTO;
-
-  const baseTokens = Math.max(
-    Number((profileInfo as { tokens_limit?: number } | null)?.tokens_limit ?? 0),
-    Number((profileInfo as { tokens_used?: number } | null)?.tokens_used ?? 0),
-  );
-  const nextLimit = baseTokens + tokensToCredit;
-
-  await admin
-    .from("company_profiles")
-    .update({
-      tokens_limit: nextLimit,
-      subscription_status: "active",
-      payment_provider: "mercadopago",
-    })
-    .eq("id", userId);
-  invalidateSubscriptionStatusCache(userId);
-
-  await admin.from("subscription_events").insert({
-    profile_id: userId,
-    actor_id: userId,
-    event: "mercadopago_pix_album_paid",
-    detail: detailKey,
-  });
-
-  await admin.from("audit_logs").insert({
-    profile_id: userId,
-    actor_id: userId,
-    event: "mercadopago_pix_album_paid",
-    detail: `Pagamento aprovado (${methodLabel} · ${installments}x · R$ ${totalPaidBrl.toFixed(2)} · ${detailKey}): +${postsCount} fotos limpas (${tokensToCredit.toLocaleString("pt-BR")} tokens).`,
-  });
-
-  return Response.json({ received: true, credited: true, postsCount }, { status: 200 });
 }
