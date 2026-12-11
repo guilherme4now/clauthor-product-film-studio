@@ -3461,3 +3461,16 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 
 
 
+
+/* Guided album flow: animated LED tracing the border of the card the user must act on now */
+@property --guide-led-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+.guide-led { position: relative; isolation: isolate; }
+.guide-led::before {
+  content: ''; position: absolute; inset: -2px; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 1;
+  background: conic-gradient(from var(--guide-led-angle), transparent 0deg, transparent 260deg, rgba(229,72,77,0.25) 300deg, #E5484D 345deg, #ffb3b5 358deg, transparent 360deg);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: guide-led-spin 2.6s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(229,72,77,0.65));
+}
+@keyframes guide-led-spin { to { --guide-led-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .guide-led::before { animation: none; background: rgba(229,72,77,0.7); } }

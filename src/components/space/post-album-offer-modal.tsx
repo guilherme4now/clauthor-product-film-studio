@@ -103,7 +103,8 @@ function formatBrl(value: number): string {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-function resolveQrImageSrc(qrCodeBase64?: string, pixCode?: string, fallbackToUrl?: boolean): string | null {
+function resolveQrImageSrc(localQr: string | null, qrCodeBase64?: string, pixCode?: string, fallbackToUrl?: boolean): string | null {
+  if (localQr) return localQr;
   if (!fallbackToUrl && qrCodeBase64 && qrCodeBase64.trim().length > 20) {
     const clean = qrCodeBase64.trim();
     if (clean.startsWith("data:image/")) return clean;
@@ -166,6 +167,19 @@ export function PostAlbumOfferModal({
   } | null>(null);
   const [qrImgFallback, setQrImgFallback] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
+  const [localQr, setLocalQr] = useState<string | null>(null);
+  // Draw the QR locally from the Pix "copia e cola" code so it never depends on an external image service
+  useEffect(() => {
+    const code = pixFeedback?.pixCode?.trim();
+    setLocalQr(null);
+    if (!code) return;
+    let active = true;
+    void import('qrcode')
+      .then((m) => m.toDataURL(code, { width: 480, margin: 1, errorCorrectionLevel: 'M' }))
+      .then((url) => { if (active) setLocalQr(url); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [pixFeedback?.pixCode]);
 
   const isPixQrReady =
     pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
@@ -274,7 +288,7 @@ export function PostAlbumOfferModal({
   if (!open) return null;
 
   const qrSrc = isPixQrReady
-    ? resolveQrImageSrc(pixFeedback?.qrCodeBase64, pixFeedback?.pixCode, qrImgFallback)
+    ? resolveQrImageSrc(localQr, pixFeedback?.qrCodeBase64, pixFeedback?.pixCode, qrImgFallback)
     : null;
 
   const selectedPlan = GLOBAL_PLANS.find((p) => p.id === selectedPlanId) ?? GLOBAL_PLANS[1];

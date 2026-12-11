@@ -670,7 +670,7 @@ export function StudioHero() {
           </div>
 
           <div
-            className={`grid grid-cols-2 gap-4 lg:gap-5 ${
+            className={`grid grid-cols-2 gap-4 lg:gap-5 ${!activeOption ? 'guide-led rounded-[28px] p-2 sm:p-3' : ''} ${
               expressOptions.length <= 5
                 ? 'md:grid-cols-5'
                 : expressOptions.length === 6
@@ -734,7 +734,7 @@ export function StudioHero() {
             return (
               <div
                 role="status"
-                className="mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 sm:flex-row sm:items-center"
+                className={`mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 sm:flex-row sm:items-center ${pickedScenes.length === 0 && !photoDataUrl ? 'guide-led' : ''}`}
               >
                 <div className="space-y-1">
                   <p className="text-sm font-bold text-emerald-950 sm:text-base">
@@ -796,7 +796,7 @@ export function StudioHero() {
               />
 
               {!photoDataUrl ? (
-                <div className="rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-10 text-center">
+                <div className="guide-led rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-10 text-center">
                   <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#E7E5DF] bg-white text-[#111111] shadow-sm">
                     {preparing ? (
                       <Loader2 className="h-6 w-6 animate-spin" />
@@ -877,7 +877,7 @@ export function StudioHero() {
                       </a>
                     </div>
 
-                    <div className="flex flex-col justify-between rounded-2xl border border-[#E5484D]/35 bg-gradient-to-br from-[#FFF5F5] to-white p-4 shadow-sm">
+                    <div className="guide-led flex flex-col justify-between rounded-2xl border border-[#E5484D]/35 bg-gradient-to-br from-[#FFF5F5] to-white p-4 shadow-sm">
                       <div>
                         <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#E5484D]">
                           <Sparkles className="h-3 w-3" /> Opção B · Seleção Automática
