@@ -681,24 +681,30 @@ function SpaceContent() {
     ]);
     if (accessResult) setWorkspaceAccess(accessResult);
     let resolvedProfile = profileResult.data as Profile | null;
-    if (!resolvedProfile) {
+    const needsInitialPreviewAllowance =
+      resolvedProfile !== null &&
+      Number(resolvedProfile.tokens_used ?? 0) < 10_000 &&
+      Number(resolvedProfile.tokens_limit ?? 0) - Number(resolvedProfile.tokens_used ?? 0) < 50_000;
+    if (!resolvedProfile || needsInitialPreviewAllowance) {
       try {
         const ensured = await ensureUserProfile({ data: {} });
         resolvedProfile = ensured as Profile;
       } catch {
-        const emailPrefix =
-          sessionData.session.user.email?.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || '';
-        resolvedProfile = {
-          full_name: emailPrefix,
-          company_name: emailPrefix || 'Meu Espaço Clauthor',
-          company_segment: 'Outro',
-          company_size: 'Só eu',
-          role: 'member',
-          plan: 'free',
-          tokens_used: 0,
-          tokens_limit: 0,
-          credits: 0,
-        };
+        if (!resolvedProfile) {
+          const emailPrefix =
+            sessionData.session.user.email?.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || '';
+          resolvedProfile = {
+            full_name: emailPrefix,
+            company_name: emailPrefix || 'Meu Espaço Clauthor',
+            company_segment: 'Outro',
+            company_size: 'Só eu',
+            role: 'member',
+            plan: 'free',
+            tokens_used: 0,
+            tokens_limit: 50_000,
+            credits: 0,
+          };
+        }
       }
     }
     setProfile(resolvedProfile);

@@ -1,8 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowUpRight, Check, Maximize2, Plus } from 'lucide-react';
+import { ArrowUpRight, Check, Maximize2, Plus, Sparkles, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { IconContactSheet, IconPetMark } from '@/components/studio/studio-icons';
+import {
+  GuidedStepper,
+  GUIDED_ALBUM_SELECT_EVENT,
+  type GuidedAlbumSelectionDetail,
+} from '@/components/studio/guided-stepper';
 import {
   BUILTIN_STUDIO_ALBUMS,
   filterPublishedAlbums,
@@ -13,11 +18,14 @@ import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions'
 import {
   clearSharedAlbumSelection,
   loadSharedAlbumSelection,
+  MAX_SELECTED_ALBUM_SCENES,
+  removeSharedAlbumScene,
   saveSharedAlbumSelection,
   subscribeSharedAlbumSelection,
   toggleSharedAlbumScene,
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
+import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
 
 const LazyQuickAccountModal = lazy(() =>
   import('@/components/auth/quick-account-modal').then((m) => ({
@@ -90,6 +98,9 @@ export function StudioGallery() {
     () => loadSharedAlbumSelection().selectedScenes,
   );
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
+  const [guidedSubjectFilter, setGuidedSubjectFilter] = useState<string | null>(null);
+  const [guidedAlbumLabel, setGuidedAlbumLabel] = useState<string | null>(null);
+  const [autoSelectNotice, setAutoSelectNotice] = useState<string | null>(null);
   const [authModalTargetUrl, setAuthModalTargetUrl] = useState<string | null>(null);
   const [authModalAlbumLabel, setAuthModalAlbumLabel] = useState<string>('Álbum de Estúdio · Clauthor');
 
@@ -106,7 +117,29 @@ export function StudioGallery() {
     });
   }, []);
 
+  // Sync gallery filter automatically when user picks a category/album in Etapa 1 (StudioHero)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onAlbumSelected = (event: Event) => {
+      const detail = (event as CustomEvent<GuidedAlbumSelectionDetail>).detail;
+      if (!detail) return;
+      setGuidedSubjectFilter(detail.subjectType || null);
+      setGuidedAlbumLabel(detail.label || null);
+      setAutoSelectNotice(null);
+      if (detail.albumId && albums.some((a) => a.id === detail.albumId)) {
+        setSelectedAlbumId(detail.albumId);
+      } else {
+        const matched = albums.find((a) => a.subjectType === detail.subjectType);
+        setSelectedAlbumId(matched ? matched.id : 'all');
+      }
+      setVisibleCount(24);
+    };
+    window.addEventListener(GUIDED_ALBUM_SELECT_EVENT, onAlbumSelected);
+    return () => window.removeEventListener(GUIDED_ALBUM_SELECT_EVENT, onAlbumSelected);
+  }, [albums]);
+
   const togglePick = (item: DisplayScene) => {
+    setAutoSelectNotice(null);
     const next = toggleSharedAlbumScene({
       id: item.id,
       albumId: item.albumId,
@@ -119,7 +152,14 @@ export function StudioGallery() {
     setPickedScenes(next.selectedScenes);
   };
 
+  const handleRemoveSinglePick = (sceneId: string) => {
+    const next = removeSharedAlbumScene(sceneId);
+    setPickedIds(next.selectedSceneIds);
+    setPickedScenes(next.selectedScenes);
+  };
+
   const handleClearPicks = () => {
+    setAutoSelectNotice(null);
     const next = clearSharedAlbumSelection();
     setPickedIds(next.selectedSceneIds);
     setPickedScenes(next.selectedScenes);
@@ -187,9 +227,13 @@ export function StudioGallery() {
   );
 
   const visibleItems = useMemo(() => {
-    if (selectedAlbumId === 'all') return allScenes;
-    return scenesByAlbumId.get(selectedAlbumId) ?? [];
-  }, [allScenes, scenesByAlbumId, selectedAlbumId]);
+    const base = selectedAlbumId === 'all' ? allScenes : (scenesByAlbumId.get(selectedAlbumId) ?? []);
+    if (guidedSubjectFilter && selectedAlbumId === 'all') {
+      const matched = base.filter((item) => item.subjectType === guidedSubjectFilter);
+      if (matched.length > 0) return matched;
+    }
+    return base;
+  }, [allScenes, scenesByAlbumId, selectedAlbumId, guidedSubjectFilter]);
 
   const displayedItems = useMemo(
     () => visibleItems.slice(0, visibleCount),
@@ -198,24 +242,180 @@ export function StudioGallery() {
 
   const activeAlbum = albums.find((a) => a.id === selectedAlbumId) ?? null;
 
+  /**
+   * OPÇÃO B — Explicit user-consented automatic selection of up to 15 unique valid images
+   * from the currently selected album/category. Never invents images when fewer than 15 exist.
+   */
+  const handleAutoSelect15 = () => {
+    const pool = visibleItems.length > 0 ? visibleItems : allScenes;
+    const unique: DisplayScene[] = [];
+    const seenKeys = new Set<string>();
+    for (const scene of pool) {
+      const key = scene.id || scene.storagePath || scene.src;
+      if (!key || seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      unique.push(scene);
+      if (unique.length >= MAX_SELECTED_ALBUM_SCENES) break;
+    }
+    if (unique.length === 0) {
+      setAutoSelectNotice('Nenhuma imagem disponível neste álbum no momento.');
+      return;
+    }
+    const targetAlbumId = activeAlbum?.id ?? unique[0]?.albumId ?? null;
+    const next = saveSharedAlbumSelection({
+      albumId: targetAlbumId,
+      selectedSceneIds: unique.map((s) => s.id),
+      selectedScenes: unique.map((s) => ({
+        id: s.id,
+        albumId: s.albumId,
+        title: s.title,
+        src: s.src,
+        storagePath: s.storagePath,
+        subjectType: s.subjectType,
+      })),
+    });
+    setPickedIds(next.selectedSceneIds);
+    setPickedScenes(next.selectedScenes);
+    if (unique.length < MAX_SELECTED_ALBUM_SCENES) {
+      setAutoSelectNotice(
+        `Selecionamos todas as ${unique.length} imagens disponíveis neste álbum (você pode remover ou trocar qualquer uma abaixo).`,
+      );
+    } else {
+      setAutoSelectNotice(
+        'Pronto! Selecionamos 15 imagens automaticamente para você. Você pode visualizar, remover ou trocar qualquer uma abaixo.',
+      );
+    }
+  };
+
+  const hasSavedPhoto = Boolean(loadOnboardingSession().albumDraft?.uploadedImageDataUrl);
+  const selectionProgressPct = Math.min(100, Math.round((pickedIds.length / MAX_SELECTED_ALBUM_SCENES) * 100));
+
+  const handleGoToPhotoStep = () => {
+    const uploadAnchor = document.getElementById('etapa-sua-foto') ?? document.getElementById('topo');
+    if (uploadAnchor) {
+      uploadAnchor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
   return (
-    <section id="galeria" className="scroll-mt-20 border-t border-[#E7E5DF] bg-white px-4 py-20 text-[#111111] sm:px-8 lg:py-28">
+    <section id="galeria" className="scroll-mt-20 border-t border-[#E7E5DF] bg-white px-4 py-16 text-[#111111] sm:px-8 lg:py-24">
       <div className="mx-auto max-w-7xl">
+        {/* Guided Progress Indicator */}
+        <div className="mb-6 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] px-4 py-3">
+          <GuidedStepper
+            currentStep={pickedIds.length > 0 ? 'photo' : 'images'}
+            completedSteps={pickedIds.length > 0 ? ['album', 'images'] : ['album']}
+            compact
+          />
+        </div>
+
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-[#71717A]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
-              Galeria editorial
+              Etapa 2 · Seleção das imagens {guidedAlbumLabel ? `· ${guidedAlbumLabel}` : ''}
             </p>
             <h2 className="mt-3 font-[family-name:var(--font-sora)] text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-[#111111] sm:text-3xl lg:text-[2.35rem]">
-              Toque nas fotos para montar seu álbum personalizado.
+              Agora é só escolher suas imagens favoritas!
             </h2>
           </div>
-          <p className="max-w-md text-[14px] leading-relaxed text-[#52525B] sm:text-[15px]">
-            Escolha até <strong className="font-semibold text-[#111111]">15 cenários</strong> direto aqui — cada toque seleciona na hora.
-            Clique no ícone de ampliar para ver qualquer foto em tela cheia.
-          </p>
+          <div className="w-full max-w-md rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-4">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#111111]">
+              <span>
+                {pickedIds.length} de {MAX_SELECTED_ALBUM_SCENES} imagens selecionadas
+              </span>
+              <span className="text-[#E5484D]">{selectionProgressPct}%</span>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E7E5DF]">
+              <div
+                className="h-full rounded-full bg-[#E5484D] transition-all duration-300"
+                style={{ width: `${selectionProgressPct}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-[#52525B]">
+              {pickedIds.length === 0
+                ? 'Toque nas imagens abaixo para selecionar ou desmarcar. Você está cada vez mais perto de gerar suas fotos!'
+                : 'Ótimo! Suas imagens estão selecionadas. Agora falta apenas sua foto!'}
+            </p>
+          </div>
         </div>
+
+        {/* OPÇÃO B — Highlighted 1-Click Automatic Selection Card (user-consented only) */}
+        <div className="mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-[#E5484D]/30 bg-gradient-to-r from-[#FFF5F5] via-white to-[#FAF9F6] p-5 shadow-sm sm:flex-row sm:items-center">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#E5484D]">
+              <Sparkles className="h-3.5 w-3.5" /> Opção rápida · 1 clique
+            </div>
+            <h3 className="mt-2 text-base font-bold text-[#111111] sm:text-lg">
+              Quer deixar mais fácil? Nós selecionamos para você!
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#52525B] sm:text-sm">
+              Com apenas um clique, nossa plataforma seleciona automaticamente 15 imagens do álbum escolhido, para você não precisar escolher uma por uma.
+            </p>
+            {autoSelectNotice && (
+              <p className="mt-2 text-xs font-semibold text-emerald-700" role="status">
+                {autoSelectNotice}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleAutoSelect15}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-6 py-3.5 text-xs font-bold tracking-wide text-white shadow-md transition-all hover:-translate-y-0.5 hover:bg-black sm:text-[13px]"
+          >
+            <Sparkles className="h-4 w-4 text-[#E5484D]" />
+            SELECIONAR 15 FOTOS AUTOMATICAMENTE
+          </button>
+        </div>
+
+        {/* Selected images preview strip — user can inspect, remove or replace any auto/manual pick */}
+        {pickedScenes.length > 0 && (
+          <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-emerald-900">
+                  Ótimo! Suas imagens estão selecionadas. {hasSavedPhoto ? 'Confira seu resumo para gerar!' : 'Agora falta apenas sua foto!'}
+                </p>
+                <p className="mt-0.5 text-xs text-emerald-800/80">
+                  {pickedScenes.length} {pickedScenes.length === 1 ? 'imagem escolhida' : 'imagens escolhidas'} · Clique no × de qualquer miniatura para remover ou toque na galeria para trocar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleGoToPhotoStep}
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
+              >
+                {hasSavedPhoto ? 'Ir para o resumo do pedido' : 'Avançar para enviar minha foto'}
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              {pickedScenes.map((scene, idx) => (
+                <div
+                  key={scene.id}
+                  className="relative h-16 w-14 shrink-0 overflow-hidden rounded-xl border border-emerald-300 bg-white"
+                >
+                  <img
+                    src={scene.src}
+                    alt={scene.title}
+                    className="h-full w-full object-cover object-top"
+                  />
+                  <span className="absolute bottom-0.5 left-0.5 rounded bg-black/75 px-1 text-[9px] font-bold text-white">
+                    #{idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSinglePick(scene.id)}
+                    aria-label={`Remover ${scene.title}`}
+                    className="absolute right-0.5 top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white hover:bg-[#E5484D]"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Album filter tabs — synced live with Admin */}
         <div

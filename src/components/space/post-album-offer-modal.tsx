@@ -21,6 +21,7 @@ import {
   type MercadoPagoInstallmentOption,
 } from "@/lib/billing/pix-album.functions";
 import { patchOnboardingSession, setPostAlbumOfferState } from "@/lib/onboarding/unified-session";
+import { GuidedStepper } from "@/components/studio/guided-stepper";
 
 interface MercadoPagoSdkInstance {
   createCardToken: (params: {
@@ -158,6 +159,9 @@ export function PostAlbumOfferModal({
     type: "info" | "success" | "error";
     text: string;
     paymentId?: string;
+    orderRef?: string;
+    expiresAt?: string;
+    pixStatus?: "pending" | "approved" | "expired" | "cancelled" | "rejected";
     pixCode?: string;
     qrCodeBase64?: string;
   } | null>(null);
@@ -195,20 +199,45 @@ export function PostAlbumOfferModal({
   }, [open, fetchInstallments, fetchMpPublicConfig]);
 
   // Real-time Pix confirmation polling (every 4s) so payment auto-unlocks inside the popup
+  // Never marks paid until Mercado Pago API/webhook confirms real approval.
   useEffect(() => {
     if (!open || !isPixQrReady || pixApproved) return;
+    if (
+      pixFeedback?.pixStatus === "expired" ||
+      pixFeedback?.pixStatus === "cancelled" ||
+      pixFeedback?.pixStatus === "rejected"
+    ) {
+      return;
+    }
     let active = true;
     let closeTimer: number | null = null;
 
     const checkOnce = async () => {
       try {
+        if (pixFeedback?.expiresAt && Date.now() > Date.parse(pixFeedback.expiresAt)) {
+          setPixFeedback((prev) => (prev ? { ...prev, pixStatus: "expired" } : prev));
+          return;
+        }
         const res = await pollPixStatus({ data: { paymentId: pixFeedback?.paymentId, albumId } });
-        if (!active || !res?.paid) return;
+        if (!active || !res) return;
+        if (res.status === "cancelled" || res.status === "expired" || res.status === "rejected") {
+          setPixFeedback((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  pixStatus: res.status as "cancelled" | "expired" | "rejected",
+                }
+              : prev,
+          );
+          return;
+        }
+        if (!res.paid) return;
         setPixApproved(true);
+        setPixFeedback((prev) => (prev ? { ...prev, pixStatus: "approved" } : prev));
         patchOnboardingSession(() => ({
           albumEntitlement: {
             albumId,
-            postsCount: SINGLE_ALBUM_OFFER.postsCount,
+            postsCount: livePostsCount,
             status: "paid",
             updatedAt: new Date().toISOString(),
           },
@@ -217,7 +246,7 @@ export function PostAlbumOfferModal({
           if (!active) return;
           onClose();
           onPixApproved?.();
-        }, 1400);
+        }, 1600);
       } catch {
         // silent retry on next tick
       }
@@ -301,7 +330,7 @@ export function PostAlbumOfferModal({
         if (!mpPublicKey) {
           setPixFeedback({
             type: "info",
-            text: "Para cobrar cartão diretamente neste popup sem redirecionar, adicione a Public Key do Mercado Pago (MERCADOPAGO_PUBLIC_KEY) nas variáveis de ambiente. Enquanto isso, você pode pagar no Pix aqui mesmo no popup.",
+            text: "Para cobrar cartão diretamente neste popup sem redirecionar, cole a Public Key do Mercado Pago em Admin → APIs → Mercado Pago. Enquanto isso, você pode pagar no Pix aqui mesmo no popup.",
           });
           return;
         }
@@ -424,6 +453,9 @@ export function PostAlbumOfferModal({
           type: "success",
           text: res.message,
           paymentId: res.paymentId,
+          orderRef: res.orderRef,
+          expiresAt: res.expiresAt,
+          pixStatus: "pending",
           pixCode: res.pixCopyPaste,
           qrCodeBase64: res.qrCodeBase64,
         });
@@ -471,6 +503,11 @@ export function PostAlbumOfferModal({
     ? livePriceLabel
     : `R$ ${selectedPlan.monthlyPriceBrl},00`;
 
+  const pixIsExpiredOrCancelled =
+    pixFeedback?.pixStatus === "expired" ||
+    pixFeedback?.pixStatus === "cancelled" ||
+    pixFeedback?.pixStatus === "rejected";
+
   return (
     <div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm sm:p-6"
@@ -481,24 +518,37 @@ export function PostAlbumOfferModal({
         if (e.target === e.currentTarget && !pixLoading) handleDismiss();
       }}
     >
-      <div className="relative max-h-[92vh] w-full max-w-[820px] overflow-y-auto rounded-[22px] bg-[#F8F8FA] text-[#111111] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.5)]">
-        {/* Minimal Centered Top Header Bar */}
-        <div className="relative flex items-center justify-center border-b border-[#EAEAEF] bg-white px-6 py-4">
-          <h2
-            id="post-album-offer-title"
-            className="text-[15px] font-semibold tracking-[-0.015em] text-[#111111]"
-          >
-            Finalizar pagamento
-          </h2>
-          <button
-            type="button"
-            onClick={handleDismiss}
-            disabled={pixLoading}
-            aria-label="Fechar janela de pagamento"
-            className="absolute right-4 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#71717A] transition-colors hover:bg-[#F3F3F6] hover:text-[#111111]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+      <div className="relative max-h-[92vh] w-full max-w-[840px] overflow-y-auto rounded-[22px] bg-[#F8F8FA] text-[#111111] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.5)]">
+        {/* Minimal Centered Top Header Bar + 6-Step Progress Indicator */}
+        <div className="border-b border-[#EAEAEF] bg-white px-5 py-3.5 sm:px-6">
+          <div className="relative flex items-center justify-center">
+            <h2
+              id="post-album-offer-title"
+              className="text-[15px] font-semibold tracking-[-0.015em] text-[#111111]"
+            >
+              {pixApproved ? "Pagamento confirmado!" : "Finalizar pagamento"}
+            </h2>
+            <button
+              type="button"
+              onClick={handleDismiss}
+              disabled={pixLoading}
+              aria-label="Fechar janela de pagamento"
+              className="absolute right-0 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#71717A] transition-colors hover:bg-[#F3F3F6] hover:text-[#111111]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="mt-2.5">
+            <GuidedStepper
+              currentStep={pixApproved ? "generation" : "payment"}
+              completedSteps={
+                pixApproved
+                  ? ["album", "images", "photo", "login", "payment"]
+                  : ["album", "images", "photo", "login"]
+              }
+              compact
+            />
+          </div>
         </div>
 
         {/* 2-Column Ultra-Minimalist Checkout Grid */}
@@ -508,32 +558,87 @@ export function PostAlbumOfferModal({
             {isPixMode ? (
               isPixQrReady ? (
                 <div className="space-y-4 text-center">
-                  <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                    {pixApproved ? "Pagamento confirmado!" : "Aguardando pagamento Pix"}
+                  {/* 7. Real-time Payment Status Indicator */}
+                  <div
+                    className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold ${
+                      pixApproved
+                        ? "bg-emerald-100 text-emerald-800"
+                        : pixIsExpiredOrCancelled
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-emerald-50 text-emerald-700"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        pixApproved
+                          ? "bg-emerald-600"
+                          : pixIsExpiredOrCancelled
+                            ? "bg-amber-500"
+                            : "animate-pulse bg-emerald-500"
+                      }`}
+                    />
+                    {pixApproved
+                      ? "Pagamento confirmado!"
+                      : pixIsExpiredOrCancelled
+                        ? "Cobrança Pix expirada ou cancelada"
+                        : "Aguardando confirmação do pagamento Pix"}
                   </div>
 
-                  <div className="mx-auto flex w-fit flex-col items-center rounded-2xl border border-[#EAEAEF] bg-[#FAFAFC] p-4">
-                    {qrSrc ? (
-                      <img
-                        src={qrSrc}
-                        alt="QR Code Pix"
-                        className="h-44 w-44 rounded-lg bg-white p-1"
-                        onError={() => {
-                          if (!qrImgFallback && pixFeedback?.pixCode) {
-                            setQrImgFallback(true);
-                          }
-                        }}
-                      />
-                    ) : (
-                      <div className="flex h-44 w-44 flex-col items-center justify-center gap-2 text-xs text-[#71717A]">
-                        <QrCode className="h-10 w-10" />
-                        <span>Use o código abaixo</span>
-                      </div>
-                    )}
+                  {/* Etapa 5 / Etapa 6 Guided Message */}
+                  <p className="text-xs leading-relaxed text-[#3F3F46]">
+                    {pixApproved
+                      ? "Pagamento confirmado! Agora estamos preparando suas fotos. Você não precisa fazer mais nada."
+                      : "Agora só falta o pagamento! Escaneie o QR Code com o aplicativo do seu banco ou copie o código Pix para pagar."}
+                  </p>
+
+                  {/* 4. Exact Amount & 5. Order Identification */}
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#EAEAEF] bg-[#FAFAFC] p-2.5 text-left text-[11px]">
+                    <div>
+                      <span className="block text-[#71717A]">Valor exato</span>
+                      <strong className="text-sm font-bold text-[#111111]">{livePriceLabel}</strong>
+                    </div>
+                    <div>
+                      <span className="block text-[#71717A]">Pedido</span>
+                      <strong className="font-mono text-xs font-bold text-[#111111]">
+                        {pixFeedback?.orderRef || (pixFeedback?.paymentId ? `PED-${pixFeedback.paymentId.slice(-6)}` : "PIX-ALBUM")}
+                      </strong>
+                    </div>
                   </div>
 
-                  {pixFeedback?.pixCode && (
+                  {/* 1. Visible Pix QR Code */}
+                  {!pixIsExpiredOrCancelled && (
+                    <div className="mx-auto flex w-fit flex-col items-center rounded-2xl border border-[#EAEAEF] bg-[#FAFAFC] p-4">
+                      {qrSrc ? (
+                        <img
+                          src={qrSrc}
+                          alt="QR Code Pix"
+                          className="h-44 w-44 rounded-lg bg-white p-1"
+                          onError={() => {
+                            if (!qrImgFallback && pixFeedback?.pixCode) {
+                              setQrImgFallback(true);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <div className="flex h-44 w-44 flex-col items-center justify-center gap-2 text-xs text-[#71717A]">
+                          <QrCode className="h-10 w-10" />
+                          <span>Use o código abaixo</span>
+                        </div>
+                      )}
+                      {pixFeedback?.expiresAt && (
+                        <span className="mt-2 text-[10px] text-[#71717A]">
+                          Válido até{" "}
+                          {new Date(pixFeedback.expiresAt).toLocaleTimeString("pt-BR", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 2. Pix Copia e Cola + 3. COPIAR CÓDIGO PIX button */}
+                  {pixFeedback?.pixCode && !pixIsExpiredOrCancelled && (
                     <div className="space-y-2.5 text-left">
                       <div className="truncate rounded-xl border border-[#E4E4E7] bg-[#FAFAFC] px-3 py-2 font-mono text-[11px] text-[#52525B]">
                         {pixFeedback.pixCode}
@@ -541,26 +646,48 @@ export function PostAlbumOfferModal({
                       <button
                         type="button"
                         onClick={handleCopyPix}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-4 py-3 text-xs font-semibold text-white transition-colors hover:bg-black"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-4 py-3 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-black"
                       >
                         {copiedPix ? (
                           <>
                             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                            Código Pix copiado!
+                            CÓDIGO PIX COPIADO!
                           </>
                         ) : (
                           <>
                             <Copy className="h-3.5 w-3.5" />
-                            Copiar Pix Copia e Cola
+                            COPIAR CÓDIGO PIX
                           </>
                         )}
                       </button>
                     </div>
                   )}
 
+                  {/* Expired/Cancelled recovery button */}
+                  {pixIsExpiredOrCancelled && (
+                    <button
+                      type="button"
+                      disabled={pixLoading}
+                      onClick={() => void handleBuySingleAlbum()}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-4 py-3 text-xs font-bold text-white hover:bg-black"
+                    >
+                      Gerar novo QR Code Pix
+                    </button>
+                  )}
+
+                  {/* 6. Simple step-by-step payment instructions */}
+                  {!pixApproved && !pixIsExpiredOrCancelled && (
+                    <ol className="space-y-1 rounded-xl border border-[#EAEAEF] bg-[#FAFAFC] p-3 text-left text-[11px] text-[#52525B]">
+                      <li>1. Abra o aplicativo do seu banco e escolha <strong>Pix</strong>.</li>
+                      <li>2. Escaneie o QR Code ou cole o código em <strong>Pix Copia e Cola</strong>.</li>
+                      <li>3. Volte para esta tela — a confirmação e a geração das fotos são automáticas.</li>
+                    </ol>
+                  )}
+
                   {pixApproved && (
-                    <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
-                      <CheckCircle2 className="h-4 w-4" /> Pagamento confirmado! Liberando suas fotos...
+                    <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>Pagamento confirmado! Agora estamos preparando suas fotos. Você não precisa fazer mais nada.</span>
                     </div>
                   )}
                 </div>

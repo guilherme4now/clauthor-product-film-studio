@@ -191,10 +191,35 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
     }
 
     const admin = createServiceClient();
-    const { error } = await admin.rpc('reserve_agent_tokens', {
+    let { error } = await admin.rpc('reserve_agent_tokens', {
       p_user_id: userId,
       p_tokens: cfg.reserveTokens,
     });
+
+    // Self-heal brand-new accounts that have not generated their 1st free preview yet
+    // (e.g. Supabase trigger created company_profiles with tokens_limit = 0 or < TOKENS_PER_ALBUM_PHOTO)
+    if (error && (kind === 'scene_swap' || kind === 'album_image')) {
+      const { data: profileRow } = await admin
+        .from('company_profiles')
+        .select('tokens_used, tokens_limit')
+        .eq('id', userId)
+        .maybeSingle();
+      const used = Number((profileRow as { tokens_used?: number | null } | null)?.tokens_used ?? 0);
+      const limit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
+      if (used < 10_000 && limit - used < TOKENS_PER_ALBUM_PHOTO) {
+        const nextLimit = used + TOKENS_PER_ALBUM_PHOTO;
+        await admin
+          .from('company_profiles')
+          .update({ tokens_limit: nextLimit })
+          .eq('id', userId);
+        const retry = await admin.rpc('reserve_agent_tokens', {
+          p_user_id: userId,
+          p_tokens: cfg.reserveTokens,
+        });
+        error = retry.error;
+      }
+    }
+
     if (error) {
       const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
       void pushAdminNotification({

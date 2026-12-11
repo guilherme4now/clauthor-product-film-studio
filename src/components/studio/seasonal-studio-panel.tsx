@@ -83,6 +83,7 @@ import {
 } from '@/lib/studio/format-export';
 import { dataUrlToUint8Array, downloadZipArchive, type ZipEntry } from '@/lib/studio/zip-export';
 import { saveCreativeItem } from '@/lib/brand-kit-store';
+import { loadOnboardingSession, saveStudioAlbumDraft } from '@/lib/onboarding/unified-session';
 
 /** Converts any generated album artwork into a clean JPEG data URL (<=1280px) guaranteed compatible with Veo image-to-video. */
 function ensureJpegForVeo(sourceUrl: string): Promise<string> {
@@ -1341,6 +1342,14 @@ export function SeasonalStudioPanel({
         setUploadedMime(mime);
         setUploadedPreview(dataUrl);
         setUploadedBase64(base64);
+        saveStudioAlbumDraft({
+          albumId: activeAlbum?.id ?? selectedAlbumId,
+          stage: 'config',
+          typeId: subject,
+          typeTitle: activeAlbum?.title,
+          uploadedImageDataUrl: dataUrl,
+          uploadedImageName: file.name,
+        });
         setRegenCountByScene({});
         setDeletedSceneIds([]);
         setExtraReplacementCount(0);
@@ -1511,42 +1520,84 @@ export function SeasonalStudioPanel({
   useEffect(() => {
     if (typeof window === 'undefined' || expressAutoGenRef.current.fired) return;
     try {
+      let dataUrl: string | undefined;
+      let mime = 'image/jpeg';
+      let fileName: string | undefined;
+      let targetSubject: SubjectCategory | undefined;
+      let targetAlbumId: string | undefined;
+      let autoGenerate = false;
+
       const raw = window.sessionStorage.getItem('clauthor_express_upload_v1');
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as {
-        dataUrl?: string;
-        mime?: string;
-        subject?: SubjectCategory;
-        albumId?: string;
-        autoGenerate?: boolean;
-      };
-      if (!parsed.dataUrl || !parsed.dataUrl.startsWith('data:image/')) return;
-      const commaIdx = parsed.dataUrl.indexOf(',');
-      if (commaIdx < 0) return;
-      const base64 = parsed.dataUrl.slice(commaIdx + 1);
-      const mime = parsed.mime || 'image/jpeg';
-
-      window.sessionStorage.removeItem('clauthor_express_upload_v1');
-
-      if (parsed.albumId) {
-        setSelectedAlbumId(parsed.albumId);
-      }
-      if (parsed.subject) {
-        setSubject(parsed.subject);
-        if (parsed.subject !== 'pet') {
-          setNatalFilter(parsed.subject as 'produto' | 'mulher' | 'homem' | 'bebe');
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          dataUrl?: string;
+          mime?: string;
+          fileName?: string;
+          subject?: SubjectCategory;
+          albumId?: string;
+          autoGenerate?: boolean;
+        };
+        if (parsed.dataUrl && parsed.dataUrl.startsWith('data:image/')) {
+          dataUrl = parsed.dataUrl;
+          mime = parsed.mime || 'image/jpeg';
+          fileName = parsed.fileName;
+          targetSubject = parsed.subject;
+          targetAlbumId = parsed.albumId;
+          autoGenerate = Boolean(parsed.autoGenerate);
         }
       }
+
+      // Fallback to persistent localStorage draft so photo survives email confirmation, new tabs, or remounts
+      if (!dataUrl) {
+        const draft = loadOnboardingSession().albumDraft;
+        if (draft?.uploadedImageDataUrl && draft.uploadedImageDataUrl.startsWith('data:image/')) {
+          dataUrl = draft.uploadedImageDataUrl;
+          const mimeMatch = /^data:([^;]+);base64,/.exec(dataUrl);
+          mime = mimeMatch?.[1] || 'image/jpeg';
+          fileName = draft.uploadedImageName;
+          targetAlbumId = draft.albumId || undefined;
+          if (
+            draft.typeId === 'pet' ||
+            draft.typeId === 'bebe' ||
+            draft.typeId === 'homem' ||
+            draft.typeId === 'mulher' ||
+            draft.typeId === 'produto' ||
+            draft.typeId === 'familia'
+          ) {
+            targetSubject = draft.typeId;
+          }
+          const params = new URLSearchParams(window.location.search);
+          autoGenerate = params.get('autogen') === '1';
+        }
+      }
+
+      if (!dataUrl) return;
+      const commaIdx = dataUrl.indexOf(',');
+      if (commaIdx < 0) return;
+      const base64 = dataUrl.slice(commaIdx + 1);
+
+      if (targetAlbumId) {
+        setSelectedAlbumId(targetAlbumId);
+      }
+      if (targetSubject) {
+        setSubject(targetSubject);
+        if (targetSubject !== 'pet') {
+          setNatalFilter(targetSubject as 'produto' | 'mulher' | 'homem' | 'bebe');
+        }
+      }
+      if (fileName) {
+        setUploadedName(fileName);
+      }
       setUploadedMime(mime);
-      setUploadedPreview(parsed.dataUrl);
+      setUploadedPreview(dataUrl);
       setUploadedBase64(base64);
 
-      if (parsed.autoGenerate) {
+      if (autoGenerate) {
         expressAutoGenRef.current = {
           ready: true,
           fired: false,
-          targetSubject: parsed.subject,
-          targetAlbumId: parsed.albumId,
+          targetSubject,
+          targetAlbumId,
         };
       }
     } catch {
@@ -1567,6 +1618,11 @@ export function SeasonalStudioPanel({
     }
     state.fired = true;
     state.ready = false;
+    try {
+      window.sessionStorage.removeItem('clauthor_express_upload_v1');
+    } catch {
+      // ignore
+    }
     window.setTimeout(() => {
       void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
     }, 180);
@@ -1669,13 +1725,38 @@ export function SeasonalStudioPanel({
     if (typeof window === 'undefined') return;
     const onPixApproved = () => {
       setErrorMsg('');
-      if (!uploadedBase64 || packProgress !== null) return;
+      if (packProgress !== null) return;
+
+      let b64 = uploadedBase64;
+      let mime = uploadedMime || 'image/jpeg';
+      let preview = uploadedPreview;
+
+      if (!b64) {
+        const draftUrl = loadOnboardingSession().albumDraft?.uploadedImageDataUrl;
+        if (draftUrl && draftUrl.startsWith('data:image/')) {
+          const commaIdx = draftUrl.indexOf(',');
+          if (commaIdx > 0) {
+            b64 = draftUrl.slice(commaIdx + 1);
+            const mimeMatch = /^data:([^;]+);base64,/.exec(draftUrl);
+            mime = mimeMatch?.[1] || 'image/jpeg';
+            preview = draftUrl;
+            setUploadedBase64(b64);
+            setUploadedMime(mime);
+            setUploadedPreview(preview);
+          }
+        }
+      }
+
+      if (!b64) return;
+      onCommandReply?.(
+        'Pagamento confirmado! Agora estamos preparando suas fotos. Você não precisa fazer mais nada.',
+      );
       setGeneratedResults((prev) => prev.filter((item) => !item.watermarked));
-      void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
+      void runBatchPack(b64, mime, preview);
     };
     window.addEventListener('clauthor:pix-album-approved', onPixApproved);
     return () => window.removeEventListener('clauthor:pix-album-approved', onPixApproved);
-  }, [uploadedBase64, uploadedMime, uploadedPreview, packProgress]);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, packProgress, onCommandReply]);
 
   const handleShareAllMobile = async () => {
     if (generatedResults.length === 0) return;

@@ -32,6 +32,8 @@ export type SingleAlbumPixResult =
       postsCount: number;
       albumId: string;
       paymentId?: string;
+      orderRef?: string;
+      expiresAt?: string;
       checkoutUrl?: string;
       pixCopyPaste?: string;
       qrCodeBase64?: string;
@@ -339,6 +341,11 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           };
         }
 
+        const livePixOffer = formatSingleAlbumOffer(
+          (await readDynamicPricingCatalog()).singleAlbumOffer,
+        );
+        const requestedExpiration = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
         const requestMpPix = async (payerEmail: string) => {
           const payerObj: Record<string, unknown> = {
             email: payerEmail,
@@ -348,13 +355,11 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           if (data.payerCpf && data.payerCpf.length === 11) {
             payerObj.identification = { type: "CPF", number: data.payerCpf };
           }
-          const livePixOffer = formatSingleAlbumOffer(
-            (await readDynamicPricingCatalog()).singleAlbumOffer,
-          );
           const bodyPayload: Record<string, unknown> = {
             transaction_amount: Number(livePixOffer.priceBrl.toFixed(2)),
             description: `Clauthor — Álbum (${livePixOffer.postsCount} postagens)`,
             payment_method_id: "pix",
+            date_of_expiration: requestedExpiration,
             payer: payerObj,
             metadata: {
               user_id: user.id,
@@ -379,6 +384,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           });
           const payload = (await res.json().catch(() => ({}))) as {
             id?: number | string;
+            date_of_expiration?: string;
             point_of_interaction?: {
               transaction_data?: {
                 qr_code?: string;
@@ -422,14 +428,16 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             : "";
           return {
             ok: false,
-            amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
-            postsCount: SINGLE_ALBUM_OFFER.postsCount,
+            amountBrl: livePixOffer.priceBrl,
+            postsCount: livePixOffer.postsCount,
             albumId: data.albumId,
             message: `Não foi possível gerar o Pix (${detail}).${friendlyHint}`,
           };
         }
 
         const paymentId = payload.id !== undefined ? String(payload.id) : undefined;
+        const orderRef = paymentId ? `PED-${paymentId.slice(-6).toUpperCase()}` : `PED-${Date.now().toString().slice(-6)}`;
+        const expiresAt = payload.date_of_expiration || requestedExpiration;
         const qrCode = payload.point_of_interaction?.transaction_data?.qr_code;
         const qrCodeBase64 = payload.point_of_interaction?.transaction_data?.qr_code_base64;
         const ticketUrl = payload.point_of_interaction?.transaction_data?.ticket_url;
@@ -441,13 +449,13 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             userId: user.id,
             userEmail: primaryEmail,
             albumId: data.albumId,
-            amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
+            amountBrl: livePixOffer.priceBrl,
             paymentMethod: "Pix",
             installments: 1,
-            installmentAmountBrl: SINGLE_ALBUM_OFFER.priceBrl,
+            installmentAmountBrl: livePixOffer.priceBrl,
             status: "pending",
             fiscal: data.fiscal,
-            historyDetail: "Pix QR Code gerado — aguardando pagamento",
+            historyDetail: `Pix QR Code gerado (${orderRef}) — aguardando pagamento`,
           });
         }
 
@@ -455,15 +463,17 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           ok: true,
           status: "pending_pix",
           provider: "mercadopago",
-          amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
-          postsCount: SINGLE_ALBUM_OFFER.postsCount,
+          amountBrl: livePixOffer.priceBrl,
+          postsCount: livePixOffer.postsCount,
           albumId: data.albumId,
           paymentId,
+          orderRef,
+          expiresAt,
           pixCopyPaste: qrCode,
           qrCodeBase64,
           checkoutUrl: ticketUrl,
           message:
-            "Pix gerado! Escaneie o QR Code ou copie o código abaixo — a liberação é automática em segundos.",
+            "Agora só falta o pagamento! Escaneie o QR Code com o aplicativo do seu banco ou copie o código Pix para pagar.",
         };
       } catch {
         return {
@@ -670,18 +680,19 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
 
 async function resolveMercadoPagoPublicKey(): Promise<string> {
   const fromEnv =
+    process.env.MERCADO_PAGO_PUBLIC_KEY?.trim() ||
     process.env.MERCADOPAGO_PUBLIC_KEY?.trim() ||
     process.env.VITE_MERCADOPAGO_PUBLIC_KEY?.trim() ||
     "";
   if (fromEnv) return fromEnv;
   try {
     const admin = createServiceClient();
-    const { data: cfg } = await admin
-      .from("integration_configs")
-      .select("config")
-      .eq("provider", "mercadopago")
+    const { data: cfgRow } = await admin
+      .from("api_keys_config")
+      .select("config_data")
+      .eq("id", "mercado_pago")
       .maybeSingle();
-    const configObj = (cfg?.config ?? {}) as Record<string, unknown>;
+    const configObj = (cfgRow?.config_data ?? {}) as Record<string, unknown>;
     const key =
       typeof configObj.public_key === "string"
         ? configObj.public_key.trim()

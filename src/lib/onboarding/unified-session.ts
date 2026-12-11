@@ -248,7 +248,7 @@ export function shouldShowPostAlbumOffer(
  */
 export async function createCompactPreviewDataUrl(
   file: File,
-  maxDimension = 640,
+  maxDimension = 960,
 ): Promise<string | undefined> {
   if (typeof window === "undefined" || !file.type.startsWith("image/")) return undefined;
   return new Promise((resolve) => {
@@ -261,23 +261,34 @@ export async function createCompactPreviewDataUrl(
         return;
       }
       const img = new Image();
-      img.onerror = () => resolve(src.length <= 220_000 ? src : undefined);
+      img.onerror = () => resolve(src.length <= 450_000 ? src : undefined);
       img.onload = () => {
         try {
-          const scale = Math.min(1, maxDimension / Math.max(img.width || 1, img.height || 1));
-          const width = Math.max(1, Math.round(img.width * scale));
-          const height = Math.max(1, Math.round(img.height * scale));
+          const attempts: Array<{ dim: number; quality: number }> = [
+            { dim: maxDimension, quality: 0.84 },
+            { dim: Math.min(maxDimension, 960), quality: 0.78 },
+            { dim: 720, quality: 0.72 },
+            { dim: 520, quality: 0.65 },
+          ];
           const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
           const ctx = canvas.getContext("2d");
           if (!ctx) {
-            resolve(undefined);
+            resolve(src.length <= 450_000 ? src : undefined);
             return;
           }
-          ctx.drawImage(img, 0, 0, width, height);
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-          resolve(dataUrl.length <= 350_000 ? dataUrl : undefined);
+          for (const attempt of attempts) {
+            const scale = Math.min(1, attempt.dim / Math.max(img.width || 1, img.height || 1));
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL("image/jpeg", attempt.quality);
+            if (dataUrl.length <= 650_000) {
+              resolve(dataUrl);
+              return;
+            }
+          }
+          resolve(canvas.toDataURL("image/jpeg", 0.55));
         } catch {
           resolve(undefined);
         }
