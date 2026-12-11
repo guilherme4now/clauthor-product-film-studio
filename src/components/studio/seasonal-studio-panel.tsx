@@ -1320,6 +1320,9 @@ export function SeasonalStudioPanel({
         onCommandReply?.(
           `### Álbum pronto em ${batchSpec.label}\n${succeededCount} de ${finalQueue.length} fotos reveladas no palco acima.\n1. Arraste o comparador **Antes / Depois** para conferir os detalhes.\n2. Navegue pelas miniaturas ou amplie em tela cheia.\n3. Clique em **Baixar todas (.ZIP)** para salvar todas juntas.`,
         );
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('clauthor:album-ready-retention'));
+        }
       }
     }
   };

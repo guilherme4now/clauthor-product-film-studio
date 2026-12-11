@@ -3160,6 +3160,7 @@ function SpaceContent() {
         externalOpen={segmentModalOpen}
         onExternalClose={() => setSegmentModalOpen(false)}
         onSaved={(savedNiche) => setActiveNiche(savedNiche)}
+        onNavigateFeature={(target) => setView(target)}
       />
 
       {/* Native-feeling Mobile Bottom Navigation Dock (visible <= 768px) */}
