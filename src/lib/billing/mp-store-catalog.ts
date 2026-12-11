@@ -1,0 +1,88 @@
+import { GLOBAL_PLANS } from './pricing-catalog';
+import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
+
+/** What the customer is buying through Mercado Pago (tokens, video credits or a plan). */
+export type MpStoreItem =
+  | { kind: 'token_pack'; packId: string }
+  | { kind: 'credit_pack'; packId: string }
+  | { kind: 'plan'; planId: string; interval: 'month' | 'year' };
+
+export type MpStoreGrant = {
+  kind: MpStoreItem['kind'];
+  ref: string; // pack id or "planId:interval"
+  title: string;
+  amountBrl: number;
+  tokens: number;
+  credits: number;
+  planId?: string;
+  interval?: 'month' | 'year';
+};
+
+/** Price and what is granted always come from the server catalog, never from the browser. */
+export function resolveMpStoreItem(item: MpStoreItem): MpStoreGrant | null {
+  if (item.kind === 'token_pack') {
+    const p = TOKEN_PACKS.find((x) => x.id === item.packId);
+    if (!p) return null;
+    return { kind: item.kind, ref: p.id, title: `Clauthor · ${p.label}`, amountBrl: p.priceBrl, tokens: p.tokens, credits: 0 };
+  }
+  if (item.kind === 'credit_pack') {
+    const p = VIDEO_CREDIT_PACKS.find((x) => x.id === item.packId);
+    if (!p) return null;
+    return { kind: item.kind, ref: p.id, title: `Clauthor · ${p.label}`, amountBrl: p.priceBrl, tokens: 0, credits: p.credits };
+  }
+  const plan = GLOBAL_PLANS.find((x) => x.id === item.planId);
+  if (!plan || (item.interval !== 'month' && item.interval !== 'year')) return null;
+  const amountBrl = item.interval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl;
+  return {
+    kind: 'plan',
+    ref: `${plan.id}:${item.interval}`,
+    title: `Clauthor · Plano ${plan.name} (${item.interval === 'year' ? 'Anual' : 'Mensal'})`,
+    amountBrl,
+    tokens: plan.tokensLimit,
+    credits: plan.creditsIncluded,
+    planId: plan.id,
+    interval: item.interval,
+  };
+}
+
+/** external_reference format: "<kind>|<userId>|<ref>" */
+export function buildMpStoreReference(userId: string, grant: MpStoreGrant): string {
+  return `${grant.kind}|${userId}|${grant.ref}`;
+}
+
+export function parseMpStoreReference(ref: unknown): { userId: string; item: MpStoreItem } | null {
+  if (typeof ref !== 'string') return null;
+  const [kind, userId, itemRef] = ref.split('|');
+  if (!userId || !itemRef) return null;
+  if (kind === 'token_pack' || kind === 'credit_pack') return { userId, item: { kind, packId: itemRef } };
+  if (kind === 'plan') {
+    const [planId, interval] = itemRef.split(':');
+    if (interval !== 'month' && interval !== 'year') return null;
+    return { userId, item: { kind, planId, interval } };
+  }
+  return null;
+}
+
+/** A payment unlocks only when approved, in BRL and for exactly the catalog price. */
+export function isMpPaymentValidFor(
+  payment: { status?: string; currency_id?: string; transaction_amount?: number },
+  grant: MpStoreGrant,
+): boolean {
+  return (
+    payment.status === 'approved' &&
+    (payment.currency_id ?? 'BRL') === 'BRL' &&
+    Math.abs(Number(payment.transaction_amount ?? 0) - grant.amountBrl) < 0.01
+  );
+}
+
+/** Allowed hosts for Mercado Pago return pages (MP rejects preview hosts). */
+export function pickMpReturnOrigin(raw: string | undefined): string {
+  const allowed = ['clauthor.com', 'www.clauthor.com', 'clauthor-product-film-studio.lovable.app'];
+  try {
+    const u = new URL(raw ?? '');
+    if (u.protocol === 'https:' && allowed.includes(u.hostname)) return `https://${u.hostname}`;
+  } catch {
+    // fall through
+  }
+  return 'https://clauthor.com';
+}

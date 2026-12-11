@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX IF NOT EXISTS subscription_events_mp_store_once ON public.subscription_events (event, detail) WHERE event IN ('mp_token_purchase','mp_credit_purchase','mp_plan_pix','mp_plan_subscription');

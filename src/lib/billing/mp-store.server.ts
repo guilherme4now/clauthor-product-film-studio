@@ -1,0 +1,170 @@
+import { createServiceClient } from '@/lib/backend/clients.server';
+import { invalidateSubscriptionStatusCache } from '@/lib/ai/usage-guard.server';
+import { normalizeMercadoPagoStatus, upsertPaymentLedgerRecord } from '@/lib/billing/payments-ledger.server';
+import {
+  isMpPaymentValidFor,
+  parseMpStoreReference,
+  resolveMpStoreItem,
+  type MpStoreGrant,
+} from './mp-store-catalog';
+
+export async function resolveMpAccessToken(): Promise<string> {
+  const env = process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim() || process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  if (env) return env;
+  try {
+    const { data } = await createServiceClient()
+      .from('api_keys_config')
+      .select('config_data')
+      .eq('id', 'mercado_pago')
+      .maybeSingle();
+    const cfg = (data?.config_data ?? {}) as Record<string, unknown>;
+    return typeof cfg.access_token === 'string' ? cfg.access_token.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export async function mpFetch<T>(token: string, path: string, init: { method?: string; body?: unknown; idempotencyKey?: string } = {}): Promise<{ ok: boolean; status: number; json: T }> {
+  const res = await fetch(`https://api.mercadopago.com/${path}`, {
+    method: init.method ?? 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      ...(init.idempotencyKey ? { 'X-Idempotency-Key': init.idempotencyKey } : {}),
+    },
+    ...(init.body ? { body: JSON.stringify(init.body) } : {}),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as T;
+  if (!res.ok) console.error(`Mercado Pago ${path} failed [${res.status}]`, JSON.stringify(json).slice(0, 500));
+  return { ok: res.ok, status: res.status, json };
+}
+
+export type MpPayment = {
+  id?: number | string;
+  status?: string;
+  status_detail?: string;
+  currency_id?: string;
+  transaction_amount?: number;
+  payment_method_id?: string;
+  external_reference?: string;
+  payer?: { email?: string };
+};
+
+async function applyGrant(userId: string, grant: MpStoreGrant, event: string, detail: string, provider: string) {
+  const admin = createServiceClient();
+  // Insert the idempotency event first; the unique index rejects a second credit.
+  const { error: evErr } = await admin.from('subscription_events').insert({ profile_id: userId, actor_id: userId, event, detail });
+  if (evErr) return { credited: false, duplicate: true };
+
+  const { data: profile } = await admin.from('company_profiles').select('tokens_limit, credits').eq('id', userId).single();
+  const tokensLimit = Number(profile?.tokens_limit ?? 0);
+  const credits = Number(profile?.credits ?? 0);
+  const update: Record<string, unknown> =
+    grant.kind === 'token_pack'
+      ? { tokens_limit: tokensLimit + grant.tokens }
+      : grant.kind === 'credit_pack'
+        ? { credits: credits + grant.credits }
+        : {
+            plan: grant.planId,
+            tokens_limit: Math.max(tokensLimit, grant.tokens),
+            credits: credits + grant.credits,
+            subscription_status: 'active',
+            payment_provider: provider,
+            cycle_started_at: new Date().toISOString(),
+          };
+  const { error } = await admin.from('company_profiles').update(update).eq('id', userId);
+  if (error) {
+    await admin.from('subscription_events').delete().eq('event', event).eq('detail', detail);
+    throw new Error('credit_failed');
+  }
+  invalidateSubscriptionStatusCache(userId);
+  if (grant.kind === 'plan') {
+    await admin.from('subscription_events').insert({
+      profile_id: userId,
+      actor_id: userId,
+      event: 'plan_changed',
+      detail: `Plano atualizado para ${grant.planId} via Mercado Pago (${detail}).`,
+    });
+  }
+  return { credited: true, duplicate: false };
+}
+
+/** Confirms a one-off Mercado Pago payment (Pix or Checkout Pro) for tokens, credits or a plan period. */
+export async function confirmMpStorePayment(paymentId: string, expectedUserId?: string) {
+  if (!/^\d+$/.test(paymentId)) return { handled: false as const };
+  const token = await resolveMpAccessToken();
+  if (!token) throw new Error('mp_not_configured');
+  const { ok, json: payment } = await mpFetch<MpPayment>(token, `v1/payments/${paymentId}`);
+  if (!ok) throw new Error('mp_fetch_failed');
+  const parsed = parseMpStoreReference(payment.external_reference);
+  if (!parsed) return { handled: false as const };
+  if (expectedUserId && parsed.userId !== expectedUserId) return { handled: true as const, status: 'forbidden' };
+  const grant = resolveMpStoreItem(parsed.item);
+  if (!grant) return { handled: true as const, status: 'invalid' };
+
+  await upsertPaymentLedgerRecord({
+    provider: 'mercadopago',
+    externalId: String(payment.id ?? paymentId),
+    userId: parsed.userId,
+    userEmail: payment.payer?.email,
+    albumTitle: grant.title,
+    amountBrl: grant.amountBrl,
+    paymentMethod: payment.payment_method_id === 'pix' ? 'Pix' : payment.payment_method_id || 'Mercado Pago',
+    installments: 1,
+    status: normalizeMercadoPagoStatus(payment.status),
+    statusDetail: payment.status_detail,
+    historyDetail: `Mercado Pago: ${payment.status ?? ''} — ${grant.title}`,
+  }).catch(() => undefined);
+
+  if (!isMpPaymentValidFor(payment, grant)) return { handled: true as const, status: payment.status ?? 'unknown', grant };
+  const event = grant.kind === 'token_pack' ? 'mp_token_purchase' : grant.kind === 'credit_pack' ? 'mp_credit_purchase' : 'mp_plan_pix';
+  const res = await applyGrant(parsed.userId, grant, event, `mp:${paymentId}`, 'mercadopago');
+  return { handled: true as const, status: 'approved', grant, credited: res.credited };
+}
+
+type MpPreapproval = {
+  id?: string;
+  status?: string;
+  external_reference?: string;
+  auto_recurring?: { transaction_amount?: number; currency_id?: string };
+  next_payment_date?: string;
+};
+
+/** Syncs a Mercado Pago card subscription (preapproval) for a plan. */
+export async function syncMpStoreSubscription(preapprovalId: string, expectedUserId?: string) {
+  if (!/^[A-Za-z0-9]+$/.test(preapprovalId)) return { handled: false as const };
+  const token = await resolveMpAccessToken();
+  if (!token) throw new Error('mp_not_configured');
+  const { ok, status, json: pre } = await mpFetch<MpPreapproval>(token, `preapproval/${preapprovalId}`);
+  if (!ok) {
+    if (status === 404) return { handled: false as const };
+    throw new Error('mp_fetch_failed');
+  }
+  const parsed = parseMpStoreReference(pre.external_reference);
+  if (!parsed || parsed.item.kind !== 'plan') return { handled: false as const };
+  if (expectedUserId && parsed.userId !== expectedUserId) return { handled: true as const, status: 'forbidden' };
+  const grant = resolveMpStoreItem(parsed.item);
+  if (!grant) return { handled: true as const, status: 'invalid' };
+
+  if (pre.status === 'authorized') {
+    const amountOk =
+      Math.abs(Number(pre.auto_recurring?.transaction_amount ?? 0) - grant.amountBrl) < 0.01 &&
+      (pre.auto_recurring?.currency_id ?? 'BRL') === 'BRL';
+    if (!amountOk) return { handled: true as const, status: 'amount_mismatch', grant };
+    const res = await applyGrant(parsed.userId, grant, 'mp_plan_subscription', `mp-sub:${preapprovalId}`, 'mercadopago_subscription');
+    if (res.credited) {
+      await createServiceClient().from('company_profiles').update({ payment_customer_id: `mp-sub:${preapprovalId}` }).eq('id', parsed.userId);
+    }
+    return { handled: true as const, status: 'authorized', grant, credited: res.credited };
+  }
+  if (pre.status === 'cancelled' || pre.status === 'paused') {
+    const admin = createServiceClient();
+    const { data: prof } = await admin.from('company_profiles').select('payment_customer_id').eq('id', parsed.userId).maybeSingle();
+    if (prof?.payment_customer_id === `mp-sub:${preapprovalId}`) {
+      await admin.from('company_profiles').update({ subscription_status: pre.status === 'paused' ? 'past_due' : 'canceled' }).eq('id', parsed.userId);
+      invalidateSubscriptionStatusCache(parsed.userId);
+    }
+  }
+  return { handled: true as const, status: pre.status ?? 'unknown', grant };
+}

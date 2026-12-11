@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useServerFn } from '@tanstack/react-start';
+import { MercadoPagoPurchaseDialog, useMercadoPagoReturn, type MpPurchaseRequest } from '@/components/billing/mercadopago-purchase-dialog';
 import {
   Area,
   AreaChart,
@@ -240,6 +241,11 @@ export function AccountCenter({
   const [planInterval, setPlanInterval] = useState<'month' | 'year'>('month');
   const [upgradingPlanId, setUpgradingPlanId] = useState<string | null>(null);
   const [openingPortal, setOpeningPortal] = useState(false);
+  const [mpRequest, setMpRequest] = useState<MpPurchaseRequest | null>(null);
+  useMercadoPagoReturn((r) => {
+    setNotice(r);
+    if (r.type === 'success') onProfileRefresh();
+  });
 
   // Payments filters & detail modal
   const [paySearch, setPaySearch] = useState('');
@@ -790,12 +796,12 @@ export function AccountCenter({
             <section className="ms-account-section ms-account-tokens-hero">
               <div className="ms-account-tokens-header">
                 <div>
-                  <span className="ms-account-tokens-kicker"><Zap size={12} /> RECARGA INSTANTÂNEA · STRIPE</span>
+                  <span className="ms-account-tokens-kicker"><Zap size={12} /> RECARGA INSTANTÂNEA · PIX OU CARTÃO</span>
                   <h2>Comprar pacotes de tokens</h2>
-                  <p>Adicione tokens extras sem alterar seu plano. Liberação automática após confirmação no Stripe.</p>
+                  <p>Adicione tokens extras sem alterar seu plano. Pague com Pix ou cartão pelo Mercado Pago. Liberação automática após a confirmação.</p>
                 </div>
                 <div className="ms-account-tokens-trust">
-                  <ShieldCheck size={14} /> Pagamento seguro via Stripe
+                  <ShieldCheck size={14} /> Pagamento seguro via Mercado Pago
                 </div>
               </div>
               <div className="ms-token-packs-grid">
@@ -815,7 +821,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
                         disabled={buyingPackId !== null}
-                        onClick={() => void onBuyTokenPack(pack.id)}
+                        onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl, onStripe: () => void onBuyTokenPack(pack.id) })}
                       >
                         {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar agora</>}
                       </button>
@@ -889,7 +895,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
                         disabled={buyingCreditPackId !== null || buyingPackId !== null}
-                        onClick={() => void onBuyVideoCreditPack(pack.id)}
+                        onClick={() => setMpRequest({ item: { kind: 'credit_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl, onStripe: () => void onBuyVideoCreditPack(pack.id) })}
                       >
                         {buyingCreditPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><Video size={13} /> Comprar créditos</>}
                       </button>
@@ -927,7 +933,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
                         disabled={buyingPackId !== null || buyingCreditPackId !== null}
-                        onClick={() => void onBuyTokenPack(pack.id)}
+                        onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl, onStripe: () => void onBuyTokenPack(pack.id) })}
                       >
                         {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar tokens</>}
                       </button>
@@ -1123,7 +1129,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isCurrent ? 'ds-btn-secondary' : 'ds-btn-primary')}
                         disabled={isCurrent || upgradingPlanId !== null}
-                        onClick={() => void handlePlanCheckout(plan.id)}
+                        onClick={() => setMpRequest({ item: { kind: 'plan', planId: plan.id, interval: planInterval }, title: `Plano ${plan.name} (${planInterval === 'year' ? 'Anual' : 'Mensal'})`, amountBrl: planInterval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl, onStripe: () => void handlePlanCheckout(plan.id) })}
                       >
                         {isCurrent ? 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo Stripe…' : `Assinar ${plan.name}`}
                       </button>
@@ -1798,6 +1804,7 @@ export function AccountCenter({
           </div>
         </div>
       )}
+      <MercadoPagoPurchaseDialog request={mpRequest} onClose={() => setMpRequest(null)} onPaid={(title) => { setNotice({ type: 'success', text: `Pagamento confirmado: ${title}. Já está liberado na sua conta.` }); onProfileRefresh(); void loadOverview(); }} />
     </div>
   );
 }

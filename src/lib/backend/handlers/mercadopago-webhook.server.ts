@@ -79,6 +79,27 @@ export async function handler(req: Request): Promise<Response> {
   const eventType = body.type || body.topic || url.searchParams.get("topic") || "";
   const paymentId = String(body.data?.id || url.searchParams.get("data.id") || url.searchParams.get("id") || "").trim();
 
+  // Store purchases (tokens, video credits, plans via Pix/Checkout Pro or card subscription)
+  try {
+    const store = await import("@/lib/billing/mp-store.server");
+    if (eventType === "subscription_preapproval" && /^[A-Za-z0-9]+$/.test(paymentId)) {
+      await store.syncMpStoreSubscription(paymentId);
+      return Response.json({ received: true }, { status: 200 });
+    }
+    if (eventType === "subscription_authorized_payment" && /^\d+$/.test(paymentId)) {
+      const { ok, status, json } = await store.mpFetch<{ preapproval_id?: string }>(mpToken, `authorized_payments/${paymentId}`);
+      if (!ok) return Response.json({ error: "retry" }, { status: status === 404 ? 500 : 502 });
+      if (json.preapproval_id) await store.syncMpStoreSubscription(json.preapproval_id);
+      return Response.json({ received: true }, { status: 200 });
+    }
+    if ((!eventType || eventType === "payment") && /^\d+$/.test(paymentId)) {
+      const res = await store.confirmMpStorePayment(paymentId);
+      if (res.handled) return Response.json({ received: true, status: res.status }, { status: 200 });
+    }
+  } catch {
+    return Response.json({ error: "Store payment processing failed" }, { status: 500 });
+  }
+
   if (!paymentId || (eventType && eventType !== "payment")) {
     return Response.json({ received: true, skipped: true }, { status: 200 });
   }

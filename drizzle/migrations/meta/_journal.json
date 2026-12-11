@@ -36,6 +36,13 @@
       "when": 1796761685112,
       "tag": "0004_create_proposals_public_signing",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797024657370,
+      "tag": "0005_mp_store_idempotency",
+      "breakpoints": true
     }
   ]
 }

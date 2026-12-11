@@ -1,0 +1,143 @@
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+
+const itemSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('token_pack'), packId: z.string().max(40) }),
+  z.object({ kind: z.literal('credit_pack'), packId: z.string().max(40) }),
+  z.object({ kind: z.literal('plan'), planId: z.string().max(40), interval: z.enum(['month', 'year']) }),
+]);
+
+const startSchema = z.object({
+  item: itemSchema,
+  method: z.enum(['pix', 'checkout', 'subscription']),
+  returnOrigin: z.string().max(300).optional(),
+  attempt: z.number().int().min(0).max(1000).default(0),
+});
+
+export type MpStoreStartResult =
+  | { ok: true; mode: 'pix'; paymentId: string; pixCopyPaste?: string; qrCodeBase64?: string; amountBrl: number; title: string }
+  | { ok: true; mode: 'redirect'; url: string; amountBrl: number; title: string }
+  | { ok: false; message: string };
+
+export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => startSchema.parse(input))
+  .handler(async ({ data, context }): Promise<MpStoreStartResult> => {
+    const { resolveMpStoreItem, buildMpStoreReference, pickMpReturnOrigin } = await import('./mp-store-catalog');
+    const { resolveMpAccessToken, mpFetch } = await import('./mp-store.server');
+    const grant = resolveMpStoreItem(data.item);
+    if (!grant) return { ok: false, message: 'Item inválido.' };
+    if (data.method === 'subscription' && grant.kind !== 'plan') return { ok: false, message: 'Assinatura só vale para planos.' };
+    const token = await resolveMpAccessToken();
+    if (!token) return { ok: false, message: 'O Mercado Pago ainda não foi configurado (Admin → APIs → Mercado Pago).' };
+
+    const userId = context.userId;
+    const rawEmail = typeof context.claims?.email === 'string' ? context.claims.email : '';
+    const email = rawEmail && !rawEmail.endsWith('@whatsapp.clauthor.app') ? rawEmail : `cliente-${userId.slice(0, 8)}@clauthor.com`;
+    const reference = buildMpStoreReference(userId, grant);
+    const origin = pickMpReturnOrigin(data.returnOrigin);
+    const notificationUrl = `${origin}/api/public/mercadopago/webhook`;
+    const backUrl = `${origin}/space?view=account&mp=return`;
+    const idem = `${grant.kind}-${userId}-${grant.ref}-${data.method}-${data.attempt}-${new Date().toISOString().slice(0, 13)}`;
+
+    if (data.method === 'subscription') {
+      const { ok, json } = await mpFetch<{ init_point?: string; message?: string }>(token, 'preapproval', {
+        method: 'POST',
+        idempotencyKey: idem,
+        body: {
+          reason: grant.title,
+          external_reference: reference,
+          payer_email: email,
+          back_url: backUrl,
+          status: 'pending',
+          auto_recurring: {
+            frequency: grant.interval === 'year' ? 12 : 1,
+            frequency_type: 'months',
+            transaction_amount: grant.amountBrl,
+            currency_id: 'BRL',
+          },
+        },
+      });
+      if (!ok || !json.init_point) return { ok: false, message: `Não foi possível iniciar a assinatura no Mercado Pago${json.message ? ` (${json.message})` : ''}.` };
+      return { ok: true, mode: 'redirect', url: json.init_point, amountBrl: grant.amountBrl, title: grant.title };
+    }
+
+    if (data.method === 'checkout') {
+      const { ok, json } = await mpFetch<{ init_point?: string; message?: string }>(token, 'checkout/preferences', {
+        method: 'POST',
+        body: {
+          items: [{ id: grant.ref, title: grant.title, quantity: 1, currency_id: 'BRL', unit_price: grant.amountBrl }],
+          payer: { email },
+          external_reference: reference,
+          notification_url: notificationUrl,
+          back_urls: { success: backUrl, pending: backUrl, failure: backUrl },
+          auto_return: 'approved',
+          statement_descriptor: 'CLAUTHOR',
+        },
+      });
+      if (!ok || !json.init_point) return { ok: false, message: `Não foi possível abrir o checkout do Mercado Pago${json.message ? ` (${json.message})` : ''}.` };
+      return { ok: true, mode: 'redirect', url: json.init_point, amountBrl: grant.amountBrl, title: grant.title };
+    }
+
+    const { ok, json } = await mpFetch<{
+      id?: number | string;
+      message?: string;
+      cause?: Array<{ description?: string }>;
+      point_of_interaction?: { transaction_data?: { qr_code?: string; qr_code_base64?: string } };
+    }>(token, 'v1/payments', {
+      method: 'POST',
+      idempotencyKey: idem,
+      body: {
+        transaction_amount: grant.amountBrl,
+        description: grant.title,
+        payment_method_id: 'pix',
+        external_reference: reference,
+        notification_url: notificationUrl,
+        payer: { email, first_name: 'Cliente', last_name: 'Clauthor' },
+      },
+    });
+    const td = json.point_of_interaction?.transaction_data;
+    if (!ok || json.id === undefined || (!td?.qr_code && !td?.qr_code_base64)) {
+      const detail = json.cause?.[0]?.description || json.message || '';
+      const hint = /key|pix|financial/i.test(detail)
+        ? ' A conta Mercado Pago precisa de uma Chave Pix ativa e de um Access Token de Produção.'
+        : '';
+      return { ok: false, message: `Não foi possível gerar o Pix${detail ? ` (${detail})` : ''}.${hint}` };
+    }
+    return {
+      ok: true,
+      mode: 'pix',
+      paymentId: String(json.id),
+      pixCopyPaste: td?.qr_code,
+      qrCodeBase64: td?.qr_code_base64,
+      amountBrl: grant.amountBrl,
+      title: grant.title,
+    };
+  });
+
+const checkSchema = z.object({
+  paymentId: z.string().regex(/^\d+$/).max(30).optional(),
+  preapprovalId: z.string().regex(/^[A-Za-z0-9]+$/).max(80).optional(),
+});
+
+export const checkMercadoPagoPurchase = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => checkSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { confirmMpStorePayment, syncMpStoreSubscription } = await import('./mp-store.server');
+    try {
+      const res = data.preapprovalId
+        ? await syncMpStoreSubscription(data.preapprovalId, context.userId)
+        : data.paymentId
+          ? await confirmMpStorePayment(data.paymentId, context.userId)
+          : { handled: false as const };
+      if (!res.handled || res.status === 'forbidden' || res.status === 'invalid') {
+        return { status: 'unknown' as const, title: '' };
+      }
+      const paid = res.status === 'approved' || res.status === 'authorized';
+      return { status: paid ? ('paid' as const) : ('pending' as const), title: res.grant?.title ?? '' };
+    } catch {
+      return { status: 'error' as const, title: '' };
+    }
+  });
