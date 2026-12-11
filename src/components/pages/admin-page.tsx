@@ -1282,7 +1282,7 @@ function AdminContent() {
                     >
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 11.5 }}>
                         <strong style={{ color: "var(--text-1)" }}>
-                          Consumo &amp; Limite de Fotos
+                          Meta Interna de Fotos (Alerta Admin)
                         </strong>
                         <span style={{ fontFamily: "monospace", fontWeight: 700, color: barColor }}>
                           {photosUsed.toLocaleString("pt-BR")} / {photoLimit.toLocaleString("pt-BR")} ({pct}%)
@@ -1317,11 +1317,11 @@ function AdminContent() {
                           rel="noopener noreferrer"
                           style={{ color: "var(--accent, #e5484d)", textDecoration: "underline", fontWeight: 600 }}
                         >
-                          Ver cota no Google AI Studio ↗
+                          Faturamento &amp; Cota Real no Google ↗
                         </a>
                       </div>
                       <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>
-                        Tokens totais da plataforma: {(stats.totalTokensUsed || 0).toLocaleString("pt-BR")} / {(stats.totalTokensLimit || 0).toLocaleString("pt-BR")} · Ajuste o limite em &ldquo;Configurar&rdquo;
+                        Tokens usados vs distribuídos: {(stats.totalTokensUsed || 0).toLocaleString("pt-BR")} / {(stats.totalTokensLimit || 0).toLocaleString("pt-BR")} · Este medidor é apenas alerta interno; o saldo real de geração escala automaticamente com o Billing ativo no Google AI Studio.
                       </div>
                     </div>
                   );

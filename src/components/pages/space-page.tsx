@@ -3150,6 +3150,7 @@ function SpaceContent() {
         onPixApproved={() => {
           setPostAlbumOfferOpen(false);
           setView('studio');
+          void loadWorkspace();
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved'));
           }
