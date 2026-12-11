@@ -519,6 +519,12 @@ async function tryGoogleGeminiDirectImage(
           };
         }>;
       };
+      const safety = json as { promptFeedback?: { blockReason?: string }; candidates?: Array<{ finishReason?: string }> };
+      if (/PROHIBITED|SAFETY|BLOCK/i.test(`${safety.promptFeedback?.blockReason ?? ''} ${safety.candidates?.[0]?.finishReason ?? ''}`)) {
+        state.sawContentBlocked = true;
+        state.lastError = `Google AI Studio (${model}): conteúdo bloqueado pela política de segurança`;
+        continue;
+      }
       const outParts = json.candidates?.[0]?.content?.parts ?? [];
       for (const p of outParts) {
         const inline =
