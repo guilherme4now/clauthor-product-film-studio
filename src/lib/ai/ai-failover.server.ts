@@ -55,25 +55,30 @@ export const DEFAULT_GEMINI_TEXT_MODELS = [
 ] as const;
 
 /** Short-lived cooldown tracker so exhausted/failing providers are skipped in 0ms on subsequent calls. */
-const providerCooldownUntil = new Map<string, number>();
+type CooldownReason = 'payment_required' | 'rate_limited' | 'gateway_error';
+const providerCooldownUntil = new Map<string, { until: number; reason: CooldownReason }>();
 
 export function markProviderExhausted(
   providerId: string,
-  reason: 'payment_required' | 'rate_limited' | 'gateway_error',
+  reason: CooldownReason,
 ): void {
   const ttlMs =
-    reason === 'payment_required' ? 10 * 60 * 1000 : reason === 'rate_limited' ? 45 * 1000 : 30 * 1000;
-  providerCooldownUntil.set(providerId, Date.now() + ttlMs);
+    reason === 'payment_required' ? 2 * 60 * 1000 : reason === 'rate_limited' ? 25 * 1000 : 20 * 1000;
+  providerCooldownUntil.set(providerId, { until: Date.now() + ttlMs, reason });
+}
+
+export function getProviderCooldownReason(providerId: string): CooldownReason | null {
+  const entry = providerCooldownUntil.get(providerId);
+  if (!entry) return null;
+  if (Date.now() >= entry.until) {
+    providerCooldownUntil.delete(providerId);
+    return null;
+  }
+  return entry.reason;
 }
 
 export function isProviderInCooldown(providerId: string): boolean {
-  const until = providerCooldownUntil.get(providerId);
-  if (!until) return false;
-  if (Date.now() >= until) {
-    providerCooldownUntil.delete(providerId);
-    return false;
-  }
-  return true;
+  return getProviderCooldownReason(providerId) !== null;
 }
 
 export function resetProviderCooldowns(): void {
@@ -258,11 +263,10 @@ export function computeBackoffDelayMs(attempt: number, baseMs = 1100): number {
 }
 
 function clearShortRateLimitCooldowns(prefixList: string[]): void {
-  const now = Date.now();
   for (const id of prefixList) {
-    const until = providerCooldownUntil.get(id);
-    // Only clear short 429/gateway cooldowns (<= 60s), never 10-minute 402 payment cooldowns
-    if (until && until - now <= 60_000) {
+    const entry = providerCooldownUntil.get(id);
+    // Only clear short 429/gateway cooldowns, never payment_required cooldowns
+    if (entry && entry.reason !== 'payment_required') {
       providerCooldownUntil.delete(id);
     }
   }
@@ -275,6 +279,7 @@ function sleep(ms: number): Promise<void> {
 type ProviderAttemptState = {
   sawPaymentRequired: boolean;
   sawRateLimit: boolean;
+  attemptedAny?: boolean;
   lastError: string;
 };
 
@@ -306,10 +311,14 @@ async function tryLovableImage(
   hasOtherProvider: boolean,
   state: ProviderAttemptState,
 ): Promise<FailoverImageResult | null> {
-  if (isProviderInCooldown('lovable_image') && hasOtherProvider) {
-    state.sawPaymentRequired = true;
+  const cooldownReason = getProviderCooldownReason('lovable_image');
+  if (cooldownReason && hasOtherProvider) {
+    if (cooldownReason === 'payment_required') state.sawPaymentRequired = true;
+    else if (cooldownReason === 'rate_limited') state.sawRateLimit = true;
     return null;
   }
+
+  state.attemptedAny = true;
 
   const lovableModels = [
     'google/gemini-3-pro-image',
@@ -331,6 +340,7 @@ async function tryLovableImage(
     refs.forEach((url) => userContent.push({ type: 'image_url', image_url: { url } }));
   }
 
+  let sawModelRateLimit = false;
   for (const model of lovableModels) {
     try {
       const res =
@@ -364,28 +374,32 @@ async function tryLovableImage(
     } catch (error) {
       if (error instanceof PaymentRequiredError) {
         state.sawPaymentRequired = true;
+        state.lastError = 'Motor ClauThor Padrão (402: créditos insuficientes)';
         markProviderExhausted('lovable_image', 'payment_required');
         console.warn('[ai-failover:image] Lovable AI Gateway 402 — switching provider');
         break;
       }
       if (error instanceof RateLimitError) {
+        sawModelRateLimit = true;
         state.sawRateLimit = true;
-        markProviderExhausted('lovable_image', 'rate_limited');
-        console.warn('[ai-failover:image] Lovable AI Gateway 429 — switching provider');
-        break;
+        state.lastError = `${model}: limite temporário (429)`;
+        console.warn(`[ai-failover:image] Lovable AI Gateway 429 on ${model} — trying lighter model`);
+        continue;
       }
       if (error instanceof GatewayError) {
         console.error('[ai-failover:image] lovable error', model, error.code, error.httpStatus);
         state.lastError = error.message;
         const status = error.httpStatus ?? 0;
         if (hasOtherProvider && (status >= 500 || status === 0)) {
-          markProviderExhausted('lovable_image', 'gateway_error');
-          break;
+          continue;
         }
       } else {
         state.lastError = error instanceof Error ? error.message : 'erro inesperado';
       }
     }
+  }
+  if (sawModelRateLimit) {
+    markProviderExhausted('lovable_image', 'rate_limited');
   }
   return null;
 }
@@ -400,6 +414,7 @@ async function tryGoogleGeminiDirectImage(
 ): Promise<FailoverImageResult | null> {
   if (!creds.googleGeminiKey || isProviderInCooldown('google_gemini_image')) return null;
 
+  state.attemptedAny = true;
   const geminiImageModels = buildOrderedModelList(creds.googleGeminiImageModel, DEFAULT_GEMINI_IMAGE_MODELS);
   const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
   if (refLabels && refLabels.length > 0) {
@@ -422,6 +437,8 @@ async function tryGoogleGeminiDirectImage(
     }
   }
 
+  let sawGoogleRateLimit = false;
+  let sawGoogleBilling = false;
   for (const model of geminiImageModels) {
     try {
       const sendRequest = (includeImageConfig: boolean) =>
@@ -456,11 +473,11 @@ async function tryGoogleGeminiDirectImage(
           resp = await sendRequest(false);
         } else {
           // Billing-disabled free-tier keys often return 400 with "free tier" / "billing" message for image output
-          if (/free tier|billing|not enabled|quota|paid/i.test(errTxt)) {
+          if (/free tier|billing|not enabled|paid/i.test(errTxt)) {
+            sawGoogleBilling = true;
             state.sawPaymentRequired = true;
-            markProviderExhausted('google_gemini_image', 'payment_required');
-            state.lastError = `Google AI Studio exige faturamento ativo para fotos via API (${errTxt.slice(0, 120)})`;
-            break;
+            state.lastError = `Google AI Studio exige faturamento ativo para fotos via API`;
+            continue;
           }
           state.lastError = `Google AI Studio (${model} 400): ${errTxt.slice(0, 140)}`;
           continue;
@@ -469,12 +486,16 @@ async function tryGoogleGeminiDirectImage(
 
       if (isQuotaStatus(resp.status)) {
         const errTxt = await resp.text().catch(() => '');
-        if (resp.status === 429) state.sawRateLimit = true;
-        else state.sawPaymentRequired = true;
-        markProviderExhausted('google_gemini_image', resp.status === 429 ? 'rate_limited' : 'payment_required');
-        state.lastError = `Google AI Studio (${resp.status}): ${errTxt.slice(0, 140)}`;
-        console.warn(`[ai-failover:image] Google AI Studio HTTP ${resp.status} — trying next provider`);
-        break;
+        if (resp.status === 429) {
+          sawGoogleRateLimit = true;
+          state.sawRateLimit = true;
+        } else {
+          sawGoogleBilling = true;
+          state.sawPaymentRequired = true;
+        }
+        state.lastError = `Google AI Studio (${model} ${resp.status}): ${errTxt.slice(0, 140)}`;
+        console.warn(`[ai-failover:image] Google AI Studio ${model} HTTP ${resp.status} — trying next Gemini model`);
+        continue;
       }
 
       if (!resp.ok) {
@@ -511,6 +532,11 @@ async function tryGoogleGeminiDirectImage(
     } catch (err) {
       state.lastError = err instanceof Error ? err.message : 'erro Google AI Studio';
     }
+  }
+  if (sawGoogleBilling) {
+    markProviderExhausted('google_gemini_image', 'payment_required');
+  } else if (sawGoogleRateLimit) {
+    markProviderExhausted('google_gemini_image', 'rate_limited');
   }
   return null;
 }
@@ -655,6 +681,7 @@ async function generateImagePassOnce(input: {
   const state: ProviderAttemptState = {
     sawPaymentRequired: false,
     sawRateLimit: false,
+    attemptedAny: false,
     lastError: '',
   };
 
@@ -672,6 +699,21 @@ async function generateImagePassOnce(input: {
     if (hit) return hit;
   }
 
+  // Safety net: if every configured provider was skipped due to a stale cooldown,
+  // clear lovable_image cooldown and make one live attempt through the Lovable AI Gateway.
+  if (!state.attemptedAny) {
+    providerCooldownUntil.delete('lovable_image');
+    const lastChance = await tryLovableImage(input.prompt, refs, refLabels, aspectRatio, false, state);
+    if (lastChance) return lastChance;
+  }
+
+  if (state.sawRateLimit && !state.sawPaymentRequired) {
+    return {
+      ok: false,
+      code: 'rate_limited',
+      error: 'Muitas imagens ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
+    };
+  }
   if (state.sawPaymentRequired) {
     return {
       ok: false,
