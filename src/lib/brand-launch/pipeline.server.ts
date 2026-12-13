@@ -461,8 +461,8 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
     case 'domains': {
       const names = await repo.listNames(u, run.id);
       const checker = deps.domainChecker ?? checkBrandDomains;
-      // Check first 3 names during initial pipeline so it stays fast; user can click any name to check on demand.
-      const sample = names.slice(0, 3);
+      // Check first 6 names during initial pipeline; user can click any remaining name to check on demand.
+      const sample = names.slice(0, 6);
       await Promise.all(
         sample.map(async (n) => {
           const results = await checker(n.name, n.domainSuggestions);
@@ -471,7 +471,7 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
       );
       await repo.updateStep(u, run.id, key, {
         status: 'completed',
-        message: `Domínios verificados via RDAP para ${sample.length} nomes iniciais (clique em qualquer nome para consultar os demais).`,
+        message: `Domínios verificados via RDAP para ${sample.length} nomes iniciais.`,
         finishedAt: now(),
       });
       return;

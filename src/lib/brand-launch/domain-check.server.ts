@@ -10,7 +10,7 @@ import {
   type DomainCheckResult,
 } from './domain-check';
 
-const TIMEOUT_MS = 4500;
+const TIMEOUT_MS = 6500;
 
 export async function checkSingleDomain(
   domain: string,
@@ -33,7 +33,10 @@ export async function checkSingleDomain(
   try {
     const res = await fetchImpl(target.url, {
       method: 'GET',
-      headers: { Accept: 'application/rdap+json, application/json' },
+      headers: {
+        Accept: 'application/rdap+json, application/json',
+        'User-Agent': 'CLauthor-BrandLaunch/1.0',
+      },
       signal: controller.signal,
     });
     if (res.status === 404) {

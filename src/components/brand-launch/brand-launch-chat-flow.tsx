@@ -806,9 +806,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-[10.5px]">
                         {n.domainChecks && n.domainChecks.length > 0 ? (
                           n.domainChecks.slice(0, 2).map((d) => (
-                            <span
+                            <button
                               key={d.domain}
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ring-1 ${
+                              type="button"
+                              title={d.detail || `${d.source} — clique para reconsultar`}
+                              onClick={() => void handleCheckDomain(n.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ring-1 transition hover:opacity-90 ${
                                 d.status === 'available'
                                   ? 'bg-emerald-500/12 text-emerald-200 ring-emerald-400/25'
                                   : d.status === 'registered'
@@ -826,7 +829,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                                 }`}
                               />
                               {d.domain}
-                            </span>
+                            </button>
                           ))
                         ) : (
                           <button
@@ -844,7 +847,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           </button>
                         )}
                         {n.trademark && (
-                          <span className={`rounded-full border px-2.5 py-0.5 font-medium ${riskBadgeClass(n.trademark.level)}`}>
+                          <span
+                            title={`${n.trademark.source} · ${n.trademark.baseVersion}`}
+                            className={`rounded-full border px-2.5 py-0.5 font-medium ${riskBadgeClass(n.trademark.level)}`}
+                          >
                             INPI: {riskText(n.trademark.level, n.trademark.baseLoaded)}
                           </span>
                         )}
