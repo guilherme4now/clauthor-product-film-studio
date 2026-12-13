@@ -130,6 +130,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
     const viewLabels: Record<string, string> = {
       home: 'Chat',
       propostas: 'Propostas & Contratos',
+      'brand-launch': 'Brand Launch',
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',

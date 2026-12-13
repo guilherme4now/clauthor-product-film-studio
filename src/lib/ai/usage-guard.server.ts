@@ -9,7 +9,8 @@ export type AiQuotaKind =
   | 'general_chat'
   | 'album_concept'
   | 'reels_ai'
-  | 'influencer_plan';
+  | 'influencer_plan'
+  | 'brand_launch';
 
 export const AI_QUOTA_CONFIG: Record<
   AiQuotaKind,
@@ -23,6 +24,7 @@ export const AI_QUOTA_CONFIG: Record<
   album_concept: { reserveTokens: 1600, minBillTokens: 500, maxPerMinute: 12, bucket: 'chat' },
   reels_ai: { reserveTokens: 3200, minBillTokens: 800, maxPerMinute: 10, bucket: 'chat' },
   influencer_plan: { reserveTokens: 2800, minBillTokens: 800, maxPerMinute: 8, bucket: 'chat' },
+  brand_launch: { reserveTokens: 3000, minBillTokens: 900, maxPerMinute: 6, bucket: 'chat' },
 };
 
 export interface QuotaReservation {

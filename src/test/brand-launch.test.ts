@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import {
+  brandBriefSchema,
+  deriveRunStatus,
+  foldName,
+  initialSteps,
+  normalizeNameOptions,
+  STEP_KEYS,
+} from '@/lib/brand-launch/domain';
+import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';
+import { executeBrandRun, findNearDuplicates } from '@/lib/brand-launch/pipeline.server';
+import type { BrandNameGenerator } from '@/lib/brand-launch/name-generator.server';
+
+const brief = brandBriefSchema.parse({ brief: 'Marca de roupas fitness femininas premium' });
+
+const fakeNames = (n: number, prefix = 'Nome') => ({
+  names: Array.from({ length: n }, (_, i) => ({
+    name: `${prefix}${String.fromCharCode(97 + i)}${i * 7}x`,
+    rationale: 'ok',
+    scores: { differentiation: 80, memorability: 150, segmentFit: -5 },
+  })),
+});
+
+function generator(opts: { failPositioningOnce?: boolean } = {}): BrandNameGenerator & { calls: Record<string, number> } {
+  let failed = false;
+  const calls: Record<string, number> = { positioning: 0, names: 0 };
+  return {
+    calls,
+    async positioning() {
+      calls.positioning++;
+      if (opts.failPositioningOnce && !failed) {
+        failed = true;
+        throw new Error('IA indisponível');
+      }
+      return { text: 'Premium e forte', model: 'fake' };
+    },
+    async names({ exclude }) {
+      calls.names++;
+      return { raw: fakeNames(10, exclude.length ? 'Outro' : 'Nome'), model: 'fake' };
+    },
+  };
+}
+
+describe('brand-launch domain', () => {
+  it('validates the brief and applies defaults', () => {
+    expect(brief.locale).toBe('pt-BR');
+    expect(brief.checkTrademark).toBe(true);
+    expect(brandBriefSchema.safeParse({ brief: 'curto' }).success).toBe(false);
+  });
+
+  it('never fakes later phases: unimplemented and opted-out steps are skipped', () => {
+    const steps = initialSteps({ ...brief, checkDomains: false });
+    expect(steps.map((s) => s.key)).toEqual([...STEP_KEYS]);
+    expect(steps.find((s) => s.key === 'domains')?.status).toBe('skipped');
+    expect(steps.find((s) => s.key === 'trademark')?.status).toBe('skipped');
+    expect(steps.find((s) => s.key === 'names')?.status).toBe('pending');
+  });
+
+  it('normalizes model output: clamps scores, strips markup, dedupes, caps', () => {
+    const out = normalizeNameOptions(
+      { names: [{ name: 'Aura', scores: { differentiation: 999, memorability: -3 } }, { name: 'aúra' }, { name: 'Zeta' }, { name: '' }] },
+      { count: 10 },
+    );
+    expect(out).toHaveLength(2);
+    expect(normalizeNameOptions({ names: [{ name: 'Zé<script>' }] })[0].name).not.toContain('<');
+    expect(out[0].scores.differentiation).toBe(100);
+    expect(out[0].scores.memorability).toBe(0);
+    expect(normalizeNameOptions({ names: [{ name: 'Aura' }, { name: 'Zeta' }] }, { exclude: ['aura'] }).map((n) => n.name)).toEqual(['Zeta']);
+  });
+
+  it('folds accents, case and plural', () => {
+    expect(foldName('Ánimas')).toBe(foldName('anima'));
+  });
+
+  it('derives run status', () => {
+    const steps = initialSteps(brief).map((s) => (s.status === 'pending' ? { ...s, status: 'completed' as const } : s));
+    expect(deriveRunStatus(steps, false)).toBe('awaiting_approval');
+    expect(deriveRunStatus(steps, true)).toBe('completed');
+  });
+});
+
+describe('brand-launch pipeline', () => {
+  it('runs phase-1 steps, persists 10 names and awaits approval', async () => {
+    const repo = createMemoryBrandRepository();
+    const { run } = await repo.createProjectAndRun('u1', brief);
+    const done = await executeBrandRun({ repo, generator: generator() }, 'u1', run.id);
+    expect(done?.status).toBe('awaiting_approval');
+    expect(await repo.listNames('u1', run.id)).toHaveLength(10);
+  });
+
+  it('keeps progress on failure and resumes without repeating completed steps', async () => {
+    const repo = createMemoryBrandRepository();
+    const gen = generator({ failPositioningOnce: true });
+    const { run } = await repo.createProjectAndRun('u1', brief);
+    const failed = await executeBrandRun({ repo, generator: gen }, 'u1', run.id);
+    expect(failed?.status).toBe('failed');
+    expect(failed?.steps.find((s) => s.key === 'understand')?.status).toBe('completed');
+    expect(failed?.steps.find((s) => s.key === 'positioning')?.error).toMatch(/indisponível/);
+
+    const resumed = await executeBrandRun({ repo, generator: gen }, 'u1', run.id);
+    expect(resumed?.status).toBe('awaiting_approval');
+    expect(gen.calls.positioning).toBe(2);
+    expect(gen.calls.names).toBe(1);
+  });
+
+  it('isolates data per user and approves exactly one name', async () => {
+    const repo = createMemoryBrandRepository();
+    const { run } = await repo.createProjectAndRun('u1', brief);
+    await executeBrandRun({ repo, generator: generator() }, 'u1', run.id);
+    expect(await repo.getRun('u2', run.id)).toBeNull();
+    expect(await repo.listNames('u2', run.id)).toEqual([]);
+    expect(await repo.listProjects('u2')).toEqual([]);
+
+    const [a, b] = await repo.listNames('u1', run.id);
+    expect(await repo.approveName('u2', run.id, a.id)).toBeNull();
+    await repo.approveName('u1', run.id, a.id);
+    await repo.approveName('u1', run.id, b.id);
+    const names = await repo.listNames('u1', run.id);
+    expect(names.filter((n) => n.approved).map((n) => n.id)).toEqual([b.id]);
+    expect((await repo.getRun('u1', run.id))?.status).toBe('completed');
+  });
+
+  it('deletes a project with its runs and names; other users cannot', async () => {
+    const repo = createMemoryBrandRepository();
+    const { project, run } = await repo.createProjectAndRun('u1', brief);
+    await executeBrandRun({ repo, generator: generator() }, 'u1', run.id);
+    expect(await repo.deleteProject('u2', project.id)).toBe(false);
+    expect(await repo.deleteProject('u1', project.id)).toBe(true);
+    expect(await repo.getRun('u1', run.id)).toBeNull();
+  });
+
+  it('detects near-duplicate names', () => {
+    expect(findNearDuplicates([{ name: 'Aura' }, { name: 'Aurea' }, { name: 'Zeta' }])).toHaveLength(1);
+  });
+});

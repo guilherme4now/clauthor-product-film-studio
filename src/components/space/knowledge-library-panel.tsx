@@ -1146,6 +1146,7 @@ export function KnowledgeLibraryPanel({
 
             {detailItem.doc && (
               <div className="kbm-drawer-body">
+                {detailItem.thumbUrl && <img src={detailItem.thumbUrl} alt={detailItem.name} className="kbm-detail-img" />}
                 <section className="kbm-detail-block">
                   <span>Resumo</span>
                   <p>{detailItem.doc.summary || 'Sem resumo gerado.'}</p>
@@ -1276,6 +1277,7 @@ export function KnowledgeLibraryPanel({
 
             {detailItem.brand && (
               <div className="kbm-drawer-body">
+                {detailItem.thumbUrl && <img src={detailItem.thumbUrl} alt={`Logo ${detailItem.name}`} className="kbm-detail-img" />}
                 <section className="kbm-detail-block">
                   <span>Posicionamento &amp; Slogan</span>
                   <p>{detailItem.brand.slogan || detailItem.brand.positioning || 'Sem posicionamento cadastrado.'}</p>

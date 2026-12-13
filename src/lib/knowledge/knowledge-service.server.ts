@@ -177,6 +177,10 @@ export class ClauThorKnowledgeService {
     for (const b of store.brands) {
       if (b.logoPath) pathsToSign.add(b.logoPath);
     }
+    // Image documents (e.g. a logo uploaded as a file) also need a signed URL for their thumbnail.
+    for (const d of store.documents) {
+      if (d.storagePath && d.mimeType?.startsWith('image/') && d.status !== 'arquivado') pathsToSign.add(d.storagePath);
+    }
     await Promise.all(
       Array.from(pathsToSign).map(async (path) => {
         if (!path.startsWith(`${userId}/`)) return;

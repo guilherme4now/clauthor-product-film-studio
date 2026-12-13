@@ -141,8 +141,13 @@ const ProposalsWorkspace = lazy(() =>
   import('@/components/proposals/proposals-workspace').then((m) => ({ default: m.ProposalsWorkspace }))
 );
 
+const BrandLaunchWorkspace = lazy(() =>
+  import('@/components/brand-launch/brand-launch-workspace').then((m) => ({ default: m.BrandLaunchWorkspace }))
+);
+
 type View =
   | 'home'
+  | 'brand-launch'
   | 'propostas'
   | 'ad-video'
   | 'library'
@@ -183,6 +188,7 @@ const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Esc
 
 const VIEWS: View[] = [
   'home',
+  'brand-launch',
   'propostas',
   'ad-video',
   'library',
@@ -1481,6 +1487,7 @@ function SpaceContent() {
   const headerTitle: Record<View, string> = {
     home: `Olá, ${firstName}`,
     propostas: 'Propostas & Contratos',
+    'brand-launch': 'Brand Launch',
     'ad-video': 'Vídeo Publicitário',
     library: 'Biblioteca de Conhecimento',
     studio: 'Estúdio de Álbuns',
@@ -2169,6 +2176,19 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
+                    {/* Brand Launch — cria marca do zero (módulo novo, independente dos demais) */}
+                    <button
+                      type="button"
+                      onClick={() => setView('brand-launch')}
+                      className="mb-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/30 bg-[#E5484D]/10 px-4 py-3 text-left transition hover:bg-[#E5484D]/15"
+                    >
+                      <span className="min-w-0">
+                        <strong className="block text-[13.5px] font-semibold text-white">Criar uma marca</strong>
+                        <span className="block truncate text-xs text-white/65">Brand Launch · Da ideia ao lançamento da sua marca em um único fluxo.</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] font-medium text-white/80">Abrir →</span>
+                    </button>
+
                     {/* Novidade · Em breve — Propostas & Contratos acima do Álbum */}
                     <div
                       className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left opacity-80"
@@ -2538,6 +2558,13 @@ function SpaceContent() {
 
             </div>
             </AgentWorkspaceLayout>
+          )}
+
+          {/* ── Brand Launch: da ideia ao lançamento da marca ── */}
+          {view === 'brand-launch' && (
+            <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Brand Launch…</p></div>}>
+              <BrandLaunchWorkspace />
+            </Suspense>
           )}
 
           {/* ── Propostas & Contratos nativo dentro do painel /space ── */}

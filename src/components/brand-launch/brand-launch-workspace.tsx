@@ -1,0 +1,630 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Circle,
+  EyeOff,
+  Heart,
+  Loader2,
+  MinusCircle,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import {
+  REFINE_LABELS,
+  STEP_LABELS,
+  TRADEMARK_DISCLAIMER,
+  brandBriefSchema,
+  overallScore,
+  type BrandBriefInput,
+  type BrandNameOption,
+  type BrandProject,
+  type BrandRun,
+  type NameRefineMode,
+  type StepStatus,
+} from '@/lib/brand-launch/domain';
+import {
+  approveNameFn,
+  createBrandRunFn,
+  deleteBrandProjectFn,
+  executeBrandRunFn,
+  getBrandRunFn,
+  listBrandProjectsFn,
+  regenerateNamesFn,
+  updateNameOptionFn,
+} from '@/lib/brand-launch/brand-launch.functions';
+
+const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
+const btnPrimary =
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-[#E5484D] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#d13b40] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-50';
+const btnGhost =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50';
+const field =
+  'w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white placeholder:text-white/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E5484D]';
+
+const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Algo deu errado. Tente novamente.');
+
+type ProjectItem = { project: BrandProject; run: BrandRun | null; approvedName: string | null };
+type Screen = { kind: 'list' } | { kind: 'new' } | { kind: 'project'; runId: string };
+
+export function BrandLaunchWorkspace() {
+  const [screen, setScreen] = useState<Screen>({ kind: 'list' });
+  return (
+    <section className="mx-auto w-full max-w-5xl px-4 py-6 text-white" aria-labelledby="bl-title">
+      {screen.kind === 'list' && (
+        <ProjectList onNew={() => setScreen({ kind: 'new' })} onOpen={(runId) => setScreen({ kind: 'project', runId })} />
+      )}
+      {screen.kind === 'new' && (
+        <NewBrandForm
+          onBack={() => setScreen({ kind: 'list' })}
+          onCreated={(runId) => setScreen({ kind: 'project', runId })}
+        />
+      )}
+      {screen.kind === 'project' && (
+        <ProjectView runId={screen.runId} onBack={() => setScreen({ kind: 'list' })} />
+      )}
+    </section>
+  );
+}
+
+function Header({ children }: { children?: React.ReactNode }) {
+  return (
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 id="bl-title" className="text-2xl font-semibold">
+          Brand Launch
+        </h1>
+        <p className="mt-1 text-sm text-white/65">Da ideia ao lançamento da sua marca em um único fluxo.</p>
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/* ───────────── List ───────────── */
+
+function ProjectList({ onNew, onOpen }: { onNew: () => void; onOpen: (runId: string) => void }) {
+  const list = useServerFn(listBrandProjectsFn);
+  const del = useServerFn(deleteBrandProjectFn);
+  const [items, setItems] = useState<ProjectItem[] | null>(null);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setError('');
+      setItems((await list()).items as ProjectItem[]);
+    } catch (e) {
+      setError(errMsg(e));
+      setItems([]);
+    }
+  }, [list]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <>
+      <Header>
+        <button type="button" className={btnPrimary} onClick={onNew}>
+          <Plus size={16} aria-hidden="true" /> Criar uma marca
+        </button>
+      </Header>
+      {error && (
+        <p role="alert" className="mb-4 rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-200">
+          {error}
+        </p>
+      )}
+      {items === null ? (
+        <p className="flex items-center gap-2 text-sm text-white/60">
+          <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Carregando suas marcas…
+        </p>
+      ) : items.length === 0 ? (
+        <div className={`${card} p-8 text-center`}>
+          <Sparkles className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
+          <h2 className="text-lg font-semibold">Você não precisa saber criar uma marca.</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-white/65">Basta explicar sua ideia. Nós sugerimos nomes e organizamos o lançamento.</p>
+          <button type="button" className={`${btnPrimary} mt-5`} onClick={onNew}>
+            Criar minha primeira marca
+          </button>
+        </div>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {items.map(({ project, run, approvedName }) => (
+            <li key={project.id} className={`${card} flex flex-col gap-3 p-4`}>
+              <div>
+                <p className="text-base font-semibold">{approvedName ?? 'Nome ainda não escolhido'}</p>
+                <p className="mt-0.5 line-clamp-2 text-xs text-white/60">{project.title}</p>
+              </div>
+              <div className="mt-auto flex items-center justify-between gap-2">
+                <RunBadge run={run} approved={!!approvedName} />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className={btnGhost}
+                    aria-label={`Excluir projeto ${project.title}`}
+                    onClick={async () => {
+                      if (!window.confirm('Excluir este projeto e tudo que foi gerado nele?')) return;
+                      try {
+                        await del({ data: { id: project.id } });
+                        await load();
+                      } catch (e) {
+                        setError(errMsg(e));
+                      }
+                    }}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                  {run && (
+                    <button type="button" className={btnGhost} onClick={() => onOpen(run.id)}>
+                      Abrir
+                    </button>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function RunBadge({ run, approved }: { run: BrandRun | null; approved: boolean }) {
+  const label = approved
+    ? 'Nome aprovado'
+    : run?.status === 'failed'
+      ? 'Precisa de atenção'
+      : run?.status === 'awaiting_approval'
+        ? 'Escolha um nome'
+        : 'Em andamento';
+  return <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/80">{label}</span>;
+}
+
+/* ───────────── New brand form ───────────── */
+
+const STYLE_CHIPS = ['forte', 'minimalista', 'premium', 'divertido', 'acolhedor', 'moderno', 'artesanal', 'tecnológico'];
+
+function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (runId: string) => void }) {
+  const create = useServerFn(createBrandRunFn);
+  const [v, setV] = useState<BrandBriefInput>({
+    brief: '',
+    audience: '',
+    region: '',
+    priceRange: '',
+    style: [],
+    locale: 'pt-BR',
+    market: 'BR',
+    checkTrademark: true,
+    checkDomains: true,
+    generateIdentity: true,
+    generateMockups: true,
+    generateWebsite: true,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = brandBriefSchema.safeParse(v);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Revise os campos.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const { runId } = await create({ data: parsed.data });
+      onCreated(runId);
+    } catch (err) {
+      setError(errMsg(err));
+      setBusy(false);
+    }
+  };
+
+  const checks: Array<[keyof BrandBriefInput, string]> = [
+    ['checkTrademark', 'Pesquisar disponibilidade preliminar no INPI'],
+    ['checkDomains', 'Verificar domínios'],
+    ['generateIdentity', 'Criar identidade visual'],
+    ['generateMockups', 'Criar mockups'],
+    ['generateWebsite', 'Montar site automaticamente'],
+  ];
+
+  return (
+    <>
+      <button type="button" className={`${btnGhost} mb-4`} onClick={onBack}>
+        <ArrowLeft size={13} aria-hidden="true" /> Voltar
+      </button>
+      <Header />
+      <form onSubmit={submit} className={`${card} space-y-5 p-5`} noValidate>
+        <div>
+          <p className="mb-1 text-lg font-semibold">Você não precisa saber criar uma marca. Basta explicar sua ideia.</p>
+          <label htmlFor="bl-brief" className="mb-1.5 block text-sm font-medium">
+            Descreva o negócio que você quer criar
+          </label>
+          <textarea
+            id="bl-brief"
+            rows={4}
+            maxLength={1200}
+            className={field}
+            placeholder="Exemplo: Quero criar uma marca de roupas fitness femininas, premium, para mulheres de 25 a 40 anos."
+            value={v.brief}
+            onChange={(e) => setV({ ...v, brief: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField id="bl-aud" label="Público-alvo (opcional)" value={v.audience ?? ''} onChange={(x) => setV({ ...v, audience: x })} />
+          <TextField id="bl-reg" label="Região de atuação (opcional)" value={v.region ?? ''} onChange={(x) => setV({ ...v, region: x })} />
+          <TextField id="bl-price" label="Faixa de preço (opcional)" value={v.priceRange ?? ''} onChange={(x) => setV({ ...v, priceRange: x })} />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="bl-loc" className="mb-1.5 block text-sm font-medium">Idioma</label>
+              <select id="bl-loc" className={field} value={v.locale} onChange={(e) => setV({ ...v, locale: e.target.value as BrandBriefInput['locale'] })}>
+                <option value="pt-BR">Português</option>
+                <option value="en-US">English</option>
+                <option value="es-ES">Español</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="bl-mkt" className="mb-1.5 block text-sm font-medium">Mercado</label>
+              <select id="bl-mkt" className={field} value={v.market} onChange={(e) => setV({ ...v, market: e.target.value as BrandBriefInput['market'] })}>
+                <option value="BR">Brasil</option>
+                <option value="US">Estados Unidos</option>
+                <option value="LATAM">América Latina</option>
+                <option value="EU">Europa</option>
+                <option value="GLOBAL">Global</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium">Estilo (opcional)</legend>
+          <div className="flex flex-wrap gap-2">
+            {STYLE_CHIPS.map((s) => {
+              const on = (v.style ?? []).includes(s);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setV({ ...v, style: on ? (v.style ?? []).filter((x) => x !== s) : [...(v.style ?? []), s] })}
+                  className={`rounded-full border px-3 py-1 text-xs ${on ? 'border-[#E5484D] bg-[#E5484D]/20 text-white' : 'border-white/15 text-white/70 hover:bg-white/10'}`}
+                >
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium">O que devemos fazer?</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {checks.map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2 text-sm text-white/85">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-[#E5484D]"
+                  checked={Boolean(v[key])}
+                  onChange={(e) => setV({ ...v, [key]: e.target.checked })}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-white/50">
+            Nesta versão, a geração de nomes está ativa. Pesquisa INPI, domínios, identidade, mockups e site chegam nas próximas etapas e aparecem como “ainda não configurado”.
+          </p>
+        </fieldset>
+        {error && (
+          <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-200">
+            {error}
+          </p>
+        )}
+        <button type="submit" className={btnPrimary} disabled={busy}>
+          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+          Criar minha marca
+        </button>
+      </form>
+    </>
+  );
+}
+
+function TextField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
+      <input id={id} className={field} value={value} maxLength={300} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+/* ───────────── Project view ───────────── */
+
+type Data = { run: BrandRun; project: BrandProject | null; names: BrandNameOption[] };
+const LATER_TABS = ['Análise INPI', 'DNA da marca', 'Identidade visual', 'Mockups', 'Site', 'Manual da marca', 'Histórico', 'Configurações'];
+
+function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
+  const get = useServerFn(getBrandRunFn);
+  const exec = useServerFn(executeBrandRunFn);
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState('');
+  const [tab, setTab] = useState<'overview' | 'names'>('overview');
+  const executing = useRef(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      setData((await get({ data: { id: runId } })) as Data);
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  }, [get, runId]);
+
+  const start = useCallback(async () => {
+    if (executing.current) return;
+    executing.current = true;
+    setError('');
+    try {
+      await exec({ data: { id: runId } });
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      executing.current = false;
+      await refresh();
+    }
+  }, [exec, refresh, runId]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  // Auto-start when the run still has pending steps and nothing is running.
+  const status = data?.run.status;
+  const hasPending = data?.run.steps.some((s) => s.status === 'pending');
+  useEffect(() => {
+    if (status === 'queued' || (status === 'running' && hasPending && !data?.run.steps.some((s) => s.status === 'processing'))) {
+      void start();
+    }
+  }, [status, hasPending, data?.run.steps, start]);
+
+  // Poll the real status while the run is active.
+  useEffect(() => {
+    if (status !== 'queued' && status !== 'running') return;
+    const t = setInterval(() => void refresh(), 1500);
+    return () => clearInterval(t);
+  }, [status, refresh]);
+
+  if (!data) {
+    return (
+      <>
+        <button type="button" className={`${btnGhost} mb-4`} onClick={onBack}><ArrowLeft size={13} aria-hidden="true" /> Voltar</button>
+        {error ? <p role="alert" className="text-sm text-red-200">{error}</p> : <p className="text-sm text-white/60">Carregando…</p>}
+      </>
+    );
+  }
+
+  const approved = data.names.find((n) => n.approved);
+  const active = data.run.status === 'queued' || data.run.status === 'running';
+
+  return (
+    <>
+      <button type="button" className={`${btnGhost} mb-4`} onClick={onBack}><ArrowLeft size={13} aria-hidden="true" /> Voltar</button>
+      <Header />
+      {error && <p role="alert" className="mb-4 rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
+
+      {(active || data.run.status === 'failed') && <Timeline run={data.run} onRetry={() => void start()} retrying={executing.current} />}
+
+      <div role="tablist" aria-label="Seções da marca" className="mb-4 flex gap-1 overflow-x-auto pb-1">
+        {([['overview', 'Visão geral'], ['names', 'Nomes']] as const).map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-white/15 font-semibold' : 'text-white/65 hover:bg-white/10'}`}>
+            {l}
+          </button>
+        ))}
+        {LATER_TABS.map((l) => (
+          <span key={l} aria-disabled="true" title="Chega nas próximas etapas" className="cursor-not-allowed whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-white/30">
+            {l}
+          </span>
+        ))}
+      </div>
+
+      {tab === 'overview' && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Info title="Nome escolhido" value={approved?.name ?? 'Ainda não escolhido'} hint={approved ? undefined : 'Abra a aba Nomes para escolher.'} />
+          <Info title="Status do projeto" value={statusLabel(data.run.status)} />
+          <Info title="Score geral" value={approved ? `${overallScore(approved.scores)}/100` : '—'} hint="Estimativa qualitativa da IA, não uma medição de mercado." />
+          <Info title="Risco preliminar no INPI" value="Ainda não consultado" hint="A pesquisa INPI não está configurada nesta versão." />
+          <Info title="Domínio" value="Ainda não verificado" />
+          <Info title="Site" value="Ainda não gerado" />
+          <p className="text-xs text-white/50 sm:col-span-2">{TRADEMARK_DISCLAIMER}</p>
+        </div>
+      )}
+      {tab === 'names' && <NamesTab data={data} refresh={refresh} onError={setError} />}
+    </>
+  );
+}
+
+function statusLabel(s: BrandRun['status']) {
+  return { queued: 'Na fila', running: 'Em andamento', awaiting_approval: 'Aguardando escolha do nome', completed: 'Concluído', failed: 'Falhou — pode retomar' }[s];
+}
+
+function Info({ title, value, hint }: { title: string; value: string; hint?: string }) {
+  return (
+    <div className={`${card} p-4`}>
+      <p className="text-xs text-white/55">{title}</p>
+      <p className="mt-1 text-base font-semibold">{value}</p>
+      {hint && <p className="mt-1 text-xs text-white/50">{hint}</p>}
+    </div>
+  );
+}
+
+const STATUS_ICON: Record<StepStatus, React.ReactNode> = {
+  pending: <Circle size={16} className="text-white/30" aria-hidden="true" />,
+  processing: <Loader2 size={16} className="animate-spin text-[#E5484D]" aria-hidden="true" />,
+  completed: <CheckCircle2 size={16} className="text-emerald-400" aria-hidden="true" />,
+  failed: <AlertTriangle size={16} className="text-amber-400" aria-hidden="true" />,
+  skipped: <MinusCircle size={16} className="text-white/30" aria-hidden="true" />,
+};
+const STATUS_TEXT: Record<StepStatus, string> = {
+  pending: 'pendente', processing: 'em andamento', completed: 'concluída', failed: 'falhou', skipped: 'não executada',
+};
+
+function Timeline({ run, onRetry, retrying }: { run: BrandRun; onRetry: () => void; retrying: boolean }) {
+  return (
+    <div className={`${card} mb-5 p-4`} aria-live="polite">
+      <h2 className="mb-3 text-sm font-semibold">Progresso da criação</h2>
+      <ol className="space-y-2">
+        {run.steps.map((s) => (
+          <li key={s.key} className="flex items-start gap-2.5 text-sm">
+            <span className="mt-0.5">{STATUS_ICON[s.status]}</span>
+            <div className="min-w-0">
+              <p className={s.status === 'skipped' || s.status === 'pending' ? 'text-white/50' : 'text-white'}>
+                {STEP_LABELS[s.key]} <span className="sr-only">— {STATUS_TEXT[s.status]}</span>
+              </p>
+              {s.status === 'failed' && s.error && <p className="text-xs text-amber-300">{s.error}</p>}
+              {(s.status === 'skipped' || s.status === 'completed') && s.message && s.key !== 'positioning' && (
+                <p className="text-xs text-white/45">{s.message}</p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {run.status === 'failed' && (
+        <button type="button" className={`${btnPrimary} mt-4`} onClick={onRetry} disabled={retrying}>
+          <RotateCcw size={15} aria-hidden="true" /> Retomar de onde parou
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* ───────────── Names ───────────── */
+
+function NamesTab({ data, refresh, onError }: { data: Data; refresh: () => Promise<void>; onError: (m: string) => void }) {
+  const update = useServerFn(updateNameOptionFn);
+  const approve = useServerFn(approveNameFn);
+  const regen = useServerFn(regenerateNamesFn);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
+  const [focus, setFocus] = useState('');
+
+  const act = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key);
+    onError('');
+    try {
+      await fn();
+      await refresh();
+    } catch (e) {
+      onError(errMsg(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const names = data.names.filter((n) => showHidden || !n.hidden);
+  const hiddenCount = data.names.filter((n) => n.hidden).length;
+  const refine = (mode: NameRefineMode, positioning?: string) =>
+    act(`regen-${mode}`, () => regen({ data: { id: data.run.id, mode, positioning } }));
+
+  if (data.names.length === 0) {
+    return (
+      <div className={`${card} p-6 text-center text-sm text-white/65`}>
+        Os nomes aparecem aqui assim que a etapa “Gerando nomes de marca” terminar.
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className={`${card} mb-4 space-y-3 p-4`}>
+        <p className="text-sm font-medium">Quer outras opções?</p>
+        <div className="flex flex-wrap gap-2">
+          {(['more', 'sophisticated', 'shorter', 'portuguese', 'international'] as const).map((m) => (
+            <button key={m} type="button" className={btnGhost} disabled={busy !== null} onClick={() => void refine(m)}>
+              {busy === `regen-${m}` && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+              {REFINE_LABELS[m]}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <label htmlFor="bl-focus" className="sr-only">Posicionamento desejado</label>
+          <input id="bl-focus" className={field} placeholder="Ou descreva um posicionamento: ex. acessível e jovem" value={focus} maxLength={200} onChange={(e) => setFocus(e.target.value)} />
+          <button type="button" className={btnGhost} disabled={busy !== null || focus.trim().length < 3} onClick={() => void refine('positioning', focus.trim())}>
+            Gerar
+          </button>
+        </div>
+        {hiddenCount > 0 && (
+          <button type="button" className="text-xs text-white/60 underline" onClick={() => setShowHidden(!showHidden)}>
+            {showHidden ? 'Esconder nomes ocultados' : `Mostrar ${hiddenCount} nome(s) ocultado(s)`}
+          </button>
+        )}
+      </div>
+
+      <ul className="grid gap-3 md:grid-cols-2">
+        {names.map((n) => (
+          <li key={n.id} className={`${card} flex flex-col gap-3 p-4 ${n.approved ? 'ring-2 ring-[#E5484D]' : ''} ${n.hidden ? 'opacity-50' : ''}`}>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-xl font-semibold">{n.name}</h3>
+                <p className="text-xs text-white/55">{n.pronunciation && <>Pronúncia: {n.pronunciation}</>}</p>
+              </div>
+              <div className="flex gap-1">
+                <button type="button" className={btnGhost} aria-pressed={n.favorite} aria-label={n.favorite ? `Desfavoritar ${n.name}` : `Favoritar ${n.name}`}
+                  onClick={() => void act(n.id, () => update({ data: { id: n.id, favorite: !n.favorite } }))}>
+                  <Heart size={13} className={n.favorite ? 'fill-[#E5484D] text-[#E5484D]' : ''} aria-hidden="true" />
+                </button>
+                <button type="button" className={btnGhost} aria-label={n.hidden ? `Reexibir ${n.name}` : `Ocultar ${n.name}`}
+                  onClick={() => void act(n.id, () => update({ data: { id: n.id, hidden: !n.hidden } }))}>
+                  <EyeOff size={13} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <p className="text-sm text-white/80">{n.rationale}</p>
+            {n.concept && <p className="text-xs text-white/60"><strong className="text-white/80">Conceito:</strong> {n.concept}</p>}
+            {n.personality.length > 0 && (
+              <p className="flex flex-wrap gap-1.5">
+                {n.personality.map((p) => <span key={p} className="rounded-full bg-white/10 px-2 py-0.5 text-[11px]">{p}</span>)}
+              </p>
+            )}
+            <dl className="grid grid-cols-3 gap-2 text-center text-xs">
+              <Score label="Diferenciação" v={n.scores.differentiation} />
+              <Score label="Memorabilidade" v={n.scores.memorability} />
+              <Score label="Adequação" v={n.scores.segmentFit} />
+            </dl>
+            <p className="text-[11px] text-white/45">Scores são estimativas da IA, úteis para comparar opções entre si.</p>
+            <p className="text-xs text-white/65">
+              <strong className="text-white/80">Riscos linguísticos:</strong>{' '}
+              {n.linguisticRisks.length ? n.linguisticRisks.join('; ') : 'Nenhum identificado pela IA (não é garantia).'}
+            </p>
+            {n.domainSuggestions.length > 0 && (
+              <p className="text-xs text-white/65"><strong className="text-white/80">Domínios sugeridos:</strong> {n.domainSuggestions.join(', ')} <span className="text-white/40">(disponibilidade não verificada)</span></p>
+            )}
+            <p className="text-xs text-white/50"><strong className="text-white/70">INPI:</strong> ainda não consultado.</p>
+            <div className="mt-auto">
+              {n.approved ? (
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-300"><Check size={15} aria-hidden="true" /> Nome aprovado</span>
+              ) : (
+                <button type="button" className={btnPrimary} disabled={busy !== null}
+                  onClick={() => void act(`ap-${n.id}`, () => approve({ data: { runId: data.run.id, nameId: n.id } }))}>
+                  Aprovar este nome
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Score({ label, v }: { label: string; v: number }) {
+  return (
+    <div className="rounded-lg bg-black/25 p-2">
+      <dt className="text-[10px] text-white/55">{label}</dt>
+      <dd className="text-base font-semibold">{v}</dd>
+    </div>
+  );
+}
