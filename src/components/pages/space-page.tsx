@@ -2204,42 +2204,41 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
-                    {/* Novidade · Em breve — Propostas & Contratos acima do Álbum */}
-                    <div
-                      className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left opacity-80"
-                      aria-disabled="true"
-                      title="Propostas & Contratos · Novidade em breve"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/85">
-                          <FileSignature size={17} aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-[#E5484D]/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#F87171]">
-                              Novidade · Em breve
-                            </span>
-                            <strong className="truncate text-[13.5px] font-semibold text-white">
-                              Propostas &amp; Contratos
-                            </strong>
-                          </div>
-                          <p className="mt-0.5 truncate text-xs text-white/60">
-                            Crie propostas comerciais com contrato, assinatura digital e Pix direto.
-                          </p>
+                    {/* Minimalist 2×2 Manus-style grid: Brand · Álbuns · Influencer · Propostas */}
+                    <div className="ms-visual-studio-grid" role="group" aria-label="Soluções principais">
+                      <button
+                        type="button"
+                        className="ms-visual-studio-card"
+                        onClick={() => setView('brand-launch')}
+                        title="Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique"
+                      >
+                        <div
+                          className="ms-photo-portrait"
+                          aria-hidden="true"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: 'linear-gradient(135deg, rgba(229,72,77,0.24), rgba(229,72,77,0.05))',
+                            border: '1px solid rgba(229,72,77,0.32)',
+                            color: '#f87171',
+                          }}
+                        >
+                          <Sparkles size={20} strokeWidth={1.7} />
                         </div>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-white/65">
-                        <Clock size={12} aria-hidden="true" /> Em breve
-                      </span>
-                    </div>
+                        <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">NOVIDADE</span>
+                          <strong>Criar Marca</strong>
+                          <span>Nomes, INPI, logo SVG e site</span>
+                        </div>
+                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </button>
 
-                    {/* Playful Visual Album Showcase — real photo fans that open smoothly on hover */}
-                    <div className="ms-visual-studio-grid" role="group" aria-label="Álbuns visuais em destaque">
                       <button
                         type="button"
                         className="ms-visual-studio-card"
                         onClick={openStudioInChat}
-                        title="Suba 1 foto e gere cenários de Natal prontos para postar"
+                        title="Suba 1 foto e gere cenários de Natal, Pets e Bebê em 2K"
                       >
                         <div className="ms-photo-fan" aria-hidden="true">
                           <img
@@ -2258,37 +2257,9 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">EM DESTAQUE</span>
-                          <strong>Álbum de Natal</strong>
-                          <span>1 foto do produto ou família → ensaio completo</span>
-                        </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
-
-                      <button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={() => setView('brand-launch')}
-                        title="Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique"
-                      >
-                        <div
-                          className="ms-photo-portrait"
-                          aria-hidden="true"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            background: 'linear-gradient(135deg, rgba(229,72,77,0.28), rgba(229,72,77,0.06))',
-                            border: '1px solid rgba(229,72,77,0.35)',
-                            color: '#f87171',
-                          }}
-                        >
-                          <Sparkles size={22} strokeWidth={1.7} />
-                        </div>
-                        <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">NOVIDADE · 1 CLIQUE</span>
-                          <strong>Criar Marca</strong>
-                          <span>Nomes, INPI, domínios, logo SVG, mockups e site</span>
+                          <span className="ms-visual-studio-kicker">ÁLBUNS 2K</span>
+                          <strong>Álbum de Natal &amp; Pets</strong>
+                          <span>1 foto → ensaio completo</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
@@ -2296,7 +2267,7 @@ function SpaceContent() {
                       <div
                         className="ms-visual-studio-card"
                         aria-disabled="true"
-                        style={{ opacity: 0.6, cursor: 'not-allowed' }}
+                        style={{ opacity: 0.62, cursor: 'not-allowed' }}
                         title="Influencer de IA · Em breve"
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
@@ -2309,100 +2280,54 @@ function SpaceContent() {
                         </div>
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">EM BREVE</span>
-                          <strong>Influencer de IA</strong>
-                          <span>Disponível em breve nos planos Upgrade</span>
+                          <strong>Influencer IA</strong>
+                          <span>Apresentador virtual da marca</span>
+                        </div>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </div>
+
+                      <div
+                        className="ms-visual-studio-card"
+                        aria-disabled="true"
+                        style={{ opacity: 0.62, cursor: 'not-allowed' }}
+                        title="Propostas & Contratos · Em breve"
+                      >
+                        <div
+                          className="ms-photo-portrait"
+                          aria-hidden="true"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: 'rgba(255,255,255,0.04)',
+                            border: '1px solid rgba(255,255,255,0.10)',
+                            color: 'rgba(255,255,255,0.75)',
+                          }}
+                        >
+                          <FileSignature size={19} strokeWidth={1.65} />
+                        </div>
+                        <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
+                          <strong>Propostas &amp; Contratos</strong>
+                          <span>Assinatura digital e Pix</span>
                         </div>
                         <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </div>
                     </div>
 
-                    {/* Crisp tactile creation dock — Albums active, other studio modes Em breve */}
-                    <div className="ms-create-dock" role="group" aria-label="Álbuns e ferramentas">
-                      <button
-                        type="button"
-                        className="ms-create-chip"
-                        onClick={() => setView('brand-launch')}
-                        title="Brand Launch · Jogue sua ideia no chat e crie sua marca em 1 clique"
-                        style={{ borderColor: 'rgba(229, 72, 77, 0.45)', background: 'rgba(229, 72, 77, 0.12)' }}
-                      >
-                        <Sparkles size={14} strokeWidth={1.6} aria-hidden="true" />
-                        <span>Criar Marca</span>
-                        <span className="ml-1 rounded-full bg-[#E5484D]/25 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#F87171]">
-                          Novo
-                        </span>
-                      </button>
-                      <button type="button" className="ms-create-chip" onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')} title="Seu gato ou cachorro em cenários exclusivos">
-                        <IconPetMark size={14} strokeWidth={1.55} />
-                        <span>Álbum de Pets</span>
-                      </button>
-                      {extraAdminAlbums.map((album) => (
-                        <button
-                          key={album.id}
-                          type="button"
-                          className="ms-create-chip"
-                          onClick={() => openStudioAlbumInChat(album.id, album.title)}
-                          title={`${album.title} (${album.scenes.length} cenários)`}
-                        >
-                          <Images size={14} strokeWidth={1.55} aria-hidden="true" />
-                          <span>{album.title}</span>
-                        </button>
-                      ))}
-                      <button type="button" className="ms-create-chip is-subtle" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }} title="Carrossel & Artes IA · Em breve">
-                        <IconGridCanvas size={14} strokeWidth={1.55} />
-                        <span>Carrossel &amp; Artes · Em breve</span>
-                      </button>
-                      <button type="button" className="ms-create-chip is-subtle" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }} title="Vídeo Publicitário · Em breve">
-                        <IconFrame size={14} strokeWidth={1.55} />
-                        <span>Vídeo Publicitário · Em breve</span>
-                      </button>
-                      <button type="button" className="ms-create-chip is-subtle" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }} title="Reels 9:16 · Em breve">
-                        <IconContactSheet size={14} strokeWidth={1.55} />
-                        <span>Reels 9:16 · Em breve</span>
-                      </button>
+                    {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
+                    <div className="ms-create-dock" role="group" aria-label="Mais opções">
                       <button
                         type="button"
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
                         onClick={() => setShowMoreSuggestions((prev) => !prev)}
                         aria-expanded={showMoreSuggestions}
-                        title="Ver mais modelos e finanças"
+                        title="Ver outros álbuns e modelos"
                       >
-                        <Plus size={14} strokeWidth={1.65} aria-hidden="true" />
-                        <span>{showMoreSuggestions ? 'Menos' : 'Mais'}</span>
+                        <Plus size={13} strokeWidth={1.65} aria-hidden="true" />
+                        <span>{showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
                       </button>
                     </div>
-
-                    {/* Cohesive 3-step ecosystem guide so every menu item makes instant sense */}
-                    {!showMoreSuggestions && (
-                      <div className="ms-ecosystem-strip" aria-label="Como o ClauThor funciona junto">
-                        <button type="button" className="ms-eco-step" onClick={() => setView('account')}>
-                          <span className="ms-eco-num">1</span>
-                          <div>
-                            <strong>Brand Kit na Conta</strong>
-                            <span>Salve logo e @ uma vez</span>
-                          </div>
-                        </button>
-                        <span className="ms-eco-sep" aria-hidden="true">→</span>
-                        <button type="button" className="ms-eco-step" onClick={() => setView('library')}>
-                          <span className="ms-eco-num">2</span>
-                          <div>
-                            <strong>Produtos na Biblioteca</strong>
-                            <span>Memória que o time usa</span>
-                          </div>
-                        </button>
-                        <span className="ms-eco-sep" aria-hidden="true">→</span>
-                        <button
-                          type="button"
-                          className="ms-eco-step"
-                          onClick={() => composerInputRef.current?.focus()}
-                        >
-                          <span className="ms-eco-num">3</span>
-                          <div>
-                            <strong>Criar &amp; aprovar aqui</strong>
-                            <span>Tudo nasce no chat</span>
-                          </div>
-                        </button>
-                      </div>
-                    )}
 
                     {showMoreSuggestions && (
                       <>

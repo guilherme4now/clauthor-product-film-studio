@@ -1005,23 +1005,26 @@
   white-space: pre-wrap;
 }
 
-/* Empty welcome state: Grok / ChatGPT / Linear zero-overlap vertical rhythm */
+/* Empty welcome state: Manus / ChatGPT clean zero-scroll vertical rhythm */
 .ms-home-workspace.is-live-popover .ms-chat-home:not(.has-conversation) {
-  justify-content: center;
+  justify-content: safe center;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   overflow-y: auto;
-  padding: 28px clamp(16px, 3vw, 32px) 40px;
+  overflow-x: hidden;
+  padding: clamp(16px, 4vh, 32px) clamp(14px, 3vw, 28px) 24px;
 }
 
 .ms-home-workspace.is-live-popover .ms-chat-home:not(.has-conversation) .ms-chat-hero {
-  position: static !important;
-  bottom: auto !important;
+  position: sticky !important;
+  bottom: 0 !important;
+  flex: 0 0 auto;
   width: 100%;
   max-width: 720px;
   margin: 0 auto !important;
   padding: 0 !important;
   background: transparent !important;
+  z-index: 4;
 }
 
 .ms-welcome-header {
@@ -1034,17 +1037,17 @@
 .ms-welcome-header h2 {
   margin: 0;
   font-family: var(--font-sora), sans-serif;
-  font-size: clamp(26px, 2.8vw, 36px);
+  font-size: clamp(22px, 2.5vw, 32px);
   font-weight: 500;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.04em;
   line-height: 1.15;
   color: var(--text);
 }
 
 .ms-welcome-header p {
-  margin: 10px 0 0;
-  font-size: 13.5px;
-  line-height: 1.55;
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--text-3);
 }
 
@@ -1055,7 +1058,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 /* 4. Grok / Manus Seamless Continuous Composer */
