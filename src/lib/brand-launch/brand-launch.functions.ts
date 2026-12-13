@@ -22,6 +22,13 @@ import { getBrandRepository } from './repository';
 import { aiBrandNameGenerator } from './name-generator.server';
 import { aiBrandDnaGenerator } from './brand-dna.server';
 import { trademarkSearchService } from './trademark-service.server';
+import {
+  officialInpiUrl,
+  officialWipoSearchUrl,
+  searchInternationalTrademarks,
+} from './international-trademark.server';
+import { analyzeTrademarkResultsWithAi } from './trademark-ai.server';
+import { checkBrandDomains } from './domain-check.server';
 import { SYMBOL_STYLES } from './visual-identity';
 import { WEBSITE_THEMES, type WebsiteBlock } from './website';
 import { enhanceWebsiteWithAi } from './website-ai.server';
@@ -193,6 +200,80 @@ export const runTrademarkSearchFn = createServerFn({ method: 'POST' })
       baseVersion: trademarkSearchService.getDatasetStatus().baseVersion,
     });
     return { count: reports.length, inpiStatus: trademarkSearchService.getDatasetStatus() };
+  });
+
+/**
+ * Runs a complete, real multi-source lookup for a single brand name:
+ * 1. INPI (official open-data imported base)
+ * 2. WIPO Global Brand Database / Madrid (authorized API if configured, else explicit status + official URL)
+ * 3. Real domain availability (.com.br and .com via official RDAP)
+ * 4. AI conflict analysis strictly grounded on the real results returned by those sources.
+ */
+export const analyzeBrandConflictsFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ runId: z.string().uuid(), nameId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const run = await repo.getRun(context.userId, data.runId);
+    if (!run) throw new Error('Projeto não encontrado.');
+    const names = await repo.listNames(context.userId, data.runId);
+    const target = names.find((n) => n.id === data.nameId);
+    if (!target) throw new Error('Nome não encontrado.');
+
+    const briefText = [run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ');
+    const inpi = trademarkSearchService.analyzeName({
+      nameOptionId: target.id,
+      query: target.name,
+      briefText,
+    });
+    await repo.saveTrademarkReport(context.userId, run.id, inpi);
+
+    const [international, domains] = await Promise.all([
+      searchInternationalTrademarks({ query: target.name, niceClasses: inpi.classesSearched }),
+      checkBrandDomains(target.name, target.domainSuggestions),
+    ]);
+    await repo.saveDomainChecks(context.userId, run.id, target.id, domains);
+
+    let aiAnalysis;
+    const quota = await acquireAiQuota(context.userId, 'brand_launch');
+    if (quota.ok) {
+      try {
+        aiAnalysis = await analyzeTrademarkResultsWithAi({
+          query: target.name,
+          segment: briefText,
+          inpi,
+          international,
+          domains,
+        });
+        await settleAiQuota(quota.reservation, 1400);
+      } catch (e) {
+        await releaseAiQuota(quota.reservation);
+        throw e;
+      }
+    } else {
+      const { buildDeterministicFallbackAnalysis } = await import('./trademark-ai.server');
+      aiAnalysis = buildDeterministicFallbackAnalysis({ query: target.name, inpi, international, domains });
+    }
+
+    await repo.audit(context.userId, 'brand.conflicts.analyzed', target.id, {
+      inpiLoaded: inpi.baseLoaded,
+      inpiMatches: inpi.matches.length,
+      wipoStatus: international.status,
+      domainsChecked: domains.length,
+    });
+
+    return {
+      inpi,
+      international,
+      domains,
+      aiAnalysis,
+      officialLinks: {
+        inpi: officialInpiUrl(),
+        wipo: officialWipoSearchUrl(target.name),
+      },
+    };
   });
 
 /** Generates (or regenerates) Brand DNA for the project's approved name. */

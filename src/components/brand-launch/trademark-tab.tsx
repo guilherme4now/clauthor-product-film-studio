@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { AlertTriangle, ExternalLink, Loader2, RefreshCw, ShieldAlert, Upload } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Globe, Loader2, RefreshCw, ShieldAlert, Sparkles, Upload } from 'lucide-react';
 import { TRADEMARK_DISCLAIMER, type BrandNameOption, type BrandRun, type TrademarkRisk } from '@/lib/brand-launch/domain';
 import { describeNiceClasses, inferNiceClassesFromBrief } from '@/lib/brand-launch/nice-classes';
 import { RISK_LABEL, type InpiDatasetStatus, type NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
-import { importInpiDatasetFn, runTrademarkSearchFn } from '@/lib/brand-launch/brand-launch.functions';
+import {
+  analyzeBrandConflictsFn,
+  importInpiDatasetFn,
+  runTrademarkSearchFn,
+} from '@/lib/brand-launch/brand-launch.functions';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -51,10 +55,55 @@ export function TrademarkTab({
 }) {
   const importFn = useServerFn(importInpiDatasetFn);
   const searchFn = useServerFn(runTrademarkSearchFn);
+  const analyzeFn = useServerFn(analyzeBrandConflictsFn);
 
   const [baseVersion, setBaseVersion] = useState(() => new Date().toISOString().slice(0, 10));
-  const [busy, setBusy] = useState<'import' | 'search' | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [deepReports, setDeepReports] = useState<
+    Record<
+      string,
+      {
+        international: {
+          source: string;
+          status: 'ok' | 'requires_credentials' | 'unavailable';
+          matches: Array<{ mark: string; country: string; processNumber?: string; niceClasses: number[]; status?: string; holder?: string; reasonText: string }>;
+          officialUrl: string;
+          message?: string;
+        };
+        domains: Array<{ domain: string; status: 'available' | 'registered' | 'unknown'; source: string; detail?: string }>;
+        aiAnalysis: {
+          summary: string;
+          conflictHighlights: string[];
+          segmentNotes: string;
+          recommendations: string[];
+          model: string;
+        };
+      }
+    >
+  >({});
+
+  const handleAnalyzeOne = async (nameId: string) => {
+    setBusy(`deep-${nameId}`);
+    setNotice('');
+    onError('');
+    try {
+      const res = await analyzeFn({ data: { runId: run.id, nameId } });
+      setDeepReports((prev) => ({
+        ...prev,
+        [nameId]: {
+          international: res.international,
+          domains: res.domains,
+          aiAnalysis: res.aiAnalysis,
+        },
+      }));
+      await refresh();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Erro ao consultar fontes e analisar conflitos.');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const inferredClasses = describeNiceClasses(
     inferNiceClassesFromBrief([run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ')),
@@ -230,9 +279,32 @@ export function TrademarkTab({
                       </p>
                     )}
                   </div>
-                  <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${riskBadgeClass(risk)}`}>
-                    {riskText(risk, baseLoaded)}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${riskBadgeClass(risk)}`}>
+                      {riskText(risk, baseLoaded)}
+                    </span>
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      disabled={busy !== null}
+                      onClick={() => void handleAnalyzeOne(n.id)}
+                    >
+                      {busy === `deep-${n.id}` ? (
+                        <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Sparkles size={12} aria-hidden="true" />
+                      )}
+                      Analisar (INPI + WIPO + Domínios + IA)
+                    </button>
+                    <a
+                      href={`https://branddb.wipo.int/en/quicksearch/results?by=brandName&v=${encodeURIComponent(n.name)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={btnGhost}
+                    >
+                      WIPO <ExternalLink size={11} aria-hidden="true" />
+                    </a>
+                  </div>
                 </div>
 
                 {!baseLoaded ? (
@@ -278,6 +350,84 @@ export function TrademarkTab({
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                )}
+
+                {deepReports[n.id] && (
+                  <div className="space-y-3 border-t border-white/10 pt-3 text-xs">
+                    {/* Fonte: WIPO Internacional */}
+                    <div>
+                      <p className="font-semibold text-white/85">
+                        Fonte internacional: {deepReports[n.id].international.source}
+                      </p>
+                      {deepReports[n.id].international.status === 'ok' ? (
+                        deepReports[n.id].international.matches.length === 0 ? (
+                          <p className="mt-1 text-white/60">Nenhuma marca semelhante retornada na consulta internacional.</p>
+                        ) : (
+                          <ul className="mt-1 space-y-1 text-white/75">
+                            {deepReports[n.id].international.matches.slice(0, 6).map((m, idx) => (
+                              <li key={idx}>
+                                <strong>{m.mark}</strong> ({m.country}) · Proc. {m.processNumber ?? '—'} ·{' '}
+                                {m.niceClasses.length ? `NCL ${m.niceClasses.join(', ')}` : 'Sem classe'} · {m.status ?? '—'} ·{' '}
+                                {m.holder ?? '—'}
+                              </li>
+                            ))}
+                          </ul>
+                        )
+                      ) : (
+                        <p className="mt-1 text-amber-200/85">{deepReports[n.id].international.message}</p>
+                      )}
+                    </div>
+
+                    {/* Fonte: Domínios RDAP */}
+                    <div>
+                      <p className="flex items-center gap-1.5 font-semibold text-white/85">
+                        <Globe size={12} aria-hidden="true" /> Domínios (.com.br e .com via RDAP)
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {deepReports[n.id].domains.map((d) => (
+                          <span
+                            key={d.domain}
+                            title={`${d.source}${d.detail ? ` · ${d.detail}` : ''}`}
+                            className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                              d.status === 'available'
+                                ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                                : d.status === 'registered'
+                                  ? 'border-red-400/35 bg-red-500/15 text-red-200'
+                                  : 'border-white/15 bg-white/10 text-white/70'
+                            }`}
+                          >
+                            {d.domain} ·{' '}
+                            {d.status === 'available'
+                              ? 'Disponível'
+                              : d.status === 'registered'
+                                ? 'Registrado'
+                                : 'Sem resposta'}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Análise de IA sobre os resultados reais */}
+                    <div className="rounded-xl border border-white/10 bg-black/25 p-3">
+                      <p className="font-semibold text-white/90">Análise inteligente (IA baseada nos dados reais)</p>
+                      <p className="mt-1 text-white/80">{deepReports[n.id].aiAnalysis.summary}</p>
+                      {deepReports[n.id].aiAnalysis.conflictHighlights.length > 0 && (
+                        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-white/70">
+                          {deepReports[n.id].aiAnalysis.conflictHighlights.map((h, i) => (
+                            <li key={i}>{h}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {deepReports[n.id].aiAnalysis.segmentNotes && (
+                        <p className="mt-1.5 text-white/65">{deepReports[n.id].aiAnalysis.segmentNotes}</p>
+                      )}
+                      {deepReports[n.id].aiAnalysis.recommendations.length > 0 && (
+                        <p className="mt-1.5 text-white/75">
+                          <strong>Recomendações:</strong> {deepReports[n.id].aiAnalysis.recommendations.join(' · ')}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 )}
               </li>
