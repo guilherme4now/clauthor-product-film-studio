@@ -61,6 +61,8 @@ export type WebsiteProject = {
   headingsFont: string;
   bodyFont: string;
   googleFontsUrl: string;
+  heroImageUrl?: string;
+  heroImageCredit?: string;
   blocks: WebsiteBlock[];
   updatedAt: string;
   version: number;

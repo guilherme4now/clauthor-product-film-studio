@@ -52,6 +52,7 @@ import { VisualIdentityTab } from './visual-identity-tab';
 import { MockupsTab } from './mockups-tab';
 import { WebsiteTab } from './website-tab';
 import { BrandBookTab } from './brand-book-tab';
+import { HistoryTab, SettingsTab } from './history-settings-tab';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -369,14 +370,13 @@ type Data = {
   website: WebsiteProject | null;
   inpiStatus: InpiDatasetStatus;
 };
-const LATER_TABS = ['Histórico', 'Configurações'];
 
 function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
   const get = useServerFn(getBrandRunFn);
   const exec = useServerFn(executeBrandRunFn);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'identity' | 'mockups' | 'website' | 'brandbook'>('overview');
+  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'identity' | 'mockups' | 'website' | 'brandbook' | 'history' | 'settings'>('overview');
   const executing = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -454,17 +454,14 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
             ['mockups', 'Mockups'],
             ['website', 'Site'],
             ['brandbook', 'Manual da marca'],
+            ['history', 'Histórico'],
+            ['settings', 'Configurações'],
           ] as const
         ).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}
             className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-white/15 font-semibold' : 'text-white/65 hover:bg-white/10'}`}>
             {l}
           </button>
-        ))}
-        {LATER_TABS.map((l) => (
-          <span key={l} aria-disabled="true" title="Chega na Fase 6" className="cursor-not-allowed whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-white/30">
-            {l}
-          </span>
         ))}
       </div>
 
@@ -557,6 +554,8 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
           mockups={data.mockups ?? []}
         />
       )}
+      {tab === 'history' && <HistoryTab run={data.run} />}
+      {tab === 'settings' && <SettingsTab project={data.project} onDeleted={onBack} onError={setError} />}
     </>
   );
 }

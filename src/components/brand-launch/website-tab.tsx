@@ -28,6 +28,7 @@ import {
   type WebsiteTheme,
 } from '@/lib/brand-launch/website';
 import {
+  enhanceWebsiteWithAiFn,
   generateWebsiteFn,
   publishWebsiteFn,
   updateWebsiteFn,
@@ -72,6 +73,7 @@ export function WebsiteTab({
   const genFn = useServerFn(generateWebsiteFn);
   const updateFn = useServerFn(updateWebsiteFn);
   const publishFn = useServerFn(publishWebsiteFn);
+  const enhanceFn = useServerFn(enhanceWebsiteWithAiFn);
 
   const [viewport, setViewport] = useState<Viewport>('desktop');
   const [mode, setMode] = useState<'preview' | 'edit'>('preview');
@@ -88,6 +90,39 @@ export function WebsiteTab({
       setCustomDomain(website.customDomain);
     }
   }, [website]);
+
+  // Dynamically load the brand's real Google Fonts so the preview looks agency-grade.
+  useEffect(() => {
+    if (!website?.googleFontsUrl || typeof document === 'undefined') return;
+    const id = 'bl-site-google-fonts';
+    let link = document.getElementById(id) as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement('link');
+      link.id = id;
+      link.rel = 'stylesheet';
+      document.head.appendChild(link);
+    }
+    link.href = website.googleFontsUrl;
+  }, [website?.googleFontsUrl]);
+
+  const handleEnhanceWithAi = async () => {
+    setBusy('enhance');
+    setNotice('');
+    onError('');
+    try {
+      const updated = await enhanceFn({ data: { id: run.id } });
+      await refresh();
+      setNotice(
+        updated?.heroImageUrl
+          ? 'Copy editorial aprimorada com IA e fotografia editorial aplicada no Hero.'
+          : 'Copy editorial aprimorada com IA. (Configure PEXELS_API_KEY ou UNSPLASH_ACCESS_KEY no servidor para fotos editoriais automáticas.)',
+      );
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Erro ao aprimorar site com IA.');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const handleGenerate = async (theme?: WebsiteTheme) => {
     setBusy('gen');
@@ -221,6 +256,10 @@ export function WebsiteTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" className={btnGhost} disabled={busy !== null} onClick={() => void handleEnhanceWithAi()}>
+            {busy === 'enhance' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Sparkles size={12} aria-hidden="true" />}
+            Aprimorar com IA Editorial
+          </button>
           <button type="button" className={btnGhost} onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')}>
             {mode === 'preview' ? 'Editar blocos' : 'Ver preview'}
           </button>
@@ -488,6 +527,14 @@ function SitePreviewFrame({
                 >
                   {b.ctaLabel || 'Começar'}
                 </span>
+                {site.heroImageUrl && (
+                  <div className="mx-auto mt-8 max-w-3xl overflow-hidden rounded-2xl shadow-xl">
+                    <img src={site.heroImageUrl} alt={site.brandName} className="aspect-[16/9] w-full object-cover" />
+                    {site.heroImageCredit && (
+                      <p className="py-1.5 text-[10px] opacity-60">{site.heroImageCredit}</p>
+                    )}
+                  </div>
+                )}
               </div>
             );
           }

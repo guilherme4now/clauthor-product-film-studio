@@ -35,6 +35,7 @@ import { Route as ExecucoesIdRouteImport } from './routes/execucoes.$id'
 import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as ApiCatalogRepositoriesRouteImport } from './routes/api/catalog/repositories'
 import { Route as ApiPublicGptActionRouteImport } from './routes/api/public/gpt-action'
+import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiCatalogRepositoriesIdRouteImport } from './routes/api/catalog/repositories.$id'
 import { Route as ApiCatalogRepositoriesSyncRouteImport } from './routes/api/catalog/repositories.sync'
 import { Route as ApiPublicEvolutionWebhookRouteImport } from './routes/api/public/evolution/webhook'
@@ -173,6 +174,11 @@ const ApiPublicGptActionRoute = ApiPublicGptActionRouteImport.update({
   path: '/api/public/gpt-action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
+  id: '/api/v1/$',
+  path: '/api/v1/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCatalogRepositoriesIdRoute =
   ApiCatalogRepositoriesIdRouteImport.update({
     id: '/$id',
@@ -242,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/$lang/': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
   '/api/catalog/repositories/sync': typeof ApiCatalogRepositoriesSyncRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
@@ -276,6 +283,7 @@ export interface FileRoutesByTo {
   '/$lang': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
   '/api/catalog/repositories/sync': typeof ApiCatalogRepositoriesSyncRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
@@ -312,6 +320,7 @@ export interface FileRoutesById {
   '/$lang/': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
   '/api/catalog/repositories/sync': typeof ApiCatalogRepositoriesSyncRoute
   '/api/public/evolution/webhook': typeof ApiPublicEvolutionWebhookRoute
@@ -349,6 +358,7 @@ export interface FileRouteTypes {
     | '/$lang/'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/v1/$'
     | '/api/catalog/repositories/$id'
     | '/api/catalog/repositories/sync'
     | '/api/public/evolution/webhook'
@@ -383,6 +393,7 @@ export interface FileRouteTypes {
     | '/$lang'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/v1/$'
     | '/api/catalog/repositories/$id'
     | '/api/catalog/repositories/sync'
     | '/api/public/evolution/webhook'
@@ -418,6 +429,7 @@ export interface FileRouteTypes {
     | '/$lang/'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/v1/$'
     | '/api/catalog/repositories/$id'
     | '/api/catalog/repositories/sync'
     | '/api/public/evolution/webhook'
@@ -449,6 +461,7 @@ export interface RootRouteChildren {
   PTokenRoute: typeof PTokenRoute
   ApiCatalogRepositoriesRoute: typeof ApiCatalogRepositoriesRouteWithChildren
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
+  ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiPublicEvolutionWebhookRoute: typeof ApiPublicEvolutionWebhookRoute
   ApiPublicMercadopagoWebhookRoute: typeof ApiPublicMercadopagoWebhookRoute
   ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
@@ -638,6 +651,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGptActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/$': {
+      id: '/api/v1/$'
+      path: '/api/v1/$'
+      fullPath: '/api/v1/$'
+      preLoaderRoute: typeof ApiV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/catalog/repositories/$id': {
       id: '/api/catalog/repositories/$id'
       path: '/$id'
@@ -764,6 +784,7 @@ const rootRouteChildren: RootRouteChildren = {
   PTokenRoute: PTokenRoute,
   ApiCatalogRepositoriesRoute: ApiCatalogRepositoriesRouteWithChildren,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
+  ApiV1SplatRoute: ApiV1SplatRoute,
   ApiPublicEvolutionWebhookRoute: ApiPublicEvolutionWebhookRoute,
   ApiPublicMercadopagoWebhookRoute: ApiPublicMercadopagoWebhookRoute,
   ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
@@ -771,13 +792,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

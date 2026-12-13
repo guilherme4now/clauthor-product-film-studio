@@ -24,6 +24,10 @@ import { aiBrandDnaGenerator } from './brand-dna.server';
 import { trademarkSearchService } from './trademark-service.server';
 import { SYMBOL_STYLES } from './visual-identity';
 import { WEBSITE_THEMES, type WebsiteBlock } from './website';
+import { enhanceWebsiteWithAi } from './website-ai.server';
+import { getPhotoApiStatus } from './stock-photos.server';
+import { brandApiKeyManager } from './api-keys.server';
+import { WEBHOOK_EVENTS, brandWebhookManager } from './webhooks.server';
 
 const idSchema = z.object({ id: z.string().uuid() });
 const deps = () => ({
@@ -312,6 +316,84 @@ export const publishWebsiteFn = createServerFn({ method: 'POST' })
       subdomain: data.subdomain,
       customDomain: data.customDomain,
     });
+  });
+
+/** Enhances the website with agency-grade AI copywriting + optional Pexels/Unsplash editorial photo. */
+export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => idSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const run = await repo.getRun(context.userId, data.id);
+    if (!run) throw new Error('Projeto não encontrado.');
+    const dna = await repo.getBrandDna(context.userId, run.projectId);
+    const site = await repo.getWebsite(context.userId, run.projectId);
+    if (!dna || !site) throw new Error('Gere o Brand DNA e o site antes de aprimorar com IA.');
+    const quota = await acquireAiQuota(context.userId, 'brand_launch');
+    if (!quota.ok) throw new Error(quota.message);
+    try {
+      const enhanced = await enhanceWebsiteWithAi(site, dna);
+      const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
+      await settleAiQuota(quota.reservation, 2200);
+      await repo.audit(context.userId, 'brand.website.enhanced', run.projectId, { version: saved?.version });
+      return saved;
+    } catch (e) {
+      await releaseAiQuota(quota.reservation);
+      throw e;
+    }
+  });
+
+export const getBrandSettingsDataFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const rawLogs = await getBrandRepository().listAuditLogs(context.userId);
+    return {
+      apiKeys: brandApiKeyManager.listKeys(context.userId),
+      webhooks: brandWebhookManager.list(context.userId),
+      auditLogs: rawLogs.map((l) => ({ event: l.event, entityId: l.entityId, at: l.at })),
+      photoApi: getPhotoApiStatus(),
+    };
+  });
+
+export const createBrandApiKeyFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ name: z.string().trim().min(2).max(60), rateLimitPerMin: z.number().int().min(5).max(300).optional() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const created = brandApiKeyManager.createKey(context.userId, data.name, data.rateLimitPerMin);
+    await getBrandRepository().audit(context.userId, 'brand.apikey.created', created.record.id, { name: created.record.name });
+    return created;
+  });
+
+export const revokeBrandApiKeyFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => idSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const ok = brandApiKeyManager.revokeKey(context.userId, data.id);
+    if (!ok) throw new Error('Chave não encontrada.');
+    await getBrandRepository().audit(context.userId, 'brand.apikey.revoked', data.id);
+    return { ok: true as const };
+  });
+
+export const createBrandWebhookFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ url: z.string().trim().url(), events: z.array(z.enum(WEBHOOK_EVENTS)).min(1) }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const created = brandWebhookManager.create(context.userId, data);
+    await getBrandRepository().audit(context.userId, 'brand.webhook.created', created.webhook.id, { url: data.url });
+    return created;
+  });
+
+export const deleteBrandWebhookFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => idSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const ok = brandWebhookManager.remove(context.userId, data.id);
+    if (!ok) throw new Error('Webhook não encontrado.');
+    return { ok: true as const };
   });
 
 export const deleteBrandProjectFn = createServerFn({ method: 'POST' })

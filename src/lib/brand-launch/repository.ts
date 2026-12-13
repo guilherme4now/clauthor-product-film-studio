@@ -59,6 +59,7 @@ export interface BrandRepository {
   saveWebsite(userId: string, projectId: string, website: WebsiteProject): Promise<WebsiteProject | null>;
   deleteProject(userId: string, projectId: string): Promise<boolean>;
   audit(userId: string, event: string, entityId: string, meta?: Record<string, unknown>): Promise<void>;
+  listAuditLogs(userId: string, limit?: number): Promise<Array<{ event: string; entityId: string; meta?: Record<string, unknown>; at: string }>>;
 }
 
 const uid = () => crypto.randomUUID();
@@ -310,6 +311,18 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
     },
     async audit(userId, event, entityId, meta) {
       auditLog.push({ userId, event, entityId, meta, at: now() });
+    },
+    async listAuditLogs(userId, limit = 40) {
+      return auditLog
+        .filter((e) => e.userId === userId)
+        .slice(-limit)
+        .reverse()
+        .map((e) => ({
+          event: String(e.event),
+          entityId: String(e.entityId),
+          meta: (e.meta as Record<string, unknown> | undefined) ?? undefined,
+          at: String(e.at),
+        }));
     },
   };
 }
