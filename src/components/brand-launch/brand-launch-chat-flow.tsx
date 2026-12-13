@@ -70,8 +70,8 @@ const STARTER_CARDS = [
   {
     tag: 'GASTRONOMIA',
     title: 'Cafeteria Artesanal',
-    desc: 'Torra própria, identidade moderna e experiência acolhedora em São Paulo.',
-    prompt: 'Cafeteria artesanal moderna com torra própria e design minimalista em São Paulo',
+    desc: 'Torra própria, identidade moderna e experiência acolhedora.',
+    prompt: 'Cafeteria artesanal moderna com torra própria e design minimalista',
   },
   {
     tag: 'TECH & SAAS',
@@ -84,6 +84,12 @@ const STARTER_CARDS = [
     title: 'Skincare Botânico',
     desc: 'Cosméticos limpos, veganos e sofisticados com ativos da natureza.',
     prompt: 'Marca de skincare botânico vegano, clean beauty, embalagem sofisticada e minimalista',
+  },
+  {
+    tag: 'SAÚDE & CLÍNICAS',
+    title: 'Clínica & Bem-estar',
+    desc: 'Atendimento humanizado, arquitetura clean e posicionamento de referência.',
+    prompt: 'Clínica moderna de saúde, estética e bem-estar com atendimento humanizado e visual minimalista',
   },
 ];
 
@@ -134,6 +140,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [startMode, setStartMode] = useState<'segment' | 'direct_name'>('segment');
   const [directName, setDirectName] = useState('');
   const [directSegment, setDirectSegment] = useState('');
+  const [customSegmentOpen, setCustomSegmentOpen] = useState(false);
+  const [customSegmentText, setCustomSegmentText] = useState('');
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [data, setData] = useState<RunData | null>(null);
@@ -234,6 +242,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       setError('');
       setNotice('');
       setInput('');
+      setCustomSegmentOpen(false);
+      setCustomSegmentText('');
       setBusyLabel('Entendendo sua ideia e gerando 10 nomes + domínios + INPI…');
       try {
         const brief = brandBriefSchema.parse({ brief: normalizedBrief });
@@ -258,7 +268,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       const text = rawText.trim();
       if (!text || busyLabel) return;
 
-      if (!runId || !data) {
+      // Always start a fresh brand if there is no active run, no names yet, or the previous run errored.
+      if (!runId || !data || data.names.length === 0 || Boolean(error)) {
         await startFromPrompt(text);
         return;
       }
@@ -289,7 +300,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         setBusyLabel(null);
       }
     },
-    [busyLabel, data, refreshRun, regenNames, runId, startFromPrompt],
+    [busyLabel, data, error, refreshRun, regenNames, runId, startFromPrompt],
   );
 
   useEffect(() => {
@@ -548,30 +559,85 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 </button>
               </form>
             ) : (
-              <div className="mt-4 grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
-                {STARTER_CARDS.map((card) => (
+              <div className="mt-4 w-full space-y-3">
+                <div className="grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
+                  {STARTER_CARDS.map((card) => (
+                    <button
+                      key={card.title}
+                      type="button"
+                      onClick={() => void startFromPrompt(card.prompt)}
+                      className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 transition hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/[0.06]"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/75">
+                            {card.tag}
+                          </span>
+                          <ArrowUp
+                            size={14}
+                            className="rotate-45 text-white/30 transition group-hover:text-white"
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <strong className="mt-2 block text-sm font-semibold text-white">{card.title}</strong>
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/60">{card.desc}</p>
+                      </div>
+                    </button>
+                  ))}
+
+                  {/* 6th card: Outro segmento (qualquer negócio!) */}
                   <button
-                    key={card.title}
                     type="button"
-                    onClick={() => void startFromPrompt(card.prompt)}
-                    className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 transition hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/[0.06]"
+                    onClick={() => setCustomSegmentOpen((v) => !v)}
+                    className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left transition hover:-translate-y-0.5 ${
+                      customSegmentOpen
+                        ? 'border-white/40 bg-white/[0.08]'
+                        : 'border-dashed border-white/20 bg-white/[0.02] hover:border-white/35 hover:bg-white/[0.05]'
+                    }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/75">
-                          {card.tag}
+                        <span className="rounded-md bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white">
+                          OUTRO SEGMENTO
                         </span>
                         <ArrowUp
                           size={14}
-                          className="rotate-45 text-white/30 transition group-hover:text-white"
+                          className="rotate-45 text-white/40 transition group-hover:text-white"
                           aria-hidden="true"
                         />
                       </div>
-                      <strong className="mt-2 block text-sm font-semibold text-white">{card.title}</strong>
-                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/60">{card.desc}</p>
+                      <strong className="mt-2 block text-sm font-semibold text-white">Qualquer outro negócio</strong>
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/60">
+                        Pet shop, advocacia, imobiliária, arquitetura, loja, infoproduto…
+                      </p>
                     </div>
                   </button>
-                ))}
+                </div>
+
+                {customSegmentOpen && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void startFromPrompt(customSegmentText);
+                    }}
+                    className="flex flex-col gap-2 rounded-2xl border border-white/15 bg-white/[0.04] p-3 text-left sm:flex-row"
+                  >
+                    <input
+                      value={customSegmentText}
+                      onChange={(e) => setCustomSegmentText(e.target.value)}
+                      placeholder="Descreva seu segmento (ex.: escritório de arquitetura minimalista em Curitiba)…"
+                      autoFocus
+                      className="flex-1 rounded-xl border border-white/12 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={customSegmentText.trim().length < 2}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-40"
+                    >
+                      Gerar 10 nomes <ArrowUp size={13} className="rotate-45" aria-hidden="true" />
+                    </button>
+                  </form>
+                )}
               </div>
             )}
           </div>
