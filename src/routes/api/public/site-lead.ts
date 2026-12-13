@@ -60,7 +60,7 @@ export const Route = createFileRoute('/api/public/site-lead')({
         };
 
         if (found.ownerUserId) {
-          createCrmLead(found.ownerUserId, {
+          await createCrmLead(found.ownerUserId, {
             brandName: cleanLead.brandName,
             subdomain: cleanLead.subdomain,
             name: cleanLead.name,

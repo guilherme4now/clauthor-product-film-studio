@@ -559,10 +559,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
               <BrandMarkIcon size={22} />
             </span>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
-              Qual marca vamos criar?
+              Da ideia à primeira venda no Pix em 5 minutos.
             </h1>
-            <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-white/55">
-              Escolha um segmento para gerar 10 nomes ou informe o nome pronto para criar logo, mockups e site em 1 clique.
+            <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
+              Marca, logo, mockups, site publicado, funil de leads e proposta — tudo conectado em 1 clique.
             </p>
 
             {/* Apple iOS/macOS Segmented Control */}

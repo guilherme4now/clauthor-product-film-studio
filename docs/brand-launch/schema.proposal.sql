@@ -148,3 +148,63 @@ create policy "brand_audit_owner_read" on public.brand_audit_logs for select to 
 
 create index on public.brand_runs(user_id, created_at desc);
 create index on public.brand_name_options(run_id);
+
+-- ============================================================================
+-- CLauthor Connected Ecosystem: CRM Kanban, Mini-ERP Financeiro & Add-on Plans
+-- ============================================================================
+create table if not exists public.crm_leads (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  brand_name text not null default 'Minha Marca',
+  subdomain text,
+  name text not null,
+  contact text not null,
+  message text not null default '',
+  stage text not null default 'novo' check (stage in ('novo','contato','proposta','fechado','perdido')),
+  estimated_value numeric(12,2) not null default 0,
+  source text not null default 'manual' check (source in ('site','whatsapp','manual')),
+  erp_synced boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.erp_transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null check (kind in ('receita','despesa')),
+  title text not null,
+  category text not null default 'Vendas',
+  amount numeric(12,2) not null default 0,
+  status text not null default 'pago' check (status in ('pago','pendente')),
+  brand_name text,
+  lead_id uuid references public.crm_leads(id) on delete set null,
+  tx_date date not null default current_date,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.user_addons (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  addon_id text not null check (addon_id in ('crm-funnel','prospecting-wa','erp-finance','ecosystem-combo')),
+  status text not null default 'active' check (status in ('active','canceled','expired')),
+  expires_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (user_id, addon_id)
+);
+
+alter table public.crm_leads enable row level security;
+create policy "crm_leads_owner" on public.crm_leads for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+alter table public.erp_transactions enable row level security;
+create policy "erp_transactions_owner" on public.erp_transactions for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+alter table public.user_addons enable row level security;
+create policy "user_addons_owner_read" on public.user_addons for select to authenticated
+  using (user_id = auth.uid());
+
+create index if not exists idx_crm_leads_user_updated on public.crm_leads(user_id, updated_at desc);
+create index if not exists idx_erp_transactions_user_date on public.erp_transactions(user_id, tx_date desc);
+create index if not exists idx_user_addons_user on public.user_addons(user_id);
+

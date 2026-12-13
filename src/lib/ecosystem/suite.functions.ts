@@ -15,7 +15,7 @@ import {
 export const getBusinessSuiteFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    return getBusinessSuiteSnapshot(context.userId);
+    return await getBusinessSuiteSnapshot(context.userId);
   });
 
 export const createCrmLeadFn = createServerFn({ method: 'POST' })
@@ -32,8 +32,8 @@ export const createCrmLeadFn = createServerFn({ method: 'POST' })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const lead = createCrmLead(context.userId, { ...data, source: 'manual' });
-    return { lead, snapshot: getBusinessSuiteSnapshot(context.userId) };
+    const lead = await createCrmLead(context.userId, { ...data, source: 'manual' });
+    return { lead, snapshot: await getBusinessSuiteSnapshot(context.userId) };
   });
 
 export const updateCrmLeadFn = createServerFn({ method: 'POST' })
@@ -48,20 +48,20 @@ export const updateCrmLeadFn = createServerFn({ method: 'POST' })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const res = updateCrmLead(context.userId, data.leadId, {
+    const res = await updateCrmLead(context.userId, data.leadId, {
       stage: data.stage,
       estimatedValue: data.estimatedValue,
     });
     if (!res.lead) throw new Error('Lead não encontrado.');
-    return { ...res, snapshot: getBusinessSuiteSnapshot(context.userId) };
+    return { ...res, snapshot: await getBusinessSuiteSnapshot(context.userId) };
   });
 
 export const deleteCrmLeadFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ leadId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    deleteCrmLead(context.userId, data.leadId);
-    return getBusinessSuiteSnapshot(context.userId);
+    await deleteCrmLead(context.userId, data.leadId);
+    return await getBusinessSuiteSnapshot(context.userId);
   });
 
 export const createErpTransactionFn = createServerFn({ method: 'POST' })
@@ -78,22 +78,22 @@ export const createErpTransactionFn = createServerFn({ method: 'POST' })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const tx = createErpTransaction(context.userId, data);
-    return { tx, snapshot: getBusinessSuiteSnapshot(context.userId) };
+    const tx = await createErpTransaction(context.userId, data);
+    return { tx, snapshot: await getBusinessSuiteSnapshot(context.userId) };
   });
 
 export const toggleErpStatusFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ txId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    toggleErpTransactionStatus(context.userId, data.txId);
-    return getBusinessSuiteSnapshot(context.userId);
+    await toggleErpTransactionStatus(context.userId, data.txId);
+    return await getBusinessSuiteSnapshot(context.userId);
   });
 
 export const deleteErpTransactionFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ txId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    deleteErpTransaction(context.userId, data.txId);
-    return getBusinessSuiteSnapshot(context.userId);
+    await deleteErpTransaction(context.userId, data.txId);
+    return await getBusinessSuiteSnapshot(context.userId);
   });

@@ -9,6 +9,7 @@
  * fails silently.
  */
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
+import { persistBrandAssetImage } from './asset-storage.server';
 import type { BrandDNA } from './brand-dna';
 import type { BrandMockup, MockupKind } from './mockups';
 
@@ -26,7 +27,7 @@ export type NanoBananaRenderResult = {
   error?: string;
 };
 
-/** Generates a 1:1 luxury studio 3D emblem / logo presentation via Nano Banana. */
+/** Generates a 1:1 luxury studio 3D emblem / logo presentation via Nano Banana and uploads to CDN. */
 export async function generateNanoBananaLogoShowcase(dna: BrandDNA): Promise<NanoBananaRenderResult> {
   try {
     const prompt = [
@@ -38,7 +39,8 @@ export async function generateNanoBananaLogoShowcase(dna: BrandDNA): Promise<Nan
     ].join(' ');
     const res = await generateImageWithFailover({ prompt, aspectRatio: '1:1' });
     if (res.ok) {
-      return { url: res.imageDataUrl, engine: `Nano Banana · ${res.model}` };
+      const cdnUrl = await persistBrandAssetImage(res.imageDataUrl, { brandName: dna.name, kind: 'logo-3d' });
+      return { url: cdnUrl, engine: `Nano Banana · ${res.model}` };
     }
     console.warn('[brand-launch:nano-banana] Logo showcase failed:', res.code, res.error);
     return { error: res.error };
@@ -62,7 +64,7 @@ const MOCKUP_PROMPTS: Partial<Record<MockupKind, (dna: BrandDNA) => string>> = {
 
 /**
  * Enhances the top 4 brand mockups with Nano Banana photorealistic renders sequentially
- * (avoids Google AI Studio RPM burst 429 cooldowns). Stops early if provider reports billing required.
+ * (avoids Google AI Studio RPM burst 429 cooldowns) and uploads each render to Supabase Storage CDN.
  */
 export async function enhanceMockupsWithNanoBanana(
   dna: BrandDNA,
@@ -80,7 +82,11 @@ export async function enhanceMockupsWithNanoBanana(
       const aspect = m.kind === 'instagram_post' ? '1:1' : '16:9';
       const res = await generateImageWithFailover({ prompt, aspectRatio: aspect });
       if (res.ok) {
-        byId.set(m.id, res.imageDataUrl);
+        const cdnUrl = await persistBrandAssetImage(res.imageDataUrl, {
+          brandName: dna.name,
+          kind: `mockup-${m.kind}`,
+        });
+        byId.set(m.id, cdnUrl);
       } else {
         console.warn(`[brand-launch:nano-banana] Mockup ${m.kind} failed:`, res.code, res.error);
         if (res.code === 'payment_required') break;
@@ -94,7 +100,7 @@ export async function enhanceMockupsWithNanoBanana(
   return mockups.map((m) => (byId.has(m.id) ? { ...m, aiImageUrl: byId.get(m.id) } : m));
 }
 
-/** Generates a 16:9 editorial hero photograph for the brand's website via Nano Banana. */
+/** Generates a 16:9 editorial hero photograph for the brand's website via Nano Banana and uploads to CDN. */
 export async function generateNanoBananaWebsiteHero(dna: BrandDNA): Promise<string | undefined> {
   try {
     const prompt = [
@@ -104,7 +110,9 @@ export async function generateNanoBananaWebsiteHero(dna: BrandDNA): Promise<stri
       `Clean negative space on the left for website headline readability, cinema-grade lighting, 8K editorial commercial photography, zero text or logos overlaid.`,
     ].join(' ');
     const res = await generateImageWithFailover({ prompt, aspectRatio: '16:9' });
-    if (res.ok) return res.imageDataUrl;
+    if (res.ok) {
+      return await persistBrandAssetImage(res.imageDataUrl, { brandName: dna.name, kind: 'website-hero' });
+    }
     console.warn('[brand-launch:nano-banana] Website hero failed:', res.code, res.error);
     return undefined;
   } catch (err) {

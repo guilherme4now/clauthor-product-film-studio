@@ -233,7 +233,7 @@ export function BusinessSuiteWorkspace() {
           <div>
             <h1 className="text-lg font-semibold tracking-[-0.025em]">CRM &amp; Financeiro</h1>
             <p className="text-xs text-white/50">
-              Leads dos seus sites <code className="text-white/75">/site/:slug</code> conectados ao Funil e ao ERP
+              Da ideia à primeira venda no Pix: leads de <code className="text-white/75">/site/:slug</code> conectados ao Funil, Propostas e ERP
             </p>
           </div>
         </div>
