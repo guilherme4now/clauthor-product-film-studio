@@ -18,7 +18,8 @@ import {
   generateWebsiteForRun,
   publishWebsiteForRun,
 } from './pipeline.server';
-import { getBrandRepository, type BrandRepository } from './repository';
+import type { BrandRepository } from './repository';
+import { getServerBrandRepository as getBrandRepository } from './supabase-repository.server';
 import { aiBrandNameGenerator, type BrandNameGenerator } from './name-generator.server';
 import { aiBrandDnaGenerator, type BrandDnaGenerator } from './brand-dna.server';
 import { trademarkSearchService, type TrademarkSearchService } from './trademark-service.server';

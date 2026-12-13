@@ -18,7 +18,7 @@ import {
   toggleMockupInKitForRun,
   updateWebsiteForRun,
 } from './pipeline.server';
-import { getBrandRepository } from './repository';
+import { getServerBrandRepository as getBrandRepository } from './supabase-repository.server';
 import { aiBrandNameGenerator } from './name-generator.server';
 import { aiBrandDnaGenerator } from './brand-dna.server';
 import { trademarkSearchService } from './trademark-service.server';

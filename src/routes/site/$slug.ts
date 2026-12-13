@@ -4,11 +4,11 @@ export const Route = createFileRoute('/site/$slug')({
   server: {
     handlers: {
       GET: async ({ params }) => {
-        const { getBrandRepository } = await import('@/lib/brand-launch/repository');
+        const { getServerBrandRepository } = await import('@/lib/brand-launch/supabase-repository.server');
         const { exportWebsiteHtml } = await import('@/lib/brand-launch/website');
 
         const slug = (params.slug ?? '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
-        const found = slug ? await getBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
+        const found = slug ? await getServerBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
 
         if (!found) {
           const notFoundHtml = `<!doctype html>
