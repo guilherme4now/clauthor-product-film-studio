@@ -28,6 +28,7 @@ import { Route as SpaceRouteImport } from './routes/space'
 import { Route as TermosUsoRouteImport } from './routes/termos-uso'
 import { Route as TimeDeInfluencerIaRouteImport } from './routes/time-de-influencer-ia'
 import { Route as TimeVendaDeFimDeAnoRouteImport } from './routes/time-venda-de-fim-de-ano'
+import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as LangIndexRouteImport } from './routes/$lang.index'
 import { Route as LangEstudioRouteImport } from './routes/$lang.estudio'
 import { Route as LangLoginRouteImport } from './routes/$lang.login'
@@ -141,6 +142,11 @@ const TimeDeInfluencerIaRoute = TimeDeInfluencerIaRouteImport.update({
 const TimeVendaDeFimDeAnoRoute = TimeVendaDeFimDeAnoRouteImport.update({
   id: '/time-venda-de-fim-de-ano',
   path: '/time-venda-de-fim-de-ano',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyRoute = VerifyRouteImport.update({
+  id: '/verify',
+  path: '/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LangIndexRoute = LangIndexRouteImport.update({
@@ -265,6 +271,7 @@ export interface FileRoutesByFullPath {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/verify': typeof VerifyRoute
   '/$lang/estudio': typeof LangEstudioRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
@@ -304,6 +311,7 @@ export interface FileRoutesByTo {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/verify': typeof VerifyRoute
   '/$lang/estudio': typeof LangEstudioRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
@@ -345,6 +353,7 @@ export interface FileRoutesById {
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
+  '/verify': typeof VerifyRoute
   '/$lang/estudio': typeof LangEstudioRoute
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
@@ -387,6 +396,7 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
+    | '/verify'
     | '/$lang/estudio'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
@@ -426,6 +436,7 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
+    | '/verify'
     | '/$lang/estudio'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
@@ -466,6 +477,7 @@ export interface FileRouteTypes {
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
+    | '/verify'
     | '/$lang/estudio'
     | '/$lang/login'
     | '/$lang/politica-privacidade'
@@ -507,6 +519,7 @@ export interface RootRouteChildren {
   TermosUsoRoute: typeof TermosUsoRoute
   TimeDeInfluencerIaRoute: typeof TimeDeInfluencerIaRoute
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
+  VerifyRoute: typeof VerifyRoute
   ExecucoesIdRoute: typeof ExecucoesIdRoute
   PTokenRoute: typeof PTokenRoute
   SiteSlugRoute: typeof SiteSlugRoute
@@ -652,6 +665,13 @@ declare module '@tanstack/react-router' {
       path: '/time-venda-de-fim-de-ano'
       fullPath: '/time-venda-de-fim-de-ano'
       preLoaderRoute: typeof TimeVendaDeFimDeAnoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify': {
+      id: '/verify'
+      path: '/verify'
+      fullPath: '/verify'
+      preLoaderRoute: typeof VerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$lang/': {
@@ -862,6 +882,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermosUsoRoute: TermosUsoRoute,
   TimeDeInfluencerIaRoute: TimeDeInfluencerIaRoute,
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
+  VerifyRoute: VerifyRoute,
   ExecucoesIdRoute: ExecucoesIdRoute,
   PTokenRoute: PTokenRoute,
   SiteSlugRoute: SiteSlugRoute,

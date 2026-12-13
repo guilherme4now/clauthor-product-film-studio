@@ -542,6 +542,63 @@ export const publishWebsiteFn = createServerFn({ method: 'POST' })
     });
   });
 
+/** Verifies whether a customer's custom domain has a CNAME record pointing to sites.clauthor.site via public DoH. */
+export const verifyCustomDomainDnsFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ domain: z.string().trim().min(4).max(120) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const clean = data.domain
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '')
+      .trim();
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(clean)) {
+      return { domain: clean, verified: false, records: [] as string[], message: 'Formato de domínio inválido.' };
+    }
+    const target = 'sites.clauthor.site';
+    try {
+      const res = await fetch(
+        `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(clean)}&type=CNAME`,
+        {
+          headers: { Accept: 'application/dns-json' },
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      if (!res.ok) {
+        return {
+          domain: clean,
+          verified: false,
+          records: [] as string[],
+          message: `Consulta DNS indisponível (HTTP ${res.status}). Tente novamente.`,
+        };
+      }
+      const json = (await res.json()) as { Answer?: Array<{ data?: string }> };
+      const records = (json.Answer ?? [])
+        .map((a) => String(a.data ?? '').replace(/\.$/, '').toLowerCase())
+        .filter(Boolean);
+      const verified = records.some((r) => r === target || r.endsWith('.clauthor.site'));
+      return {
+        domain: clean,
+        verified,
+        records,
+        message: verified
+          ? `DNS verificado! ${clean} já aponta para ${target}.`
+          : records.length > 0
+            ? `CNAME atual aponta para ${records.join(', ')}. Altere para ${target}.`
+            : `Nenhum registro CNAME encontrado ainda para ${clean}. Aponte para ${target} e aguarde alguns minutos.`,
+      };
+    } catch {
+      return {
+        domain: clean,
+        verified: false,
+        records: [] as string[],
+        message: 'Não foi possível consultar o DNS agora. Tente novamente em instantes.',
+      };
+    }
+  });
+
 /** Enhances the website with agency-grade AI copywriting + optional Pexels/Unsplash editorial photo. */
 export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])

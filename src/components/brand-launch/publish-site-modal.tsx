@@ -1,0 +1,349 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useServerFn } from '@tanstack/react-start';
+import { Check, CheckCircle2, Copy, Globe, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { checkMercadoPagoPurchase, startMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
+import { verifyCustomDomainDnsFn } from '@/lib/brand-launch/brand-launch.functions';
+import type { WebsiteProject } from '@/lib/brand-launch/website';
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  website: WebsiteProject;
+  onConfirmPublish: (opts: { subdomain: string; customDomain: string }) => Promise<void>;
+};
+
+const CNAME_TARGET = 'sites.clauthor.site';
+
+/**
+ * Apple HIG Publish & Custom Domain Modal (rendered through document.body portal per AGENTS.md).
+ * Combines Subdomain (`suamarca.clauthor.site`), Custom Domain DNS (`CNAME -> sites.clauthor.site`)
+ * verification, and the R$ 49/month Mercado Pago Pix checkout.
+ */
+export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: Props) {
+  const startMp = useServerFn(startMercadoPagoPurchase);
+  const checkMp = useServerFn(checkMercadoPagoPurchase);
+  const verifyDns = useServerFn(verifyCustomDomainDnsFn);
+
+  const [domainMode, setDomainMode] = useState<'subdomain' | 'custom'>(
+    website.customDomain ? 'custom' : 'subdomain',
+  );
+  const [subdomain, setSubdomain] = useState(website.subdomain);
+  const [customDomain, setCustomDomain] = useState(website.customDomain || '');
+  const [dnsStatus, setDnsStatus] = useState<{ verified: boolean; message: string } | null>(null);
+  const [dnsBusy, setDnsBusy] = useState(false);
+
+  const [pixBusy, setPixBusy] = useState(false);
+  const [pixData, setPixData] = useState<{
+    paymentId: string;
+    pixCopyPaste?: string;
+    qrCodeBase64?: string;
+    amountBrl: number;
+  } | null>(null);
+  const [paid, setPaid] = useState(website.published);
+  const [copied, setCopied] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!pixData?.paymentId || paid) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await checkMp({ data: { paymentId: pixData.paymentId } });
+        if (res.ok && res.paid) {
+          setPaid(true);
+          await onConfirmPublish({
+            subdomain: subdomain.trim() || website.subdomain,
+            customDomain: domainMode === 'custom' ? customDomain.trim() : '',
+          });
+        }
+      } catch {
+        // Keep polling quietly
+      }
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [checkMp, customDomain, domainMode, onConfirmPublish, paid, pixData?.paymentId, subdomain, website.subdomain]);
+
+  if (!open || typeof document === 'undefined') return null;
+
+  const handleCopy = (value: string, label: string) => {
+    void navigator.clipboard?.writeText(value);
+    setCopied(label);
+    setTimeout(() => setCopied(''), 2000);
+  };
+
+  const handleVerifyDns = async () => {
+    if (!customDomain.trim()) return;
+    setDnsBusy(true);
+    setError('');
+    try {
+      const res = await verifyDns({ data: { domain: customDomain.trim() } });
+      setDnsStatus({ verified: res.verified, message: res.message });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erro ao verificar DNS.');
+    } finally {
+      setDnsBusy(false);
+    }
+  };
+
+  const handleStartPix = async () => {
+    setPixBusy(true);
+    setError('');
+    try {
+      const res = await startMp({
+        data: {
+          item: { kind: 'ecosystem_addon', packId: 'site-publish-49' },
+          method: 'pix',
+          returnOrigin: window.location.origin,
+        },
+      });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      if (res.mode === 'redirect') {
+        window.location.href = res.url;
+        return;
+      }
+      setPixData({
+        paymentId: res.paymentId,
+        pixCopyPaste: res.pixCopyPaste,
+        qrCodeBase64: res.qrCodeBase64,
+        amountBrl: res.amountBrl,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível gerar o Pix agora.');
+    } finally {
+      setPixBusy(false);
+    }
+  };
+
+  const handleDirectPublish = async () => {
+    setPixBusy(true);
+    setError('');
+    try {
+      await onConfirmPublish({
+        subdomain: subdomain.trim() || website.subdomain,
+        customDomain: domainMode === 'custom' ? customDomain.trim() : '',
+      });
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erro ao publicar site.');
+    } finally {
+      setPixBusy(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Publicar site e configurar domínio"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[28px] bg-[#111114] p-6 text-white ring-1 ring-white/[0.12] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-medium tracking-wide text-white/45">Publicação &amp; Domínio</p>
+            <h2 className="mt-0.5 text-lg font-semibold tracking-[-0.02em]">
+              Colocar {website.brandName} no ar
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        {/* Apple Segmented Control: Subdomínio vs Domínio Próprio */}
+        <div className="mt-4 inline-flex w-full rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => setDomainMode('subdomain')}
+            className={`flex-1 rounded-full py-1.5 font-medium transition ${
+              domainMode === 'subdomain' ? 'bg-white text-[#0A0A0C]' : 'text-white/65 hover:text-white'
+            }`}
+          >
+            Subdomínio grátis (.clauthor.site)
+          </button>
+          <button
+            type="button"
+            onClick={() => setDomainMode('custom')}
+            className={`flex-1 rounded-full py-1.5 font-medium transition ${
+              domainMode === 'custom' ? 'bg-white text-[#0A0A0C]' : 'text-white/65 hover:text-white'
+            }`}
+          >
+            Domínio próprio (.com.br)
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          {domainMode === 'subdomain' ? (
+            <div className="rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/[0.08]">
+              <label className="mb-1.5 block text-[11px] font-medium text-white/60" htmlFor="pub-sub">
+                Endereço do seu site
+              </label>
+              <div className="flex items-center rounded-xl bg-black/40 px-3 py-2 ring-1 ring-white/[0.1]">
+                <input
+                  id="pub-sub"
+                  value={subdomain}
+                  onChange={(e) => setSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                  className="min-w-0 flex-1 bg-transparent font-mono text-sm text-white focus:outline-none"
+                />
+                <span className="text-xs text-white/45">.clauthor.site</span>
+              </div>
+              <p className="mt-2 text-[11px] text-white/45">
+                Link imediato ativo também em <code className="text-white/75">/site/{subdomain || website.subdomain}</code>.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/[0.08]">
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-white/60" htmlFor="pub-custom">
+                  Seu domínio próprio (Registro.br, GoDaddy, Cloudflare…)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="pub-custom"
+                    value={customDomain}
+                    onChange={(e) => setCustomDomain(e.target.value)}
+                    placeholder="www.suamarca.com.br"
+                    className="min-w-0 flex-1 rounded-xl bg-black/40 px-3 py-2 font-mono text-xs text-white ring-1 ring-white/[0.1] placeholder:text-white/30 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={dnsBusy || !customDomain.trim()}
+                    onClick={() => void handleVerifyDns()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/[0.08] px-3 py-2 text-xs font-medium text-white ring-1 ring-white/12 hover:bg-white/15 disabled:opacity-40"
+                  >
+                    {dnsBusy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                    Verificar DNS
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-black/40 p-3 text-[11px] ring-1 ring-white/[0.07]">
+                <p className="font-semibold text-white/80">Configure 1 registro DNS no seu provedor:</p>
+                <div className="mt-2 flex items-center justify-between gap-2 font-mono text-white/70">
+                  <span>Tipo: <strong className="text-white">CNAME</strong></span>
+                  <span>Destino: <strong className="text-emerald-300">{CNAME_TARGET}</strong></span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(CNAME_TARGET, 'cname')}
+                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white"
+                  >
+                    {copied === 'cname' ? <Check size={10} /> : <Copy size={10} />}
+                    {copied === 'cname' ? 'Copiado' : 'Copiar'}
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[10.5px] text-white/45">
+                  SSL/HTTPS automático via Cloudflare for SaaS ou Caddy On-Demand TLS.
+                </p>
+              </div>
+
+              {dnsStatus && (
+                <p
+                  className={`rounded-xl px-3 py-2 text-[11px] ring-1 ${
+                    dnsStatus.verified
+                      ? 'bg-emerald-500/12 text-emerald-200 ring-emerald-400/25'
+                      : 'bg-amber-500/10 text-amber-200 ring-amber-400/20'
+                  }`}
+                >
+                  {dnsStatus.message}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Plan summary: R$ 49/month */}
+          <div className="rounded-2xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-4 ring-1 ring-white/[0.1]">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <strong className="block text-sm font-semibold text-white">Plano Publicar Site + CRM</strong>
+                <p className="text-[11.5px] text-white/55">
+                  Subdomínio + Domínio próprio (SSL) + Funil de Leads + 250k tokens IA
+                </p>
+              </div>
+              <div className="text-right">
+                <strong className="text-lg font-semibold text-white">R$ 49</strong>
+                <span className="block text-[10px] text-white/45">/mês · Pix</span>
+              </div>
+            </div>
+          </div>
+
+          {error && (
+            <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-200 ring-1 ring-red-400/25">
+              {error}
+            </p>
+          )}
+
+          {paid ? (
+            <div className="space-y-3 rounded-2xl bg-emerald-500/12 p-4 text-center ring-1 ring-emerald-400/30">
+              <CheckCircle2 size={24} className="mx-auto text-emerald-400" />
+              <p className="text-sm font-semibold text-emerald-200">Publicação liberada!</p>
+              <button
+                type="button"
+                disabled={pixBusy}
+                onClick={() => void handleDirectPublish()}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-[#0A0A0C]"
+              >
+                <Globe size={13} /> Salvar domínio &amp; abrir site ao vivo
+              </button>
+            </div>
+          ) : pixData ? (
+            <div className="space-y-3 rounded-2xl bg-black/40 p-4 text-center ring-1 ring-emerald-400/25">
+              <p className="text-xs font-medium text-emerald-200">
+                Escaneie o QR Code ou copie o Pix — libera automaticamente em segundos
+              </p>
+              {pixData.qrCodeBase64 && (
+                <img
+                  src={`data:image/png;base64,${pixData.qrCodeBase64}`}
+                  alt="QR Code Pix R$ 49"
+                  className="mx-auto h-44 w-44 rounded-2xl bg-white p-2"
+                />
+              )}
+              {pixData.pixCopyPaste && (
+                <button
+                  type="button"
+                  onClick={() => handleCopy(pixData.pixCopyPaste!, 'pix')}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-[#0A0A0C]"
+                >
+                  {copied === 'pix' ? <Check size={13} /> : <Copy size={13} />}
+                  {copied === 'pix' ? 'Pix copiado!' : 'Copiar código Pix (R$ 49,00)'}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={pixBusy}
+                onClick={() => void handleStartPix()}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-45"
+              >
+                {pixBusy ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+                Pagar R$ 49/mês no Pix e publicar agora
+              </button>
+              <button
+                type="button"
+                disabled={pixBusy}
+                onClick={() => void handleDirectPublish()}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white/[0.05] px-4 py-2 text-[11.5px] font-medium text-white/70 ring-1 ring-white/[0.08] hover:bg-white/[0.1] hover:text-white"
+              >
+                Publicar prévia grátis em /site/{subdomain || website.subdomain}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

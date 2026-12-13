@@ -1254,12 +1254,73 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                         )}
                       </div>
                       {clientProof.signedHash && (
-                        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-[#050507] px-4 py-2.5 text-xs text-zinc-200">
-                          <ShieldCheck className="h-4 w-4 shrink-0 text-white" />
-                          <span>Certificado SHA-256:</span>
-                          <code className="break-all font-mono text-[11px] text-white">
-                            {clientProof.signedHash}
-                          </code>
+                        <div className="mt-4 space-y-2.5 rounded-xl border border-white/15 bg-[#050507] px-4 py-3 text-xs text-zinc-200">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                            <span>Certificado SHA-256 (SignuDoc Seal):</span>
+                            <code className="break-all font-mono text-[11px] text-white">
+                              {clientProof.signedHash}
+                            </code>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const { buildAuditCertificateHtml, buildHashChainedAudit } = await import(
+                                  '@/lib/proposals/signudoc-seal'
+                                );
+                                const chain = await buildHashChainedAudit([
+                                  {
+                                    event: 'Contrato criado no CLauthor',
+                                    actor: 'Contratada',
+                                    timestamp: activeProposal.createdAt || clientProof.signedAt,
+                                    detail: activeProposal.title,
+                                  },
+                                  {
+                                    event: 'Assinatura digital registrada pelo cliente',
+                                    actor: clientProof.signerName,
+                                    timestamp: clientProof.signedAt,
+                                    detail: `SHA-256 ${clientProof.signedHash}`,
+                                  },
+                                  {
+                                    event: 'Selo criptográfico e trilha encadeada emitidos',
+                                    actor: 'CLauthor SignuDoc Seal',
+                                    timestamp: new Date().toISOString(),
+                                  },
+                                ]);
+                                const html = buildAuditCertificateHtml({
+                                  documentId: activeProposal.id,
+                                  title: activeProposal.title,
+                                  clientName: activeProposal.clientName || clientProof.signerName,
+                                  signerName: clientProof.signerName,
+                                  signedAt: clientProof.signedAt,
+                                  signedHash: clientProof.signedHash!,
+                                  verifyOrigin: window.location.origin,
+                                  events: chain,
+                                });
+                                const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = `certificado-auditoria-${activeProposal.id.slice(0, 8)}.html`;
+                                document.body.appendChild(a);
+                                a.click();
+                                document.body.removeChild(a);
+                                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#0A0A0C] hover:bg-zinc-200"
+                            >
+                              Baixar Certificado de Auditoria (PDF/HTML)
+                            </button>
+                            <a
+                              href={`/verify?hash=${encodeURIComponent(clientProof.signedHash)}&doc=${encodeURIComponent(activeProposal.id)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[11px] font-medium text-white/80 hover:bg-white/10"
+                            >
+                              Verificar publicamente (/verify)
+                            </a>
+                          </div>
                         </div>
                       )}
                     </div>

@@ -2,7 +2,7 @@ import { GLOBAL_PLANS } from './pricing-catalog';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
 
 export type EcosystemAddonPack = {
-  id: 'crm-funnel' | 'prospecting-wa' | 'erp-finance' | 'ecosystem-combo';
+  id: 'site-publish-49' | 'crm-funnel' | 'prospecting-wa' | 'erp-finance' | 'ecosystem-combo';
   label: string;
   priceBrl: number;
   tokens: number;
@@ -10,6 +10,7 @@ export type EcosystemAddonPack = {
 };
 
 export const ECOSYSTEM_ADDON_PACKS: EcosystemAddonPack[] = [
+  { id: 'site-publish-49', label: 'Publicar Site + Domínio Próprio + CRM (Mensal)', priceBrl: 49, tokens: 250_000, credits: 0 },
   { id: 'crm-funnel', label: 'CRM & Funil de Vendas (Mensal)', priceBrl: 49, tokens: 250_000, credits: 0 },
   { id: 'prospecting-wa', label: 'Prospecção & WhatsApp IA (Mensal)', priceBrl: 79, tokens: 500_000, credits: 0 },
   { id: 'erp-finance', label: 'ERP & Financeiro Completo (Mensal)', priceBrl: 99, tokens: 500_000, credits: 0 },

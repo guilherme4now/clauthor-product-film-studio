@@ -65,6 +65,7 @@ import {
 import { riskBadgeClass, riskText } from './trademark-tab';
 import { BrandLaunchWorkspace } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
+import { PublishSiteModal } from './publish-site-modal';
 
 type RunData = {
   run: BrandRun;
@@ -167,6 +168,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [sitePreviewDevice, setSitePreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [siteChatInput, setSiteChatInput] = useState('');
   const [siteEditBusy, setSiteEditBusy] = useState(false);
+  const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [data, setData] = useState<RunData | null>(null);
@@ -432,11 +434,13 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     }
   };
 
-  const handlePublish = async () => {
+  const handlePublish = async (opts?: { subdomain?: string; customDomain?: string }) => {
     if (!runId || busyLabel) return;
     setBusyLabel('Publicando site…');
     try {
-      const pub = await publishSite({ data: { id: runId } });
+      const pub = await publishSite({
+        data: { id: runId, subdomain: opts?.subdomain, customDomain: opts?.customDomain },
+      });
       await refreshRun(runId);
       setNotice(`Site publicado ao vivo em /site/${pub.subdomain} (${publishedSiteUrl(pub.subdomain, pub.customDomain)})`);
     } catch (err) {
@@ -1211,7 +1215,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         <button
                           type="button"
                           disabled={busyLabel !== null}
-                          onClick={() => void handlePublish()}
+                          onClick={() => setPublishModalOpen(true)}
                           className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-45"
                         >
                           {data.website.published ? (
@@ -1219,7 +1223,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           ) : (
                             <Globe size={13} strokeWidth={1.8} />
                           )}
-                          {data.website.published ? 'Publicado' : 'Publicar site'}
+                          {data.website.published ? 'Domínio & Publicação' : 'Publicar site · R$ 49'}
                         </button>
                         {data.website.published && (
                           <a
@@ -1275,6 +1279,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         </button>
                       </div>
                     </div>
+                    <PublishSiteModal
+                      open={publishModalOpen}
+                      onClose={() => setPublishModalOpen(false)}
+                      website={data.website}
+                      onConfirmPublish={async (opts) => {
+                        await handlePublish(opts);
+                      }}
+                    />
                   </div>
                 )}
 
