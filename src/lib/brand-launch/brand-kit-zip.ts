@@ -154,7 +154,7 @@ export function buildBrandKitZipEntries(input: BrandKitZipInput): ZipEntry[] {
   if (input.website) {
     entries.push({
       filename: `04-site/index.html`,
-      data: enc.encode(exportWebsiteHtml(input.website, input.visualIdentity)),
+      data: enc.encode(exportWebsiteHtml(input.website, input.visualIdentity, input.mockups)),
     });
   }
 

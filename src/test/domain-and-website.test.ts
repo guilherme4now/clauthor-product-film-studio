@@ -136,4 +136,37 @@ describe('block-based website generator & publisher (Phase 5)', () => {
     expect(bytes[1]).toBe(0x4b); // 'K'
     expect(bytes.byteLength).toBeGreaterThan(2000);
   });
+
+  it('auto-recommends agency theme, renders hero + mockups gallery, and edits live via chat', async () => {
+    const { WEBSITE_THEMES, pickRecommendedTheme } = await import('@/lib/brand-launch/website');
+    const { editWebsiteViaChat } = await import('@/lib/brand-launch/website-ai.server');
+
+    expect(WEBSITE_THEMES).toHaveLength(6);
+    expect(pickRecommendedTheme({ ...dna, category: 'Clínica de Estética e Saúde' })).toBe('clinic_clean');
+    expect(pickRecommendedTheme({ ...dna, category: 'Plataforma SaaS de IA' })).toBe('tech_bento');
+    expect(pickRecommendedTheme({ ...dna, category: 'Cafeteria Artesanal' })).toBe('artisan_warm');
+
+    const id = generateVisualIdentity(dna);
+    const mockups = generateMockupGallery(dna, id);
+    const site = {
+      ...generateWebsiteFromBrand(dna, id, mockups, { theme: 'tech_bento' }),
+      heroImageUrl: 'https://example.com/nano-banana-hero.jpg',
+      heroImageCredit: 'Nano Banana · Google AI Studio',
+    };
+
+    const html = exportWebsiteHtml(site, id, mockups);
+    expect(html).toContain('https://example.com/nano-banana-hero.jpg');
+    expect(html).toContain('gallery-grid');
+    expect(html).toContain('marquee-track');
+
+    const edited = await editWebsiteViaChat(
+      site,
+      dna,
+      'Deixa luxo escuro, cor dourado, coloca WhatsApp 11 98888-7777 e muda o título para: Alta Performance Feminina',
+    );
+    expect(edited.website.theme).toBe('dark_luxury');
+    expect(edited.website.accentColor).toBe('#D4AF37');
+    expect(edited.website.blocks.find((b) => b.kind === 'contact')?.whatsappNumber).toBe('5511988887777');
+    expect(edited.website.blocks.find((b) => b.kind === 'hero')?.title).toBe('Alta Performance Feminina');
+  });
 });

@@ -26,12 +26,20 @@ import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import type { BrandMockup } from '@/lib/brand-launch/mockups';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
-import { exportWebsiteHtml, publishedSiteUrl, type WebsiteProject } from '@/lib/brand-launch/website';
+import {
+  WEBSITE_THEMES,
+  WEBSITE_THEME_LABELS,
+  exportWebsiteHtml,
+  publishedSiteUrl,
+  type WebsiteProject,
+  type WebsiteTheme,
+} from '@/lib/brand-launch/website';
 import { downloadBrandKitZip } from '@/lib/brand-launch/brand-kit-zip';
 import {
   approveNameFn,
   checkNameDomainsFn,
   createBrandRunFn,
+  editWebsiteChatFn,
   executeBrandRunFn,
   generateBrandDnaFn,
   generateMockupsFn,
@@ -42,6 +50,7 @@ import {
   listBrandProjectsFn,
   publishWebsiteFn,
   regenerateNamesFn,
+  updateWebsiteFn,
 } from '@/lib/brand-launch/brand-launch.functions';
 import { riskBadgeClass, riskText } from './trademark-tab';
 import { BrandLaunchWorkspace } from './brand-launch-workspace';
@@ -133,6 +142,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const genIdentity = useServerFn(generateVisualIdentityFn);
   const genMockups = useServerFn(generateMockupsFn);
   const genWebsite = useServerFn(generateWebsiteFn);
+  const updateSite = useServerFn(updateWebsiteFn);
+  const editSiteChat = useServerFn(editWebsiteChatFn);
   const publishSite = useServerFn(publishWebsiteFn);
 
   const [advancedMode, setAdvancedMode] = useState(false);
@@ -143,6 +154,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [customSegmentOpen, setCustomSegmentOpen] = useState(false);
   const [customSegmentText, setCustomSegmentText] = useState('');
   const [sitePreviewDevice, setSitePreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [siteChatInput, setSiteChatInput] = useState('');
+  const [siteEditBusy, setSiteEditBusy] = useState(false);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [data, setData] = useState<RunData | null>(null);
@@ -196,8 +209,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       await genMockups({ data: { id: targetRunId } });
       await refreshRun(targetRunId);
 
-      setBusyLabel(`Montando o site publicável de ${nameLabel}…`);
-      await genWebsite({ data: { id: targetRunId, theme: 'editorial' } });
+      setBusyLabel(`Montando o site de agência de ${nameLabel}…`);
+      await genWebsite({ data: { id: targetRunId } });
       await refreshRun(targetRunId);
       void loadHistory();
     },
@@ -264,6 +277,45 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     [createRun, execRun, loadHistory, refreshRun],
   );
 
+  const handleSwitchSiteTheme = useCallback(
+    async (theme: WebsiteTheme) => {
+      if (!runId || siteEditBusy || busyLabel) return;
+      setSiteEditBusy(true);
+      setError('');
+      try {
+        await updateSite({ data: { id: runId, theme } });
+        await refreshRun(runId);
+        setNotice(`Template alterado para ${WEBSITE_THEME_LABELS[theme]} em 1 clique!`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao trocar template do site.');
+      } finally {
+        setSiteEditBusy(false);
+      }
+    },
+    [busyLabel, refreshRun, runId, siteEditBusy, updateSite],
+  );
+
+  const handleSiteChatEdit = useCallback(
+    async (rawInstruction: string) => {
+      const instruction = rawInstruction.trim();
+      if (!runId || !instruction || siteEditBusy || busyLabel) return;
+      setSiteEditBusy(true);
+      setError('');
+      setSiteChatInput('');
+      setInput('');
+      try {
+        const res = await editSiteChat({ data: { id: runId, instruction } });
+        await refreshRun(runId);
+        setNotice(res.summary || 'Site atualizado ao vivo!');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Não foi possível editar o site agora.');
+      } finally {
+        setSiteEditBusy(false);
+      }
+    },
+    [busyLabel, editSiteChat, refreshRun, runId, siteEditBusy],
+  );
+
   const submitPromptText = useCallback(
     async (rawText: string) => {
       const text = rawText.trim();
@@ -272,6 +324,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       // Always start a fresh brand if there is no active run, no names yet, or the previous run errored.
       if (!runId || !data || data.names.length === 0 || Boolean(error)) {
         await startFromPrompt(text);
+        return;
+      }
+
+      // If the brand's website is already generated, chat edits the website live!
+      if (data.website) {
+        await handleSiteChatEdit(text);
         return;
       }
 
@@ -301,7 +359,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         setBusyLabel(null);
       }
     },
-    [busyLabel, data, error, refreshRun, regenNames, runId, startFromPrompt],
+    [busyLabel, data, error, handleSiteChatEdit, refreshRun, regenNames, runId, startFromPrompt],
   );
 
   useEffect(() => {
@@ -969,16 +1027,94 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       </div>
                     </div>
 
+                    {/* 1-Click Agency Template Switcher */}
+                    <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-black/25 px-3.5 py-2">
+                      <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                        Template:
+                      </span>
+                      {WEBSITE_THEMES.map((themeKey) => {
+                        const active = data.website?.theme === themeKey;
+                        return (
+                          <button
+                            key={themeKey}
+                            type="button"
+                            disabled={siteEditBusy || busyLabel !== null}
+                            onClick={() => void handleSwitchSiteTheme(themeKey)}
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+                              active
+                                ? 'bg-white text-black font-semibold'
+                                : 'border border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/10 hover:text-white'
+                            }`}
+                          >
+                            {WEBSITE_THEME_LABELS[themeKey]}
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     {/* Live sandboxed iframe preview of the brand's actual website */}
-                    <div className="flex justify-center bg-[#09090b] p-3">
+                    <div className="relative flex justify-center bg-[#09090b] p-3">
+                      {siteEditBusy && (
+                        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 backdrop-blur-xs">
+                          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/80 px-4 py-2 text-xs font-medium text-white">
+                            <Loader2 size={13} className="animate-spin" /> Aplicando alteração no site…
+                          </span>
+                        </div>
+                      )}
                       <iframe
                         title={`Preview do site ${data.brandDna?.name ?? approved.name}`}
-                        srcDoc={exportWebsiteHtml(data.website, data.visualIdentity)}
+                        srcDoc={exportWebsiteHtml(data.website, data.visualIdentity, data.mockups)}
                         sandbox="allow-same-origin"
-                        className={`h-[340px] rounded-xl border border-white/10 bg-white transition-all ${
-                          sitePreviewDevice === 'mobile' ? 'w-[320px]' : 'w-full'
+                        className={`h-[400px] rounded-xl border border-white/10 bg-white transition-all ${
+                          sitePreviewDevice === 'mobile' ? 'w-[340px]' : 'w-full'
                         }`}
                       />
+                    </div>
+
+                    {/* Live "Mudar site no chat" bar */}
+                    <div className="border-t border-white/10 bg-black/30 px-3.5 py-3">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void handleSiteChatEdit(siteChatInput);
+                        }}
+                        className="flex items-center gap-2"
+                      >
+                        <input
+                          type="text"
+                          value={siteChatInput}
+                          onChange={(e) => setSiteChatInput(e.target.value)}
+                          disabled={siteEditBusy || busyLabel !== null}
+                          placeholder='Peça qualquer mudança no site: "deixa luxo escuro", "coloca WhatsApp 11999998888", "muda o título para..."'
+                          className="flex-1 rounded-xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-white/35 focus:outline-none disabled:opacity-50"
+                        />
+                        <button
+                          type="submit"
+                          disabled={siteEditBusy || busyLabel !== null || siteChatInput.trim().length < 2}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-white/90 disabled:opacity-40"
+                        >
+                          {siteEditBusy ? <Loader2 size={12} className="animate-spin" /> : <ArrowUp size={12} />}
+                          Mudar
+                        </button>
+                      </form>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {[
+                          'Deixar mais luxuoso',
+                          'Cor principal dourado',
+                          'Reescrever textos mais persuasivos',
+                          'Mudar CTA para Agendar agora',
+                        ].map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            disabled={siteEditBusy || busyLabel !== null}
+                            onClick={() => void handleSiteChatEdit(chip)}
+                            className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 text-[10px] text-white/65 transition hover:border-white/25 hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+                          >
+                            {chip}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     {/* Action bar */}
@@ -1025,7 +1161,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           type="button"
                           onClick={() =>
                             downloadFile(
-                              exportWebsiteHtml(data.website!, data.visualIdentity),
+                              exportWebsiteHtml(data.website!, data.visualIdentity, data.mockups),
                               `${data.website!.subdomain}.html`,
                               'text/html;charset=utf-8',
                             )

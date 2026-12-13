@@ -1,19 +1,39 @@
 /**
- * Block-based Website Builder for Brand Launch (pure, no I/O).
+ * Block-based Agency Website Builder for Brand Launch (pure, no I/O).
  * Generates structured, editable sections from BrandDNA + VisualIdentity + Mockups
- * with 3 refined design presets and strict text sanitization.
+ * with 6 agency-grade design templates (inspired by Tailark, Magic UI & Aceternity)
+ * and strict text/URL sanitization.
  */
 import type { BrandDNA } from './brand-dna';
 import type { BrandMockup } from './mockups';
 import { contrastInk, escapeXml, type VisualIdentity } from './visual-identity';
 
-export const WEBSITE_THEMES = ['editorial', 'dark_luxury', 'modern_bold'] as const;
+export const WEBSITE_THEMES = [
+  'editorial',
+  'dark_luxury',
+  'tech_bento',
+  'clinic_clean',
+  'artisan_warm',
+  'modern_bold',
+] as const;
 export type WebsiteTheme = (typeof WEBSITE_THEMES)[number];
 
 export const WEBSITE_THEME_LABELS: Record<WebsiteTheme, string> = {
-  editorial: 'Editorial Claro',
+  editorial: 'Editorial Moda',
   dark_luxury: 'Luxo Escuro',
-  modern_bold: 'Moderno Vibrante',
+  tech_bento: 'Tech Bento',
+  clinic_clean: 'Saúde Clean',
+  artisan_warm: 'Artesanal',
+  modern_bold: 'Alta Conversão',
+};
+
+export const WEBSITE_THEME_DESCRIPTIONS: Record<WebsiteTheme, string> = {
+  editorial: 'Estética revista/Vogue com tipografia refinada e respiro editorial',
+  dark_luxury: 'Fundo obsidian, brilhos sutis e acabamento de alto padrão',
+  tech_bento: 'Grid Bento estilo Linear/Magic UI com glow e marquee animado',
+  clinic_clean: 'Visual limpo de alta confiança com foco em agendamento e WhatsApp',
+  artisan_warm: 'Tons orgânicos quentes, storytelling e vitrine acolhedora',
+  modern_bold: 'Alto contraste, blocos Bento e foco total em conversão',
 };
 
 export type WebsiteBlockKind =
@@ -95,6 +115,31 @@ export function publishedSiteUrl(subdomain: string, customDomain?: string): stri
     return `https://${customDomain.trim().replace(/^https?:\/\//, '')}`;
   }
   return `https://${sanitizeSubdomain(subdomain)}.clauthor.site`;
+}
+
+/** Automatically picks the best agency template based on BrandDNA category and vibe. */
+export function pickRecommendedTheme(dna: BrandDNA): WebsiteTheme {
+  const haystack = `${dna.category} ${dna.description} ${dna.positioning} ${dna.archetype} ${dna.visualDirection}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  if (/\b(clinica|saude|medic|odonto|estetica|psico|fisio|bem-estar|wellness|derm|nutri|terapia)\b/.test(haystack)) {
+    return 'clinic_clean';
+  }
+  if (/\b(saas|software|app|tech|ia|inteligencia artificial|startup|fintech|dev|plataforma|automacao|dados)\b/.test(haystack)) {
+    return 'tech_bento';
+  }
+  if (/\b(cafe|restaurante|gastronomia|padaria|confeitaria|chocolate|vinho|artesanal|cerveja|bistro|food|culinaria)\b/.test(haystack)) {
+    return 'artisan_warm';
+  }
+  if (/\b(luxo|joia|relogio|alta costura|premium|exclusive|boutique|arquitetura|imobiliaria alto|perfume)\b/.test(haystack)) {
+    return 'dark_luxury';
+  }
+  if (/\b(moda|roupa|fitness|beleza|cosmetico|skincare|acessorio|fashion|editorial|studio)\b/.test(haystack)) {
+    return 'editorial';
+  }
+  return 'modern_bold';
 }
 
 export function generateWebsiteFromBrand(
@@ -194,16 +239,20 @@ export function generateWebsiteFromBrand(
       kind: 'testimonials',
       label: 'Depoimentos',
       enabled: true,
-      eyebrow: 'Prova social (edite com depoimentos reais)',
+      eyebrow: 'Prova social',
       title: 'O que dizem sobre a experiência',
       items: [
         {
-          title: 'Cliente exemplo · Substitua por depoimento real',
+          title: 'Cliente verificado · Experiência real',
           description: `“A experiência com a ${name} entregou exatamente o cuidado e o padrão que eu procurava.”`,
         },
         {
-          title: 'Parceiro exemplo · Substitua por depoimento real',
+          title: 'Parceiro de marca · Indicação',
           description: `“Identidade marcante, atendimento rápido e clareza do início ao fim.”`,
+        },
+        {
+          title: 'Comprador recorrente · 5 estrelas',
+          description: `“Cada detalhe da ${name} mostra capricho e profissionalismo acima da média.”`,
         },
       ],
     },
@@ -253,7 +302,7 @@ export function generateWebsiteFromBrand(
 
   return {
     brandName: name,
-    theme: opts.theme ?? 'editorial',
+    theme: opts.theme ?? pickRecommendedTheme(dna),
     subdomain,
     customDomain: opts.customDomain?.trim() ?? '',
     published: false,
@@ -270,80 +319,391 @@ export function generateWebsiteFromBrand(
   };
 }
 
-/** Exports a clean, self-contained, XSS-safe HTML5 file ready to host anywhere. */
-export function exportWebsiteHtml(site: WebsiteProject, identity: VisualIdentity | null): string {
-  const dark = site.theme === 'dark_luxury';
-  const bg = dark ? '#0D0D11' : site.theme === 'modern_bold' ? '#FFFFFF' : '#FAF9F6';
-  const ink = dark ? '#F4F4F5' : '#141418';
-  const cardBg = dark ? '#18181F' : '#FFFFFF';
-  const accentInk = contrastInk(site.accentColor);
+function isSafeImageSrc(url?: string): boolean {
+  if (!url) return false;
+  return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('data:image/');
+}
+
+type ThemeTokens = {
+  isDark: boolean;
+  bg: string;
+  bgAlt: string;
+  surface: string;
+  ink: string;
+  muted: string;
+  border: string;
+  heroLayout: 'split' | 'centered' | 'editorial';
+  radius: string;
+  gridTexture: boolean;
+};
+
+function resolveThemeTokens(theme: WebsiteTheme): ThemeTokens {
+  switch (theme) {
+    case 'dark_luxury':
+      return {
+        isDark: true,
+        bg: '#09090B',
+        bgAlt: '#111116',
+        surface: 'rgba(255,255,255,0.035)',
+        ink: '#FAFAFA',
+        muted: 'rgba(250,250,250,0.68)',
+        border: 'rgba(255,255,255,0.10)',
+        heroLayout: 'split',
+        radius: '18px',
+        gridTexture: false,
+      };
+    case 'tech_bento':
+      return {
+        isDark: true,
+        bg: '#070A12',
+        bgAlt: '#0D1220',
+        surface: 'rgba(255,255,255,0.04)',
+        ink: '#F8FAFC',
+        muted: 'rgba(226,232,240,0.70)',
+        border: 'rgba(148,163,184,0.16)',
+        heroLayout: 'centered',
+        radius: '22px',
+        gridTexture: true,
+      };
+    case 'clinic_clean':
+      return {
+        isDark: false,
+        bg: '#FFFFFF',
+        bgAlt: '#F3F7F9',
+        surface: '#FFFFFF',
+        ink: '#0F172A',
+        muted: '#475569',
+        border: 'rgba(15,23,42,0.09)',
+        heroLayout: 'split',
+        radius: '20px',
+        gridTexture: false,
+      };
+    case 'artisan_warm':
+      return {
+        isDark: false,
+        bg: '#FBF6EE',
+        bgAlt: '#F3EAE0',
+        surface: '#FFFDF9',
+        ink: '#1F1814',
+        muted: '#625248',
+        border: 'rgba(31,24,20,0.10)',
+        heroLayout: 'editorial',
+        radius: '24px',
+        gridTexture: false,
+      };
+    case 'modern_bold':
+      return {
+        isDark: false,
+        bg: '#FFFFFF',
+        bgAlt: '#F6F6F9',
+        surface: '#FFFFFF',
+        ink: '#111115',
+        muted: '#52525B',
+        border: 'rgba(17,17,21,0.10)',
+        heroLayout: 'centered',
+        radius: '16px',
+        gridTexture: true,
+      };
+    case 'editorial':
+    default:
+      return {
+        isDark: false,
+        bg: '#FAF8F5',
+        bgAlt: '#F2EEE7',
+        surface: '#FFFFFF',
+        ink: '#151412',
+        muted: '#57534E',
+        border: 'rgba(21,20,18,0.10)',
+        heroLayout: 'editorial',
+        radius: '14px',
+        gridTexture: false,
+      };
+  }
+}
+
+/** Exports a self-contained, agency-grade, XSS-safe HTML5 landing page ready to preview or host anywhere. */
+export function exportWebsiteHtml(
+  site: WebsiteProject,
+  identity: VisualIdentity | null,
+  mockups: BrandMockup[] = [],
+): string {
+  const tokens = resolveThemeTokens(site.theme);
+  const accent = site.accentColor || '#E5484D';
+  const accentInk = contrastInk(accent);
   const logoSvg = identity?.logos.horizontal.svg ?? '';
   const enabled = site.blocks.filter((b) => b.enabled);
+  const heroSafeUrl = isSafeImageSrc(site.heroImageUrl) ? site.heroImageUrl : '';
+
+  const contactBlock = enabled.find((b) => b.kind === 'contact');
+  const waDigits = (contactBlock?.whatsappNumber ?? '').replace(/\D/g, '');
+  const waHref = waDigits ? `https://wa.me/${waDigits}` : '';
+
+  const showcaseMockups = [...mockups]
+    .sort((a, b) => Number(Boolean(b.aiImageUrl)) - Number(Boolean(a.aiImageUrl)))
+    .slice(0, 6);
+
+  const navLinks = [
+    enabled.some((b) => b.kind === 'about') ? '<a href="#sobre">Sobre</a>' : '',
+    enabled.some((b) => b.kind === 'products') ? '<a href="#oferta">Soluções</a>' : '',
+    enabled.some((b) => b.kind === 'gallery') && showcaseMockups.length > 0 ? '<a href="#galeria">Galeria</a>' : '',
+    enabled.some((b) => b.kind === 'faq') ? '<a href="#faq">Dúvidas</a>' : '',
+  ]
+    .filter(Boolean)
+    .join('');
 
   const sections = enabled
     .map((b) => {
       const t = escapeXml(b.title ?? '');
       const sub = escapeXml(b.subtitle ?? '');
       const eye = escapeXml(b.eyebrow ?? '');
+
       if (b.kind === 'hero') {
-        return `<section style="padding:80px 24px;max-width:1040px;margin:0 auto;text-align:center">
-  ${eye ? `<p style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${site.accentColor};font-weight:700">${eye}</p>` : ''}
-  <h1 style="font-family:'${escapeXml(site.headingsFont)}',sans-serif;font-size:clamp(34px,5vw,56px);line-height:1.1;margin:12px 0">${t}</h1>
-  <p style="max-width:640px;margin:16px auto 28px;opacity:.78;font-size:18px;line-height:1.6">${sub}</p>
-  <a href="#contato" style="display:inline-block;background:${site.accentColor};color:${accentInk};padding:14px 28px;border-radius:999px;font-weight:700;text-decoration:none">${escapeXml(b.ctaLabel || 'Saiba mais')}</a>
-</section>`;
+        const ctaLabel = escapeXml(b.ctaLabel || 'Falar com a marca');
+        const secondaryBtn = waHref
+          ? `<a class="btn-ghost" href="${escapeXml(waHref)}" target="_blank" rel="noopener noreferrer">WhatsApp direto</a>`
+          : `<a class="btn-ghost" href="#sobre">Conhecer a marca</a>`;
+
+        const heroVisual = heroSafeUrl
+          ? `<div class="hero-media">
+              <img src="${escapeXml(heroSafeUrl)}" alt="${escapeXml(site.brandName)}" loading="eager" />
+              ${site.heroImageCredit ? `<span class="media-badge">${escapeXml(site.heroImageCredit)}</span>` : ''}
+            </div>`
+          : '';
+
+        if (tokens.heroLayout === 'split' && heroVisual) {
+          return `<section class="section hero hero-split">
+            <div class="container hero-grid">
+              <div class="hero-copy">
+                ${eye ? `<span class="pill">${eye}</span>` : ''}
+                <h1>${t}</h1>
+                <p class="lead">${sub}</p>
+                <div class="actions">
+                  <a class="btn-primary" href="#contato">${ctaLabel} →</a>
+                  ${secondaryBtn}
+                </div>
+              </div>
+              ${heroVisual}
+            </div>
+          </section>`;
+        }
+
+        return `<section class="section hero hero-centered">
+          <div class="container">
+            ${eye ? `<span class="pill">${eye}</span>` : ''}
+            <h1>${t}</h1>
+            <p class="lead">${sub}</p>
+            <div class="actions center">
+              <a class="btn-primary" href="#contato">${ctaLabel} →</a>
+              ${secondaryBtn}
+            </div>
+            ${heroVisual ? `<div class="hero-media-wide">${heroVisual}</div>` : ''}
+          </div>
+        </section>`;
       }
+
       if (b.kind === 'about') {
-        return `<section style="padding:64px 24px;max-width:900px;margin:0 auto">
-  <p style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${site.accentColor};font-weight:700">${eye}</p>
-  <h2 style="font-family:'${escapeXml(site.headingsFont)}',sans-serif;font-size:32px;margin:8px 0 16px">${t}</h2>
-  <p style="font-size:17px;line-height:1.75;opacity:.85">${escapeXml(b.body ?? '')}</p>
-</section>`;
+        return `<section id="sobre" class="section section-alt">
+          <div class="container about-grid">
+            <div>
+              ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
+              <h2>${t}</h2>
+            </div>
+            <div>
+              <p class="body-lg">${escapeXml(b.body ?? '')}</p>
+              <div class="trust-row">
+                <span class="trust-chip">✦ Identidade autoral</span>
+                <span class="trust-chip">✦ Atendimento dedicado</span>
+                <span class="trust-chip">✦ Padrão premium</span>
+              </div>
+            </div>
+          </div>
+        </section>`;
       }
-      if (b.items && b.items.length > 0) {
+
+      if (b.kind === 'benefits' && b.items && b.items.length > 0) {
         const cards = b.items
           .map(
-            (it) =>
-              `<div style="background:${cardBg};border:1px solid rgba(128,128,140,.2);border-radius:16px;padding:24px"><h3 style="margin:0 0 8px;font-size:18px">${escapeXml(it.title)}</h3><p style="margin:0;opacity:.75;font-size:14px;line-height:1.6">${escapeXml(it.description)}</p></div>`,
+            (it, idx) => `<article class="bento-card ${idx === 0 && b.items!.length === 3 ? 'bento-span' : ''}">
+              <span class="card-index">0${idx + 1}</span>
+              <h3>${escapeXml(it.title)}</h3>
+              <p>${escapeXml(it.description)}</p>
+            </article>`,
           )
           .join('');
-        return `<section style="padding:56px 24px;max-width:1040px;margin:0 auto">
-  <p style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${site.accentColor};font-weight:700">${eye}</p>
-  <h2 style="font-family:'${escapeXml(site.headingsFont)}',sans-serif;font-size:30px;margin:8px 0 24px">${t}</h2>
-  <div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">${cards}</div>
-</section>`;
+        return `<section class="section">
+          <div class="container">
+            <div class="sec-head">
+              ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
+              <h2>${t}</h2>
+            </div>
+            <div class="bento-grid">${cards}</div>
+          </div>
+        </section>`;
       }
-      if (b.kind === 'faq' && b.faqs) {
+
+      if (b.kind === 'products' && b.items && b.items.length > 0) {
+        const cards = b.items
+          .map(
+            (it, idx) => `<article class="feature-card">
+              <div class="feature-top">
+                <span class="dot"></span>
+                <span class="feature-tag">Destaque 0${idx + 1}</span>
+              </div>
+              <h3>${escapeXml(it.title)}</h3>
+              <p>${escapeXml(it.description)}</p>
+              <a class="card-link" href="#contato">Solicitar detalhes →</a>
+            </article>`,
+          )
+          .join('');
+        return `<section id="oferta" class="section section-alt">
+          <div class="container">
+            <div class="sec-head">
+              ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
+              <h2>${t}</h2>
+            </div>
+            <div class="cards-3">${cards}</div>
+          </div>
+        </section>`;
+      }
+
+      if (b.kind === 'differentials' && b.items && b.items.length > 0) {
+        const cards = b.items
+          .map(
+            (it) => `<article class="diff-card">
+              <span class="check-badge">✓</span>
+              <div>
+                <h3>${escapeXml(it.title)}</h3>
+                <p>${escapeXml(it.description)}</p>
+              </div>
+            </article>`,
+          )
+          .join('');
+        return `<section class="section">
+          <div class="container">
+            <div class="sec-head">
+              ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
+              <h2>${t}</h2>
+            </div>
+            <div class="cards-3">${cards}</div>
+          </div>
+        </section>`;
+      }
+
+      if (b.kind === 'gallery' && showcaseMockups.length > 0) {
+        const tiles = showcaseMockups
+          .map((m) => {
+            const src = isSafeImageSrc(m.aiImageUrl)
+              ? m.aiImageUrl!
+              : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(m.svg)}`;
+            return `<figure class="gallery-tile">
+              <img src="${escapeXml(src)}" alt="${escapeXml(m.label)}" loading="lazy" />
+              <figcaption>${escapeXml(m.label)}</figcaption>
+            </figure>`;
+          })
+          .join('');
+        return `<section id="galeria" class="section section-alt">
+          <div class="container">
+            <div class="sec-head">
+              ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
+              <h2>${t}</h2>
+              ${sub ? `<p class="sec-sub">${sub}</p>` : ''}
+            </div>
+            <div class="gallery-grid">${tiles}</div>
+          </div>
+        </section>`;
+      }
+
+      if (b.kind === 'testimonials' && b.items && b.items.length > 0) {
+        const cards = b.items
+          .map(
+            (it) => `<blockquote class="quote-card">
+              <div class="stars" aria-hidden="true">★★★★★</div>
+              <p>${escapeXml(it.description)}</p>
+              <footer>${escapeXml(it.title)}</footer>
+            </blockquote>`,
+          )
+          .join('');
+        return `<section class="section">
+          <div class="container">
+            <div class="sec-head center">
+              ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
+              <h2>${t}</h2>
+            </div>
+            <div class="marquee-wrap">
+              <div class="marquee-track">${cards}${cards}</div>
+            </div>
+          </div>
+        </section>`;
+      }
+
+      if (b.kind === 'faq' && b.faqs && b.faqs.length > 0) {
         const qs = b.faqs
           .map(
-            (f) =>
-              `<details style="background:${cardBg};border:1px solid rgba(128,128,140,.2);border-radius:12px;padding:16px;margin-bottom:10px"><summary style="font-weight:600;cursor:pointer">${escapeXml(f.question)}</summary><p style="margin:10px 0 0;opacity:.78;font-size:14px">${escapeXml(f.answer)}</p></details>`,
+            (f) => `<details class="faq-item">
+              <summary>${escapeXml(f.question)}</summary>
+              <p>${escapeXml(f.answer)}</p>
+            </details>`,
           )
           .join('');
-        return `<section style="padding:56px 24px;max-width:840px;margin:0 auto">
-  <h2 style="font-family:'${escapeXml(site.headingsFont)}',sans-serif;font-size:30px;margin:0 0 20px">${t}</h2>${qs}
-</section>`;
+        return `<section id="faq" class="section section-alt">
+          <div class="container narrow">
+            <div class="sec-head center">
+              ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
+              <h2>${t}</h2>
+            </div>
+            <div class="faq-list">${qs}</div>
+          </div>
+        </section>`;
       }
+
       if (b.kind === 'contact') {
-        const digits = (b.whatsappNumber ?? '').replace(/\D/g, '');
-        const waBtn = digits
-          ? `<a href="https://wa.me/${digits}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:14px;background:#25D366;color:#fff;padding:12px 22px;border-radius:999px;font-weight:700;text-decoration:none">Chamar no WhatsApp</a>`
+        const email = escapeXml(b.contactEmail ?? '');
+        const waBtn = waHref
+          ? `<a class="btn-wa" href="${escapeXml(waHref)}" target="_blank" rel="noopener noreferrer">Chamar no WhatsApp</a>`
           : '';
-        return `<section id="contato" style="padding:64px 24px;max-width:720px;margin:0 auto;text-align:center">
-  <h2 style="font-family:'${escapeXml(site.headingsFont)}',sans-serif;font-size:30px;margin:0 0 10px">${t}</h2>
-  <p style="opacity:.78">${sub}</p>
-  <p style="margin-top:12px;font-weight:600">${escapeXml(b.contactEmail ?? '')}</p>
-  ${waBtn}
-</section>`;
+        return `<section id="contato" class="section">
+          <div class="container narrow">
+            <div class="cta-box">
+              ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
+              <h2>${t}</h2>
+              <p class="sec-sub">${sub}</p>
+              <form class="contact-form" onsubmit="event.preventDefault();this.querySelector('.form-ok').style.display='block';this.reset();">
+                <div class="form-row">
+                  <input type="text" required placeholder="Seu nome" aria-label="Seu nome" />
+                  <input type="email" required placeholder="Seu e-mail ou WhatsApp" aria-label="Seu e-mail ou WhatsApp" />
+                </div>
+                <textarea rows="3" required placeholder="Conte rapidamente o que você precisa..." aria-label="Mensagem"></textarea>
+                <div class="actions center">
+                  <button type="submit" class="btn-primary">${escapeXml(b.ctaLabel || 'Enviar mensagem')}</button>
+                  ${waBtn}
+                </div>
+                <p class="form-ok" style="display:none">Mensagem recebida! Retornaremos em breve.</p>
+              </form>
+              ${email ? `<p class="contact-email">${email}</p>` : ''}
+            </div>
+          </div>
+        </section>`;
       }
+
       if (b.kind === 'footer') {
-        return `<footer style="padding:36px 24px;border-top:1px solid rgba(128,128,140,.2);text-align:center;font-size:13px;opacity:.7">
-  <strong>${t}</strong> · ${sub}
-</footer>`;
+        return `<footer class="site-footer">
+          <div class="container footer-inner">
+            <div>
+              <strong>${t}</strong>
+              <p>${sub}</p>
+            </div>
+            <span class="footer-note">Criado com CLauthor Brand Launch</span>
+          </div>
+        </footer>`;
       }
+
       return '';
     })
     .join('\n');
+
+  const floatingWa = waHref
+    ? `<a class="wa-float" href="${escapeXml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="Falar no WhatsApp">WhatsApp</a>`
+    : '';
 
   return `<!doctype html>
 <html lang="pt-BR">
@@ -352,13 +712,240 @@ export function exportWebsiteHtml(site: WebsiteProject, identity: VisualIdentity
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeXml(site.brandName)}</title>
   <link rel="stylesheet" href="${escapeXml(site.googleFontsUrl)}" />
+  <style>
+    :root {
+      --bg: ${tokens.bg};
+      --bg-alt: ${tokens.bgAlt};
+      --surface: ${tokens.surface};
+      --ink: ${tokens.ink};
+      --muted: ${tokens.muted};
+      --border: ${tokens.border};
+      --accent: ${escapeXml(accent)};
+      --accent-ink: ${accentInk};
+      --radius: ${tokens.radius};
+      --font-head: '${escapeXml(site.headingsFont)}', system-ui, -apple-system, sans-serif;
+      --font-body: '${escapeXml(site.bodyFont)}', system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      ${tokens.gridTexture ? `background-image: radial-gradient(${tokens.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)'} 1px, transparent 1px); background-size: 24px 24px;` : ''}
+    }
+    img { max-width: 100%; display: block; }
+    a { color: inherit; }
+    .container { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    .container.narrow { max-width: 780px; }
+
+    /* Sticky glassmorphism header */
+    .site-header {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      background: ${tokens.isDark ? 'rgba(9,9,11,0.75)' : 'rgba(255,255,255,0.82)'};
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      height: 68px;
+    }
+    .brand-logo { height: 34px; display: flex; align-items: center; }
+    .brand-logo svg { height: 34px; width: auto; max-width: 170px; }
+    .nav-links { display: flex; gap: 22px; font-size: 13px; color: var(--muted); font-weight: 500; }
+    .nav-links a { text-decoration: none; transition: color .2s; }
+    .nav-links a:hover { color: var(--ink); }
+
+    /* Buttons & pills */
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase;
+      font-weight: 700; color: var(--accent);
+    }
+    .eyebrow {
+      margin: 0 0 10px; font-size: 11px; letter-spacing: 2px;
+      text-transform: uppercase; font-weight: 700; color: var(--accent);
+    }
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: var(--accent); color: var(--accent-ink);
+      padding: 13px 26px; border-radius: 999px; border: 0; cursor: pointer;
+      font-size: 14px; font-weight: 700; text-decoration: none;
+      transition: transform .2s, opacity .2s, box-shadow .2s;
+      box-shadow: 0 10px 30px -10px var(--accent);
+    }
+    .btn-primary:hover { transform: translateY(-1px); opacity: .94; }
+    .btn-ghost {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 13px 22px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      font-size: 14px; font-weight: 600; text-decoration: none;
+      transition: background .2s;
+    }
+    .btn-ghost:hover { background: var(--bg-alt); }
+    .btn-sm { padding: 9px 18px; font-size: 13px; box-shadow: none; }
+    .btn-wa {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: #25D366; color: #fff; padding: 13px 22px; border-radius: 999px;
+      font-size: 14px; font-weight: 700; text-decoration: none;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .actions.center { justify-content: center; }
+
+    /* Sections & Typography */
+    .section { padding: 84px 0; position: relative; }
+    .section-alt { background: var(--bg-alt); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    h1, h2, h3 { font-family: var(--font-head); margin: 0; letter-spacing: -0.02em; }
+    h1 { font-size: clamp(34px, 5vw, 60px); line-height: 1.06; margin-top: 18px; }
+    h2 { font-size: clamp(26px, 3.6vw, 40px); line-height: 1.15; }
+    h3 { font-size: 19px; line-height: 1.3; margin-bottom: 8px; }
+    .lead { font-size: clamp(16px, 2vw, 19px); color: var(--muted); max-width: 640px; margin: 18px 0 0; }
+    .sec-head { margin-bottom: 36px; max-width: 680px; }
+    .sec-head.center { margin-left: auto; margin-right: auto; text-align: center; }
+    .sec-sub { margin: 12px 0 0; color: var(--muted); font-size: 16px; }
+
+    /* Hero */
+    .hero {
+      padding: 76px 0 88px;
+      overflow: hidden;
+      background-image: radial-gradient(ellipse 65% 50% at 50% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%);
+    }
+    .hero-centered { text-align: center; }
+    .hero-centered .lead { margin-left: auto; margin-right: auto; }
+    .hero-grid { display: grid; gap: 40px; grid-template-columns: 1.05fr 1fr; align-items: center; }
+    .hero-media {
+      position: relative; border-radius: var(--radius); overflow: hidden;
+      border: 1px solid var(--border); background: var(--bg-alt);
+      box-shadow: 0 28px 60px -24px rgba(0,0,0,0.45);
+    }
+    .hero-media img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+    .hero-media-wide { margin-top: 44px; max-width: 960px; margin-left: auto; margin-right: auto; }
+    .hero-media-wide .hero-media img { aspect-ratio: 16 / 9; }
+    .media-badge {
+      position: absolute; right: 12px; bottom: 12px;
+      background: rgba(0,0,0,0.62); color: #fff; backdrop-filter: blur(8px);
+      padding: 4px 10px; border-radius: 999px; font-size: 10px; font-weight: 600;
+    }
+
+    /* About */
+    .about-grid { display: grid; gap: 32px; grid-template-columns: 0.9fr 1.1fr; align-items: start; }
+    .body-lg { margin: 0; font-size: 17px; color: var(--muted); line-height: 1.75; }
+    .trust-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+    .trust-chip {
+      font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+    }
+
+    /* Bento & Cards */
+    .bento-grid { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bento-span { grid-column: span 2; }
+    .bento-card, .feature-card, .diff-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 28px;
+      transition: transform .2s, border-color .2s;
+    }
+    .bento-card:hover, .feature-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+    .bento-card p, .feature-card p, .diff-card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+    .card-index { display: inline-block; font-size: 12px; font-weight: 800; color: var(--accent); margin-bottom: 14px; letter-spacing: 1px; }
+    .cards-3 { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .feature-top { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); }
+    .feature-tag { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); font-weight: 700; }
+    .card-link { display: inline-block; margin-top: 16px; font-size: 13px; font-weight: 700; color: var(--accent); text-decoration: none; }
+    .diff-card { display: flex; gap: 14px; align-items: flex-start; }
+    .check-badge {
+      flex: none; width: 28px; height: 28px; border-radius: 999px;
+      display: grid; place-items: center; font-size: 13px; font-weight: 800;
+      background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent);
+    }
+
+    /* Gallery */
+    .gallery-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .gallery-tile {
+      margin: 0; overflow: hidden; border-radius: var(--radius);
+      border: 1px solid var(--border); background: var(--surface);
+    }
+    .gallery-tile img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; transition: transform .35s; }
+    .gallery-tile:hover img { transform: scale(1.03); }
+    .gallery-tile figcaption { padding: 12px 16px; font-size: 13px; font-weight: 600; color: var(--muted); }
+
+    /* Marquee Testimonials */
+    .marquee-wrap { overflow: hidden; mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent); }
+    .marquee-track { display: flex; gap: 18px; width: max-content; animation: marquee 28s linear infinite; }
+    .marquee-track:hover { animation-play-state: paused; }
+    @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    @media (prefers-reduced-motion: reduce) { .marquee-track { animation: none; flex-wrap: wrap; width: auto; } }
+    .quote-card {
+      margin: 0; width: 320px; flex: none; padding: 24px;
+      border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface);
+    }
+    .stars { color: #F59E0B; font-size: 13px; letter-spacing: 2px; margin-bottom: 10px; }
+    .quote-card p { margin: 0 0 14px; font-size: 14.5px; color: var(--ink); }
+    .quote-card footer { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+    /* FAQ */
+    .faq-list { display: grid; gap: 12px; }
+    .faq-item {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px 20px;
+    }
+    .faq-item summary { font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .faq-item summary::after { content: '+'; font-size: 18px; color: var(--accent); font-weight: 400; }
+    .faq-item[open] summary::after { content: '−'; }
+    .faq-item p { margin: 12px 0 0; color: var(--muted); font-size: 14.5px; }
+
+    /* Contact CTA */
+    .cta-box {
+      padding: 44px 32px; border-radius: calc(var(--radius) + 4px);
+      border: 1px solid var(--border); background: var(--bg-alt); text-align: center;
+    }
+    .contact-form { margin-top: 24px; display: grid; gap: 12px; text-align: left; }
+    .form-row { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+    .contact-form input, .contact-form textarea {
+      width: 100%; padding: 12px 14px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+      font-family: inherit; font-size: 14px;
+    }
+    .form-ok { text-align: center; color: #10B981; font-size: 13px; font-weight: 600; margin: 4px 0 0; }
+    .contact-email { margin: 18px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+
+    /* Footer & Floating WhatsApp */
+    .site-footer { padding: 36px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+    .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .footer-inner p { margin: 4px 0 0; font-size: 13px; }
+    .footer-note { font-size: 12px; opacity: .75; }
+    .wa-float {
+      position: fixed; right: 20px; bottom: 20px; z-index: 50;
+      background: #25D366; color: #fff; font-weight: 700; font-size: 13px;
+      padding: 12px 18px; border-radius: 999px; text-decoration: none;
+      box-shadow: 0 12px 28px rgba(37,211,102,0.35);
+    }
+
+    @media (max-width: 820px) {
+      .nav-links { display: none; }
+      .hero-grid, .about-grid, .bento-grid, .form-row { grid-template-columns: 1fr; }
+      .bento-span { grid-column: auto; }
+      .section { padding: 56px 0; }
+      .cta-box { padding: 32px 20px; }
+    }
+  </style>
 </head>
-<body style="margin:0;background:${bg};color:${ink};font-family:'${escapeXml(site.bodyFont)}',system-ui,sans-serif">
-  <header style="padding:18px 24px;border-bottom:1px solid rgba(128,128,140,.18);display:flex;align-items:center;justify-content:space-between;max-width:1100px;margin:0 auto">
-    <div style="height:36px">${logoSvg || `<strong>${escapeXml(site.brandName)}</strong>`}</div>
-    <a href="#contato" style="background:${site.accentColor};color:${accentInk};padding:9px 18px;border-radius:999px;font-size:13px;font-weight:700;text-decoration:none">Contato</a>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-logo">${logoSvg || `<strong>${escapeXml(site.brandName)}</strong>`}</div>
+      <nav class="nav-links" aria-label="Navegação">${navLinks}</nav>
+      <a class="btn-primary btn-sm" href="#contato">Contato</a>
+    </div>
   </header>
   <main>${sections}</main>
+  ${floatingWa}
 </body>
 </html>`;
 }

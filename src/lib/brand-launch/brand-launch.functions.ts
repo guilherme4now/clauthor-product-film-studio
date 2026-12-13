@@ -31,7 +31,7 @@ import { analyzeTrademarkResultsWithAi } from './trademark-ai.server';
 import { checkBrandDomains } from './domain-check.server';
 import { SYMBOL_STYLES } from './visual-identity';
 import { WEBSITE_THEMES, type WebsiteBlock } from './website';
-import { enhanceWebsiteWithAi } from './website-ai.server';
+import { editWebsiteViaChat, enhanceWebsiteWithAi } from './website-ai.server';
 import { getPhotoApiStatus } from './stock-photos.server';
 import { brandApiKeyManager } from './api-keys.server';
 import { WEBHOOK_EVENTS, brandWebhookManager } from './webhooks.server';
@@ -565,6 +565,32 @@ export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
       await releaseAiQuota(quota.reservation);
       throw e;
     }
+  });
+
+/** Edits an existing brand website live from a natural-language chat instruction. */
+export const editWebsiteChatFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    idSchema
+      .extend({
+        instruction: z.string().trim().min(2, 'Descreva o que deseja alterar no site.').max(400),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const run = await repo.getRun(context.userId, data.id);
+    if (!run) throw new Error('Projeto não encontrado.');
+    const dna = await repo.getBrandDna(context.userId, run.projectId);
+    const site = await repo.getWebsite(context.userId, run.projectId);
+    if (!dna || !site) throw new Error('Gere o Brand DNA e o site antes de editar no chat.');
+    const { website, summary } = await editWebsiteViaChat(site, dna, data.instruction);
+    const saved = await repo.saveWebsite(context.userId, run.projectId, website);
+    await repo.audit(context.userId, 'brand.website.chat_edited', run.projectId, {
+      version: saved?.version,
+      theme: saved?.theme,
+    });
+    return { website: saved ?? website, summary };
   });
 
 export const getBrandSettingsDataFn = createServerFn({ method: 'POST' })
