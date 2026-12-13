@@ -223,7 +223,7 @@ export const analyzeBrandConflictsFn = createServerFn({ method: 'POST' })
     if (!target) throw new Error('Nome não encontrado.');
 
     const briefText = [run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ');
-    const inpi = trademarkSearchService.analyzeName({
+    const inpi = await trademarkSearchService.analyzeNameLive({
       nameOptionId: target.id,
       query: target.name,
       briefText,
@@ -272,6 +272,62 @@ export const analyzeBrandConflictsFn = createServerFn({ method: 'POST' })
       officialLinks: {
         inpi: officialInpiUrl(),
         wipo: officialWipoSearchUrl(target.name),
+      },
+    };
+  });
+
+/** Instant 1-click brand lookup (INPI Brazil + WIPO International + .com.br/.com RDAP + AI) — zero file upload. */
+export const quickSearchBrandFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        query: z.string().trim().min(2, 'Digite o nome da marca.').max(80),
+        segment: z.string().trim().max(300).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const segment = data.segment || data.query;
+    const inpi = await trademarkSearchService.analyzeNameLive({
+      nameOptionId: 'quick-search',
+      query: data.query,
+      briefText: segment,
+    });
+    const [international, domains] = await Promise.all([
+      searchInternationalTrademarks({ query: data.query, niceClasses: inpi.classesSearched }),
+      checkBrandDomains(data.query, []),
+    ]);
+
+    let aiAnalysis;
+    const quota = await acquireAiQuota(context.userId, 'brand_launch');
+    if (quota.ok) {
+      try {
+        aiAnalysis = await analyzeTrademarkResultsWithAi({
+          query: data.query,
+          segment,
+          inpi,
+          international,
+          domains,
+        });
+        await settleAiQuota(quota.reservation, 1200);
+      } catch (e) {
+        await releaseAiQuota(quota.reservation);
+        throw e;
+      }
+    } else {
+      const { buildDeterministicFallbackAnalysis } = await import('./trademark-ai.server');
+      aiAnalysis = buildDeterministicFallbackAnalysis({ query: data.query, inpi, international, domains });
+    }
+
+    return {
+      inpi,
+      international,
+      domains,
+      aiAnalysis,
+      officialLinks: {
+        inpi: officialInpiUrl(),
+        wipo: officialWipoSearchUrl(data.query),
       },
     };
   });

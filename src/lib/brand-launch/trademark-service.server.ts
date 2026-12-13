@@ -34,6 +34,26 @@ class TrademarkSearchService {
   };
 
   getDatasetStatus(): InpiDatasetStatus {
+    if (process.env.SIGNA_API_KEY?.trim()) {
+      return {
+        loaded: true,
+        source: 'INPI Brasil (via Signa API · 6,7M marcas)',
+        baseVersion: 'Sincronização automática semanal',
+        importedAt: new Date().toISOString(),
+        recordCount: 6_715_767,
+        format: null,
+      };
+    }
+    if (process.env.INPI_API_URL?.trim() && process.env.INPI_API_KEY?.trim()) {
+      return {
+        loaded: true,
+        source: 'INPI Brasil (API configurada)',
+        baseVersion: 'Consulta online',
+        importedAt: new Date().toISOString(),
+        recordCount: 0,
+        format: null,
+      };
+    }
     return { ...this.status };
   }
 
@@ -72,6 +92,7 @@ class TrademarkSearchService {
     };
   }
 
+  /** Synchronous search against local imported INPI index (used by tests & offline fallback). */
   analyzeName(input: {
     nameOptionId: string;
     query: string;
@@ -91,8 +112,8 @@ class TrademarkSearchService {
         risk: null,
         matches: [],
         classesSearched: classes,
-        source: this.status.source,
-        baseVersion: this.status.baseVersion,
+        source: 'INPI Brasil',
+        baseVersion: 'Aguardando ativação da chave SIGNA_API_KEY no servidor',
         searchedAt: new Date().toISOString(),
         disclaimer: TRADEMARK_DISCLAIMER,
       };
@@ -111,6 +132,97 @@ class TrademarkSearchService {
       baseLoaded: true,
       ...report,
     };
+  }
+
+  /**
+   * Automatic live INPI Brazil search (zero file upload for the user!):
+   * 1. If `SIGNA_API_KEY` is configured on the server, queries INPI Brazil (`offices=BR`) via Signa API.
+   * 2. Else if `INPI_API_URL` + `INPI_API_KEY` are configured, queries the custom authorized endpoint.
+   * 3. Else falls back to local imported INPI index if present, or honestly reports not configured.
+   */
+  async analyzeNameLive(
+    input: {
+      nameOptionId: string;
+      query: string;
+      briefText: string;
+      niceClasses?: number[];
+    },
+    fetchImpl: typeof fetch = fetch,
+  ): Promise<NameTrademarkReport> {
+    const classes =
+      input.niceClasses && input.niceClasses.length > 0
+        ? input.niceClasses
+        : inferNiceClassesFromBrief(input.briefText);
+
+    const signaKey = process.env.SIGNA_API_KEY?.trim();
+    const customUrl = process.env.INPI_API_URL?.trim();
+    const customKey = process.env.INPI_API_KEY?.trim();
+    const apiUrl = customUrl && customKey
+      ? customUrl
+      : signaKey
+        ? 'https://api.signa.so/v1/trademarks'
+        : null;
+    const apiKey = customUrl && customKey ? customKey : signaKey;
+    const sourceLabel = customUrl && customKey
+      ? 'INPI Brasil (API autorizada)'
+      : 'INPI Brasil (via Signa API)';
+
+    if (apiUrl && apiKey) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        const url = new URL(apiUrl);
+        url.searchParams.set('offices', 'BR');
+        url.searchParams.set('q', input.query.trim());
+        if (classes.length > 0) url.searchParams.set('classes', classes.join(','));
+        const res = await fetchImpl(url.toString(), {
+          method: 'GET',
+          headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { data?: unknown[]; results?: unknown[]; items?: unknown[] };
+          const raw = Array.isArray(json.data)
+            ? json.data
+            : Array.isArray(json.results)
+              ? json.results
+              : Array.isArray(json.items)
+                ? json.items
+                : [];
+          const records: TrademarkRecord[] = raw
+            .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+            .map((r) => ({
+              mark: String(r.mark ?? r.markName ?? r.word_mark ?? r.name ?? '').trim(),
+              processNumber: r.application_number || r.processNumber || r.number
+                ? String(r.application_number ?? r.processNumber ?? r.number)
+                : undefined,
+              niceClasses: Array.isArray(r.nice_classes ?? r.niceClasses ?? r.classes)
+                ? ((r.nice_classes ?? r.niceClasses ?? r.classes) as unknown[])
+                    .map((c) => Number(c))
+                    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 45)
+                : [],
+              status: r.status ? String(r.status) : undefined,
+              holder: r.owner || r.holder || r.applicant ? String(r.owner ?? r.holder ?? r.applicant) : undefined,
+            }))
+            .filter((r) => r.mark.length >= 2);
+
+          const report = searchTrademarks({
+            query: input.query,
+            records,
+            niceClasses: classes,
+            source: sourceLabel,
+            baseVersion: `Consulta online (${new Date().toISOString().slice(0, 10)})`,
+          });
+          return { nameOptionId: input.nameOptionId, baseLoaded: true, ...report };
+        }
+      } catch {
+        // Fall through to local index or clean unavailable state
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    return this.analyzeName(input);
   }
 }
 

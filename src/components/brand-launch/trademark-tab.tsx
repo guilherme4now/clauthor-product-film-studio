@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { AlertTriangle, ExternalLink, Globe, Loader2, RefreshCw, ShieldAlert, Sparkles, Upload } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Globe, Loader2, RefreshCw, Search, ShieldAlert, Sparkles } from 'lucide-react';
 import { TRADEMARK_DISCLAIMER, type BrandNameOption, type BrandRun, type TrademarkRisk } from '@/lib/brand-launch/domain';
 import { describeNiceClasses, inferNiceClassesFromBrief } from '@/lib/brand-launch/nice-classes';
 import { RISK_LABEL, type InpiDatasetStatus, type NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import {
   analyzeBrandConflictsFn,
-  importInpiDatasetFn,
+  quickSearchBrandFn,
   runTrademarkSearchFn,
 } from '@/lib/brand-launch/brand-launch.functions';
 
@@ -34,9 +34,28 @@ export function riskBadgeClass(risk: TrademarkRisk | null): string {
 }
 
 export function riskText(risk: TrademarkRisk | null, baseLoaded: boolean): string {
-  if (!baseLoaded || !risk) return 'Base INPI não importada';
+  if (!baseLoaded || !risk) return 'Consulta automática pendente';
   return RISK_LABEL[risk];
 }
+
+type DeepReport = {
+  inpi?: NameTrademarkReport;
+  international: {
+    source: string;
+    status: 'ok' | 'requires_credentials' | 'unavailable';
+    matches: Array<{ mark: string; country: string; processNumber?: string; niceClasses: number[]; status?: string; holder?: string; reasonText: string }>;
+    officialUrl: string;
+    message?: string;
+  };
+  domains: Array<{ domain: string; status: 'available' | 'registered' | 'unknown'; source: string; detail?: string }>;
+  aiAnalysis: {
+    summary: string;
+    conflictHighlights: string[];
+    segmentNotes: string;
+    recommendations: string[];
+    model: string;
+  };
+};
 
 export function TrademarkTab({
   run,
@@ -53,35 +72,15 @@ export function TrademarkTab({
   refresh: () => Promise<void>;
   onError: (m: string) => void;
 }) {
-  const importFn = useServerFn(importInpiDatasetFn);
   const searchFn = useServerFn(runTrademarkSearchFn);
   const analyzeFn = useServerFn(analyzeBrandConflictsFn);
+  const quickSearchFn = useServerFn(quickSearchBrandFn);
 
-  const [baseVersion, setBaseVersion] = useState(() => new Date().toISOString().slice(0, 10));
+  const [quickQuery, setQuickQuery] = useState('');
+  const [quickResult, setQuickResult] = useState<(DeepReport & { query: string }) | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const [deepReports, setDeepReports] = useState<
-    Record<
-      string,
-      {
-        international: {
-          source: string;
-          status: 'ok' | 'requires_credentials' | 'unavailable';
-          matches: Array<{ mark: string; country: string; processNumber?: string; niceClasses: number[]; status?: string; holder?: string; reasonText: string }>;
-          officialUrl: string;
-          message?: string;
-        };
-        domains: Array<{ domain: string; status: 'available' | 'registered' | 'unknown'; source: string; detail?: string }>;
-        aiAnalysis: {
-          summary: string;
-          conflictHighlights: string[];
-          segmentNotes: string;
-          recommendations: string[];
-          model: string;
-        };
-      }
-    >
-  >({});
+  const [deepReports, setDeepReports] = useState<Record<string, DeepReport>>({});
 
   const handleAnalyzeOne = async (nameId: string) => {
     setBusy(`deep-${nameId}`);
@@ -92,6 +91,7 @@ export function TrademarkTab({
       setDeepReports((prev) => ({
         ...prev,
         [nameId]: {
+          inpi: res.inpi,
           international: res.international,
           domains: res.domains,
           aiAnalysis: res.aiAnalysis,
@@ -105,42 +105,33 @@ export function TrademarkTab({
     }
   };
 
-  const inferredClasses = describeNiceClasses(
-    inferNiceClassesFromBrief([run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ')),
-  );
-  const reportByName = new Map(reports.map((r) => [r.nameOptionId, r]));
-
-  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (file.size > 5_000_000) {
-      onError('Arquivo muito grande para envio direto (limite de 5 MB por arquivo). Envie uma amostra ou recorte por classe/RPI.');
-      return;
-    }
-    setBusy('import');
+  const handleQuickSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = quickQuery.trim();
+    if (q.length < 2) return;
+    setBusy('quick');
     setNotice('');
     onError('');
     try {
-      const content = await file.text();
-      const res = await importFn({
-        data: {
-          content,
-          fileName: file.name,
-          baseVersion: baseVersion.trim() || new Date().toISOString().slice(0, 10),
-        },
+      const res = await quickSearchFn({ data: { query: q, segment: run.brief.brief } });
+      setQuickResult({
+        query: q,
+        inpi: res.inpi,
+        international: res.international,
+        domains: res.domains,
+        aiAnalysis: res.aiAnalysis,
       });
-      await searchFn({ data: { id: run.id } });
-      await refresh();
-      setNotice(
-        `Base importada (${res.recordCount} marcas, formato ${res.format === 'rpi_xml' ? 'RPI XML' : 'CSV'}, versão ${res.baseVersion}). Relatórios atualizados.`,
-      );
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Não foi possível importar o arquivo do INPI.');
+      onError(err instanceof Error ? err.message : 'Erro ao pesquisar marca.');
     } finally {
       setBusy(null);
     }
   };
+
+  const inferredClasses = describeNiceClasses(
+    inferNiceClassesFromBrief([run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ')),
+  );
+  const reportByName = new Map(reports.map((r) => [r.nameOptionId, r]));
 
   const handleResearch = async () => {
     setBusy('search');
@@ -149,7 +140,7 @@ export function TrademarkTab({
     try {
       await searchFn({ data: { id: run.id } });
       await refresh();
-      setNotice('Análise preliminar atualizada com a base atual.');
+      setNotice('Análise preliminar atualizada.');
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Erro ao executar busca preliminar.');
     } finally {
@@ -164,83 +155,80 @@ export function TrademarkTab({
         <p>{TRADEMARK_DISCLAIMER}</p>
       </div>
 
-      {/* Base oficial do INPI */}
+      {/* Busca instantânea de qualquer nome — zero upload de CSV/Excel */}
       <div className={`${card} space-y-3 p-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold">Base oficial de dados abertos do INPI</h2>
+            <h2 className="text-sm font-semibold">Pesquisar marca agora (INPI · WIPO · Domínios · IA)</h2>
             <p className="mt-0.5 text-xs text-white/60">
-              Fonte: {inpiStatus.source} · Versão: <strong className="text-white/85">{inpiStatus.baseVersion}</strong> ·{' '}
-              {inpiStatus.loaded ? `${inpiStatus.recordCount} marcas carregadas` : 'Nenhuma base importada ainda'}
+              {inpiStatus.loaded
+                ? `Consulta automática ativa (${inpiStatus.source})`
+                : 'Digite qualquer nome abaixo para verificar domínios (.com.br e .com), INPI, WIPO e receber análise de conflitos por IA.'}
             </p>
-            {inpiStatus.importedAt && (
-              <p className="text-[11px] text-white/45">
-                Última importação: {new Date(inpiStatus.importedAt).toLocaleString('pt-BR')}
-              </p>
-            )}
           </div>
           <div className="flex flex-wrap gap-2">
-            <a
-              href="https://dadosabertos.inpi.gov.br/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={btnGhost}
-            >
-              Dados Abertos INPI <ExternalLink size={12} aria-hidden="true" />
+            <a href="https://busca.inpi.gov.br/pePI/" target="_blank" rel="noopener noreferrer" className={btnGhost}>
+              Portal INPI <ExternalLink size={12} aria-hidden="true" />
             </a>
-            <a
-              href="https://busca.inpi.gov.br/pePI/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={btnGhost}
-            >
-              Portal pePI <ExternalLink size={12} aria-hidden="true" />
-            </a>
+            <button type="button" className={btnGhost} disabled={busy !== null} onClick={() => void handleResearch()}>
+              {busy === 'search' ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={13} aria-hidden="true" />}
+              Reanalisar nomes
+            </button>
           </div>
         </div>
 
-        <div className="grid gap-3 pt-1 sm:grid-cols-[1fr_auto_auto] sm:items-end">
-          <div>
-            <label htmlFor="inpi-version" className="mb-1 block text-xs text-white/70">
-              Data ou versão da base (aparece nos relatórios)
-            </label>
-            <input
-              id="inpi-version"
-              className={field}
-              value={baseVersion}
-              onChange={(e) => setBaseVersion(e.target.value)}
-              placeholder="Ex.: 2026-12-13 ou RPI 2867"
-            />
-          </div>
-          <label className={`${btnPrimary} cursor-pointer`}>
-            {busy === 'import' ? (
-              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Upload size={15} aria-hidden="true" />
-            )}
-            Importar CSV / XML do INPI
-            <input
-              type="file"
-              accept=".csv,.tsv,.txt,.xml"
-              className="sr-only"
-              disabled={busy !== null}
-              onChange={(e) => void handleFileImport(e)}
-            />
-          </label>
-          <button type="button" className={btnGhost} disabled={busy !== null} onClick={() => void handleResearch()}>
-            {busy === 'search' ? (
-              <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw size={13} aria-hidden="true" />
-            )}
-            Reanalisar nomes
+        <form onSubmit={(e) => void handleQuickSearch(e)} className="flex flex-wrap gap-2">
+          <input
+            className={`${field} flex-1 min-w-[220px]`}
+            value={quickQuery}
+            onChange={(e) => setQuickQuery(e.target.value)}
+            placeholder="Digite o nome da marca que deseja pesquisar…"
+          />
+          <button type="submit" className={btnPrimary} disabled={busy !== null || quickQuery.trim().length < 2}>
+            {busy === 'quick' ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Search size={15} aria-hidden="true" />}
+            Pesquisar marca
           </button>
-        </div>
+        </form>
 
         <div className="text-xs text-white/60">
           <span className="font-medium text-white/80">Classes de Nice sugeridas para o segmento:</span>{' '}
           {inferredClasses.map((c) => `NCL ${c.code} (${c.label})`).join(' · ')}
         </div>
+
+        {quickResult && (
+          <div className="space-y-2.5 rounded-xl border border-white/10 bg-black/25 p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm text-white">Resultado para “{quickResult.query}”</strong>
+              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${riskBadgeClass(quickResult.inpi?.risk ?? null)}`}>
+                INPI: {riskText(quickResult.inpi?.risk ?? null, quickResult.inpi?.baseLoaded ?? false)}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {quickResult.domains.map((d) => (
+                <span
+                  key={d.domain}
+                  className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                    d.status === 'available'
+                      ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                      : d.status === 'registered'
+                        ? 'border-red-400/35 bg-red-500/15 text-red-200'
+                        : 'border-white/15 bg-white/10 text-white/70'
+                  }`}
+                >
+                  {d.domain} · {d.status === 'available' ? 'Disponível' : d.status === 'registered' ? 'Registrado' : 'Sem resposta'}
+                </span>
+              ))}
+            </div>
+            <p className="text-white/80">{quickResult.aiAnalysis.summary}</p>
+            {quickResult.aiAnalysis.conflictHighlights.length > 0 && (
+              <ul className="list-disc space-y-0.5 pl-4 text-white/70">
+                {quickResult.aiAnalysis.conflictHighlights.map((h, i) => (
+                  <li key={i}>{h}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         {notice && (
           <p className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-2.5 text-xs text-emerald-200">
@@ -310,7 +298,7 @@ export function TrademarkTab({
                 {!baseLoaded ? (
                   <p className="flex items-center gap-1.5 text-xs text-white/60">
                     <AlertTriangle size={13} className="text-amber-300" aria-hidden="true" />
-                    Importe o arquivo oficial de dados abertos do INPI acima para comparar este nome com processos registrados.
+                    Clique em “Analisar” acima para consultar domínios, WIPO e análise de IA (a consulta automática no INPI Brasil ativa assim que a chave da API estiver configurada no servidor).
                   </p>
                 ) : report && report.matches.length === 0 ? (
                   <p className="text-xs text-white/65">
