@@ -13,6 +13,7 @@
 import { TRADEMARK_DISCLAIMER } from './domain';
 import { parseInpiFile } from './inpi-importer';
 import { inferNiceClassesFromBrief } from './nice-classes';
+import { loadSignaApiKey } from './signa-credentials.server';
 import {
   searchTrademarks,
   type InpiDatasetStatus,
@@ -154,7 +155,7 @@ class TrademarkSearchService {
         ? input.niceClasses
         : inferNiceClassesFromBrief(input.briefText);
 
-    const signaKey = process.env.SIGNA_API_KEY?.trim();
+    const signaKey = await loadSignaApiKey();
     const customUrl = process.env.INPI_API_URL?.trim();
     const customKey = process.env.INPI_API_KEY?.trim();
     const apiUrl = customUrl && customKey

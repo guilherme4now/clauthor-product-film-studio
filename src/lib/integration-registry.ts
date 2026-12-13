@@ -216,6 +216,31 @@ export const integrationRegistry: IntegrationDef[] = [
     notes: 'Usado como motor principal ou como reserva automática de vídeo caso o gateway principal atinja o limite.',
   },
   {
+    id: 'signa_trademarks',
+    name: 'Signa API (INPI Brasil + WIPO Marcas)',
+    category: 'ai',
+    description:
+      'Consulta automática às 6,7 milhões de marcas do INPI Brasil e 16,2 milhões da WIPO Internacional no módulo Criar Marca (Brand Launch).',
+    icon: 'shield',
+    docsUrl: 'https://app.signa.so',
+    fields: [
+      {
+        key: 'api_key',
+        label: 'Signa API Key',
+        type: 'password',
+        required: true,
+        isSecret: true,
+        placeholder: 'Cole sua chave gerada em app.signa.so',
+        helpText: 'Salva com segurança no backend (api_keys_config). Nunca é exposta no navegador.',
+      },
+    ],
+    envVars: ['SIGNA_API_KEY'],
+    edgeFunction: 'brand-launch',
+    implemented: true,
+    notes:
+      'Ao salvar sua chave aqui no Admin, a busca automática de marcas no INPI Brasil e na WIPO Internacional passa a funcionar em 1 clique para todos os usuários.',
+  },
+  {
     id: 'openai',
     name: 'OpenAI (Failover Texto + Imagens)',
     category: 'ai',

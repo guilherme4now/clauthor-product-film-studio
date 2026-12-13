@@ -12,6 +12,7 @@
  *   provides the direct official WIPO Global Brand Database search URL for manual lookup.
  */
 import { compareMarks, type TrademarkMatch } from './trademark-search';
+import { loadSignaApiKey } from './signa-credentials.server';
 
 export type SourceAvailabilityStatus = 'ok' | 'requires_credentials' | 'unavailable';
 
@@ -37,19 +38,19 @@ export function officialInpiUrl(): string {
   return 'https://busca.inpi.gov.br/pePI/';
 }
 
-export function getInternationalApiConfig(): {
+export async function getInternationalApiConfig(): Promise<{
   provider: 'custom' | 'signa' | null;
   url: string | null;
   apiKey: string | null;
-} {
+}> {
   const customUrl = process.env.WIPO_API_URL?.trim();
   const customKey = process.env.WIPO_API_KEY?.trim();
   if (customUrl && customKey) {
     return { provider: 'custom', url: customUrl, apiKey: customKey };
   }
-  const signaKey = process.env.SIGNA_API_KEY?.trim();
+  const signaKey = await loadSignaApiKey();
   if (signaKey) {
-    return { provider: 'signa', url: 'https://api.signa.so/v1/trademarks/search', apiKey: signaKey };
+    return { provider: 'signa', url: 'https://api.signa.so/v1/trademarks', apiKey: signaKey };
   }
   return { provider: null, url: null, apiKey: null };
 }
@@ -101,13 +102,13 @@ export async function searchInternationalTrademarks(
   input: {
     query: string;
     niceClasses: number[];
-    configOverride?: ReturnType<typeof getInternationalApiConfig>;
+    configOverride?: Awaited<ReturnType<typeof getInternationalApiConfig>>;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<InternationalSearchResult> {
   const searchedAt = new Date().toISOString();
   const officialUrl = officialWipoSearchUrl(input.query);
-  const cfg = input.configOverride ?? getInternationalApiConfig();
+  const cfg = input.configOverride ?? (await getInternationalApiConfig());
 
   if (!cfg.provider || !cfg.url || !cfg.apiKey) {
     return {
