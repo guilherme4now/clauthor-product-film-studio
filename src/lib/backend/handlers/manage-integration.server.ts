@@ -526,12 +526,19 @@ export async function handler(req: Request): Promise<Response> {
         pollinations: { envKey: "POLLINATIONS_API_KEY", url: "https://gen.pollinations.ai/v1/models", label: "Pollinations.ai" },
       };
 
-      if (integrationId === "custom_openai_ai") {
-        const baseUrl = (env("CUSTOM_AI_BASE_URL")?.trim() || readCfg("base_url")).replace(/\/+$/, "");
-        const apiKey = env("CUSTOM_AI_API_KEY")?.trim() || readCfg("api_key");
-        const model = env("CUSTOM_AI_MODEL")?.trim() || readCfg("model");
+      if (integrationId === "litellm" || integrationId === "custom_openai_ai") {
+        const isLiteLlm = integrationId === "litellm";
+        const baseUrl = (
+          (isLiteLlm ? env("LITELLM_BASE_URL") : env("CUSTOM_AI_BASE_URL"))?.trim() || readCfg("base_url")
+        ).replace(/\/+$/, "");
+        const apiKey = (isLiteLlm ? env("LITELLM_API_KEY") : env("CUSTOM_AI_API_KEY"))?.trim() || readCfg("api_key");
+        const model =
+          (isLiteLlm ? env("LITELLM_MODEL") : env("CUSTOM_AI_MODEL"))?.trim() ||
+          readCfg("model") ||
+          (isLiteLlm ? "clauthor-auto" : "");
+        const label = isLiteLlm ? "LiteLLM Proxy" : "IA personalizada";
         if (!baseUrl || !apiKey || !model) {
-          const msg = "Informe Base URL, API Key e Nome do Modelo para testar sua IA personalizada.";
+          const msg = `Informe Base URL, API Key e Modelo para testar ${label}.`;
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
           return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
@@ -546,11 +553,11 @@ export async function handler(req: Request): Promise<Response> {
             signal: AbortSignal.timeout(10000),
           });
           if (!resp.ok && resp.status !== 404) {
-            const msg = `IA personalizada respondeu HTTP ${resp.status}. Verifique URL e API Key.`;
+            const msg = `${label} respondeu HTTP ${resp.status}. Verifique URL e API Key.`;
             await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
             return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
           }
-          const msg = `IA personalizada (${model}) conectada e pronta na fila automática de failover!`;
+          const msg = `${label} (${model}) conectado e pronto para rotear as chamadas do CLauthor!`;
           await markIntegrationConfigured(integrationId);
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
           return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

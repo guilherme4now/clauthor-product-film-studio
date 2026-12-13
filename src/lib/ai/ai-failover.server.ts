@@ -35,6 +35,10 @@ export interface BackupAICredentials {
   higgsfieldSecret: string | null;
   higgsfieldModel: string;
   higgsfieldBaseUrl: string;
+  litellmUrl: string | null;
+  litellmKey: string | null;
+  litellmModel: string;
+  litellmPriority: AIProviderPriority;
   extraChatProviders: ExtraChatProvider[];
 }
 
@@ -220,6 +224,10 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
     higgsfieldSecret: env('HIGGSFIELD_API_SECRET')?.trim() || null,
     higgsfieldModel: 'seedance-2.5',
     higgsfieldBaseUrl: 'https://platform.higgsfield.ai',
+    litellmUrl: env('LITELLM_BASE_URL')?.trim().replace(/\/+$/, '') || null,
+    litellmKey: env('LITELLM_API_KEY')?.trim() || null,
+    litellmModel: env('LITELLM_MODEL')?.trim() || 'clauthor-auto',
+    litellmPriority: env('LITELLM_PRIORITY')?.trim().toLowerCase() === 'backup' ? 'backup' : 'primary',
     extraChatProviders: [],
   };
 
@@ -230,6 +238,7 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
       .select('id, config_data')
       .in('id', [
         'google_gemini',
+        'litellm',
         'openai',
         'openrouter',
         'deepseek',
@@ -264,6 +273,17 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
         if (typeof cfg.text_model === 'string' && cfg.text_model.trim()) {
           creds.googleGeminiTextModel = cfg.text_model.trim();
         }
+        continue;
+      }
+
+      if (row.id === 'litellm') {
+        const rawUrl = typeof cfg.base_url === 'string' ? cfg.base_url.trim().replace(/\/+$/, '') : '';
+        if (rawUrl.startsWith('https://') && !creds.litellmUrl) creds.litellmUrl = rawUrl;
+        if (key && !creds.litellmKey) creds.litellmKey = key;
+        if (typeof cfg.model === 'string' && cfg.model.trim()) creds.litellmModel = cfg.model.trim();
+        const routingMode = typeof cfg.routing_mode === 'string' ? cfg.routing_mode.trim().toLowerCase() : '';
+        if (routingMode === 'backup') creds.litellmPriority = 'backup';
+        else if (routingMode === 'primary') creds.litellmPriority = 'primary';
         continue;
       }
 
@@ -1168,6 +1188,7 @@ async function generateChatPassOnce(input: {
   const creds = await loadBackupAICredentials();
   const hasAnyBackup = Boolean(
     creds.googleGeminiKey ||
+      creds.litellmUrl && creds.litellmKey ||
       creds.openaiKey ||
       creds.openrouterKey ||
       creds.deepseekKey ||
@@ -1180,6 +1201,15 @@ async function generateChatPassOnce(input: {
     sawRateLimit: false,
     lastError: '',
   };
+
+  if (creds.litellmUrl && creds.litellmKey && creds.litellmPriority === 'primary') {
+    const hit = await tryOpenAICompatibleChat(
+      { id: 'litellm_chat', baseUrl: creds.litellmUrl, apiKey: creds.litellmKey, model: creds.litellmModel },
+      input,
+      state,
+    );
+    if (hit) return hit;
+  }
 
   for (const slot of order) {
     let hit: FailoverChatResult | null = null;
@@ -1222,6 +1252,15 @@ async function generateChatPassOnce(input: {
         state,
       );
     }
+    if (hit) return hit;
+  }
+
+  if (creds.litellmUrl && creds.litellmKey && creds.litellmPriority !== 'primary') {
+    const hit = await tryOpenAICompatibleChat(
+      { id: 'litellm_chat', baseUrl: creds.litellmUrl, apiKey: creds.litellmKey, model: creds.litellmModel },
+      input,
+      state,
+    );
     if (hit) return hit;
   }
 
