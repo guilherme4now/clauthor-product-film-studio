@@ -37,6 +37,7 @@ import {
   ArrowUpRight,
   Film,
   BookOpen,
+  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -75,6 +76,7 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
+  { label: 'Criar Marca', href: '/space?view=brand-launch', icon: Sparkles, badge: 'Novidade' },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack, comingSoon: true, badge: 'Em breve' },
   { label: 'Histórico', href: '/space?view=history', icon: History },
@@ -82,6 +84,13 @@ const userNav: NavItem[] = [
 ];
 
 const SIDEBAR_NEWS = [
+  {
+    tag: 'NOVIDADE',
+    title: 'Criar Marca (1 clique)',
+    desc: 'Jogue sua ideia no chat: nomes, domínios, INPI, logo SVG, mockups e site.',
+    href: '/space?view=brand-launch',
+    thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
+  },
   {
     tag: 'NATAL',
     title: 'Álbum de Natal',

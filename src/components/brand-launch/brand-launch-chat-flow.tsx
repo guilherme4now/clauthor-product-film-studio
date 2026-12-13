@@ -1,0 +1,710 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import {
+  ArrowUp,
+  Check,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  Globe,
+  Loader2,
+  Rocket,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
+import {
+  STEP_LABELS,
+  TRADEMARK_DISCLAIMER,
+  brandBriefSchema,
+  type BrandNameOption,
+  type BrandProject,
+  type BrandRun,
+  type NameRefineMode,
+} from '@/lib/brand-launch/domain';
+import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
+import type { BrandMockup } from '@/lib/brand-launch/mockups';
+import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
+import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
+import { exportWebsiteHtml, publishedSiteUrl, type WebsiteProject } from '@/lib/brand-launch/website';
+import {
+  approveNameFn,
+  checkNameDomainsFn,
+  createBrandRunFn,
+  executeBrandRunFn,
+  generateBrandDnaFn,
+  generateMockupsFn,
+  generateVisualIdentityFn,
+  generateWebsiteFn,
+  getBrandRunFn,
+  listBrandProjectsFn,
+  publishWebsiteFn,
+  regenerateNamesFn,
+} from '@/lib/brand-launch/brand-launch.functions';
+import { riskBadgeClass, riskText } from './trademark-tab';
+import { BrandLaunchWorkspace } from './brand-launch-workspace';
+
+type RunData = {
+  run: BrandRun;
+  project: BrandProject | null;
+  names: BrandNameOption[];
+  trademarkReports: NameTrademarkReport[];
+  brandDna: BrandDNA | null;
+  visualIdentity: VisualIdentity | null;
+  mockups: BrandMockup[];
+  website: WebsiteProject | null;
+  inpiStatus: InpiDatasetStatus;
+};
+
+type ProjectItem = { project: BrandProject; run: BrandRun | null; approvedName: string | null };
+
+const STARTER_IDEAS = [
+  'Marca de roupas fitness femininas premium, minimalista e forte',
+  'Cafeteria artesanal moderna com torra própria em São Paulo',
+  'SaaS de gestão financeira com IA para pequenas empresas',
+];
+
+function svgUri(svg: string) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function downloadFile(content: string, filename: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Manus-style 1-click conversational Brand Launch experience.
+ * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
+ * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
+ */
+export function BrandLaunchChatFlow() {
+  const createRun = useServerFn(createBrandRunFn);
+  const execRun = useServerFn(executeBrandRunFn);
+  const getRun = useServerFn(getBrandRunFn);
+  const listProjects = useServerFn(listBrandProjectsFn);
+  const regenNames = useServerFn(regenerateNamesFn);
+  const checkDomains = useServerFn(checkNameDomainsFn);
+  const approveName = useServerFn(approveNameFn);
+  const genDna = useServerFn(generateBrandDnaFn);
+  const genIdentity = useServerFn(generateVisualIdentityFn);
+  const genMockups = useServerFn(generateMockupsFn);
+  const genWebsite = useServerFn(generateWebsiteFn);
+  const publishSite = useServerFn(publishWebsiteFn);
+
+  const [advancedMode, setAdvancedMode] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [runId, setRunId] = useState<string | null>(null);
+  const [data, setData] = useState<RunData | null>(null);
+
+  const [input, setInput] = useState('');
+  const [busyLabel, setBusyLabel] = useState<string | null>(null);
+  const [checkingDomainId, setCheckingDomainId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const res = await listProjects();
+      setProjects(res.items as ProjectItem[]);
+    } catch {
+      // Ignore silent load errors
+    }
+  }, [listProjects]);
+
+  const refreshRun = useCallback(
+    async (id: string) => {
+      const res = (await getRun({ data: { id } })) as RunData;
+      setData(res);
+      return res;
+    },
+    [getRun],
+  );
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [data?.names.length, data?.brandDna?.version, data?.visualIdentity?.version, data?.website?.version, busyLabel]);
+
+  if (advancedMode) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 pt-3">
+        <div className="mb-2 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setAdvancedMode(false)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
+          >
+            ← Voltar para o Chat rápido
+          </button>
+        </div>
+        <BrandLaunchWorkspace />
+      </div>
+    );
+  }
+
+  /** Starts a brand-new 1-click run from a single chat prompt. */
+  const startFromPrompt = async (rawPrompt: string) => {
+    const clean = rawPrompt.trim();
+    if (clean.length < 10) {
+      setError('Descreva sua ideia com pelo menos 10 caracteres (ex.: tipo de negócio e estilo).');
+      return;
+    }
+    setError('');
+    setNotice('');
+    setInput('');
+    setBusyLabel('Entendendo sua ideia e gerando 10 nomes + domínios…');
+    try {
+      const brief = brandBriefSchema.parse({ brief: clean });
+      const { runId: createdRunId } = await createRun({ data: brief });
+      setRunId(createdRunId);
+      setHistoryOpen(false);
+      await refreshRun(createdRunId);
+      await execRun({ data: { id: createdRunId } });
+      await refreshRun(createdRunId);
+      void loadHistory();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
+    } finally {
+      setBusyLabel(null);
+    }
+  };
+
+  /** Conversational follow-up in the chat box when a run is already open. */
+  const handleComposerSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = input.trim();
+    if (!text || busyLabel) return;
+
+    if (!runId || !data) {
+      await startFromPrompt(text);
+      return;
+    }
+
+    // If the user already has names and writes a refinement instruction, regenerate names!
+    setError('');
+    setNotice('');
+    setInput('');
+    const lower = text.toLowerCase();
+    const mode: NameRefineMode = /curto|pequeno/.test(lower)
+      ? 'shorter'
+      : /sofistic|luxo|premium/.test(lower)
+        ? 'sophisticated'
+        : /portugu/.test(lower)
+          ? 'portuguese'
+          : /internacional|ingl[eê]s|global/.test(lower)
+            ? 'international'
+            : 'positioning';
+
+    setBusyLabel('Gerando novas opções de nomes no chat…');
+    try {
+      await regenNames({
+        data: { id: runId, mode, positioning: mode === 'positioning' ? text : undefined },
+      });
+      await refreshRun(runId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao gerar novas opções.');
+    } finally {
+      setBusyLabel(null);
+    }
+  };
+
+  /** 1-CLICK MAGIC: approves name → generates Brand DNA → Logo SVG → 8 Mockups → Website automatically! */
+  const handleOneClickLaunch = async (nameId: string, nameLabel: string) => {
+    if (!runId || busyLabel) return;
+    setError('');
+    setNotice('');
+    try {
+      setBusyLabel(`Aprovando "${nameLabel}" e criando o Brand DNA…`);
+      await approveName({ data: { runId, nameId } });
+      await genDna({ data: { id: runId } });
+      await refreshRun(runId);
+
+      setBusyLabel(`Criando 6 logos vetoriais em SVG para ${nameLabel}…`);
+      await genIdentity({ data: { id: runId } });
+      await refreshRun(runId);
+
+      setBusyLabel(`Gerando 8 mockups reais de ${nameLabel}…`);
+      await genMockups({ data: { id: runId } });
+      await refreshRun(runId);
+
+      setBusyLabel(`Montando o site profissional de ${nameLabel}…`);
+      await genWebsite({ data: { id: runId, theme: 'editorial' } });
+      await refreshRun(runId);
+      void loadHistory();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro durante a criação automática da marca.');
+    } finally {
+      setBusyLabel(null);
+    }
+  };
+
+  const handleCheckDomain = async (nameId: string) => {
+    if (!runId || checkingDomainId) return;
+    setCheckingDomainId(nameId);
+    try {
+      await checkDomains({ data: { runId, nameId } });
+      await refreshRun(runId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível verificar domínios agora.');
+    } finally {
+      setCheckingDomainId(null);
+    }
+  };
+
+  const handlePublish = async () => {
+    if (!runId || busyLabel) return;
+    setBusyLabel('Publicando site…');
+    try {
+      const pub = await publishSite({ data: { id: runId } });
+      await refreshRun(runId);
+      setNotice(`Site configurado em ${publishedSiteUrl(pub.subdomain, pub.customDomain)}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao publicar.');
+    } finally {
+      setBusyLabel(null);
+    }
+  };
+
+  const approved = data?.names.find((n) => n.approved);
+  const visibleNames = (data?.names ?? []).filter((n) => !n.hidden);
+
+  return (
+    <div className="mx-auto flex h-[calc(100vh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white">
+      {/* Slim top bar — Manus style */}
+      <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#E5484D]/20 text-[#F87171]">
+            <Sparkles size={14} aria-hidden="true" />
+          </span>
+          <div>
+            <div className="flex items-center gap-2">
+              <strong className="text-sm font-semibold">Criar Marca</strong>
+              <span className="rounded-full bg-[#E5484D]/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#F87171]">
+                Novidade
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {projects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/80 hover:bg-white/10"
+            >
+              <FolderOpen size={13} aria-hidden="true" />
+              Minhas marcas ({projects.length})
+            </button>
+          )}
+          {runId && (
+            <button
+              type="button"
+              onClick={() => {
+                setRunId(null);
+                setData(null);
+                setError('');
+                setNotice('');
+              }}
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/80 hover:bg-white/10"
+            >
+              + Nova marca
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setAdvancedMode(true)}
+            title="Abrir painel completo (INPI CSV/XML, Editor de Site, API e Webhooks)"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/10"
+          >
+            <SlidersHorizontal size={12} aria-hidden="true" /> Painel completo
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible recent projects drawer */}
+      {historyOpen && (
+        <div className="mb-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+          <p className="mb-2 text-xs font-medium text-white/60">Retomar marca recente:</p>
+          <div className="flex flex-wrap gap-2">
+            {projects.map((p) =>
+              p.run ? (
+                <button
+                  key={p.project.id}
+                  type="button"
+                  onClick={async () => {
+                    setRunId(p.run!.id);
+                    setHistoryOpen(false);
+                    await refreshRun(p.run!.id);
+                  }}
+                  className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 text-left text-xs hover:border-[#E5484D]/50"
+                >
+                  <strong className="block text-white">{p.approvedName ?? 'Sem nome aprovado'}</strong>
+                  <span className="line-clamp-1 max-w-[200px] text-[11px] text-white/55">{p.project.title}</span>
+                </button>
+              ) : null,
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Main scrollable Manus-style chat timeline */}
+      <div className="flex-1 space-y-5 overflow-y-auto pr-1">
+        {!data && !busyLabel ? (
+          <div className="flex h-full flex-col items-center justify-center py-8 text-center">
+            <span className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5484D]/30 bg-[#E5484D]/15 text-[#F87171]">
+              <Sparkles size={22} aria-hidden="true" />
+            </span>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              Qual marca você quer criar hoje?
+            </h1>
+            <p className="mt-2 max-w-lg text-sm text-white/60">
+              Jogue sua ideia aqui no chat. Em 1 clique eu gero os nomes, verifico domínios e INPI, crio a logo em SVG,
+              os mockups e o site pronto.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-2">
+              {STARTER_IDEAS.map((idea) => (
+                <button
+                  key={idea}
+                  type="button"
+                  onClick={() => void startFromPrompt(idea)}
+                  className="rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs text-white/80 transition hover:border-[#E5484D]/50 hover:bg-white/[0.08]"
+                >
+                  {idea}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* User's prompt bubble */}
+            {data && (
+              <div className="flex justify-end">
+                <div className="max-w-xl rounded-2xl rounded-tr-sm bg-[#E5484D]/20 px-4 py-2.5 text-sm text-white ring-1 ring-[#E5484D]/35">
+                  {data.run.brief.brief}
+                </div>
+              </div>
+            )}
+
+            {/* Live progress pill (Manus-style) */}
+            {busyLabel && (
+              <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white/90">
+                <Loader2 size={16} className="animate-spin text-[#E5484D]" aria-hidden="true" />
+                <span>{busyLabel}</span>
+              </div>
+            )}
+
+            {/* Error / Notice */}
+            {error && (
+              <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs text-red-200">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                {notice}
+              </p>
+            )}
+
+            {/* Step 1: Compact name cards inside the chat (1-click to launch everything!) */}
+            {data && visibleNames.length > 0 && !approved && (
+              <div className="space-y-3">
+                <p className="text-sm text-white/85">
+                  Criei <strong>{visibleNames.length} nomes</strong> para sua marca. Clique em um nome para checar
+                  domínio ou clique em <strong>“Criar tudo →”</strong> para gerar DNA, logo, mockups e site em 1 clique:
+                </p>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {visibleNames.map((n) => (
+                    <div
+                      key={n.id}
+                      className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 transition hover:border-white/20"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCheckDomain(n.id)}
+                          title="Clique para verificar .com.br e .com via RDAP"
+                          className="text-left text-base font-semibold text-white hover:text-[#F87171]"
+                        >
+                          {n.name}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyLabel !== null}
+                          onClick={() => void handleOneClickLaunch(n.id, n.name)}
+                          className="shrink-0 rounded-lg bg-[#E5484D] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#d13b40] disabled:opacity-50"
+                        >
+                          Criar tudo →
+                        </button>
+                      </div>
+                      <p className="line-clamp-2 text-xs text-white/65">{n.rationale}</p>
+
+                      {/* Domain + INPI inline pills */}
+                      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
+                        {n.domainChecks && n.domainChecks.length > 0 ? (
+                          n.domainChecks.slice(0, 2).map((d) => (
+                            <span
+                              key={d.domain}
+                              className={`rounded-full border px-2 py-0.5 font-medium ${
+                                d.status === 'available'
+                                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                                  : d.status === 'registered'
+                                    ? 'border-red-400/35 bg-red-500/15 text-red-200'
+                                    : 'border-white/15 bg-white/10 text-white/65'
+                              }`}
+                            >
+                              {d.domain} · {d.status === 'available' ? 'Livre' : d.status === 'registered' ? 'Ocupado' : '?'}
+                            </span>
+                          ))
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={checkingDomainId === n.id}
+                            onClick={() => void handleCheckDomain(n.id)}
+                            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-white/70 hover:bg-white/10"
+                          >
+                            {checkingDomainId === n.id ? <Loader2 size={10} className="animate-spin" /> : <Globe size={10} />}
+                            Ver domínios
+                          </button>
+                        )}
+                        {n.trademark && (
+                          <span className={`rounded-full border px-2 py-0.5 font-medium ${riskBadgeClass(n.trademark.level)}`}>
+                            INPI: {riskText(n.trademark.level, n.trademark.baseLoaded)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Quick 1-click refine chips */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[11px] text-white/45">Quer ajustar?</span>
+                  {(
+                    [
+                      ['shorter', 'Mais curtos'],
+                      ['sophisticated', 'Mais sofisticados'],
+                      ['portuguese', 'Em português'],
+                      ['international', 'Internacionais'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      disabled={busyLabel !== null}
+                      onClick={async () => {
+                        if (!runId) return;
+                        setBusyLabel(`Gerando nomes ${label.toLowerCase()}…`);
+                        try {
+                          await regenNames({ data: { id: runId, mode } });
+                          await refreshRun(runId);
+                        } finally {
+                          setBusyLabel(null);
+                        }
+                      }}
+                      className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-white/75 hover:bg-white/10"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Step 2: Brand launched! Clean visual showcase right in the chat */}
+            {data && approved && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-sm text-emerald-300">
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span>
+                    Marca <strong>{approved.name}</strong> pronta! Aqui está o kit completo:
+                  </span>
+                </div>
+
+                {/* Logo + Palette + DNA card */}
+                {data.visualIdentity && data.brandDna && (
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs text-white/55">Identidade visual &amp; Brand DNA</p>
+                        <h2 className="text-lg font-semibold">
+                          {data.brandDna.name}{' '}
+                          {data.brandDna.slogan && (
+                            <span className="text-xs font-normal italic text-white/65">— “{data.brandDna.slogan}”</span>
+                          )}
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadFile(
+                            data.visualIdentity!.logos.primary.svg,
+                            `${data.brandDna!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-logo.svg`,
+                            'image/svg+xml;charset=utf-8',
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15"
+                      >
+                        <Download size={12} aria-hidden="true" /> Baixar Logo SVG
+                      </button>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr]">
+                      <div className="flex h-36 items-center justify-center rounded-xl bg-white p-4">
+                        <img
+                          src={svgUri(data.visualIdentity.logos.primary.svg)}
+                          alt={data.brandDna.name}
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </div>
+                      <div className="flex flex-col justify-between rounded-xl bg-black/30 p-3 text-xs">
+                        <div className="flex flex-wrap gap-1.5">
+                          {data.visualIdentity.primaryPalette.map((c) => (
+                            <span
+                              key={c.hex}
+                              className="inline-flex items-center gap-1.5 rounded-md bg-white/5 px-2 py-1 font-mono text-[10px]"
+                            >
+                              <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: c.hex }} />
+                              {c.hex}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-white/70">
+                          Fontes: <strong>{data.visualIdentity.typography.headings}</strong> /{' '}
+                          <strong>{data.visualIdentity.typography.body}</strong>
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-white/60">{data.brandDna.positioning}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Mockups showcase */}
+                {data.mockups.length > 0 && (
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-white/80">
+                        Mockups gerados ({data.mockups.length} aplicações)
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setAdvancedMode(true)}
+                        className="text-xs text-[#F87171] hover:underline"
+                      >
+                        Ver todos &amp; baixar PNG/JPG →
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      {data.mockups.slice(0, 4).map((m) => (
+                        <div key={m.id} className="overflow-hidden rounded-xl border border-white/10 bg-black/25">
+                          <img src={svgUri(m.svg)} alt={m.label} className="aspect-[3/2] w-full object-cover" />
+                          <p className="truncate px-2 py-1 text-[10px] text-white/70">{m.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Website quick launch card */}
+                {data.website && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                    <div>
+                      <p className="text-xs text-white/55">Site profissional por blocos</p>
+                      <p className="text-sm font-semibold">
+                        {data.website.published
+                          ? publishedSiteUrl(data.website.subdomain, data.website.customDomain)
+                          : `${data.website.subdomain}.clauthor.site (pronto para publicar)`}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busyLabel !== null}
+                        onClick={() => void handlePublish()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#E5484D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d13b40] disabled:opacity-50"
+                      >
+                        {data.website.published ? <Check size={13} /> : <Rocket size={13} />}
+                        {data.website.published ? 'Publicado' : 'Publicar em 1 clique'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadFile(
+                            exportWebsiteHtml(data.website!, data.visualIdentity),
+                            `${data.website!.subdomain}.html`,
+                            'text/html;charset=utf-8',
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-medium text-white/85 hover:bg-white/10"
+                      >
+                        <Download size={12} /> Baixar HTML
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAdvancedMode(true)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-medium text-white/85 hover:bg-white/10"
+                      >
+                        Editar site / INPI <ExternalLink size={11} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Compact steps & legal notice */}
+                <p className="text-[11px] text-white/45">
+                  Etapas concluídas:{' '}
+                  {data.run.steps
+                    .filter((s) => s.status === 'completed')
+                    .map((s) => STEP_LABELS[s.key])
+                    .join(' · ')}
+                  . {TRADEMARK_DISCLAIMER}
+                </p>
+              </div>
+            )}
+            <div ref={endRef} />
+          </>
+        )}
+      </div>
+
+      {/* Pinned Manus-style single chat composer */}
+      <form
+        onSubmit={(e) => void handleComposerSubmit(e)}
+        className="mt-3 flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.05] p-2 focus-within:border-[#E5484D]/60"
+      >
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          disabled={busyLabel !== null}
+          placeholder={
+            !data
+              ? 'Descreva a marca que você quer criar… (ex.: marca fitness feminina premium)'
+              : 'Peça ajustes nos nomes (ex.: mais curtos, mais luxuosos, em português)…'
+          }
+          className="flex-1 bg-transparent px-2.5 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
+        />
+        <button
+          type="submit"
+          disabled={busyLabel !== null || input.trim().length < 3}
+          aria-label="Enviar"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E5484D] text-white transition hover:bg-[#d13b40] disabled:opacity-40"
+        >
+          {busyLabel ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={16} />}
+        </button>
+      </form>
+    </div>
+  );
+}

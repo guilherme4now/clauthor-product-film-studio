@@ -21,7 +21,7 @@ import {
   Clapperboard, Clock, Coins, Compass, Copy,
   CreditCard, FileSignature, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
-  TrendingUp, UserRound, Video, X, Zap,
+  Sparkles, TrendingUp, UserRound, Video, X, Zap,
 } from 'lucide-react';
 import {
   IconContactSheet,
@@ -142,7 +142,7 @@ const ProposalsWorkspace = lazy(() =>
 );
 
 const BrandLaunchWorkspace = lazy(() =>
-  import('@/components/brand-launch/brand-launch-workspace').then((m) => ({ default: m.BrandLaunchWorkspace }))
+  import('@/components/brand-launch/brand-launch-chat-flow').then((m) => ({ default: m.BrandLaunchChatFlow }))
 );
 
 type View =
@@ -2176,19 +2176,6 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
-                    {/* Brand Launch — cria marca do zero (módulo novo, independente dos demais) */}
-                    <button
-                      type="button"
-                      onClick={() => setView('brand-launch')}
-                      className="mb-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/30 bg-[#E5484D]/10 px-4 py-3 text-left transition hover:bg-[#E5484D]/15"
-                    >
-                      <span className="min-w-0">
-                        <strong className="block text-[13.5px] font-semibold text-white">Criar uma marca</strong>
-                        <span className="block truncate text-xs text-white/65">Brand Launch · Da ideia ao lançamento da sua marca em um único fluxo.</span>
-                      </span>
-                      <span className="shrink-0 text-[11px] font-medium text-white/80">Abrir →</span>
-                    </button>
-
                     {/* Novidade · Em breve — Propostas & Contratos acima do Álbum */}
                     <div
                       className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left opacity-80"
@@ -2275,6 +2262,19 @@ function SpaceContent() {
 
                     {/* Crisp tactile creation dock — Albums active, other studio modes Em breve */}
                     <div className="ms-create-dock" role="group" aria-label="Álbuns e ferramentas">
+                      <button
+                        type="button"
+                        className="ms-create-chip"
+                        onClick={() => setView('brand-launch')}
+                        title="Brand Launch · Jogue sua ideia no chat e crie sua marca em 1 clique"
+                        style={{ borderColor: 'rgba(229, 72, 77, 0.45)', background: 'rgba(229, 72, 77, 0.12)' }}
+                      >
+                        <Sparkles size={14} strokeWidth={1.6} aria-hidden="true" />
+                        <span>Criar Marca</span>
+                        <span className="ml-1 rounded-full bg-[#E5484D]/25 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#F87171]">
+                          Novo
+                        </span>
+                      </button>
                       <button type="button" className="ms-create-chip" onClick={() => openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets')} title="Seu gato ou cachorro em cenários exclusivos">
                         <IconPetMark size={14} strokeWidth={1.55} />
                         <span>Álbum de Pets</span>
