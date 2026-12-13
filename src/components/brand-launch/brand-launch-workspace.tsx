@@ -39,11 +39,13 @@ import {
   updateNameOptionFn,
 } from '@/lib/brand-launch/brand-launch.functions';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
+import type { BrandMockup } from '@/lib/brand-launch/mockups';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
 import { TrademarkTab, riskBadgeClass, riskText } from './trademark-tab';
 import { BrandDnaTab } from './brand-dna-tab';
 import { VisualIdentityTab } from './visual-identity-tab';
+import { MockupsTab } from './mockups-tab';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -322,7 +324,7 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
             ))}
           </div>
           <p className="mt-2 text-xs text-white/50">
-            Nesta versão, estão ativas a geração de nomes, a análise preliminar no INPI (via importação de dados abertos oficiais), o Brand DNA e a identidade visual vetorial em SVG/PNG. Mockups, domínios e site chegam nas próximas etapas.
+            Nesta versão, estão ativas a geração de nomes, análise preliminar no INPI (dados abertos), Brand DNA, identidade visual em SVG/PNG e galeria de 8 mockups. Site por blocos, domínios e API chegam nas próximas etapas.
           </p>
         </fieldset>
         {error && (
@@ -357,16 +359,17 @@ type Data = {
   trademarkReports: NameTrademarkReport[];
   brandDna: BrandDNA | null;
   visualIdentity: VisualIdentity | null;
+  mockups: BrandMockup[];
   inpiStatus: InpiDatasetStatus;
 };
-const LATER_TABS = ['Mockups', 'Site', 'Manual da marca', 'Histórico', 'Configurações'];
+const LATER_TABS = ['Site', 'Manual da marca', 'Histórico', 'Configurações'];
 
 function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
   const get = useServerFn(getBrandRunFn);
   const exec = useServerFn(executeBrandRunFn);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'identity'>('overview');
+  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'identity' | 'mockups'>('overview');
   const executing = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -440,6 +443,7 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
             ['trademark', 'Análise INPI'],
             ['dna', 'DNA da marca'],
             ['identity', 'Identidade visual'],
+            ['mockups', 'Mockups'],
           ] as const
         ).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}
@@ -469,14 +473,14 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
             }
           />
           <Info
-            title="Brand DNA"
-            value={data.brandDna ? `Pronto (v${data.brandDna.version})` : 'Ainda não gerado'}
-            hint={data.brandDna ? data.brandDna.slogan || data.brandDna.archetype : 'Disponível na aba DNA da marca após aprovar o nome.'}
+            title="Brand DNA & Identidade"
+            value={data.visualIdentity ? `Identidade v${data.visualIdentity.version} pronta` : data.brandDna ? `DNA v${data.brandDna.version} pronto` : 'Ainda não gerado'}
+            hint={data.visualIdentity ? '6 logos em SVG/PNG, paleta e tipografia.' : 'Disponível nas abas DNA e Identidade visual.'}
           />
           <Info
-            title="Identidade visual"
-            value={data.visualIdentity ? `Pronta (v${data.visualIdentity.version})` : 'Ainda não gerada'}
-            hint={data.visualIdentity ? '6 logos em SVG/PNG, paleta e tipografia.' : 'Disponível na aba Identidade visual após gerar o Brand DNA.'}
+            title="Mockups"
+            value={data.mockups?.length ? `${data.mockups.length} mockups gerados` : 'Ainda não gerados'}
+            hint={data.mockups?.length ? `${data.mockups.filter((m) => m.inKit).length} adicionados ao kit da marca.` : 'Disponível na aba Mockups.'}
           />
           <p className="text-xs text-white/50 sm:col-span-2">{TRADEMARK_DISCLAIMER}</p>
         </div>
@@ -506,6 +510,15 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
           run={data.run}
           dna={data.brandDna ?? null}
           identity={data.visualIdentity ?? null}
+          refresh={refresh}
+          onError={setError}
+        />
+      )}
+      {tab === 'mockups' && (
+        <MockupsTab
+          run={data.run}
+          dna={data.brandDna ?? null}
+          mockups={data.mockups ?? []}
           refresh={refresh}
           onError={setError}
         />

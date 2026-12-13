@@ -22,6 +22,11 @@ import {
   type SymbolStyle,
   type VisualIdentity,
 } from './visual-identity';
+import {
+  buildMockup,
+  generateMockupGallery,
+  type BrandMockup,
+} from './mockups';
 
 const now = () => new Date().toISOString();
 
@@ -169,6 +174,84 @@ export async function generateVisualIdentityForRun(
   }
 }
 
+export async function generateMockupsForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+): Promise<BrandMockup[]> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const dna = await repo.getBrandDna(userId, run.projectId);
+  if (!dna) throw new Error('Gere o Brand DNA antes de criar os mockups.');
+  const identity =
+    (await repo.getVisualIdentity(userId, run.projectId)) ??
+    (await generateVisualIdentityForRun(repo, userId, runId));
+
+  await repo.updateStep(userId, runId, 'mockups', { status: 'processing', startedAt: now(), error: undefined });
+  try {
+    const gallery = generateMockupGallery(dna, identity);
+    const saved = await repo.saveMockups(userId, run.projectId, gallery);
+    await repo.updateStep(userId, runId, 'mockups', {
+      status: 'completed',
+      message: `${saved.length} mockups gerados com a identidade visual.`,
+      finishedAt: now(),
+    });
+    await repo.audit(userId, 'brand.mockups.generated', run.projectId, { count: saved.length });
+    return saved;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Erro ao gerar mockups.';
+    await repo.updateStep(userId, runId, 'mockups', { status: 'failed', error: message, finishedAt: now() });
+    throw e;
+  }
+}
+
+export async function regenerateSingleMockupForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  mockupId: string,
+): Promise<BrandMockup> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const dna = await repo.getBrandDna(userId, run.projectId);
+  const identity = await repo.getVisualIdentity(userId, run.projectId);
+  if (!dna || !identity) throw new Error('Brand DNA e identidade visual são necessários para regenerar o mockup.');
+  const list = await repo.listMockups(userId, run.projectId);
+  const target = list.find((m) => m.id === mockupId);
+  if (!target) throw new Error('Mockup não encontrado.');
+
+  const regenerated = buildMockup(dna, identity, target.kind, {
+    id: target.id,
+    variant: target.variant + 1,
+    inKit: target.inKit,
+  });
+  const saved = await repo.updateMockup(userId, run.projectId, regenerated);
+  if (!saved) throw new Error('Não foi possível atualizar o mockup.');
+  await repo.audit(userId, 'brand.mockup.regenerated', run.projectId, {
+    mockupId: saved.id,
+    kind: saved.kind,
+    variant: saved.variant,
+  });
+  return saved;
+}
+
+export async function toggleMockupInKitForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  mockupId: string,
+  inKit: boolean,
+): Promise<BrandMockup> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const list = await repo.listMockups(userId, run.projectId);
+  const target = list.find((m) => m.id === mockupId);
+  if (!target) throw new Error('Mockup não encontrado.');
+  const saved = await repo.updateMockup(userId, run.projectId, { ...target, inKit });
+  if (!saved) throw new Error('Não foi possível atualizar o kit da marca.');
+  return saved;
+}
+
 async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
   const { repo, generator } = deps;
   const u = run.userId;
@@ -220,6 +303,10 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
     }
     case 'identity': {
       await generateVisualIdentityForRun(repo, u, run.id);
+      return;
+    }
+    case 'mockups': {
+      await generateMockupsForRun(repo, u, run.id);
       return;
     }
     default:

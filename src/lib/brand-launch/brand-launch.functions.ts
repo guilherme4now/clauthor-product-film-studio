@@ -7,9 +7,12 @@ import { brandBriefSchema, nextRunnableStep, refineRequestSchema } from './domai
 import {
   executeBrandRun,
   generateBrandDnaForRun,
+  generateMockupsForRun,
   generateNameBatch,
   generateVisualIdentityForRun,
+  regenerateSingleMockupForRun,
   runTrademarkAnalysisForRun,
+  toggleMockupInKitForRun,
 } from './pipeline.server';
 import { getBrandRepository } from './repository';
 import { aiBrandNameGenerator } from './name-generator.server';
@@ -70,8 +73,9 @@ export const getBrandRunFn = createServerFn({ method: 'POST' })
     const trademarkReports = await repo.listTrademarkReports(context.userId, run.id);
     const brandDna = await repo.getBrandDna(context.userId, run.projectId);
     const visualIdentity = await repo.getVisualIdentity(context.userId, run.projectId);
+    const mockups = await repo.listMockups(context.userId, run.projectId);
     const inpiStatus = trademarkSearchService.getDatasetStatus();
-    return { run, project, names, trademarkReports, brandDna, visualIdentity, inpiStatus };
+    return { run, project, names, trademarkReports, brandDna, visualIdentity, mockups, inpiStatus };
   });
 
 export const listBrandProjectsFn = createServerFn({ method: 'POST' })
@@ -214,6 +218,34 @@ export const generateVisualIdentityFn = createServerFn({ method: 'POST' })
       symbolStyle: data.symbolStyle,
       cycleStyle: data.cycleStyle,
     });
+  });
+
+/** Generates all 8 deterministic vector mockups from Brand DNA + Visual Identity. */
+export const generateMockupsFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => idSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    return generateMockupsForRun(getBrandRepository(), context.userId, data.id);
+  });
+
+/** Regenerates only one mockup, cycling its visual composition without altering the others. */
+export const regenerateMockupFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ runId: z.string().uuid(), mockupId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return regenerateSingleMockupForRun(getBrandRepository(), context.userId, data.runId, data.mockupId);
+  });
+
+/** Adds or removes a mockup from the brand kit. */
+export const toggleMockupInKitFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ runId: z.string().uuid(), mockupId: z.string().uuid(), inKit: z.boolean() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return toggleMockupInKitForRun(getBrandRepository(), context.userId, data.runId, data.mockupId, data.inKit);
   });
 
 export const deleteBrandProjectFn = createServerFn({ method: 'POST' })

@@ -1,4 +1,5 @@
 import type { BrandDNA } from './brand-dna';
+import type { BrandMockup } from './mockups';
 import type { NameTrademarkReport } from './trademark-search';
 import type { VisualIdentity } from './visual-identity';
 import type {
@@ -48,6 +49,9 @@ export interface BrandRepository {
   saveBrandDna(userId: string, projectId: string, dna: BrandDNA): Promise<BrandDNA | null>;
   getVisualIdentity(userId: string, projectId: string): Promise<VisualIdentity | null>;
   saveVisualIdentity(userId: string, projectId: string, identity: VisualIdentity): Promise<VisualIdentity | null>;
+  listMockups(userId: string, projectId: string): Promise<BrandMockup[]>;
+  saveMockups(userId: string, projectId: string, items: BrandMockup[]): Promise<BrandMockup[]>;
+  updateMockup(userId: string, projectId: string, mockup: BrandMockup): Promise<BrandMockup | null>;
   deleteProject(userId: string, projectId: string): Promise<boolean>;
   audit(userId: string, event: string, entityId: string, meta?: Record<string, unknown>): Promise<void>;
 }
@@ -62,6 +66,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
   const trademarkReports = new Map<string, NameTrademarkReport>(); // keyed by nameOptionId
   const brandDnas = new Map<string, BrandDNA>(); // keyed by projectId
   const identities = new Map<string, VisualIdentity>(); // keyed by projectId
+  const mockupsMap = new Map<string, BrandMockup[]>(); // keyed by projectId
   const auditLog: Array<Record<string, unknown>> = [];
 
   const ownedRun = (userId: string, runId: string) => {
@@ -237,6 +242,29 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       p.updatedAt = now();
       return structuredClone(identity);
     },
+    async listMockups(userId, projectId) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return [];
+      return structuredClone(mockupsMap.get(projectId) ?? []);
+    },
+    async saveMockups(userId, projectId, items) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return [];
+      mockupsMap.set(projectId, structuredClone(items));
+      p.updatedAt = now();
+      return structuredClone(items);
+    },
+    async updateMockup(userId, projectId, mockup) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return null;
+      const list = mockupsMap.get(projectId) ?? [];
+      const idx = list.findIndex((m) => m.id === mockup.id);
+      if (idx < 0) return null;
+      list[idx] = structuredClone(mockup);
+      mockupsMap.set(projectId, list);
+      p.updatedAt = now();
+      return structuredClone(mockup);
+    },
     async deleteProject(userId, projectId) {
       const p = projects.get(projectId);
       if (!p || p.userId !== userId) return false;
@@ -249,6 +277,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       }
       brandDnas.delete(projectId);
       identities.delete(projectId);
+      mockupsMap.delete(projectId);
       projects.delete(projectId);
       return true;
     },
