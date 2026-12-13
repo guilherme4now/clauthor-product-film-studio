@@ -3,6 +3,8 @@ import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import { TRADEMARK_DISCLAIMER } from '@/lib/brand-launch/domain';
 import type { BrandMockup } from '@/lib/brand-launch/mockups';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
+import type { WebsiteProject } from '@/lib/brand-launch/website';
+import { downloadBrandKitZip } from '@/lib/brand-launch/brand-kit-zip';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnGhost =
@@ -16,10 +18,12 @@ export function BrandBookTab({
   dna,
   identity,
   mockups,
+  website = null,
 }: {
   dna: BrandDNA | null;
   identity: VisualIdentity | null;
   mockups: BrandMockup[];
+  website?: WebsiteProject | null;
 }) {
   if (!dna) {
     return (
@@ -56,7 +60,22 @@ export function BrandBookTab({
           <p className="text-xs text-white/55">Manual da marca (Brand Book)</p>
           <h2 className="text-xl font-semibold">{dna.name}</h2>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E5484D] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#d13b40]"
+            onClick={() =>
+              downloadBrandKitZip({
+                brandName: dna.name,
+                brandDna: dna,
+                visualIdentity: identity,
+                mockups,
+                website,
+              })
+            }
+          >
+            <Download size={13} aria-hidden="true" /> Baixar Kit Completo (.zip)
+          </button>
           <button type="button" className={btnGhost} onClick={exportJson}>
             <Download size={13} aria-hidden="true" /> Exportar JSON
           </button>

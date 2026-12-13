@@ -33,6 +33,7 @@ import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.poli
 import { Route as LangTermosUsoRouteImport } from './routes/$lang.termos-uso'
 import { Route as ExecucoesIdRouteImport } from './routes/execucoes.$id'
 import { Route as PTokenRouteImport } from './routes/p.$token'
+import { Route as SiteSlugRouteImport } from './routes/site/$slug'
 import { Route as ApiCatalogRepositoriesRouteImport } from './routes/api/catalog/repositories'
 import { Route as ApiPublicGptActionRouteImport } from './routes/api/public/gpt-action'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
@@ -164,6 +165,11 @@ const PTokenRoute = PTokenRouteImport.update({
   path: '/p/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SiteSlugRoute = SiteSlugRouteImport.update({
+  id: '/site/$slug',
+  path: '/site/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCatalogRepositoriesRoute = ApiCatalogRepositoriesRouteImport.update({
   id: '/api/catalog/repositories',
   path: '/api/catalog/repositories',
@@ -245,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/$lang/termos-uso': typeof LangTermosUsoRoute
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
+  '/site/$slug': typeof SiteSlugRoute
   '/$lang/': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/$lang/termos-uso': typeof LangTermosUsoRoute
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
+  '/site/$slug': typeof SiteSlugRoute
   '/$lang': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
@@ -317,6 +325,7 @@ export interface FileRoutesById {
   '/$lang/termos-uso': typeof LangTermosUsoRoute
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
+  '/site/$slug': typeof SiteSlugRoute
   '/$lang/': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
@@ -355,6 +364,7 @@ export interface FileRouteTypes {
     | '/$lang/termos-uso'
     | '/execucoes/$id'
     | '/p/$token'
+    | '/site/$slug'
     | '/$lang/'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
@@ -390,6 +400,7 @@ export interface FileRouteTypes {
     | '/$lang/termos-uso'
     | '/execucoes/$id'
     | '/p/$token'
+    | '/site/$slug'
     | '/$lang'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
@@ -426,6 +437,7 @@ export interface FileRouteTypes {
     | '/$lang/termos-uso'
     | '/execucoes/$id'
     | '/p/$token'
+    | '/site/$slug'
     | '/$lang/'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
@@ -459,6 +471,7 @@ export interface RootRouteChildren {
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
   ExecucoesIdRoute: typeof ExecucoesIdRoute
   PTokenRoute: typeof PTokenRoute
+  SiteSlugRoute: typeof SiteSlugRoute
   ApiCatalogRepositoriesRoute: typeof ApiCatalogRepositoriesRouteWithChildren
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
@@ -637,6 +650,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/site/$slug': {
+      id: '/site/$slug'
+      path: '/site/$slug'
+      fullPath: '/site/$slug'
+      preLoaderRoute: typeof SiteSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/catalog/repositories': {
       id: '/api/catalog/repositories'
       path: '/api/catalog/repositories'
@@ -782,6 +802,7 @@ const rootRouteChildren: RootRouteChildren = {
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
   ExecucoesIdRoute: ExecucoesIdRoute,
   PTokenRoute: PTokenRoute,
+  SiteSlugRoute: SiteSlugRoute,
   ApiCatalogRepositoriesRoute: ApiCatalogRepositoriesRouteWithChildren,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,

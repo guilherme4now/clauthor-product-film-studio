@@ -57,6 +57,9 @@ export interface BrandRepository {
   updateMockup(userId: string, projectId: string, mockup: BrandMockup): Promise<BrandMockup | null>;
   getWebsite(userId: string, projectId: string): Promise<WebsiteProject | null>;
   saveWebsite(userId: string, projectId: string, website: WebsiteProject): Promise<WebsiteProject | null>;
+  getPublishedWebsiteBySubdomain(
+    subdomain: string,
+  ): Promise<{ website: WebsiteProject; identity: VisualIdentity | null } | null>;
   deleteProject(userId: string, projectId: string): Promise<boolean>;
   audit(userId: string, event: string, entityId: string, meta?: Record<string, unknown>): Promise<void>;
   listAuditLogs(userId: string, limit?: number): Promise<Array<{ event: string; entityId: string; meta?: Record<string, unknown>; at: string }>>;
@@ -291,6 +294,16 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       websitesMap.set(projectId, structuredClone(website));
       p.updatedAt = now();
       return structuredClone(website);
+    },
+    async getPublishedWebsiteBySubdomain(subdomain) {
+      const target = subdomain.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+      if (!target) return null;
+      for (const [projectId, site] of websitesMap.entries()) {
+        if (site.published && site.subdomain.toLowerCase() === target) {
+          return { website: { ...site }, identity: identities.get(projectId) ?? null };
+        }
+      }
+      return null;
     },
     async deleteProject(userId, projectId) {
       const p = projects.get(projectId);

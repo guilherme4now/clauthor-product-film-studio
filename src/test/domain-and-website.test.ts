@@ -107,9 +107,33 @@ describe('block-based website generator & publisher (Phase 5)', () => {
     expect(updated.theme).toBe('modern_bold');
     expect(updated.blocks[0].title).toBe('Novo Título');
 
+    expect(await repo.getPublishedWebsiteBySubdomain('veloce-fit')).toBeNull();
+
     const published = await publishWebsiteForRun(repo, 'u1', run.id, { subdomain: 'veloce-fit' });
     expect(published.published).toBe(true);
     expect(published.publishedAt).toBeTruthy();
     expect(await repo.getWebsite('u2', project.id)).toBeNull();
+
+    const live = await repo.getPublishedWebsiteBySubdomain('veloce-fit');
+    expect(live?.website.subdomain).toBe('veloce-fit');
+    expect(live?.website.published).toBe(true);
+  });
+
+  it('packages complete Brand Kit ZIP with 6 SVG logos, 8 mockups, manual HTML, website HTML5, and README', async () => {
+    const { buildBrandKitZipBytes, buildBrandKitZipEntries } = await import('@/lib/brand-launch/brand-kit-zip');
+    const id = generateVisualIdentity(dna);
+    const mockups = generateMockupGallery(dna, id);
+    const site = generateWebsiteFromBrand(dna, id, mockups, { theme: 'dark_luxury' });
+
+    const input = { brandName: dna.name, brandDna: dna, visualIdentity: id, mockups, website: site };
+    const entries = buildBrandKitZipEntries(input);
+    expect(entries.length).toBe(6 + 8 + 3); // 6 logos + 8 mockups + manual + site + README
+    expect(entries.some((e) => e.filename === '04-site/index.html')).toBe(true);
+    expect(entries.some((e) => e.filename === 'LEIA-ME.txt')).toBe(true);
+
+    const bytes = buildBrandKitZipBytes(input);
+    expect(bytes[0]).toBe(0x50); // 'P'
+    expect(bytes[1]).toBe(0x4b); // 'K'
+    expect(bytes.byteLength).toBeGreaterThan(2000);
   });
 });

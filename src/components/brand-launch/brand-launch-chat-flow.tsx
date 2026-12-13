@@ -27,6 +27,7 @@ import type { BrandMockup } from '@/lib/brand-launch/mockups';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
 import { exportWebsiteHtml, publishedSiteUrl, type WebsiteProject } from '@/lib/brand-launch/website';
+import { downloadBrandKitZip } from '@/lib/brand-launch/brand-kit-zip';
 import {
   approveNameFn,
   checkNameDomainsFn,
@@ -691,14 +692,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   </div>
                 )}
 
-                {/* Website quick launch card */}
+                {/* Website quick launch & 1-click Brand Kit ZIP card */}
                 {data.website && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
                     <div>
-                      <p className="text-xs text-white/55">Site profissional por blocos</p>
+                      <p className="text-xs text-white/55">Site profissional por blocos &amp; Kit da Marca</p>
                       <p className="text-sm font-semibold">
                         {data.website.published
-                          ? publishedSiteUrl(data.website.subdomain, data.website.customDomain)
+                          ? `/site/${data.website.subdomain} · ${publishedSiteUrl(data.website.subdomain, data.website.customDomain)}`
                           : `${data.website.subdomain}.clauthor.site (pronto para publicar)`}
                       </p>
                     </div>
@@ -711,6 +712,32 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       >
                         {data.website.published ? <Check size={13} /> : <Rocket size={13} />}
                         {data.website.published ? 'Publicado' : 'Publicar em 1 clique'}
+                      </button>
+                      {data.website.published && (
+                        <a
+                          href={`/site/${data.website.subdomain}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                        >
+                          Abrir site ao vivo <ExternalLink size={12} />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          downloadBrandKitZip({
+                            brandName: data.brandDna?.name || approved?.name || 'marca',
+                            brandDna: data.brandDna,
+                            visualIdentity: data.visualIdentity,
+                            mockups: data.mockups,
+                            website: data.website,
+                          });
+                          setNotice('Kit Completo (.zip) baixado com logos SVG, mockups, manual e site HTML5!');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5484D]/40 bg-[#E5484D]/15 px-3 py-2 text-xs font-semibold text-[#FCA5A5] hover:bg-[#E5484D]/25"
+                      >
+                        <Download size={12} /> Baixar Kit Completo (.zip)
                       </button>
                       <button
                         type="button"
