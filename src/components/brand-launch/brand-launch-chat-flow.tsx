@@ -64,6 +64,7 @@ import {
 } from '@/lib/brand-launch/brand-launch.functions';
 import { riskBadgeClass, riskText } from './trademark-tab';
 import { BrandLaunchWorkspace } from './brand-launch-workspace';
+import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 
 type RunData = {
   run: BrandRun;
@@ -1276,6 +1277,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                     </div>
                   </div>
                 )}
+
+                {/* Connected Ecosystem Cross-Sell & Affordable Upgrades */}
+                <EcosystemCrossSellCard
+                  brandName={data.brandDna?.name || approved.name}
+                  subdomain={data.website?.subdomain}
+                />
 
                 {/* Subtle legal disclaimer */}
                 <p className="text-[11px] leading-relaxed text-white/40">

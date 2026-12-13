@@ -667,12 +667,12 @@ export function exportWebsiteHtml(
               ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
               <h2>${t}</h2>
               <p class="sec-sub">${sub}</p>
-              <form class="contact-form" onsubmit="event.preventDefault();this.querySelector('.form-ok').style.display='block';this.reset();">
+              <form class="contact-form" data-subdomain="${escapeXml(site.subdomain)}" onsubmit="event.preventDefault();var f=this,ok=f.querySelector('.form-ok'),btn=f.querySelector('button[type=submit]');if(btn)btn.disabled=true;fetch('/api/public/site-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subdomain:f.dataset.subdomain,name:f.elements.leadName.value,contact:f.elements.leadContact.value,message:f.elements.leadMessage.value})}).catch(function(){}).finally(function(){if(ok)ok.style.display='block';if(btn)btn.disabled=false;f.reset();});">
                 <div class="form-row">
-                  <input type="text" required placeholder="Seu nome" aria-label="Seu nome" />
-                  <input type="email" required placeholder="Seu e-mail ou WhatsApp" aria-label="Seu e-mail ou WhatsApp" />
+                  <input name="leadName" type="text" required placeholder="Seu nome" aria-label="Seu nome" />
+                  <input name="leadContact" type="text" required placeholder="Seu e-mail ou WhatsApp" aria-label="Seu e-mail ou WhatsApp" />
                 </div>
-                <textarea rows="3" required placeholder="Conte rapidamente o que você precisa..." aria-label="Mensagem"></textarea>
+                <textarea name="leadMessage" rows="3" required placeholder="Conte rapidamente o que você precisa..." aria-label="Mensagem"></textarea>
                 <div class="actions center">
                   <button type="submit" class="btn-primary">${escapeXml(b.ctaLabel || 'Enviar mensagem')}</button>
                   ${waBtn}
