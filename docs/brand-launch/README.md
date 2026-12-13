@@ -9,11 +9,13 @@ Módulo novo, independente das demais soluções. Acesso: `/space?view=brand-lau
 | Geração de posicionamento e nomes | **Real** (Lovable AI Gateway + failover existente, cota `brand_launch`) |
 | Pipeline retomável com status por etapa | **Real** (lógica); persistência **MOCK** (memória) |
 | Pesquisa preliminar INPI (`TrademarkSearchService`) | **Real** sobre arquivos oficiais importados (CSV de `dadosabertos.inpi.gov.br` ou XML da RPI). Sem scraping nem bypass de login/CAPTCHA. Enquanto nenhum arquivo for importado, exibe "Base INPI não importada" (nunca afirma baixo risco sem base). |
+| Verificação de domínios (RDAP) | **Real** via RDAP público oficial (`rdap.registro.br` para `.br`, `rdap.verisign.com` para `.com`/`.net`). Clique no nome da marca ou em "Verificar domínios" para consultar ao vivo. |
 | Brand DNA | **Real** (Lovable AI Gateway + failover, 20 campos estruturados gerados após aprovação do nome) |
 | Identidade visual | **Real** (6 versões vetoriais em SVG geradas do Brand DNA, paleta principal/secundária, tipografia, exemplos de aplicação e exportação SVG/PNG sem texto deformado por IA) |
 | Mockups | **Real** (galeria determinística com 8 mockups vetoriais — cartão, fachada, celular, notebook, embalagem, camiseta, sacola e post de Instagram — com preview em portal, download PNG/JPG, regeneração individual, compartilhamento e kit da marca) |
+| Site por blocos e Manual da marca | **Real** (10 blocos editáveis, 3 presets de design, preview Desktop/Tablet/Celular, exportação HTML5, publicação em subdomínio `<marca>.clauthor.site` e Brand Book imprimível/JSON) |
 | Persistência | **MOCK em memória** (`repository.ts` e índice INPI em memória). Perde dados ao reiniciar. Trocar por adaptador Supabase após o schema |
-| Site, domínios, API pública, webhooks | Fases 5–6 — não configurado |
+| API pública (`/api/v1`), API keys, webhooks, OpenAPI | Fase 6 — próxima fase |
 | Cobrança/créditos | Usa a cota de IA existente; sem cobrança nova |
 
 ## Como ativar a persistência (você não precisa escrever SQL)
@@ -30,5 +32,5 @@ Depois disso, um adaptador Supabase implementando `BrandRepository` substitui o 
 2. Pesquisa preliminar INPI (importação de dados abertos CSV/RPI XML), relatório de similaridade, Brand DNA — **implementada**
 3. Identidade visual em SVG, paleta, tipografia, exportação SVG/PNG — **implementada**
 4. Mockups determinísticos, galeria, regeneração individual e kit da marca — **implementada**
-5. Site por blocos, preview, publicação — próxima fase
-6. API `/api/v1`, API keys, webhooks, OpenAPI
+5. Verificação de domínios (RDAP), site por blocos, preview responsivo, publicação e Manual da marca — **implementada**
+6. API `/api/v1`, API keys, webhooks, OpenAPI — próxima fase

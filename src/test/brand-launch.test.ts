@@ -41,6 +41,10 @@ function generator(opts: { failPositioningOnce?: boolean } = {}): BrandNameGener
   };
 }
 
+const fakeDomainChecker = async (name: string) => [
+  { domain: `${name.toLowerCase()}.com.br`, status: 'available' as const, source: 'mock-rdap', checkedAt: '2026-12-13T00:00:00Z' },
+];
+
 describe('brand-launch domain', () => {
   it('validates the brief and applies defaults', () => {
     expect(brief.locale).toBe('pt-BR');
@@ -48,8 +52,8 @@ describe('brand-launch domain', () => {
     expect(brandBriefSchema.safeParse({ brief: 'curto' }).success).toBe(false);
   });
 
-  it('never fakes later phases: unimplemented and opted-out steps are skipped', () => {
-    const steps = initialSteps({ ...brief, checkDomains: false });
+  it('never fakes later phases: opted-out steps are skipped', () => {
+    const steps = initialSteps({ ...brief, checkDomains: false, generateWebsite: false });
     expect(steps.map((s) => s.key)).toEqual([...STEP_KEYS]);
     expect(steps.find((s) => s.key === 'domains')?.status).toBe('skipped');
     expect(steps.find((s) => s.key === 'website')?.status).toBe('skipped');
@@ -83,12 +87,14 @@ describe('brand-launch domain', () => {
 });
 
 describe('brand-launch pipeline', () => {
-  it('runs phase-2 pre-approval steps, persists 10 names + trademark reports and awaits approval', async () => {
+  it('runs pre-approval steps (including trademark + domains), persists 10 names and awaits approval', async () => {
     const repo = createMemoryBrandRepository();
     const { run } = await repo.createProjectAndRun('u1', brief);
-    const done = await executeBrandRun({ repo, generator: generator() }, 'u1', run.id);
+    const done = await executeBrandRun({ repo, generator: generator(), domainChecker: fakeDomainChecker }, 'u1', run.id);
     expect(done?.status).toBe('awaiting_approval');
-    expect(await repo.listNames('u1', run.id)).toHaveLength(10);
+    const names = await repo.listNames('u1', run.id);
+    expect(names).toHaveLength(10);
+    expect(names[0].domainChecks?.[0].status).toBe('available');
     expect(await repo.listTrademarkReports('u1', run.id)).toHaveLength(10);
   });
 
@@ -96,12 +102,12 @@ describe('brand-launch pipeline', () => {
     const repo = createMemoryBrandRepository();
     const gen = generator({ failPositioningOnce: true });
     const { run } = await repo.createProjectAndRun('u1', brief);
-    const failed = await executeBrandRun({ repo, generator: gen }, 'u1', run.id);
+    const failed = await executeBrandRun({ repo, generator: gen, domainChecker: fakeDomainChecker }, 'u1', run.id);
     expect(failed?.status).toBe('failed');
     expect(failed?.steps.find((s) => s.key === 'understand')?.status).toBe('completed');
     expect(failed?.steps.find((s) => s.key === 'positioning')?.error).toMatch(/indisponível/);
 
-    const resumed = await executeBrandRun({ repo, generator: gen }, 'u1', run.id);
+    const resumed = await executeBrandRun({ repo, generator: gen, domainChecker: fakeDomainChecker }, 'u1', run.id);
     expect(resumed?.status).toBe('awaiting_approval');
     expect(gen.calls.positioning).toBe(2);
     expect(gen.calls.names).toBe(1);
@@ -110,7 +116,7 @@ describe('brand-launch pipeline', () => {
   it('isolates data per user and approves exactly one name', async () => {
     const repo = createMemoryBrandRepository();
     const { run } = await repo.createProjectAndRun('u1', brief);
-    await executeBrandRun({ repo, generator: generator() }, 'u1', run.id);
+    await executeBrandRun({ repo, generator: generator(), domainChecker: fakeDomainChecker }, 'u1', run.id);
     expect(await repo.getRun('u2', run.id)).toBeNull();
     expect(await repo.listNames('u2', run.id)).toEqual([]);
     expect(await repo.listProjects('u2')).toEqual([]);
@@ -128,7 +134,7 @@ describe('brand-launch pipeline', () => {
   it('deletes a project with its runs and names; other users cannot', async () => {
     const repo = createMemoryBrandRepository();
     const { project, run } = await repo.createProjectAndRun('u1', brief);
-    await executeBrandRun({ repo, generator: generator() }, 'u1', run.id);
+    await executeBrandRun({ repo, generator: generator(), domainChecker: fakeDomainChecker }, 'u1', run.id);
     expect(await repo.deleteProject('u2', project.id)).toBe(false);
     expect(await repo.deleteProject('u1', project.id)).toBe(true);
     expect(await repo.getRun('u1', run.id)).toBeNull();

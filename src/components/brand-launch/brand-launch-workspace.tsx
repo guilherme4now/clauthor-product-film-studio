@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Circle,
   EyeOff,
+  Globe,
   Heart,
   Loader2,
   MinusCircle,
@@ -30,6 +31,7 @@ import {
 } from '@/lib/brand-launch/domain';
 import {
   approveNameFn,
+  checkNameDomainsFn,
   createBrandRunFn,
   deleteBrandProjectFn,
   executeBrandRunFn,
@@ -42,10 +44,14 @@ import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import type { BrandMockup } from '@/lib/brand-launch/mockups';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
+import type { WebsiteProject } from '@/lib/brand-launch/website';
+import { publishedSiteUrl } from '@/lib/brand-launch/website';
 import { TrademarkTab, riskBadgeClass, riskText } from './trademark-tab';
 import { BrandDnaTab } from './brand-dna-tab';
 import { VisualIdentityTab } from './visual-identity-tab';
 import { MockupsTab } from './mockups-tab';
+import { WebsiteTab } from './website-tab';
+import { BrandBookTab } from './brand-book-tab';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -324,7 +330,7 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
             ))}
           </div>
           <p className="mt-2 text-xs text-white/50">
-            Nesta versão, estão ativas a geração de nomes, análise preliminar no INPI (dados abertos), Brand DNA, identidade visual em SVG/PNG e galeria de 8 mockups. Site por blocos, domínios e API chegam nas próximas etapas.
+            Todas as etapas de criação estão ativas: nomes, análise preliminar INPI (dados abertos), verificação de domínios (RDAP), Brand DNA, identidade visual SVG/PNG, 8 mockups, site por blocos e manual da marca.
           </p>
         </fieldset>
         {error && (
@@ -360,16 +366,17 @@ type Data = {
   brandDna: BrandDNA | null;
   visualIdentity: VisualIdentity | null;
   mockups: BrandMockup[];
+  website: WebsiteProject | null;
   inpiStatus: InpiDatasetStatus;
 };
-const LATER_TABS = ['Site', 'Manual da marca', 'Histórico', 'Configurações'];
+const LATER_TABS = ['Histórico', 'Configurações'];
 
 function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
   const get = useServerFn(getBrandRunFn);
   const exec = useServerFn(executeBrandRunFn);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'identity' | 'mockups'>('overview');
+  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'identity' | 'mockups' | 'website' | 'brandbook'>('overview');
   const executing = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -426,6 +433,7 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
   const approved = data.names.find((n) => n.approved);
   const active = data.run.status === 'queued' || data.run.status === 'running';
   const approvedTm = approved?.trademark;
+  const availDomain = approved?.domainChecks?.find((d) => d.status === 'available');
 
   return (
     <>
@@ -444,6 +452,8 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
             ['dna', 'DNA da marca'],
             ['identity', 'Identidade visual'],
             ['mockups', 'Mockups'],
+            ['website', 'Site'],
+            ['brandbook', 'Manual da marca'],
           ] as const
         ).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}
@@ -452,7 +462,7 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
           </button>
         ))}
         {LATER_TABS.map((l) => (
-          <span key={l} aria-disabled="true" title="Chega nas próximas etapas" className="cursor-not-allowed whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-white/30">
+          <span key={l} aria-disabled="true" title="Chega na Fase 6" className="cursor-not-allowed whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-white/30">
             {l}
           </span>
         ))}
@@ -473,14 +483,20 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
             }
           />
           <Info
-            title="Brand DNA & Identidade"
-            value={data.visualIdentity ? `Identidade v${data.visualIdentity.version} pronta` : data.brandDna ? `DNA v${data.brandDna.version} pronto` : 'Ainda não gerado'}
-            hint={data.visualIdentity ? '6 logos em SVG/PNG, paleta e tipografia.' : 'Disponível nas abas DNA e Identidade visual.'}
+            title="Domínio"
+            value={availDomain ? `${availDomain.domain} (disponível)` : approved?.domainChecks?.length ? 'Consultado — veja na aba Nomes' : 'Clique no nome para verificar'}
+            hint="Consulta RDAP em tempo real (Registro.br / Verisign)."
           />
           <Info
-            title="Mockups"
-            value={data.mockups?.length ? `${data.mockups.length} mockups gerados` : 'Ainda não gerados'}
-            hint={data.mockups?.length ? `${data.mockups.filter((m) => m.inKit).length} adicionados ao kit da marca.` : 'Disponível na aba Mockups.'}
+            title="Site da marca"
+            value={
+              data.website?.published
+                ? publishedSiteUrl(data.website.subdomain, data.website.customDomain)
+                : data.website
+                  ? `Rascunho v${data.website.version} pronto`
+                  : 'Ainda não gerado'
+            }
+            hint={data.website ? 'Edite os blocos, visualize em celular/desktop e publique na aba Site.' : 'Disponível na aba Site.'}
           />
           <p className="text-xs text-white/50 sm:col-span-2">{TRADEMARK_DISCLAIMER}</p>
         </div>
@@ -521,6 +537,24 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
           mockups={data.mockups ?? []}
           refresh={refresh}
           onError={setError}
+        />
+      )}
+      {tab === 'website' && (
+        <WebsiteTab
+          run={data.run}
+          dna={data.brandDna ?? null}
+          identity={data.visualIdentity ?? null}
+          mockups={data.mockups ?? []}
+          website={data.website ?? null}
+          refresh={refresh}
+          onError={setError}
+        />
+      )}
+      {tab === 'brandbook' && (
+        <BrandBookTab
+          dna={data.brandDna ?? null}
+          identity={data.visualIdentity ?? null}
+          mockups={data.mockups ?? []}
         />
       )}
     </>
@@ -587,6 +621,7 @@ function NamesTab({ data, refresh, onError }: { data: Data; refresh: () => Promi
   const update = useServerFn(updateNameOptionFn);
   const approve = useServerFn(approveNameFn);
   const regen = useServerFn(regenerateNamesFn);
+  const checkDomains = useServerFn(checkNameDomainsFn);
   const [busy, setBusy] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [focus, setFocus] = useState('');
@@ -648,7 +683,15 @@ function NamesTab({ data, refresh, onError }: { data: Data; refresh: () => Promi
           <li key={n.id} className={`${card} flex flex-col gap-3 p-4 ${n.approved ? 'ring-2 ring-[#E5484D]' : ''} ${n.hidden ? 'opacity-50' : ''}`}>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-xl font-semibold">{n.name}</h3>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  title="Clique para verificar domínios (.com.br e .com) deste nome"
+                  onClick={() => void act(`dom-${n.id}`, () => checkDomains({ data: { runId: data.run.id, nameId: n.id } }))}
+                  className="text-left text-xl font-semibold transition hover:text-[#F87171]"
+                >
+                  {n.name}
+                </button>
                 <p className="text-xs text-white/55">{n.pronunciation && <>Pronúncia: {n.pronunciation}</>}</p>
               </div>
               <div className="flex gap-1">
@@ -679,9 +722,52 @@ function NamesTab({ data, refresh, onError }: { data: Data; refresh: () => Promi
               <strong className="text-white/80">Riscos linguísticos:</strong>{' '}
               {n.linguisticRisks.length ? n.linguisticRisks.join('; ') : 'Nenhum identificado pela IA (não é garantia).'}
             </p>
-            {n.domainSuggestions.length > 0 && (
-              <p className="text-xs text-white/65"><strong className="text-white/80">Domínios sugeridos:</strong> {n.domainSuggestions.join(', ')} <span className="text-white/40">(disponibilidade não verificada)</span></p>
-            )}
+
+            {/* Domínios (RDAP em tempo real) */}
+            <div className="space-y-1.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-white/80">Domínios:</strong>
+                <button
+                  type="button"
+                  className={btnGhost}
+                  disabled={busy !== null}
+                  onClick={() => void act(`dom-${n.id}`, () => checkDomains({ data: { runId: data.run.id, nameId: n.id } }))}
+                >
+                  {busy === `dom-${n.id}` ? (
+                    <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Globe size={11} aria-hidden="true" />
+                  )}
+                  {n.domainChecks?.length ? 'Reverificar domínios' : 'Verificar domínios'}
+                </button>
+              </div>
+              {n.domainChecks && n.domainChecks.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {n.domainChecks.map((d) => (
+                    <span
+                      key={d.domain}
+                      title={`${d.source}${d.detail ? ` · ${d.detail}` : ''}`}
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                        d.status === 'available'
+                          ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                          : d.status === 'registered'
+                            ? 'border-red-400/35 bg-red-500/15 text-red-200'
+                            : 'border-white/15 bg-white/10 text-white/70'
+                      }`}
+                    >
+                      {d.domain} · {d.status === 'available' ? 'Disponível' : d.status === 'registered' ? 'Registrado' : 'Não verificado'}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                n.domainSuggestions.length > 0 && (
+                  <p className="text-white/55">
+                    Sugestões: {n.domainSuggestions.join(', ')} <span className="text-white/40">(clique no nome para consultar)</span>
+                  </p>
+                )
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center gap-2 text-xs text-white/60">
               <strong className="text-white/80">INPI:</strong>
               {n.trademark ? (

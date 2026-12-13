@@ -1,7 +1,9 @@
 import type { BrandDNA } from './brand-dna';
+import type { DomainCheckResult } from './domain-check';
 import type { BrandMockup } from './mockups';
 import type { NameTrademarkReport } from './trademark-search';
 import type { VisualIdentity } from './visual-identity';
+import type { WebsiteProject } from './website';
 import type {
   BrandBrief,
   BrandNameOption,
@@ -42,6 +44,7 @@ export interface BrandRepository {
     nameId: string,
     patch: Partial<Pick<BrandNameOption, 'favorite' | 'hidden'>>,
   ): Promise<BrandNameOption | null>;
+  saveDomainChecks(userId: string, runId: string, nameId: string, checks: DomainCheckResult[]): Promise<BrandNameOption | null>;
   approveName(userId: string, runId: string, nameId: string): Promise<BrandNameOption | null>;
   saveTrademarkReport(userId: string, runId: string, report: NameTrademarkReport): Promise<NameTrademarkReport | null>;
   listTrademarkReports(userId: string, runId: string): Promise<NameTrademarkReport[]>;
@@ -52,6 +55,8 @@ export interface BrandRepository {
   listMockups(userId: string, projectId: string): Promise<BrandMockup[]>;
   saveMockups(userId: string, projectId: string, items: BrandMockup[]): Promise<BrandMockup[]>;
   updateMockup(userId: string, projectId: string, mockup: BrandMockup): Promise<BrandMockup | null>;
+  getWebsite(userId: string, projectId: string): Promise<WebsiteProject | null>;
+  saveWebsite(userId: string, projectId: string, website: WebsiteProject): Promise<WebsiteProject | null>;
   deleteProject(userId: string, projectId: string): Promise<boolean>;
   audit(userId: string, event: string, entityId: string, meta?: Record<string, unknown>): Promise<void>;
 }
@@ -67,6 +72,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
   const brandDnas = new Map<string, BrandDNA>(); // keyed by projectId
   const identities = new Map<string, VisualIdentity>(); // keyed by projectId
   const mockupsMap = new Map<string, BrandMockup[]>(); // keyed by projectId
+  const websitesMap = new Map<string, WebsiteProject>(); // keyed by projectId
   const auditLog: Array<Record<string, unknown>> = [];
 
   const ownedRun = (userId: string, runId: string) => {
@@ -179,6 +185,13 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       Object.assign(n, patch);
       return structuredClone(n);
     },
+    async saveDomainChecks(userId, runId, nameId, checks) {
+      if (!ownedRun(userId, runId)) return null;
+      const n = names.get(nameId);
+      if (!n || n.runId !== runId) return null;
+      n.domainChecks = structuredClone(checks);
+      return structuredClone(n);
+    },
     async approveName(userId, runId, nameId) {
       const run = ownedRun(userId, runId);
       const n = names.get(nameId);
@@ -265,6 +278,19 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       p.updatedAt = now();
       return structuredClone(mockup);
     },
+    async getWebsite(userId, projectId) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return null;
+      const site = websitesMap.get(projectId);
+      return site ? structuredClone(site) : null;
+    },
+    async saveWebsite(userId, projectId, website) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return null;
+      websitesMap.set(projectId, structuredClone(website));
+      p.updatedAt = now();
+      return structuredClone(website);
+    },
     async deleteProject(userId, projectId) {
       const p = projects.get(projectId);
       if (!p || p.userId !== userId) return false;
@@ -278,6 +304,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       brandDnas.delete(projectId);
       identities.delete(projectId);
       mockupsMap.delete(projectId);
+      websitesMap.delete(projectId);
       projects.delete(projectId);
       return true;
     },

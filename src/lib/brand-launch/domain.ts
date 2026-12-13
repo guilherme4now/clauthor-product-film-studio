@@ -91,7 +91,7 @@ export const STEP_PHASE: Record<StepKey, number> = {
 };
 
 /** Highest phase implemented in this build. Raise as phases ship. */
-export const IMPLEMENTED_PHASE = 4;
+export const IMPLEMENTED_PHASE = 5;
 
 export const STEPS_REQUIRING_APPROVED_NAME = new Set<StepKey>(['dna', 'identity', 'mockups', 'website', 'launch']);
 
@@ -180,6 +180,14 @@ export type BrandNameOption = {
   scores: { differentiation: number; memorability: number; segmentFit: number };
   linguisticRisks: string[];
   domainSuggestions: string[];
+  /** Live RDAP domain availability checks (Registro.br / Verisign). */
+  domainChecks?: Array<{
+    domain: string;
+    status: 'available' | 'registered' | 'unknown';
+    source: string;
+    checkedAt: string;
+    detail?: string;
+  }>;
   /** Filled by the Trademark Search Service (Phase 2). */
   trademark: null | {
     baseLoaded: boolean;

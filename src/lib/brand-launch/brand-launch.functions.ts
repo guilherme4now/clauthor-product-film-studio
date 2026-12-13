@@ -5,20 +5,25 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { brandBriefSchema, nextRunnableStep, refineRequestSchema } from './domain';
 import {
+  checkDomainsForNameOption,
   executeBrandRun,
   generateBrandDnaForRun,
   generateMockupsForRun,
   generateNameBatch,
   generateVisualIdentityForRun,
+  generateWebsiteForRun,
+  publishWebsiteForRun,
   regenerateSingleMockupForRun,
   runTrademarkAnalysisForRun,
   toggleMockupInKitForRun,
+  updateWebsiteForRun,
 } from './pipeline.server';
 import { getBrandRepository } from './repository';
 import { aiBrandNameGenerator } from './name-generator.server';
 import { aiBrandDnaGenerator } from './brand-dna.server';
 import { trademarkSearchService } from './trademark-service.server';
 import { SYMBOL_STYLES } from './visual-identity';
+import { WEBSITE_THEMES, type WebsiteBlock } from './website';
 
 const idSchema = z.object({ id: z.string().uuid() });
 const deps = () => ({
@@ -74,8 +79,9 @@ export const getBrandRunFn = createServerFn({ method: 'POST' })
     const brandDna = await repo.getBrandDna(context.userId, run.projectId);
     const visualIdentity = await repo.getVisualIdentity(context.userId, run.projectId);
     const mockups = await repo.listMockups(context.userId, run.projectId);
+    const website = await repo.getWebsite(context.userId, run.projectId);
     const inpiStatus = trademarkSearchService.getDatasetStatus();
-    return { run, project, names, trademarkReports, brandDna, visualIdentity, mockups, inpiStatus };
+    return { run, project, names, trademarkReports, brandDna, visualIdentity, mockups, website, inpiStatus };
   });
 
 export const listBrandProjectsFn = createServerFn({ method: 'POST' })
@@ -246,6 +252,66 @@ export const toggleMockupInKitFn = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data, context }) => {
     return toggleMockupInKitForRun(getBrandRepository(), context.userId, data.runId, data.mockupId, data.inKit);
+  });
+
+/** Live RDAP domain check (.com.br, .com, etc.) when user clicks a brand name. */
+export const checkNameDomainsFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ runId: z.string().uuid(), nameId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return checkDomainsForNameOption(getBrandRepository(), context.userId, data.runId, data.nameId);
+  });
+
+/** Generates (or regenerates) the block-based website from Brand DNA + Visual Identity + Mockups. */
+export const generateWebsiteFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    idSchema.extend({ theme: z.enum(WEBSITE_THEMES).optional() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return generateWebsiteForRun(getBrandRepository(), context.userId, data.id, { theme: data.theme });
+  });
+
+/** Saves edited website blocks, theme, subdomain or custom domain. */
+export const updateWebsiteFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    idSchema
+      .extend({
+        theme: z.enum(WEBSITE_THEMES).optional(),
+        subdomain: z.string().trim().max(60).optional(),
+        customDomain: z.string().trim().max(120).optional(),
+        blocks: z.array(z.any()).max(20).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return updateWebsiteForRun(getBrandRepository(), context.userId, data.id, {
+      theme: data.theme,
+      subdomain: data.subdomain,
+      customDomain: data.customDomain,
+      blocks: data.blocks as WebsiteBlock[] | undefined,
+    });
+  });
+
+/** Publishes the website on <subdomain>.clauthor.site (and prepares custom domain). */
+export const publishWebsiteFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    idSchema
+      .extend({
+        subdomain: z.string().trim().max(60).optional(),
+        customDomain: z.string().trim().max(120).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return publishWebsiteForRun(getBrandRepository(), context.userId, data.id, {
+      subdomain: data.subdomain,
+      customDomain: data.customDomain,
+    });
   });
 
 export const deleteBrandProjectFn = createServerFn({ method: 'POST' })

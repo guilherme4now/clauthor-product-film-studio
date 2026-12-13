@@ -27,6 +27,16 @@ import {
   generateMockupGallery,
   type BrandMockup,
 } from './mockups';
+import { checkBrandDomains } from './domain-check.server';
+import type { DomainCheckResult } from './domain-check';
+import {
+  generateWebsiteFromBrand,
+  sanitizeSiteText,
+  sanitizeSubdomain,
+  type WebsiteBlock,
+  type WebsiteProject,
+  type WebsiteTheme,
+} from './website';
 
 const now = () => new Date().toISOString();
 
@@ -59,6 +69,7 @@ type Deps = {
   generator: BrandNameGenerator;
   dnaGenerator?: BrandDnaGenerator;
   trademarkService?: TrademarkSearchService;
+  domainChecker?: typeof checkBrandDomains;
 };
 
 export async function runTrademarkAnalysisForRun(
@@ -252,6 +263,133 @@ export async function toggleMockupInKitForRun(
   return saved;
 }
 
+export async function checkDomainsForNameOption(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  nameId: string,
+  checker: typeof checkBrandDomains = checkBrandDomains,
+): Promise<DomainCheckResult[]> {
+  const names = await repo.listNames(userId, runId);
+  const target = names.find((n) => n.id === nameId);
+  if (!target) throw new Error('Nome não encontrado.');
+  const results = await checker(target.name, target.domainSuggestions);
+  await repo.saveDomainChecks(userId, runId, nameId, results);
+  return results;
+}
+
+export async function generateWebsiteForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  opts: { theme?: WebsiteTheme } = {},
+): Promise<WebsiteProject> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const dna = await repo.getBrandDna(userId, run.projectId);
+  if (!dna) throw new Error('Gere o Brand DNA antes de montar o site.');
+  const identity =
+    (await repo.getVisualIdentity(userId, run.projectId)) ??
+    (await generateVisualIdentityForRun(repo, userId, runId));
+  const mockups = await repo.listMockups(userId, run.projectId);
+  const prev = await repo.getWebsite(userId, run.projectId);
+
+  await repo.updateStep(userId, runId, 'website', { status: 'processing', startedAt: now(), error: undefined });
+  try {
+    const site = generateWebsiteFromBrand(dna, identity, mockups, {
+      theme: opts.theme ?? prev?.theme,
+      prevVersion: prev?.version ?? 0,
+      subdomain: prev?.subdomain,
+      customDomain: prev?.customDomain,
+    });
+    const saved = await repo.saveWebsite(userId, run.projectId, site);
+    if (!saved) throw new Error('Não foi possível salvar o site.');
+    await repo.updateStep(userId, runId, 'website', {
+      status: 'completed',
+      message: `Site v${saved.version} montado (${saved.blocks.filter((b) => b.enabled).length} blocos ativos).`,
+      finishedAt: now(),
+    });
+    await repo.audit(userId, 'brand.website.generated', run.projectId, { version: saved.version, theme: saved.theme });
+    return saved;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Erro ao montar o site.';
+    await repo.updateStep(userId, runId, 'website', { status: 'failed', error: message, finishedAt: now() });
+    throw e;
+  }
+}
+
+export async function updateWebsiteForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  patch: {
+    theme?: WebsiteTheme;
+    subdomain?: string;
+    customDomain?: string;
+    blocks?: WebsiteBlock[];
+  },
+): Promise<WebsiteProject> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const current = await repo.getWebsite(userId, run.projectId);
+  if (!current) throw new Error('Gere o site antes de editar.');
+
+  const sanitizedBlocks = patch.blocks
+    ? patch.blocks.map((b) => ({
+        ...b,
+        eyebrow: b.eyebrow !== undefined ? sanitizeSiteText(b.eyebrow, 80) : undefined,
+        title: b.title !== undefined ? sanitizeSiteText(b.title, 160) : undefined,
+        subtitle: b.subtitle !== undefined ? sanitizeSiteText(b.subtitle, 320) : undefined,
+        ctaLabel: b.ctaLabel !== undefined ? sanitizeSiteText(b.ctaLabel, 60) : undefined,
+        body: b.body !== undefined ? sanitizeSiteText(b.body, 800) : undefined,
+        whatsappNumber: b.whatsappNumber !== undefined ? b.whatsappNumber.replace(/[^0-9+\-\s()]/g, '').slice(0, 24) : undefined,
+        contactEmail: b.contactEmail !== undefined ? sanitizeSiteText(b.contactEmail, 120) : undefined,
+      }))
+    : current.blocks;
+
+  const updated: WebsiteProject = {
+    ...current,
+    theme: patch.theme ?? current.theme,
+    subdomain: patch.subdomain !== undefined ? sanitizeSubdomain(patch.subdomain) : current.subdomain,
+    customDomain: patch.customDomain !== undefined ? sanitizeSiteText(patch.customDomain, 120) : current.customDomain,
+    blocks: sanitizedBlocks,
+    updatedAt: now(),
+  };
+  const saved = await repo.saveWebsite(userId, run.projectId, updated);
+  if (!saved) throw new Error('Não foi possível salvar as alterações do site.');
+  return saved;
+}
+
+export async function publishWebsiteForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  opts: { subdomain?: string; customDomain?: string } = {},
+): Promise<WebsiteProject> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const current = await repo.getWebsite(userId, run.projectId);
+  if (!current) throw new Error('Gere o site antes de publicar.');
+
+  const published: WebsiteProject = {
+    ...current,
+    subdomain: opts.subdomain ? sanitizeSubdomain(opts.subdomain) : current.subdomain,
+    customDomain: opts.customDomain !== undefined ? sanitizeSiteText(opts.customDomain, 120) : current.customDomain,
+    published: true,
+    publishedAt: now(),
+    updatedAt: now(),
+  };
+  const saved = await repo.saveWebsite(userId, run.projectId, published);
+  if (!saved) throw new Error('Não foi possível publicar o site.');
+  await repo.updateStep(userId, runId, 'launch', {
+    status: 'completed',
+    message: `Publicado em ${saved.subdomain}.clauthor.site`,
+    finishedAt: now(),
+  });
+  await repo.audit(userId, 'brand.website.published', run.projectId, { subdomain: saved.subdomain });
+  return saved;
+}
+
 async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
   const { repo, generator } = deps;
   const u = run.userId;
@@ -297,6 +435,24 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
       await runTrademarkAnalysisForRun(repo, u, run.id, { trademarkService: deps.trademarkService });
       return;
     }
+    case 'domains': {
+      const names = await repo.listNames(u, run.id);
+      const checker = deps.domainChecker ?? checkBrandDomains;
+      // Check first 3 names during initial pipeline so it stays fast; user can click any name to check on demand.
+      const sample = names.slice(0, 3);
+      await Promise.all(
+        sample.map(async (n) => {
+          const results = await checker(n.name, n.domainSuggestions);
+          await repo.saveDomainChecks(u, run.id, n.id, results);
+        }),
+      );
+      await repo.updateStep(u, run.id, key, {
+        status: 'completed',
+        message: `Domínios verificados via RDAP para ${sample.length} nomes iniciais (clique em qualquer nome para consultar os demais).`,
+        finishedAt: now(),
+      });
+      return;
+    }
     case 'dna': {
       await generateBrandDnaForRun(deps, u, run.id);
       return;
@@ -309,8 +465,19 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
       await generateMockupsForRun(repo, u, run.id);
       return;
     }
+    case 'website': {
+      await generateWebsiteForRun(repo, u, run.id);
+      return;
+    }
+    case 'launch': {
+      await repo.updateStep(u, run.id, key, {
+        status: 'completed',
+        message: 'Marca pronta para revisão final e publicação.',
+        finishedAt: now(),
+      });
+      return;
+    }
     default:
-      // Steps of later phases are created as `skipped`; reaching here would be a bug.
       throw new Error(`Etapa "${STEP_LABELS[key]}" ainda não está disponível.`);
   }
 }

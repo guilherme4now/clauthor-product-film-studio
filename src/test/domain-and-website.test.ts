@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { buildCandidateDomains, isValidDomain, rdapUrlForDomain } from '@/lib/brand-launch/domain-check';
+import { checkSingleDomain } from '@/lib/brand-launch/domain-check.server';
+import { normalizeBrandDNA } from '@/lib/brand-launch/brand-dna';
+import { generateVisualIdentity } from '@/lib/brand-launch/visual-identity';
+import { generateMockupGallery } from '@/lib/brand-launch/mockups';
+import {
+  exportWebsiteHtml,
+  generateWebsiteFromBrand,
+  publishedSiteUrl,
+  sanitizeSiteText,
+  sanitizeSubdomain,
+} from '@/lib/brand-launch/website';
+import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';
+import { brandBriefSchema } from '@/lib/brand-launch/domain';
+import {
+  generateWebsiteForRun,
+  publishWebsiteForRun,
+  updateWebsiteForRun,
+} from '@/lib/brand-launch/pipeline.server';
+
+const dna = normalizeBrandDNA(
+  {
+    name: 'Veloce Fit',
+    category: 'Moda Fitness',
+    description: 'Roupas esportivas femininas premium.',
+    slogan: 'Força e leveza',
+    valueProposition: 'Tecido inteligente com modelagem editorial.',
+    shortManifesto: 'Criada para mulheres que treinam com propósito.',
+    colorPalette: [
+      { name: 'Preto', hex: '#141418', role: 'primary' },
+      { name: 'Off-white', hex: '#F5F4F0', role: 'secondary' },
+      { name: 'Coral', hex: '#E5484D', role: 'accent' },
+      { name: 'Cinza', hex: '#71717A', role: 'neutral' },
+    ],
+    typography: { headings: 'Plus Jakarta Sans', body: 'Inter', notes: 'Limpa' },
+  },
+  { name: 'Veloce Fit', brief: 'Roupas fitness' },
+)!;
+
+describe('RDAP domain availability checker', () => {
+  it('builds valid candidates and maps .br / .com to official RDAP endpoints', () => {
+    expect(buildCandidateDomains('Veloce Fit', ['velocefit.com.br', 'veloce.shop'])).toEqual([
+      'velocefit.com.br',
+      'velocefit.com',
+      'veloce.shop',
+    ]);
+    expect(isValidDomain('velocefit.com.br')).toBe(true);
+    expect(isValidDomain('http://evil.com/path')).toBe(false);
+    expect(rdapUrlForDomain('velocefit.com.br')?.source).toBe('Registro.br RDAP');
+    expect(rdapUrlForDomain('velocefit.com')?.source).toBe('Verisign RDAP (.com)');
+  });
+
+  it('interprets 404 as available, 200 as registered, and network error as unknown (never fakes)', async () => {
+    const fake404 = (async () => new Response(null, { status: 404 })) as unknown as typeof fetch;
+    const fake200 = (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch;
+    const fakeErr = (async () => {
+      throw new Error('network down');
+    }) as unknown as typeof fetch;
+
+    expect((await checkSingleDomain('velocefit.com.br', fake404)).status).toBe('available');
+    expect((await checkSingleDomain('google.com.br', fake200)).status).toBe('registered');
+    expect((await checkSingleDomain('velocefit.com.br', fakeErr)).status).toBe('unknown');
+  });
+});
+
+describe('block-based website generator & publisher (Phase 5)', () => {
+  it('builds structured blocks, sanitizes markup, and exports standalone HTML', () => {
+    const id = generateVisualIdentity(dna);
+    const mockups = generateMockupGallery(dna, id);
+    const site = generateWebsiteFromBrand(dna, id, mockups, { theme: 'dark_luxury' });
+
+    expect(site.blocks.map((b) => b.kind)).toEqual([
+      'hero',
+      'about',
+      'benefits',
+      'products',
+      'differentials',
+      'gallery',
+      'testimonials',
+      'faq',
+      'contact',
+      'footer',
+    ]);
+    expect(sanitizeSiteText('<script>alert(1)</script>Olá')).toBe('alert(1) Olá');
+    expect(sanitizeSubdomain('Veloce Fit!')).toBe('veloce-fit');
+    expect(publishedSiteUrl('veloce-fit')).toBe('https://veloce-fit.clauthor.site');
+
+    const html = exportWebsiteHtml(site, id);
+    expect(html).toContain('<!doctype html>');
+    expect(html).toContain('Veloce Fit');
+  });
+
+  it('persists, updates with sanitization, and publishes website in repository', async () => {
+    const repo = createMemoryBrandRepository();
+    const brief = brandBriefSchema.parse({ brief: 'Marca de roupas fitness femininas premium' });
+    const { project, run } = await repo.createProjectAndRun('u1', brief);
+    await repo.saveBrandDna('u1', project.id, dna);
+
+    const created = await generateWebsiteForRun(repo, 'u1', run.id);
+    expect(created.published).toBe(false);
+
+    const updated = await updateWebsiteForRun(repo, 'u1', run.id, {
+      theme: 'modern_bold',
+      blocks: created.blocks.map((b) => (b.kind === 'hero' ? { ...b, title: '<b>Novo Título</b>' } : b)),
+    });
+    expect(updated.theme).toBe('modern_bold');
+    expect(updated.blocks[0].title).toBe('Novo Título');
+
+    const published = await publishWebsiteForRun(repo, 'u1', run.id, { subdomain: 'veloce-fit' });
+    expect(published.published).toBe(true);
+    expect(published.publishedAt).toBeTruthy();
+    expect(await repo.getWebsite('u2', project.id)).toBeNull();
+  });
+});
