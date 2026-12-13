@@ -5,9 +5,42 @@ import {
   type GlobalPlanSpec,
   type SingleAlbumOffer,
 } from './pricing-catalog';
+import {
+  ECOSYSTEM_ADDON_PACKS,
+  resolveMpStoreItem,
+  type MpStoreGrant,
+  type MpStoreItem,
+} from './mp-store-catalog';
 
 export type PlanBillingType = 'subscription' | 'one_time' | 'custom_enterprise';
 export type PlanVisibilityStatus = 'active' | 'coming_soon' | 'hidden';
+export type PaymentGatewayId = 'mercado_pago' | 'stripe';
+export type PaymentMethodOption = 'pix' | 'card';
+
+export interface DynamicPaymentConfig {
+  officialGateway: PaymentGatewayId;
+  pixEnabled: boolean;
+  cardEnabled: boolean;
+  subscriptionEnabled: boolean;
+  stripeFallbackEnabled: boolean;
+  statementDescriptor: string;
+}
+
+export interface DynamicEcosystemAddon {
+  id: string;
+  label: string;
+  description: string;
+  priceBrl: number;
+  tokens: number;
+  credits: number;
+  billingCycle: 'monthly' | 'one_time';
+  active: boolean;
+  badge?: string;
+  paymentGateway: PaymentGatewayId;
+  allowedMethods: PaymentMethodOption[];
+  isBuiltIn?: boolean;
+  sortOrder: number;
+}
 
 export interface DynamicPlanSpec {
   id: string;
@@ -29,6 +62,8 @@ export interface DynamicPlanSpec {
   badge?: string;
   ctaLabel?: string;
   ctaUrl?: string;
+  paymentGateway?: PaymentGatewayId;
+  allowedMethods?: PaymentMethodOption[];
   stripeMonthlyPriceId?: string;
   stripeAnnualPriceId?: string;
   features: string[];
@@ -51,11 +86,60 @@ export interface DynamicSingleAlbumOffer {
 export interface DynamicPricingCatalog {
   version: number;
   updatedAt: string;
+  paymentConfig: DynamicPaymentConfig;
   singleAlbumOffer: DynamicSingleAlbumOffer;
   plans: DynamicPlanSpec[];
+  ecosystemAddons: DynamicEcosystemAddon[];
 }
 
 const CATALOG_PATH = 'system/billing/plans-catalog.json';
+
+export const DEFAULT_PAYMENT_CONFIG: DynamicPaymentConfig = {
+  officialGateway: 'mercado_pago',
+  pixEnabled: true,
+  cardEnabled: true,
+  subscriptionEnabled: true,
+  stripeFallbackEnabled: false,
+  statementDescriptor: 'CLAUTHOR',
+};
+
+const ADDON_DESCRIPTIONS: Record<string, { description: string; badge?: string }> = {
+  'site-publish-49': {
+    description: 'Site no ar em subdomínio + domínio próprio (DNS/SSL) + CRM de leads capturados.',
+    badge: 'Mais vendido',
+  },
+  'crm-funnel': {
+    description: 'CRM Kanban completo + captura automática de leads do site + alertas no WhatsApp.',
+  },
+  'prospecting-wa': {
+    description: 'Prospecção ativa + atendimento e follow-up automatizado com IA no WhatsApp.',
+  },
+  'erp-finance': {
+    description: 'Mini-ERP com fluxo de caixa, contas a pagar/receber e baixa automática do CRM.',
+  },
+  'ecosystem-combo': {
+    description: 'Todos os módulos liberados (Site + CRM + Prospecção + ERP) + 1,5M tokens + 3 vídeos.',
+    badge: 'Melhor custo-benefício',
+  },
+};
+
+export function buildDefaultEcosystemAddons(): DynamicEcosystemAddon[] {
+  return ECOSYSTEM_ADDON_PACKS.map((pack, idx) => ({
+    id: pack.id,
+    label: pack.label,
+    description: ADDON_DESCRIPTIONS[pack.id]?.description ?? pack.label,
+    priceBrl: pack.priceBrl,
+    tokens: pack.tokens,
+    credits: pack.credits,
+    billingCycle: 'monthly',
+    active: true,
+    badge: ADDON_DESCRIPTIONS[pack.id]?.badge,
+    paymentGateway: 'mercado_pago',
+    allowedMethods: ['pix', 'card'],
+    isBuiltIn: true,
+    sortOrder: (idx + 1) * 10,
+  }));
+}
 
 function toDynamicPlan(plan: GlobalPlanSpec, idx: number): DynamicPlanSpec {
   return {
@@ -74,6 +158,8 @@ function toDynamicPlan(plan: GlobalPlanSpec, idx: number): DynamicPlanSpec {
     highlighted: plan.highlighted,
     status: 'active',
     badge: plan.highlighted ? 'Mais escolhido' : undefined,
+    paymentGateway: 'mercado_pago',
+    allowedMethods: ['pix', 'card'],
     features: [...plan.features],
     studioFeatures: [...plan.studioFeatures],
     isBuiltIn: true,
@@ -83,8 +169,9 @@ function toDynamicPlan(plan: GlobalPlanSpec, idx: number): DynamicPlanSpec {
 
 export function buildDefaultPricingCatalog(): DynamicPricingCatalog {
   return {
-    version: 1,
+    version: 2,
     updatedAt: new Date().toISOString(),
+    paymentConfig: { ...DEFAULT_PAYMENT_CONFIG },
     singleAlbumOffer: {
       id: SINGLE_ALBUM_OFFER.id,
       postsCount: SINGLE_ALBUM_OFFER.postsCount,
@@ -96,6 +183,7 @@ export function buildDefaultPricingCatalog(): DynamicPricingCatalog {
       ctaLabel: SINGLE_ALBUM_OFFER.ctaLabel,
     },
     plans: GLOBAL_PLANS.map(toDynamicPlan),
+    ecosystemAddons: buildDefaultEcosystemAddons(),
   };
 }
 
@@ -155,14 +243,35 @@ export async function readDynamicPricingCatalog(): Promise<DynamicPricingCatalog
     if (!parsed || !Array.isArray(parsed.plans) || parsed.plans.length === 0) {
       return defaults;
     }
+
+    // Merge built-in ecosystem add-ons if the stored JSON predates them
+    const storedAddons = Array.isArray(parsed.ecosystemAddons) ? parsed.ecosystemAddons : [];
+    const mergedAddons: DynamicEcosystemAddon[] = [...storedAddons];
+    for (const defAddon of defaults.ecosystemAddons) {
+      if (!mergedAddons.some((a) => a.id === defAddon.id)) {
+        mergedAddons.push(defAddon);
+      }
+    }
+
     const resolved: DynamicPricingCatalog = {
-      version: parsed.version ?? 1,
+      version: Math.max(parsed.version ?? 1, 2),
       updatedAt: parsed.updatedAt ?? defaults.updatedAt,
+      paymentConfig: {
+        ...DEFAULT_PAYMENT_CONFIG,
+        ...(parsed.paymentConfig ?? {}),
+      },
       singleAlbumOffer: {
         ...defaults.singleAlbumOffer,
         ...(parsed.singleAlbumOffer ?? {}),
       },
-      plans: [...parsed.plans].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
+      plans: [...parsed.plans]
+        .map((p) => ({
+          ...p,
+          paymentGateway: p.paymentGateway ?? 'mercado_pago',
+          allowedMethods: p.allowedMethods?.length ? p.allowedMethods : (['pix', 'card'] as PaymentMethodOption[]),
+        }))
+        .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
+      ecosystemAddons: mergedAddons.sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
     };
     pricingCatalogCache = { catalog: resolved, expiresAt: Date.now() + PRICING_CACHE_TTL_MS };
     return resolved;
@@ -174,8 +283,10 @@ export async function readDynamicPricingCatalog(): Promise<DynamicPricingCatalog
 async function writeDynamicPricingCatalog(catalog: DynamicPricingCatalog): Promise<DynamicPricingCatalog> {
   const next: DynamicPricingCatalog = {
     ...catalog,
+    version: 2,
     updatedAt: new Date().toISOString(),
     plans: [...catalog.plans].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
+    ecosystemAddons: [...catalog.ecosystemAddons].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
   };
   await storageProvider.writeJson(CATALOG_PATH, next);
   pricingCatalogCache = { catalog: next, expiresAt: Date.now() + PRICING_CACHE_TTL_MS };
@@ -290,3 +401,122 @@ export async function updateDynamicSingleAlbumOffer(
 
   return writeDynamicPricingCatalog(catalog);
 }
+
+export async function upsertDynamicEcosystemAddon(
+  addon: DynamicEcosystemAddon,
+): Promise<DynamicPricingCatalog> {
+  const catalog = await readDynamicPricingCatalog();
+  const normalizedId = addon.id
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!normalizedId) throw new Error('ID do plano/add-on inválido.');
+
+  const idx = catalog.ecosystemAddons.findIndex((a) => a.id === normalizedId);
+  const methods: PaymentMethodOption[] =
+    addon.allowedMethods && addon.allowedMethods.length > 0 ? addon.allowedMethods : ['pix', 'card'];
+
+  const sanitized: DynamicEcosystemAddon = {
+    ...addon,
+    id: normalizedId,
+    label: addon.label.trim(),
+    description: (addon.description || addon.label).trim(),
+    priceBrl: Math.max(1, Number(addon.priceBrl) || 49),
+    tokens: Math.max(0, Math.round(Number(addon.tokens) || 0)),
+    credits: Math.max(0, Math.round(Number(addon.credits) || 0)),
+    billingCycle: addon.billingCycle === 'one_time' ? 'one_time' : 'monthly',
+    active: addon.active !== false,
+    badge: addon.badge?.trim() || undefined,
+    paymentGateway: addon.paymentGateway === 'stripe' ? 'stripe' : 'mercado_pago',
+    allowedMethods: methods,
+    isBuiltIn: idx >= 0 ? catalog.ecosystemAddons[idx]!.isBuiltIn : false,
+    sortOrder: Number.isFinite(addon.sortOrder)
+      ? addon.sortOrder
+      : (catalog.ecosystemAddons.length + 1) * 10,
+  };
+
+  if (idx >= 0) {
+    catalog.ecosystemAddons[idx] = sanitized;
+  } else {
+    catalog.ecosystemAddons.push(sanitized);
+  }
+
+  return writeDynamicPricingCatalog(catalog);
+}
+
+export async function deleteDynamicEcosystemAddon(addonId: string): Promise<DynamicPricingCatalog> {
+  const catalog = await readDynamicPricingCatalog();
+  const target = catalog.ecosystemAddons.find((a) => a.id === addonId);
+  if (!target) return catalog;
+  if (target.isBuiltIn) {
+    target.active = false;
+  } else {
+    catalog.ecosystemAddons = catalog.ecosystemAddons.filter((a) => a.id !== addonId);
+  }
+  return writeDynamicPricingCatalog(catalog);
+}
+
+export async function updateDynamicPaymentConfig(
+  patch: Partial<DynamicPaymentConfig>,
+): Promise<DynamicPricingCatalog> {
+  const catalog = await readDynamicPricingCatalog();
+  catalog.paymentConfig = {
+    ...DEFAULT_PAYMENT_CONFIG,
+    ...catalog.paymentConfig,
+    ...patch,
+    officialGateway: patch.officialGateway === 'stripe' ? 'stripe' : 'mercado_pago',
+    statementDescriptor: (patch.statementDescriptor ?? catalog.paymentConfig.statementDescriptor ?? 'CLAUTHOR')
+      .trim()
+      .toUpperCase()
+      .slice(0, 16) || 'CLAUTHOR',
+  };
+  return writeDynamicPricingCatalog(catalog);
+}
+
+/**
+ * Resolves a Mercado Pago Store item using live Admin prices/grants from DynamicPricingCatalog,
+ * falling back cleanly to the static catalog. Prices are ALWAYS resolved server-side.
+ */
+export async function resolveDynamicMpStoreItem(item: MpStoreItem): Promise<MpStoreGrant | null> {
+  const catalog = await readDynamicPricingCatalog();
+
+  if (item.kind === 'ecosystem_addon') {
+    const dyn = catalog.ecosystemAddons.find((a) => a.id === item.packId);
+    if (dyn) {
+      if (!dyn.active) return null;
+      return {
+        kind: 'ecosystem_addon',
+        ref: dyn.id,
+        title: `Clauthor · ${dyn.label}`,
+        amountBrl: dyn.priceBrl,
+        tokens: dyn.tokens,
+        credits: dyn.credits,
+      };
+    }
+    return resolveMpStoreItem(item);
+  }
+
+  if (item.kind === 'plan') {
+    const dynPlan = catalog.plans.find((p) => p.id === item.planId);
+    if (dynPlan && (item.interval === 'month' || item.interval === 'year')) {
+      const amountBrl =
+        item.interval === 'year' ? dynPlan.annualPriceBrl * 12 : dynPlan.monthlyPriceBrl;
+      if (amountBrl <= 0) return null;
+      return {
+        kind: 'plan',
+        ref: `${dynPlan.id}:${item.interval}`,
+        title: `Clauthor · Plano ${dynPlan.name} (${item.interval === 'year' ? 'Anual' : 'Mensal'})`,
+        amountBrl,
+        tokens: dynPlan.tokensLimit,
+        credits: dynPlan.creditsIncluded,
+        planId: dynPlan.id,
+        interval: item.interval,
+      };
+    }
+    return resolveMpStoreItem(item);
+  }
+
+  return resolveMpStoreItem(item);
+}
+

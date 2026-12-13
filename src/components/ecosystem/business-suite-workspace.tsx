@@ -27,8 +27,8 @@ import {
   updateCrmLeadFn,
 } from '@/lib/ecosystem/suite.functions';
 import type { CrmLead, CrmStage, ErpTransaction } from '@/lib/ecosystem/suite.server';
-import { ECOSYSTEM_ADDON_PACKS, type EcosystemAddonPack } from '@/lib/billing/mp-store-catalog';
 import { startMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
+import { useLiveAddons } from '@/lib/billing/use-live-addons';
 
 type SuiteSnapshot = {
   leads: CrmLead[];
@@ -179,15 +179,17 @@ export function BusinessSuiteWorkspace() {
     }
   };
 
-  const handleBuyUpgrade = async (pack: EcosystemAddonPack) => {
+  const { addons: liveAddons, paymentConfig } = useLiveAddons();
+
+  const handleBuyUpgrade = async (packId: string, method: 'pix' | 'checkout' = 'pix') => {
     setBusy(true);
     setError('');
     setPixResult(null);
     try {
       const res = await startMp({
         data: {
-          item: { kind: 'ecosystem_addon', packId: pack.id },
-          method: 'pix',
+          item: { kind: 'ecosystem_addon', packId },
+          method,
           returnOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
         },
       });
@@ -206,7 +208,7 @@ export function BusinessSuiteWorkspace() {
         qrCodeBase64: res.qrCodeBase64,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao gerar Pix do upgrade.');
+      setError(e instanceof Error ? e.message : 'Erro ao iniciar pagamento no Mercado Pago.');
     } finally {
       setBusy(false);
     }
@@ -575,8 +577,10 @@ export function BusinessSuiteWorkspace() {
       {tab === 'upgrades' && (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {ECOSYSTEM_ADDON_PACKS.map((pack) => {
+            {liveAddons.filter((p) => p.active).map((pack) => {
               const isCombo = pack.id === 'ecosystem-combo';
+              const canPix = paymentConfig.pixEnabled && pack.allowedMethods.includes('pix');
+              const canCard = paymentConfig.cardEnabled && pack.allowedMethods.includes('card');
               return (
                 <div
                   key={pack.id}
@@ -587,34 +591,50 @@ export function BusinessSuiteWorkspace() {
                   }`}
                 >
                   <div>
-                    {isCombo && (
+                    {(pack.badge || isCombo) && (
                       <span className="mb-2 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#0A0A0C]">
-                        <Layers size={10} /> Melhor custo-benefício
+                        <Layers size={10} /> {pack.badge || 'Melhor custo-benefício'}
                       </span>
                     )}
                     <strong className="block text-sm font-semibold text-white">{pack.label}</strong>
                     <p className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-white">
                       {brl(pack.priceBrl)}
-                      <span className="text-xs font-normal text-white/45">/mês</span>
+                      <span className="text-xs font-normal text-white/45">
+                        {pack.billingCycle === 'monthly' ? '/mês' : ' único'}
+                      </span>
                     </p>
                     <p className="mt-2 text-[11.5px] text-white/55">
-                      Inclui {(pack.tokens / 1000).toLocaleString('pt-BR')}k tokens de IA
+                      {pack.description || `Inclui ${(pack.tokens / 1000).toLocaleString('pt-BR')}k tokens de IA`}
                       {pack.credits > 0 ? ` + ${pack.credits} créditos de vídeo` : ''}.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleBuyUpgrade(pack)}
-                    className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-40 ${
-                      isCombo
-                        ? 'bg-white text-[#0A0A0C] hover:bg-white/90'
-                        : 'bg-white/[0.08] text-white ring-1 ring-white/15 hover:bg-white/15'
-                    }`}
-                  >
-                    {busy ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={13} />}
-                    Ativar com Pix
-                  </button>
+                  <div className="mt-4 flex flex-col gap-1.5">
+                    {canPix && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleBuyUpgrade(pack.id, 'pix')}
+                        className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-40 ${
+                          isCombo
+                            ? 'bg-white text-[#0A0A0C] hover:bg-white/90'
+                            : 'bg-white/[0.08] text-white ring-1 ring-white/15 hover:bg-white/15'
+                        }`}
+                      >
+                        {busy ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                        Ativar com Pix (MP)
+                      </button>
+                    )}
+                    {canCard && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleBuyUpgrade(pack.id, 'checkout')}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#009ee3]/15 px-4 py-1.5 text-[11.5px] font-semibold text-sky-200 ring-1 ring-[#009ee3]/35 hover:bg-[#009ee3]/25 disabled:opacity-40"
+                      >
+                        Pagar no Cartão (MP)
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

@@ -4,9 +4,9 @@ import { normalizeMercadoPagoStatus, upsertPaymentLedgerRecord } from '@/lib/bil
 import {
   isMpPaymentValidFor,
   parseMpStoreReference,
-  resolveMpStoreItem,
   type MpStoreGrant,
 } from './mp-store-catalog';
+import { resolveDynamicMpStoreItem } from './plans-store.server';
 
 export async function resolveMpAccessToken(): Promise<string> {
   const env = process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim() || process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
@@ -65,20 +65,41 @@ async function applyGrant(userId: string, grant: MpStoreGrant, event: string, de
       ? { tokens_limit: tokensLimit + grant.tokens }
       : grant.kind === 'credit_pack'
         ? { credits: credits + grant.credits }
-        : {
-            plan: grant.planId,
-            tokens_limit: Math.max(tokensLimit, grant.tokens),
-            credits: credits + grant.credits,
-            subscription_status: 'active',
-            payment_provider: provider,
-            cycle_started_at: new Date().toISOString(),
-          };
+        : grant.kind === 'ecosystem_addon'
+          ? {
+              tokens_limit: tokensLimit + grant.tokens,
+              credits: credits + grant.credits,
+            }
+          : {
+              plan: grant.planId,
+              tokens_limit: Math.max(tokensLimit, grant.tokens),
+              credits: credits + grant.credits,
+              subscription_status: 'active',
+              payment_provider: provider,
+              cycle_started_at: new Date().toISOString(),
+            };
   const { error } = await admin.from('company_profiles').update(update).eq('id', userId);
   if (error) {
     await admin.from('subscription_events').delete().eq('event', event).eq('detail', detail);
     throw new Error('credit_failed');
   }
   invalidateSubscriptionStatusCache(userId);
+  if (grant.kind === 'ecosystem_addon') {
+    await admin
+      .from('user_addons')
+      .upsert(
+        {
+          user_id: userId,
+          addon_id: grant.ref,
+          status: 'active',
+          payment_provider: provider,
+          external_reference: detail,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id,addon_id' },
+      )
+      .then(() => undefined, () => undefined);
+  }
   if (grant.kind === 'plan') {
     await admin.from('subscription_events').insert({
       profile_id: userId,
@@ -90,7 +111,7 @@ async function applyGrant(userId: string, grant: MpStoreGrant, event: string, de
   return { credited: true, duplicate: false };
 }
 
-/** Confirms a one-off Mercado Pago payment (Pix or Checkout Pro) for tokens, credits or a plan period. */
+/** Confirms a one-off Mercado Pago payment (Pix or Checkout Pro) for tokens, credits, add-ons or a plan period. */
 export async function confirmMpStorePayment(paymentId: string, expectedUserId?: string) {
   if (!/^\d+$/.test(paymentId)) return { handled: false as const };
   const token = await resolveMpAccessToken();
@@ -100,7 +121,7 @@ export async function confirmMpStorePayment(paymentId: string, expectedUserId?: 
   const parsed = parseMpStoreReference(payment.external_reference);
   if (!parsed) return { handled: false as const };
   if (expectedUserId && parsed.userId !== expectedUserId) return { handled: true as const, status: 'forbidden' };
-  const grant = resolveMpStoreItem(parsed.item);
+  const grant = await resolveDynamicMpStoreItem(parsed.item);
   if (!grant) return { handled: true as const, status: 'invalid' };
 
   await upsertPaymentLedgerRecord({
@@ -118,7 +139,14 @@ export async function confirmMpStorePayment(paymentId: string, expectedUserId?: 
   }).catch(() => undefined);
 
   if (!isMpPaymentValidFor(payment, grant)) return { handled: true as const, status: payment.status ?? 'unknown', grant };
-  const event = grant.kind === 'token_pack' ? 'mp_token_purchase' : grant.kind === 'credit_pack' ? 'mp_credit_purchase' : 'mp_plan_pix';
+  const event =
+    grant.kind === 'token_pack'
+      ? 'mp_token_purchase'
+      : grant.kind === 'credit_pack'
+        ? 'mp_credit_purchase'
+        : grant.kind === 'ecosystem_addon'
+          ? 'mp_addon_purchase'
+          : 'mp_plan_pix';
   const res = await applyGrant(parsed.userId, grant, event, `mp:${paymentId}`, 'mercadopago');
   return { handled: true as const, status: 'approved', grant, credited: res.credited };
 }
@@ -144,7 +172,7 @@ export async function syncMpStoreSubscription(preapprovalId: string, expectedUse
   const parsed = parseMpStoreReference(pre.external_reference);
   if (!parsed || parsed.item.kind !== 'plan') return { handled: false as const };
   if (expectedUserId && parsed.userId !== expectedUserId) return { handled: true as const, status: 'forbidden' };
-  const grant = resolveMpStoreItem(parsed.item);
+  const grant = await resolveDynamicMpStoreItem(parsed.item);
   if (!grant) return { handled: true as const, status: 'invalid' };
 
   if (pre.status === 'authorized') {

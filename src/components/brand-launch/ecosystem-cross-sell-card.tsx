@@ -1,10 +1,12 @@
 import { ChevronRight, Layers, MessageSquare, Sparkles, TrendingUp } from 'lucide-react';
+import { useLiveAddons } from '@/lib/billing/use-live-addons';
 
 type EcosystemUpgrade = {
   id: string;
+  addonId: string;
   icon: typeof TrendingUp;
   title: string;
-  price: string;
+  fallbackPrice: number;
   tagline: string;
   engine: string;
   cta: string;
@@ -13,27 +15,30 @@ type EcosystemUpgrade = {
 const UPGRADES: EcosystemUpgrade[] = [
   {
     id: 'crm_funnel',
+    addonId: 'crm-funnel',
     icon: TrendingUp,
     title: 'CRM & Funil de Vendas',
-    price: 'R$ 49/mês',
+    fallbackPrice: 49,
     tagline: 'Leads do seu site caem direto no Kanban e geram propostas em 1 clique.',
     engine: 'Twenty CRM · 58k ⭐',
     cta: 'Ativar Funil',
   },
   {
     id: 'prospecting_wa',
+    addonId: 'prospecting-wa',
     icon: MessageSquare,
     title: 'Prospecção & WhatsApp IA',
-    price: 'R$ 79/mês',
+    fallbackPrice: 79,
     tagline: 'Cadências automáticas, inbox omnichannel e agentes respondendo 24h.',
     engine: 'Chatwoot + Activepieces · 58k ⭐',
     cta: 'Ativar Prospecção',
   },
   {
     id: 'erp_finance',
+    addonId: 'erp-finance',
     icon: Layers,
     title: 'ERP & Financeiro',
-    price: 'R$ 99/mês',
+    fallbackPrice: 99,
     tagline: 'Fluxo de caixa, estoque, pedidos e cobrança Pix conectados às vendas.',
     engine: 'ERPNext / Odoo · 95k ⭐',
     cta: 'Ativar ERP',
@@ -42,9 +47,12 @@ const UPGRADES: EcosystemUpgrade[] = [
 
 /**
  * Apple HIG minimalist cross-sell card displayed after Brand Launch creates a brand & website.
- * Connects Brand Launch to the broader CLauthor business suite with accessible monthly upgrades.
+ * Displays live Admin-configured prices with Mercado Pago checkout.
  */
 export function EcosystemCrossSellCard({ brandName, subdomain }: { brandName: string; subdomain?: string }) {
+  const { getPrice } = useLiveAddons();
+  const comboPrice = getPrice('ecosystem-combo', 179);
+
   return (
     <div className="space-y-4 rounded-[24px] bg-gradient-to-b from-white/[0.045] to-white/[0.02] p-5 ring-1 ring-white/[0.09]">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -66,7 +74,7 @@ export function EcosystemCrossSellCard({ brandName, subdomain }: { brandName: st
           className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98]"
         >
           <Sparkles size={13} strokeWidth={1.8} aria-hidden="true" />
-          Abrir CRM &amp; Financeiro no chat · R$ 179/mês
+          Abrir CRM &amp; Financeiro no chat · R$ {comboPrice}/mês
           <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
         </a>
       </div>
@@ -74,6 +82,7 @@ export function EcosystemCrossSellCard({ brandName, subdomain }: { brandName: st
       <div className="grid gap-2.5 sm:grid-cols-3">
         {UPGRADES.map((item) => {
           const Icon = item.icon;
+          const livePrice = getPrice(item.addonId, item.fallbackPrice);
           return (
             <a
               key={item.id}
@@ -86,7 +95,7 @@ export function EcosystemCrossSellCard({ brandName, subdomain }: { brandName: st
                     <Icon size={15} strokeWidth={1.65} aria-hidden="true" />
                   </span>
                   <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                    {item.price}
+                    R$ {livePrice}/mês
                   </span>
                 </div>
                 <strong className="mt-3 block text-[13.5px] font-medium tracking-[-0.01em] text-white">

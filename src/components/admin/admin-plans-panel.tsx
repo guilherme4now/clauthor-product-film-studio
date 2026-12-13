@@ -3,11 +3,15 @@ import { useServerFn } from '@tanstack/react-start';
 import {
   Building2,
   Check,
+  CreditCard,
   Edit3,
+  Layers,
   Loader2,
   Plus,
+  QrCode,
   RefreshCw,
   Save,
+  ShieldCheck,
   Sparkles,
   Tag,
   Trash2,
@@ -15,16 +19,40 @@ import {
 } from 'lucide-react';
 import {
   getAdminPricingCatalog,
+  removeAdminEcosystemAddon,
   removeAdminPlan,
+  saveAdminEcosystemAddon,
+  saveAdminPaymentConfig,
   saveAdminPlan,
   saveSingleAlbumPricing,
 } from '@/lib/billing/plans-store.functions';
 import type {
+  DynamicEcosystemAddon,
+  DynamicPaymentConfig,
   DynamicPlanSpec,
   DynamicPricingCatalog,
+  PaymentGatewayId,
+  PaymentMethodOption,
   PlanBillingType,
   PlanVisibilityStatus,
 } from '@/lib/billing/plans-store.server';
+
+function makeBlankAddon(): DynamicEcosystemAddon {
+  return {
+    id: `modulo-${Date.now().toString(36).slice(-4)}`,
+    label: 'Novo Módulo / Add-on (Mensal)',
+    description: 'Descreva o que o cliente libera ao contratar este módulo.',
+    priceBrl: 49,
+    tokens: 250_000,
+    credits: 0,
+    billingCycle: 'monthly',
+    active: true,
+    badge: '',
+    paymentGateway: 'mercado_pago',
+    allowedMethods: ['pix', 'card'],
+    sortOrder: 60,
+  };
+}
 
 function makeBlankPlan(preset: 'standard' | 'enterprise'): DynamicPlanSpec {
   if (preset === 'enterprise') {
@@ -92,6 +120,9 @@ export function AdminPlansPanel() {
   const fetchCatalog = useServerFn(getAdminPricingCatalog);
   const savePlanFn = useServerFn(saveAdminPlan);
   const removePlanFn = useServerFn(removeAdminPlan);
+  const saveAddonFn = useServerFn(saveAdminEcosystemAddon);
+  const removeAddonFn = useServerFn(removeAdminEcosystemAddon);
+  const savePaymentCfgFn = useServerFn(saveAdminPaymentConfig);
   const saveAlbumFn = useServerFn(saveSingleAlbumPricing);
 
   const [catalog, setCatalog] = useState<DynamicPricingCatalog | null>(null);
@@ -99,6 +130,16 @@ export function AdminPlansPanel() {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Payment gateway config state
+  const [paymentCfg, setPaymentCfg] = useState<DynamicPaymentConfig>({
+    officialGateway: 'mercado_pago',
+    pixEnabled: true,
+    cardEnabled: true,
+    subscriptionEnabled: true,
+    stripeFallbackEnabled: false,
+    statementDescriptor: 'CLAUTHOR',
+  });
 
   // Single-album editor state
   const [albumPrice, setAlbumPrice] = useState('50');
@@ -109,6 +150,9 @@ export function AdminPlansPanel() {
   const [editingPlan, setEditingPlan] = useState<DynamicPlanSpec | null>(null);
   const [featuresText, setFeaturesText] = useState('');
 
+  // Ecosystem add-on editor state
+  const [editingAddon, setEditingAddon] = useState<DynamicEcosystemAddon | null>(null);
+
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -116,6 +160,7 @@ export function AdminPlansPanel() {
       const res = await fetchCatalog();
       if (res.ok) {
         setCatalog(res.catalog);
+        setPaymentCfg(res.catalog.paymentConfig);
         setAlbumPrice(String(res.catalog.singleAlbumOffer.priceBrl));
         setAlbumPosts(String(res.catalog.singleAlbumOffer.postsCount));
         setAlbumInstallments(String(res.catalog.singleAlbumOffer.installmentsCount));
@@ -134,10 +179,106 @@ export function AdminPlansPanel() {
   }, []);
 
   const openEditor = (plan: DynamicPlanSpec) => {
-    setEditingPlan({ ...plan });
+    setEditingAddon(null);
+    setEditingPlan({
+      ...plan,
+      paymentGateway: plan.paymentGateway ?? 'mercado_pago',
+      allowedMethods: plan.allowedMethods?.length ? plan.allowedMethods : ['pix', 'card'],
+    });
     setFeaturesText(plan.features.join('\n'));
     setFeedback(null);
     setError(null);
+  };
+
+  const openAddonEditor = (addon: DynamicEcosystemAddon) => {
+    setEditingPlan(null);
+    setEditingAddon({
+      ...addon,
+      allowedMethods: addon.allowedMethods?.length ? [...addon.allowedMethods] : ['pix', 'card'],
+    });
+    setFeedback(null);
+    setError(null);
+  };
+
+  const handleSavePaymentConfig = async () => {
+    setSaving(true);
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await savePaymentCfgFn({ data: paymentCfg });
+      if (res.ok) {
+        setCatalog(res.catalog);
+        setPaymentCfg(res.catalog.paymentConfig);
+        setFeedback('Configuração oficial de pagamentos (Mercado Pago) salva e aplicada ao checkout!');
+      } else {
+        setError(res.error);
+      }
+    } catch {
+      setError('Falha ao salvar configuração de meio de pagamento.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveAddon = async () => {
+    if (!editingAddon) return;
+    setSaving(true);
+    setFeedback(null);
+    setError(null);
+    try {
+      const methods: PaymentMethodOption[] =
+        editingAddon.allowedMethods.length > 0 ? editingAddon.allowedMethods : ['pix', 'card'];
+      const res = await saveAddonFn({
+        data: {
+          id: editingAddon.id,
+          label: editingAddon.label,
+          description: editingAddon.description || editingAddon.label,
+          priceBrl: Math.max(1, Number(editingAddon.priceBrl) || 49),
+          tokens: Math.max(0, Math.round(Number(editingAddon.tokens) || 0)),
+          credits: Math.max(0, Math.round(Number(editingAddon.credits) || 0)),
+          billingCycle: editingAddon.billingCycle,
+          active: editingAddon.active,
+          badge: editingAddon.badge?.trim() || undefined,
+          paymentGateway: editingAddon.paymentGateway,
+          allowedMethods: methods,
+          sortOrder: Number(editingAddon.sortOrder) || 50,
+        },
+      });
+      if (res.ok) {
+        setCatalog(res.catalog);
+        setEditingAddon(null);
+        setFeedback(`Módulo "${editingAddon.label}" salvo! Novo preço R$ ${editingAddon.priceBrl} já está ativo no checkout Mercado Pago.`);
+      } else {
+        setError(res.error);
+      }
+    } catch {
+      setError('Falha ao salvar módulo/add-on. Verifique os campos obrigatórios.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteAddon = async (addon: DynamicEcosystemAddon) => {
+    setSaving(true);
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await removeAddonFn({ data: { addonId: addon.id } });
+      if (res.ok) {
+        setCatalog(res.catalog);
+        setFeedback(
+          addon.isBuiltIn
+            ? `Módulo "${addon.label}" pausado (não aparecerá para novas vendas).`
+            : `Módulo "${addon.label}" removido.`,
+        );
+      } else {
+        setError(res.error);
+      }
+    } catch {
+      setError('Falha ao remover módulo.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveSingleAlbum = async () => {
@@ -195,6 +336,8 @@ export function AdminPlansPanel() {
           badge: editingPlan.badge?.trim() || undefined,
           ctaLabel: editingPlan.ctaLabel?.trim() || undefined,
           ctaUrl: editingPlan.ctaUrl?.trim() || undefined,
+          paymentGateway: editingPlan.paymentGateway ?? 'mercado_pago',
+          allowedMethods: editingPlan.allowedMethods?.length ? editingPlan.allowedMethods : ['pix', 'card'],
           stripeMonthlyPriceId: editingPlan.stripeMonthlyPriceId?.trim() || undefined,
           stripeAnnualPriceId: editingPlan.stripeAnnualPriceId?.trim() || undefined,
           features: features.length > 0 ? features : ['Acesso completo à plataforma Clauthor'],
@@ -205,7 +348,7 @@ export function AdminPlansPanel() {
       if (res.ok) {
         setCatalog(res.catalog);
         setEditingPlan(null);
-        setFeedback(`Plano "${editingPlan.name}" salvo e sincronizado com o site e Admin!`);
+        setFeedback(`Plano "${editingPlan.name}" salvo e sincronizado com o site e checkout Mercado Pago!`);
       } else {
         setError(res.error);
       }
@@ -319,6 +462,479 @@ export function AdminPlansPanel() {
           {error}
         </div>
       )}
+
+      {/* Official Payment Gateway Configuration (Mercado Pago) */}
+      <div
+        style={{
+          padding: 16,
+          borderRadius: 14,
+          border: '1.5px solid rgba(0, 158, 227, 0.35)',
+          background: 'linear-gradient(135deg, rgba(0, 158, 227, 0.06), rgba(16, 185, 129, 0.04))',
+          marginBottom: 16,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            marginBottom: 12,
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <ShieldCheck size={15} style={{ color: '#009ee3' }} />
+              Meio de Pagamento Oficial
+              <span
+                className="ds-badge ds-badge-success"
+                style={{ fontSize: 10.5, fontWeight: 700 }}
+              >
+                {paymentCfg.officialGateway === 'mercado_pago' ? 'Mercado Pago · Oficial' : 'Stripe'}
+              </span>
+            </div>
+            <p style={{ margin: '3px 0 0', fontSize: 11.5, color: 'var(--text-3)' }}>
+              Todos os planos, sites, CRM, ERP e pacotes usam o gateway oficial abaixo. O Access Token fica protegido em <strong>Admin → APIs → Mercado Pago</strong>.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="ds-btn ds-btn-primary ds-btn-sm"
+            disabled={saving}
+            onClick={() => void handleSavePaymentConfig()}
+          >
+            {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} Salvar meios de pagamento
+          </button>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
+            gap: 10,
+            alignItems: 'end',
+          }}
+        >
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+            Gateway Oficial
+            <select
+              className="ds-select"
+              value={paymentCfg.officialGateway}
+              onChange={(e) =>
+                setPaymentCfg({
+                  ...paymentCfg,
+                  officialGateway: e.target.value as PaymentGatewayId,
+                })
+              }
+            >
+              <option value="mercado_pago">Mercado Pago (Oficial — Brasil)</option>
+              <option value="stripe">Stripe (Internacional)</option>
+            </select>
+          </label>
+
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+            Nome na fatura do cartão
+            <input
+              className="ds-input"
+              maxLength={16}
+              value={paymentCfg.statementDescriptor}
+              onChange={(e) =>
+                setPaymentCfg({
+                  ...paymentCfg,
+                  statementDescriptor: e.target.value.toUpperCase(),
+                })
+              }
+            />
+          </label>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              fontSize: 12,
+              padding: '8px 10px',
+              borderRadius: 10,
+              border: '1px solid var(--border-1)',
+              background: 'var(--bg-1)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={paymentCfg.pixEnabled}
+              onChange={(e) => setPaymentCfg({ ...paymentCfg, pixEnabled: e.target.checked })}
+            />
+            <QrCode size={13} style={{ color: '#059669' }} />
+            <span>Pix instantâneo</span>
+          </label>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              fontSize: 12,
+              padding: '8px 10px',
+              borderRadius: 10,
+              border: '1px solid var(--border-1)',
+              background: 'var(--bg-1)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={paymentCfg.cardEnabled}
+              onChange={(e) => setPaymentCfg({ ...paymentCfg, cardEnabled: e.target.checked })}
+            />
+            <CreditCard size={13} style={{ color: '#009ee3' }} />
+            <span>Cartão (Checkout Pro)</span>
+          </label>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              fontSize: 12,
+              padding: '8px 10px',
+              borderRadius: 10,
+              border: '1px solid var(--border-1)',
+              background: 'var(--bg-1)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={paymentCfg.subscriptionEnabled}
+              onChange={(e) =>
+                setPaymentCfg({ ...paymentCfg, subscriptionEnabled: e.target.checked })
+              }
+            />
+            <span>Assinatura recorrente</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Ecosystem Add-ons (Site Publicação, CRM, Prospecção, ERP, Combo) */}
+      <div
+        style={{
+          padding: 16,
+          borderRadius: 14,
+          border: '1px solid var(--border-1)',
+          background: 'var(--bg-2)',
+          marginBottom: 16,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            marginBottom: 12,
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Layers size={15} /> Planos Brand Launch, Site, CRM &amp; ERP (Add-ons)
+            </div>
+            <p style={{ margin: '3px 0 0', fontSize: 11.5, color: 'var(--text-3)' }}>
+              Altere o preço de publicação do site, CRM, Prospecção WhatsApp, ERP ou Combo. O novo valor vale na hora no chat e no Mercado Pago.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="ds-btn ds-btn-primary ds-btn-sm"
+            onClick={() => openAddonEditor(makeBlankAddon())}
+          >
+            <Plus size={12} /> + Novo módulo / add-on
+          </button>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+            gap: 10,
+          }}
+        >
+          {(catalog?.ecosystemAddons ?? []).map((addon) => (
+            <div
+              key={addon.id}
+              style={{
+                borderRadius: 12,
+                border: '1px solid var(--border-1)',
+                padding: 12,
+                background: 'var(--bg-1)',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 8,
+                opacity: addon.active ? 1 : 0.55,
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <strong style={{ fontSize: 13, lineHeight: 1.3 }}>{addon.label}</strong>
+                  <span className={`ds-badge ${addon.active ? 'ds-badge-success' : ''}`}>
+                    {addon.active ? 'Ativo' : 'Pausado'}
+                  </span>
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>
+                  ID: <code>{addon.id}</code>
+                </div>
+                <div style={{ marginTop: 8, fontSize: 17, fontWeight: 700 }}>
+                  R$ {addon.priceBrl.toLocaleString('pt-BR')}
+                  <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-3)' }}>
+                    {addon.billingCycle === 'monthly' ? '/mês' : ' único'}
+                  </span>
+                </div>
+                <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text-2)' }}>
+                  {addon.paymentGateway === 'mercado_pago' ? 'Mercado Pago' : 'Stripe'} ·{' '}
+                  {addon.allowedMethods.map((m) => (m === 'pix' ? 'Pix' : 'Cartão')).join(' + ')}
+                </div>
+                <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text-3)' }}>
+                  +{(addon.tokens / 1000).toLocaleString('pt-BR')}k tokens
+                  {addon.credits > 0 ? ` · +${addon.credits} vídeos` : ''}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-secondary ds-btn-sm"
+                  style={{ flex: 1 }}
+                  onClick={() => openAddonEditor(addon)}
+                >
+                  <Edit3 size={12} /> Editar preço
+                </button>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-secondary ds-btn-sm"
+                  onClick={() => void handleDeleteAddon(addon)}
+                  title={addon.isBuiltIn ? 'Pausar módulo' : 'Excluir módulo'}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Inline Editor for Ecosystem Add-on */}
+        {editingAddon && (
+          <div
+            style={{
+              marginTop: 14,
+              padding: 16,
+              borderRadius: 14,
+              border: '1.5px solid #111111',
+              background: 'var(--bg-1)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <strong style={{ fontSize: 14 }}>
+                Editando módulo: {editingAddon.label || editingAddon.id}
+              </strong>
+              <button
+                type="button"
+                className="ds-btn ds-btn-secondary ds-btn-sm"
+                onClick={() => setEditingAddon(null)}
+              >
+                <X size={13} /> Fechar
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gap: 10,
+              }}
+            >
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                ID do módulo (slug)
+                <input
+                  className="ds-input"
+                  value={editingAddon.id}
+                  disabled={Boolean(editingAddon.isBuiltIn)}
+                  onChange={(e) => setEditingAddon({ ...editingAddon, id: e.target.value })}
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                Nome exibido ao cliente
+                <input
+                  className="ds-input"
+                  value={editingAddon.label}
+                  onChange={(e) => setEditingAddon({ ...editingAddon, label: e.target.value })}
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                Preço (R$)
+                <input
+                  type="number"
+                  min={1}
+                  step="1"
+                  className="ds-input"
+                  value={editingAddon.priceBrl}
+                  onChange={(e) =>
+                    setEditingAddon({ ...editingAddon, priceBrl: Math.max(1, Number(e.target.value) || 1) })
+                  }
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                Ciclo de cobrança
+                <select
+                  className="ds-select"
+                  value={editingAddon.billingCycle}
+                  onChange={(e) =>
+                    setEditingAddon({
+                      ...editingAddon,
+                      billingCycle: e.target.value as 'monthly' | 'one_time',
+                    })
+                  }
+                >
+                  <option value="monthly">Mensal</option>
+                  <option value="one_time">Pagamento único</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                Gateway de pagamento
+                <select
+                  className="ds-select"
+                  value={editingAddon.paymentGateway}
+                  onChange={(e) =>
+                    setEditingAddon({
+                      ...editingAddon,
+                      paymentGateway: e.target.value as PaymentGatewayId,
+                    })
+                  }
+                >
+                  <option value="mercado_pago">Mercado Pago (Oficial)</option>
+                  <option value="stripe">Stripe</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                Tokens bônus incluídos
+                <input
+                  type="number"
+                  min={0}
+                  step={50000}
+                  className="ds-input"
+                  value={editingAddon.tokens}
+                  onChange={(e) =>
+                    setEditingAddon({ ...editingAddon, tokens: Math.max(0, Number(e.target.value) || 0) })
+                  }
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                Créditos de vídeo bônus
+                <input
+                  type="number"
+                  min={0}
+                  className="ds-input"
+                  value={editingAddon.credits}
+                  onChange={(e) =>
+                    setEditingAddon({ ...editingAddon, credits: Math.max(0, Number(e.target.value) || 0) })
+                  }
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                Selo / Badge (opcional)
+                <input
+                  className="ds-input"
+                  placeholder="Ex.: Mais vendido"
+                  value={editingAddon.badge ?? ''}
+                  onChange={(e) => setEditingAddon({ ...editingAddon, badge: e.target.value })}
+                />
+              </label>
+            </div>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, marginTop: 10 }}>
+              Descrição curta
+              <input
+                className="ds-input"
+                value={editingAddon.description}
+                onChange={(e) => setEditingAddon({ ...editingAddon, description: e.target.value })}
+              />
+            </label>
+
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                marginTop: 12,
+              }}
+            >
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 12 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={editingAddon.allowedMethods.includes('pix')}
+                    onChange={(e) => {
+                      const next = e.target.checked
+                        ? Array.from(new Set([...editingAddon.allowedMethods, 'pix' as const]))
+                        : editingAddon.allowedMethods.filter((m) => m !== 'pix');
+                      setEditingAddon({
+                        ...editingAddon,
+                        allowedMethods: next.length ? next : ['card'],
+                      });
+                    }}
+                  />
+                  Aceitar Pix
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={editingAddon.allowedMethods.includes('card')}
+                    onChange={(e) => {
+                      const next = e.target.checked
+                        ? Array.from(new Set([...editingAddon.allowedMethods, 'card' as const]))
+                        : editingAddon.allowedMethods.filter((m) => m !== 'card');
+                      setEditingAddon({
+                        ...editingAddon,
+                        allowedMethods: next.length ? next : ['pix'],
+                      });
+                    }}
+                  />
+                  Aceitar Cartão
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={editingAddon.active}
+                    onChange={(e) => setEditingAddon({ ...editingAddon, active: e.target.checked })}
+                  />
+                  Módulo ativo para venda
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-secondary ds-btn-sm"
+                  onClick={() => setEditingAddon(null)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-primary ds-btn-sm"
+                  disabled={saving}
+                  onClick={() => void handleSaveAddon()}
+                >
+                  {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} Salvar módulo
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Single Album Offer Live Pricing */}
       <div
@@ -638,6 +1254,22 @@ export function AdminPlansPanel() {
                 value={editingPlan.ctaUrl ?? ''}
                 onChange={(e) => setEditingPlan({ ...editingPlan, ctaUrl: e.target.value })}
               />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+              Meio de pagamento do plano
+              <select
+                className="ds-select"
+                value={editingPlan.paymentGateway ?? 'mercado_pago'}
+                onChange={(e) =>
+                  setEditingPlan({
+                    ...editingPlan,
+                    paymentGateway: e.target.value as PaymentGatewayId,
+                  })
+                }
+              >
+                <option value="mercado_pago">Mercado Pago (Oficial — Pix / Cartão)</option>
+                <option value="stripe">Stripe (Opcional)</option>
+              </select>
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
               Stripe Price ID Mensal (opcional)

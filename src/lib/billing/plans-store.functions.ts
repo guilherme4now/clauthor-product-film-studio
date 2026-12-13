@@ -4,11 +4,16 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { invalidateAdminDashboardCache } from '@/lib/admin/admin-dashboard.server';
 import {
+  deleteDynamicEcosystemAddon,
   deleteDynamicPlan,
   formatSingleAlbumOffer,
   readDynamicPricingCatalog,
+  updateDynamicPaymentConfig,
   updateDynamicSingleAlbumOffer,
+  upsertDynamicEcosystemAddon,
   upsertDynamicPlan,
+  type DynamicEcosystemAddon,
+  type DynamicPaymentConfig,
   type DynamicPlanSpec,
   type DynamicPricingCatalog,
 } from './plans-store.server';
@@ -44,11 +49,37 @@ const planSchema = z.object({
   badge: z.string().max(48).optional(),
   ctaLabel: z.string().max(64).optional(),
   ctaUrl: z.string().max(300).optional(),
+  paymentGateway: z.enum(['mercado_pago', 'stripe']).optional().default('mercado_pago'),
+  allowedMethods: z.array(z.enum(['pix', 'card'])).optional().default(['pix', 'card']),
   stripeMonthlyPriceId: z.string().max(120).optional(),
   stripeAnnualPriceId: z.string().max(120).optional(),
   features: z.array(z.string().min(1).max(200)).min(1).max(20),
   studioFeatures: z.array(z.string().min(1).max(200)).optional().default([]),
   sortOrder: z.number().min(0).max(10_000).optional().default(100),
+});
+
+const ecosystemAddonSchema = z.object({
+  id: z.string().min(2).max(64),
+  label: z.string().min(2).max(120),
+  description: z.string().max(260).optional().default(''),
+  priceBrl: z.number().min(1).max(500_000),
+  tokens: z.number().min(0).max(500_000_000).default(0),
+  credits: z.number().min(0).max(10_000).default(0),
+  billingCycle: z.enum(['monthly', 'one_time']).default('monthly'),
+  active: z.boolean().default(true),
+  badge: z.string().max(48).optional(),
+  paymentGateway: z.enum(['mercado_pago', 'stripe']).default('mercado_pago'),
+  allowedMethods: z.array(z.enum(['pix', 'card'])).min(1).default(['pix', 'card']),
+  sortOrder: z.number().min(0).max(10_000).optional().default(100),
+});
+
+const paymentConfigSchema = z.object({
+  officialGateway: z.enum(['mercado_pago', 'stripe']).default('mercado_pago'),
+  pixEnabled: z.boolean().default(true),
+  cardEnabled: z.boolean().default(true),
+  subscriptionEnabled: z.boolean().default(true),
+  stripeFallbackEnabled: z.boolean().default(false),
+  statementDescriptor: z.string().min(2).max(16).default('CLAUTHOR'),
 });
 
 const singleAlbumSchema = z.object({
@@ -61,11 +92,13 @@ const singleAlbumSchema = z.object({
   ctaLabel: z.string().max(120).optional(),
 });
 
-/** Public read-only endpoint returning visible plans and live single-album offer for the website. */
+/** Public read-only endpoint returning visible plans, add-ons, payment config and single-album offer. */
 export const getPublicPricingCatalog = createServerFn({ method: 'GET' }).handler(
   async (): Promise<{
     ok: true;
     plans: DynamicPlanSpec[];
+    ecosystemAddons: DynamicEcosystemAddon[];
+    paymentConfig: DynamicPaymentConfig;
     singleAlbumOffer: SingleAlbumOffer;
     updatedAt: string;
   }> => {
@@ -73,6 +106,8 @@ export const getPublicPricingCatalog = createServerFn({ method: 'GET' }).handler
     return {
       ok: true,
       plans: catalog.plans.filter((p) => p.status !== 'hidden'),
+      ecosystemAddons: catalog.ecosystemAddons.filter((a) => a.active),
+      paymentConfig: catalog.paymentConfig,
       singleAlbumOffer: formatSingleAlbumOffer(catalog.singleAlbumOffer),
       updatedAt: catalog.updatedAt,
     };
@@ -126,6 +161,57 @@ export const removeAdminPlan = createServerFn({ method: 'POST' })
         return { ok: false, error: 'Acesso restrito a administradores.' };
       }
       const catalog = await deleteDynamicPlan(data.planId);
+      invalidateAdminDashboardCache();
+      return { ok: true, catalog };
+    },
+  );
+
+export const saveAdminEcosystemAddon = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => ecosystemAddonSchema.parse(input))
+  .handler(
+    async ({
+      context,
+      data,
+    }): Promise<{ ok: true; catalog: DynamicPricingCatalog } | { ok: false; error: string }> => {
+      if (!(await requireAdmin(context.userId))) {
+        return { ok: false, error: 'Acesso restrito a administradores.' };
+      }
+      const catalog = await upsertDynamicEcosystemAddon(data);
+      invalidateAdminDashboardCache();
+      return { ok: true, catalog };
+    },
+  );
+
+export const removeAdminEcosystemAddon = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ addonId: z.string().min(1).max(64) }).parse(input))
+  .handler(
+    async ({
+      context,
+      data,
+    }): Promise<{ ok: true; catalog: DynamicPricingCatalog } | { ok: false; error: string }> => {
+      if (!(await requireAdmin(context.userId))) {
+        return { ok: false, error: 'Acesso restrito a administradores.' };
+      }
+      const catalog = await deleteDynamicEcosystemAddon(data.addonId);
+      invalidateAdminDashboardCache();
+      return { ok: true, catalog };
+    },
+  );
+
+export const saveAdminPaymentConfig = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => paymentConfigSchema.parse(input))
+  .handler(
+    async ({
+      context,
+      data,
+    }): Promise<{ ok: true; catalog: DynamicPricingCatalog } | { ok: false; error: string }> => {
+      if (!(await requireAdmin(context.userId))) {
+        return { ok: false, error: 'Acesso restrito a administradores.' };
+      }
+      const catalog = await updateDynamicPaymentConfig(data);
       invalidateAdminDashboardCache();
       return { ok: true, catalog };
     },

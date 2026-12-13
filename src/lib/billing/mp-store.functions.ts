@@ -25,11 +25,28 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => startSchema.parse(input))
   .handler(async ({ data, context }): Promise<MpStoreStartResult> => {
-    const { resolveMpStoreItem, buildMpStoreReference, pickMpReturnOrigin } = await import('./mp-store-catalog');
+    const { buildMpStoreReference, pickMpReturnOrigin } = await import('./mp-store-catalog');
+    const { resolveDynamicMpStoreItem, readDynamicPricingCatalog } = await import('./plans-store.server');
     const { resolveMpAccessToken, mpFetch } = await import('./mp-store.server');
-    const grant = resolveMpStoreItem(data.item);
-    if (!grant) return { ok: false, message: 'Item inválido.' };
-    if (data.method === 'subscription' && grant.kind !== 'plan') return { ok: false, message: 'Assinatura só vale para planos.' };
+    const [grant, catalog] = await Promise.all([
+      resolveDynamicMpStoreItem(data.item),
+      readDynamicPricingCatalog(),
+    ]);
+    if (!grant) return { ok: false, message: 'Item inválido ou pausado no painel Admin.' };
+    if (data.method === 'subscription' && grant.kind !== 'plan') {
+      return { ok: false, message: 'Assinatura só vale para planos.' };
+    }
+    const payCfg = catalog.paymentConfig;
+    if (data.method === 'pix' && !payCfg.pixEnabled) {
+      return { ok: false, message: 'Pagamento via Pix está desativado nas configurações do Admin.' };
+    }
+    if (data.method === 'checkout' && !payCfg.cardEnabled) {
+      return { ok: false, message: 'Checkout por Cartão (Mercado Pago) está desativado no Admin.' };
+    }
+    if (data.method === 'subscription' && !payCfg.subscriptionEnabled) {
+      return { ok: false, message: 'Assinatura recorrente no Mercado Pago está desativada no Admin.' };
+    }
+
     const token = await resolveMpAccessToken();
     if (!token) return { ok: false, message: 'O Mercado Pago ainda não foi configurado (Admin → APIs → Mercado Pago).' };
 
@@ -41,6 +58,7 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
     const notificationUrl = `${origin}/api/public/mercadopago/webhook`;
     const backUrl = `${origin}/space?view=account&mp=return`;
     const idem = `${grant.kind}-${userId}-${grant.ref}-${data.method}-${data.attempt}-${new Date().toISOString().slice(0, 13)}`;
+    const statementDescriptor = payCfg.statementDescriptor || 'CLAUTHOR';
 
     if (data.method === 'subscription') {
       const { ok, json } = await mpFetch<{ init_point?: string; message?: string }>(token, 'preapproval', {
@@ -74,7 +92,7 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
           notification_url: notificationUrl,
           back_urls: { success: backUrl, pending: backUrl, failure: backUrl },
           auto_return: 'approved',
-          statement_descriptor: 'CLAUTHOR',
+          statement_descriptor: statementDescriptor,
         },
       });
       if (!ok || !json.init_point) return { ok: false, message: `Não foi possível abrir o checkout do Mercado Pago${json.message ? ` (${json.message})` : ''}.` };

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
-import { Check, CheckCircle2, Copy, Globe, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Check, CheckCircle2, Copy, CreditCard, Globe, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { checkMercadoPagoPurchase, startMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
+import { useLiveAddons } from '@/lib/billing/use-live-addons';
 import { verifyCustomDomainDnsFn } from '@/lib/brand-launch/brand-launch.functions';
 import type { WebsiteProject } from '@/lib/brand-launch/website';
 
@@ -18,12 +19,19 @@ const CNAME_TARGET = 'sites.clauthor.site';
 /**
  * Apple HIG Publish & Custom Domain Modal (rendered through document.body portal per AGENTS.md).
  * Combines Subdomain (`suamarca.clauthor.site`), Custom Domain DNS (`CNAME -> sites.clauthor.site`)
- * verification, and the R$ 49/month Mercado Pago Pix checkout.
+ * verification, and live Admin-priced Mercado Pago Pix / Cartão checkout.
  */
 export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: Props) {
   const startMp = useServerFn(startMercadoPagoPurchase);
   const checkMp = useServerFn(checkMercadoPagoPurchase);
   const verifyDns = useServerFn(verifyCustomDomainDnsFn);
+  const { getAddon, paymentConfig } = useLiveAddons();
+
+  const siteAddon = getAddon('site-publish-49');
+  const sitePriceBrl = siteAddon?.priceBrl ?? 49;
+  const sitePriceFormatted = sitePriceBrl.toFixed(2).replace('.', ',');
+  const allowPix = paymentConfig.pixEnabled && (siteAddon?.allowedMethods.includes('pix') ?? true);
+  const allowCard = paymentConfig.cardEnabled && (siteAddon?.allowedMethods.includes('card') ?? true);
 
   const [domainMode, setDomainMode] = useState<'subdomain' | 'custom'>(
     website.customDomain ? 'custom' : 'subdomain',
@@ -49,7 +57,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
     const timer = setInterval(async () => {
       try {
         const res = await checkMp({ data: { paymentId: pixData.paymentId } });
-        if (res.ok && res.paid) {
+        if (res.status === 'paid') {
           setPaid(true);
           await onConfirmPublish({
             subdomain: subdomain.trim() || website.subdomain,
@@ -85,14 +93,14 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
     }
   };
 
-  const handleStartPix = async () => {
+  const handleStartCheckout = async (method: 'pix' | 'checkout') => {
     setPixBusy(true);
     setError('');
     try {
       const res = await startMp({
         data: {
           item: { kind: 'ecosystem_addon', packId: 'site-publish-49' },
-          method: 'pix',
+          method,
           returnOrigin: window.location.origin,
         },
       });
@@ -111,7 +119,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
         amountBrl: res.amountBrl,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível gerar o Pix agora.');
+      setError(e instanceof Error ? e.message : 'Não foi possível iniciar o pagamento no Mercado Pago.');
     } finally {
       setPixBusy(false);
     }
@@ -262,18 +270,20 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
             </div>
           )}
 
-          {/* Plan summary: R$ 49/month */}
+          {/* Plan summary: dynamic Admin price */}
           <div className="rounded-2xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-4 ring-1 ring-white/[0.1]">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <strong className="block text-sm font-semibold text-white">Plano Publicar Site + CRM</strong>
+                <strong className="block text-sm font-semibold text-white">
+                  {siteAddon?.label || 'Plano Publicar Site + CRM'}
+                </strong>
                 <p className="text-[11.5px] text-white/55">
-                  Subdomínio + Domínio próprio (SSL) + Funil de Leads + 250k tokens IA
+                  {siteAddon?.description || 'Subdomínio + Domínio próprio (SSL) + Funil de Leads + 250k tokens IA'}
                 </p>
               </div>
               <div className="text-right">
-                <strong className="text-lg font-semibold text-white">R$ 49</strong>
-                <span className="block text-[10px] text-white/45">/mês · Pix</span>
+                <strong className="text-lg font-semibold text-white">R$ {sitePriceBrl}</strong>
+                <span className="block text-[10px] text-white/45">/mês · Mercado Pago</span>
               </div>
             </div>
           </div>
@@ -305,7 +315,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
               {pixData.qrCodeBase64 && (
                 <img
                   src={`data:image/png;base64,${pixData.qrCodeBase64}`}
-                  alt="QR Code Pix R$ 49"
+                  alt={`QR Code Pix R$ ${sitePriceBrl}`}
                   className="mx-auto h-44 w-44 rounded-2xl bg-white p-2"
                 />
               )}
@@ -316,21 +326,34 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-[#0A0A0C]"
                 >
                   {copied === 'pix' ? <Check size={13} /> : <Copy size={13} />}
-                  {copied === 'pix' ? 'Pix copiado!' : 'Copiar código Pix (R$ 49,00)'}
+                  {copied === 'pix' ? 'Pix copiado!' : `Copiar código Pix (R$ ${sitePriceFormatted})`}
                 </button>
               )}
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                disabled={pixBusy}
-                onClick={() => void handleStartPix()}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-45"
-              >
-                {pixBusy ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
-                Pagar R$ 49/mês no Pix e publicar agora
-              </button>
+              {allowPix && (
+                <button
+                  type="button"
+                  disabled={pixBusy}
+                  onClick={() => void handleStartCheckout('pix')}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-45"
+                >
+                  {pixBusy ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+                  Pagar R$ {sitePriceBrl}/mês no Pix (Mercado Pago)
+                </button>
+              )}
+              {allowCard && (
+                <button
+                  type="button"
+                  disabled={pixBusy}
+                  onClick={() => void handleStartCheckout('checkout')}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#009ee3]/15 px-5 py-2.5 text-xs font-semibold text-sky-200 ring-1 ring-[#009ee3]/35 transition hover:bg-[#009ee3]/25 disabled:opacity-45"
+                >
+                  <CreditCard size={14} />
+                  Pagar R$ {sitePriceBrl}/mês no Cartão (Mercado Pago)
+                </button>
+              )}
               <button
                 type="button"
                 disabled={pixBusy}

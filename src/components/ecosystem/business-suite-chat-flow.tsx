@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Copy,
+  CreditCard,
   ExternalLink,
   Layers,
   Loader2,
@@ -25,8 +26,8 @@ import {
   updateCrmLeadFn,
 } from '@/lib/ecosystem/suite.functions';
 import type { CrmLead, CrmStage, ErpTransaction } from '@/lib/ecosystem/suite.server';
-import { ECOSYSTEM_ADDON_PACKS, type EcosystemAddonPack } from '@/lib/billing/mp-store-catalog';
 import { checkMercadoPagoPurchase, startMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
+import { useLiveAddons } from '@/lib/billing/use-live-addons';
 
 type SuiteSnapshot = {
   leads: CrmLead[];
@@ -86,6 +87,7 @@ export function BusinessSuiteChatFlow({ externalPrompt, onClose }: Props) {
   const toggleTx = useServerFn(toggleErpStatusFn);
   const startMp = useServerFn(startMercadoPagoPurchase);
   const checkMp = useServerFn(checkMercadoPagoPurchase);
+  const { addons: liveAddons, paymentConfig } = useLiveAddons();
 
   const [tab, setTab] = useState<'crm' | 'erp' | 'unlock'>('crm');
   const [data, setData] = useState<SuiteSnapshot | null>(null);
@@ -213,15 +215,15 @@ export function BusinessSuiteChatFlow({ externalPrompt, onClose }: Props) {
     void handleChatCommand(externalPrompt.text);
   }, [externalPrompt, handleChatCommand]);
 
-  const handleStartPix = async (pack: EcosystemAddonPack) => {
+  const handleStartPayment = async (packId: string, method: 'pix' | 'checkout' = 'pix') => {
     setBusy(true);
     setError('');
     setPixData(null);
     try {
       const res = await startMp({
         data: {
-          item: { kind: 'ecosystem_addon', packId: pack.id },
-          method: 'pix',
+          item: { kind: 'ecosystem_addon', packId },
+          method,
           returnOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
         },
       });
@@ -241,7 +243,7 @@ export function BusinessSuiteChatFlow({ externalPrompt, onClose }: Props) {
         qrCodeBase64: res.qrCodeBase64,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao gerar Pix.');
+      setError(e instanceof Error ? e.message : 'Erro ao iniciar pagamento no Mercado Pago.');
     } finally {
       setBusy(false);
     }
@@ -626,8 +628,10 @@ export function BusinessSuiteChatFlow({ externalPrompt, onClose }: Props) {
           ) : (
             <>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                {ECOSYSTEM_ADDON_PACKS.filter((p) => p.id !== 'site-publish-49').map((pack) => {
+                {liveAddons.filter((p) => p.id !== 'site-publish-49' && p.active).map((pack) => {
                   const isCombo = pack.id === 'ecosystem-combo';
+                  const canPix = paymentConfig.pixEnabled && pack.allowedMethods.includes('pix');
+                  const canCard = paymentConfig.cardEnabled && pack.allowedMethods.includes('card');
                   return (
                     <div
                       key={pack.id}
@@ -639,27 +643,43 @@ export function BusinessSuiteChatFlow({ externalPrompt, onClose }: Props) {
                         <div className="flex items-center justify-between gap-2">
                           <strong className="text-[13px] font-semibold">{pack.label}</strong>
                           <span className="shrink-0 rounded-full bg-white/[0.08] px-2.5 py-0.5 text-xs font-semibold">
-                            {brl(pack.priceBrl)}/mês
+                            {brl(pack.priceBrl)}
+                            {pack.billingCycle === 'monthly' ? '/mês' : ''}
                           </span>
                         </div>
                         <p className="mt-1 text-[11px] text-white/50">
-                          Libera página dedicada + {(pack.tokens / 1000).toLocaleString('pt-BR')}k tokens IA
-                          {pack.credits > 0 ? ` + ${pack.credits} créditos de vídeo` : ''}.
+                          {pack.description || `Libera página dedicada + ${(pack.tokens / 1000).toLocaleString('pt-BR')}k tokens IA`}
+                          {pack.credits > 0 ? ` · +${pack.credits} vídeos` : ''}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleStartPix(pack)}
-                        className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] ${
-                          isCombo
-                            ? 'bg-white text-[#0A0A0C] hover:bg-white/90'
-                            : 'bg-white/[0.08] text-white ring-1 ring-white/12 hover:bg-white/15'
-                        }`}
-                      >
-                        {busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                        Pagar no Pix e criar página
-                      </button>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {canPix && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleStartPayment(pack.id, 'pix')}
+                            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                              isCombo
+                                ? 'bg-white text-[#0A0A0C] hover:bg-white/90'
+                                : 'bg-white/[0.08] text-white ring-1 ring-white/12 hover:bg-white/15'
+                            }`}
+                          >
+                            {busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                            Pix
+                          </button>
+                        )}
+                        {canCard && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleStartPayment(pack.id, 'checkout')}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#009ee3]/15 px-3 py-2 text-xs font-semibold text-sky-200 ring-1 ring-[#009ee3]/35 transition hover:bg-[#009ee3]/25"
+                          >
+                            <CreditCard size={12} />
+                            Cartão MP
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
