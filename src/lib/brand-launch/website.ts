@@ -426,6 +426,7 @@ export function exportWebsiteHtml(
   site: WebsiteProject,
   identity: VisualIdentity | null,
   mockups: BrandMockup[] = [],
+  opts: { interactiveEdit?: boolean; selectedBlockId?: string } = {},
 ): string {
   const tokens = resolveThemeTokens(site.theme);
   const accent = site.accentColor || '#E5484D';
@@ -451,8 +452,15 @@ export function exportWebsiteHtml(
     .filter(Boolean)
     .join('');
 
+  const wrapBlock = (b: WebsiteBlock, html: string) => {
+    if (!html) return '';
+    const isSel = opts.interactiveEdit && opts.selectedBlockId === b.id;
+    return `<div class="cl-block${isSel ? ' cl-selected' : ''}" data-clauthor-block="${escapeXml(b.id)}" data-clauthor-kind="${escapeXml(b.kind)}" data-clauthor-label="${escapeXml(b.label)}">${html}</div>`;
+  };
+
   const sections = enabled
     .map((b) => {
+      const html = (() => {
       const t = escapeXml(b.title ?? '');
       const sub = escapeXml(b.subtitle ?? '');
       const eye = escapeXml(b.eyebrow ?? '');
@@ -698,6 +706,8 @@ export function exportWebsiteHtml(
       }
 
       return '';
+      })();
+      return wrapBlock(b, html);
     })
     .join('\n');
 
@@ -705,12 +715,31 @@ export function exportWebsiteHtml(
     ? `<a class="wa-float" href="${escapeXml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="Falar no WhatsApp">WhatsApp</a>`
     : '';
 
+  const heroBlock = enabled.find((b) => b.kind === 'hero');
+  const seoDesc = escapeXml(
+    heroBlock?.subtitle || heroBlock?.title || `Site oficial da marca ${site.brandName}.`,
+  );
+  const seoUrl = escapeXml(publishedSiteUrl(site.subdomain, site.customDomain));
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: site.brandName,
+    url: publishedSiteUrl(site.subdomain, site.customDomain),
+    description: heroBlock?.subtitle || site.brandName,
+  }).replace(/</g, '\\u003c');
+
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeXml(site.brandName)}</title>
+  <title>${escapeXml(site.brandName)} — Site Oficial</title>
+  <meta name="description" content="${seoDesc}" />
+  <meta property="og:title" content="${escapeXml(site.brandName)}" />
+  <meta property="og:description" content="${seoDesc}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="${seoUrl}" />
+  <script type="application/ld+json">${jsonLd}</script>
   <link rel="stylesheet" href="${escapeXml(site.googleFontsUrl)}" />
   <style>
     :root {
@@ -934,6 +963,26 @@ export function exportWebsiteHtml(
       .section { padding: 56px 0; }
       .cta-box { padding: 32px 20px; }
     }
+    /* Awwwards smooth reveal & micro-interactions */
+    .cl-block { position: relative; transition: opacity .65s cubic-bezier(.16,1,.3,1), transform .65s cubic-bezier(.16,1,.3,1); }
+    .card, .bento-card, .gallery-card, .quote-card { transition: transform .3s cubic-bezier(.16,1,.3,1), box-shadow .3s ease, border-color .3s ease; }
+    .card:hover, .bento-card:hover, .gallery-card:hover { transform: translateY(-4px); }
+    ${
+      opts.interactiveEdit
+        ? `
+    [data-clauthor-block] { cursor: pointer; }
+    [data-clauthor-block]:hover { outline: 2px dashed #38BDF8; outline-offset: -2px; }
+    [data-clauthor-block]:hover::after {
+      content: 'Clique para editar: ' attr(data-clauthor-label);
+      position: absolute; top: 10px; right: 14px; z-index: 60;
+      background: #0EA5E9; color: #fff; font: 600 11px/1 Inter, system-ui, sans-serif;
+      padding: 5px 10px; border-radius: 999px; pointer-events: none;
+      box-shadow: 0 6px 18px rgba(14,165,233,.35);
+    }
+    [data-clauthor-block].cl-selected { outline: 2px solid #38BDF8; outline-offset: -2px; }
+    `
+        : ''
+    }
   </style>
 </head>
 <body>
@@ -946,6 +995,24 @@ export function exportWebsiteHtml(
   </header>
   <main>${sections}</main>
   ${floatingWa}
+  ${
+    opts.interactiveEdit
+      ? `<script>
+  document.addEventListener('click', function(ev) {
+    var el = ev.target && ev.target.closest ? ev.target.closest('[data-clauthor-block]') : null;
+    if (!el) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    window.parent.postMessage({
+      type: 'clauthor:select-block',
+      blockId: el.getAttribute('data-clauthor-block'),
+      kind: el.getAttribute('data-clauthor-kind'),
+      label: el.getAttribute('data-clauthor-label')
+    }, '*');
+  }, true);
+  </script>`
+      : ''
+  }
 </body>
 </html>`;
 }

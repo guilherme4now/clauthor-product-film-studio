@@ -24,6 +24,7 @@ import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
 import { QuickAccountModal } from '@/components/auth/quick-account-modal';
 import { SignaturePad } from '@/components/proposals/signature-pad';
+import { ProposalContractCrossSell } from '@/components/proposals/proposal-contract-cross-sell';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
 import { supabase } from '@/lib/supabase';
 import {
@@ -1505,6 +1506,11 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                 ))}
               </div>
             )}
+
+            <ProposalContractCrossSell
+              contextLabel={activeProposal.stage === 'contrato' ? 'Contrato' : 'Proposta'}
+              clientName={activeProposal.clientName}
+            />
           </div>
         )}
       </main>

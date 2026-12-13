@@ -38,8 +38,8 @@ export async function buildHashChainedAudit(events: AuditChainEvent[]): Promise<
   return chain;
 }
 
-function esc(v: string): string {
-  return v
+function esc(v: string | undefined | null): string {
+  return String(v ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

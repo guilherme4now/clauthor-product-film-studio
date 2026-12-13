@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
+import { ProposalContractCrossSell } from '@/components/proposals/proposal-contract-cross-sell';
 import { ProposalTemplateRenderer } from '@/components/proposals/proposal-template-renderer';
 import { SignaturePad } from '@/components/proposals/signature-pad';
 import { buildPixBrCode, parseBrlAmount } from '@/lib/proposals/pix-brcode';
@@ -726,6 +727,11 @@ function PublicProposalPage() {
             </div>
           </div>
         )}
+
+        <ProposalContractCrossSell
+          contextLabel={proposal.stage === 'contrato' ? 'Contrato Digital' : 'Proposta Comercial'}
+          clientName={proposal.clientName}
+        />
       </div>
     </div>
   );

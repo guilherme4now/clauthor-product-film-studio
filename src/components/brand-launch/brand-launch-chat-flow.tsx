@@ -64,6 +64,7 @@ import {
   regenerateNamesFn,
   updateWebsiteFn,
 } from '@/lib/brand-launch/brand-launch.functions';
+import { openBrandBookPdfPrintWindow } from '@/lib/brand-launch/brand-book-pdf';
 import { riskBadgeClass, riskText } from './trademark-tab';
 import { BrandCanvasEditor, type BrandCanvasEditorProps } from './brand-canvas-editor';
 import { BrandLaunchWorkspace } from './brand-launch-workspace';
@@ -186,6 +187,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     Array<{ url: string; format: string; instruction: string; engine: string; createdAt: string }>
   >([]);
   const [canvasTarget, setCanvasTarget] = useState<Omit<BrandCanvasEditorProps, 'open' | 'onClose'> | null>(null);
+  const [selectedSiteBlockId, setSelectedSiteBlockId] = useState<string | null>(null);
+  const [visualSiteEdit, setVisualSiteEdit] = useState(true);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [data, setData] = useState<RunData | null>(null);
@@ -198,6 +201,16 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const endRef = useRef<HTMLDivElement>(null);
   const studioTopRef = useRef<HTMLDivElement>(null);
   const lastExternalPromptId = useRef(0);
+
+  useEffect(() => {
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.data && typeof ev.data === 'object' && ev.data.type === 'clauthor:select-block' && typeof ev.data.blockId === 'string') {
+        setSelectedSiteBlockId(ev.data.blockId);
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
 
   const loadHistory = useCallback(async () => {
     try {
@@ -1500,8 +1513,26 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       })}
                     </div>
 
-                    {/* Live sandboxed iframe preview */}
-                    <div className="relative flex justify-center bg-[#070709] p-3.5">
+                    {/* Live interactive sandboxed iframe preview */}
+                    <div className="relative flex flex-col items-center bg-[#070709] p-3.5">
+                      <div className="mb-2 flex w-full items-center justify-between gap-2 text-[11px] text-white/55">
+                        <span>
+                          {visualSiteEdit
+                            ? 'Modo Edição Visual ativo — clique em qualquer seção do site abaixo para editar na hora'
+                            : 'Modo Navegação livre'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setVisualSiteEdit((v) => !v)}
+                          className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-medium ring-1 transition ${
+                            visualSiteEdit
+                              ? 'bg-sky-500/20 text-sky-200 ring-sky-400/35'
+                              : 'bg-white/[0.05] text-white/65 ring-white/10'
+                          }`}
+                        >
+                          {visualSiteEdit ? 'Clique para editar: ON' : 'Clique para editar: OFF'}
+                        </button>
+                      </div>
                       {siteEditBusy && (
                         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 backdrop-blur-sm">
                           <span className="inline-flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-xs font-medium text-white ring-1 ring-white/15">
@@ -1512,13 +1543,108 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       )}
                       <iframe
                         title={`Preview do site ${data.brandDna?.name ?? approved.name}`}
-                        srcDoc={exportWebsiteHtml(data.website, data.visualIdentity, data.mockups)}
-                        sandbox="allow-same-origin"
-                        className={`h-[420px] rounded-[16px] bg-white ring-1 ring-white/[0.1] transition-all duration-300 ${
+                        srcDoc={exportWebsiteHtml(data.website, data.visualIdentity, data.mockups, {
+                          interactiveEdit: visualSiteEdit,
+                          selectedBlockId: selectedSiteBlockId ?? undefined,
+                        })}
+                        sandbox="allow-scripts allow-same-origin"
+                        className={`h-[440px] rounded-[16px] bg-white ring-1 ring-white/[0.1] transition-all duration-300 ${
                           sitePreviewDevice === 'mobile' ? 'w-[340px]' : 'w-full'
                         }`}
                       />
                     </div>
+
+                    {/* Synchronized Visual Inline Block Inspector (synced with Chat IA) */}
+                    {(() => {
+                      const activeBlk = selectedSiteBlockId
+                        ? data.website.blocks.find((b) => b.id === selectedSiteBlockId)
+                        : null;
+                      if (!activeBlk) return null;
+                      const saveBlockPatch = async (patch: Partial<typeof activeBlk>) => {
+                        if (!runId || !data.website) return;
+                        setSiteEditBusy(true);
+                        try {
+                          const nextBlocks = data.website.blocks.map((b) =>
+                            b.id === activeBlk.id ? { ...b, ...patch } : b,
+                          );
+                          const updated = await updateSite({ data: { runId, blocks: nextBlocks } });
+                          setData((prev) => (prev ? { ...prev, website: updated } : prev));
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Erro ao salvar seção do site.');
+                        } finally {
+                          setSiteEditBusy(false);
+                        }
+                      };
+                      return (
+                        <div className="space-y-2.5 border-t border-sky-400/25 bg-sky-500/[0.06] px-4 py-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <strong className="text-xs font-semibold text-sky-200">
+                              Editando seção: {activeBlk.label}
+                            </strong>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSiteBlockId(null)}
+                              className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-white/75 hover:bg-white/15"
+                            >
+                              Fechar editor visual
+                            </button>
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <input
+                              defaultValue={activeBlk.title ?? ''}
+                              key={`${activeBlk.id}-title-${data.website.version}`}
+                              placeholder="Título da seção"
+                              onBlur={(e) => {
+                                if (e.target.value !== (activeBlk.title ?? '')) {
+                                  void saveBlockPatch({ title: e.target.value });
+                                }
+                              }}
+                              className="rounded-xl bg-black/40 px-3 py-1.5 text-xs text-white ring-1 ring-white/15"
+                            />
+                            <input
+                              defaultValue={activeBlk.subtitle ?? ''}
+                              key={`${activeBlk.id}-sub-${data.website.version}`}
+                              placeholder="Subtítulo da seção"
+                              onBlur={(e) => {
+                                if (e.target.value !== (activeBlk.subtitle ?? '')) {
+                                  void saveBlockPatch({ subtitle: e.target.value });
+                                }
+                              }}
+                              className="rounded-xl bg-black/40 px-3 py-1.5 text-xs text-white ring-1 ring-white/15"
+                            />
+                            {activeBlk.ctaLabel !== undefined && (
+                              <input
+                                defaultValue={activeBlk.ctaLabel ?? ''}
+                                key={`${activeBlk.id}-cta-${data.website.version}`}
+                                placeholder="Texto do botão (CTA)"
+                                onBlur={(e) => {
+                                  if (e.target.value !== (activeBlk.ctaLabel ?? '')) {
+                                    void saveBlockPatch({ ctaLabel: e.target.value });
+                                  }
+                                }}
+                                className="rounded-xl bg-black/40 px-3 py-1.5 text-xs text-white ring-1 ring-white/15"
+                              />
+                            )}
+                            {activeBlk.body !== undefined && (
+                              <input
+                                defaultValue={activeBlk.body ?? ''}
+                                key={`${activeBlk.id}-body-${data.website.version}`}
+                                placeholder="Texto principal"
+                                onBlur={(e) => {
+                                  if (e.target.value !== (activeBlk.body ?? '')) {
+                                    void saveBlockPatch({ body: e.target.value });
+                                  }
+                                }}
+                                className="rounded-xl bg-black/40 px-3 py-1.5 text-xs text-white ring-1 ring-white/15"
+                              />
+                            )}
+                          </div>
+                          <p className="text-[10.5px] text-white/50">
+                            Altere o texto e clique fora do campo para salvar ao vivo — 100% sincronizado com o chat abaixo.
+                          </p>
+                        </div>
+                      );
+                    })()}
 
                     {/* Apple Spotlight-style "Mudar site no chat" bar */}
                     <div className="border-t border-white/[0.07] bg-black/25 px-4 py-3.5">
@@ -1594,6 +1720,22 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             <ExternalLink size={12} strokeWidth={1.7} />
                           </a>
                         )}
+                        {data.brandDna && data.visualIdentity && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openBrandBookPdfPrintWindow({
+                                dna: data.brandDna!,
+                                identity: data.visualIdentity!,
+                                mockups: data.mockups,
+                                website: data.website,
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-white ring-1 ring-white/[0.1] transition hover:bg-white/[0.13]"
+                          >
+                            <Download size={12} /> Manual PDF
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -1626,6 +1768,29 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         >
                           <Download size={11} strokeWidth={1.7} />
                           HTML
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadFile(
+                              JSON.stringify(
+                                {
+                                  brandDna: data.brandDna,
+                                  visualIdentity: data.visualIdentity,
+                                  website: data.website,
+                                  exportedAt: new Date().toISOString(),
+                                },
+                                null,
+                                2,
+                              ),
+                              `${data.website!.subdomain}-projeto.json`,
+                              'application/json;charset=utf-8',
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-white/75 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
+                        >
+                          <Download size={11} strokeWidth={1.7} />
+                          JSON
                         </button>
                         <button
                           type="button"
