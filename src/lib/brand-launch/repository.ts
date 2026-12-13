@@ -1,5 +1,6 @@
 import type { BrandDNA } from './brand-dna';
 import type { NameTrademarkReport } from './trademark-search';
+import type { VisualIdentity } from './visual-identity';
 import type {
   BrandBrief,
   BrandNameOption,
@@ -45,6 +46,8 @@ export interface BrandRepository {
   listTrademarkReports(userId: string, runId: string): Promise<NameTrademarkReport[]>;
   getBrandDna(userId: string, projectId: string): Promise<BrandDNA | null>;
   saveBrandDna(userId: string, projectId: string, dna: BrandDNA): Promise<BrandDNA | null>;
+  getVisualIdentity(userId: string, projectId: string): Promise<VisualIdentity | null>;
+  saveVisualIdentity(userId: string, projectId: string, identity: VisualIdentity): Promise<VisualIdentity | null>;
   deleteProject(userId: string, projectId: string): Promise<boolean>;
   audit(userId: string, event: string, entityId: string, meta?: Record<string, unknown>): Promise<void>;
 }
@@ -58,6 +61,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
   const names = new Map<string, BrandNameOption>();
   const trademarkReports = new Map<string, NameTrademarkReport>(); // keyed by nameOptionId
   const brandDnas = new Map<string, BrandDNA>(); // keyed by projectId
+  const identities = new Map<string, VisualIdentity>(); // keyed by projectId
   const auditLog: Array<Record<string, unknown>> = [];
 
   const ownedRun = (userId: string, runId: string) => {
@@ -220,6 +224,19 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       p.updatedAt = now();
       return structuredClone(dna);
     },
+    async getVisualIdentity(userId, projectId) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return null;
+      const id = identities.get(projectId);
+      return id ? structuredClone(id) : null;
+    },
+    async saveVisualIdentity(userId, projectId, identity) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return null;
+      identities.set(projectId, structuredClone(identity));
+      p.updatedAt = now();
+      return structuredClone(identity);
+    },
     async deleteProject(userId, projectId) {
       const p = projects.get(projectId);
       if (!p || p.userId !== userId) return false;
@@ -231,6 +248,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
         runs.delete(r.id);
       }
       brandDnas.delete(projectId);
+      identities.delete(projectId);
       projects.delete(projectId);
       return true;
     },

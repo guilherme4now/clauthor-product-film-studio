@@ -8,12 +8,14 @@ import {
   executeBrandRun,
   generateBrandDnaForRun,
   generateNameBatch,
+  generateVisualIdentityForRun,
   runTrademarkAnalysisForRun,
 } from './pipeline.server';
 import { getBrandRepository } from './repository';
 import { aiBrandNameGenerator } from './name-generator.server';
 import { aiBrandDnaGenerator } from './brand-dna.server';
 import { trademarkSearchService } from './trademark-service.server';
+import { SYMBOL_STYLES } from './visual-identity';
 
 const idSchema = z.object({ id: z.string().uuid() });
 const deps = () => ({
@@ -67,8 +69,9 @@ export const getBrandRunFn = createServerFn({ method: 'POST' })
     const names = await repo.listNames(context.userId, run.id);
     const trademarkReports = await repo.listTrademarkReports(context.userId, run.id);
     const brandDna = await repo.getBrandDna(context.userId, run.projectId);
+    const visualIdentity = await repo.getVisualIdentity(context.userId, run.projectId);
     const inpiStatus = trademarkSearchService.getDatasetStatus();
-    return { run, project, names, trademarkReports, brandDna, inpiStatus };
+    return { run, project, names, trademarkReports, brandDna, visualIdentity, inpiStatus };
   });
 
 export const listBrandProjectsFn = createServerFn({ method: 'POST' })
@@ -193,6 +196,24 @@ export const generateBrandDnaFn = createServerFn({ method: 'POST' })
       await releaseAiQuota(quota.reservation);
       throw e;
     }
+  });
+
+/** Generates (or regenerates) the deterministic vector SVG Visual Identity from Brand DNA. */
+export const generateVisualIdentityFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    idSchema
+      .extend({
+        symbolStyle: z.enum(SYMBOL_STYLES).optional(),
+        cycleStyle: z.boolean().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return generateVisualIdentityForRun(getBrandRepository(), context.userId, data.id, {
+      symbolStyle: data.symbolStyle,
+      cycleStyle: data.cycleStyle,
+    });
   });
 
 export const deleteBrandProjectFn = createServerFn({ method: 'POST' })

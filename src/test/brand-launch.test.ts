@@ -52,7 +52,8 @@ describe('brand-launch domain', () => {
     const steps = initialSteps({ ...brief, checkDomains: false });
     expect(steps.map((s) => s.key)).toEqual([...STEP_KEYS]);
     expect(steps.find((s) => s.key === 'domains')?.status).toBe('skipped');
-    expect(steps.find((s) => s.key === 'identity')?.status).toBe('skipped');
+    expect(steps.find((s) => s.key === 'mockups')?.status).toBe('skipped');
+    expect(steps.find((s) => s.key === 'identity')?.status).toBe('pending');
     expect(steps.find((s) => s.key === 'trademark')?.status).toBe('pending');
     expect(steps.find((s) => s.key === 'names')?.status).toBe('pending');
   });

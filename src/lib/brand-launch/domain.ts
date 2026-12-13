@@ -82,7 +82,7 @@ export const STEP_PHASE: Record<StepKey, number> = {
   names: 1,
   differentiation: 1,
   trademark: 2,
-  domains: 3,
+  domains: 4,
   dna: 2,
   identity: 3,
   mockups: 4,
@@ -91,7 +91,7 @@ export const STEP_PHASE: Record<StepKey, number> = {
 };
 
 /** Highest phase implemented in this build. Raise as phases ship. */
-export const IMPLEMENTED_PHASE = 2;
+export const IMPLEMENTED_PHASE = 3;
 
 export const STEPS_REQUIRING_APPROVED_NAME = new Set<StepKey>(['dna', 'identity', 'mockups', 'website', 'launch']);
 

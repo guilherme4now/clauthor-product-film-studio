@@ -16,6 +16,12 @@ import { aiBrandDnaGenerator } from './brand-dna.server';
 import { trademarkSearchService, type TrademarkSearchService } from './trademark-service.server';
 import type { BrandDNA } from './brand-dna';
 import type { NameTrademarkReport } from './trademark-search';
+import {
+  generateVisualIdentity,
+  nextSymbolStyle,
+  type SymbolStyle,
+  type VisualIdentity,
+} from './visual-identity';
 
 const now = () => new Date().toISOString();
 
@@ -126,6 +132,43 @@ export async function generateBrandDnaForRun(
   }
 }
 
+export async function generateVisualIdentityForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  opts: { symbolStyle?: SymbolStyle; cycleStyle?: boolean } = {},
+): Promise<VisualIdentity> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const dna = await repo.getBrandDna(userId, run.projectId);
+  if (!dna) throw new Error('Gere o Brand DNA antes de criar a identidade visual.');
+
+  const prev = await repo.getVisualIdentity(userId, run.projectId);
+  const symbolStyle =
+    opts.symbolStyle ?? (opts.cycleStyle && prev ? nextSymbolStyle(prev.symbolStyle) : undefined);
+
+  await repo.updateStep(userId, runId, 'identity', { status: 'processing', startedAt: now(), error: undefined });
+  try {
+    const identity = generateVisualIdentity(dna, { symbolStyle, prevVersion: prev?.version ?? 0 });
+    const saved = await repo.saveVisualIdentity(userId, run.projectId, identity);
+    if (!saved) throw new Error('Não foi possível salvar a identidade visual.');
+    await repo.updateStep(userId, runId, 'identity', {
+      status: 'completed',
+      message: `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG).`,
+      finishedAt: now(),
+    });
+    await repo.audit(userId, 'brand.identity.generated', run.projectId, {
+      version: saved.version,
+      symbolStyle: saved.symbolStyle,
+    });
+    return saved;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Erro ao gerar identidade visual.';
+    await repo.updateStep(userId, runId, 'identity', { status: 'failed', error: message, finishedAt: now() });
+    throw e;
+  }
+}
+
 async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
   const { repo, generator } = deps;
   const u = run.userId;
@@ -173,6 +216,10 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
     }
     case 'dna': {
       await generateBrandDnaForRun(deps, u, run.id);
+      return;
+    }
+    case 'identity': {
+      await generateVisualIdentityForRun(repo, u, run.id);
       return;
     }
     default:
