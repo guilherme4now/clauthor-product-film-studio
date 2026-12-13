@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LangRouteImport } from './routes/$lang'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgentesRouteImport } from './routes/agentes'
+import { Route as AppRouteImport } from './routes/app'
 import { Route as ContextoRouteImport } from './routes/contexto'
 import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as IntegracoesRouteImport } from './routes/integracoes'
@@ -63,6 +64,11 @@ const AdminRoute = AdminRouteImport.update({
 const AgentesRoute = AgentesRouteImport.update({
   id: '/agentes',
   path: '/agentes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/app',
+  path: '/app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContextoRoute = ContextoRouteImport.update({
@@ -232,6 +238,7 @@ export interface FileRoutesByFullPath {
   '/$lang': typeof LangRouteWithChildren
   '/admin': typeof AdminRoute
   '/agentes': typeof AgentesRoute
+  '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
@@ -268,6 +275,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/agentes': typeof AgentesRoute
+  '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
@@ -306,6 +314,7 @@ export interface FileRoutesById {
   '/$lang': typeof LangRouteWithChildren
   '/admin': typeof AdminRoute
   '/agentes': typeof AgentesRoute
+  '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
@@ -345,6 +354,7 @@ export interface FileRouteTypes {
     | '/$lang'
     | '/admin'
     | '/agentes'
+    | '/app'
     | '/contexto'
     | '/estudio'
     | '/integracoes'
@@ -381,6 +391,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/agentes'
+    | '/app'
     | '/contexto'
     | '/estudio'
     | '/integracoes'
@@ -418,6 +429,7 @@ export interface FileRouteTypes {
     | '/$lang'
     | '/admin'
     | '/agentes'
+    | '/app'
     | '/contexto'
     | '/estudio'
     | '/integracoes'
@@ -456,6 +468,7 @@ export interface RootRouteChildren {
   LangRoute: typeof LangRouteWithChildren
   AdminRoute: typeof AdminRoute
   AgentesRoute: typeof AgentesRoute
+  AppRoute: typeof AppRoute
   ContextoRoute: typeof ContextoRoute
   EstudioRoute: typeof EstudioRoute
   IntegracoesRoute: typeof IntegracoesRoute
@@ -508,6 +521,13 @@ declare module '@tanstack/react-router' {
       path: '/agentes'
       fullPath: '/agentes'
       preLoaderRoute: typeof AgentesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app': {
+      id: '/app'
+      path: '/app'
+      fullPath: '/app'
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contexto': {
@@ -787,6 +807,7 @@ const rootRouteChildren: RootRouteChildren = {
   LangRoute: LangRouteWithChildren,
   AdminRoute: AdminRoute,
   AgentesRoute: AgentesRoute,
+  AppRoute: AppRoute,
   ContextoRoute: ContextoRoute,
   EstudioRoute: EstudioRoute,
   IntegracoesRoute: IntegracoesRoute,

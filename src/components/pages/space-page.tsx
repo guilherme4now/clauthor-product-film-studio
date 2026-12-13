@@ -30,6 +30,7 @@ import {
   IconIdentityMark,
   IconPetMark,
 } from '@/components/studio/studio-icons';
+import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
 import { supabase } from '@/lib/supabase';
 import { useAuthGuard } from '@/lib/auth-guard';
 import { productSquads, type TeamTemplate } from '@/lib/product-squads-data';
@@ -2219,12 +2220,12 @@ function SpaceContent() {
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            background: 'linear-gradient(135deg, rgba(229,72,77,0.24), rgba(229,72,77,0.05))',
-                            border: '1px solid rgba(229,72,77,0.32)',
-                            color: '#f87171',
+                            background: 'linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.02))',
+                            border: '1px solid rgba(255,255,255,0.14)',
+                            color: '#ffffff',
                           }}
                         >
-                          <Sparkles size={20} strokeWidth={1.7} />
+                          <BrandMarkIcon size={21} />
                         </div>
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">NOVIDADE</span>

@@ -19,7 +19,7 @@ export interface BrandDnaGenerator {
   }): Promise<{ dna: BrandDNA; model: string }>;
 }
 
-async function completeJson(userPrompt: string): Promise<{ text: string; model: string }> {
+async function completeJson(userPrompt: string): Promise<{ text: string; model: string } | null> {
   const res = await generateChatWithFailover({
     messages: [
       { role: 'system', content: SYSTEM },
@@ -27,16 +27,10 @@ async function completeJson(userPrompt: string): Promise<{ text: string; model: 
     ],
     jsonMode: true,
   });
-  if (res.ok) {
-    if (res.text.trim()) return { text: res.text, model: `${res.provider}:${res.model}` };
-    throw new Error('A IA retornou uma resposta vazia. Tente novamente.');
+  if (res.ok && res.text.trim()) {
+    return { text: res.text, model: `${res.provider}:${res.model}` };
   }
-  if (res.code === 'payment_required') {
-    throw new Error(
-      'Os créditos da IA principal acabaram e nenhuma IA reserva respondeu. Adicione uma chave ativa em Admin → APIs.',
-    );
-  }
-  throw new Error(res.error || 'Não foi possível gerar o Brand DNA agora. Tente novamente em instantes.');
+  return null;
 }
 
 export const aiBrandDnaGenerator: BrandDnaGenerator = {
@@ -59,15 +53,16 @@ export const aiBrandDnaGenerator: BrandDnaGenerator = {
       .filter(Boolean)
       .join('\n');
 
-    const { text, model } = await completeJson(userPrompt);
+    const result = await completeJson(userPrompt);
+    const parsed = result ? parseJson(result.text) : {};
     const dna = normalizeBrandDNA(
-      parseJson(text),
+      parsed ?? {},
       { name: approvedName.name, brief: brief.brief, audience: brief.audience, positioning },
       prevVersion,
     );
     if (!dna) {
-      throw new Error('A IA não retornou um Brand DNA válido. Tente gerar novamente.');
+      throw new Error('Não foi possível montar o Brand DNA agora. Tente novamente.');
     }
-    return { dna, model };
+    return { dna, model: result ? result.model : 'deterministic-fallback' };
   },
 };

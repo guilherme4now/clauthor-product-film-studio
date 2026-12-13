@@ -11,8 +11,8 @@ import {
   Loader2,
   Rocket,
   SlidersHorizontal,
-  Sparkles,
 } from 'lucide-react';
+import { BrandMarkIcon } from './brand-mark-icon';
 import {
   STEP_LABELS,
   TRADEMARK_DISCLAIMER,
@@ -38,6 +38,7 @@ import {
   generateVisualIdentityFn,
   generateWebsiteFn,
   getBrandRunFn,
+  launchDirectBrandNameFn,
   listBrandProjectsFn,
   publishWebsiteFn,
   regenerateNamesFn,
@@ -115,6 +116,7 @@ type BrandLaunchChatFlowProps = {
  */
 export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
+  const launchDirect = useServerFn(launchDirectBrandNameFn);
   const execRun = useServerFn(executeBrandRunFn);
   const getRun = useServerFn(getBrandRunFn);
   const listProjects = useServerFn(listBrandProjectsFn);
@@ -129,6 +131,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
   const [advancedMode, setAdvancedMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [startMode, setStartMode] = useState<'segment' | 'direct_name'>('segment');
+  const [directName, setDirectName] = useState('');
+  const [directSegment, setDirectSegment] = useState('');
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [data, setData] = useState<RunData | null>(null);
@@ -167,20 +172,71 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [data?.names.length, data?.brandDna?.version, data?.visualIdentity?.version, data?.website?.version, busyLabel]);
 
-  /** Starts a brand-new 1-click run from a single chat prompt. */
+  /** Builds DNA → 6 SVG Logos → 8 Mockups → Website for a given approved run in 1 continuous pass. */
+  const buildAllAssetsForRun = useCallback(
+    async (targetRunId: string, nameLabel: string) => {
+      setBusyLabel(`Criando Brand DNA de ${nameLabel}…`);
+      await genDna({ data: { id: targetRunId } });
+      await refreshRun(targetRunId);
+
+      setBusyLabel(`Gerando 6 logos vetoriais em SVG para ${nameLabel}…`);
+      await genIdentity({ data: { id: targetRunId } });
+      await refreshRun(targetRunId);
+
+      setBusyLabel(`Criando 8 mockups profissionais de ${nameLabel}…`);
+      await genMockups({ data: { id: targetRunId } });
+      await refreshRun(targetRunId);
+
+      setBusyLabel(`Montando o site publicável de ${nameLabel}…`);
+      await genWebsite({ data: { id: targetRunId, theme: 'editorial' } });
+      await refreshRun(targetRunId);
+      void loadHistory();
+    },
+    [genDna, genIdentity, genMockups, genWebsite, loadHistory, refreshRun],
+  );
+
+  /** 1-click launch when user already has their own brand name. */
+  const startFromDirectName = useCallback(
+    async (rawName: string, rawSegment?: string) => {
+      const cleanName = rawName.trim();
+      if (cleanName.length < 2) {
+        setError('Informe o nome da sua marca (pelo menos 2 letras).');
+        return;
+      }
+      setError('');
+      setNotice('');
+      setBusyLabel(`Consultando INPI e domínios para "${cleanName}"…`);
+      try {
+        const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined } });
+        setRunId(res.runId);
+        setHistoryOpen(false);
+        await refreshRun(res.runId);
+        await buildAllAssetsForRun(res.runId, res.brandName);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
+      } finally {
+        setBusyLabel(null);
+      }
+    },
+    [buildAllAssetsForRun, launchDirect, refreshRun],
+  );
+
+  /** Starts a brand-new 1-click run from a single chat prompt (works with any segment or short idea). */
   const startFromPrompt = useCallback(
     async (rawPrompt: string) => {
       const clean = rawPrompt.trim();
-      if (clean.length < 10) {
-        setError('Descreva sua ideia com pelo menos 10 caracteres (ex.: tipo de negócio e estilo).');
+      if (clean.length < 2) {
+        setError('Digite o nome da marca ou o segmento do negócio para começar.');
         return;
       }
+      const normalizedBrief =
+        clean.length < 10 ? `Marca própria moderna e diferenciada no segmento de ${clean}` : clean;
       setError('');
       setNotice('');
       setInput('');
       setBusyLabel('Entendendo sua ideia e gerando 10 nomes + domínios + INPI…');
       try {
-        const brief = brandBriefSchema.parse({ brief: clean });
+        const brief = brandBriefSchema.parse({ brief: normalizedBrief });
         const { runId: createdRunId } = await createRun({ data: brief });
         setRunId(createdRunId);
         setHistoryOpen(false);
@@ -272,23 +328,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     setError('');
     setNotice('');
     try {
-      setBusyLabel(`Aprovando "${nameLabel}" e criando o Brand DNA…`);
+      setBusyLabel(`Aprovando "${nameLabel}"…`);
       await approveName({ data: { runId, nameId } });
-      await genDna({ data: { id: runId } });
-      await refreshRun(runId);
-
-      setBusyLabel(`Criando 6 logos vetoriais em SVG para ${nameLabel}…`);
-      await genIdentity({ data: { id: runId } });
-      await refreshRun(runId);
-
-      setBusyLabel(`Gerando 8 mockups reais de ${nameLabel}…`);
-      await genMockups({ data: { id: runId } });
-      await refreshRun(runId);
-
-      setBusyLabel(`Montando o site profissional de ${nameLabel}…`);
-      await genWebsite({ data: { id: runId, theme: 'editorial' } });
-      await refreshRun(runId);
-      void loadHistory();
+      await buildAllAssetsForRun(runId, nameLabel);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro durante a criação automática da marca.');
     } finally {
@@ -315,7 +357,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     try {
       const pub = await publishSite({ data: { id: runId } });
       await refreshRun(runId);
-      setNotice(`Site configurado em ${publishedSiteUrl(pub.subdomain, pub.customDomain)}`);
+      setNotice(`Site publicado ao vivo em /site/${pub.subdomain} (${publishedSiteUrl(pub.subdomain, pub.customDomain)})`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao publicar.');
     } finally {
@@ -337,14 +379,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       {/* Slim top bar — Manus style */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
         <div className="flex items-center gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#E5484D]/20 text-[#F87171]">
-            <Sparkles size={14} aria-hidden="true" />
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white">
+            <BrandMarkIcon size={15} />
           </span>
           <div>
             <div className="flex items-center gap-2">
               <strong className="text-sm font-semibold">Criar Marca</strong>
-              <span className="rounded-full bg-[#E5484D]/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#F87171]">
-                Novidade
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white/75">
+                1 clique
               </span>
             </div>
           </div>
@@ -410,7 +452,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                     setHistoryOpen(false);
                     await refreshRun(p.run!.id);
                   }}
-                  className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 text-left text-xs hover:border-[#E5484D]/50"
+                  className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 text-left text-xs hover:border-white/30"
                 >
                   <strong className="block text-white">{p.approvedName ?? 'Sem nome aprovado'}</strong>
                   <span className="line-clamp-1 max-w-[200px] text-[11px] text-white/55">{p.project.title}</span>
@@ -424,42 +466,114 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       {/* Main Manus-style chat timeline (uses parent thread scroll when embedded) */}
       <div className={embedded ? 'space-y-4' : 'flex-1 space-y-5 overflow-y-auto pr-1'}>
         {!data && !busyLabel ? (
-          <div className="flex flex-col items-center justify-center py-4 text-center sm:py-6">
-            <span className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[#E5484D]/30 bg-[#E5484D]/15 text-[#F87171]">
-              <Sparkles size={20} aria-hidden="true" />
+          <div className="flex flex-col items-center justify-center py-3 text-center sm:py-5">
+            <span className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.06] text-white">
+              <BrandMarkIcon size={21} />
             </span>
             <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
               Qual marca você quer criar hoje?
             </h1>
-            <p className="mt-1.5 max-w-lg text-xs text-white/60 sm:text-sm">
-              Escreva sua ideia no chat abaixo ou clique em um card pronto — em 1 clique eu gero os nomes, verifico
-              domínios e INPI, crio a logo em SVG, mockups e o site.
+            <p className="mt-1 max-w-lg text-xs text-white/60 sm:text-sm">
+              Comece pelo <strong>segmento</strong> (gero 10 nomes) ou digite o <strong>nome da sua marca</strong> para
+              gerar tudo em 1 clique.
             </p>
-            <div className="mt-5 grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
-              {STARTER_CARDS.map((card) => (
-                <button
-                  key={card.title}
-                  type="button"
-                  onClick={() => void startFromPrompt(card.prompt)}
-                  className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 transition hover:-translate-y-0.5 hover:border-[#E5484D]/50 hover:bg-white/[0.07]"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#F87171]">
-                        {card.tag}
-                      </span>
-                      <ArrowUp
-                        size={14}
-                        className="rotate-45 text-white/30 transition group-hover:text-[#F87171]"
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <strong className="mt-2 block text-sm font-semibold text-white">{card.title}</strong>
-                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/60">{card.desc}</p>
-                  </div>
-                </button>
-              ))}
+
+            {/* Clean 2-mode pill toggle: Segmento vs Nome próprio */}
+            <div className="mt-4 inline-flex rounded-xl border border-white/10 bg-white/[0.03] p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setStartMode('segment');
+                  setError('');
+                }}
+                className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
+                  startMode === 'segment' ? 'bg-white text-black' : 'text-white/70 hover:text-white'
+                }`}
+              >
+                Sugerir nomes por segmento
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStartMode('direct_name');
+                  setError('');
+                }}
+                className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
+                  startMode === 'direct_name' ? 'bg-white text-black' : 'text-white/70 hover:text-white'
+                }`}
+              >
+                Já tenho o nome da marca
+              </button>
             </div>
+
+            {startMode === 'direct_name' ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void startFromDirectName(directName, directSegment);
+                }}
+                className="mt-4 w-full max-w-md space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left"
+              >
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-white/70" htmlFor="bl-direct-name">
+                    Nome da marca *
+                  </label>
+                  <input
+                    id="bl-direct-name"
+                    value={directName}
+                    onChange={(e) => setDirectName(e.target.value)}
+                    placeholder="Ex.: Veloce Fit, Café Nômade, Aura Lab…"
+                    className="w-full rounded-xl border border-white/12 bg-black/40 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-white/70" htmlFor="bl-direct-seg">
+                    Segmento ou estilo (opcional)
+                  </label>
+                  <input
+                    id="bl-direct-seg"
+                    value={directSegment}
+                    onChange={(e) => setDirectSegment(e.target.value)}
+                    placeholder="Ex.: Roupas fitness femininas premium, minimalista"
+                    className="w-full rounded-xl border border-white/12 bg-black/40 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={directName.trim().length < 2}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-40"
+                >
+                  <Rocket size={13} aria-hidden="true" /> Criar marca completa em 1 clique (INPI + Logo + Site)
+                </button>
+              </form>
+            ) : (
+              <div className="mt-4 grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
+                {STARTER_CARDS.map((card) => (
+                  <button
+                    key={card.title}
+                    type="button"
+                    onClick={() => void startFromPrompt(card.prompt)}
+                    className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 transition hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/[0.06]"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/75">
+                          {card.tag}
+                        </span>
+                        <ArrowUp
+                          size={14}
+                          className="rotate-45 text-white/30 transition group-hover:text-white"
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <strong className="mt-2 block text-sm font-semibold text-white">{card.title}</strong>
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/60">{card.desc}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -566,9 +680,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
                 {/* Quick 1-click refine chips */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[11px] text-white/45">Quer ajustar?</span>
+                  <span className="text-[11px] text-white/45">Quer mais opções?</span>
                   {(
                     [
+                      ['more', '+10 novas opções'],
                       ['shorter', 'Mais curtos'],
                       ['sophisticated', 'Mais sofisticados'],
                       ['portuguese', 'Em português'],
@@ -581,10 +696,13 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       disabled={busyLabel !== null}
                       onClick={async () => {
                         if (!runId) return;
-                        setBusyLabel(`Gerando nomes ${label.toLowerCase()}…`);
+                        setError('');
+                        setBusyLabel(`Gerando nomes (${label.toLowerCase()})…`);
                         try {
                           await regenNames({ data: { id: runId, mode } });
                           await refreshRun(runId);
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Não foi possível gerar mais nomes agora.');
                         } finally {
                           setBusyLabel(null);
                         }

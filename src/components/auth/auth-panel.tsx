@@ -2,7 +2,7 @@ import '@/styles/workspace.css';
 import Image from '@/lib/next-compat/image';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowRight, Check, ChevronLeft, Eye, EyeOff, Loader2, LockKeyhole, MessageCircle, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronLeft, Eye, EyeOff, Loader2, LockKeyhole, MessageCircle } from 'lucide-react';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { supabase } from '@/lib/supabase';
 import { ensureUserProfile } from '@/lib/account/ensure-profile.functions';
@@ -50,7 +50,12 @@ function authErrorMessage(error: { message: string; code?: string }, mode: AuthM
   return mode === 'login' ? 'Login ou senha incorretos.' : 'Não foi possível criar a conta. Verifique os dados e tente novamente.';
 }
 
-export function AuthPanel() {
+type AuthPanelProps = {
+  redirectTo?: string;
+  onAuthenticated?: () => void;
+};
+
+export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelProps = {}) {
   const router = useRouter();
   const callEnsureProfile = useServerFn(ensureUserProfile);
   const [mode, setMode] = useState<AuthMode>('login');
@@ -60,6 +65,7 @@ export function AuthPanel() {
   const [step, setStep] = useState<OnboardingStep>(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [userId, setUserId] = useState('');
@@ -67,6 +73,25 @@ export function AuthPanel() {
   const [forgotMode, setForgotMode] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [form, setForm] = useState({ email: '', password: '', phone: '', fullName: '', companyName: '', companySegment: '', companySize: '', goals: [] as string[], tools: [] as string[], priorityProblem: '' });
+
+  const handleGoogleSignIn = async () => {
+    setOauthLoading(true);
+    setErrorMessage('');
+    try {
+      const target = `${window.location.origin}${redirectTo}`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: target },
+      });
+      if (error) {
+        setErrorMessage('Login com Google indisponível no momento. Use e-mail ou WhatsApp abaixo.');
+        setOauthLoading(false);
+      }
+    } catch {
+      setErrorMessage('Não foi possível iniciar o login com Google agora.');
+      setOauthLoading(false);
+    }
+  };
 
   const hydrateDraft = useCallback(async (id: string) => {
     const { data, error } = await supabase.from('company_onboarding_drafts').select('full_name, company_name, company_segment, company_size, goals, tools, priority_problem, step').eq('user_id', id).maybeSingle();
@@ -95,11 +120,15 @@ export function AuthPanel() {
       const { data: profile } = await supabase.from('company_profiles').select('id, onboarding_completed, role').eq('id', id).maybeSingle();
       if (!mounted) return;
       setUserId(id);
+      if (onAuthenticated) {
+        onAuthenticated();
+        return;
+      }
       if (profile?.role === 'admin') {
         router.replace('/admin');
         return;
       }
-      router.replace('/space');
+      router.replace(redirectTo);
     };
 
     resolveSession().catch(() => {
@@ -121,7 +150,7 @@ export function AuthPanel() {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, [hydrateDraft, router]);
+  }, [hydrateDraft, onAuthenticated, redirectTo, router]);
 
   const updateField = (field: keyof typeof form, value: string) => setForm((current) => ({ ...current, [field]: value }));
   const toggleOption = (field: 'goals' | 'tools', value: string) => setForm((current) => ({ ...current, [field]: current[field].includes(value) ? current[field].filter((item) => item !== value) : [...current[field], value] }));
@@ -133,6 +162,15 @@ export function AuthPanel() {
       // ignore storage errors
     }
     setUserId(id);
+    if (onAuthenticated) {
+      try {
+        await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
+      } catch {
+        // non-blocking
+      }
+      onAuthenticated();
+      return;
+    }
     try {
       const ensured = await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
       if (ensured?.role === 'admin') {
@@ -147,7 +185,7 @@ export function AuthPanel() {
         return;
       }
     }
-    router.replace('/space');
+    router.replace(redirectTo);
   };
 
   const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
@@ -324,189 +362,462 @@ export function AuthPanel() {
     router.replace(updatedProfile?.role === 'admin' ? '/admin' : '/space');
   };
 
-  if (loading) return <div className="auth-loading"><Loader2 size={18} className="auth-spinner" />Preparando seu espaço</div>;
+  if (loading) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#09090b] text-xs text-white/60">
+        <Loader2 size={16} className="mr-2 animate-spin" /> Preparando seu chat…
+      </div>
+    );
+  }
 
   return (
-    <main className="auth-page auth-page-dark">
-      <div className="auth-aurora" aria-hidden="true">
-        <span className="auth-aurora-blob auth-aurora-1" />
-        <span className="auth-aurora-blob auth-aurora-2" />
-        <span className="auth-aurora-blob auth-aurora-3" />
-        <span className="auth-grid-overlay" />
-      </div>
+    <main className="flex min-h-[100dvh] w-full items-center justify-center bg-[#09090b] px-4 py-8 text-white">
+      <div className="w-full max-w-[392px]">
+        <div className="mb-6 flex justify-center">
+          <a href="/" className="inline-flex items-center opacity-95 transition hover:opacity-100">
+            <Image
+              src="/Clauthor_Logo_with_Red_Dot.png"
+              alt="ClauThor"
+              width={132}
+              height={36}
+              priority
+              onError={(e) => {
+                e.currentTarget.src = '/White_C_with_Red_Accent_Dot.png';
+              }}
+            />
+          </a>
+        </div>
 
-      <div className="auth-layout">
-        <section className="auth-pitch">
-          <a href="/" className="auth-logo"><Image src="/Clauthor_Logo_with_Red_Dot.png" alt="clauthor" width={150} height={42} priority onError={(e) => { e.currentTarget.src = '/White_C_with_Red_Accent_Dot.png'; }} /></a>
-          <div className="auth-pitch-copy">
-            <span className="auth-eyebrow"><Sparkles size={13} /> Um lugar. Muitos times.</span>
-            <h1>Trabalho pronto, no seu ritmo.</h1>
-            <p>Conte como sua empresa trabalha e prepare um espaço com agentes alinhados aos seus objetivos.</p>
-            <ul className="auth-pitch-list"><li><Check size={13} /> Contexto organizado antes do primeiro passo</li><li><Check size={13} /> Próximos passos claros para sua equipe</li><li><Check size={13} /> Revisão humana antes de qualquer decisão</li></ul>
-          </div>
-          <div className="auth-pitch-footer">
-            <span className="auth-pitch-status"><span className="auth-pitch-dot" /> Sistema ativo</span>
-          </div>
-        </section>
-
-        <section className="auth-card" aria-labelledby="auth-title">
+        <section
+          aria-labelledby="auth-title"
+          className="rounded-2xl border border-white/10 bg-[#111114] p-6 shadow-2xl shadow-black/60 sm:p-7"
+        >
           {resetMode ? (
             <>
-              <div className="auth-card-header">
-                <span className="auth-step-label">RECUPERAÇÃO DE CONTA</span>
-                <h2 id="auth-title">Defina uma nova senha.</h2>
-                <p>Escolha uma senha nova para continuar acessando seu espaço.</p>
+              <div className="mb-5 text-center">
+                <h1 id="auth-title" className="text-lg font-semibold tracking-tight">
+                  Definir nova senha
+                </h1>
+                <p className="mt-1 text-xs text-white/55">Escolha uma nova senha para continuar.</p>
               </div>
-              <form className="auth-form" onSubmit={handleSetNewPassword}>
-                <label>Nova senha
-                  <div className="auth-password-field">
-                    <input type={showPassword ? 'text' : 'password'} value={form.password} onChange={(event) => updateField('password', event.target.value)} placeholder="Mínimo de 6 caracteres" minLength={6} required autoComplete="new-password" />
-                    <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}>
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              <form className="space-y-3.5" onSubmit={handleSetNewPassword}>
+                <label className="block text-xs text-white/70">
+                  Nova senha
+                  <div className="relative mt-1.5">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={form.password}
+                      onChange={(event) => updateField('password', event.target.value)}
+                      placeholder="Mínimo de 6 caracteres"
+                      minLength={6}
+                      required
+                      autoComplete="new-password"
+                      className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    >
+                      {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
                 </label>
-                {errorMessage && <p className="auth-error">{errorMessage}</p>}
-                {successMessage && <p className="auth-success">{successMessage}</p>}
-                <button className="auth-primary" type="submit" disabled={saving}>
-                  {saving ? <Loader2 size={16} className="auth-spinner" /> : 'Salvar nova senha'}
-                  {!saving && <ArrowRight size={16} />}
+                {errorMessage && <p className="text-xs text-red-400">{errorMessage}</p>}
+                {successMessage && <p className="text-xs text-emerald-400">{successMessage}</p>}
+                <button
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
+                  type="submit"
+                  disabled={saving}
+                >
+                  {saving ? <Loader2 size={15} className="animate-spin" /> : 'Salvar nova senha'}
                 </button>
-                <button type="button" className="auth-back" onClick={() => { setResetMode(false); setMode('login'); }}><ChevronLeft size={15} /> Voltar para o login</button>
+                <button
+                  type="button"
+                  className="inline-flex w-full items-center justify-center gap-1 text-xs text-white/55 hover:text-white"
+                  onClick={() => {
+                    setResetMode(false);
+                    setMode('login');
+                  }}
+                >
+                  <ChevronLeft size={14} /> Voltar para o login
+                </button>
               </form>
             </>
           ) : forgotMode ? (
             <>
-              <div className="auth-card-header">
-                <span className="auth-step-label">RECUPERAÇÃO DE CONTA</span>
-                <h2 id="auth-title">Recuperar acesso.</h2>
-                <p>Informe seu e-mail e enviaremos um link para você definir uma nova senha.</p>
+              <div className="mb-5 text-center">
+                <h1 id="auth-title" className="text-lg font-semibold tracking-tight">
+                  Recuperar acesso
+                </h1>
+                <p className="mt-1 text-xs text-white/55">Enviaremos um link para redefinir sua senha.</p>
               </div>
-              <form className="auth-form" onSubmit={handleForgotPassword}>
-                <label>E-mail
-                  <input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="voce@empresa.com" required autoComplete="email" />
+              <form className="space-y-3.5" onSubmit={handleForgotPassword}>
+                <label className="block text-xs text-white/70">
+                  E-mail
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(event) => updateField('email', event.target.value)}
+                    placeholder="voce@empresa.com"
+                    required
+                    autoComplete="email"
+                    className="mt-1.5 w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                  />
                 </label>
-                {errorMessage && <p className="auth-error">{errorMessage}</p>}
-                {successMessage && <p className="auth-success">{successMessage}</p>}
-                <button className="auth-primary" type="submit" disabled={saving}>
-                  {saving ? <Loader2 size={16} className="auth-spinner" /> : 'Enviar link de recuperação'}
-                  {!saving && <ArrowRight size={16} />}
+                {errorMessage && <p className="text-xs text-red-400">{errorMessage}</p>}
+                {successMessage && <p className="text-xs text-emerald-400">{successMessage}</p>}
+                <button
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
+                  type="submit"
+                  disabled={saving}
+                >
+                  {saving ? <Loader2 size={15} className="animate-spin" /> : 'Enviar link de recuperação'}
                 </button>
-                <button type="button" className="auth-back" onClick={() => { setForgotMode(false); setErrorMessage(''); setSuccessMessage(''); }}><ChevronLeft size={15} /> Voltar para o login</button>
+                <button
+                  type="button"
+                  className="inline-flex w-full items-center justify-center gap-1 text-xs text-white/55 hover:text-white"
+                  onClick={() => {
+                    setForgotMode(false);
+                    setErrorMessage('');
+                    setSuccessMessage('');
+                  }}
+                >
+                  <ChevronLeft size={14} /> Voltar para o login
+                </button>
               </form>
             </>
           ) : step === 1 ? (
             <>
-              <div className="auth-card-header">
-                <span className="auth-step-label">{mode === 'signup' ? 'COMECE AGORA' : 'BEM-VINDO DE VOLTA'}</span>
-                <h2 id="auth-title">{mode === 'signup' ? 'Crie seu espaço de trabalho.' : 'Entre no seu espaço.'}</h2>
-                <p>{mode === 'signup' ? 'Seu primeiro passo para colocar um time em campo.' : 'Continue de onde você parou.'}</p>
+              <div className="mb-5 text-center">
+                <h1 id="auth-title" className="text-xl font-semibold tracking-tight">
+                  {mode === 'signup' ? 'Criar conta' : 'Entrar no ClauThor'}
+                </h1>
+                <p className="mt-1 text-xs text-white/55">
+                  {mode === 'signup'
+                    ? 'Comece a criar sua marca e seus projetos no chat.'
+                    : 'Entre rápido e continue de onde parou.'}
+                </p>
               </div>
 
-              <div className="auth-tabs">
-                <button type="button" className={mode === 'login' ? 'is-active' : ''} onClick={() => { setMode('login'); setErrorMessage(''); setSuccessMessage(''); }}>Entrar</button>
-                <button type="button" className={mode === 'signup' ? 'is-active' : ''} onClick={() => { setMode('signup'); setErrorMessage(''); setSuccessMessage(''); }}>Criar conta</button>
-              </div>
-
-              <div className="auth-method-switch">
-                <button type="button" className={authMethod === 'email' ? 'is-active' : ''} onClick={() => { setAuthMethod('email'); setErrorMessage(''); setSuccessMessage(''); }}>
-                  <span className="auth-method-icon">@</span> E-mail
-                </button>
-                <button type="button" className={authMethod === 'whatsapp' ? 'is-active' : ''} onClick={() => { setAuthMethod('whatsapp'); setErrorMessage(''); setSuccessMessage(''); }}>
-                  <MessageCircle size={14} /> WhatsApp
-                </button>
-              </div>
-
-              <form className="auth-form" method="post" autoComplete="on" onSubmit={handleAuth}>
-                {authMethod === 'email' ? (
-                  <label htmlFor="auth-email">E-mail
-                    <input id="auth-email" name="email" type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="voce@empresa.com" required autoComplete="username" inputMode="email" />
-                  </label>
+              {/* 1-click Google OAuth */}
+              <button
+                type="button"
+                disabled={oauthLoading || saving}
+                onClick={() => void handleGoogleSignIn()}
+                className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-[#111] transition hover:bg-white/92 disabled:opacity-50"
+              >
+                {oauthLoading ? (
+                  <Loader2 size={15} className="animate-spin" />
                 ) : (
-                  <label htmlFor="auth-phone">WhatsApp
-                    <input id="auth-phone" name="tel" type="tel" value={form.phone} onChange={(event) => updateField('phone', formatBrPhone(event.target.value))} placeholder="(11) 99999-9999" required autoComplete="tel" inputMode="tel" />
-                    <span className="auth-form-hint">
-                      Entre ou crie sua conta direto com seu número de WhatsApp e uma senha.
-                    </span>
-                  </label>
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45c-.28 1.48-1.12 2.74-2.38 3.58v2.98h3.85c2.25-2.07 3.57-5.13 3.57-8.59z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.85-2.98c-1.07.72-2.44 1.15-4.08 1.15-3.14 0-5.8-2.12-6.75-4.97H1.27v3.08C3.24 21.29 7.3 24 12 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.25 14.29A7.18 7.18 0 0 1 4.87 12c0-.8.14-1.57.38-2.29V6.63H1.27A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l3.98-3.08z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.3 0 3.24 2.71 1.27 6.63l3.98 3.08c.95-2.85 3.61-4.96 6.75-4.96z"
+                    />
+                  </svg>
                 )}
-                <label htmlFor="auth-password">Senha
-                  <div className="auth-password-field">
-                    <input id="auth-password" name="password" type={showPassword ? 'text' : 'password'} value={form.password} onChange={(event) => updateField('password', event.target.value)} placeholder="Mínimo de 6 caracteres" minLength={6} required autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
-                    <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}>
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </label>
+                Continuar com Google
+              </button>
 
-                <label className="auth-legal-consent">
-                  <input type="checkbox" checked={keepSignedIn} onChange={(event) => setKeepSignedIn(event.target.checked)} />
-                  <span>Permanecer conectado neste dispositivo</span>
-                </label>
+              <div className="my-4 flex items-center gap-3 text-[11px] text-white/35">
+                <span className="h-px flex-1 bg-white/10" />
+                <span>ou</span>
+                <span className="h-px flex-1 bg-white/10" />
+              </div>
 
-                {mode === 'signup' ? (
-                  <label className="auth-legal-consent">
-                    <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} required />
-                    <span>
-                      Li e aceito os <a href="/termos-uso" target="_blank" rel="noopener noreferrer">Termos de Uso</a> e a{' '}
-                      <a href="/politica-privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.
-                    </span>
-                  </label>
-                ) : null}
-
-                {errorMessage && <p className="auth-error">{errorMessage}</p>}
-                {successMessage && <p className="auth-success">{successMessage}</p>}
-                <button className="auth-primary" type="submit" disabled={saving}>
-                  {saving ? <Loader2 size={16} className="auth-spinner" /> : mode === 'signup' ? 'Continuar' : 'Entrar'}
-                  {!saving && <ArrowRight size={16} />}
+              {/* Minimal method toggle */}
+              <div className="mb-3.5 grid grid-cols-2 rounded-xl border border-white/10 bg-white/[0.03] p-1 text-xs">
+                <button
+                  type="button"
+                  className={`rounded-lg py-1.5 font-medium transition ${
+                    authMethod === 'email' ? 'bg-white/12 text-white' : 'text-white/55 hover:text-white'
+                  }`}
+                  onClick={() => {
+                    setAuthMethod('email');
+                    setErrorMessage('');
+                    setSuccessMessage('');
+                  }}
+                >
+                  E-mail
                 </button>
-                {mode === 'login' && authMethod === 'email' && (
-                  <button type="button" className="auth-back" onClick={() => { setForgotMode(true); setErrorMessage(''); setSuccessMessage(''); }} style={{ justifyContent: 'center' }}>Esqueci minha senha</button>
+                <button
+                  type="button"
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition ${
+                    authMethod === 'whatsapp' ? 'bg-white/12 text-white' : 'text-white/55 hover:text-white'
+                  }`}
+                  onClick={() => {
+                    setAuthMethod('whatsapp');
+                    setErrorMessage('');
+                    setSuccessMessage('');
+                  }}
+                >
+                  <MessageCircle size={12} /> WhatsApp
+                </button>
+              </div>
+
+              <form className="space-y-3" method="post" autoComplete="on" onSubmit={handleAuth}>
+                {authMethod === 'email' ? (
+                  <input
+                    id="auth-email"
+                    name="email"
+                    type="email"
+                    value={form.email}
+                    onChange={(event) => updateField('email', event.target.value)}
+                    placeholder="Seu e-mail"
+                    aria-label="E-mail"
+                    required
+                    autoComplete="username"
+                    inputMode="email"
+                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                  />
+                ) : (
+                  <input
+                    id="auth-phone"
+                    name="tel"
+                    type="tel"
+                    value={form.phone}
+                    onChange={(event) => updateField('phone', formatBrPhone(event.target.value))}
+                    placeholder="WhatsApp (11) 99999-9999"
+                    aria-label="WhatsApp"
+                    required
+                    autoComplete="tel"
+                    inputMode="tel"
+                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                  />
                 )}
+
+                <div className="relative">
+                  <input
+                    id="auth-password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={form.password}
+                    onChange={(event) => updateField('password', event.target.value)}
+                    placeholder="Senha (mín. 6 caracteres)"
+                    aria-label="Senha"
+                    minLength={6}
+                    required
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+
+                {mode === 'signup' && (
+                  <label className="flex items-start gap-2 text-[11px] leading-snug text-white/55">
+                    <input
+                      type="checkbox"
+                      checked={termsAccepted}
+                      onChange={(event) => setTermsAccepted(event.target.checked)}
+                      required
+                      className="mt-0.5 accent-white"
+                    />
+                    <span>
+                      Aceito os{' '}
+                      <a href="/termos-uso" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+                        Termos
+                      </a>{' '}
+                      e a{' '}
+                      <a
+                        href="/politica-privacidade"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline hover:text-white"
+                      >
+                        Privacidade
+                      </a>
+                      .
+                    </span>
+                  </label>
+                )}
+
+                {errorMessage && <p className="text-xs text-red-400">{errorMessage}</p>}
+                {successMessage && <p className="text-xs text-emerald-400">{successMessage}</p>}
+
+                <button
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15 disabled:opacity-50"
+                  type="submit"
+                  disabled={saving || oauthLoading}
+                >
+                  {saving ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <>
+                      {mode === 'signup' ? 'Criar conta' : 'Entrar'}
+                      <ArrowRight size={15} />
+                    </>
+                  )}
+                </button>
               </form>
 
-              <div className="auth-safe-note"><LockKeyhole size={13} /> Seus dados ficam privados e protegidos.</div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-white/55">
+                <button
+                  type="button"
+                  className="hover:text-white"
+                  onClick={() => {
+                    setMode(mode === 'login' ? 'signup' : 'login');
+                    setErrorMessage('');
+                    setSuccessMessage('');
+                  }}
+                >
+                  {mode === 'login' ? 'Criar conta grátis' : 'Já tenho conta'}
+                </button>
+                {mode === 'login' && authMethod === 'email' && (
+                  <button
+                    type="button"
+                    className="hover:text-white"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setErrorMessage('');
+                      setSuccessMessage('');
+                    }}
+                  >
+                    Esqueci minha senha
+                  </button>
+                )}
+              </div>
             </>
           ) : (
             <>
-              <div className="auth-progress"><span className="is-active" /><span className="is-active" /><span className={step === 3 ? 'is-active' : ''} /></div>
+              <div className="auth-progress">
+                <span className="is-active" />
+                <span className="is-active" />
+                <span className={step === 3 ? 'is-active' : ''} />
+              </div>
               <div className="auth-card-header">
-                <span className="auth-step-label">PASSO {step} DE 3 · {step === 2 ? 'CONTEXTO' : 'PRIORIDADES'}</span>
+                <span className="auth-step-label">
+                  PASSO {step} DE 3 · {step === 2 ? 'CONTEXTO' : 'PRIORIDADES'}
+                </span>
                 <h2 id="auth-title">{step === 2 ? 'Vamos conhecer sua operação.' : 'O que você quer melhorar primeiro?'}</h2>
-                <p>{step === 2 ? 'Salvamos seu progresso para você poder continuar depois.' : 'Escolha prioridades e conte o problema que mais importa agora.'}</p>
+                <p>
+                  {step === 2
+                    ? 'Salvamos seu progresso para você poder continuar depois.'
+                    : 'Escolha prioridades e conte o problema que mais importa agora.'}
+                </p>
               </div>
               {step === 2 ? (
                 <form className="auth-form" onSubmit={saveCompanyContext}>
-                  <label>Seu nome<input value={form.fullName} onChange={(event) => updateField('fullName', event.target.value)} placeholder="Como podemos chamar você?" required /></label>
-                  <label>Nome da empresa<input value={form.companyName} onChange={(event) => updateField('companyName', event.target.value)} placeholder="Nome da empresa ou projeto" required /></label>
+                  <label>
+                    Seu nome
+                    <input value={form.fullName} onChange={(event) => updateField('fullName', event.target.value)} placeholder="Como podemos chamar você?" required />
+                  </label>
+                  <label>
+                    Nome da empresa
+                    <input value={form.companyName} onChange={(event) => updateField('companyName', event.target.value)} placeholder="Nome da empresa ou projeto" required />
+                  </label>
                   <div className="auth-form-row">
-                    <label>Segmento<select value={form.companySegment} onChange={(event) => updateField('companySegment', event.target.value)} required><option value="">Escolha</option>{segments.map((segment) => <option key={segment} value={segment}>{segment}</option>)}</select></label>
-                    <label>Tamanho<select value={form.companySize} onChange={(event) => updateField('companySize', event.target.value)} required><option value="">Escolha</option>{sizes.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+                    <label>
+                      Segmento
+                      <select value={form.companySegment} onChange={(event) => updateField('companySegment', event.target.value)} required>
+                        <option value="">Escolha</option>
+                        {segments.map((segment) => (
+                          <option key={segment} value={segment}>
+                            {segment}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Tamanho
+                      <select value={form.companySize} onChange={(event) => updateField('companySize', event.target.value)} required>
+                        <option value="">Escolha</option>
+                        {sizes.map((size) => (
+                          <option key={size} value={size}>
+                            {size}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
                   {errorMessage && <p className="auth-error">{errorMessage}</p>}
-                  <button className="auth-primary" type="submit" disabled={saving}>{saving ? <Loader2 size={16} className="auth-spinner" /> : 'Continuar'}{!saving && <ArrowRight size={16} />}</button>
-                  <button type="button" className="auth-back" onClick={() => setStep(1)}><ChevronLeft size={15} /> Voltar</button>
+                  <button className="auth-primary" type="submit" disabled={saving}>
+                    {saving ? <Loader2 size={16} className="auth-spinner" /> : 'Continuar'}
+                    {!saving && <ArrowRight size={16} />}
+                  </button>
+                  <button type="button" className="auth-back" onClick={() => setStep(1)}>
+                    <ChevronLeft size={15} /> Voltar
+                  </button>
                 </form>
               ) : (
                 <form className="auth-form" onSubmit={finishOnboarding}>
-                  <fieldset className="auth-choice-fieldset"><legend>Prioridades da empresa</legend><div className="auth-choice-grid">{goalOptions.map((goal) => <label className="auth-choice" key={goal}><input type="checkbox" checked={form.goals.includes(goal)} onChange={() => toggleOption('goals', goal)} /><span>{goal}</span></label>)}</div></fieldset>
-                  <fieldset className="auth-choice-fieldset"><legend>Ferramentas que já utiliza</legend><div className="auth-choice-grid">{toolOptions.map((tool) => <label className="auth-choice" key={tool}><input type="checkbox" checked={form.tools.includes(tool)} onChange={() => toggleOption('tools', tool)} /><span>{tool}</span></label>)}</div></fieldset>
-                  <label>Problema prioritário <span className="auth-label-hint">opcional</span><textarea value={form.priorityProblem} onChange={(event) => updateField('priorityProblem', event.target.value)} placeholder="Qual tarefa ou gargalo você quer resolver primeiro?" rows={4} /></label>
+                  <fieldset className="auth-choice-fieldset">
+                    <legend>Prioridades da empresa</legend>
+                    <div className="auth-choice-grid">
+                      {goalOptions.map((goal) => (
+                        <label className="auth-choice" key={goal}>
+                          <input type="checkbox" checked={form.goals.includes(goal)} onChange={() => toggleOption('goals', goal)} />
+                          <span>{goal}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <fieldset className="auth-choice-fieldset">
+                    <legend>Ferramentas que já utiliza</legend>
+                    <div className="auth-choice-grid">
+                      {toolOptions.map((tool) => (
+                        <label className="auth-choice" key={tool}>
+                          <input type="checkbox" checked={form.tools.includes(tool)} onChange={() => toggleOption('tools', tool)} />
+                          <span>{tool}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <label>
+                    Problema prioritário <span className="auth-label-hint">opcional</span>
+                    <textarea value={form.priorityProblem} onChange={(event) => updateField('priorityProblem', event.target.value)} placeholder="Qual tarefa ou gargalo você quer resolver primeiro?" rows={4} />
+                  </label>
                   <label className="auth-legal-consent">
                     <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} required />
                     <span>
-                      Li e aceito os <a href="/termos-uso" target="_blank" rel="noopener noreferrer">Termos de Uso</a> e a{' '}
-                      <a href="/politica-privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.
+                      Li e aceito os{' '}
+                      <a href="/termos-uso" target="_blank" rel="noopener noreferrer">
+                        Termos de Uso
+                      </a>{' '}
+                      e a{' '}
+                      <a href="/politica-privacidade" target="_blank" rel="noopener noreferrer">
+                        Política de Privacidade
+                      </a>
+                      .
                     </span>
                   </label>
                   {errorMessage && <p className="auth-error">{errorMessage}</p>}
-                  <button className="auth-primary" type="submit" disabled={saving}>{saving ? <Loader2 size={16} className="auth-spinner" /> : 'Concluir e entrar'}{!saving && <ArrowRight size={16} />}</button>
-                  <button type="button" className="auth-back" onClick={() => setStep(2)}><ChevronLeft size={15} /> Voltar</button>
+                  <button className="auth-primary" type="submit" disabled={saving}>
+                    {saving ? <Loader2 size={16} className="auth-spinner" /> : 'Concluir e entrar'}
+                    {!saving && <ArrowRight size={16} />}
+                  </button>
+                  <button type="button" className="auth-back" onClick={() => setStep(2)}>
+                    <ChevronLeft size={15} /> Voltar
+                  </button>
                 </form>
               )}
             </>
           )}
         </section>
+
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-white/35">
+          <LockKeyhole size={11} aria-hidden="true" /> Acesso privado e protegido
+        </p>
       </div>
     </main>
   );

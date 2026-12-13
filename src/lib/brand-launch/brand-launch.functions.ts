@@ -55,6 +55,79 @@ export const createBrandRunFn = createServerFn({ method: 'POST' })
     return { projectId: project.id, runId: run.id };
   });
 
+/**
+ * 1-click direct launch when the user already has a brand name in mind:
+ * creates project + run, approves that exact name, and runs INPI + RDAP domain check immediately.
+ */
+export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        brandName: z.string().trim().min(2, 'Informe o nome da marca (mín. 2 letras).').max(60),
+        segment: z.string().trim().max(400).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const segmentText = data.segment?.trim() || 'Marca própria moderna e diferenciada no Brasil';
+    const brief = brandBriefSchema.parse({
+      brief: `Marca "${data.brandName}" — ${segmentText}`.slice(0, 1500),
+    });
+    const { project, run } = await repo.createProjectAndRun(context.userId, brief);
+    const slug = data.brandName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+
+    const [added] = await repo.addNames(context.userId, run.id, [
+      {
+        name: data.brandName,
+        rationale: `Nome definido diretamente pelo fundador para atuar em: ${segmentText}.`,
+        pronunciation: data.brandName,
+        concept: segmentText,
+        personality: ['Autêntica', 'Direta', 'Memorável'],
+        scores: { differentiation: 88, memorability: 90, segmentFit: 92 },
+        linguisticRisks: [],
+        domainSuggestions: slug ? [`${slug}.com.br`, `${slug}.com`] : [],
+      },
+    ]);
+
+    if (!added) throw new Error('Não foi possível registrar o nome informado.');
+    await repo.approveName(context.userId, run.id, added.id);
+    const now = new Date().toISOString();
+    await repo.updateStep(context.userId, run.id, 'understand', {
+      status: 'completed',
+      message: `Marca "${data.brandName}" definida pelo usuário.`,
+      finishedAt: now,
+    });
+    await repo.updateStep(context.userId, run.id, 'positioning', {
+      status: 'completed',
+      message: segmentText,
+      finishedAt: now,
+    });
+    await repo.updateStep(context.userId, run.id, 'names', {
+      status: 'completed',
+      message: `Nome próprio "${data.brandName}" aprovado em 1 clique.`,
+      finishedAt: now,
+    });
+    await repo.updateStep(context.userId, run.id, 'differentiation', {
+      status: 'completed',
+      message: 'Pronto para verificação de INPI, domínios e identidade.',
+      finishedAt: now,
+    });
+
+    await Promise.allSettled([
+      runTrademarkAnalysisForRun(repo, context.userId, run.id, { trademarkService: trademarkSearchService }),
+      checkDomainsForNameOption(repo, context.userId, run.id, added.id),
+    ]);
+
+    await repo.audit(context.userId, 'brand.direct.launched', run.id, { brandName: data.brandName });
+    return { projectId: project.id, runId: run.id, nameId: added.id, brandName: added.name };
+  });
+
 /** Runs (or resumes) the pipeline. Idempotent: completed steps are not repeated. */
 export const executeBrandRunFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
