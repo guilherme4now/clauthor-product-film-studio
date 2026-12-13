@@ -91,7 +91,7 @@ export const getBrandRunFn = createServerFn({ method: 'POST' })
     const visualIdentity = await repo.getVisualIdentity(context.userId, run.projectId);
     const mockups = await repo.listMockups(context.userId, run.projectId);
     const website = await repo.getWebsite(context.userId, run.projectId);
-    const inpiStatus = trademarkSearchService.getDatasetStatus();
+    const inpiStatus = await trademarkSearchService.getDatasetStatusLive();
     return { run, project, names, trademarkReports, brandDna, visualIdentity, mockups, website, inpiStatus };
   });
 
@@ -195,11 +195,12 @@ export const runTrademarkSearchFn = createServerFn({ method: 'POST' })
       niceClasses: data.niceClasses,
       trademarkService: trademarkSearchService,
     });
+    const inpiStatus = await trademarkSearchService.getDatasetStatusLive();
     await repo.audit(context.userId, 'brand.trademark.searched', data.id, {
       count: reports.length,
-      baseVersion: trademarkSearchService.getDatasetStatus().baseVersion,
+      baseVersion: inpiStatus.baseVersion,
     });
-    return { count: reports.length, inpiStatus: trademarkSearchService.getDatasetStatus() };
+    return { count: reports.length, inpiStatus };
   });
 
 /**

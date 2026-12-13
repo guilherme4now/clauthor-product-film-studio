@@ -1,6 +1,7 @@
 import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
 import { invalidateBackupAICredentialsCache, resetProviderCooldowns } from "@/lib/ai/ai-failover.server";
+import { clearSignaKeyCache } from "@/lib/brand-launch/signa-credentials.server";
 function isSafeExternalHttpsUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -83,6 +84,47 @@ export async function handler(req: Request): Promise<Response> {
     }
 
     if (action === "test") {
+      if (integrationId === "signa_trademarks") {
+        const { data: savedConfig } = await adminClient
+          .from("api_keys_config")
+          .select("config_data")
+          .eq("id", integrationId)
+          .maybeSingle();
+        const config = (savedConfig?.config_data ?? {}) as Record<string, unknown>;
+        const apiKey =
+          (typeof config["api_key"] === "string" ? config["api_key"].trim() : "") ||
+          env("SIGNA_API_KEY")?.trim() ||
+          "";
+        if (!apiKey) {
+          const msg = "SIGNA_API_KEY não configurada. Cole a chave no Admin → APIs → Signa API (INPI Brasil + WIPO Marcas).";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        try {
+          const res = await fetch("https://api.signa.so/v1/offices", {
+            headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+            signal: AbortSignal.timeout(10000),
+          });
+          const bodyText = await res.text();
+          if (!res.ok) {
+            const msg = `Signa API respondeu HTTP ${res.status}. Verifique se a SIGNA_API_KEY está correta e ativa.`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg, providerResponse: bodyText.slice(0, 300) }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+          clearSignaKeyCache();
+          const msg = "Signa API conectada com sucesso! Busca automática no INPI Brasil + WIPO ativa.";
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+          return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch (err) {
+          const msg = `Falha ao conectar na Signa API: ${err instanceof Error ? err.message : "timeout"}`;
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
+
       if (integrationId === "evolution_whatsapp") {
         const { data: savedConfig } = await adminClient
           .from("api_keys_config")
@@ -652,6 +694,7 @@ export async function handler(req: Request): Promise<Response> {
       }
       invalidateBackupAICredentialsCache();
       resetProviderCooldowns();
+      clearSignaKeyCache();
       return new Response(JSON.stringify({ success: true, message: "Configuração salva e aplicada imediatamente." }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -668,6 +711,7 @@ export async function handler(req: Request): Promise<Response> {
       }
       invalidateBackupAICredentialsCache();
       resetProviderCooldowns();
+      clearSignaKeyCache();
       return new Response(JSON.stringify({ success: true, message: "Configuração removida." }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

@@ -85,21 +85,30 @@ export async function runTrademarkAnalysisForRun(
   const reports: NameTrademarkReport[] = [];
   const briefText = [run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ');
 
-  for (const n of names) {
-    const report = svc.analyzeName({
-      nameOptionId: n.id,
-      query: n.name,
-      briefText,
-      niceClasses: opts.niceClasses,
-    });
-    const saved = await repo.saveTrademarkReport(userId, runId, report);
-    if (saved) reports.push(saved);
+  // Run live INPI lookups (Signa API / configured INPI API / local fallback) in small parallel batches
+  const BATCH_SIZE = 4;
+  for (let i = 0; i < names.length; i += BATCH_SIZE) {
+    const slice = names.slice(i, i + BATCH_SIZE);
+    const batchReports = await Promise.all(
+      slice.map((n) =>
+        svc.analyzeNameLive({
+          nameOptionId: n.id,
+          query: n.name,
+          briefText,
+          niceClasses: opts.niceClasses,
+        }),
+      ),
+    );
+    for (const report of batchReports) {
+      const saved = await repo.saveTrademarkReport(userId, runId, report);
+      if (saved) reports.push(saved);
+    }
   }
 
-  const ds = svc.getDatasetStatus();
+  const ds = await svc.getDatasetStatusLive();
   const message = ds.loaded
-    ? `${reports.length} nomes consultados na base ${ds.baseVersion} (${ds.recordCount} registros).`
-    : 'Base de dados abertos do INPI ainda não importada — importe o arquivo oficial na aba Análise INPI.';
+    ? `${reports.length} nomes consultados em ${ds.source} (${ds.baseVersion}).`
+    : 'Consulta automática no INPI aguardando ativação da Signa API no Admin → APIs.';
   await repo.updateStep(userId, runId, 'trademark', {
     status: 'completed',
     message,

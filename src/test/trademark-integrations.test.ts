@@ -92,4 +92,45 @@ describe('Multi-source trademark & domain integrations', () => {
     expect(analysis.conflictHighlights.some((h) => h.includes('veloce.com'))).toBe(true);
     expect(analysis.disclaimer).toMatch(/não substitui/);
   });
+
+  it('queries INPI Brazil live via Signa API (offices=BR) in analyzeNameLive when SIGNA_API_KEY is set', async () => {
+    const prevKey = process.env.SIGNA_API_KEY;
+    process.env.SIGNA_API_KEY = 'test-signa-key';
+    try {
+      const svc = new TrademarkSearchService();
+      let capturedUrl = '';
+      const signaFetch = (async (url: string | URL | Request) => {
+        capturedUrl = String(url);
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                mark_name: 'VELOCE FIT',
+                application_number: '923456789',
+                nice_classes: [25],
+                status: 'Registro de marca em vigor',
+                owner: 'Veloce Esportes Ltda',
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }) as unknown as typeof fetch;
+
+      const report = await svc.analyzeNameLive(
+        { nameOptionId: 'n-live', query: 'Veloce Fit', briefText: 'Marca de roupas fitness femininas' },
+        signaFetch,
+      );
+
+      expect(capturedUrl).toContain('api.signa.so/v1/trademarks');
+      expect(capturedUrl).toContain('offices=BR');
+      expect(report.baseLoaded).toBe(true);
+      expect(report.matches).toHaveLength(1);
+      expect(report.matches[0]?.processNumber).toBe('923456789');
+      expect(report.risk).toBe('not_recommended');
+    } finally {
+      if (prevKey === undefined) delete process.env.SIGNA_API_KEY;
+      else process.env.SIGNA_API_KEY = prevKey;
+    }
+  });
 });

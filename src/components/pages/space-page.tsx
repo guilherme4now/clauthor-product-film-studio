@@ -206,7 +206,7 @@ const VIEWS: View[] = [
   'history',
   'activity',
 ];
-const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels'];
+const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch'];
 const readView = (raw: string | null): View => {
   if (raw === 'explore') return 'agents';
   return VIEWS.includes(raw as View) ? (raw as View) : 'home';
@@ -376,6 +376,7 @@ function SpaceContent() {
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
+  const [brandLaunchPrompt, setBrandLaunchPrompt] = useState({ id: 0, text: '' });
   const [activeStudioAlbumId, setActiveStudioAlbumId] = useState<string | null>(
     () => searchParams.get('album') ?? restoredAlbumDraft?.albumId ?? null,
   );
@@ -983,6 +984,19 @@ function SpaceContent() {
     // Conversational commands inside active Estúdio / Álbuns
     if (view === 'studio') {
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
+    // Conversational commands inside active Criar Marca (Brand Launch)
+    if (view === 'brand-launch') {
+      setBrandLaunchPrompt((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
+    // Instant in-chat open for Criar Marca when user asks to create/launch a brand
+    if (/\b(criar|lan[çc]ar|montar|desenvolver)\s+(uma\s+)?(nova\s+)?marca\b/i.test(submittedText)) {
+      setView('brand-launch');
+      setBrandLaunchPrompt((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
@@ -1838,6 +1852,18 @@ function SpaceContent() {
                       </Suspense>
                     </section>
                   )}
+
+                  {view === 'brand-launch' && (
+                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Criar Marca dentro do chat">
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Criar Marca…</p></div>}>
+                        <BrandLaunchWorkspace
+                          embedded
+                          externalPrompt={brandLaunchPrompt}
+                          onClose={() => setView('home')}
+                        />
+                      </Suspense>
+                    </section>
+                  )}
                 </div>
               )}
 
@@ -1876,11 +1902,13 @@ function SpaceContent() {
                     value={freeText}
                     onChange={(e) => setFreeText(e.target.value)}
                     placeholder={
-                      view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
-                        ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
-                        : view === 'studio'
-                          ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
-                          : 'Descreva sua ideia, peça um álbum de Natal ou arraste uma foto do produto…'
+                      view === 'brand-launch'
+                        ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
+                        : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
+                          ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
+                          : view === 'studio'
+                            ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
+                            : 'Descreva sua ideia, peça um álbum de Natal ou arraste uma foto do produto…'
                     }
                     rows={1}
                     disabled={routing}
@@ -2558,13 +2586,6 @@ function SpaceContent() {
 
             </div>
             </AgentWorkspaceLayout>
-          )}
-
-          {/* ── Brand Launch: da ideia ao lançamento da marca ── */}
-          {view === 'brand-launch' && (
-            <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Brand Launch…</p></div>}>
-              <BrandLaunchWorkspace />
-            </Suspense>
           )}
 
           {/* ── Propostas & Contratos nativo dentro do painel /space ── */}

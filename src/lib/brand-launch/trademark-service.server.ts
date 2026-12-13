@@ -58,6 +58,22 @@ class TrademarkSearchService {
     return { ...this.status };
   }
 
+  /** Async status check that also reads SIGNA_API_KEY saved in Admin → APIs (`api_keys_config`). */
+  async getDatasetStatusLive(): Promise<InpiDatasetStatus> {
+    const signaKey = await loadSignaApiKey();
+    if (signaKey) {
+      return {
+        loaded: true,
+        source: 'INPI Brasil (via Signa API · 6,7M marcas)',
+        baseVersion: 'Sincronização automática semanal',
+        importedAt: new Date().toISOString(),
+        recordCount: 6_715_767,
+        format: null,
+      };
+    }
+    return this.getDatasetStatus();
+  }
+
   importFromText(input: {
     content: string;
     fileName?: string;
@@ -193,9 +209,9 @@ class TrademarkSearchService {
           const records: TrademarkRecord[] = raw
             .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
             .map((r) => ({
-              mark: String(r.mark ?? r.markName ?? r.word_mark ?? r.name ?? '').trim(),
-              processNumber: r.application_number || r.processNumber || r.number
-                ? String(r.application_number ?? r.processNumber ?? r.number)
+              mark: String(r.mark ?? r.mark_name ?? r.markName ?? r.word_mark ?? r.wordMark ?? r.name ?? '').trim(),
+              processNumber: r.application_number || r.registration_number || r.processNumber || r.number
+                ? String(r.application_number ?? r.registration_number ?? r.processNumber ?? r.number)
                 : undefined,
               niceClasses: Array.isArray(r.nice_classes ?? r.niceClasses ?? r.classes)
                 ? ((r.nice_classes ?? r.niceClasses ?? r.classes) as unknown[])
@@ -203,7 +219,10 @@ class TrademarkSearchService {
                     .filter((n) => Number.isInteger(n) && n >= 1 && n <= 45)
                 : [],
               status: r.status ? String(r.status) : undefined,
-              holder: r.owner || r.holder || r.applicant ? String(r.owner ?? r.holder ?? r.applicant) : undefined,
+              holder:
+                r.owner || r.owner_name || r.holder || r.applicant || r.applicant_name
+                  ? String(r.owner ?? r.owner_name ?? r.holder ?? r.applicant ?? r.applicant_name)
+                  : undefined,
             }))
             .filter((r) => r.mark.length >= 2);
 

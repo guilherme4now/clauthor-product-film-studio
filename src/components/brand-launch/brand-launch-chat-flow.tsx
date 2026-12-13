@@ -80,12 +80,18 @@ function downloadFile(content: string, filename: string, mime: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+type BrandLaunchChatFlowProps = {
+  embedded?: boolean;
+  externalPrompt?: { id: number; text: string };
+  onClose?: () => void;
+};
+
 /**
  * Manus-style 1-click conversational Brand Launch experience.
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow() {
+export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const execRun = useServerFn(executeBrandRunFn);
   const getRun = useServerFn(getBrandRunFn);
@@ -111,6 +117,7 @@ export function BrandLaunchChatFlow() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
+  const lastExternalPromptId = useRef(0);
 
   const loadHistory = useCallback(async () => {
     try {
@@ -138,9 +145,85 @@ export function BrandLaunchChatFlow() {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [data?.names.length, data?.brandDna?.version, data?.visualIdentity?.version, data?.website?.version, busyLabel]);
 
+  /** Starts a brand-new 1-click run from a single chat prompt. */
+  const startFromPrompt = useCallback(
+    async (rawPrompt: string) => {
+      const clean = rawPrompt.trim();
+      if (clean.length < 10) {
+        setError('Descreva sua ideia com pelo menos 10 caracteres (ex.: tipo de negócio e estilo).');
+        return;
+      }
+      setError('');
+      setNotice('');
+      setInput('');
+      setBusyLabel('Entendendo sua ideia e gerando 10 nomes + domínios + INPI…');
+      try {
+        const brief = brandBriefSchema.parse({ brief: clean });
+        const { runId: createdRunId } = await createRun({ data: brief });
+        setRunId(createdRunId);
+        setHistoryOpen(false);
+        await refreshRun(createdRunId);
+        await execRun({ data: { id: createdRunId } });
+        await refreshRun(createdRunId);
+        void loadHistory();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
+      } finally {
+        setBusyLabel(null);
+      }
+    },
+    [createRun, execRun, loadHistory, refreshRun],
+  );
+
+  const submitPromptText = useCallback(
+    async (rawText: string) => {
+      const text = rawText.trim();
+      if (!text || busyLabel) return;
+
+      if (!runId || !data) {
+        await startFromPrompt(text);
+        return;
+      }
+
+      setError('');
+      setNotice('');
+      setInput('');
+      const lower = text.toLowerCase();
+      const mode: NameRefineMode = /curto|pequeno/.test(lower)
+        ? 'shorter'
+        : /sofistic|luxo|premium/.test(lower)
+          ? 'sophisticated'
+          : /portugu/.test(lower)
+            ? 'portuguese'
+            : /internacional|ingl[eê]s|global/.test(lower)
+              ? 'international'
+              : 'positioning';
+
+      setBusyLabel('Gerando novas opções de nomes no chat…');
+      try {
+        await regenNames({
+          data: { id: runId, mode, positioning: mode === 'positioning' ? text : undefined },
+        });
+        await refreshRun(runId);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao gerar novas opções.');
+      } finally {
+        setBusyLabel(null);
+      }
+    },
+    [busyLabel, data, refreshRun, regenNames, runId, startFromPrompt],
+  );
+
+  useEffect(() => {
+    if (!externalPrompt || externalPrompt.id <= lastExternalPromptId.current) return;
+    if (!externalPrompt.text.trim()) return;
+    lastExternalPromptId.current = externalPrompt.id;
+    void submitPromptText(externalPrompt.text);
+  }, [externalPrompt, submitPromptText]);
+
   if (advancedMode) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 pt-3">
+      <div className={embedded ? 'max-h-[72vh] w-full overflow-y-auto px-1 pt-1' : 'mx-auto w-full max-w-5xl px-4 pt-3'}>
         <div className="mb-2 flex justify-end">
           <button
             type="button"
@@ -155,70 +238,10 @@ export function BrandLaunchChatFlow() {
     );
   }
 
-  /** Starts a brand-new 1-click run from a single chat prompt. */
-  const startFromPrompt = async (rawPrompt: string) => {
-    const clean = rawPrompt.trim();
-    if (clean.length < 10) {
-      setError('Descreva sua ideia com pelo menos 10 caracteres (ex.: tipo de negócio e estilo).');
-      return;
-    }
-    setError('');
-    setNotice('');
-    setInput('');
-    setBusyLabel('Entendendo sua ideia e gerando 10 nomes + domínios…');
-    try {
-      const brief = brandBriefSchema.parse({ brief: clean });
-      const { runId: createdRunId } = await createRun({ data: brief });
-      setRunId(createdRunId);
-      setHistoryOpen(false);
-      await refreshRun(createdRunId);
-      await execRun({ data: { id: createdRunId } });
-      await refreshRun(createdRunId);
-      void loadHistory();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
-    } finally {
-      setBusyLabel(null);
-    }
-  };
-
   /** Conversational follow-up in the chat box when a run is already open. */
   const handleComposerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const text = input.trim();
-    if (!text || busyLabel) return;
-
-    if (!runId || !data) {
-      await startFromPrompt(text);
-      return;
-    }
-
-    // If the user already has names and writes a refinement instruction, regenerate names!
-    setError('');
-    setNotice('');
-    setInput('');
-    const lower = text.toLowerCase();
-    const mode: NameRefineMode = /curto|pequeno/.test(lower)
-      ? 'shorter'
-      : /sofistic|luxo|premium/.test(lower)
-        ? 'sophisticated'
-        : /portugu/.test(lower)
-          ? 'portuguese'
-          : /internacional|ingl[eê]s|global/.test(lower)
-            ? 'international'
-            : 'positioning';
-
-    setBusyLabel('Gerando novas opções de nomes no chat…');
-    try {
-      await regenNames({
-        data: { id: runId, mode, positioning: mode === 'positioning' ? text : undefined },
-      });
-      await refreshRun(runId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao gerar novas opções.');
-    } finally {
-      setBusyLabel(null);
-    }
+    await submitPromptText(input);
   };
 
   /** 1-CLICK MAGIC: approves name → generates Brand DNA → Logo SVG → 8 Mockups → Website automatically! */
@@ -282,9 +305,15 @@ export function BrandLaunchChatFlow() {
   const visibleNames = (data?.names ?? []).filter((n) => !n.hidden);
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white">
+    <div
+      className={
+        embedded
+          ? 'flex max-h-[68vh] min-h-[340px] w-full flex-col text-white'
+          : 'mx-auto flex h-[calc(100vh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white'
+      }
+    >
       {/* Slim top bar — Manus style */}
-      <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
         <div className="flex items-center gap-2">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#E5484D]/20 text-[#F87171]">
             <Sparkles size={14} aria-hidden="true" />
@@ -299,7 +328,7 @@ export function BrandLaunchChatFlow() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {projects.length > 0 && (
             <button
               type="button"
@@ -327,11 +356,20 @@ export function BrandLaunchChatFlow() {
           <button
             type="button"
             onClick={() => setAdvancedMode(true)}
-            title="Abrir painel completo (INPI CSV/XML, Editor de Site, API e Webhooks)"
+            title="Abrir painel completo (INPI, Editor de Site, API e Webhooks)"
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/10"
           >
             <SlidersHorizontal size={12} aria-hidden="true" /> Painel completo
           </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/10"
+            >
+              Fechar
+            </button>
+          )}
         </div>
       </div>
 
@@ -680,31 +718,33 @@ export function BrandLaunchChatFlow() {
         )}
       </div>
 
-      {/* Pinned Manus-style single chat composer */}
-      <form
-        onSubmit={(e) => void handleComposerSubmit(e)}
-        className="mt-3 flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.05] p-2 focus-within:border-[#E5484D]/60"
-      >
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          disabled={busyLabel !== null}
-          placeholder={
-            !data
-              ? 'Descreva a marca que você quer criar… (ex.: marca fitness feminina premium)'
-              : 'Peça ajustes nos nomes (ex.: mais curtos, mais luxuosos, em português)…'
-          }
-          className="flex-1 bg-transparent px-2.5 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={busyLabel !== null || input.trim().length < 3}
-          aria-label="Enviar"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E5484D] text-white transition hover:bg-[#d13b40] disabled:opacity-40"
+      {/* Pinned Manus-style single chat composer (hidden when embedded in main CLauthor chat) */}
+      {!embedded && (
+        <form
+          onSubmit={(e) => void handleComposerSubmit(e)}
+          className="mt-3 flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.05] p-2 focus-within:border-[#E5484D]/60"
         >
-          {busyLabel ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={16} />}
-        </button>
-      </form>
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            disabled={busyLabel !== null}
+            placeholder={
+              !data
+                ? 'Descreva a marca que você quer criar… (ex.: marca fitness feminina premium)'
+                : 'Peça ajustes nos nomes (ex.: mais curtos, mais luxuosos, em português)…'
+            }
+            className="flex-1 bg-transparent px-2.5 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={busyLabel !== null || input.trim().length < 3}
+            aria-label="Enviar"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E5484D] text-white transition hover:bg-[#d13b40] disabled:opacity-40"
+          >
+            {busyLabel ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={16} />}
+          </button>
+        </form>
+      )}
     </div>
   );
 }
