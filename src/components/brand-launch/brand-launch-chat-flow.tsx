@@ -4,13 +4,23 @@ import {
   ArrowUp,
   Check,
   CheckCircle2,
+  ChevronRight,
+  Clock,
+  Coffee,
+  Cpu,
   Download,
+  Droplets,
   ExternalLink,
-  FolderOpen,
   Globe,
+  HeartPulse,
   Loader2,
-  Rocket,
+  Monitor,
+  Package,
+  Plus,
+  Shirt,
   SlidersHorizontal,
+  Smartphone,
+  Wand2,
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
 import {
@@ -71,33 +81,33 @@ type ProjectItem = { project: BrandProject; run: BrandRun | null; approvedName: 
 
 const STARTER_CARDS = [
   {
-    tag: 'MODA & FITNESS',
-    title: 'Marca Fitness Feminina',
-    desc: 'Estética premium, minimalista e forte para mulheres de 25 a 40 anos.',
+    icon: Shirt,
+    title: 'Moda & Fitness',
+    desc: 'Roupas esportivas premium e minimalistas',
     prompt: 'Marca de roupas fitness femininas premium, minimalista e forte para mulheres de 25 a 40 anos',
   },
   {
-    tag: 'GASTRONOMIA',
-    title: 'Cafeteria Artesanal',
-    desc: 'Torra própria, identidade moderna e experiência acolhedora.',
+    icon: Coffee,
+    title: 'Cafeteria & Food',
+    desc: 'Torra artesanal e experiência acolhedora',
     prompt: 'Cafeteria artesanal moderna com torra própria e design minimalista',
   },
   {
-    tag: 'TECH & SAAS',
-    title: 'SaaS Financeiro com IA',
-    desc: 'Plataforma inteligente de gestão de caixa e cobranças para PMEs.',
+    icon: Cpu,
+    title: 'Tech & SaaS',
+    desc: 'Software inteligente e plataforma com IA',
     prompt: 'SaaS de gestão financeira com inteligência artificial para pequenas empresas brasileiras',
   },
   {
-    tag: 'BELEZA & SKINCARE',
-    title: 'Skincare Botânico',
-    desc: 'Cosméticos limpos, veganos e sofisticados com ativos da natureza.',
+    icon: Droplets,
+    title: 'Beleza & Skincare',
+    desc: 'Cosméticos botânicos e clean beauty',
     prompt: 'Marca de skincare botânico vegano, clean beauty, embalagem sofisticada e minimalista',
   },
   {
-    tag: 'SAÚDE & CLÍNICAS',
-    title: 'Clínica & Bem-estar',
-    desc: 'Atendimento humanizado, arquitetura clean e posicionamento de referência.',
+    icon: HeartPulse,
+    title: 'Saúde & Clínicas',
+    desc: 'Atendimento humanizado e estética clean',
     prompt: 'Clínica moderna de saúde, estética e bem-estar com atendimento humanizado e visual minimalista',
   },
 ];
@@ -442,23 +452,21 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     <div
       className={
         embedded
-          ? 'flex w-full flex-col text-white'
-          : 'mx-auto flex h-[calc(100dvh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white'
+          ? 'flex w-full flex-col text-white antialiased'
+          : 'mx-auto flex h-[calc(100dvh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white antialiased'
       }
     >
-      {/* Slim top bar — Manus style */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white">
-            <BrandMarkIcon size={15} />
+      {/* Apple-style frosted top bar */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.07] pb-3">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-white/[0.07] text-white ring-1 ring-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+            <BrandMarkIcon size={16} />
           </span>
-          <div>
-            <div className="flex items-center gap-2">
-              <strong className="text-sm font-semibold">Criar Marca</strong>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white/75">
-                1 clique
-              </span>
-            </div>
+          <div className="flex items-center gap-2">
+            <strong className="text-[15px] font-semibold tracking-[-0.02em] text-white">Brand Studio</strong>
+            <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-medium tracking-wide text-white/60 ring-1 ring-white/[0.06]">
+              1 clique
+            </span>
           </div>
         </div>
 
@@ -467,10 +475,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
             <button
               type="button"
               onClick={() => setHistoryOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/80 hover:bg-white/10"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
+                historyOpen
+                  ? 'bg-white text-[#0A0A0C]'
+                  : 'bg-white/[0.05] text-white/75 ring-1 ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
+              }`}
             >
-              <FolderOpen size={13} aria-hidden="true" />
-              Minhas marcas ({projects.length})
+              <Clock size={13} strokeWidth={1.65} aria-hidden="true" />
+              Marcas ({projects.length})
             </button>
           )}
           {runId && (
@@ -482,24 +494,26 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 setError('');
                 setNotice('');
               }}
-              className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/80 hover:bg-white/10"
+              className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-white/80 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
             >
-              + Nova marca
+              <Plus size={13} strokeWidth={1.75} aria-hidden="true" />
+              Nova
             </button>
           )}
           <button
             type="button"
             onClick={() => setAdvancedMode(true)}
             title="Abrir painel completo (INPI, Editor de Site, API e Webhooks)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/10"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-white/70 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
           >
-            <SlidersHorizontal size={12} aria-hidden="true" /> Painel completo
+            <SlidersHorizontal size={12} strokeWidth={1.65} aria-hidden="true" />
+            Painel
           </button>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/10"
+              className="rounded-full bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-white/65 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
             >
               Fechar
             </button>
@@ -507,10 +521,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         </div>
       </div>
 
-      {/* Collapsible recent projects drawer */}
+      {/* Frosted recent projects drawer */}
       {historyOpen && (
-        <div className="mb-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
-          <p className="mb-2 text-xs font-medium text-white/60">Retomar marca recente:</p>
+        <div className="mb-4 rounded-[22px] bg-white/[0.035] p-3.5 ring-1 ring-white/[0.08] backdrop-blur-md">
+          <p className="mb-2.5 text-[11px] font-medium tracking-wide text-white/50">Retomar marca recente</p>
           <div className="flex flex-wrap gap-2">
             {projects.map((p) =>
               p.run ? (
@@ -522,10 +536,13 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                     setHistoryOpen(false);
                     await refreshRun(p.run!.id);
                   }}
-                  className="rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 text-left text-xs hover:border-white/30"
+                  className="group flex items-center gap-2.5 rounded-2xl bg-black/30 px-3.5 py-2 text-left text-xs ring-1 ring-white/[0.08] transition hover:bg-white/[0.07] hover:ring-white/[0.18]"
                 >
-                  <strong className="block text-white">{p.approvedName ?? 'Sem nome aprovado'}</strong>
-                  <span className="line-clamp-1 max-w-[200px] text-[11px] text-white/55">{p.project.title}</span>
+                  <div>
+                    <strong className="block font-medium text-white">{p.approvedName ?? 'Rascunho'}</strong>
+                    <span className="line-clamp-1 max-w-[180px] text-[11px] text-white/45">{p.project.title}</span>
+                  </div>
+                  <ChevronRight size={13} strokeWidth={1.65} className="text-white/30 transition group-hover:translate-x-0.5 group-hover:text-white/80" />
                 </button>
               ) : null,
             )}
@@ -533,34 +550,35 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         </div>
       )}
 
-      {/* Main Manus-style chat timeline (uses parent thread scroll when embedded) */}
-      <div className={embedded ? 'space-y-4' : 'flex-1 space-y-5 overflow-y-auto pr-1'}>
+      {/* Main chat timeline */}
+      <div className={embedded ? 'space-y-5' : 'flex-1 space-y-5 overflow-y-auto pr-1'}>
         {!data && !busyLabel ? (
-          <div className="flex flex-col items-center justify-center py-3 text-center sm:py-5">
-            <span className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.06] text-white">
-              <BrandMarkIcon size={21} />
+          <div className="flex flex-col items-center justify-center py-4 text-center sm:py-6">
+            <span className="mb-3.5 inline-flex h-12 w-12 items-center justify-center rounded-[16px] bg-gradient-to-b from-white/[0.12] to-white/[0.04] text-white ring-1 ring-white/[0.14] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)]">
+              <BrandMarkIcon size={22} />
             </span>
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-              Qual marca você quer criar hoje?
+            <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
+              Qual marca vamos criar?
             </h1>
-            <p className="mt-1 max-w-lg text-xs text-white/60 sm:text-sm">
-              Comece pelo <strong>segmento</strong> (gero 10 nomes) ou digite o <strong>nome da sua marca</strong> para
-              gerar tudo em 1 clique.
+            <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-white/55">
+              Escolha um segmento para gerar 10 nomes ou informe o nome pronto para criar logo, mockups e site em 1 clique.
             </p>
 
-            {/* Clean 2-mode pill toggle: Segmento vs Nome próprio */}
-            <div className="mt-4 inline-flex rounded-xl border border-white/10 bg-white/[0.03] p-1 text-xs">
+            {/* Apple iOS/macOS Segmented Control */}
+            <div className="mt-5 inline-flex rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
               <button
                 type="button"
                 onClick={() => {
                   setStartMode('segment');
                   setError('');
                 }}
-                className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
-                  startMode === 'segment' ? 'bg-white text-black' : 'text-white/70 hover:text-white'
+                className={`rounded-full px-4 py-1.5 font-medium transition ${
+                  startMode === 'segment'
+                    ? 'bg-white text-[#0A0A0C] shadow-sm'
+                    : 'text-white/65 hover:text-white'
                 }`}
               >
-                Sugerir nomes por segmento
+                Por segmento
               </button>
               <button
                 type="button"
@@ -568,11 +586,13 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   setStartMode('direct_name');
                   setError('');
                 }}
-                className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
-                  startMode === 'direct_name' ? 'bg-white text-black' : 'text-white/70 hover:text-white'
+                className={`rounded-full px-4 py-1.5 font-medium transition ${
+                  startMode === 'direct_name'
+                    ? 'bg-white text-[#0A0A0C] shadow-sm'
+                    : 'text-white/65 hover:text-white'
                 }`}
               >
-                Já tenho o nome da marca
+                Já tenho o nome
               </button>
             </div>
 
@@ -582,94 +602,101 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   e.preventDefault();
                   void startFromDirectName(directName, directSegment);
                 }}
-                className="mt-4 w-full max-w-md space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left"
+                className="mt-5 w-full max-w-md space-y-3 rounded-[24px] bg-white/[0.03] p-5 text-left ring-1 ring-white/[0.08]"
               >
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-white/70" htmlFor="bl-direct-name">
-                    Nome da marca *
+                  <label className="mb-1.5 block text-[11px] font-medium text-white/60" htmlFor="bl-direct-name">
+                    Nome da marca
                   </label>
                   <input
                     id="bl-direct-name"
                     value={directName}
                     onChange={(e) => setDirectName(e.target.value)}
                     placeholder="Ex.: Veloce Fit, Café Nômade, Aura Lab…"
-                    className="w-full rounded-xl border border-white/12 bg-black/40 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
+                    className="w-full rounded-2xl bg-black/35 px-3.5 py-2.5 text-sm text-white ring-1 ring-white/[0.1] placeholder:text-white/30 focus:ring-white/35 focus:outline-none"
                     required
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-white/70" htmlFor="bl-direct-seg">
-                    Segmento ou estilo (opcional)
+                  <label className="mb-1.5 block text-[11px] font-medium text-white/60" htmlFor="bl-direct-seg">
+                    Segmento ou estilo <span className="text-white/35">(opcional)</span>
                   </label>
                   <input
                     id="bl-direct-seg"
                     value={directSegment}
                     onChange={(e) => setDirectSegment(e.target.value)}
-                    placeholder="Ex.: Roupas fitness femininas premium, minimalista"
-                    className="w-full rounded-xl border border-white/12 bg-black/40 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
+                    placeholder="Ex.: Roupas fitness femininas premium"
+                    className="w-full rounded-2xl bg-black/35 px-3.5 py-2.5 text-sm text-white ring-1 ring-white/[0.1] placeholder:text-white/30 focus:ring-white/35 focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={directName.trim().length < 2}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-40"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-35"
                 >
-                  <Rocket size={13} aria-hidden="true" /> Criar marca completa em 1 clique (INPI + Logo + Site)
+                  Criar marca completa
+                  <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
                 </button>
               </form>
             ) : (
-              <div className="mt-4 w-full space-y-3">
-                <div className="grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
-                  {STARTER_CARDS.map((card) => (
-                    <button
-                      key={card.title}
-                      type="button"
-                      onClick={() => void startFromPrompt(card.prompt)}
-                      className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 transition hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/[0.06]"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/75">
-                            {card.tag}
-                          </span>
-                          <ArrowUp
-                            size={14}
-                            className="rotate-45 text-white/30 transition group-hover:text-white"
-                            aria-hidden="true"
-                          />
+              <div className="mt-5 w-full space-y-3">
+                {/* 6 effortless Apple-style Bento segment cards */}
+                <div className="grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2 lg:grid-cols-3">
+                  {STARTER_CARDS.map((card) => {
+                    const Icon = card.icon;
+                    return (
+                      <button
+                        key={card.title}
+                        type="button"
+                        onClick={() => void startFromPrompt(card.prompt)}
+                        className="group flex items-center gap-3.5 rounded-[20px] bg-white/[0.03] p-3.5 ring-1 ring-white/[0.07] transition duration-200 hover:-translate-y-0.5 hover:bg-white/[0.06] hover:ring-white/[0.16] active:scale-[0.99]"
+                      >
+                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-white/[0.06] text-white/90 ring-1 ring-white/[0.08] transition group-hover:bg-white/[0.11] group-hover:text-white">
+                          <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <strong className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-white">
+                            {card.title}
+                          </strong>
+                          <p className="mt-0.5 line-clamp-1 text-[11.5px] text-white/48">{card.desc}</p>
                         </div>
-                        <strong className="mt-2 block text-sm font-semibold text-white">{card.title}</strong>
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/60">{card.desc}</p>
-                      </div>
-                    </button>
-                  ))}
+                        <ChevronRight
+                          size={15}
+                          strokeWidth={1.6}
+                          className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/75"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })}
 
-                  {/* 6th card: Outro segmento (qualquer negócio!) */}
+                  {/* 6th card: Any other business */}
                   <button
                     type="button"
                     onClick={() => setCustomSegmentOpen((v) => !v)}
-                    className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left transition hover:-translate-y-0.5 ${
+                    className={`group flex items-center gap-3.5 rounded-[20px] p-3.5 text-left transition duration-200 hover:-translate-y-0.5 active:scale-[0.99] ${
                       customSegmentOpen
-                        ? 'border-white/40 bg-white/[0.08]'
-                        : 'border-dashed border-white/20 bg-white/[0.02] hover:border-white/35 hover:bg-white/[0.05]'
+                        ? 'bg-white/[0.08] ring-1 ring-white/30'
+                        : 'bg-white/[0.02] ring-1 ring-dashed ring-white/[0.15] hover:bg-white/[0.05] hover:ring-white/25'
                     }`}
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-md bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white">
-                          OUTRO SEGMENTO
-                        </span>
-                        <ArrowUp
-                          size={14}
-                          className="rotate-45 text-white/40 transition group-hover:text-white"
-                          aria-hidden="true"
-                        />
-                      </div>
-                      <strong className="mt-2 block text-sm font-semibold text-white">Qualquer outro negócio</strong>
-                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/60">
-                        Pet shop, advocacia, imobiliária, arquitetura, loja, infoproduto…
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-white/[0.07] text-white ring-1 ring-white/[0.1]">
+                      <Plus size={18} strokeWidth={1.7} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <strong className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-white">
+                        Outro segmento
+                      </strong>
+                      <p className="mt-0.5 line-clamp-1 text-[11.5px] text-white/48">
+                        Pet, advocacia, loja, arquitetura…
                       </p>
                     </div>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.6}
+                      className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/75"
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
 
@@ -679,21 +706,22 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       e.preventDefault();
                       void startFromPrompt(customSegmentText);
                     }}
-                    className="flex flex-col gap-2 rounded-2xl border border-white/15 bg-white/[0.04] p-3 text-left sm:flex-row"
+                    className="flex flex-col gap-2 rounded-[22px] bg-white/[0.04] p-2.5 text-left ring-1 ring-white/[0.12] sm:flex-row sm:items-center"
                   >
                     <input
                       value={customSegmentText}
                       onChange={(e) => setCustomSegmentText(e.target.value)}
-                      placeholder="Descreva seu segmento (ex.: escritório de arquitetura minimalista em Curitiba)…"
+                      placeholder="Descreva seu negócio (ex.: escritório de arquitetura minimalista)…"
                       autoFocus
-                      className="flex-1 rounded-xl border border-white/12 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
+                      className="flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={customSegmentText.trim().length < 2}
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-40"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-35"
                     >
-                      Gerar 10 nomes <ArrowUp size={13} className="rotate-45" aria-hidden="true" />
+                      Gerar nomes
+                      <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
                     </button>
                   </form>
                 )}
@@ -702,84 +730,102 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           </div>
         ) : (
           <>
-            {/* User's prompt bubble */}
+            {/* User's prompt bubble — minimalist Apple message pill */}
             {data && (
               <div className="flex justify-end">
-                <div className="max-w-xl rounded-2xl rounded-tr-sm bg-[#E5484D]/20 px-4 py-2.5 text-sm text-white ring-1 ring-[#E5484D]/35">
+                <div className="max-w-xl rounded-[20px] rounded-tr-md bg-white/[0.09] px-4 py-2.5 text-[13.5px] text-white ring-1 ring-white/[0.12]">
                   {data.run.brief.brief}
                 </div>
               </div>
             )}
 
-            {/* Live progress pill (Manus-style) */}
+            {/* Live progress pill */}
             {busyLabel && (
-              <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white/90">
-                <Loader2 size={16} className="animate-spin text-[#E5484D]" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2.5 rounded-full bg-white/[0.05] px-4 py-2 text-xs font-medium text-white/85 ring-1 ring-white/[0.1]">
+                <Loader2 size={14} strokeWidth={1.8} className="animate-spin text-white/80" aria-hidden="true" />
                 <span>{busyLabel}</span>
               </div>
             )}
 
-            {/* Error / Notice */}
+            {/* Error / Notice banners */}
             {error && (
-              <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs text-red-200">
+              <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-2.5 text-xs text-red-200 ring-1 ring-red-400/25">
                 {error}
               </p>
             )}
             {notice && (
-              <p className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+              <p className="rounded-2xl bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200 ring-1 ring-emerald-400/25">
                 {notice}
               </p>
             )}
 
-            {/* Step 1: Compact name cards inside the chat (1-click to launch everything!) */}
+            {/* Step 1: Effortless Apple-style Brand Name Cards */}
             {data && visibleNames.length > 0 && !approved && (
-              <div className="space-y-3">
-                <p className="text-sm text-white/85">
-                  Criei <strong>{visibleNames.length} nomes</strong> para sua marca. Clique em um nome para checar
-                  domínio ou clique em <strong>“Criar tudo →”</strong> para gerar DNA, logo, mockups e site em 1 clique:
-                </p>
+              <div className="space-y-3.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-[13.5px] text-white/75">
+                    Selecione um nome para gerar <strong className="font-medium text-white">Logo, Mockups e Site</strong> em 1 clique.
+                  </p>
+                  <span className="text-[11px] text-white/40">{visibleNames.length} sugestões</span>
+                </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {visibleNames.map((n) => (
                     <div
                       key={n.id}
-                      className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 transition hover:border-white/20"
+                      className="group flex flex-col gap-2.5 rounded-[22px] bg-white/[0.03] p-4 ring-1 ring-white/[0.08] transition duration-200 hover:bg-white/[0.055] hover:ring-white/[0.16]"
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start justify-between gap-3">
                         <button
                           type="button"
                           onClick={() => void handleCheckDomain(n.id)}
                           title="Clique para verificar .com.br e .com via RDAP"
-                          className="text-left text-base font-semibold text-white hover:text-[#F87171]"
+                          className="text-left"
                         >
-                          {n.name}
+                          <span className="block text-[16px] font-semibold tracking-[-0.02em] text-white transition group-hover:text-white">
+                            {n.name}
+                          </span>
+                          {n.pronunciation && (
+                            <span className="text-[11px] text-white/40">{n.pronunciation}</span>
+                          )}
                         </button>
                         <button
                           type="button"
                           disabled={busyLabel !== null}
                           onClick={() => void handleOneClickLaunch(n.id, n.name)}
-                          className="shrink-0 rounded-lg bg-[#E5484D] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#d13b40] disabled:opacity-50"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-40"
                         >
-                          Criar tudo →
+                          Criar marca
+                          <ChevronRight size={12} strokeWidth={2.2} aria-hidden="true" />
                         </button>
                       </div>
-                      <p className="line-clamp-2 text-xs text-white/65">{n.rationale}</p>
 
-                      {/* Domain + INPI inline pills */}
-                      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
+                      <p className="line-clamp-2 text-[12px] leading-relaxed text-white/55">{n.rationale}</p>
+
+                      {/* Clean frosted Domain + INPI status pills */}
+                      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-[10.5px]">
                         {n.domainChecks && n.domainChecks.length > 0 ? (
                           n.domainChecks.slice(0, 2).map((d) => (
                             <span
                               key={d.domain}
-                              className={`rounded-full border px-2 py-0.5 font-medium ${
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ring-1 ${
                                 d.status === 'available'
-                                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                                  ? 'bg-emerald-500/12 text-emerald-200 ring-emerald-400/25'
                                   : d.status === 'registered'
-                                    ? 'border-red-400/35 bg-red-500/15 text-red-200'
-                                    : 'border-white/15 bg-white/10 text-white/65'
+                                    ? 'bg-red-500/12 text-red-200 ring-red-400/25'
+                                    : 'bg-white/[0.05] text-white/60 ring-white/10'
                               }`}
                             >
-                              {d.domain} · {d.status === 'available' ? 'Livre' : d.status === 'registered' ? 'Ocupado' : '?'}
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  d.status === 'available'
+                                    ? 'bg-emerald-400'
+                                    : d.status === 'registered'
+                                      ? 'bg-red-400'
+                                      : 'bg-white/40'
+                                }`}
+                              />
+                              {d.domain}
                             </span>
                           ))
                         ) : (
@@ -787,14 +833,18 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             type="button"
                             disabled={checkingDomainId === n.id}
                             onClick={() => void handleCheckDomain(n.id)}
-                            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-white/70 hover:bg-white/10"
+                            className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] px-2.5 py-0.5 text-white/65 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
                           >
-                            {checkingDomainId === n.id ? <Loader2 size={10} className="animate-spin" /> : <Globe size={10} />}
-                            Ver domínios
+                            {checkingDomainId === n.id ? (
+                              <Loader2 size={10} strokeWidth={1.8} className="animate-spin" />
+                            ) : (
+                              <Globe size={10} strokeWidth={1.7} />
+                            )}
+                            Checar domínio
                           </button>
                         )}
                         {n.trademark && (
-                          <span className={`rounded-full border px-2 py-0.5 font-medium ${riskBadgeClass(n.trademark.level)}`}>
+                          <span className={`rounded-full border px-2.5 py-0.5 font-medium ${riskBadgeClass(n.trademark.level)}`}>
                             INPI: {riskText(n.trademark.level, n.trademark.baseLoaded)}
                           </span>
                         )}
@@ -803,12 +853,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   ))}
                 </div>
 
-                {/* Quick 1-click refine chips */}
+                {/* Minimalist Apple refine chips */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[11px] text-white/45">Quer mais opções?</span>
                   {(
                     [
-                      ['more', '+10 novas opções'],
+                      ['more', 'Mais 10 opções'],
                       ['shorter', 'Mais curtos'],
                       ['sophisticated', 'Mais sofisticados'],
                       ['portuguese', 'Em português'],
@@ -832,7 +881,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           setBusyLabel(null);
                         }
                       }}
-                      className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-white/75 hover:bg-white/10"
+                      className="rounded-full bg-white/[0.04] px-3 py-1 text-[11.5px] font-medium text-white/70 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98] disabled:opacity-40"
                     >
                       {label}
                     </button>
@@ -841,39 +890,40 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
               </div>
             )}
 
-            {/* Step 2: Brand launched! Innovative Studio Bento Showcase right in the chat */}
+            {/* Step 2: Apple Keynote Bento Brand Studio */}
             {data && approved && (
               <div className="space-y-4">
-                {/* Live completion header + sleek step pills */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-400/20 bg-gradient-to-r from-emerald-500/[0.08] via-white/[0.03] to-transparent px-4 py-3">
-                  <div className="flex items-center gap-2 text-sm text-emerald-200">
-                    <CheckCircle2 size={16} aria-hidden="true" />
-                    <span>
-                      Marca <strong className="text-white">{approved.name}</strong> criada com sucesso
+                {/* Sleek completion status bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[20px] bg-white/[0.035] px-4 py-3 ring-1 ring-white/[0.08]">
+                  <div className="flex items-center gap-2 text-[13.5px]">
+                    <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-hidden="true" />
+                    <span className="text-white/75">
+                      Marca <strong className="font-semibold text-white">{approved.name}</strong> pronta para lançar
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1 text-[10px]">
-                    {(['Brand DNA', 'Logos SVG', 'Mockups Nano Banana', 'Site'] as const).map((pill) => (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                    {(['Brand DNA', 'Logo', 'Mockups', 'Site'] as const).map((pill) => (
                       <span
                         key={pill}
-                        className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-white/75"
+                        className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-0.5 text-white/70 ring-1 ring-white/[0.06]"
                       >
-                        ✓ {pill}
+                        <Check size={10} strokeWidth={2.2} className="text-emerald-400" aria-hidden="true" />
+                        {pill}
                       </span>
                     ))}
                   </div>
                 </div>
 
-                {/* Bento Grid: Vector Logo + Nano Banana 3D Showcase + Palette & DNA */}
+                {/* Bento Card 1: Visual Identity, Nano Banana 3D & Tactile Palette */}
                 {data.visualIdentity && data.brandDna && (
-                  <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.05] to-white/[0.02] p-4 space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-[11px] uppercase tracking-wider text-white/45">Identidade Visual &amp; Brand DNA</p>
-                        <h2 className="text-lg font-semibold tracking-tight">
-                          {data.brandDna.name}{' '}
+                        <p className="text-[11px] font-medium tracking-wide text-white/45">Identidade Visual</p>
+                        <h2 className="mt-0.5 text-[19px] font-semibold tracking-[-0.025em] text-white">
+                          {data.brandDna.name}
                           {data.brandDna.slogan && (
-                            <span className="text-xs font-normal italic text-white/60">— “{data.brandDna.slogan}”</span>
+                            <span className="ml-2 text-xs font-normal text-white/50">· {data.brandDna.slogan}</span>
                           )}
                         </h2>
                       </div>
@@ -886,15 +936,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             'image/svg+xml;charset=utf-8',
                           )
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-white ring-1 ring-white/[0.1] transition hover:bg-white/[0.12] active:scale-[0.98]"
                       >
-                        <Download size={12} aria-hidden="true" /> Baixar Logo SVG
+                        <Download size={12} strokeWidth={1.7} aria-hidden="true" />
+                        Logo SVG
                       </button>
                     </div>
 
-                    <div className={`grid gap-3 ${data.visualIdentity.aiLogoShowcaseUrl ? 'sm:grid-cols-3' : 'sm:grid-cols-[1.35fr_1fr]'}`}>
-                      <div className="relative flex h-40 items-center justify-center rounded-xl bg-white p-4">
-                        <span className="absolute left-2.5 top-2 rounded-md bg-black/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-black/60">
+                    <div
+                      className={`grid gap-3 ${
+                        data.visualIdentity.aiLogoShowcaseUrl ? 'sm:grid-cols-3' : 'sm:grid-cols-[1.35fr_1fr]'
+                      }`}
+                    >
+                      <div className="relative flex h-44 items-center justify-center rounded-[18px] bg-white p-5">
+                        <span className="absolute left-3 top-2.5 rounded-full bg-black/[0.06] px-2 py-0.5 text-[10px] font-medium text-black/55">
                           Vetor SVG
                         </span>
                         <img
@@ -905,8 +960,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       </div>
 
                       {data.visualIdentity.aiLogoShowcaseUrl && (
-                        <div className="relative h-40 overflow-hidden rounded-xl border border-white/12 bg-black">
-                          <span className="absolute left-2.5 top-2 z-10 rounded-md bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white/90 backdrop-blur">
+                        <div className="relative h-44 overflow-hidden rounded-[18px] bg-black ring-1 ring-white/[0.1]">
+                          <span className="absolute left-3 top-2.5 z-10 rounded-full bg-black/60 px-2.5 py-0.5 text-[10px] font-medium text-white/90 backdrop-blur-md">
                             Nano Banana 3D
                           </span>
                           <img
@@ -917,7 +972,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         </div>
                       )}
 
-                      <div className="flex flex-col justify-between rounded-xl border border-white/8 bg-black/35 p-3 text-xs">
+                      <div className="flex flex-col justify-between rounded-[18px] bg-black/30 p-3.5 text-xs ring-1 ring-white/[0.07]">
                         <div className="flex flex-wrap gap-1.5">
                           {data.visualIdentity.primaryPalette.map((c) => (
                             <button
@@ -926,38 +981,51 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                               title="Clique para copiar cor HEX"
                               onClick={() => {
                                 void navigator.clipboard?.writeText(c.hex);
-                                setNotice(`Cor ${c.hex} copiada!`);
+                                setNotice(`Cor ${c.hex} copiada para a área de transferência.`);
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 font-mono text-[10px] hover:bg-white/10"
+                              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] py-1 pl-1.5 pr-2.5 font-mono text-[10.5px] text-white/80 ring-1 ring-white/[0.08] transition hover:bg-white/[0.12] active:scale-[0.97]"
                             >
-                              <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: c.hex }} />
+                              <span
+                                className="h-3.5 w-3.5 rounded-full ring-1 ring-white/20"
+                                style={{ backgroundColor: c.hex }}
+                              />
                               {c.hex}
                             </button>
                           ))}
                         </div>
-                        <p className="mt-2 text-white/75">
-                          Fontes: <strong>{data.visualIdentity.typography.headings}</strong> /{' '}
-                          <strong>{data.visualIdentity.typography.body}</strong>
-                        </p>
-                        <p className="mt-1 line-clamp-2 text-white/55">{data.brandDna.positioning}</p>
+                        <div className="mt-3 space-y-1">
+                          <p className="text-[11.5px] text-white/75">
+                            <span className="text-white/40">Tipografia:</span>{' '}
+                            <strong className="font-medium text-white">{data.visualIdentity.typography.headings}</strong>
+                            {' · '}
+                            {data.visualIdentity.typography.body}
+                          </p>
+                          <p className="line-clamp-2 text-[11.5px] leading-relaxed text-white/50">
+                            {data.brandDna.positioning}
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* Photorealistic Nano Banana + Vector Mockups Gallery */}
+                {/* Bento Card 2: Photorealistic Nano Banana + Vector Mockups */}
                 {data.mockups.length > 0 && (
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold text-white/85">
-                        Mockups da marca ({data.mockups.length} aplicações)
-                      </p>
+                  <div className="space-y-3 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-medium tracking-wide text-white/45">Aplicações Reais</p>
+                        <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-white">
+                          Mockups ({data.mockups.length})
+                        </h3>
+                      </div>
                       <button
                         type="button"
                         onClick={() => setAdvancedMode(true)}
-                        className="text-xs text-white/70 underline-offset-2 hover:text-white hover:underline"
+                        className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-3 py-1 text-xs font-medium text-white/75 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
                       >
-                        Ver todos &amp; baixar PNG/JPG →
+                        Ver galeria
+                        <ChevronRight size={13} strokeWidth={1.7} aria-hidden="true" />
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -965,9 +1033,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         .sort((a, b) => Number(Boolean(b.aiImageUrl)) - Number(Boolean(a.aiImageUrl)))
                         .slice(0, 4)
                         .map((m) => (
-                          <div key={m.id} className="group relative overflow-hidden rounded-xl border border-white/10 bg-black/30">
+                          <div
+                            key={m.id}
+                            className="group relative overflow-hidden rounded-[16px] bg-black/35 ring-1 ring-white/[0.08]"
+                          >
                             {m.aiImageUrl && (
-                              <span className="absolute left-1.5 top-1.5 z-10 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-medium text-white/90 backdrop-blur">
+                              <span className="absolute left-2 top-2 z-10 rounded-full bg-black/60 px-2 py-0.5 text-[9.5px] font-medium text-white/90 backdrop-blur-md">
                                 Nano Banana
                               </span>
                             )}
@@ -976,62 +1047,65 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                               alt={m.label}
                               className="aspect-[3/2] w-full object-cover transition duration-300 group-hover:scale-105"
                             />
-                            <p className="truncate px-2 py-1.5 text-[10px] text-white/75">{m.label}</p>
+                            <p className="truncate px-2.5 py-2 text-[11px] font-medium text-white/70">{m.label}</p>
                           </div>
                         ))}
                     </div>
                   </div>
                 )}
 
-                {/* Live Interactive Website Mini-Browser Preview + 1-Click Publish & ZIP Kit */}
+                {/* Bento Card 3: macOS Safari-style Live Website Studio */}
                 {data.website && (
-                  <div className="overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03]">
-                    {/* Browser chrome bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/40 px-3.5 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span className="flex gap-1" aria-hidden="true">
-                          <span className="h-2 w-2 rounded-full bg-white/20" />
-                          <span className="h-2 w-2 rounded-full bg-white/20" />
-                          <span className="h-2 w-2 rounded-full bg-white/20" />
+                  <div className="overflow-hidden rounded-[24px] bg-white/[0.03] ring-1 ring-white/[0.1]">
+                    {/* Safari window chrome */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-black/35 px-4 py-2.5 backdrop-blur-md">
+                      <div className="flex items-center gap-3">
+                        <span className="flex gap-1.5" aria-hidden="true">
+                          <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
+                          <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
+                          <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
                         </span>
-                        <span className="rounded-md bg-white/[0.06] px-2.5 py-0.5 font-mono text-[11px] text-white/75">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1 font-mono text-[11px] text-white/70 ring-1 ring-white/[0.06]">
+                          <Globe size={11} strokeWidth={1.6} className="text-white/45" aria-hidden="true" />
                           {data.website.published
                             ? `/site/${data.website.subdomain}`
                             : `${data.website.subdomain}.clauthor.site`}
                         </span>
-                        {data.website.heroImageCredit && (
-                          <span className="hidden rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200 sm:inline">
-                            {data.website.heroImageCredit}
-                          </span>
-                        )}
                       </div>
-                      <div className="inline-flex rounded-lg border border-white/10 bg-black/40 p-0.5 text-[11px]">
+
+                      {/* Apple icon segmented toggle: Desktop / Mobile */}
+                      <div className="inline-flex rounded-full bg-white/[0.06] p-0.5 ring-1 ring-white/[0.08]">
                         <button
                           type="button"
                           onClick={() => setSitePreviewDevice('desktop')}
-                          className={`rounded-md px-2 py-0.5 ${
-                            sitePreviewDevice === 'desktop' ? 'bg-white text-black font-semibold' : 'text-white/60 hover:text-white'
+                          aria-label="Visualizar em Desktop"
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                            sitePreviewDevice === 'desktop'
+                              ? 'bg-white text-[#0A0A0C]'
+                              : 'text-white/60 hover:text-white'
                           }`}
                         >
+                          <Monitor size={12} strokeWidth={1.7} aria-hidden="true" />
                           Desktop
                         </button>
                         <button
                           type="button"
                           onClick={() => setSitePreviewDevice('mobile')}
-                          className={`rounded-md px-2 py-0.5 ${
-                            sitePreviewDevice === 'mobile' ? 'bg-white text-black font-semibold' : 'text-white/60 hover:text-white'
+                          aria-label="Visualizar em Celular"
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                            sitePreviewDevice === 'mobile'
+                              ? 'bg-white text-[#0A0A0C]'
+                              : 'text-white/60 hover:text-white'
                           }`}
                         >
+                          <Smartphone size={12} strokeWidth={1.7} aria-hidden="true" />
                           Celular
                         </button>
                       </div>
                     </div>
 
-                    {/* 1-Click Agency Template Switcher */}
-                    <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-black/25 px-3.5 py-2">
-                      <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-white/45">
-                        Template:
-                      </span>
+                    {/* 1-Click 6 Agency Templates Strip */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.06] bg-black/20 px-4 py-2">
                       {WEBSITE_THEMES.map((themeKey) => {
                         const active = data.website?.theme === themeKey;
                         return (
@@ -1040,10 +1114,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             type="button"
                             disabled={siteEditBusy || busyLabel !== null}
                             onClick={() => void handleSwitchSiteTheme(themeKey)}
-                            className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+                            className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition active:scale-[0.97] disabled:opacity-45 ${
                               active
-                                ? 'bg-white text-black font-semibold'
-                                : 'border border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/10 hover:text-white'
+                                ? 'bg-white text-[#0A0A0C] shadow-xs'
+                                : 'bg-white/[0.04] text-white/65 ring-1 ring-white/[0.07] hover:bg-white/[0.1] hover:text-white'
                             }`}
                           >
                             {WEBSITE_THEME_LABELS[themeKey]}
@@ -1052,12 +1126,13 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       })}
                     </div>
 
-                    {/* Live sandboxed iframe preview of the brand's actual website */}
-                    <div className="relative flex justify-center bg-[#09090b] p-3">
+                    {/* Live sandboxed iframe preview */}
+                    <div className="relative flex justify-center bg-[#070709] p-3.5">
                       {siteEditBusy && (
-                        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 backdrop-blur-xs">
-                          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/80 px-4 py-2 text-xs font-medium text-white">
-                            <Loader2 size={13} className="animate-spin" /> Aplicando alteração no site…
+                        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 backdrop-blur-sm">
+                          <span className="inline-flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-xs font-medium text-white ring-1 ring-white/15">
+                            <Loader2 size={13} strokeWidth={1.8} className="animate-spin" />
+                            Atualizando site…
                           </span>
                         </div>
                       )}
@@ -1065,51 +1140,52 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         title={`Preview do site ${data.brandDna?.name ?? approved.name}`}
                         srcDoc={exportWebsiteHtml(data.website, data.visualIdentity, data.mockups)}
                         sandbox="allow-same-origin"
-                        className={`h-[400px] rounded-xl border border-white/10 bg-white transition-all ${
+                        className={`h-[420px] rounded-[16px] bg-white ring-1 ring-white/[0.1] transition-all duration-300 ${
                           sitePreviewDevice === 'mobile' ? 'w-[340px]' : 'w-full'
                         }`}
                       />
                     </div>
 
-                    {/* Live "Mudar site no chat" bar */}
-                    <div className="border-t border-white/10 bg-black/30 px-3.5 py-3">
+                    {/* Apple Spotlight-style "Mudar site no chat" bar */}
+                    <div className="border-t border-white/[0.07] bg-black/25 px-4 py-3.5">
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
                           void handleSiteChatEdit(siteChatInput);
                         }}
-                        className="flex items-center gap-2"
+                        className="flex items-center gap-2 rounded-full bg-white/[0.05] py-1.5 pl-3.5 pr-1.5 ring-1 ring-white/[0.1] focus-within:ring-white/30"
                       >
+                        <Wand2 size={14} strokeWidth={1.65} className="shrink-0 text-white/45" aria-hidden="true" />
                         <input
                           type="text"
                           value={siteChatInput}
                           onChange={(e) => setSiteChatInput(e.target.value)}
                           disabled={siteEditBusy || busyLabel !== null}
-                          placeholder='Peça qualquer mudança no site: "deixa luxo escuro", "coloca WhatsApp 11999998888", "muda o título para..."'
-                          className="flex-1 rounded-xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-white/35 focus:outline-none disabled:opacity-50"
+                          placeholder='Peça qualquer mudança no site: "deixa luxo escuro", "WhatsApp 11999998888", "muda o título…"'
+                          className="flex-1 bg-transparent text-xs text-white placeholder:text-white/38 focus:outline-none disabled:opacity-50"
                         />
                         <button
                           type="submit"
                           disabled={siteEditBusy || busyLabel !== null || siteChatInput.trim().length < 2}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-white/90 disabled:opacity-40"
+                          className="inline-flex h-7 items-center gap-1 rounded-full bg-white px-3 text-[11.5px] font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-35"
                         >
-                          {siteEditBusy ? <Loader2 size={12} className="animate-spin" /> : <ArrowUp size={12} />}
-                          Mudar
+                          {siteEditBusy ? <Loader2 size={11} className="animate-spin" /> : <ArrowUp size={12} strokeWidth={2.2} />}
+                          Aplicar
                         </button>
                       </form>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
                         {[
                           'Deixar mais luxuoso',
                           'Cor principal dourado',
-                          'Reescrever textos mais persuasivos',
-                          'Mudar CTA para Agendar agora',
+                          'Textos mais persuasivos',
+                          'CTA para Agendar agora',
                         ].map((chip) => (
                           <button
                             key={chip}
                             type="button"
                             disabled={siteEditBusy || busyLabel !== null}
                             onClick={() => void handleSiteChatEdit(chip)}
-                            className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 text-[10px] text-white/65 transition hover:border-white/25 hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+                            className="rounded-full bg-white/[0.035] px-2.5 py-1 text-[10.5px] text-white/60 ring-1 ring-white/[0.07] transition hover:bg-white/[0.09] hover:text-white active:scale-[0.97] disabled:opacity-40"
                           >
                             {chip}
                           </button>
@@ -1117,26 +1193,31 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       </div>
                     </div>
 
-                    {/* Action bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-white/[0.02] p-3.5">
-                      <div className="flex flex-wrap gap-2">
+                    {/* Minimalist Apple action bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-white/[0.015] px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           disabled={busyLabel !== null}
                           onClick={() => void handlePublish()}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-white/90 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-45"
                         >
-                          {data.website.published ? <Check size={13} /> : <Rocket size={13} />}
-                          {data.website.published ? 'Publicado' : 'Publicar em 1 clique'}
+                          {data.website.published ? (
+                            <Check size={13} strokeWidth={2.2} />
+                          ) : (
+                            <Globe size={13} strokeWidth={1.8} />
+                          )}
+                          {data.website.published ? 'Publicado' : 'Publicar site'}
                         </button>
                         {data.website.published && (
                           <a
                             href={`/site/${data.website.subdomain}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3.5 py-2 text-xs font-medium text-emerald-200 ring-1 ring-emerald-400/30 transition hover:bg-emerald-500/25"
                           >
-                            Abrir site ao vivo <ExternalLink size={12} />
+                            Abrir ao vivo
+                            <ExternalLink size={12} strokeWidth={1.7} />
                           </a>
                         )}
                         <button
@@ -1149,14 +1230,15 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                               mockups: data.mockups,
                               website: data.website,
                             });
-                            setNotice('Kit Completo (.zip) baixado com logos SVG, mockups, manual e site HTML5!');
+                            setNotice('Kit Completo (.zip) baixado com logos SVG, mockups, manual e site HTML5.');
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-3 py-2 text-xs font-semibold text-white hover:bg-white/15"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-white ring-1 ring-white/[0.1] transition hover:bg-white/[0.13] active:scale-[0.98]"
                         >
-                          <Download size={12} /> Baixar Kit Completo (.zip)
+                          <Package size={13} strokeWidth={1.65} />
+                          Kit (.zip)
                         </button>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() =>
@@ -1166,25 +1248,26 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                               'text/html;charset=utf-8',
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-white/80 hover:bg-white/10"
+                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-white/75 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
                         >
-                          <Download size={11} /> HTML
+                          <Download size={11} strokeWidth={1.7} />
+                          HTML
                         </button>
                         <button
                           type="button"
                           onClick={() => setAdvancedMode(true)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-white/80 hover:bg-white/10"
+                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-white/75 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
                         >
-                          Editar site / INPI <ExternalLink size={11} />
+                          INPI &amp; Editor
+                          <ChevronRight size={12} strokeWidth={1.7} />
                         </button>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* Compact steps & legal notice */}
-                <p className="text-[11px] text-white/45">
-                  Etapas concluídas:{' '}
+                {/* Subtle legal disclaimer */}
+                <p className="text-[11px] leading-relaxed text-white/40">
                   {data.run.steps
                     .filter((s) => s.status === 'completed')
                     .map((s) => STEP_LABELS[s.key])
@@ -1198,30 +1281,36 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         )}
       </div>
 
-      {/* Pinned Manus-style single chat composer (hidden when embedded in main CLauthor chat) */}
+      {/* Pinned Apple Spotlight-style composer (hidden when embedded in main CLauthor chat) */}
       {!embedded && (
         <form
           onSubmit={(e) => void handleComposerSubmit(e)}
-          className="mt-3 flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.05] p-2 focus-within:border-[#E5484D]/60"
+          className="mt-3 flex items-center gap-2 rounded-full bg-white/[0.05] py-1.5 pl-4 pr-1.5 ring-1 ring-white/[0.12] backdrop-blur-md focus-within:ring-white/30"
         >
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            disabled={busyLabel !== null}
+            disabled={busyLabel !== null || siteEditBusy}
             placeholder={
               !data
-                ? 'Descreva a marca que você quer criar… (ex.: marca fitness feminina premium)'
-                : 'Peça ajustes nos nomes (ex.: mais curtos, mais luxuosos, em português)…'
+                ? 'Descreva a marca que você quer criar…'
+                : data.website
+                  ? 'Peça qualquer ajuste no site ao vivo…'
+                  : 'Peça ajustes nos nomes (mais curtos, luxuosos, em português)…'
             }
-            className="flex-1 bg-transparent px-2.5 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
+            className="flex-1 bg-transparent py-1.5 text-sm text-white placeholder:text-white/40 focus:outline-none"
           />
           <button
             type="submit"
-            disabled={busyLabel !== null || input.trim().length < 3}
+            disabled={busyLabel !== null || siteEditBusy || input.trim().length < 2}
             aria-label="Enviar"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E5484D] text-white transition hover:bg-[#d13b40] disabled:opacity-40"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.95] disabled:opacity-35"
           >
-            {busyLabel ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={16} />}
+            {busyLabel || siteEditBusy ? (
+              <Loader2 size={15} strokeWidth={2} className="animate-spin" />
+            ) : (
+              <ArrowUp size={15} strokeWidth={2.2} />
+            )}
           </button>
         </form>
       )}
