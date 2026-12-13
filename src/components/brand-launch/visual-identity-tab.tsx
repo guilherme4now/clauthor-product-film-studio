@@ -13,6 +13,7 @@ import {
   type VisualIdentity,
 } from '@/lib/brand-launch/visual-identity';
 import { generateVisualIdentityFn } from '@/lib/brand-launch/brand-launch.functions';
+import { LogoStudioPanel } from './logo-studio-panel';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -169,6 +170,15 @@ export function VisualIdentityTab({
           Testar outro símbolo
         </button>
       </div>
+
+      {/* Estúdio de Logotipos Nano Banana Iterativo + Propagação Viva */}
+      <LogoStudioPanel
+        projectId={run.projectId}
+        brandDna={dna}
+        visualIdentity={identity}
+        onIdentityUpdated={() => void refresh()}
+        onBrandSystemPropagated={() => void refresh()}
+      />
 
       {/* Chips de estilo */}
       <div className="flex flex-wrap items-center gap-2">

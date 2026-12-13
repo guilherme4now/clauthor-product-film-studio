@@ -713,3 +713,274 @@ export const deleteBrandProjectFn = createServerFn({ method: 'POST' })
     await repo.audit(context.userId, 'brand.project.deleted', data.id);
     return { ok: true as const };
   });
+
+/* ───────────── Phase 1: Nano Banana Interactive Logo Studio & Brand System Propagation ───────────── */
+
+const logoProposalsSchema = z.object({
+  projectId: z.string().min(4).max(80),
+  customBrief: z.string().max(600).optional(),
+  referenceImageDataUrl: z.string().max(6_500_000).optional(),
+});
+
+/** Generates 3 distinct conceptual logo proposals via Nano Banana from full Brand DNA + optional reference image. */
+export const generateLogoProposalsFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => logoProposalsSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const [dna, existingIdentity] = await Promise.all([
+      repo.getBrandDna(context.userId, data.projectId),
+      repo.getVisualIdentity(context.userId, data.projectId),
+    ]);
+    if (!dna) throw new Error('Brand DNA não encontrado. Aprove um nome primeiro.');
+
+    const { generateVisualIdentity } = await import('./visual-identity');
+    const { generateNanoBananaLogoProposals } = await import('./nano-banana-assets.server');
+
+    const baseIdentity = existingIdentity ?? generateVisualIdentity(dna);
+    const existingHistory = baseIdentity.logoHistory ?? [];
+    const { proposals, errors } = await generateNanoBananaLogoProposals(dna, {
+      customBrief: data.customBrief,
+      referenceImageDataUrl: data.referenceImageDataUrl,
+      startingVersion: existingHistory.length + 1,
+    });
+
+    if (proposals.length === 0) {
+      throw new Error(
+        errors[0] ||
+          'Nano Banana não conseguiu gerar as propostas agora. Verifique a chave Google AI Studio em Admin → APIs.',
+      );
+    }
+
+    const active = proposals[0]!;
+    const mergedHistory = [...existingHistory, ...proposals].slice(-24);
+    const updatedIdentity = {
+      ...baseIdentity,
+      version: (baseIdentity.version ?? 1) + 1,
+      generatedAt: new Date().toISOString(),
+      aiLogoShowcaseUrl: active.imageUrl,
+      aiLogoEngine: active.engine,
+      aiLogoNotice:
+        errors.length > 0
+          ? `${proposals.length} propostas geradas (${errors.length} falharam: ${errors[0]})`
+          : undefined,
+      logoProposals: proposals,
+      activeLogoProposalId: active.id,
+      logoHistory: mergedHistory,
+    };
+
+    await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
+    await repo.audit(context.userId, 'brand.logo.proposals_generated', data.projectId, {
+      count: proposals.length,
+      hasReference: Boolean(data.referenceImageDataUrl),
+    });
+
+    return { visualIdentity: updatedIdentity, proposals, errors };
+  });
+
+const refineLogoSchema = z.object({
+  projectId: z.string().min(4).max(80),
+  instruction: z.string().trim().min(3).max(600),
+  baseProposalId: z.string().max(80).optional(),
+  referenceImageDataUrl: z.string().max(6_500_000).optional(),
+});
+
+/** Iteratively refines the active logo via Nano Banana image-to-image while preserving brand identity. */
+export const refineLogoFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => refineLogoSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const [dna, existingIdentity] = await Promise.all([
+      repo.getBrandDna(context.userId, data.projectId),
+      repo.getVisualIdentity(context.userId, data.projectId),
+    ]);
+    if (!dna) throw new Error('Brand DNA não encontrado.');
+
+    const { generateVisualIdentity } = await import('./visual-identity');
+    const { refineNanoBananaLogo } = await import('./nano-banana-assets.server');
+
+    const baseIdentity = existingIdentity ?? generateVisualIdentity(dna);
+    const existingHistory = baseIdentity.logoHistory ?? [];
+    const baseProposal =
+      (data.baseProposalId ? existingHistory.find((p) => p.id === data.baseProposalId) : undefined) ??
+      existingHistory.find((p) => p.id === baseIdentity.activeLogoProposalId);
+    const currentLogoUrl = baseProposal?.imageUrl ?? baseIdentity.aiLogoShowcaseUrl;
+
+    const refined = await refineNanoBananaLogo(dna, {
+      instruction: data.instruction,
+      currentLogoUrl,
+      referenceImageDataUrl: data.referenceImageDataUrl,
+      parentVersionId: baseProposal?.id,
+      nextVersionNumber: existingHistory.length + 1,
+    });
+
+    if (!refined.ok) {
+      throw new Error(refined.error || 'Não foi possível refinar o logotipo agora.');
+    }
+
+    const nextHistory = [...existingHistory, refined.proposal].slice(-24);
+    const nextProposals = [...(baseIdentity.logoProposals ?? []), refined.proposal].slice(-12);
+    const updatedIdentity = {
+      ...baseIdentity,
+      version: (baseIdentity.version ?? 1) + 1,
+      generatedAt: new Date().toISOString(),
+      aiLogoShowcaseUrl: refined.proposal.imageUrl,
+      aiLogoEngine: refined.proposal.engine,
+      aiLogoNotice: undefined,
+      logoProposals: nextProposals,
+      activeLogoProposalId: refined.proposal.id,
+      logoHistory: nextHistory,
+    };
+
+    await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
+    await repo.audit(context.userId, 'brand.logo.refined', data.projectId, {
+      version: refined.proposal.versionNumber,
+      instruction: data.instruction.slice(0, 120),
+    });
+
+    return { visualIdentity: updatedIdentity, proposal: refined.proposal };
+  });
+
+const selectLogoSchema = z.object({
+  projectId: z.string().min(4).max(80),
+  proposalId: z.string().min(2).max(80),
+});
+
+/** Selects a saved logo proposal/version as the active brand logo across the project. */
+export const selectLogoProposalFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => selectLogoSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const existingIdentity = await repo.getVisualIdentity(context.userId, data.projectId);
+    if (!existingIdentity) throw new Error('Identidade visual não encontrada.');
+
+    const all = [
+      ...(existingIdentity.logoHistory ?? []),
+      ...(existingIdentity.logoProposals ?? []),
+    ];
+    const target = all.find((p) => p.id === data.proposalId);
+    if (!target) throw new Error('Versão do logotipo não encontrada.');
+
+    const updatedIdentity = {
+      ...existingIdentity,
+      activeLogoProposalId: target.id,
+      aiLogoShowcaseUrl: target.imageUrl,
+      aiLogoEngine: target.engine,
+      aiLogoNotice: undefined,
+      generatedAt: new Date().toISOString(),
+    };
+
+    await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
+    await repo.audit(context.userId, 'brand.logo.selected', data.projectId, {
+      proposalId: target.id,
+      version: target.versionNumber,
+    });
+
+    return { visualIdentity: updatedIdentity };
+  });
+
+const propagateBrandSystemSchema = z.object({
+  projectId: z.string().min(4).max(80),
+  primaryHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+  secondaryHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+  accentHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+  headingsFont: z.string().trim().min(2).max(60).optional(),
+  bodyFont: z.string().trim().min(2).max(60).optional(),
+});
+
+/**
+ * Propagates Brand System updates (palette & typography) across BrandDNA, VisualIdentity,
+ * vector Mockups and Website in one atomic operation so the founder never starts over.
+ */
+export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => propagateBrandSystemSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const [dna, existingIdentity, existingMockups, existingWebsite] = await Promise.all([
+      repo.getBrandDna(context.userId, data.projectId),
+      repo.getVisualIdentity(context.userId, data.projectId),
+      repo.getMockups(context.userId, data.projectId),
+      repo.getWebsite(context.userId, data.projectId),
+    ]);
+    if (!dna) throw new Error('Brand DNA não encontrado.');
+
+    const nextPalette = [...dna.colorPalette];
+    if (data.primaryHex && nextPalette[0]) {
+      nextPalette[0] = { ...nextPalette[0], hex: data.primaryHex.toUpperCase() };
+    }
+    if (data.secondaryHex && nextPalette[1]) {
+      nextPalette[1] = { ...nextPalette[1], hex: data.secondaryHex.toUpperCase() };
+    }
+    if (data.accentHex && nextPalette[2]) {
+      nextPalette[2] = { ...nextPalette[2], hex: data.accentHex.toUpperCase() };
+    }
+
+    const updatedDna = {
+      ...dna,
+      colorPalette: nextPalette,
+      typography: {
+        ...dna.typography,
+        headings: data.headingsFont ?? dna.typography.headings,
+        body: data.bodyFont ?? dna.typography.body,
+      },
+    };
+    await repo.saveBrandDna(context.userId, data.projectId, updatedDna);
+
+    const { generateVisualIdentity } = await import('./visual-identity');
+    const regeneratedIdentity = generateVisualIdentity(updatedDna, {
+      symbolStyle: existingIdentity?.symbolStyle,
+      version: (existingIdentity?.version ?? 1) + 1,
+    });
+    const updatedIdentity = {
+      ...regeneratedIdentity,
+      aiLogoShowcaseUrl: existingIdentity?.aiLogoShowcaseUrl,
+      aiLogoEngine: existingIdentity?.aiLogoEngine,
+      aiLogoNotice: existingIdentity?.aiLogoNotice,
+      logoProposals: existingIdentity?.logoProposals,
+      activeLogoProposalId: existingIdentity?.activeLogoProposalId,
+      logoHistory: existingIdentity?.logoHistory,
+    };
+    await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
+
+    // Propagate vector mockups while preserving any AI-enhanced mockup renders
+    const { generateBrandMockups } = await import('./mockups');
+    const freshMockups = generateBrandMockups(updatedDna, updatedIdentity);
+    const updatedMockups = freshMockups.map((m) => {
+      const prev = existingMockups.find((x) => x.kind === m.kind);
+      return prev ? { ...m, id: prev.id, aiImageUrl: prev.aiImageUrl, inKit: prev.inKit } : m;
+    });
+    await repo.saveMockups(context.userId, data.projectId, updatedMockups);
+
+    // Propagate colors & fonts into the website project
+    let updatedWebsite = existingWebsite;
+    if (existingWebsite) {
+      updatedWebsite = {
+        ...existingWebsite,
+        primaryColor: nextPalette[0]?.hex ?? existingWebsite.primaryColor,
+        secondaryColor: nextPalette[1]?.hex ?? existingWebsite.secondaryColor,
+        accentColor: nextPalette[2]?.hex ?? existingWebsite.accentColor,
+        headingsFont: updatedIdentity.typography.headings,
+        bodyFont: updatedIdentity.typography.body,
+        googleFontsUrl: updatedIdentity.typography.googleFontsUrl,
+        updatedAt: new Date().toISOString(),
+        version: existingWebsite.version + 1,
+      };
+      await repo.saveWebsite(context.userId, data.projectId, updatedWebsite);
+    }
+
+    await repo.audit(context.userId, 'brand.system.propagated', data.projectId, {
+      primaryHex: data.primaryHex,
+      headingsFont: data.headingsFont,
+    });
+
+    return {
+      brandDna: updatedDna,
+      visualIdentity: updatedIdentity,
+      mockups: updatedMockups,
+      website: updatedWebsite,
+    };
+  });
+

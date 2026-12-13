@@ -28,6 +28,20 @@ export type LogoVariant = {
   recommendedBg: 'light' | 'dark';
 };
 
+export type LogoProposal = {
+  id: string;
+  conceptTitle: string;
+  rationale: string;
+  direction: 'monogram' | 'emblem' | 'wordmark' | 'refinement';
+  imageUrl: string;
+  engine: string;
+  prompt: string;
+  createdAt: string;
+  parentVersionId?: string;
+  refinementInstruction?: string;
+  versionNumber: number;
+};
+
 export type VisualIdentity = {
   brandName: string;
   symbolStyle: SymbolStyle;
@@ -45,6 +59,9 @@ export type VisualIdentity = {
   aiLogoShowcaseUrl?: string;
   aiLogoEngine?: string;
   aiLogoNotice?: string;
+  logoProposals?: LogoProposal[];
+  activeLogoProposalId?: string;
+  logoHistory?: LogoProposal[];
 };
 
 /* ───────────── Color helpers ───────────── */

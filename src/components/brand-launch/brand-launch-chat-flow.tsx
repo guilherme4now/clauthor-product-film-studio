@@ -65,6 +65,7 @@ import {
 import { riskBadgeClass, riskText } from './trademark-tab';
 import { BrandLaunchWorkspace } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
+import { LogoStudioPanel } from './logo-studio-panel';
 import { PublishSiteModal } from './publish-site-modal';
 
 type RunData = {
@@ -1022,6 +1023,28 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         Nano Banana (Google AI Studio): {data.visualIdentity.aiLogoNotice}
                       </p>
                     )}
+
+                    <LogoStudioPanel
+                      projectId={data.run.projectId}
+                      brandDna={data.brandDna}
+                      visualIdentity={data.visualIdentity}
+                      onIdentityUpdated={(nextIdentity) =>
+                        setData((prev) => (prev ? { ...prev, visualIdentity: nextIdentity } : prev))
+                      }
+                      onBrandSystemPropagated={(propagated) =>
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                brandDna: propagated.brandDna,
+                                visualIdentity: propagated.visualIdentity,
+                                mockups: propagated.mockups,
+                                website: propagated.website ?? prev.website,
+                              }
+                            : prev,
+                        )
+                      }
+                    />
                   </div>
                 )}
 
