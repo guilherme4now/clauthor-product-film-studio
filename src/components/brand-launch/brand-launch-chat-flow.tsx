@@ -962,7 +962,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       {data.visualIdentity.aiLogoShowcaseUrl && (
                         <div className="relative h-44 overflow-hidden rounded-[18px] bg-black ring-1 ring-white/[0.1]">
                           <span className="absolute left-3 top-2.5 z-10 rounded-full bg-black/60 px-2.5 py-0.5 text-[10px] font-medium text-white/90 backdrop-blur-md">
-                            Nano Banana 3D
+                            {data.visualIdentity.aiLogoEngine ?? 'Nano Banana 3D'}
                           </span>
                           <img
                             src={data.visualIdentity.aiLogoShowcaseUrl}
@@ -1006,6 +1006,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         </div>
                       </div>
                     </div>
+                    {!data.visualIdentity.aiLogoShowcaseUrl && data.visualIdentity.aiLogoNotice && (
+                      <p className="rounded-2xl bg-amber-500/10 px-3.5 py-2 text-[11px] text-amber-200/90 ring-1 ring-amber-400/20">
+                        Nano Banana (Google AI Studio): {data.visualIdentity.aiLogoNotice}
+                      </p>
+                    )}
                   </div>
                 )}
 

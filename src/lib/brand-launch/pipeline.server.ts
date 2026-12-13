@@ -176,21 +176,25 @@ export async function generateVisualIdentityForRun(
   await repo.updateStep(userId, runId, 'identity', { status: 'processing', startedAt: now(), error: undefined });
   try {
     const baseIdentity = generateVisualIdentity(dna, { symbolStyle, prevVersion: prev?.version ?? 0 });
-    const aiLogoShowcaseUrl = process.env.VITEST ? undefined : await generateNanoBananaLogoShowcase(dna);
-    const identity = aiLogoShowcaseUrl ? { ...baseIdentity, aiLogoShowcaseUrl } : baseIdentity;
+    const nanoRes = process.env.VITEST ? null : await generateNanoBananaLogoShowcase(dna);
+    const identity = nanoRes?.url
+      ? { ...baseIdentity, aiLogoShowcaseUrl: nanoRes.url, aiLogoEngine: nanoRes.engine }
+      : nanoRes?.error
+        ? { ...baseIdentity, aiLogoNotice: nanoRes.error }
+        : baseIdentity;
     const saved = await repo.saveVisualIdentity(userId, run.projectId, identity);
     if (!saved) throw new Error('Não foi possível salvar a identidade visual.');
     await repo.updateStep(userId, runId, 'identity', {
       status: 'completed',
-      message: aiLogoShowcaseUrl
-        ? `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG + apresentação 3D Nano Banana).`
+      message: nanoRes?.url
+        ? `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG + ${nanoRes.engine ?? 'Nano Banana'}).`
         : `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG).`,
       finishedAt: now(),
     });
     await repo.audit(userId, 'brand.identity.generated', run.projectId, {
       version: saved.version,
       symbolStyle: saved.symbolStyle,
-      nanoBanana: Boolean(aiLogoShowcaseUrl),
+      nanoBanana: Boolean(nanoRes?.url),
     });
     return saved;
   } catch (e) {

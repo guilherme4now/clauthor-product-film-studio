@@ -54,10 +54,9 @@ export type FailoverChatResult =
   | { ok: false; code: 'payment_required' | 'rate_limited' | 'error'; error: string };
 
 export const DEFAULT_GEMINI_IMAGE_MODELS = [
-  'gemini-3-pro-image-preview',
-  'gemini-nano-banana-2.1',
-  'gemini-3.1-flash-image-preview',
   'gemini-2.5-flash-image',
+  'gemini-3.1-flash-image-preview',
+  'gemini-3-pro-image-preview',
 ] as const;
 
 export const DEFAULT_GEMINI_TEXT_MODELS = [
@@ -261,7 +260,7 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
         const routingMode = typeof cfg.routing_mode === 'string' ? cfg.routing_mode.trim().toLowerCase() : '';
         if (routingMode === 'backup') {
           creds.googleGeminiPriority = 'backup';
-        } else if (routingMode === 'primary' && creds.googleGeminiKey) {
+        } else if (creds.googleGeminiKey) {
           creds.googleGeminiPriority = 'primary';
         } else if (creds.googleGeminiKey && envPriorityRaw !== 'lovable' && envPriorityRaw !== 'backup') {
           // Whenever an admin explicitly saves a Google AI Studio key, default to primary unless opted into backup.

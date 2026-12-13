@@ -1,11 +1,12 @@
 /**
  * Nano Banana (Google AI Studio) visual generator for Brand Launch.
- * Uses the existing `generateImageWithFailover` engine (which automatically prioritizes
- * the Google AI Studio key saved in `/admin?tab=apis` → `google_gemini`, running
- * `gemini-3-pro-image-preview` / `gemini-nano-banana-2.1` / `gemini-3.1-flash-image-preview`).
+ * Uses `generateImageWithFailover` (which prioritizes the Google AI Studio key saved
+ * in `/admin?tab=apis` → `google_gemini`, starting with `gemini-2.5-flash-image` /
+ * `gemini-3.1-flash-image-preview`).
  *
- * Non-blocking by design: if image generation fails or no image key is configured,
- * callers keep the crisp deterministic vector SVG logos and mockups with zero errors.
+ * Runs mockup generations sequentially with a short breather to prevent Google AI Studio
+ * burst 429 rate-limits, and returns transparent engine/error diagnostics so the UI never
+ * fails silently.
  */
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import type { BrandDNA } from './brand-dna';
@@ -15,35 +16,54 @@ function paletteText(dna: BrandDNA): string {
   return dna.colorPalette.map((c) => `${c.name} (${c.hex})`).join(', ');
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export type NanoBananaRenderResult = {
+  url?: string;
+  engine?: string;
+  error?: string;
+};
+
 /** Generates a 1:1 luxury studio 3D emblem / logo presentation via Nano Banana. */
-export async function generateNanoBananaLogoShowcase(dna: BrandDNA): Promise<string | undefined> {
+export async function generateNanoBananaLogoShowcase(dna: BrandDNA): Promise<NanoBananaRenderResult> {
   try {
     const prompt = [
       `Ultra-clean luxury brand logo presentation mockup for "${dna.name}" (${dna.category}).`,
       `Architectural minimalist studio lighting, embossed metallic and matte textured surface,`,
       `brand palette: ${paletteText(dna)}.`,
-      `Visual direction: ${dna.visualDirection}. Logo direction: ${dna.logoDirection}.`,
+      `Visual direction: ${dna.visualDirection || dna.category}. Logo direction: ${dna.logoDirection || 'minimalist geometric monogram'}.`,
       `Sharp geometric emblem, crisp typography spelling exactly "${dna.name}", 8K commercial brand design portfolio shot, no watermarks, no extra random text.`,
     ].join(' ');
     const res = await generateImageWithFailover({ prompt, aspectRatio: '1:1' });
-    return res.ok ? res.imageDataUrl : undefined;
-  } catch {
-    return undefined;
+    if (res.ok) {
+      return { url: res.imageDataUrl, engine: `Nano Banana · ${res.model}` };
+    }
+    console.warn('[brand-launch:nano-banana] Logo showcase failed:', res.code, res.error);
+    return { error: res.error };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'erro inesperado no Nano Banana';
+    console.warn('[brand-launch:nano-banana] Logo showcase exception:', msg);
+    return { error: msg };
   }
 }
 
 const MOCKUP_PROMPTS: Partial<Record<MockupKind, (dna: BrandDNA) => string>> = {
   business_card: (dna) =>
-    `Photorealistic overhead studio photography of luxury minimalist business cards for "${dna.name}" (${dna.category}), thick matte cotton paper in brand colors ${paletteText(dna)}, subtle foil-stamped wordmark "${dna.name}", soft architectural shadows on dark stone desk, 8K editorial product photography.`,
+    `Photorealistic overhead studio photography of luxury minimalist business cards for "${dna.name}" (${dna.category}), thick matte cotton paper in brand colors ${paletteText(dna)}, subtle foil-stamped wordmark "${dna.name}", soft architectural shadows on stone desk, 8K editorial product photography.`,
   storefront: (dna) =>
     `Photorealistic architectural exterior photography of a modern flagship boutique storefront for "${dna.name}" (${dna.category}), illuminated minimalist facade sign reading "${dna.name}", warm twilight editorial lighting, glass showcase, brand palette ${paletteText(dna)}, 8K commercial photography.`,
   packaging: (dna) =>
     `Photorealistic luxury studio product packaging photography for "${dna.name}" (${dna.category}), tactile minimalist box and signature product in brand colors ${paletteText(dna)}, clean label with "${dna.name}", soft diffused studio key light, 8K commercial campaign shot.`,
   instagram_post: (dna) =>
-    `High-fashion editorial social media campaign visual for "${dna.name}" (${dna.category}), aesthetic lifestyle composition matching "${dna.photographyStyle}", brand palette ${paletteText(dna)}, clean luxury art direction, 8K studio photography, no cluttered text.`,
+    `High-fashion editorial social media campaign visual for "${dna.name}" (${dna.category}), aesthetic lifestyle composition matching "${dna.photographyStyle || dna.category}", brand palette ${paletteText(dna)}, clean luxury art direction, 8K studio photography, no cluttered text.`,
 };
 
-/** Enhances the top 4 brand mockups with Nano Banana photorealistic renders in parallel. */
+/**
+ * Enhances the top 4 brand mockups with Nano Banana photorealistic renders sequentially
+ * (avoids Google AI Studio RPM burst 429 cooldowns). Stops early if provider reports billing required.
+ */
 export async function enhanceMockupsWithNanoBanana(
   dna: BrandDNA,
   mockups: BrandMockup[],
@@ -51,20 +71,25 @@ export async function enhanceMockupsWithNanoBanana(
   const targets = mockups.filter((m) => Boolean(MOCKUP_PROMPTS[m.kind]));
   if (targets.length === 0) return mockups;
 
-  const results = await Promise.all(
-    targets.map(async (m) => {
-      try {
-        const prompt = MOCKUP_PROMPTS[m.kind]!(dna);
-        const aspect = m.kind === 'instagram_post' ? '1:1' : '16:9';
-        const res = await generateImageWithFailover({ prompt, aspectRatio: aspect });
-        return { id: m.id, url: res.ok ? res.imageDataUrl : undefined };
-      } catch {
-        return { id: m.id, url: undefined };
+  const byId = new Map<string, string>();
+  for (let i = 0; i < targets.length; i++) {
+    const m = targets[i];
+    if (i > 0) await sleep(350);
+    try {
+      const prompt = MOCKUP_PROMPTS[m.kind]!(dna);
+      const aspect = m.kind === 'instagram_post' ? '1:1' : '16:9';
+      const res = await generateImageWithFailover({ prompt, aspectRatio: aspect });
+      if (res.ok) {
+        byId.set(m.id, res.imageDataUrl);
+      } else {
+        console.warn(`[brand-launch:nano-banana] Mockup ${m.kind} failed:`, res.code, res.error);
+        if (res.code === 'payment_required') break;
       }
-    }),
-  );
+    } catch (err) {
+      console.warn(`[brand-launch:nano-banana] Mockup ${m.kind} exception:`, err);
+    }
+  }
 
-  const byId = new Map(results.filter((r) => r.url).map((r) => [r.id, r.url!]));
   if (byId.size === 0) return mockups;
   return mockups.map((m) => (byId.has(m.id) ? { ...m, aiImageUrl: byId.get(m.id) } : m));
 }
@@ -74,13 +99,16 @@ export async function generateNanoBananaWebsiteHero(dna: BrandDNA): Promise<stri
   try {
     const prompt = [
       `Widescreen 16:9 luxury editorial hero photography for the official website of "${dna.name}" (${dna.category}).`,
-      `Mood & style: ${dna.photographyStyle}. Visual direction: ${dna.visualDirection}.`,
+      `Mood & style: ${dna.photographyStyle || dna.category}. Visual direction: ${dna.visualDirection || 'minimalist editorial'}.`,
       `Color harmony: ${paletteText(dna)}.`,
       `Clean negative space on the left for website headline readability, cinema-grade lighting, 8K editorial commercial photography, zero text or logos overlaid.`,
     ].join(' ');
     const res = await generateImageWithFailover({ prompt, aspectRatio: '16:9' });
-    return res.ok ? res.imageDataUrl : undefined;
-  } catch {
+    if (res.ok) return res.imageDataUrl;
+    console.warn('[brand-launch:nano-banana] Website hero failed:', res.code, res.error);
+    return undefined;
+  } catch (err) {
+    console.warn('[brand-launch:nano-banana] Website hero exception:', err);
     return undefined;
   }
 }
