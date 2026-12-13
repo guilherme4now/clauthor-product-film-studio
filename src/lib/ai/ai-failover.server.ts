@@ -155,6 +155,7 @@ const GLOBAL_EXTRA_AI_CATALOG: ReadonlyArray<{
   { id: 'qwen', envKey: 'QWEN_API_KEY', envModel: 'QWEN_MODEL', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', defaultModel: 'qwen-plus', kind: 'openai_compat' },
   { id: 'moonshot', envKey: 'MOONSHOT_API_KEY', envModel: 'MOONSHOT_MODEL', baseUrl: 'https://api.moonshot.ai/v1', defaultModel: 'moonshot-v1-8k', kind: 'openai_compat' },
   { id: 'zhipu', envKey: 'ZHIPU_API_KEY', envModel: 'ZHIPU_MODEL', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', defaultModel: 'glm-4-flash', kind: 'openai_compat' },
+  { id: 'pollinations', envKey: 'POLLINATIONS_API_KEY', envModel: 'POLLINATIONS_MODEL', baseUrl: 'https://gen.pollinations.ai/v1', defaultModel: 'openai', kind: 'openai_compat' },
 ];
 
 /** Loads AI credentials & routing preferences (server env Secrets + Admin api_keys_config, cached 45s). */
@@ -210,7 +211,7 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
     googleGeminiTextModel: env('GOOGLE_AI_TEXT_MODEL')?.trim() || 'auto',
     openaiKey: env('OPENAI_API_KEY')?.trim() || null,
     openrouterKey: env('OPENROUTER_API_KEY')?.trim() || null,
-    openrouterModel: env('OPENROUTER_MODEL')?.trim() || 'google/gemini-2.5-flash',
+    openrouterModel: env('OPENROUTER_MODEL')?.trim() || 'openrouter/free',
     deepseekKey: env('DEEPSEEK_API_KEY')?.trim() || null,
     deepseekModel: env('DEEPSEEK_MODEL')?.trim() || 'deepseek-chat',
     groqKey: env('GROQ_API_KEY')?.trim() || null,
@@ -1230,6 +1231,43 @@ async function generateChatPassOnce(input: {
         ? await tryAnthropicChat(extra, input, state)
         : await tryOpenAICompatibleChat(extra, input, state);
     if (hit) return hit;
+  }
+
+  // Final open-source community safety net (Pollinations.ai — works even without an API key)
+  if (!isProviderInCooldown('pollinations_public_chat') && !creds.extraChatProviders.some((p) => p.id === 'pollinations_chat')) {
+    try {
+      const resp = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'openai',
+          messages: input.messages,
+          ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
+          ...(input.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        }),
+        signal: AbortSignal.timeout(18_000),
+      });
+      if (resp.ok) {
+        const body = (await resp.json()) as {
+          choices?: Array<{ message?: { content?: unknown } }>;
+          usage?: { total_tokens?: number };
+        };
+        const text = extractChatText(body.choices?.[0]?.message?.content);
+        if (text) {
+          return {
+            ok: true,
+            text,
+            provider: 'pollinations_public_chat',
+            model: 'openai',
+            tokensUsed: Number(body.usage?.total_tokens ?? 0),
+          };
+        }
+      } else if (isQuotaStatus(resp.status)) {
+        markProviderExhausted('pollinations_public_chat', resp.status === 429 ? 'rate_limited' : 'payment_required');
+      }
+    } catch {
+      // Non-blocking: fall through to standard error response
+    }
   }
 
   if (state.sawPaymentRequired) {

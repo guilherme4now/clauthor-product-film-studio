@@ -523,6 +523,7 @@ export async function handler(req: Request): Promise<Response> {
         qwen: { envKey: "QWEN_API_KEY", url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", label: "Alibaba Qwen" },
         moonshot: { envKey: "MOONSHOT_API_KEY", url: "https://api.moonshot.ai/v1/models", label: "Moonshot AI (Kimi)" },
         zhipu: { envKey: "ZHIPU_API_KEY", url: "https://open.bigmodel.cn/api/paas/v4/models", label: "Zhipu AI (GLM)" },
+        pollinations: { envKey: "POLLINATIONS_API_KEY", url: "https://gen.pollinations.ai/v1/models", label: "Pollinations.ai" },
       };
 
       if (integrationId === "custom_openai_ai") {

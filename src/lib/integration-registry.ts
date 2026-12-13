@@ -264,12 +264,12 @@ export const integrationRegistry: IntegrationDef[] = [
     docsUrl: 'https://openrouter.ai/keys',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'sk-or-v1-...' },
-      { key: 'model', label: 'Modelo padrão (opcional)', type: 'text', required: false, isSecret: false, placeholder: 'google/gemini-2.5-flash' },
+      { key: 'model', label: 'Modelo padrão (opcional)', type: 'text', required: false, isSecret: false, placeholder: 'openrouter/free' },
     ],
     envVars: ['OPENROUTER_API_KEY'],
     edgeFunction: 'manage-integration',
     implemented: true,
-    notes: 'Você pode usar modelos gratuitos (ex.: meta-llama/llama-3.3-70b-instruct:free) ou pagos econômicos.',
+    notes: 'Deixe em branco ou use "openrouter/free" para rotacionar automaticamente entre +20 modelos gratuitos (Gemma, Llama, Nemotron, Qwen).',
   },
   {
     id: 'deepseek',
@@ -510,6 +510,22 @@ export const integrationRegistry: IntegrationDef[] = [
     edgeFunction: 'manage-integration',
     implemented: true,
     notes: 'Entra automaticamente na fila global de failover.',
+  },
+  {
+    id: 'pollinations',
+    name: 'Pollinations.ai (Open-Source Multi-IA Grátis)',
+    category: 'ai',
+    description: 'Plataforma open-source (github.com/pollinations/pollinations) com endpoint único compatível OpenAI. Já atua como rede de segurança gratuita no final da fila.',
+    icon: 'zap',
+    docsUrl: 'https://enter.pollinations.ai',
+    fields: [
+      { key: 'api_key', label: 'API Key (opcional — sk_...)', type: 'password', required: false, isSecret: true, placeholder: 'sk_...' },
+      { key: 'model', label: 'Modelo (opcional)', type: 'text', required: false, isSecret: false, placeholder: 'openai' },
+    ],
+    envVars: ['POLLINATIONS_API_KEY'],
+    edgeFunction: 'manage-integration',
+    implemented: true,
+    notes: 'Funciona como último fallback comunitário gratuito automaticamente e ganha limites maiores se você salvar uma chave sk_...',
   },
   {
     id: 'custom_openai_ai',
