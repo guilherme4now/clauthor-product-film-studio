@@ -25,4 +25,14 @@ describe('Mercado Pago store', () => {
     expect(pickMpReturnOrigin('https://id-preview--abc.lovable.app')).toBe('https://clauthor.com');
     expect(pickMpReturnOrigin('https://www.clauthor.com')).toBe('https://www.clauthor.com');
   });
+  it('resolves and round-trips affordable ecosystem upgrades (CRM, Prospecting, ERP, Combo)', () => {
+    const crm = resolveMpStoreItem({ kind: 'ecosystem_addon', packId: 'crm-funnel' })!;
+    const combo = resolveMpStoreItem({ kind: 'ecosystem_addon', packId: 'ecosystem-combo' })!;
+    expect(crm.amountBrl).toBe(49);
+    expect(combo.amountBrl).toBe(179);
+    expect(parseMpStoreReference(buildMpStoreReference('u1', combo))).toEqual({
+      userId: 'u1',
+      item: { kind: 'ecosystem_addon', packId: 'ecosystem-combo' },
+    });
+  });
 });

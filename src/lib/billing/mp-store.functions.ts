@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 const itemSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('token_pack'), packId: z.string().max(40) }),
   z.object({ kind: z.literal('credit_pack'), packId: z.string().max(40) }),
+  z.object({ kind: z.literal('ecosystem_addon'), packId: z.string().max(40) }),
   z.object({ kind: z.literal('plan'), planId: z.string().max(40), interval: z.enum(['month', 'year']) }),
 ]);
 

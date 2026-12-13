@@ -59,7 +59,7 @@ export interface BrandRepository {
   saveWebsite(userId: string, projectId: string, website: WebsiteProject): Promise<WebsiteProject | null>;
   getPublishedWebsiteBySubdomain(
     subdomain: string,
-  ): Promise<{ website: WebsiteProject; identity: VisualIdentity | null } | null>;
+  ): Promise<{ website: WebsiteProject; identity: VisualIdentity | null; ownerUserId?: string } | null>;
   deleteProject(userId: string, projectId: string): Promise<boolean>;
   audit(userId: string, event: string, entityId: string, meta?: Record<string, unknown>): Promise<void>;
   listAuditLogs(userId: string, limit?: number): Promise<Array<{ event: string; entityId: string; meta?: Record<string, unknown>; at: string }>>;
@@ -300,7 +300,11 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       if (!target) return null;
       for (const [projectId, site] of websitesMap.entries()) {
         if (site.published && site.subdomain.toLowerCase() === target) {
-          return { website: { ...site }, identity: identities.get(projectId) ?? null };
+          return {
+            website: { ...site },
+            identity: identities.get(projectId) ?? null,
+            ownerUserId: projects.get(projectId)?.userId,
+          };
         }
       }
       return null;

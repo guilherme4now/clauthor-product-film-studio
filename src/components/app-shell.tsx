@@ -90,6 +90,13 @@ const SIDEBAR_NEWS = [
     thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
   },
   {
+    tag: 'VENDAS & ERP',
+    title: 'CRM & Financeiro',
+    desc: 'Funil Kanban de leads do seu site conectado ao financeiro e Pix.',
+    href: '/crm',
+    thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
+  },
+  {
     tag: 'NATAL',
     title: 'Álbum de Natal',
     desc: 'Cenários exclusivos 2K para substituir pela sua foto em 1 clique.',

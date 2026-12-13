@@ -15,6 +15,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgentesRouteImport } from './routes/agentes'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as ContextoRouteImport } from './routes/contexto'
+import { Route as CrmRouteImport } from './routes/crm'
 import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as IntegracoesRouteImport } from './routes/integracoes'
 import { Route as LoginRouteImport } from './routes/login'
@@ -75,6 +76,11 @@ const AppRoute = AppRouteImport.update({
 const ContextoRoute = ContextoRouteImport.update({
   id: '/contexto',
   path: '/contexto',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CrmRoute = CrmRouteImport.update({
+  id: '/crm',
+  path: '/crm',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EstudioRoute = EstudioRouteImport.update({
@@ -246,6 +252,7 @@ export interface FileRoutesByFullPath {
   '/agentes': typeof AgentesRoute
   '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
+  '/crm': typeof CrmRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
@@ -284,6 +291,7 @@ export interface FileRoutesByTo {
   '/agentes': typeof AgentesRoute
   '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
+  '/crm': typeof CrmRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
@@ -324,6 +332,7 @@ export interface FileRoutesById {
   '/agentes': typeof AgentesRoute
   '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
+  '/crm': typeof CrmRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
@@ -365,6 +374,7 @@ export interface FileRouteTypes {
     | '/agentes'
     | '/app'
     | '/contexto'
+    | '/crm'
     | '/estudio'
     | '/integracoes'
     | '/login'
@@ -403,6 +413,7 @@ export interface FileRouteTypes {
     | '/agentes'
     | '/app'
     | '/contexto'
+    | '/crm'
     | '/estudio'
     | '/integracoes'
     | '/login'
@@ -442,6 +453,7 @@ export interface FileRouteTypes {
     | '/agentes'
     | '/app'
     | '/contexto'
+    | '/crm'
     | '/estudio'
     | '/integracoes'
     | '/login'
@@ -482,6 +494,7 @@ export interface RootRouteChildren {
   AgentesRoute: typeof AgentesRoute
   AppRoute: typeof AppRoute
   ContextoRoute: typeof ContextoRoute
+  CrmRoute: typeof CrmRoute
   EstudioRoute: typeof EstudioRoute
   IntegracoesRoute: typeof IntegracoesRoute
   LoginRoute: typeof LoginRoute
@@ -548,6 +561,13 @@ declare module '@tanstack/react-router' {
       path: '/contexto'
       fullPath: '/contexto'
       preLoaderRoute: typeof ContextoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/crm': {
+      id: '/crm'
+      path: '/crm'
+      fullPath: '/crm'
+      preLoaderRoute: typeof CrmRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/estudio': {
@@ -829,6 +849,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentesRoute: AgentesRoute,
   AppRoute: AppRoute,
   ContextoRoute: ContextoRoute,
+  CrmRoute: CrmRoute,
   EstudioRoute: EstudioRoute,
   IntegracoesRoute: IntegracoesRoute,
   LoginRoute: LoginRoute,

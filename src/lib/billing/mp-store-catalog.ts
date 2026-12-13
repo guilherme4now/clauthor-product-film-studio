@@ -1,10 +1,26 @@
 import { GLOBAL_PLANS } from './pricing-catalog';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
 
-/** What the customer is buying through Mercado Pago (tokens, video credits or a plan). */
+export type EcosystemAddonPack = {
+  id: 'crm-funnel' | 'prospecting-wa' | 'erp-finance' | 'ecosystem-combo';
+  label: string;
+  priceBrl: number;
+  tokens: number;
+  credits: number;
+};
+
+export const ECOSYSTEM_ADDON_PACKS: EcosystemAddonPack[] = [
+  { id: 'crm-funnel', label: 'CRM & Funil de Vendas (Mensal)', priceBrl: 49, tokens: 250_000, credits: 0 },
+  { id: 'prospecting-wa', label: 'Prospecção & WhatsApp IA (Mensal)', priceBrl: 79, tokens: 500_000, credits: 0 },
+  { id: 'erp-finance', label: 'ERP & Financeiro Completo (Mensal)', priceBrl: 99, tokens: 500_000, credits: 0 },
+  { id: 'ecosystem-combo', label: 'Combo Ecossistema Completo (CRM + Prospecção + ERP)', priceBrl: 179, tokens: 1_500_000, credits: 3 },
+];
+
+/** What the customer is buying through Mercado Pago (tokens, video credits, ecosystem addon or a plan). */
 export type MpStoreItem =
   | { kind: 'token_pack'; packId: string }
   | { kind: 'credit_pack'; packId: string }
+  | { kind: 'ecosystem_addon'; packId: string }
   | { kind: 'plan'; planId: string; interval: 'month' | 'year' };
 
 export type MpStoreGrant = {
@@ -30,6 +46,11 @@ export function resolveMpStoreItem(item: MpStoreItem): MpStoreGrant | null {
     if (!p) return null;
     return { kind: item.kind, ref: p.id, title: `Clauthor · ${p.label}`, amountBrl: p.priceBrl, tokens: 0, credits: p.credits };
   }
+  if (item.kind === 'ecosystem_addon') {
+    const p = ECOSYSTEM_ADDON_PACKS.find((x) => x.id === item.packId);
+    if (!p) return null;
+    return { kind: item.kind, ref: p.id, title: `Clauthor · ${p.label}`, amountBrl: p.priceBrl, tokens: p.tokens, credits: p.credits };
+  }
   const plan = GLOBAL_PLANS.find((x) => x.id === item.planId);
   if (!plan || (item.interval !== 'month' && item.interval !== 'year')) return null;
   const amountBrl = item.interval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl;
@@ -54,7 +75,9 @@ export function parseMpStoreReference(ref: unknown): { userId: string; item: MpS
   if (typeof ref !== 'string') return null;
   const [kind, userId, itemRef] = ref.split('|');
   if (!userId || !itemRef) return null;
-  if (kind === 'token_pack' || kind === 'credit_pack') return { userId, item: { kind, packId: itemRef } };
+  if (kind === 'token_pack' || kind === 'credit_pack' || kind === 'ecosystem_addon') {
+    return { userId, item: { kind, packId: itemRef } };
+  }
   if (kind === 'plan') {
     const [planId, interval] = itemRef.split(':');
     if (interval !== 'month' && interval !== 'year') return null;

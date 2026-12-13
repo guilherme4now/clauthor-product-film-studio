@@ -40,6 +40,7 @@ export const Route = createFileRoute('/api/public/site-lead')({
 
         const { getServerBrandRepository } = await import('@/lib/brand-launch/supabase-repository.server');
         const { dispatchEcosystemLead } = await import('@/lib/ecosystem/hub.server');
+        const { createCrmLead } = await import('@/lib/ecosystem/suite.server');
         const { sanitizeSiteText } = await import('@/lib/brand-launch/website');
 
         const slug = parsed.data.subdomain.toLowerCase().replace(/[^a-z0-9-]/g, '');
@@ -58,13 +59,24 @@ export const Route = createFileRoute('/api/public/site-lead')({
           capturedAt: new Date().toISOString(),
         };
 
+        if (found.ownerUserId) {
+          createCrmLead(found.ownerUserId, {
+            brandName: cleanLead.brandName,
+            subdomain: cleanLead.subdomain,
+            name: cleanLead.name,
+            contact: cleanLead.contact,
+            message: cleanLead.message,
+            source: 'site',
+          });
+        }
+
         const dispatch = await dispatchEcosystemLead(cleanLead);
 
         return Response.json(
           {
             ok: true,
             brand: cleanLead.brandName,
-            routedTo: dispatch.routedTo,
+            routedTo: [...(found.ownerUserId ? ['clauthor_crm'] : []), ...dispatch.routedTo],
           },
           { status: 200 },
         );
