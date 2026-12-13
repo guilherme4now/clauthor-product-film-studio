@@ -3,6 +3,7 @@ import type { BrandDNA } from './brand-dna';
 import { parseJson } from './name-generator.server';
 import { sanitizeSiteText, type WebsiteProject } from './website';
 import { fetchEditorialPhoto } from './stock-photos.server';
+import { generateNanoBananaWebsiteHero } from './nano-banana-assets.server';
 
 const SYSTEM = `Você é diretor de criação e copywriter sênior de uma agência de branding e web design premium.
 Reescreva os textos de uma landing page profissional de alta conversão a partir do Brand DNA fornecido.
@@ -11,7 +12,7 @@ Regras: textos naturais, elegantes, sem clichês genéricos e sem inventar prêm
 
 /**
  * Enhances a generated WebsiteProject with agency-grade AI copywriting (via global AI failover)
- * and optional editorial hero photography (via Pexels/Unsplash API if configured on server).
+ * and bespoke editorial hero photography via Nano Banana (Google AI Studio) with stock photo fallback.
  */
 export async function enhanceWebsiteWithAi(
   site: WebsiteProject,
@@ -31,14 +32,18 @@ export async function enhanceWebsiteWithAi(
     '{"heroTitle":"...","heroSubtitle":"...","heroCta":"...","aboutTitle":"...","aboutBody":"...","benefits":[{"title":"...","description":"..."}],"products":[{"title":"...","description":"..."}],"differentials":[{"title":"...","description":"..."}],"faqs":[{"question":"...","answer":"..."}],"photoQuery":"short english search query for editorial photography"}',
   ].join('\n');
 
+  const [aiRes, nanoBananaHero] = await Promise.all([
+    generateChatWithFailover({
+      messages: [
+        { role: 'system', content: SYSTEM },
+        { role: 'user', content: prompt },
+      ],
+      jsonMode: true,
+    }),
+    process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteHero(dna),
+  ]);
+
   let parsed: Record<string, unknown> | null = null;
-  const aiRes = await generateChatWithFailover({
-    messages: [
-      { role: 'system', content: SYSTEM },
-      { role: 'user', content: prompt },
-    ],
-    jsonMode: true,
-  });
   if (aiRes.ok && aiRes.text.trim()) {
     parsed = parseJson(aiRes.text) as Record<string, unknown> | null;
   }
@@ -47,7 +52,7 @@ export async function enhanceWebsiteWithAi(
     typeof parsed?.photoQuery === 'string' && parsed.photoQuery.trim()
       ? parsed.photoQuery.trim()
       : `${dna.category} minimalist editorial`;
-  const heroPhoto = await fetchEditorialPhoto(photoQuery);
+  const stockPhoto = nanoBananaHero ? null : await fetchEditorialPhoto(photoQuery);
 
   const mapItems = (raw: unknown) =>
     Array.isArray(raw)
@@ -112,8 +117,8 @@ export async function enhanceWebsiteWithAi(
 
   return {
     ...site,
-    heroImageUrl: heroPhoto?.url ?? site.heroImageUrl,
-    heroImageCredit: heroPhoto?.credit ?? site.heroImageCredit,
+    heroImageUrl: nanoBananaHero ?? stockPhoto?.url ?? site.heroImageUrl,
+    heroImageCredit: nanoBananaHero ? 'Nano Banana · Google AI Studio' : (stockPhoto?.credit ?? site.heroImageCredit),
     blocks,
     version: site.version + 1,
     updatedAt: new Date().toISOString(),

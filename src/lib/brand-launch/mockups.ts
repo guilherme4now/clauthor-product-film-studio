@@ -77,6 +77,7 @@ export type BrandMockup = {
   width: number;
   height: number;
   svg: string;
+  aiImageUrl?: string;
   variant: number;
   inKit: boolean;
   generatedAt: string;

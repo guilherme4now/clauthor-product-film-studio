@@ -37,6 +37,7 @@ import {
   type WebsiteProject,
   type WebsiteTheme,
 } from './website';
+import { enhanceMockupsWithNanoBanana, generateNanoBananaLogoShowcase } from './nano-banana-assets.server';
 
 const now = () => new Date().toISOString();
 
@@ -174,17 +175,22 @@ export async function generateVisualIdentityForRun(
 
   await repo.updateStep(userId, runId, 'identity', { status: 'processing', startedAt: now(), error: undefined });
   try {
-    const identity = generateVisualIdentity(dna, { symbolStyle, prevVersion: prev?.version ?? 0 });
+    const baseIdentity = generateVisualIdentity(dna, { symbolStyle, prevVersion: prev?.version ?? 0 });
+    const aiLogoShowcaseUrl = process.env.VITEST ? undefined : await generateNanoBananaLogoShowcase(dna);
+    const identity = aiLogoShowcaseUrl ? { ...baseIdentity, aiLogoShowcaseUrl } : baseIdentity;
     const saved = await repo.saveVisualIdentity(userId, run.projectId, identity);
     if (!saved) throw new Error('Não foi possível salvar a identidade visual.');
     await repo.updateStep(userId, runId, 'identity', {
       status: 'completed',
-      message: `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG).`,
+      message: aiLogoShowcaseUrl
+        ? `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG + apresentação 3D Nano Banana).`
+        : `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG).`,
       finishedAt: now(),
     });
     await repo.audit(userId, 'brand.identity.generated', run.projectId, {
       version: saved.version,
       symbolStyle: saved.symbolStyle,
+      nanoBanana: Boolean(aiLogoShowcaseUrl),
     });
     return saved;
   } catch (e) {
@@ -209,14 +215,18 @@ export async function generateMockupsForRun(
 
   await repo.updateStep(userId, runId, 'mockups', { status: 'processing', startedAt: now(), error: undefined });
   try {
-    const gallery = generateMockupGallery(dna, identity);
+    const baseGallery = generateMockupGallery(dna, identity);
+    const gallery = process.env.VITEST ? baseGallery : await enhanceMockupsWithNanoBanana(dna, baseGallery);
     const saved = await repo.saveMockups(userId, run.projectId, gallery);
+    const aiCount = saved.filter((m) => Boolean(m.aiImageUrl)).length;
     await repo.updateStep(userId, runId, 'mockups', {
       status: 'completed',
-      message: `${saved.length} mockups gerados com a identidade visual.`,
+      message: aiCount > 0
+        ? `${saved.length} mockups gerados (${aiCount} fotorrealistas via Nano Banana).`
+        : `${saved.length} mockups gerados com a identidade visual.`,
       finishedAt: now(),
     });
-    await repo.audit(userId, 'brand.mockups.generated', run.projectId, { count: saved.length });
+    await repo.audit(userId, 'brand.mockups.generated', run.projectId, { count: saved.length, aiCount });
     return saved;
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Erro ao gerar mockups.';

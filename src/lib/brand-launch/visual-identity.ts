@@ -42,6 +42,7 @@ export type VisualIdentity = {
   };
   generatedAt: string;
   version: number;
+  aiLogoShowcaseUrl?: string;
 };
 
 /* ───────────── Color helpers ───────────── */

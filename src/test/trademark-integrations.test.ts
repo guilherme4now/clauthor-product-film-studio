@@ -93,23 +93,27 @@ describe('Multi-source trademark & domain integrations', () => {
     expect(analysis.disclaimer).toMatch(/não substitui/);
   });
 
-  it('queries INPI Brazil live via Signa API (offices=BR) in analyzeNameLive when SIGNA_API_KEY is set', async () => {
+  it('queries INPI Brazil live via Signa API (POST /v1/trademarks offices=BR) in analyzeNameLive when SIGNA_API_KEY is set', async () => {
     const prevKey = process.env.SIGNA_API_KEY;
     process.env.SIGNA_API_KEY = 'test-signa-key';
     try {
       const svc = new TrademarkSearchService();
       let capturedUrl = '';
-      const signaFetch = (async (url: string | URL | Request) => {
+      let capturedMethod = '';
+      let capturedBody = '';
+      const signaFetch = (async (url: string | URL | Request, init?: RequestInit) => {
         capturedUrl = String(url);
+        capturedMethod = init?.method ?? 'GET';
+        capturedBody = typeof init?.body === 'string' ? init.body : '';
         return new Response(
           JSON.stringify({
             results: [
               {
-                mark_name: 'VELOCE FIT',
-                application_number: '923456789',
+                mark_text: 'VELOCE FIT',
+                serial_number: '923456789',
                 nice_classes: [25],
                 status: 'Registro de marca em vigor',
-                owner: 'Veloce Esportes Ltda',
+                owners: [{ name: 'Veloce Esportes Ltda' }],
               },
             ],
           }),
@@ -122,8 +126,9 @@ describe('Multi-source trademark & domain integrations', () => {
         signaFetch,
       );
 
-      expect(capturedUrl).toContain('api.signa.so/v1/trademarks');
-      expect(capturedUrl).toContain('offices=BR');
+      expect(capturedUrl).toBe('https://api.signa.so/v1/trademarks');
+      expect(capturedMethod).toBe('POST');
+      expect(capturedBody).toContain('"offices":["BR"]');
       expect(report.baseLoaded).toBe(true);
       expect(report.matches).toHaveLength(1);
       expect(report.matches[0]?.processNumber).toBe('923456789');

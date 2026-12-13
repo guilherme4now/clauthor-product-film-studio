@@ -142,6 +142,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [directSegment, setDirectSegment] = useState('');
   const [customSegmentOpen, setCustomSegmentOpen] = useState(false);
   const [customSegmentText, setCustomSegmentText] = useState('');
+  const [sitePreviewDevice, setSitePreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [data, setData] = useState<RunData | null>(null);
@@ -782,26 +783,39 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
               </div>
             )}
 
-            {/* Step 2: Brand launched! Clean visual showcase right in the chat */}
+            {/* Step 2: Brand launched! Innovative Studio Bento Showcase right in the chat */}
             {data && approved && (
               <div className="space-y-4">
-                <div className="flex items-center gap-2 text-sm text-emerald-300">
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>
-                    Marca <strong>{approved.name}</strong> pronta! Aqui está o kit completo:
-                  </span>
+                {/* Live completion header + sleek step pills */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-400/20 bg-gradient-to-r from-emerald-500/[0.08] via-white/[0.03] to-transparent px-4 py-3">
+                  <div className="flex items-center gap-2 text-sm text-emerald-200">
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                    <span>
+                      Marca <strong className="text-white">{approved.name}</strong> criada com sucesso
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                    {(['Brand DNA', 'Logos SVG', 'Mockups Nano Banana', 'Site'] as const).map((pill) => (
+                      <span
+                        key={pill}
+                        className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-white/75"
+                      >
+                        ✓ {pill}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Logo + Palette + DNA card */}
+                {/* Bento Grid: Vector Logo + Nano Banana 3D Showcase + Palette & DNA */}
                 {data.visualIdentity && data.brandDna && (
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-3">
+                  <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.05] to-white/[0.02] p-4 space-y-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-xs text-white/55">Identidade visual &amp; Brand DNA</p>
-                        <h2 className="text-lg font-semibold">
+                        <p className="text-[11px] uppercase tracking-wider text-white/45">Identidade Visual &amp; Brand DNA</p>
+                        <h2 className="text-lg font-semibold tracking-tight">
                           {data.brandDna.name}{' '}
                           {data.brandDna.slogan && (
-                            <span className="text-xs font-normal italic text-white/65">— “{data.brandDna.slogan}”</span>
+                            <span className="text-xs font-normal italic text-white/60">— “{data.brandDna.slogan}”</span>
                           )}
                         </h2>
                       </div>
@@ -814,135 +828,220 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             'image/svg+xml;charset=utf-8',
                           )
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15"
                       >
                         <Download size={12} aria-hidden="true" /> Baixar Logo SVG
                       </button>
                     </div>
 
-                    <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr]">
-                      <div className="flex h-36 items-center justify-center rounded-xl bg-white p-4">
+                    <div className={`grid gap-3 ${data.visualIdentity.aiLogoShowcaseUrl ? 'sm:grid-cols-3' : 'sm:grid-cols-[1.35fr_1fr]'}`}>
+                      <div className="relative flex h-40 items-center justify-center rounded-xl bg-white p-4">
+                        <span className="absolute left-2.5 top-2 rounded-md bg-black/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-black/60">
+                          Vetor SVG
+                        </span>
                         <img
                           src={svgUri(data.visualIdentity.logos.primary.svg)}
                           alt={data.brandDna.name}
                           className="max-h-full max-w-full object-contain"
                         />
                       </div>
-                      <div className="flex flex-col justify-between rounded-xl bg-black/30 p-3 text-xs">
+
+                      {data.visualIdentity.aiLogoShowcaseUrl && (
+                        <div className="relative h-40 overflow-hidden rounded-xl border border-white/12 bg-black">
+                          <span className="absolute left-2.5 top-2 z-10 rounded-md bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white/90 backdrop-blur">
+                            Nano Banana 3D
+                          </span>
+                          <img
+                            src={data.visualIdentity.aiLogoShowcaseUrl}
+                            alt={`Apresentação 3D ${data.brandDna.name}`}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                      )}
+
+                      <div className="flex flex-col justify-between rounded-xl border border-white/8 bg-black/35 p-3 text-xs">
                         <div className="flex flex-wrap gap-1.5">
                           {data.visualIdentity.primaryPalette.map((c) => (
-                            <span
+                            <button
                               key={c.hex}
-                              className="inline-flex items-center gap-1.5 rounded-md bg-white/5 px-2 py-1 font-mono text-[10px]"
+                              type="button"
+                              title="Clique para copiar cor HEX"
+                              onClick={() => {
+                                void navigator.clipboard?.writeText(c.hex);
+                                setNotice(`Cor ${c.hex} copiada!`);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 font-mono text-[10px] hover:bg-white/10"
                             >
                               <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: c.hex }} />
                               {c.hex}
-                            </span>
+                            </button>
                           ))}
                         </div>
-                        <p className="mt-2 text-white/70">
+                        <p className="mt-2 text-white/75">
                           Fontes: <strong>{data.visualIdentity.typography.headings}</strong> /{' '}
                           <strong>{data.visualIdentity.typography.body}</strong>
                         </p>
-                        <p className="mt-1 line-clamp-2 text-white/60">{data.brandDna.positioning}</p>
+                        <p className="mt-1 line-clamp-2 text-white/55">{data.brandDna.positioning}</p>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* Mockups showcase */}
+                {/* Photorealistic Nano Banana + Vector Mockups Gallery */}
                 {data.mockups.length > 0 && (
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-2.5">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold text-white/80">
-                        Mockups gerados ({data.mockups.length} aplicações)
+                      <p className="text-xs font-semibold text-white/85">
+                        Mockups da marca ({data.mockups.length} aplicações)
                       </p>
                       <button
                         type="button"
                         onClick={() => setAdvancedMode(true)}
-                        className="text-xs text-[#F87171] hover:underline"
+                        className="text-xs text-white/70 underline-offset-2 hover:text-white hover:underline"
                       >
                         Ver todos &amp; baixar PNG/JPG →
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                      {data.mockups.slice(0, 4).map((m) => (
-                        <div key={m.id} className="overflow-hidden rounded-xl border border-white/10 bg-black/25">
-                          <img src={svgUri(m.svg)} alt={m.label} className="aspect-[3/2] w-full object-cover" />
-                          <p className="truncate px-2 py-1 text-[10px] text-white/70">{m.label}</p>
-                        </div>
-                      ))}
+                      {[...data.mockups]
+                        .sort((a, b) => Number(Boolean(b.aiImageUrl)) - Number(Boolean(a.aiImageUrl)))
+                        .slice(0, 4)
+                        .map((m) => (
+                          <div key={m.id} className="group relative overflow-hidden rounded-xl border border-white/10 bg-black/30">
+                            {m.aiImageUrl && (
+                              <span className="absolute left-1.5 top-1.5 z-10 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-medium text-white/90 backdrop-blur">
+                                Nano Banana
+                              </span>
+                            )}
+                            <img
+                              src={m.aiImageUrl ?? svgUri(m.svg)}
+                              alt={m.label}
+                              className="aspect-[3/2] w-full object-cover transition duration-300 group-hover:scale-105"
+                            />
+                            <p className="truncate px-2 py-1.5 text-[10px] text-white/75">{m.label}</p>
+                          </div>
+                        ))}
                     </div>
                   </div>
                 )}
 
-                {/* Website quick launch & 1-click Brand Kit ZIP card */}
+                {/* Live Interactive Website Mini-Browser Preview + 1-Click Publish & ZIP Kit */}
                 {data.website && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-                    <div>
-                      <p className="text-xs text-white/55">Site profissional por blocos &amp; Kit da Marca</p>
-                      <p className="text-sm font-semibold">
-                        {data.website.published
-                          ? `/site/${data.website.subdomain} · ${publishedSiteUrl(data.website.subdomain, data.website.customDomain)}`
-                          : `${data.website.subdomain}.clauthor.site (pronto para publicar)`}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={busyLabel !== null}
-                        onClick={() => void handlePublish()}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#E5484D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d13b40] disabled:opacity-50"
-                      >
-                        {data.website.published ? <Check size={13} /> : <Rocket size={13} />}
-                        {data.website.published ? 'Publicado' : 'Publicar em 1 clique'}
-                      </button>
-                      {data.website.published && (
-                        <a
-                          href={`/site/${data.website.subdomain}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                  <div className="overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03]">
+                    {/* Browser chrome bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/40 px-3.5 py-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="flex gap-1" aria-hidden="true">
+                          <span className="h-2 w-2 rounded-full bg-white/20" />
+                          <span className="h-2 w-2 rounded-full bg-white/20" />
+                          <span className="h-2 w-2 rounded-full bg-white/20" />
+                        </span>
+                        <span className="rounded-md bg-white/[0.06] px-2.5 py-0.5 font-mono text-[11px] text-white/75">
+                          {data.website.published
+                            ? `/site/${data.website.subdomain}`
+                            : `${data.website.subdomain}.clauthor.site`}
+                        </span>
+                        {data.website.heroImageCredit && (
+                          <span className="hidden rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200 sm:inline">
+                            {data.website.heroImageCredit}
+                          </span>
+                        )}
+                      </div>
+                      <div className="inline-flex rounded-lg border border-white/10 bg-black/40 p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setSitePreviewDevice('desktop')}
+                          className={`rounded-md px-2 py-0.5 ${
+                            sitePreviewDevice === 'desktop' ? 'bg-white text-black font-semibold' : 'text-white/60 hover:text-white'
+                          }`}
                         >
-                          Abrir site ao vivo <ExternalLink size={12} />
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          downloadBrandKitZip({
-                            brandName: data.brandDna?.name || approved?.name || 'marca',
-                            brandDna: data.brandDna,
-                            visualIdentity: data.visualIdentity,
-                            mockups: data.mockups,
-                            website: data.website,
-                          });
-                          setNotice('Kit Completo (.zip) baixado com logos SVG, mockups, manual e site HTML5!');
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5484D]/40 bg-[#E5484D]/15 px-3 py-2 text-xs font-semibold text-[#FCA5A5] hover:bg-[#E5484D]/25"
-                      >
-                        <Download size={12} /> Baixar Kit Completo (.zip)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadFile(
-                            exportWebsiteHtml(data.website!, data.visualIdentity),
-                            `${data.website!.subdomain}.html`,
-                            'text/html;charset=utf-8',
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-medium text-white/85 hover:bg-white/10"
-                      >
-                        <Download size={12} /> Baixar HTML
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAdvancedMode(true)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-medium text-white/85 hover:bg-white/10"
-                      >
-                        Editar site / INPI <ExternalLink size={11} />
-                      </button>
+                          Desktop
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSitePreviewDevice('mobile')}
+                          className={`rounded-md px-2 py-0.5 ${
+                            sitePreviewDevice === 'mobile' ? 'bg-white text-black font-semibold' : 'text-white/60 hover:text-white'
+                          }`}
+                        >
+                          Celular
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Live sandboxed iframe preview of the brand's actual website */}
+                    <div className="flex justify-center bg-[#09090b] p-3">
+                      <iframe
+                        title={`Preview do site ${data.brandDna?.name ?? approved.name}`}
+                        srcDoc={exportWebsiteHtml(data.website, data.visualIdentity)}
+                        sandbox="allow-same-origin"
+                        className={`h-[340px] rounded-xl border border-white/10 bg-white transition-all ${
+                          sitePreviewDevice === 'mobile' ? 'w-[320px]' : 'w-full'
+                        }`}
+                      />
+                    </div>
+
+                    {/* Action bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-white/[0.02] p-3.5">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={busyLabel !== null}
+                          onClick={() => void handlePublish()}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-white/90 disabled:opacity-50"
+                        >
+                          {data.website.published ? <Check size={13} /> : <Rocket size={13} />}
+                          {data.website.published ? 'Publicado' : 'Publicar em 1 clique'}
+                        </button>
+                        {data.website.published && (
+                          <a
+                            href={`/site/${data.website.subdomain}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                          >
+                            Abrir site ao vivo <ExternalLink size={12} />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            downloadBrandKitZip({
+                              brandName: data.brandDna?.name || approved?.name || 'marca',
+                              brandDna: data.brandDna,
+                              visualIdentity: data.visualIdentity,
+                              mockups: data.mockups,
+                              website: data.website,
+                            });
+                            setNotice('Kit Completo (.zip) baixado com logos SVG, mockups, manual e site HTML5!');
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-3 py-2 text-xs font-semibold text-white hover:bg-white/15"
+                        >
+                          <Download size={12} /> Baixar Kit Completo (.zip)
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadFile(
+                              exportWebsiteHtml(data.website!, data.visualIdentity),
+                              `${data.website!.subdomain}.html`,
+                              'text/html;charset=utf-8',
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-white/80 hover:bg-white/10"
+                        >
+                          <Download size={11} /> HTML
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAdvancedMode(true)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-white/80 hover:bg-white/10"
+                        >
+                          Editar site / INPI <ExternalLink size={11} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}

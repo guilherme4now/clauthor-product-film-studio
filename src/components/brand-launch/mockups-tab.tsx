@@ -45,7 +45,8 @@ function slugify(name: string): string {
 
 async function renderMockupToBlob(mockup: BrandMockup, mime: 'image/png' | 'image/jpeg', scale = 2): Promise<Blob> {
   const img = new Image();
-  const dataUri = svgToDataUri(mockup.svg);
+  img.crossOrigin = 'anonymous';
+  const dataUri = mockup.aiImageUrl ?? svgToDataUri(mockup.svg);
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
     img.onerror = () => reject(new Error('Não foi possível renderizar o mockup.'));
@@ -243,10 +244,15 @@ export function MockupsTab({
               aria-label={`Visualizar mockup ${m.label}`}
             >
               <img
-                src={svgToDataUri(m.svg)}
+                src={m.aiImageUrl ?? svgToDataUri(m.svg)}
                 alt={`Mockup ${m.label} — ${brandName}`}
                 className="aspect-[3/2] w-full object-cover transition duration-300 group-hover:scale-[1.02]"
               />
+              {m.aiImageUrl && (
+                <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-2 py-0.5 text-[10px] font-semibold text-black">
+                  <Sparkles size={10} aria-hidden="true" /> Nano Banana
+                </span>
+              )}
               <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
                 <Eye size={12} aria-hidden="true" /> Visualizar
               </span>
@@ -345,7 +351,7 @@ export function MockupsTab({
                 </button>
               </div>
               <img
-                src={svgToDataUri(preview.svg)}
+                src={preview.aiImageUrl ?? svgToDataUri(preview.svg)}
                 alt={`Mockup ${preview.label} — ${brandName}`}
                 className="max-h-[70vh] w-full rounded-xl object-contain"
               />

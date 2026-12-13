@@ -186,44 +186,110 @@ class TrademarkSearchService {
 
     if (apiUrl && apiKey) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 7000);
+      const timer = setTimeout(() => controller.abort(), 9000);
+      let lastHttpStatus: number | null = null;
       try {
-        const url = new URL(apiUrl);
-        url.searchParams.set('offices', 'BR');
-        url.searchParams.set('q', input.query.trim());
-        if (classes.length > 0) url.searchParams.set('classes', classes.join(','));
-        const res = await fetchImpl(url.toString(), {
-          method: 'GET',
-          headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
-          signal: controller.signal,
-        });
+        let res: Response;
+        const isSigna = apiUrl.includes('api.signa.so');
+        if (isSigna) {
+          // Official Signa v1 Search Trademarks: POST /v1/trademarks with filters.offices = ["BR"]
+          res = await fetchImpl(apiUrl, {
+            method: 'POST',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              query: input.query.trim(),
+              filters: {
+                offices: ['BR'],
+                ...(classes.length > 0 ? { nice_classes: classes } : {}),
+              },
+              limit: 25,
+            }),
+            signal: controller.signal,
+          });
+          // Fallback to GET /v1/trademarks?q=...&offices=BR if POST isn't accepted by this plan/mock
+          if (!res.ok && res.status !== 401 && res.status !== 403) {
+            const getUrl = new URL(apiUrl);
+            getUrl.searchParams.set('q', input.query.trim());
+            getUrl.searchParams.set('offices', 'BR');
+            res = await fetchImpl(getUrl.toString(), {
+              method: 'GET',
+              headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
+              signal: controller.signal,
+            });
+          }
+        } else {
+          const url = new URL(apiUrl);
+          url.searchParams.set('offices', 'BR');
+          url.searchParams.set('q', input.query.trim());
+          if (classes.length > 0) url.searchParams.set('classes', classes.join(','));
+          res = await fetchImpl(url.toString(), {
+            method: 'GET',
+            headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
+            signal: controller.signal,
+          });
+        }
+
+        lastHttpStatus = res.status;
         if (res.ok) {
-          const json = (await res.json()) as { data?: unknown[]; results?: unknown[]; items?: unknown[] };
+          const json = (await res.json()) as {
+            data?: unknown[];
+            results?: unknown[];
+            items?: unknown[];
+            trademarks?: unknown[];
+          };
           const raw = Array.isArray(json.data)
             ? json.data
             : Array.isArray(json.results)
               ? json.results
               : Array.isArray(json.items)
                 ? json.items
-                : [];
+                : Array.isArray(json.trademarks)
+                  ? json.trademarks
+                  : [];
           const records: TrademarkRecord[] = raw
             .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
-            .map((r) => ({
-              mark: String(r.mark ?? r.mark_name ?? r.markName ?? r.word_mark ?? r.wordMark ?? r.name ?? '').trim(),
-              processNumber: r.application_number || r.registration_number || r.processNumber || r.number
-                ? String(r.application_number ?? r.registration_number ?? r.processNumber ?? r.number)
-                : undefined,
-              niceClasses: Array.isArray(r.nice_classes ?? r.niceClasses ?? r.classes)
-                ? ((r.nice_classes ?? r.niceClasses ?? r.classes) as unknown[])
-                    .map((c) => Number(c))
-                    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 45)
-                : [],
-              status: r.status ? String(r.status) : undefined,
-              holder:
-                r.owner || r.owner_name || r.holder || r.applicant || r.applicant_name
-                  ? String(r.owner ?? r.owner_name ?? r.holder ?? r.applicant ?? r.applicant_name)
-                  : undefined,
-            }))
+            .map((r) => {
+              const firstOwner =
+                Array.isArray(r.owners) && r.owners[0] && typeof r.owners[0] === 'object'
+                  ? String((r.owners[0] as Record<string, unknown>).name ?? '')
+                  : '';
+              return {
+                mark: String(
+                  r.mark_text ??
+                    r.mark ??
+                    r.mark_name ??
+                    r.markName ??
+                    r.word_mark ??
+                    r.wordMark ??
+                    r.name ??
+                    '',
+                ).trim(),
+                processNumber:
+                  r.application_number || r.registration_number || r.serial_number || r.processNumber || r.number
+                    ? String(
+                        r.application_number ??
+                          r.registration_number ??
+                          r.serial_number ??
+                          r.processNumber ??
+                          r.number,
+                      )
+                    : undefined,
+                niceClasses: Array.isArray(r.nice_classes ?? r.niceClasses ?? r.classes)
+                  ? ((r.nice_classes ?? r.niceClasses ?? r.classes) as unknown[])
+                      .map((c) => Number(c))
+                      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 45)
+                  : [],
+                status: r.status || r.status_stage ? String(r.status ?? r.status_stage) : undefined,
+                holder:
+                  firstOwner || r.owner || r.owner_name || r.holder || r.applicant || r.applicant_name
+                    ? String(firstOwner || (r.owner ?? r.owner_name ?? r.holder ?? r.applicant ?? r.applicant_name))
+                    : undefined,
+              };
+            })
             .filter((r) => r.mark.length >= 2);
 
           const report = searchTrademarks({
@@ -235,10 +301,25 @@ class TrademarkSearchService {
           });
           return { nameOptionId: input.nameOptionId, baseLoaded: true, ...report };
         }
-      } catch {
-        // Fall through to local index or clean unavailable state
+      } catch (err) {
+        console.warn('[brand-launch:inpi] Signa/INPI live lookup error:', err instanceof Error ? err.message : err);
       } finally {
         clearTimeout(timer);
+      }
+
+      if (lastHttpStatus !== null && !this.status.loaded) {
+        return {
+          nameOptionId: input.nameOptionId,
+          query: input.query,
+          baseLoaded: false,
+          risk: null,
+          matches: [],
+          classesSearched: classes,
+          source: sourceLabel,
+          baseVersion: `Indisponível agora (HTTP ${lastHttpStatus} — verifique sua chave/plano em Admin → APIs)`,
+          searchedAt: new Date().toISOString(),
+          disclaimer: TRADEMARK_DISCLAIMER,
+        };
       }
     }
 

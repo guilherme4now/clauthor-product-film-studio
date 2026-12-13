@@ -479,14 +479,27 @@ export const checkNameDomainsFn = createServerFn({ method: 'POST' })
     return checkDomainsForNameOption(getBrandRepository(), context.userId, data.runId, data.nameId);
   });
 
-/** Generates (or regenerates) the block-based website from Brand DNA + Visual Identity + Mockups. */
+/** Generates (or regenerates) the block-based website from Brand DNA + Visual Identity + Mockups (+ Nano Banana hero). */
 export const generateWebsiteFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
     idSchema.extend({ theme: z.enum(WEBSITE_THEMES).optional() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    return generateWebsiteForRun(getBrandRepository(), context.userId, data.id, { theme: data.theme });
+    const repo = getBrandRepository();
+    const baseSite = await generateWebsiteForRun(repo, context.userId, data.id, { theme: data.theme });
+    try {
+      const run = await repo.getRun(context.userId, data.id);
+      const dna = run ? await repo.getBrandDna(context.userId, run.projectId) : null;
+      if (run && dna) {
+        const enhanced = await enhanceWebsiteWithAi(baseSite, dna);
+        const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
+        if (saved) return saved;
+      }
+    } catch {
+      // Non-blocking: return base site if AI enhancement fails
+    }
+    return baseSite;
   });
 
 /** Saves edited website blocks, theme, subdomain or custom domain. */
