@@ -1,9 +1,3 @@
-import {
-  GatewayError,
-  PaymentRequiredError,
-  RateLimitError,
-  generateChatCompletion,
-} from '@lovable.dev/ai-gateway';
 import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
 import type { BrandBrief, NameRefineMode } from './domain';
 
@@ -19,8 +13,6 @@ export interface BrandNameGenerator {
     count: number;
   }): Promise<{ raw: unknown; model: string }>;
 }
-
-const MODEL = 'google/gemini-3.8-flash';
 
 const SYSTEM = `Você é diretor de estratégia de marca da CLauthor. Responda sempre em JSON válido, sem markdown.
 Regras: não invente dados de mercado, não afirme disponibilidade de registro, domínio ou marca; apenas sugira.
@@ -49,33 +41,23 @@ function briefText(b: BrandBrief): string {
 }
 
 async function complete(system: string, user: string): Promise<{ text: string; model: string }> {
-  try {
-    const res = await generateChatCompletion({
-      model: MODEL,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-    });
-    const c = res.choices?.[0]?.message?.content;
-    if (typeof c === 'string' && c.trim()) return { text: c, model: MODEL };
-    throw new Error('empty');
-  } catch (error) {
-    const gatewayIssue =
-      error instanceof RateLimitError || error instanceof PaymentRequiredError || error instanceof GatewayError;
-    if (!gatewayIssue && !(error instanceof Error && error.message === 'empty')) {
-      console.error('[brand-launch] unexpected AI error', error);
-    }
-    const backup = await generateChatWithFailover({
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      jsonMode: true,
-    });
-    if (backup.ok) return { text: backup.text, model: 'failover' };
-    throw new Error('Não foi possível falar com a IA agora. Tente retomar em instantes.');
+  const res = await generateChatWithFailover({
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    jsonMode: true,
+  });
+  if (res.ok) {
+    if (res.text.trim()) return { text: res.text, model: `${res.provider}:${res.model}` };
+    throw new Error('A IA retornou uma resposta vazia. Tente novamente.');
   }
+  if (res.code === 'payment_required') {
+    throw new Error(
+      'Os créditos da IA principal acabaram e nenhuma IA reserva respondeu. Adicione uma chave ativa (Google Gemini, Groq, OpenRouter, OpenAI, Claude, DeepSeek, etc.) em Admin → APIs.',
+    );
+  }
+  throw new Error(res.error || 'Não foi possível falar com a IA agora. Tente retomar em instantes.');
 }
 
 export function parseJson(text: string): unknown {

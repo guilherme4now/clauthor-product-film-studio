@@ -1,16 +1,8 @@
-import {
-  GatewayError,
-  PaymentRequiredError,
-  RateLimitError,
-  generateChatCompletion,
-} from '@lovable.dev/ai-gateway';
 import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
 import type { BrandDNA } from './brand-dna';
 import { parseJson } from './name-generator.server';
 import { sanitizeSiteText, type WebsiteProject } from './website';
 import { fetchEditorialPhoto } from './stock-photos.server';
-
-const MODEL = 'google/gemini-3.8-flash';
 
 const SYSTEM = `Você é diretor de criação e copywriter sênior de uma agência de branding e web design premium.
 Reescreva os textos de uma landing page profissional de alta conversão a partir do Brand DNA fornecido.
@@ -18,7 +10,7 @@ Responda APENAS com JSON válido (sem markdown).
 Regras: textos naturais, elegantes, sem clichês genéricos e sem inventar prêmios, preços ou promessas falsas.`;
 
 /**
- * Enhances a generated WebsiteProject with agency-grade AI copywriting (via Lovable AI Gateway)
+ * Enhances a generated WebsiteProject with agency-grade AI copywriting (via global AI failover)
  * and optional editorial hero photography (via Pexels/Unsplash API if configured on server).
  */
 export async function enhanceWebsiteWithAi(
@@ -40,27 +32,15 @@ export async function enhanceWebsiteWithAi(
   ].join('\n');
 
   let parsed: Record<string, unknown> | null = null;
-  try {
-    const res = await generateChatCompletion({
-      model: MODEL,
-      messages: [
-        { role: 'system', content: SYSTEM },
-        { role: 'user', content: prompt },
-      ],
-    });
-    const text = res.choices?.[0]?.message?.content;
-    if (typeof text === 'string') parsed = parseJson(text) as Record<string, unknown> | null;
-  } catch (err) {
-    const gw = err instanceof RateLimitError || err instanceof PaymentRequiredError || err instanceof GatewayError;
-    if (!gw) console.error('[brand-launch:website-ai]', err);
-    const backup = await generateChatWithFailover({
-      messages: [
-        { role: 'system', content: SYSTEM },
-        { role: 'user', content: prompt },
-      ],
-      jsonMode: true,
-    });
-    if (backup.ok) parsed = parseJson(backup.text) as Record<string, unknown> | null;
+  const aiRes = await generateChatWithFailover({
+    messages: [
+      { role: 'system', content: SYSTEM },
+      { role: 'user', content: prompt },
+    ],
+    jsonMode: true,
+  });
+  if (aiRes.ok && aiRes.text.trim()) {
+    parsed = parseJson(aiRes.text) as Record<string, unknown> | null;
   }
 
   const photoQuery =

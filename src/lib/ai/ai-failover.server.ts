@@ -11,6 +11,14 @@ export type ImageAspectRatio = '9:16' | '4:5' | '1:1' | '16:9';
 
 export type AIProviderPriority = 'primary' | 'backup';
 
+export interface ExtraChatProvider {
+  id: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  kind: 'openai_compat' | 'anthropic';
+}
+
 export interface BackupAICredentials {
   googleGeminiKey: string | null;
   googleGeminiPriority: AIProviderPriority;
@@ -27,6 +35,7 @@ export interface BackupAICredentials {
   higgsfieldSecret: string | null;
   higgsfieldModel: string;
   higgsfieldBaseUrl: string;
+  extraChatProviders: ExtraChatProvider[];
 }
 
 export type ImageProviderSlot = 'google_gemini_direct' | 'lovable' | 'openrouter' | 'openai';
@@ -125,6 +134,29 @@ function buildOrderedModelList(preferred: string, defaults: readonly string[]): 
   return [clean, ...defaults.filter((m) => m !== clean)];
 }
 
+const GLOBAL_EXTRA_AI_CATALOG: ReadonlyArray<{
+  id: string;
+  envKey: string;
+  envModel: string;
+  baseUrl: string;
+  defaultModel: string;
+  kind: 'openai_compat' | 'anthropic';
+}> = [
+  { id: 'cerebras', envKey: 'CEREBRAS_API_KEY', envModel: 'CEREBRAS_MODEL', baseUrl: 'https://api.cerebras.ai/v1', defaultModel: 'llama-3.3-70b', kind: 'openai_compat' },
+  { id: 'sambanova', envKey: 'SAMBANOVA_API_KEY', envModel: 'SAMBANOVA_MODEL', baseUrl: 'https://api.sambanova.ai/v1', defaultModel: 'Meta-Llama-3.3-70B-Instruct', kind: 'openai_compat' },
+  { id: 'anthropic', envKey: 'ANTHROPIC_API_KEY', envModel: 'ANTHROPIC_MODEL', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-4-20250514', kind: 'anthropic' },
+  { id: 'xai', envKey: 'XAI_API_KEY', envModel: 'XAI_MODEL', baseUrl: 'https://api.x.ai/v1', defaultModel: 'grok-3-mini', kind: 'openai_compat' },
+  { id: 'mistral', envKey: 'MISTRAL_API_KEY', envModel: 'MISTRAL_MODEL', baseUrl: 'https://api.mistral.ai/v1', defaultModel: 'mistral-small-latest', kind: 'openai_compat' },
+  { id: 'together', envKey: 'TOGETHER_API_KEY', envModel: 'TOGETHER_MODEL', baseUrl: 'https://api.together.xyz/v1', defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', kind: 'openai_compat' },
+  { id: 'fireworks', envKey: 'FIREWORKS_API_KEY', envModel: 'FIREWORKS_MODEL', baseUrl: 'https://api.fireworks.ai/inference/v1', defaultModel: 'accounts/fireworks/models/llama-v3p3-70b-instruct', kind: 'openai_compat' },
+  { id: 'cohere', envKey: 'COHERE_API_KEY', envModel: 'COHERE_MODEL', baseUrl: 'https://api.cohere.ai/compatibility/v1', defaultModel: 'command-a-03-2025', kind: 'openai_compat' },
+  { id: 'perplexity', envKey: 'PERPLEXITY_API_KEY', envModel: 'PERPLEXITY_MODEL', baseUrl: 'https://api.perplexity.ai', defaultModel: 'sonar', kind: 'openai_compat' },
+  { id: 'huggingface', envKey: 'HUGGINGFACE_API_KEY', envModel: 'HUGGINGFACE_MODEL', baseUrl: 'https://router.huggingface.co/v1', defaultModel: 'meta-llama/Llama-3.3-70B-Instruct', kind: 'openai_compat' },
+  { id: 'qwen', envKey: 'QWEN_API_KEY', envModel: 'QWEN_MODEL', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', defaultModel: 'qwen-plus', kind: 'openai_compat' },
+  { id: 'moonshot', envKey: 'MOONSHOT_API_KEY', envModel: 'MOONSHOT_MODEL', baseUrl: 'https://api.moonshot.ai/v1', defaultModel: 'moonshot-v1-8k', kind: 'openai_compat' },
+  { id: 'zhipu', envKey: 'ZHIPU_API_KEY', envModel: 'ZHIPU_MODEL', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', defaultModel: 'glm-4-flash', kind: 'openai_compat' },
+];
+
 /** Loads AI credentials & routing preferences (server env Secrets + Admin api_keys_config, cached 45s). */
 export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
   if (cachedCreds && Date.now() < cachedCreds.expiresAt) {
@@ -145,6 +177,32 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
         ? 'primary'
         : 'backup';
 
+  const extraMap = new Map<string, ExtraChatProvider>();
+  for (const spec of GLOBAL_EXTRA_AI_CATALOG) {
+    const key = env(spec.envKey)?.trim();
+    if (key) {
+      extraMap.set(spec.id, {
+        id: `${spec.id}_chat`,
+        baseUrl: spec.baseUrl,
+        apiKey: key,
+        model: env(spec.envModel)?.trim() || spec.defaultModel,
+        kind: spec.kind,
+      });
+    }
+  }
+  const envCustomUrl = env('CUSTOM_AI_BASE_URL')?.trim();
+  const envCustomKey = env('CUSTOM_AI_API_KEY')?.trim();
+  const envCustomModel = env('CUSTOM_AI_MODEL')?.trim();
+  if (envCustomUrl && envCustomKey && envCustomModel) {
+    extraMap.set('custom_openai_ai', {
+      id: 'custom_openai_ai_chat',
+      baseUrl: envCustomUrl.replace(/\/+$/, ''),
+      apiKey: envCustomKey,
+      model: envCustomModel,
+      kind: 'openai_compat',
+    });
+  }
+
   const creds: BackupAICredentials = {
     googleGeminiKey: envGoogleKey,
     googleGeminiPriority,
@@ -161,6 +219,7 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
     higgsfieldSecret: env('HIGGSFIELD_API_SECRET')?.trim() || null,
     higgsfieldModel: 'seedance-2.5',
     higgsfieldBaseUrl: 'https://platform.higgsfield.ai',
+    extraChatProviders: [],
   };
 
   try {
@@ -168,7 +227,18 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
     const { data } = await admin
       .from('api_keys_config')
       .select('id, config_data')
-      .in('id', ['google_gemini', 'openai', 'openrouter', 'deepseek', 'groq', 'higgsfield_video']);
+      .in('id', [
+        'google_gemini',
+        'openai',
+        'openrouter',
+        'deepseek',
+        'groq',
+        'higgsfield_video',
+        'custom_openai_ai',
+        ...GLOBAL_EXTRA_AI_CATALOG.map((p) => p.id),
+      ]);
+
+    const extraById = new Map(GLOBAL_EXTRA_AI_CATALOG.map((p) => [p.id, p]));
 
     for (const row of data ?? []) {
       const cfg = (row.config_data ?? {}) as Record<string, unknown>;
@@ -217,12 +287,37 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
         if (m && m !== 'veo-fallback') creds.higgsfieldModel = m;
         const url = typeof cfg.api_base_url === 'string' ? cfg.api_base_url.trim() : '';
         if (url) creds.higgsfieldBaseUrl = url.replace(/\/+$/, '');
+      } else if (row.id === 'custom_openai_ai' && !extraMap.has('custom_openai_ai')) {
+        const baseUrl = typeof cfg.base_url === 'string' ? cfg.base_url.trim().replace(/\/+$/, '') : '';
+        const model = typeof cfg.model === 'string' ? cfg.model.trim() : '';
+        if (baseUrl.startsWith('https://') && model) {
+          extraMap.set('custom_openai_ai', {
+            id: 'custom_openai_ai_chat',
+            baseUrl,
+            apiKey: key,
+            model,
+            kind: 'openai_compat',
+          });
+        }
+      } else {
+        const spec = extraById.get(row.id);
+        if (spec && !extraMap.has(spec.id)) {
+          const model = typeof cfg.model === 'string' && cfg.model.trim() ? cfg.model.trim() : spec.defaultModel;
+          extraMap.set(spec.id, {
+            id: `${spec.id}_chat`,
+            baseUrl: spec.baseUrl,
+            apiKey: key,
+            model,
+            kind: spec.kind,
+          });
+        }
       }
     }
   } catch {
     // Non-blocking: env vars still work if DB config cannot be read
   }
 
+  creds.extraChatProviders = Array.from(extraMap.values());
   cachedCreds = { expiresAt: Date.now() + 45_000, value: creds };
   return creds;
 }
@@ -991,6 +1086,78 @@ async function tryOpenAICompatibleChat(
   return null;
 }
 
+async function tryAnthropicChat(
+  prov: { id: string; baseUrl: string; apiKey: string; model: string },
+  input: {
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+    maxTokens?: number;
+    temperature?: number;
+  },
+  state: ProviderAttemptState,
+): Promise<FailoverChatResult | null> {
+  if (isProviderInCooldown(prov.id)) return null;
+  try {
+    const systemText = input.messages
+      .filter((m) => m.role === 'system')
+      .map((m) => m.content)
+      .join('\n\n')
+      .trim();
+    const conversation = input.messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+
+    const resp = await fetch(`${prov.baseUrl}/messages`, {
+      method: 'POST',
+      headers: {
+        'x-api-key': prov.apiKey,
+        'anthropic-version': '2023-06-01',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: prov.model,
+        max_tokens: input.maxTokens && input.maxTokens > 0 ? input.maxTokens : 2048,
+        ...(systemText ? { system: systemText } : {}),
+        ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
+        messages: conversation.length > 0 ? conversation : [{ role: 'user', content: systemText || 'Olá' }],
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+
+    if (isQuotaStatus(resp.status)) {
+      if (resp.status === 429) state.sawRateLimit = true;
+      else state.sawPaymentRequired = true;
+      markProviderExhausted(prov.id, resp.status === 429 ? 'rate_limited' : 'payment_required');
+      console.warn(`[ai-failover:chat] ${prov.id} HTTP ${resp.status} — trying next provider`);
+      return null;
+    }
+    if (!resp.ok) {
+      state.lastError = `${prov.id} (${resp.status})`;
+      return null;
+    }
+
+    const body = (await resp.json()) as {
+      content?: Array<{ type?: string; text?: string }>;
+      usage?: { input_tokens?: number; output_tokens?: number };
+    };
+    const text = (body.content ?? [])
+      .map((b) => (typeof b.text === 'string' ? b.text : ''))
+      .join('')
+      .trim();
+    if (text) {
+      return {
+        ok: true,
+        text,
+        provider: prov.id,
+        model: prov.model,
+        tokensUsed: Number(body.usage?.input_tokens ?? 0) + Number(body.usage?.output_tokens ?? 0),
+      };
+    }
+  } catch (err) {
+    state.lastError = err instanceof Error ? err.message : `erro ${prov.id}`;
+  }
+  return null;
+}
+
 async function generateChatPassOnce(input: {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   maxTokens?: number;
@@ -999,7 +1166,12 @@ async function generateChatPassOnce(input: {
 }): Promise<FailoverChatResult> {
   const creds = await loadBackupAICredentials();
   const hasAnyBackup = Boolean(
-    creds.googleGeminiKey || creds.openaiKey || creds.openrouterKey || creds.deepseekKey || creds.groqKey,
+    creds.googleGeminiKey ||
+      creds.openaiKey ||
+      creds.openrouterKey ||
+      creds.deepseekKey ||
+      creds.groqKey ||
+      creds.extraChatProviders.length > 0,
   );
   const order = resolveChatProviderOrder(creds);
   const state: ProviderAttemptState = {
@@ -1049,6 +1221,14 @@ async function generateChatPassOnce(input: {
         state,
       );
     }
+    if (hit) return hit;
+  }
+
+  for (const extra of creds.extraChatProviders) {
+    const hit =
+      extra.kind === 'anthropic'
+        ? await tryAnthropicChat(extra, input, state)
+        : await tryOpenAICompatibleChat(extra, input, state);
     if (hit) return hit;
   }
 

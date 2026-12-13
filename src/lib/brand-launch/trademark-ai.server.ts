@@ -4,20 +4,12 @@
  * Strict rule: analyzes ONLY the real records returned by INPI, WIPO and RDAP;
  * never invents registrations and never declares a mark "free" or "guaranteed".
  */
-import {
-  GatewayError,
-  PaymentRequiredError,
-  RateLimitError,
-  generateChatCompletion,
-} from '@lovable.dev/ai-gateway';
 import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
 import { TRADEMARK_DISCLAIMER } from './domain';
 import type { DomainCheckResult } from './domain-check';
 import type { NameTrademarkReport } from './trademark-search';
 import type { InternationalSearchResult } from './international-trademark.server';
 import { parseJson } from './name-generator.server';
-
-const MODEL = 'google/gemini-3.8-flash';
 
 export type TrademarkAiAnalysis = {
   summary: string;
@@ -128,31 +120,17 @@ export async function analyzeTrademarkResultsWithAi(input: {
   );
 
   let rawText: string | null = null;
-  let model = MODEL;
-  try {
-    const res = await generateChatCompletion({
-      model: MODEL,
-      messages: [
-        { role: 'system', content: SYSTEM },
-        { role: 'user', content: prompt },
-      ],
-    });
-    const content = res.choices?.[0]?.message?.content;
-    if (typeof content === 'string' && content.trim()) rawText = content;
-  } catch (err) {
-    const gw = err instanceof RateLimitError || err instanceof PaymentRequiredError || err instanceof GatewayError;
-    if (!gw) console.error('[brand-launch:trademark-ai]', err);
-    const backup = await generateChatWithFailover({
-      messages: [
-        { role: 'system', content: SYSTEM },
-        { role: 'user', content: prompt },
-      ],
-      jsonMode: true,
-    });
-    if (backup.ok) {
-      rawText = backup.text;
-      model = 'failover';
-    }
+  let model = 'failover';
+  const aiRes = await generateChatWithFailover({
+    messages: [
+      { role: 'system', content: SYSTEM },
+      { role: 'user', content: prompt },
+    ],
+    jsonMode: true,
+  });
+  if (aiRes.ok && aiRes.text.trim()) {
+    rawText = aiRes.text;
+    model = `${aiRes.provider}:${aiRes.model}`;
   }
 
   const parsed = rawText ? (parseJson(rawText) as Record<string, unknown> | null) : null;

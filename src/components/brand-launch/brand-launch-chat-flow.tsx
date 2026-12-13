@@ -58,10 +58,31 @@ type RunData = {
 
 type ProjectItem = { project: BrandProject; run: BrandRun | null; approvedName: string | null };
 
-const STARTER_IDEAS = [
-  'Marca de roupas fitness femininas premium, minimalista e forte',
-  'Cafeteria artesanal moderna com torra própria em São Paulo',
-  'SaaS de gestão financeira com IA para pequenas empresas',
+const STARTER_CARDS = [
+  {
+    tag: 'MODA & FITNESS',
+    title: 'Marca Fitness Feminina',
+    desc: 'Estética premium, minimalista e forte para mulheres de 25 a 40 anos.',
+    prompt: 'Marca de roupas fitness femininas premium, minimalista e forte para mulheres de 25 a 40 anos',
+  },
+  {
+    tag: 'GASTRONOMIA',
+    title: 'Cafeteria Artesanal',
+    desc: 'Torra própria, identidade moderna e experiência acolhedora em São Paulo.',
+    prompt: 'Cafeteria artesanal moderna com torra própria e design minimalista em São Paulo',
+  },
+  {
+    tag: 'TECH & SAAS',
+    title: 'SaaS Financeiro com IA',
+    desc: 'Plataforma inteligente de gestão de caixa e cobranças para PMEs.',
+    prompt: 'SaaS de gestão financeira com inteligência artificial para pequenas empresas brasileiras',
+  },
+  {
+    tag: 'BELEZA & SKINCARE',
+    title: 'Skincare Botânico',
+    desc: 'Cosméticos limpos, veganos e sofisticados com ativos da natureza.',
+    prompt: 'Marca de skincare botânico vegano, clean beauty, embalagem sofisticada e minimalista',
+  },
 ];
 
 function svgUri(svg: string) {
@@ -308,8 +329,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     <div
       className={
         embedded
-          ? 'flex max-h-[68vh] min-h-[340px] w-full flex-col text-white'
-          : 'mx-auto flex h-[calc(100vh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white'
+          ? 'flex w-full flex-col text-white'
+          : 'mx-auto flex h-[calc(100dvh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white'
       }
     >
       {/* Slim top bar — Manus style */}
@@ -399,29 +420,42 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         </div>
       )}
 
-      {/* Main scrollable Manus-style chat timeline */}
-      <div className="flex-1 space-y-5 overflow-y-auto pr-1">
+      {/* Main Manus-style chat timeline (uses parent thread scroll when embedded) */}
+      <div className={embedded ? 'space-y-4' : 'flex-1 space-y-5 overflow-y-auto pr-1'}>
         {!data && !busyLabel ? (
-          <div className="flex h-full flex-col items-center justify-center py-8 text-center">
-            <span className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5484D]/30 bg-[#E5484D]/15 text-[#F87171]">
-              <Sparkles size={22} aria-hidden="true" />
+          <div className="flex flex-col items-center justify-center py-4 text-center sm:py-6">
+            <span className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[#E5484D]/30 bg-[#E5484D]/15 text-[#F87171]">
+              <Sparkles size={20} aria-hidden="true" />
             </span>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
               Qual marca você quer criar hoje?
             </h1>
-            <p className="mt-2 max-w-lg text-sm text-white/60">
-              Jogue sua ideia aqui no chat. Em 1 clique eu gero os nomes, verifico domínios e INPI, crio a logo em SVG,
-              os mockups e o site pronto.
+            <p className="mt-1.5 max-w-lg text-xs text-white/60 sm:text-sm">
+              Escreva sua ideia no chat abaixo ou clique em um card pronto — em 1 clique eu gero os nomes, verifico
+              domínios e INPI, crio a logo em SVG, mockups e o site.
             </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-2">
-              {STARTER_IDEAS.map((idea) => (
+            <div className="mt-5 grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
+              {STARTER_CARDS.map((card) => (
                 <button
-                  key={idea}
+                  key={card.title}
                   type="button"
-                  onClick={() => void startFromPrompt(idea)}
-                  className="rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs text-white/80 transition hover:border-[#E5484D]/50 hover:bg-white/[0.08]"
+                  onClick={() => void startFromPrompt(card.prompt)}
+                  className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 transition hover:-translate-y-0.5 hover:border-[#E5484D]/50 hover:bg-white/[0.07]"
                 >
-                  {idea}
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#F87171]">
+                        {card.tag}
+                      </span>
+                      <ArrowUp
+                        size={14}
+                        className="rotate-45 text-white/30 transition group-hover:text-[#F87171]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <strong className="mt-2 block text-sm font-semibold text-white">{card.title}</strong>
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/60">{card.desc}</p>
+                  </div>
                 </button>
               ))}
             </div>

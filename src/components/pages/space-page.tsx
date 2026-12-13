@@ -2265,6 +2265,34 @@ function SpaceContent() {
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
 
+                      <button
+                        type="button"
+                        className="ms-visual-studio-card"
+                        onClick={() => setView('brand-launch')}
+                        title="Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique"
+                      >
+                        <div
+                          className="ms-photo-portrait"
+                          aria-hidden="true"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: 'linear-gradient(135deg, rgba(229,72,77,0.28), rgba(229,72,77,0.06))',
+                            border: '1px solid rgba(229,72,77,0.35)',
+                            color: '#f87171',
+                          }}
+                        >
+                          <Sparkles size={22} strokeWidth={1.7} />
+                        </div>
+                        <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">NOVIDADE · 1 CLIQUE</span>
+                          <strong>Criar Marca</strong>
+                          <span>Nomes, INPI, domínios, logo SVG, mockups e site</span>
+                        </div>
+                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </button>
+
                       <div
                         className="ms-visual-studio-card"
                         aria-disabled="true"

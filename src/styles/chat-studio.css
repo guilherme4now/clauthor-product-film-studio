@@ -282,8 +282,10 @@
   grid-column: 2;
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   padding: 0 !important;
   background: var(--bg);
 }
@@ -416,11 +418,14 @@
 .ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
+  height: 100%;
   width: 100%;
   max-width: none;
   margin: 0;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
@@ -428,18 +433,23 @@
 
 .ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home.has-conversation {
   justify-content: space-between !important;
+  overflow: hidden !important;
 }
 
 .ms-home-workspace.is-live-popover .ms-conversation-thread {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
+  min-height: 0;
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 28px max(24px, calc((100% - 760px) / 2)) 24px;
+  padding: 20px max(20px, calc((100% - 860px) / 2)) 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--text-3) 32%, transparent) transparent;
 }
@@ -1052,10 +1062,11 @@
 .ms-home-workspace.is-live-popover .ms-chat-hero {
   position: sticky;
   bottom: 0;
+  flex: 0 0 auto;
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 8px max(24px, calc((100% - 760px) / 2)) 20px !important;
+  padding: 8px max(20px, calc((100% - 860px) / 2)) max(16px, env(safe-area-inset-bottom, 0px)) !important;
   border: 0 !important;
   border-radius: 0 !important;
   background: linear-gradient(180deg, transparent 0%, var(--bg) 32%) !important;

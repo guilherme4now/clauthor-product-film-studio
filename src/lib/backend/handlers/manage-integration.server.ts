@@ -506,13 +506,62 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
 
-      if (integrationId === "openrouter" || integrationId === "deepseek" || integrationId === "groq") {
-        const meta: Record<string, { envKey: string; url: string; label: string }> = {
-          openrouter: { envKey: "OPENROUTER_API_KEY", url: "https://openrouter.ai/api/v1/models", label: "OpenRouter" },
-          deepseek: { envKey: "DEEPSEEK_API_KEY", url: "https://api.deepseek.com/v1/models", label: "DeepSeek" },
-          groq: { envKey: "GROQ_API_KEY", url: "https://api.groq.com/openai/v1/models", label: "Groq" },
-        };
-        const cfgMeta = meta[integrationId];
+      const openAiCompatTestMeta: Record<string, { envKey: string; url: string; label: string; authHeader?: 'anthropic' }> = {
+        openrouter: { envKey: "OPENROUTER_API_KEY", url: "https://openrouter.ai/api/v1/models", label: "OpenRouter" },
+        deepseek: { envKey: "DEEPSEEK_API_KEY", url: "https://api.deepseek.com/v1/models", label: "DeepSeek" },
+        groq: { envKey: "GROQ_API_KEY", url: "https://api.groq.com/openai/v1/models", label: "Groq" },
+        anthropic: { envKey: "ANTHROPIC_API_KEY", url: "https://api.anthropic.com/v1/models", label: "Anthropic Claude", authHeader: "anthropic" },
+        xai: { envKey: "XAI_API_KEY", url: "https://api.x.ai/v1/models", label: "xAI Grok" },
+        mistral: { envKey: "MISTRAL_API_KEY", url: "https://api.mistral.ai/v1/models", label: "Mistral AI" },
+        cerebras: { envKey: "CEREBRAS_API_KEY", url: "https://api.cerebras.ai/v1/models", label: "Cerebras" },
+        sambanova: { envKey: "SAMBANOVA_API_KEY", url: "https://api.sambanova.ai/v1/models", label: "SambaNova Cloud" },
+        perplexity: { envKey: "PERPLEXITY_API_KEY", url: "https://api.perplexity.ai/chat/completions", label: "Perplexity AI" },
+        together: { envKey: "TOGETHER_API_KEY", url: "https://api.together.xyz/v1/models", label: "Together AI" },
+        fireworks: { envKey: "FIREWORKS_API_KEY", url: "https://api.fireworks.ai/inference/v1/models", label: "Fireworks AI" },
+        cohere: { envKey: "COHERE_API_KEY", url: "https://api.cohere.ai/compatibility/v1/models", label: "Cohere" },
+        huggingface: { envKey: "HUGGINGFACE_API_KEY", url: "https://router.huggingface.co/v1/models", label: "Hugging Face" },
+        qwen: { envKey: "QWEN_API_KEY", url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", label: "Alibaba Qwen" },
+        moonshot: { envKey: "MOONSHOT_API_KEY", url: "https://api.moonshot.ai/v1/models", label: "Moonshot AI (Kimi)" },
+        zhipu: { envKey: "ZHIPU_API_KEY", url: "https://open.bigmodel.cn/api/paas/v4/models", label: "Zhipu AI (GLM)" },
+      };
+
+      if (integrationId === "custom_openai_ai") {
+        const baseUrl = (env("CUSTOM_AI_BASE_URL")?.trim() || readCfg("base_url")).replace(/\/+$/, "");
+        const apiKey = env("CUSTOM_AI_API_KEY")?.trim() || readCfg("api_key");
+        const model = env("CUSTOM_AI_MODEL")?.trim() || readCfg("model");
+        if (!baseUrl || !apiKey || !model) {
+          const msg = "Informe Base URL, API Key e Nome do Modelo para testar sua IA personalizada.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        if (!isSafeExternalHttpsUrl(baseUrl)) {
+          const msg = "Base URL deve ser um endereço HTTPS público válido.";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        try {
+          const resp = await fetch(`${baseUrl}/models`, {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!resp.ok && resp.status !== 404) {
+            const msg = `IA personalizada respondeu HTTP ${resp.status}. Verifique URL e API Key.`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+          const msg = `IA personalizada (${model}) conectada e pronta na fila automática de failover!`;
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+          return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch {
+          const msg = `Não foi possível alcançar ${baseUrl}. Verifique a URL e tente novamente.`;
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "error", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
+
+      if (integrationId in openAiCompatTestMeta) {
+        const cfgMeta = openAiCompatTestMeta[integrationId];
         const apiKey = env(cfgMeta.envKey)?.trim() || readCfg("api_key");
         if (!apiKey) {
           const msg = `${cfgMeta.envKey} não configurada. Salve no Admin ou nos secrets do servidor.`;
@@ -520,10 +569,19 @@ export async function handler(req: Request): Promise<Response> {
           return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
         try {
-          const resp = await fetch(cfgMeta.url, {
-            headers: { Authorization: `Bearer ${apiKey}` },
-            signal: AbortSignal.timeout(10000),
-          });
+          const headers: Record<string, string> =
+            cfgMeta.authHeader === "anthropic"
+              ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
+              : { Authorization: `Bearer ${apiKey}` };
+          const resp =
+            integrationId === "perplexity"
+              ? await fetch(cfgMeta.url, {
+                  method: "POST",
+                  headers: { ...headers, "Content-Type": "application/json" },
+                  body: JSON.stringify({ model: readCfg("model") || "sonar", max_tokens: 1, messages: [{ role: "user", content: "ping" }] }),
+                  signal: AbortSignal.timeout(10000),
+                })
+              : await fetch(cfgMeta.url, { headers, signal: AbortSignal.timeout(10000) });
           if (!resp.ok) {
             const msg = `${cfgMeta.label} respondeu HTTP ${resp.status}. Verifique a API Key.`;
             await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
