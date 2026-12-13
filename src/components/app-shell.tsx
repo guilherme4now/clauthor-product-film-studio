@@ -92,8 +92,8 @@ const SIDEBAR_NEWS = [
   {
     tag: 'VENDAS & ERP',
     title: 'CRM & Financeiro',
-    desc: 'Funil Kanban de leads do seu site conectado ao financeiro e Pix.',
-    href: '/crm',
+    desc: 'Funil Kanban e caixa direto no chat; ao ativar no Pix, cria sua página dedicada.',
+    href: '/space?view=crm-erp',
     thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
   },
   {

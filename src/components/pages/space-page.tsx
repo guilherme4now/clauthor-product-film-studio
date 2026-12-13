@@ -146,9 +146,14 @@ const BrandLaunchWorkspace = lazy(() =>
   import('@/components/brand-launch/brand-launch-chat-flow').then((m) => ({ default: m.BrandLaunchChatFlow }))
 );
 
+const BusinessSuiteChatFlow = lazy(() =>
+  import('@/components/ecosystem/business-suite-chat-flow').then((m) => ({ default: m.BusinessSuiteChatFlow }))
+);
+
 type View =
   | 'home'
   | 'brand-launch'
+  | 'crm-erp'
   | 'propostas'
   | 'ad-video'
   | 'library'
@@ -190,6 +195,7 @@ const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Esc
 const VIEWS: View[] = [
   'home',
   'brand-launch',
+  'crm-erp',
   'propostas',
   'ad-video',
   'library',
@@ -207,7 +213,7 @@ const VIEWS: View[] = [
   'history',
   'activity',
 ];
-const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch'];
+const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch', 'crm-erp'];
 const readView = (raw: string | null): View => {
   if (raw === 'explore') return 'agents';
   return VIEWS.includes(raw as View) ? (raw as View) : 'home';
@@ -378,6 +384,7 @@ function SpaceContent() {
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState({ id: 0, text: '' });
+  const [crmErpPrompt, setCrmErpPrompt] = useState({ id: 0, text: '' });
   const [activeStudioAlbumId, setActiveStudioAlbumId] = useState<string | null>(
     () => searchParams.get('album') ?? restoredAlbumDraft?.albumId ?? null,
   );
@@ -994,10 +1001,23 @@ function SpaceContent() {
       return;
     }
 
+    // Conversational commands inside active CRM & Financeiro (in-chat)
+    if (view === 'crm-erp') {
+      setCrmErpPrompt((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
     // Instant in-chat open for Criar Marca when user asks to create/launch a brand
     if (/\b(criar|lan[çc]ar|montar|desenvolver)\s+(uma\s+)?(nova\s+)?marca\b/i.test(submittedText)) {
       setView('brand-launch');
       setBrandLaunchPrompt((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
+    // Instant in-chat open for CRM / Funil / ERP / Financeiro
+    if (/\b(abrir|ver|acessar|usar|ir\s+para)?\s*(meu\s+)?(crm|funil\s+de\s+vendas|erp|financeiro)\b/i.test(submittedText)) {
+      setView('crm-erp');
+      setCrmErpPrompt((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
@@ -1503,6 +1523,7 @@ function SpaceContent() {
     home: `Olá, ${firstName}`,
     propostas: 'Propostas & Contratos',
     'brand-launch': 'Brand Launch',
+    'crm-erp': 'CRM & Financeiro',
     'ad-video': 'Vídeo Publicitário',
     library: 'Biblioteca de Conhecimento',
     studio: 'Estúdio de Álbuns',
@@ -1865,6 +1886,17 @@ function SpaceContent() {
                       </Suspense>
                     </section>
                   )}
+
+                  {view === 'crm-erp' && (
+                    <section className="ms-conversation-card ms-conversation-tool" aria-label="CRM e Financeiro dentro do chat">
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando CRM &amp; Financeiro…</p></div>}>
+                        <BusinessSuiteChatFlow
+                          externalPrompt={crmErpPrompt}
+                          onClose={() => setView('home')}
+                        />
+                      </Suspense>
+                    </section>
+                  )}
                 </div>
               )}
 
@@ -1905,11 +1937,13 @@ function SpaceContent() {
                     placeholder={
                       view === 'brand-launch'
                         ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
-                        : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
-                          ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
-                          : view === 'studio'
-                            ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
-                            : 'Descreva sua ideia, peça um álbum de Natal ou arraste uma foto do produto…'
+                        : view === 'crm-erp'
+                          ? 'Digite no chat: "lead Maria 11999998888 1500", "receita Consultoria 2000" ou "pagar para criar página"…'
+                          : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
+                            ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
+                            : view === 'studio'
+                              ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
+                              : 'Descreva sua ideia, peça um álbum de Natal ou arraste uma foto do produto…'
                     }
                     rows={1}
                     disabled={routing}
