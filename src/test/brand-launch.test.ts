@@ -52,7 +52,8 @@ describe('brand-launch domain', () => {
     const steps = initialSteps({ ...brief, checkDomains: false });
     expect(steps.map((s) => s.key)).toEqual([...STEP_KEYS]);
     expect(steps.find((s) => s.key === 'domains')?.status).toBe('skipped');
-    expect(steps.find((s) => s.key === 'trademark')?.status).toBe('skipped');
+    expect(steps.find((s) => s.key === 'identity')?.status).toBe('skipped');
+    expect(steps.find((s) => s.key === 'trademark')?.status).toBe('pending');
     expect(steps.find((s) => s.key === 'names')?.status).toBe('pending');
   });
 
@@ -80,12 +81,13 @@ describe('brand-launch domain', () => {
 });
 
 describe('brand-launch pipeline', () => {
-  it('runs phase-1 steps, persists 10 names and awaits approval', async () => {
+  it('runs phase-2 pre-approval steps, persists 10 names + trademark reports and awaits approval', async () => {
     const repo = createMemoryBrandRepository();
     const { run } = await repo.createProjectAndRun('u1', brief);
     const done = await executeBrandRun({ repo, generator: generator() }, 'u1', run.id);
     expect(done?.status).toBe('awaiting_approval');
     expect(await repo.listNames('u1', run.id)).toHaveLength(10);
+    expect(await repo.listTrademarkReports('u1', run.id)).toHaveLength(10);
   });
 
   it('keeps progress on failure and resumes without repeating completed steps', async () => {
@@ -117,7 +119,8 @@ describe('brand-launch pipeline', () => {
     await repo.approveName('u1', run.id, b.id);
     const names = await repo.listNames('u1', run.id);
     expect(names.filter((n) => n.approved).map((n) => n.id)).toEqual([b.id]);
-    expect((await repo.getRun('u1', run.id))?.status).toBe('completed');
+    // dna step is still pending after approval until generated
+    expect((await repo.getRun('u1', run.id))?.status).toBe('running');
   });
 
   it('deletes a project with its runs and names; other users cannot', async () => {

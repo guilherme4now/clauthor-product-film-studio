@@ -11,6 +11,11 @@ import {
 } from './domain';
 import type { BrandRepository } from './repository';
 import type { BrandNameGenerator } from './name-generator.server';
+import type { BrandDnaGenerator } from './brand-dna.server';
+import { aiBrandDnaGenerator } from './brand-dna.server';
+import { trademarkSearchService, type TrademarkSearchService } from './trademark-service.server';
+import type { BrandDNA } from './brand-dna';
+import type { NameTrademarkReport } from './trademark-search';
 
 const now = () => new Date().toISOString();
 
@@ -38,7 +43,88 @@ export function findNearDuplicates(names: Pick<BrandNameOption, 'name'>[]): Arra
   return out;
 }
 
-type Deps = { repo: BrandRepository; generator: BrandNameGenerator };
+type Deps = {
+  repo: BrandRepository;
+  generator: BrandNameGenerator;
+  dnaGenerator?: BrandDnaGenerator;
+  trademarkService?: TrademarkSearchService;
+};
+
+export async function runTrademarkAnalysisForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  opts: { niceClasses?: number[]; trademarkService?: TrademarkSearchService } = {},
+): Promise<NameTrademarkReport[]> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) return [];
+  const svc = opts.trademarkService ?? trademarkSearchService;
+  const names = await repo.listNames(userId, runId);
+  const reports: NameTrademarkReport[] = [];
+  const briefText = [run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ');
+
+  for (const n of names) {
+    const report = svc.analyzeName({
+      nameOptionId: n.id,
+      query: n.name,
+      briefText,
+      niceClasses: opts.niceClasses,
+    });
+    const saved = await repo.saveTrademarkReport(userId, runId, report);
+    if (saved) reports.push(saved);
+  }
+
+  const ds = svc.getDatasetStatus();
+  const message = ds.loaded
+    ? `${reports.length} nomes consultados na base ${ds.baseVersion} (${ds.recordCount} registros).`
+    : 'Base de dados abertos do INPI ainda não importada — importe o arquivo oficial na aba Análise INPI.';
+  await repo.updateStep(userId, runId, 'trademark', {
+    status: 'completed',
+    message,
+    finishedAt: now(),
+  });
+  return reports;
+}
+
+export async function generateBrandDnaForRun(
+  deps: Pick<Deps, 'repo' | 'dnaGenerator'>,
+  userId: string,
+  runId: string,
+): Promise<BrandDNA> {
+  const { repo } = deps;
+  const dnaGen = deps.dnaGenerator ?? aiBrandDnaGenerator;
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const names = await repo.listNames(userId, runId);
+  const approvedName = names.find((n) => n.approved);
+  if (!approvedName) throw new Error('Aprove um nome antes de gerar o Brand DNA.');
+
+  const prev = await repo.getBrandDna(userId, run.projectId);
+  const positioning = run.steps.find((s) => s.key === 'positioning')?.message ?? run.brief.brief;
+  await repo.updateStep(userId, runId, 'dna', { status: 'processing', startedAt: now(), error: undefined });
+  try {
+    const { dna, model } = await dnaGen.generate({
+      brief: run.brief,
+      approvedName,
+      positioning,
+      prevVersion: prev?.version ?? 0,
+    });
+    const saved = await repo.saveBrandDna(userId, run.projectId, dna);
+    if (!saved) throw new Error('Não foi possível salvar o Brand DNA.');
+    await repo.setRunError(userId, runId, undefined, model);
+    await repo.updateStep(userId, runId, 'dna', {
+      status: 'completed',
+      message: `Brand DNA v${saved.version} criado para ${saved.name}.`,
+      finishedAt: now(),
+    });
+    await repo.audit(userId, 'brand.dna.generated', run.projectId, { version: saved.version, name: saved.name });
+    return saved;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Erro ao gerar Brand DNA.';
+    await repo.updateStep(userId, runId, 'dna', { status: 'failed', error: message, finishedAt: now() });
+    throw e;
+  }
+}
 
 async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
   const { repo, generator } = deps;
@@ -79,6 +165,14 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
           : `${names.length} nomes comparados; nenhum par muito parecido.`,
         finishedAt: now(),
       });
+      return;
+    }
+    case 'trademark': {
+      await runTrademarkAnalysisForRun(repo, u, run.id, { trademarkService: deps.trademarkService });
+      return;
+    }
+    case 'dna': {
+      await generateBrandDnaForRun(deps, u, run.id);
       return;
     }
     default:
@@ -130,7 +224,9 @@ export async function executeBrandRun(deps: Deps, userId: string, runId: string)
   run = (await repo.getRun(userId, runId)) ?? run;
 
   for (let guard = 0; guard < 20; guard++) {
-    const step = nextRunnableStep(run.steps);
+    const project = await repo.getProject(userId, run.projectId);
+    const hasApprovedName = project?.approvedNameId != null;
+    const step = nextRunnableStep(run.steps, hasApprovedName);
     if (!step) break;
     const started = await repo.updateStep(userId, runId, step.key, {
       status: 'processing',

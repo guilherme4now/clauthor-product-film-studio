@@ -1,3 +1,5 @@
+import type { BrandDNA } from './brand-dna';
+import type { NameTrademarkReport } from './trademark-search';
 import type {
   BrandBrief,
   BrandNameOption,
@@ -15,7 +17,7 @@ import { deriveRunStatus, initialSteps, projectTitleFromBrief } from './domain';
  *
  * STATUS: only the in-memory adapter exists (TEMPORARY MOCK — data is lost on server
  * restart and is not shared between instances). The Postgres tables are specified in
- * docs/brand-launch/schema.sql and must be applied by Lovable (AGENTS.md forbids
+ * docs/brand-launch/schema.proposal.sql and must be applied by Lovable (AGENTS.md forbids
  * hand-written migrations). Once applied, add a Supabase adapter implementing this
  * interface and switch `getBrandRepository`. Every method is scoped by `userId`.
  */
@@ -39,6 +41,10 @@ export interface BrandRepository {
     patch: Partial<Pick<BrandNameOption, 'favorite' | 'hidden'>>,
   ): Promise<BrandNameOption | null>;
   approveName(userId: string, runId: string, nameId: string): Promise<BrandNameOption | null>;
+  saveTrademarkReport(userId: string, runId: string, report: NameTrademarkReport): Promise<NameTrademarkReport | null>;
+  listTrademarkReports(userId: string, runId: string): Promise<NameTrademarkReport[]>;
+  getBrandDna(userId: string, projectId: string): Promise<BrandDNA | null>;
+  saveBrandDna(userId: string, projectId: string, dna: BrandDNA): Promise<BrandDNA | null>;
   deleteProject(userId: string, projectId: string): Promise<boolean>;
   audit(userId: string, event: string, entityId: string, meta?: Record<string, unknown>): Promise<void>;
 }
@@ -50,6 +56,8 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
   const projects = new Map<string, BrandProject>();
   const runs = new Map<string, BrandRun>();
   const names = new Map<string, BrandNameOption>();
+  const trademarkReports = new Map<string, NameTrademarkReport>(); // keyed by nameOptionId
+  const brandDnas = new Map<string, BrandDNA>(); // keyed by projectId
   const auditLog: Array<Record<string, unknown>> = [];
 
   const ownedRun = (userId: string, runId: string) => {
@@ -177,13 +185,52 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       refresh(run);
       return structuredClone(n);
     },
+    async saveTrademarkReport(userId, runId, report) {
+      if (!ownedRun(userId, runId)) return null;
+      const n = names.get(report.nameOptionId);
+      if (!n || n.runId !== runId) return null;
+      trademarkReports.set(report.nameOptionId, structuredClone(report));
+      n.trademark = {
+        baseLoaded: report.baseLoaded,
+        level: report.risk,
+        matchCount: report.matches.length,
+        searchedAt: report.searchedAt,
+        source: report.source,
+        baseVersion: report.baseVersion,
+      };
+      return structuredClone(report);
+    },
+    async listTrademarkReports(userId, runId) {
+      if (!ownedRun(userId, runId)) return [];
+      const runNameIds = new Set([...names.values()].filter((n) => n.runId === runId).map((n) => n.id));
+      return [...trademarkReports.values()]
+        .filter((r) => runNameIds.has(r.nameOptionId))
+        .map((r) => structuredClone(r));
+    },
+    async getBrandDna(userId, projectId) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return null;
+      const dna = brandDnas.get(projectId);
+      return dna ? structuredClone(dna) : null;
+    },
+    async saveBrandDna(userId, projectId, dna) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return null;
+      brandDnas.set(projectId, structuredClone(dna));
+      p.updatedAt = now();
+      return structuredClone(dna);
+    },
     async deleteProject(userId, projectId) {
       const p = projects.get(projectId);
       if (!p || p.userId !== userId) return false;
       for (const r of [...runs.values()].filter((x) => x.projectId === projectId)) {
-        for (const n of [...names.values()].filter((x) => x.runId === r.id)) names.delete(n.id);
+        for (const n of [...names.values()].filter((x) => x.runId === r.id)) {
+          trademarkReports.delete(n.id);
+          names.delete(n.id);
+        }
         runs.delete(r.id);
       }
+      brandDnas.delete(projectId);
       projects.delete(projectId);
       return true;
     },

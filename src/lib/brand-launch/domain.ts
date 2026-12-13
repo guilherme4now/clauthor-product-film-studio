@@ -82,7 +82,7 @@ export const STEP_PHASE: Record<StepKey, number> = {
   names: 1,
   differentiation: 1,
   trademark: 2,
-  domains: 2,
+  domains: 3,
   dna: 2,
   identity: 3,
   mockups: 4,
@@ -91,7 +91,9 @@ export const STEP_PHASE: Record<StepKey, number> = {
 };
 
 /** Highest phase implemented in this build. Raise as phases ship. */
-export const IMPLEMENTED_PHASE = 1;
+export const IMPLEMENTED_PHASE = 2;
+
+export const STEPS_REQUIRING_APPROVED_NAME = new Set<StepKey>(['dna', 'identity', 'mockups', 'website', 'launch']);
 
 export type BrandStep = {
   key: StepKey;
@@ -125,15 +127,21 @@ export type RunStatus = 'queued' | 'running' | 'awaiting_approval' | 'completed'
 export function deriveRunStatus(steps: BrandStep[], hasApprovedName: boolean): RunStatus {
   if (steps.some((s) => s.status === 'failed')) return 'failed';
   if (steps.some((s) => s.status === 'processing')) return 'running';
-  const open = steps.filter((s) => s.status === 'pending');
-  if (open.length === 0) return hasApprovedName ? 'completed' : 'awaiting_approval';
+  const runnable = steps.filter(
+    (s) => s.status === 'pending' && (hasApprovedName || !STEPS_REQUIRING_APPROVED_NAME.has(s.key)),
+  );
+  if (runnable.length === 0) return hasApprovedName ? 'completed' : 'awaiting_approval';
   const started = steps.some((s) => s.status === 'completed');
   return started ? 'running' : 'queued';
 }
 
-/** Next step to run: the first failed (retry) or pending one. */
-export function nextRunnableStep(steps: BrandStep[]): BrandStep | undefined {
-  return steps.find((s) => s.status === 'failed') ?? steps.find((s) => s.status === 'pending');
+/** Next step to run: the first failed (retry) or pending one allowed by approval state. */
+export function nextRunnableStep(steps: BrandStep[], hasApprovedName = false): BrandStep | undefined {
+  const allowed = (s: BrandStep) => hasApprovedName || !STEPS_REQUIRING_APPROVED_NAME.has(s.key);
+  return (
+    steps.find((s) => s.status === 'failed' && allowed(s)) ??
+    steps.find((s) => s.status === 'pending' && allowed(s))
+  );
 }
 
 /* ───────────── Name options ───────────── */
@@ -172,8 +180,15 @@ export type BrandNameOption = {
   scores: { differentiation: number; memorability: number; segmentFit: number };
   linguisticRisks: string[];
   domainSuggestions: string[];
-  /** Filled by the Trademark Search Service in Phase 2. */
-  trademark: null | { level: TrademarkRisk; searchedAt: string; source: string };
+  /** Filled by the Trademark Search Service (Phase 2). */
+  trademark: null | {
+    baseLoaded: boolean;
+    level: TrademarkRisk | null;
+    matchCount: number;
+    searchedAt: string;
+    source: string;
+    baseVersion: string;
+  };
   favorite: boolean;
   hidden: boolean;
   approved: boolean;

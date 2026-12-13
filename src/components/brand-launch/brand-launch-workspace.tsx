@@ -38,6 +38,10 @@ import {
   regenerateNamesFn,
   updateNameOptionFn,
 } from '@/lib/brand-launch/brand-launch.functions';
+import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
+import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
+import { TrademarkTab, riskBadgeClass, riskText } from './trademark-tab';
+import { BrandDnaTab } from './brand-dna-tab';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -316,7 +320,7 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
             ))}
           </div>
           <p className="mt-2 text-xs text-white/50">
-            Nesta versão, a geração de nomes está ativa. Pesquisa INPI, domínios, identidade, mockups e site chegam nas próximas etapas e aparecem como “ainda não configurado”.
+            Nesta versão, estão ativas a geração de nomes, a análise preliminar no INPI (via importação de dados abertos oficiais) e o Brand DNA. Domínios, identidade visual, mockups e site chegam nas próximas etapas.
           </p>
         </fieldset>
         {error && (
@@ -344,15 +348,22 @@ function TextField({ id, label, value, onChange }: { id: string; label: string; 
 
 /* ───────────── Project view ───────────── */
 
-type Data = { run: BrandRun; project: BrandProject | null; names: BrandNameOption[] };
-const LATER_TABS = ['Análise INPI', 'DNA da marca', 'Identidade visual', 'Mockups', 'Site', 'Manual da marca', 'Histórico', 'Configurações'];
+type Data = {
+  run: BrandRun;
+  project: BrandProject | null;
+  names: BrandNameOption[];
+  trademarkReports: NameTrademarkReport[];
+  brandDna: BrandDNA | null;
+  inpiStatus: InpiDatasetStatus;
+};
+const LATER_TABS = ['Identidade visual', 'Mockups', 'Site', 'Manual da marca', 'Histórico', 'Configurações'];
 
 function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
   const get = useServerFn(getBrandRunFn);
   const exec = useServerFn(executeBrandRunFn);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'overview' | 'names'>('overview');
+  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna'>('overview');
   const executing = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -408,6 +419,7 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
 
   const approved = data.names.find((n) => n.approved);
   const active = data.run.status === 'queued' || data.run.status === 'running';
+  const approvedTm = approved?.trademark;
 
   return (
     <>
@@ -418,7 +430,14 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
       {(active || data.run.status === 'failed') && <Timeline run={data.run} onRetry={() => void start()} retrying={executing.current} />}
 
       <div role="tablist" aria-label="Seções da marca" className="mb-4 flex gap-1 overflow-x-auto pb-1">
-        {([['overview', 'Visão geral'], ['names', 'Nomes']] as const).map(([k, l]) => (
+        {(
+          [
+            ['overview', 'Visão geral'],
+            ['names', 'Nomes'],
+            ['trademark', 'Análise INPI'],
+            ['dna', 'DNA da marca'],
+          ] as const
+        ).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}
             className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-white/15 font-semibold' : 'text-white/65 hover:bg-white/10'}`}>
             {l}
@@ -436,13 +455,44 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
           <Info title="Nome escolhido" value={approved?.name ?? 'Ainda não escolhido'} hint={approved ? undefined : 'Abra a aba Nomes para escolher.'} />
           <Info title="Status do projeto" value={statusLabel(data.run.status)} />
           <Info title="Score geral" value={approved ? `${overallScore(approved.scores)}/100` : '—'} hint="Estimativa qualitativa da IA, não uma medição de mercado." />
-          <Info title="Risco preliminar no INPI" value="Ainda não consultado" hint="A pesquisa INPI não está configurada nesta versão." />
-          <Info title="Domínio" value="Ainda não verificado" />
-          <Info title="Site" value="Ainda não gerado" />
+          <Info
+            title="Risco preliminar no INPI"
+            value={approvedTm ? riskText(approvedTm.level, approvedTm.baseLoaded) : 'Ainda não consultado'}
+            hint={
+              approvedTm
+                ? `${approvedTm.source} · base ${approvedTm.baseVersion}`
+                : 'Importe a base oficial na aba Análise INPI.'
+            }
+          />
+          <Info
+            title="Brand DNA"
+            value={data.brandDna ? `Pronto (v${data.brandDna.version})` : 'Ainda não gerado'}
+            hint={data.brandDna ? data.brandDna.slogan || data.brandDna.archetype : 'Disponível na aba DNA da marca após aprovar o nome.'}
+          />
+          <Info title="Site" value="Ainda não gerado" hint="Chega na Fase 5." />
           <p className="text-xs text-white/50 sm:col-span-2">{TRADEMARK_DISCLAIMER}</p>
         </div>
       )}
       {tab === 'names' && <NamesTab data={data} refresh={refresh} onError={setError} />}
+      {tab === 'trademark' && (
+        <TrademarkTab
+          run={data.run}
+          names={data.names}
+          reports={data.trademarkReports ?? []}
+          inpiStatus={data.inpiStatus}
+          refresh={refresh}
+          onError={setError}
+        />
+      )}
+      {tab === 'dna' && (
+        <BrandDnaTab
+          run={data.run}
+          approvedName={approved}
+          dna={data.brandDna ?? null}
+          refresh={refresh}
+          onError={setError}
+        />
+      )}
     </>
   );
 }
@@ -602,7 +652,17 @@ function NamesTab({ data, refresh, onError }: { data: Data; refresh: () => Promi
             {n.domainSuggestions.length > 0 && (
               <p className="text-xs text-white/65"><strong className="text-white/80">Domínios sugeridos:</strong> {n.domainSuggestions.join(', ')} <span className="text-white/40">(disponibilidade não verificada)</span></p>
             )}
-            <p className="text-xs text-white/50"><strong className="text-white/70">INPI:</strong> ainda não consultado.</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-white/60">
+              <strong className="text-white/80">INPI:</strong>
+              {n.trademark ? (
+                <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${riskBadgeClass(n.trademark.level)}`}>
+                  {riskText(n.trademark.level, n.trademark.baseLoaded)}
+                  {n.trademark.baseLoaded && n.trademark.matchCount > 0 ? ` (${n.trademark.matchCount} similar(es))` : ''}
+                </span>
+              ) : (
+                <span className="text-white/50">ainda não consultado.</span>
+              )}
+            </div>
             <div className="mt-auto">
               {n.approved ? (
                 <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-300"><Check size={15} aria-hidden="true" /> Nome aprovado</span>

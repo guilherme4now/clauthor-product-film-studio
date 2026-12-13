@@ -8,9 +8,10 @@ Módulo novo, independente das demais soluções. Acesso: `/space?view=brand-lau
 | --- | --- |
 | Geração de posicionamento e nomes | **Real** (Lovable AI Gateway + failover existente, cota `brand_launch`) |
 | Pipeline retomável com status por etapa | **Real** (lógica); persistência **MOCK** (memória) |
-| Persistência | **MOCK em memória** (`repository.ts`). Perde dados ao reiniciar. Trocar por adaptador Supabase após o schema |
-| Pesquisa INPI, domínios, DNA | Fase 2 — não configurado (etapas aparecem como `skipped`) |
-| Identidade, mockups, site, API pública, webhooks | Fases 3–6 — não configurado |
+| Pesquisa preliminar INPI (`TrademarkSearchService`) | **Real** sobre arquivos oficiais importados (CSV de `dadosabertos.inpi.gov.br` ou XML da RPI). Sem scraping nem bypass de login/CAPTCHA. Enquanto nenhum arquivo for importado, exibe "Base INPI não importada" (nunca afirma baixo risco sem base). |
+| Brand DNA | **Real** (Lovable AI Gateway + failover, 20 campos estruturados gerados após aprovação do nome) |
+| Persistência | **MOCK em memória** (`repository.ts` e índice INPI em memória). Perde dados ao reiniciar. Trocar por adaptador Supabase após o schema |
+| Domínios, identidade visual, mockups, site, API pública, webhooks | Fases 3–6 — não configurado |
 | Cobrança/créditos | Usa a cota de IA existente; sem cobrança nova |
 
 ## Como ativar a persistência (você não precisa escrever SQL)
@@ -24,8 +25,8 @@ Depois disso, um adaptador Supabase implementando `BrandRepository` substitui o 
 ## Fases
 
 1. Banco/rotas/dashboard/projeto/nomes/aprovação — **implementada** (persistência pendente do schema)
-2. INPI (importação dos dados abertos), relatório, Brand DNA
-3. Identidade visual em SVG, exportação
+2. Pesquisa preliminar INPI (importação de dados abertos CSV/RPI XML), relatório de similaridade, Brand DNA — **implementada**
+3. Identidade visual em SVG, exportação — próxima fase
 4. Mockups determinísticos
 5. Site por blocos, preview, publicação
 6. API `/api/v1`, API keys, webhooks, OpenAPI
