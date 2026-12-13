@@ -409,6 +409,8 @@ export async function generateImageWithFailover(input: {
   referenceImageDataUrls?: string[];
   referenceImageLabels?: string[];
   aspectRatio?: ImageAspectRatio;
+  /** When true and Google AI Studio key is configured in Admin, uses strictly Google AI Studio (no silent downgrade to OpenAI/OpenRouter). */
+  strictGoogleNanoBanana?: boolean;
 }): Promise<FailoverImageResult> {
   let result = await generateImagePassOnce(input);
   for (let attempt = 0; attempt < 2 && !result.ok && result.code === 'rate_limited'; attempt++) {
@@ -797,19 +799,28 @@ async function generateImagePassOnce(input: {
   referenceImageDataUrls?: string[];
   referenceImageLabels?: string[];
   aspectRatio?: ImageAspectRatio;
+  strictGoogleNanoBanana?: boolean;
 }): Promise<FailoverImageResult> {
   const aspectRatio: ImageAspectRatio = input.aspectRatio ?? '4:5';
   const refs = (input.referenceImageDataUrls ?? []).filter((u) => u.startsWith('data:image/'));
   const refLabels = input.referenceImageLabels;
   const creds = await loadBackupAICredentials();
   const hasAnyBackup = Boolean(creds.googleGeminiKey || creds.openrouterKey || creds.openaiKey);
-  const order = resolveImageProviderOrder(creds);
+  const strictGoogle = Boolean(input.strictGoogleNanoBanana && creds.googleGeminiKey);
+  const order: ImageProviderSlot[] = strictGoogle
+    ? ['google_gemini_direct']
+    : resolveImageProviderOrder(creds);
   const state: ProviderAttemptState = {
     sawPaymentRequired: false,
     sawRateLimit: false,
     attemptedAny: false,
     lastError: '',
   };
+
+  if (strictGoogle) {
+    // Clear stale cooldown so an explicit Nano Banana request always attempts the configured Admin model
+    providerCooldownUntil.delete('google_gemini_image');
+  }
 
   for (const slot of order) {
     let hit: FailoverImageResult | null = null;
@@ -825,9 +836,8 @@ async function generateImagePassOnce(input: {
     if (hit) return hit;
   }
 
-  // Safety net: if every configured provider was skipped due to a stale cooldown,
-  // clear lovable_image cooldown and make one live attempt through the Lovable AI Gateway.
-  if (!state.attemptedAny) {
+  // Safety net: only when NOT in strict Google Nano Banana mode
+  if (!strictGoogle && !state.attemptedAny) {
     providerCooldownUntil.delete('lovable_image');
     const lastChance = await tryLovableImage(input.prompt, refs, refLabels, aspectRatio, false, state);
     if (lastChance) return lastChance;

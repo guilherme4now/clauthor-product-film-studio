@@ -984,3 +984,90 @@ export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
     };
   });
 
+const digitalArtSchema = z.object({
+  projectId: z.string().min(4).max(80),
+  format: z.enum(['instagram_post', 'stories', 'ad_banner', 'custom']),
+  instruction: z.string().trim().min(3).max(600),
+});
+
+/** Generates an on-demand digital art / campaign asset via unified Nano Banana anchored to the brand logo. */
+export const generateBrandDigitalArtFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => digitalArtSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const [dna, identity] = await Promise.all([
+      repo.getBrandDna(context.userId, data.projectId),
+      repo.getVisualIdentity(context.userId, data.projectId),
+    ]);
+    if (!dna) throw new Error('Brand DNA não encontrado.');
+
+    const { generateBrandArtWithNanoBanana } = await import('./nano-banana-assets.server');
+    const result = await generateBrandArtWithNanoBanana(dna, {
+      format: data.format,
+      instruction: data.instruction,
+      activeLogoUrl: identity?.aiLogoShowcaseUrl,
+      userId: context.userId,
+    });
+    if (!result.url) {
+      throw new Error(result.error || 'Não foi possível gerar a arte digital no Nano Banana.');
+    }
+
+    await repo.audit(context.userId, 'brand.digital_art.generated', data.projectId, {
+      format: data.format,
+      model: result.model,
+      provider: result.provider,
+    });
+
+    return {
+      url: result.url,
+      engine: result.engine ?? 'Nano Banana',
+      model: result.model,
+      provider: result.provider,
+      format: data.format,
+      instruction: data.instruction,
+      createdAt: new Date().toISOString(),
+    };
+  });
+
+const saveCanvasSchema = z.object({
+  projectId: z.string().min(4).max(80),
+  mockupId: z.string().max(80).optional(),
+  dataUrl: z.string().min(40).max(8_000_000),
+  label: z.string().max(120).optional(),
+});
+
+/** Persists a rendered PNG from the interactive Brand Canvas Editor to Supabase CDN and updates the target mockup. */
+export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => saveCanvasSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const dna = await repo.getBrandDna(context.userId, data.projectId);
+    const { persistBrandAssetImage } = await import('./asset-storage.server');
+    const cdnUrl = await persistBrandAssetImage(data.dataUrl, {
+      brandName: dna?.name || 'marca',
+      kind: `canvas-edit-${Date.now().toString(36)}`,
+    });
+
+    if (data.mockupId) {
+      const list = await repo.listMockups(context.userId, data.projectId);
+      const target = list.find((m) => m.id === data.mockupId);
+      if (target) {
+        await repo.updateMockup(context.userId, data.projectId, {
+          ...target,
+          aiImageUrl: cdnUrl,
+          generatedAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    await repo.audit(context.userId, 'brand.canvas.saved', data.projectId, {
+      mockupId: data.mockupId,
+      label: data.label,
+    });
+
+    return { url: cdnUrl };
+  });
+
+

@@ -37,7 +37,11 @@ import {
   type WebsiteProject,
   type WebsiteTheme,
 } from './website';
-import { enhanceMockupsWithNanoBanana, generateNanoBananaLogoShowcase } from './nano-banana-assets.server';
+import {
+  enhanceMockupsWithNanoBanana,
+  generateNanoBananaLogoProposals,
+  generateNanoBananaLogoShowcase,
+} from './nano-banana-assets.server';
 
 const now = () => new Date().toISOString();
 
@@ -176,25 +180,50 @@ export async function generateVisualIdentityForRun(
   await repo.updateStep(userId, runId, 'identity', { status: 'processing', startedAt: now(), error: undefined });
   try {
     const baseIdentity = generateVisualIdentity(dna, { symbolStyle, prevVersion: prev?.version ?? 0 });
-    const nanoRes = process.env.VITEST ? null : await generateNanoBananaLogoShowcase(dna);
-    const identity = nanoRes?.url
-      ? { ...baseIdentity, aiLogoShowcaseUrl: nanoRes.url, aiLogoEngine: nanoRes.engine }
-      : nanoRes?.error
-        ? { ...baseIdentity, aiLogoNotice: nanoRes.error }
-        : baseIdentity;
+    let identity: VisualIdentity = baseIdentity;
+
+    if (!process.env.VITEST) {
+      const { proposals, errors } = await generateNanoBananaLogoProposals(dna, {
+        startingVersion: (prev?.logoHistory?.length ?? 0) + 1,
+        userId,
+      });
+      if (proposals.length > 0) {
+        const primary = proposals[0]!;
+        const mergedHistory = [...(prev?.logoHistory ?? []), ...proposals].slice(-24);
+        identity = {
+          ...baseIdentity,
+          aiLogoShowcaseUrl: primary.imageUrl,
+          aiLogoEngine: primary.engine,
+          aiLogoNotice: errors.length > 0 ? errors[0] : undefined,
+          logoProposals: proposals,
+          activeLogoProposalId: primary.id,
+          logoHistory: mergedHistory,
+        };
+      } else {
+        const fallback = await generateNanoBananaLogoShowcase(dna, userId);
+        identity = fallback.url
+          ? { ...baseIdentity, aiLogoShowcaseUrl: fallback.url, aiLogoEngine: fallback.engine }
+          : { ...baseIdentity, aiLogoNotice: errors[0] || fallback.error };
+      }
+    }
+
     const saved = await repo.saveVisualIdentity(userId, run.projectId, identity);
     if (!saved) throw new Error('Não foi possível salvar a identidade visual.');
     await repo.updateStep(userId, runId, 'identity', {
       status: 'completed',
-      message: nanoRes?.url
-        ? `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG + ${nanoRes.engine ?? 'Nano Banana'}).`
-        : `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG).`,
+      message: saved.logoProposals?.length
+        ? `Identidade visual v${saved.version} gerada (${saved.logoProposals.length} propostas de logo via ${saved.aiLogoEngine ?? 'Nano Banana'} + 6 variações SVG).`
+        : saved.aiLogoShowcaseUrl
+          ? `Identidade visual v${saved.version} gerada (${saved.aiLogoEngine ?? 'Nano Banana'} + 6 variações SVG).`
+          : `Identidade visual v${saved.version} gerada (6 logos vetoriais SVG).`,
       finishedAt: now(),
     });
     await repo.audit(userId, 'brand.identity.generated', run.projectId, {
       version: saved.version,
       symbolStyle: saved.symbolStyle,
-      nanoBanana: Boolean(nanoRes?.url),
+      nanoBanana: Boolean(saved.aiLogoShowcaseUrl),
+      proposalsCount: saved.logoProposals?.length ?? 0,
+      engine: saved.aiLogoEngine,
     });
     return saved;
   } catch (e) {
@@ -220,13 +249,18 @@ export async function generateMockupsForRun(
   await repo.updateStep(userId, runId, 'mockups', { status: 'processing', startedAt: now(), error: undefined });
   try {
     const baseGallery = generateMockupGallery(dna, identity);
-    const gallery = process.env.VITEST ? baseGallery : await enhanceMockupsWithNanoBanana(dna, baseGallery);
+    const gallery = process.env.VITEST
+      ? baseGallery
+      : await enhanceMockupsWithNanoBanana(dna, baseGallery, {
+          activeLogoUrl: identity.aiLogoShowcaseUrl,
+          userId,
+        });
     const saved = await repo.saveMockups(userId, run.projectId, gallery);
     const aiCount = saved.filter((m) => Boolean(m.aiImageUrl)).length;
     await repo.updateStep(userId, runId, 'mockups', {
       status: 'completed',
       message: aiCount > 0
-        ? `${saved.length} mockups gerados (${aiCount} fotorrealistas via Nano Banana).`
+        ? `${saved.length} mockups gerados (${aiCount} fotorrealistas via Nano Banana ancorados na logo).`
         : `${saved.length} mockups gerados com a identidade visual.`,
       finishedAt: now(),
     });
@@ -254,17 +288,26 @@ export async function regenerateSingleMockupForRun(
   const target = list.find((m) => m.id === mockupId);
   if (!target) throw new Error('Mockup não encontrado.');
 
-  const regenerated = buildMockup(dna, identity, target.kind, {
+  const baseRegen = buildMockup(dna, identity, target.kind, {
     id: target.id,
     variant: target.variant + 1,
     inKit: target.inKit,
   });
+  const enhancedList = process.env.VITEST
+    ? [baseRegen]
+    : await enhanceMockupsWithNanoBanana(dna, [baseRegen], {
+        activeLogoUrl: identity.aiLogoShowcaseUrl,
+        kinds: [target.kind],
+        userId,
+      });
+  const regenerated = enhancedList[0] ?? baseRegen;
   const saved = await repo.updateMockup(userId, run.projectId, regenerated);
   if (!saved) throw new Error('Não foi possível atualizar o mockup.');
   await repo.audit(userId, 'brand.mockup.regenerated', run.projectId, {
     mockupId: saved.id,
     kind: saved.kind,
     variant: saved.variant,
+    nanoBanana: Boolean(saved.aiImageUrl),
   });
   return saved;
 }

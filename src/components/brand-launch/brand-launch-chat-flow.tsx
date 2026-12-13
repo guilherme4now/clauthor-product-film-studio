@@ -51,6 +51,7 @@ import {
   createBrandRunFn,
   editWebsiteChatFn,
   executeBrandRunFn,
+  generateBrandDigitalArtFn,
   generateBrandDnaFn,
   generateMockupsFn,
   generateVisualIdentityFn,
@@ -59,10 +60,12 @@ import {
   launchDirectBrandNameFn,
   listBrandProjectsFn,
   publishWebsiteFn,
+  regenerateMockupFn,
   regenerateNamesFn,
   updateWebsiteFn,
 } from '@/lib/brand-launch/brand-launch.functions';
 import { riskBadgeClass, riskText } from './trademark-tab';
+import { BrandCanvasEditor, type BrandCanvasEditorProps } from './brand-canvas-editor';
 import { BrandLaunchWorkspace } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 import { LogoStudioPanel } from './logo-studio-panel';
@@ -154,6 +157,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const genDna = useServerFn(generateBrandDnaFn);
   const genIdentity = useServerFn(generateVisualIdentityFn);
   const genMockups = useServerFn(generateMockupsFn);
+  const regenMockup = useServerFn(regenerateMockupFn);
+  const genDigitalArt = useServerFn(generateBrandDigitalArtFn);
   const genWebsite = useServerFn(generateWebsiteFn);
   const updateSite = useServerFn(updateWebsiteFn);
   const editSiteChat = useServerFn(editWebsiteChatFn);
@@ -170,6 +175,17 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [siteChatInput, setSiteChatInput] = useState('');
   const [siteEditBusy, setSiteEditBusy] = useState(false);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
+  const [studioCategory, setStudioCategory] = useState<
+    'marca' | 'identidade' | 'materiais' | 'artes' | 'mockups' | 'website'
+  >('marca');
+  const [artFormat, setArtFormat] = useState<'instagram_post' | 'stories' | 'ad_banner'>('instagram_post');
+  const [artPrompt, setArtPrompt] = useState('');
+  const [artBusy, setArtBusy] = useState(false);
+  const [regenMockupId, setRegenMockupId] = useState<string | null>(null);
+  const [digitalArts, setDigitalArts] = useState<
+    Array<{ url: string; format: string; instruction: string; engine: string; createdAt: string }>
+  >([]);
+  const [canvasTarget, setCanvasTarget] = useState<Omit<BrandCanvasEditorProps, 'open' | 'onClose'> | null>(null);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [data, setData] = useState<RunData | null>(null);
@@ -180,6 +196,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
+  const studioTopRef = useRef<HTMLDivElement>(null);
   const lastExternalPromptId = useRef(0);
 
   const loadHistory = useCallback(async () => {
@@ -204,9 +221,13 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     void loadHistory();
   }, [loadHistory]);
 
+  // Anchor cleanly at the TOP of the Brand Creation Center when a brand is ready — never jump to the bottom of the chat
+  const approvedIdForScroll = data?.names.find((n) => n.approved)?.id ?? null;
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [data?.names.length, data?.brandDna?.version, data?.visualIdentity?.version, data?.website?.version, busyLabel]);
+    if (approvedIdForScroll && !busyLabel) {
+      studioTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [approvedIdForScroll, busyLabel]);
 
   /** Builds DNA → 6 SVG Logos → 8 Mockups → Website for a given approved run in 1 continuous pass. */
   const buildAllAssetsForRun = useCallback(
@@ -902,32 +923,82 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
               </div>
             )}
 
-            {/* Step 2: Apple Keynote Bento Brand Studio */}
+            {/* Step 2: Sticky-Header Central de Criação (no long chat scrolling!) */}
             {data && approved && (
-              <div className="space-y-4">
-                {/* Sleek completion status bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[20px] bg-white/[0.035] px-4 py-3 ring-1 ring-white/[0.08]">
-                  <div className="flex items-center gap-2 text-[13.5px]">
-                    <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-hidden="true" />
-                    <span className="text-white/75">
-                      Marca <strong className="font-semibold text-white">{approved.name}</strong> pronta para lançar
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                    {(['Brand DNA', 'Logo', 'Mockups', 'Site'] as const).map((pill) => (
-                      <span
-                        key={pill}
-                        className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-0.5 text-white/70 ring-1 ring-white/[0.06]"
+              <div ref={studioTopRef} className="space-y-4">
+                {/* Sticky Project Header + 6 Category Navigation Pills */}
+                <div className="sticky top-0 z-20 space-y-2.5 rounded-[22px] bg-[#0B0B0F]/92 px-4 py-3 backdrop-blur-xl ring-1 ring-white/[0.1]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 text-[13.5px]">
+                      <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-hidden="true" />
+                      <strong className="font-semibold text-white">{data.brandDna?.name || approved.name}</strong>
+                      {data.visualIdentity?.aiLogoEngine && (
+                        <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[10px] font-medium text-emerald-200 ring-1 ring-emerald-400/25">
+                          {data.visualIdentity.aiLogoEngine}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {data.visualIdentity && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCanvasTarget({
+                              projectId: data.run.projectId,
+                              title: `Logo ${data.brandDna?.name || approved.name}`,
+                              brandName: data.brandDna?.name || approved.name,
+                              brandSlogan: data.brandDna?.slogan,
+                              brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
+                              brandLogoUrl: data.visualIdentity?.aiLogoShowcaseUrl || svgUri(data.visualIdentity!.logos.primary.svg),
+                              initialBackgroundColor: data.brandDna?.colorPalette[0]?.hex || '#111114',
+                              aspectRatio: '1:1',
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90"
+                        >
+                          <Sparkles size={11} /> Editor Visual
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setAdvancedMode(true)}
+                        className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-3 py-1 text-[11px] font-medium text-white/80 ring-1 ring-white/[0.1] hover:bg-white/[0.12] hover:text-white"
                       >
-                        <Check size={10} strokeWidth={2.2} className="text-emerald-400" aria-hidden="true" />
-                        {pill}
-                      </span>
+                        Painel Completo
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 6 Organized Creation Center Categories */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['marca', 'Marca & Logos'],
+                        ['identidade', 'Identidade Visual'],
+                        ['materiais', 'Materiais Gráficos'],
+                        ['artes', 'Artes Digitais'],
+                        ['mockups', `Mockups (${data.mockups.length})`],
+                        ['website', 'Website'],
+                      ] as const
+                    ).map(([cat, label]) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setStudioCategory(cat)}
+                        className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition ${
+                          studioCategory === cat
+                            ? 'bg-white text-[#0A0A0C] font-semibold'
+                            : 'bg-white/[0.05] text-white/70 ring-1 ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Bento Card 1: Visual Identity, Nano Banana 3D & Tactile Palette */}
-                {data.visualIdentity && data.brandDna && (
+                {/* CATEGORY 1: MARCA & LOGOS (Nano Banana 3 proposals, refinement, versions & system sync) */}
+                {studioCategory === 'marca' && data.visualIdentity && data.brandDna && (
                   <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
@@ -1048,53 +1119,317 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   </div>
                 )}
 
-                {/* Bento Card 2: Photorealistic Nano Banana + Vector Mockups */}
-                {data.mockups.length > 0 && (
+                {/* CATEGORY 2: IDENTIDADE VISUAL (6 Logo Variants + Palette + DNA) */}
+                {studioCategory === 'identidade' && data.visualIdentity && data.brandDna && (
+                  <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
+                    <div>
+                      <p className="text-[11px] font-medium tracking-wide text-white/45">Sistema Completo de Identidade</p>
+                      <h3 className="text-[16px] font-semibold text-white">
+                        6 Variações Vetoriais + Brand DNA de {data.brandDna.name}
+                      </h3>
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      {Object.values(data.visualIdentity.logos).map((logo) => (
+                        <div
+                          key={logo.key}
+                          className="flex flex-col justify-between rounded-[18px] bg-black/30 p-3 ring-1 ring-white/[0.08]"
+                        >
+                          <div
+                            className={`flex h-28 items-center justify-center rounded-xl p-3 ${
+                              logo.recommendedBg === 'dark' ? 'bg-[#0E0E12]' : 'bg-white'
+                            }`}
+                          >
+                            <img src={svgUri(logo.svg)} alt={logo.label} className="max-h-full max-w-full object-contain" />
+                          </div>
+                          <div className="mt-2.5 flex items-center justify-between gap-2">
+                            <span className="text-xs font-medium text-white/85">{logo.label}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadFile(
+                                  logo.svg,
+                                  `${data.brandDna!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${logo.key}.svg`,
+                                  'image/svg+xml;charset=utf-8',
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1 text-[10.5px] text-white/80 hover:bg-white/15"
+                            >
+                              <Download size={10} /> SVG
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-[18px] bg-black/30 p-4 ring-1 ring-white/[0.07]">
+                        <strong className="block text-xs font-semibold text-white">Posicionamento &amp; Manifesto</strong>
+                        <p className="mt-1.5 text-xs leading-relaxed text-white/65">{data.brandDna.positioning}</p>
+                        {data.brandDna.manifesto && (
+                          <p className="mt-2 text-[11.5px] italic text-white/50">"{data.brandDna.manifesto}"</p>
+                        )}
+                      </div>
+                      <div className="rounded-[18px] bg-black/30 p-4 ring-1 ring-white/[0.07]">
+                        <strong className="block text-xs font-semibold text-white">Paleta Institucional</strong>
+                        <div className="mt-2.5 grid grid-cols-2 gap-2">
+                          {data.brandDna.colorPalette.map((c) => (
+                            <div key={c.hex} className="flex items-center gap-2 rounded-xl bg-white/[0.04] p-2">
+                              <span className="h-6 w-6 shrink-0 rounded-lg ring-1 ring-white/20" style={{ background: c.hex }} />
+                              <div className="min-w-0">
+                                <span className="block truncate text-[11px] font-medium text-white">{c.name}</span>
+                                <code className="text-[10px] text-white/50">{c.hex}</code>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* CATEGORY 3 & 5: MATERIAIS GRÁFICOS & MOCKUPS EDITÁVEIS */}
+                {(studioCategory === 'materiais' || studioCategory === 'mockups') && data.mockups.length > 0 && (
                   <div className="space-y-3 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-[11px] font-medium tracking-wide text-white/45">Aplicações Reais</p>
+                        <p className="text-[11px] font-medium tracking-wide text-white/45">
+                          {studioCategory === 'materiais'
+                            ? 'Cartão, Fachada, Embalagem, Sacola & Uniforme'
+                            : 'Todas as Aplicações da Marca'}
+                        </p>
                         <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-white">
-                          Mockups ({data.mockups.length})
+                          {studioCategory === 'materiais' ? 'Materiais Gráficos Editáveis' : `Mockups Editáveis (${data.mockups.length})`}
                         </h3>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setAdvancedMode(true)}
-                        className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-3 py-1 text-xs font-medium text-white/75 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
-                      >
-                        Ver galeria
-                        <ChevronRight size={13} strokeWidth={1.7} aria-hidden="true" />
-                      </button>
+                      <span className="text-[11px] text-white/45">
+                        Clique em “Editar no Canvas” para mover, redimensionar, editar textos e exportar
+                      </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                      {[...data.mockups]
-                        .sort((a, b) => Number(Boolean(b.aiImageUrl)) - Number(Boolean(a.aiImageUrl)))
-                        .slice(0, 4)
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {data.mockups
+                        .filter((m) =>
+                          studioCategory === 'materiais'
+                            ? ['business_card', 'storefront', 'packaging', 'totebag', 'tshirt'].includes(m.kind)
+                            : true,
+                        )
                         .map((m) => (
                           <div
                             key={m.id}
-                            className="group relative overflow-hidden rounded-[16px] bg-black/35 ring-1 ring-white/[0.08]"
+                            className="group flex flex-col justify-between overflow-hidden rounded-[18px] bg-black/35 ring-1 ring-white/[0.08]"
                           >
-                            {m.aiImageUrl && (
-                              <span className="absolute left-2 top-2 z-10 rounded-full bg-black/60 px-2 py-0.5 text-[9.5px] font-medium text-white/90 backdrop-blur-md">
-                                Nano Banana
-                              </span>
-                            )}
-                            <img
-                              src={m.aiImageUrl ?? svgUri(m.svg)}
-                              alt={m.label}
-                              className="aspect-[3/2] w-full object-cover transition duration-300 group-hover:scale-105"
-                            />
-                            <p className="truncate px-2.5 py-2 text-[11px] font-medium text-white/70">{m.label}</p>
+                            <div className="relative overflow-hidden">
+                              {m.aiImageUrl && (
+                                <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
+                                  Nano Banana
+                                </span>
+                              )}
+                              <img
+                                src={m.aiImageUrl ?? svgUri(m.svg)}
+                                alt={m.label}
+                                className="aspect-[3/2] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                              />
+                            </div>
+                            <div className="space-y-2 p-3">
+                              <strong className="block text-xs font-semibold text-white">{m.label}</strong>
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCanvasTarget({
+                                      projectId: data.run.projectId,
+                                      mockupId: m.id,
+                                      title: m.label,
+                                      brandName: data.brandDna?.name || approved.name,
+                                      brandSlogan: data.brandDna?.slogan,
+                                      brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
+                                      brandLogoUrl: data.visualIdentity?.aiLogoShowcaseUrl || (data.visualIdentity ? svgUri(data.visualIdentity.logos.icon.svg) : undefined),
+                                      initialBackgroundUrl: m.aiImageUrl || svgUri(m.svg),
+                                      aspectRatio: m.kind === 'instagram_post' ? '1:1' : '3:2',
+                                      onSaved: (newUrl) => {
+                                        setData((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                mockups: prev.mockups.map((item) =>
+                                                  item.id === m.id ? { ...item, aiImageUrl: newUrl } : item,
+                                                ),
+                                              }
+                                            : prev,
+                                        );
+                                      },
+                                    })
+                                  }
+                                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90"
+                                >
+                                  Editar no Canvas
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={regenMockupId === m.id}
+                                  onClick={async () => {
+                                    if (!runId) return;
+                                    setRegenMockupId(m.id);
+                                    try {
+                                      const updated = await regenMockup({ data: { runId, mockupId: m.id } });
+                                      setData((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              mockups: prev.mockups.map((item) =>
+                                                item.id === m.id ? updated : item,
+                                              ),
+                                            }
+                                          : prev,
+                                      );
+                                    } catch (err) {
+                                      setError(err instanceof Error ? err.message : 'Erro ao regenerar mockup.');
+                                    } finally {
+                                      setRegenMockupId(null);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1.5 text-[11px] text-white/80 ring-1 ring-white/10 hover:bg-white/15 disabled:opacity-45"
+                                >
+                                  {regenMockupId === m.id ? (
+                                    <Loader2 size={11} className="animate-spin" />
+                                  ) : (
+                                    <RefreshCw size={11} />
+                                  )}
+                                  IA
+                                </button>
+                              </div>
+                            </div>
                           </div>
                         ))}
                     </div>
                   </div>
                 )}
 
-                {/* Bento Card 3: macOS Safari-style Live Website Studio */}
-                {data.website && (
+                {/* CATEGORY 4: ARTES DIGITAIS (Instagram, Stories, Anúncios via Nano Banana) */}
+                {studioCategory === 'artes' && data.brandDna && (
+                  <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
+                    <div>
+                      <p className="text-[11px] font-medium tracking-wide text-white/45">
+                        Artes Digitais &amp; Campanhas · Nano Banana
+                      </p>
+                      <h3 className="text-[15px] font-semibold text-white">
+                        Gere artes para Instagram, Stories e Anúncios com a identidade de {data.brandDna.name}
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ['instagram_post', 'Post Instagram (1:1)'],
+                          ['stories', 'Stories / Reels (9:16)'],
+                          ['ad_banner', 'Anúncio / Banner (16:9)'],
+                        ] as const
+                      ).map(([fmt, lbl]) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => setArtFormat(fmt)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                            artFormat === fmt
+                              ? 'bg-white text-[#0A0A0C] font-semibold'
+                              : 'bg-white/[0.05] text-white/70 ring-1 ring-white/[0.08] hover:bg-white/[0.1]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (artPrompt.trim().length < 3 || artBusy) return;
+                        setArtBusy(true);
+                        setError('');
+                        try {
+                          const res = await genDigitalArt({
+                            data: {
+                              projectId: data.run.projectId,
+                              format: artFormat,
+                              instruction: artPrompt.trim(),
+                            },
+                          });
+                          setDigitalArts((prev) => [res, ...prev]);
+                          setArtPrompt('');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Erro ao gerar arte digital.');
+                        } finally {
+                          setArtBusy(false);
+                        }
+                      }}
+                      className="flex flex-wrap gap-2"
+                    >
+                      <input
+                        value={artPrompt}
+                        onChange={(e) => setArtPrompt(e.target.value)}
+                        placeholder='Ex.: "Arte de lançamento sofisticada destacando qualidade premium e exclusividade"'
+                        className="min-w-[220px] flex-1 rounded-full bg-white/[0.05] px-4 py-2 text-xs text-white placeholder:text-white/35 ring-1 ring-white/[0.1] focus:outline-none focus:ring-white/30"
+                      />
+                      <button
+                        type="submit"
+                        disabled={artBusy || artPrompt.trim().length < 3}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
+                      >
+                        {artBusy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                        {artBusy ? 'Gerando arte…' : 'Gerar arte com Nano Banana'}
+                      </button>
+                    </form>
+
+                    {digitalArts.length > 0 && (
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {digitalArts.map((art, i) => (
+                          <div
+                            key={`${art.createdAt}-${i}`}
+                            className="overflow-hidden rounded-[18px] bg-black/35 ring-1 ring-white/[0.08]"
+                          >
+                            <img src={art.url} alt={art.instruction} className="aspect-square w-full object-cover" />
+                            <div className="space-y-2 p-3">
+                              <span className="inline-block rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] text-white/75">
+                                {art.engine}
+                              </span>
+                              <p className="line-clamp-2 text-[11px] text-white/65">{art.instruction}</p>
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCanvasTarget({
+                                      projectId: data.run.projectId,
+                                      title: `Arte ${art.format}`,
+                                      brandName: data.brandDna?.name || approved.name,
+                                      brandSlogan: data.brandDna?.slogan,
+                                      brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
+                                      brandLogoUrl: data.visualIdentity?.aiLogoShowcaseUrl,
+                                      initialBackgroundUrl: art.url,
+                                      aspectRatio: art.format === 'stories' ? '9:16' : art.format === 'ad_banner' ? '16:9' : '1:1',
+                                    })
+                                  }
+                                  className="inline-flex flex-1 items-center justify-center rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0A0A0C]"
+                                >
+                                  Editar no Canvas
+                                </button>
+                                <a
+                                  href={art.url}
+                                  download={`${data.brandDna?.name.toLowerCase().replace(/\s+/g, '-')}-arte-${i + 1}.png`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15"
+                                >
+                                  <Download size={12} />
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* CATEGORY 6: WEBSITE (macOS Safari-style Live Website Studio) */}
+                {studioCategory === 'website' && data.website && (
                   <div className="overflow-hidden rounded-[24px] bg-white/[0.03] ring-1 ring-white/[0.1]">
                     {/* Safari window chrome */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-black/35 px-4 py-2.5 backdrop-blur-md">
@@ -1318,6 +1653,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   brandName={data.brandDna?.name || approved.name}
                   subdomain={data.website?.subdomain}
                 />
+
+                {canvasTarget && (
+                  <BrandCanvasEditor
+                    open={Boolean(canvasTarget)}
+                    onClose={() => setCanvasTarget(null)}
+                    {...canvasTarget}
+                  />
+                )}
 
                 {/* Subtle legal disclaimer */}
                 <p className="text-[11px] leading-relaxed text-white/40">
