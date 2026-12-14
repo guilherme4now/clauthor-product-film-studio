@@ -177,9 +177,12 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     expect(attrBox.textContent).toContain('Massively by HTML5 UP');
     expect(attrBox.textContent).toContain('CC BY 3.0');
 
-    // Live preview link for HTML5 UP template
-    const previewLink = screen.getByTestId('preview-link-html5up-massively') as HTMLAnchorElement;
-    expect(previewLink.href).toBe('https://html5up.net/massively');
+    // Live preview button opens interactive site preview modal inside Clauthor
+    fireEvent.click(screen.getByTestId('preview-link-html5up-massively'));
+    expect(screen.getByRole('dialog', { name: /Prévia ao vivo do modelo Massively/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Fechar prévia/i }));
+    // MIT license label is hidden from cards
+    expect(screen.queryByText(/Licença MIT/i)).toBeNull();
 
     // Search narrows further to Massively
     fireEvent.change(screen.getByTestId('templates-search-input'), {
@@ -244,8 +247,14 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
       />,
     );
 
-    expect(screen.getByText(/Templates recomendados para Bistrô Bellini/i)).toBeTruthy();
+    expect(screen.getByText(/Modelos de site recomendados para Bistrô Bellini/i)).toBeTruthy();
     expect(screen.getByTestId('brand-template-card-colorlib-tavola')).toBeTruthy();
+    expect(screen.queryByText(/Licença MIT/i)).toBeNull();
+
+    // Open live preview right inside Brand Launch
+    fireEvent.click(screen.getByTestId('brand-template-preview-colorlib-tavola'));
+    expect(screen.getByRole('dialog', { name: /Prévia ao vivo do modelo Tavola/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Fechar prévia/i }));
 
     // Download directly from Brand Launch
     fireEvent.click(screen.getByTestId('brand-template-download-colorlib-tavola'));

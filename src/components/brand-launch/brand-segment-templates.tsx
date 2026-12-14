@@ -5,12 +5,14 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   Filter,
-  Globe,
   Loader2,
-  Scale,
+  Monitor,
   Search,
+  Smartphone,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
   TEMPLATES_CATALOG,
@@ -22,20 +24,13 @@ import {
   type TemplateCatalogItem,
 } from '@/lib/templates/templates-catalog';
 import { getTemplateDownloadUrl } from '@/lib/templates/templates-catalog.functions';
+import {
+  buildTemplateLivePreviewHtml,
+  mapTemplateToWebsiteTheme,
+} from '@/lib/templates/template-live-preview';
 import type { WebsiteTheme } from '@/lib/brand-launch/website';
 
-export function mapTemplateToWebsiteTheme(item: TemplateCatalogItem): WebsiteTheme {
-  const haystack = `${item.segment} ${item.name} ${item.description} ${(item.tags ?? []).join(' ')}`.toLowerCase();
-  if (/restaurante|hamburgu|grill|burger|food|café|gastronomia|pizza|lanchonete/.test(haystack)) return 'burger_grill';
-  if (/pet|veterin|cachorro|gato|animal/.test(haystack)) return 'pet_care';
-  if (/barbear|barber|masculin|salon|estética masculina/.test(haystack)) return 'barber_club';
-  if (/saúde|clínica|clinic|médic|odonto|health|hospital|terapia|bem-estar/.test(haystack)) return 'clinic_clean';
-  if (/tech|saas|software|startup|app|ia|ai|dev|agência digital|dashboard/.test(haystack)) return 'tech_bento';
-  if (/luxo|luxury|joia|imobili|arquitet|hotel|resort|premium|dark|black/.test(haystack)) return 'dark_luxury';
-  if (/artesanal|artesanato|padaria|confeitaria|orgânic|flor|decoração|cafeteria/.test(haystack)) return 'artisan_warm';
-  if (/moda|fashion|editorial|portfólio|portfolio|fotografia|revista|blog|estúdio/.test(haystack)) return 'editorial';
-  return 'modern_bold';
-}
+export { mapTemplateToWebsiteTheme };
 
 function triggerDownload(url: string, filename: string): void {
   const a = document.createElement('a');
@@ -80,6 +75,8 @@ export function BrandSegmentTemplatesSection({
     Record<string, { type: 'ok' | 'error'; message: string }>
   >({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [previewItem, setPreviewItem] = useState<TemplateCatalogItem | null>(null);
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
 
   const visibleTemplates = useMemo(() => {
     if (viewMode === 'recommended' && !query.trim() && selectedSegment === 'all') {
@@ -90,6 +87,11 @@ export function BrandSegmentTemplatesSection({
       segment: selectedSegment,
     });
   }, [viewMode, query, selectedSegment, recommendation.templates]);
+
+  const previewHtml = useMemo(() => {
+    if (!previewItem) return '';
+    return buildTemplateLivePreviewHtml(previewItem, brandName);
+  }, [previewItem, brandName]);
 
   const handleDownload = async (item: TemplateCatalogItem) => {
     if (downloadingId) return;
@@ -154,12 +156,12 @@ export function BrandSegmentTemplatesSection({
           </div>
           <h4 className="mt-1 text-sm font-semibold text-white sm:text-base">
             {brandName
-              ? `Templates recomendados para ${brandName}`
-              : 'Templates de sites recomendados para sua marca'}
+              ? `Modelos de site recomendados para ${brandName}`
+              : 'Modelos de site recomendados para sua marca'}
           </h4>
           <p className="mt-0.5 text-xs text-white/60">
             {recommendation.isFallback
-              ? 'Modelos versáteis prontos para baixar (.ZIP) e publicar. Use o filtro abaixo para escolher qualquer segmento.'
+              ? 'Clique em "Ver site ao vivo" para visualizar qualquer modelo ou aplique direto na sua marca.'
               : `Selecionados automaticamente para: ${recommendation.matchedSegments.join(' · ')}.`}
           </p>
         </div>
@@ -224,7 +226,7 @@ export function BrandSegmentTemplatesSection({
                 setQuery(e.target.value);
                 setViewMode('all');
               }}
-              placeholder="Buscar por segmento, nome ou licença…"
+              placeholder="Buscar por segmento ou nome do modelo…"
               data-testid="brand-templates-search"
               className="w-full rounded-xl border border-white/12 bg-black/40 py-2 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:border-white/35 focus:outline-none"
             />
@@ -260,7 +262,7 @@ export function BrandSegmentTemplatesSection({
       {/* Template Cards */}
       {visibleTemplates.length === 0 ? (
         <div className="mt-4 rounded-xl border border-white/10 bg-black/25 p-5 text-center text-xs text-white/65">
-          Nenhum template encontrado para essa busca.
+          Nenhum modelo encontrado para essa busca.
         </div>
       ) : (
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -279,81 +281,56 @@ export function BrandSegmentTemplatesSection({
                   <span className="rounded-full border border-white/12 bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-white/80">
                     {item.category}
                   </span>
-                  <span
-                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                      item.attribution_required
-                        ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
-                        : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
-                    }`}
-                  >
-                    {item.provider}
+                  <span className="text-[10px] text-white/45">
+                    {formatArchiveSize(item.archive_size_bytes)} · {item.files_in_archive} arquivos
                   </span>
                 </div>
 
                 <h5 className="mt-2.5 text-sm font-semibold text-white">{item.name}</h5>
                 <p className="mt-1 text-xs leading-relaxed text-white/65">{item.description_pt_br}</p>
 
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-white/50">
-                  <span>
-                    {formatArchiveSize(item.archive_size_bytes)} · {item.files_in_archive} arquivos
-                  </span>
-                  <a
-                    href={item.preview_url || item.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-white/85 underline-offset-2 hover:underline"
+                {/* Mandatory HTML5 UP attribution notice ONLY when legally required (no MIT labels) */}
+                {attribution && (
+                  <div
+                    data-testid={`brand-template-attribution-${item.collection_id}`}
+                    className="mt-2.5 rounded-md border border-amber-400/35 bg-amber-950/35 p-2 text-[10px] text-amber-100"
                   >
-                    <Globe size={11} aria-hidden="true" />
-                    {item.preview_url ? 'Prévia ao vivo' : 'Ver prévia/fonte'}
-                    <ExternalLink size={10} aria-hidden="true" />
-                  </a>
-                </div>
-
-                {/* License & mandatory HTML5 UP attribution */}
-                <div className="mt-2.5 rounded-lg border border-white/10 bg-white/[0.03] p-2 text-[10.5px] text-white/65">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1 font-medium text-white/85">
-                      <Scale size={11} aria-hidden="true" />
-                      {item.provider === 'HTML5 UP' ? 'CC BY 3.0' : 'Licença MIT'}
-                    </span>
-                    <a
-                      href={item.license_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[10px] text-white/70 underline underline-offset-2 hover:text-white"
-                    >
-                      Licença
-                    </a>
-                  </div>
-                  {attribution && (
-                    <div
-                      data-testid={`brand-template-attribution-${item.collection_id}`}
-                      className="mt-1.5 rounded-md border border-amber-400/35 bg-amber-950/35 p-1.5 text-[10px] text-amber-100"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <strong className="text-amber-200">Atribuição obrigatória</strong>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyAttribution(item)}
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-amber-100 hover:bg-amber-400/20"
-                        >
-                          {copiedId === item.collection_id ? (
-                            <>
-                              <Check size={9} /> Copiado
-                            </>
-                          ) : (
-                            <>
-                              <Copy size={9} /> Copiar
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <p className="mt-0.5 leading-snug">{attribution}</p>
+                    <div className="flex items-center justify-between gap-1">
+                      <strong className="text-amber-200">Crédito obrigatório (HTML5 UP)</strong>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAttribution(item)}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-amber-100 hover:bg-amber-400/20"
+                      >
+                        {copiedId === item.collection_id ? (
+                          <>
+                            <Check size={9} /> Copiado
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={9} /> Copiar
+                          </>
+                        )}
+                      </button>
                     </div>
-                  )}
-                </div>
+                    <p className="mt-0.5 leading-snug">{attribution}</p>
+                  </div>
+                )}
 
                 <div className="mt-auto space-y-2 pt-3">
+                  <button
+                    type="button"
+                    data-testid={`brand-template-preview-${item.collection_id}`}
+                    onClick={() => {
+                      setPreviewDevice('desktop');
+                      setPreviewItem(item);
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-[11.5px] font-semibold text-white transition hover:bg-white/[0.12]"
+                  >
+                    <Eye size={12} />
+                    Ver site ao vivo
+                  </button>
+
                   {onApplyTemplate && (
                     <button
                       type="button"
@@ -369,21 +346,22 @@ export function BrandSegmentTemplatesSection({
                       {applyingTemplateId === item.collection_id ? (
                         <>
                           <Loader2 size={12} className="animate-spin" />
-                          Aplicando no preview…
+                          Aplicando no seu site…
                         </>
                       ) : appliedTemplateId === item.collection_id ? (
                         <>
                           <Check size={12} />
-                          Aplicado no meu site
+                          Usando no meu site
                         </>
                       ) : (
                         <>
                           <Sparkles size={12} />
-                          Testar no meu site
+                          Usar este site
                         </>
                       )}
                     </button>
                   )}
+
                   <button
                     type="button"
                     disabled={isBusy}
@@ -403,6 +381,7 @@ export function BrandSegmentTemplatesSection({
                       </>
                     )}
                   </button>
+
                   {fb && (
                     <p
                       role={fb.type === 'error' ? 'alert' : 'status'}
@@ -419,6 +398,91 @@ export function BrandSegmentTemplatesSection({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* Interactive Live Site Preview Modal */}
+      {previewItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Prévia ao vivo do modelo ${previewItem.name}`}
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6"
+        >
+          <div className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b0c10] shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/60 px-4 py-3">
+              <div>
+                <h5 className="text-sm font-semibold text-white">
+                  {previewItem.name} · <span className="text-white/60">{previewItem.category}</span>
+                </h5>
+                <p className="text-[11px] text-white/55">{previewItem.description_pt_br}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-full bg-white/[0.08] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('desktop')}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                      previewDevice === 'desktop' ? 'bg-white text-black' : 'text-white/70'
+                    }`}
+                  >
+                    <Monitor size={12} /> Desktop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('mobile')}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                      previewDevice === 'mobile' ? 'bg-white text-black' : 'text-white/70'
+                    }`}
+                  >
+                    <Smartphone size={12} /> Celular
+                  </button>
+                </div>
+
+                {onApplyTemplate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = previewItem;
+                      setPreviewItem(null);
+                      void onApplyTemplate(target, mapTemplateToWebsiteTheme(target));
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#dc3b40]"
+                  >
+                    <Sparkles size={12} /> Usar este site
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void handleDownload(previewItem)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-white/90"
+                >
+                  <Download size={12} /> Baixar .ZIP
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPreviewItem(null)}
+                  aria-label="Fechar prévia"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-[#06070a] p-3">
+              <iframe
+                title={`Site ao vivo ${previewItem.name}`}
+                srcDoc={previewHtml}
+                sandbox="allow-scripts"
+                className={`h-full rounded-xl bg-white ring-1 ring-white/15 transition-all ${
+                  previewDevice === 'mobile' ? 'w-[375px]' : 'w-full'
+                }`}
+              />
+            </div>
+          </div>
         </div>
       )}
     </section>

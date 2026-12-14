@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
-  AlertTriangle,
   Check,
   Copy,
   Download,
   ExternalLink,
+  Eye,
   FileArchive,
   Filter,
   Globe,
-  Info,
   Layers,
   LoaderCircle,
+  Monitor,
   Scale,
   Search,
+  Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import {
   type TemplateCatalogItem,
 } from '@/lib/templates/templates-catalog';
 import { getTemplateDownloadUrl } from '@/lib/templates/templates-catalog.functions';
+import { buildTemplateLivePreviewHtml } from '@/lib/templates/template-live-preview';
 
 function triggerSignedDownload(url: string, filename: string): void {
   const anchor = document.createElement('a');
@@ -53,7 +55,13 @@ export function TemplatesCatalogPage() {
     Record<string, { type: 'ok' | 'error'; message: string }>
   >({});
   const [copiedAttrId, setCopiedAttrId] = useState<string | null>(null);
-  const [expandedNotesId, setExpandedNotesId] = useState<string | null>(null);
+  const [previewItem, setPreviewItem] = useState<TemplateCatalogItem | null>(null);
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
+
+  const previewHtml = useMemo(() => {
+    if (!previewItem) return '';
+    return buildTemplateLivePreviewHtml(previewItem);
+  }, [previewItem]);
 
   const segments = useMemo(() => getTemplateSegments(TEMPLATES_CATALOG), []);
   const providers = useMemo(() => getTemplateProviders(TEMPLATES_CATALOG), []);
@@ -345,7 +353,6 @@ export function TemplatesCatalogPage() {
               const isDownloading = downloadingId === item.collection_id;
               const feedback = downloadFeedback[item.collection_id];
               const attributionText = getEffectiveAttributionText(item);
-              const isNotesOpen = expandedNotesId === item.collection_id;
 
               return (
                 <article
@@ -359,14 +366,8 @@ export function TemplatesCatalogPage() {
                       <span className="inline-flex rounded-full border border-white/15 bg-black/50 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200">
                         {item.category}
                       </span>
-                      <span
-                        className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${
-                          item.attribution_required
-                            ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
-                            : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
-                        }`}
-                      >
-                        {item.provider}
+                      <span className="text-[11px] text-zinc-400">
+                        {formatArchiveSize(item.archive_size_bytes)} · {item.files_in_archive} arquivos
                       </span>
                     </div>
 
@@ -375,35 +376,20 @@ export function TemplatesCatalogPage() {
                         <h2 className="font-[family-name:var(--font-sora)] text-lg font-semibold text-white">
                           {item.name}
                         </h2>
-                        <p className="mt-0.5 text-[11px] text-zinc-400">
-                          {formatArchiveSize(item.archive_size_bytes)} · {item.files_in_archive} arquivos
-                        </p>
                       </div>
 
-                      {item.preview_url ? (
-                        <a
-                          href={item.preview_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          data-testid={`preview-link-${item.collection_id}`}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-white/20"
-                        >
-                          <Globe size={12} aria-hidden="true" />
-                          Prévia ao vivo
-                          <ExternalLink size={11} aria-hidden="true" />
-                        </a>
-                      ) : (
-                        <a
-                          href={item.source_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          data-testid={`source-preview-link-${item.collection_id}`}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-white/10"
-                        >
-                          Ver prévia/fonte
-                          <ExternalLink size={11} aria-hidden="true" />
-                        </a>
-                      )}
+                      <button
+                        type="button"
+                        data-testid={`preview-link-${item.collection_id}`}
+                        onClick={() => {
+                          setPreviewDevice('desktop');
+                          setPreviewItem(item);
+                        }}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-white/20"
+                      >
+                        <Eye size={12} aria-hidden="true" />
+                        Ver site ao vivo
+                      </button>
                     </div>
                   </div>
 
@@ -411,108 +397,57 @@ export function TemplatesCatalogPage() {
                   <div className="flex flex-1 flex-col gap-3 p-4">
                     <p className="text-sm leading-relaxed text-zinc-300">{item.description_pt_br}</p>
 
-                    <div className="text-[11px] text-zinc-400">
-                      <span className="font-medium text-zinc-300">Tecnologia:</span> {item.technology}
-                    </div>
-
-                    {item.technical_warning && (
-                      <div className="flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-500/[0.07] p-2.5 text-[11px] text-amber-100/90">
-                        <AlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-300" aria-hidden="true" />
-                        <span>{item.technical_warning}</span>
+                    {/* Mandatory HTML5 UP Attribution Block ONLY when legally required (no MIT box) */}
+                    {attributionText && (
+                      <div
+                        data-testid={`attribution-notice-${item.collection_id}`}
+                        className="rounded-lg border border-amber-400/40 bg-amber-950/40 p-2.5 text-[11px] text-amber-100"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="font-semibold text-amber-200">
+                            Atribuição obrigatória ({item.provider})
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAttribution(item)}
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-300/35 bg-amber-400/10 px-2 py-0.5 text-[10.5px] font-medium text-amber-100 hover:bg-amber-400/20"
+                          >
+                            {copiedAttrId === item.collection_id ? (
+                              <>
+                                <Check size={10} /> Copiado
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={10} /> Copiar
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <p className="mt-1 leading-snug text-amber-50/95">{attributionText}</p>
+                        {item.source_license_page && (
+                          <a
+                            href={item.source_license_page}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-amber-200 underline underline-offset-2 hover:text-white"
+                          >
+                            Termos HTML5 UP
+                            <ExternalLink size={10} aria-hidden="true" />
+                          </a>
+                        )}
                       </div>
                     )}
 
-                    {/* License Box */}
-                    <div className="rounded-xl border border-white/10 bg-black/35 p-3 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                          <Scale size={12} aria-hidden="true" />
-                          Licença
-                        </span>
-                        <a
-                          href={item.license_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-zinc-300 underline underline-offset-2 hover:text-white"
-                        >
-                          Ver texto oficial
-                          <ExternalLink size={10} aria-hidden="true" />
-                        </a>
-                      </div>
-                      <p className="mt-1 text-[11.5px] text-zinc-300">{item.license}</p>
-
-                      {/* Mandatory HTML5 UP Attribution Block */}
-                      {attributionText && (
-                        <div
-                          data-testid={`attribution-notice-${item.collection_id}`}
-                          className="mt-2.5 rounded-lg border border-amber-400/40 bg-amber-950/40 p-2.5 text-[11px] text-amber-100"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <strong className="font-semibold text-amber-200">
-                              Atribuição obrigatória ({item.provider})
-                            </strong>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyAttribution(item)}
-                              className="inline-flex items-center gap-1 rounded-md border border-amber-300/35 bg-amber-400/10 px-2 py-0.5 text-[10.5px] font-medium text-amber-100 hover:bg-amber-400/20"
-                            >
-                              {copiedAttrId === item.collection_id ? (
-                                <>
-                                  <Check size={10} /> Copiado
-                                </>
-                              ) : (
-                                <>
-                                  <Copy size={10} /> Copiar
-                                </>
-                              )}
-                            </button>
-                          </div>
-                          <p className="mt-1 leading-snug text-amber-50/95">{attributionText}</p>
-                          {item.source_license_page && (
-                            <a
-                              href={item.source_license_page}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-amber-200 underline underline-offset-2 hover:text-white"
-                            >
-                              Termos de licença HTML5 UP
-                              <ExternalLink size={10} aria-hidden="true" />
-                            </a>
-                          )}
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedNotesId((cur) =>
-                            cur === item.collection_id ? null : item.collection_id,
-                          )
-                        }
-                        className="mt-2 inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200"
+                    {/* Actions */}
+                    <div className="mt-auto space-y-2 pt-1">
+                      <a
+                        href="/space?view=brand-launch"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#E5484D] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#dc3b40]"
                       >
-                        <Info size={11} aria-hidden="true" />
-                        {isNotesOpen ? 'Ocultar avisos do pacote' : 'Ver avisos e caminho no Storage'}
-                      </button>
+                        <Sparkles size={14} aria-hidden="true" />
+                        Usar na minha marca
+                      </a>
 
-                      {isNotesOpen && (
-                        <div className="mt-2 space-y-1.5 border-t border-white/10 pt-2 text-[11px] text-zinc-400">
-                          <p>{item.notes_pt_br}</p>
-                          {item.included_notices && (
-                            <p>
-                              <strong className="text-zinc-300">Avisos incluídos:</strong>{' '}
-                              {item.included_notices}
-                            </p>
-                          )}
-                          <p className="font-mono text-[10.5px] text-zinc-300">
-                            Storage: {item.archive_path}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Download Action */}
-                    <div className="mt-auto pt-1">
                       <button
                         type="button"
                         disabled={isDownloading}
@@ -528,7 +463,7 @@ export function TemplatesCatalogPage() {
                         ) : (
                           <>
                             <Download size={14} aria-hidden="true" />
-                            Baixar template (.ZIP)
+                            Baixar site (.ZIP)
                           </>
                         )}
                       </button>
@@ -558,15 +493,8 @@ export function TemplatesCatalogPage() {
           aria-label="Avisos de licença e atribuição"
           className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] p-5 text-xs leading-relaxed text-zinc-400"
         >
-          <h2 className="text-sm font-semibold text-white">Avisos de licença e atribuição</h2>
-          <p className="mt-1.5">
-            Os templates disponibilizados neste catálogo são projetos front-end estáticos de terceiros e não
-            incluem backend de produção, CMS ou hospedagem. Preserve sempre os arquivos de licença incluídos
-            em cada pacote ZIP (<code>LICENSE-MIT.txt</code>, <code>CREDITS.txt</code> ou{' '}
-            <code>ATTRIBUTION-REQUIRED.txt</code>).
-          </p>
-          <p className="mt-1.5 text-amber-200/90">
-            <strong>Atribuição HTML5 UP (CC BY 3.0):</strong> Todos os templates do fornecedor{' '}
+          <p className="text-amber-200/90">
+            <strong>Atribuição HTML5 UP (CC BY 3.0):</strong> Modelos marcados com crédito obrigatório do{' '}
             <a
               href="https://html5up.net/"
               target="_blank"
@@ -575,8 +503,7 @@ export function TemplatesCatalogPage() {
             >
               HTML5 UP
             </a>{' '}
-            são licenciados sob Creative Commons Attribution 3.0 e exigem crédito visível no site publicado
-            (consulte{' '}
+            exigem crédito visível no site publicado (consulte{' '}
             <a
               href="https://html5up.net/license"
               target="_blank"
@@ -589,6 +516,83 @@ export function TemplatesCatalogPage() {
           </p>
         </section>
       </main>
+
+      {previewItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Prévia ao vivo do modelo ${previewItem.name}`}
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6"
+        >
+          <div className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b0c10] shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/60 px-4 py-3">
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  {previewItem.name} · <span className="text-white/60">{previewItem.category}</span>
+                </h3>
+                <p className="text-[11px] text-white/55">{previewItem.description_pt_br}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-full bg-white/[0.08] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('desktop')}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                      previewDevice === 'desktop' ? 'bg-white text-black' : 'text-white/70'
+                    }`}
+                  >
+                    <Monitor size={12} /> Desktop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('mobile')}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                      previewDevice === 'mobile' ? 'bg-white text-black' : 'text-white/70'
+                    }`}
+                  >
+                    <Smartphone size={12} /> Celular
+                  </button>
+                </div>
+
+                <a
+                  href="/space?view=brand-launch"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#dc3b40]"
+                >
+                  <Sparkles size={12} /> Usar na minha marca
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => void handleDownload(previewItem)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-white/90"
+                >
+                  <Download size={12} /> Baixar .ZIP
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPreviewItem(null)}
+                  aria-label="Fechar prévia"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-[#06070a] p-3">
+              <iframe
+                title={`Site ao vivo ${previewItem.name}`}
+                srcDoc={previewHtml}
+                sandbox="allow-scripts"
+                className={`h-full rounded-xl bg-white ring-1 ring-white/15 transition-all ${
+                  previewDevice === 'mobile' ? 'w-[375px]' : 'w-full'
+                }`}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>
