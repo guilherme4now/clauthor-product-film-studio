@@ -458,7 +458,13 @@ export function WebsiteTab({
         </div>
       )}
 
-      <BrandSegmentTemplatesSection brandName={dna.name} segmentContext={brandSegmentContext} />
+      <BrandSegmentTemplatesSection
+        brandName={dna.name}
+        segmentContext={brandSegmentContext}
+        onApplyTemplate={async (_item, suggestedTheme) => {
+          await handleThemeSwitch(suggestedTheme);
+        }}
+      />
     </div>
   );
 }

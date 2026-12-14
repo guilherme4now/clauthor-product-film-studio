@@ -180,6 +180,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [sitePreviewDevice, setSitePreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [siteChatInput, setSiteChatInput] = useState('');
   const [siteEditBusy, setSiteEditBusy] = useState(false);
+  const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(null);
+  const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [studioCategory, setStudioCategory] = useState<
     'marca' | 'identidade' | 'materiais' | 'artes' | 'mockups' | 'website'
@@ -1074,7 +1076,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ['materiais', 'Materiais Gráficos'],
                         ['artes', 'Artes Digitais'],
                         ['mockups', `Mockups (${data.mockups.length})`],
-                        ['website', 'Website'],
+                        ['website', 'Website & Templates'],
                       ] as const
                     ).map(([cat, label]) => (
                       <button
@@ -1588,6 +1590,38 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   </div>
                 )}
 
+                {studioCategory === 'website' && (
+                  <BrandSegmentTemplatesSection
+                    brandName={data.brandDna?.name || approved.name}
+                    segmentContext={[
+                      data.brandDna?.category,
+                      data.run.brief.brief,
+                      data.project?.title,
+                      data.brandDna?.positioning,
+                      directSegment,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    appliedTemplateId={appliedTemplateId}
+                    applyingTemplateId={applyingTemplateId}
+                    onApplyTemplate={async (item, suggestedTheme) => {
+                      if (!runId) return;
+                      setApplyingTemplateId(item.collection_id);
+                      try {
+                        if (!data.website) {
+                          await genWebsite({ data: { id: runId } });
+                          await refreshRun(runId);
+                        }
+                        await handleSwitchSiteTheme(suggestedTheme);
+                        setAppliedTemplateId(item.collection_id);
+                        setNotice(`Template "${item.name}" aplicado ao preview do seu site!`);
+                      } finally {
+                        setApplyingTemplateId(null);
+                      }
+                    }}
+                  />
+                )}
+
                 {studioCategory === 'website' && data.website && (
                   <div className="overflow-hidden rounded-[24px] bg-white/[0.03] ring-1 ring-white/[0.1]">
                     {/* Safari window chrome */}
@@ -1996,21 +2030,6 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       }}
                     />
                   </div>
-                )}
-
-                {studioCategory === 'website' && (
-                  <BrandSegmentTemplatesSection
-                    brandName={data.brandDna?.name || approved.name}
-                    segmentContext={[
-                      data.brandDna?.category,
-                      data.run.brief.brief,
-                      data.project?.title,
-                      data.brandDna?.positioning,
-                      directSegment,
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                  />
                 )}
 
                 {/* Connected Ecosystem Cross-Sell & Affordable Upgrades */}

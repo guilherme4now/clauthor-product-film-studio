@@ -76,8 +76,6 @@ const adminNav: NavItem[] = [
 ];
 
 const userNav: NavItem[] = [
-  { label: 'Painel & Créditos', href: '/space?view=activity', icon: BarChart3 },
-  { label: 'Meus Álbuns', href: '/space?view=activity&tab=albums', icon: Images },
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack, comingSoon: true, badge: 'Em breve' },
@@ -655,6 +653,40 @@ export function AppShell({
                         {userEmail}
                       </div>
                     </div>
+                    <Link
+                      href="/space?view=activity"
+                      onClick={() => setProfileOpen(false)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '9px 12px',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        color: 'hsl(var(--scheme-muted-foreground))',
+                      }}
+                      className="hover:bg-accent"
+                    >
+                      <BarChart3 size={15} />
+                      Painel &amp; Créditos
+                    </Link>
+                    <Link
+                      href="/space?view=activity&tab=albums"
+                      onClick={() => setProfileOpen(false)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '9px 12px',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        color: 'hsl(var(--scheme-muted-foreground))',
+                      }}
+                      className="hover:bg-accent"
+                    >
+                      <Images size={15} />
+                      Meus Álbuns
+                    </Link>
                     <Link
                       href="/space?view=account"
                       onClick={() => setProfileOpen(false)}

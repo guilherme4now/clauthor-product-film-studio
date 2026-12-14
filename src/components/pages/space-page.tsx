@@ -2706,14 +2706,32 @@ function SpaceContent() {
                     Criativos salvos
                   </button>
                 </div>
-                <button
-                  type="button"
-                  className="ds-btn ds-btn-ghost ds-btn-sm"
-                  onClick={() => setView('account')}
-                  style={{ fontSize: 12 }}
-                >
-                  Configurar Brand Kit em Minha Conta
-                </button>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                    onClick={() => router.push('/space?view=activity&tab=albums')}
+                    style={{ fontSize: 12 }}
+                  >
+                    <Images size={13} /> Meus Álbuns
+                  </button>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                    onClick={() => setView('activity')}
+                    style={{ fontSize: 12 }}
+                  >
+                    <BarChart3 size={13} /> Painel &amp; Créditos
+                  </button>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                    onClick={() => setView('account')}
+                    style={{ fontSize: 12 }}
+                  >
+                    Configurar Brand Kit em Minha Conta
+                  </button>
+                </div>
               </div>
 
               {historyTab === 'creatives' ? (

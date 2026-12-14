@@ -22,6 +22,20 @@ import {
   type TemplateCatalogItem,
 } from '@/lib/templates/templates-catalog';
 import { getTemplateDownloadUrl } from '@/lib/templates/templates-catalog.functions';
+import type { WebsiteTheme } from '@/lib/brand-launch/website';
+
+export function mapTemplateToWebsiteTheme(item: TemplateCatalogItem): WebsiteTheme {
+  const haystack = `${item.segment} ${item.name} ${item.description} ${(item.tags ?? []).join(' ')}`.toLowerCase();
+  if (/restaurante|hamburgu|grill|burger|food|café|gastronomia|pizza|lanchonete/.test(haystack)) return 'burger_grill';
+  if (/pet|veterin|cachorro|gato|animal/.test(haystack)) return 'pet_care';
+  if (/barbear|barber|masculin|salon|estética masculina/.test(haystack)) return 'barber_club';
+  if (/saúde|clínica|clinic|médic|odonto|health|hospital|terapia|bem-estar/.test(haystack)) return 'clinic_clean';
+  if (/tech|saas|software|startup|app|ia|ai|dev|agência digital|dashboard/.test(haystack)) return 'tech_bento';
+  if (/luxo|luxury|joia|imobili|arquitet|hotel|resort|premium|dark|black/.test(haystack)) return 'dark_luxury';
+  if (/artesanal|artesanato|padaria|confeitaria|orgânic|flor|decoração|cafeteria/.test(haystack)) return 'artisan_warm';
+  if (/moda|fashion|editorial|portfólio|portfolio|fotografia|revista|blog|estúdio/.test(haystack)) return 'editorial';
+  return 'modern_bold';
+}
 
 function triggerDownload(url: string, filename: string): void {
   const a = document.createElement('a');
@@ -37,11 +51,18 @@ export interface BrandSegmentTemplatesSectionProps {
   brandName?: string;
   /** Free-text brand brief, niche, positioning, or segment chosen during Brand Launch. */
   segmentContext: string;
+  /** Optional handler to apply/preview the template live in the Brand Launch website preview. */
+  onApplyTemplate?: (item: TemplateCatalogItem, suggestedTheme: WebsiteTheme) => void | Promise<void>;
+  appliedTemplateId?: string | null;
+  applyingTemplateId?: string | null;
 }
 
 export function BrandSegmentTemplatesSection({
   brandName,
   segmentContext,
+  onApplyTemplate,
+  appliedTemplateId,
+  applyingTemplateId,
 }: BrandSegmentTemplatesSectionProps) {
   const requestDownload = useServerFn(getTemplateDownloadUrl);
 
@@ -332,7 +353,37 @@ export function BrandSegmentTemplatesSection({
                   )}
                 </div>
 
-                <div className="mt-auto pt-3">
+                <div className="mt-auto space-y-2 pt-3">
+                  {onApplyTemplate && (
+                    <button
+                      type="button"
+                      disabled={applyingTemplateId === item.collection_id}
+                      data-testid={`brand-template-apply-${item.collection_id}`}
+                      onClick={() => void onApplyTemplate(item, mapTemplateToWebsiteTheme(item))}
+                      className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold transition disabled:opacity-50 ${
+                        appliedTemplateId === item.collection_id
+                          ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40'
+                          : 'bg-[#E5484D] text-white hover:bg-[#dc3b40]'
+                      }`}
+                    >
+                      {applyingTemplateId === item.collection_id ? (
+                        <>
+                          <Loader2 size={12} className="animate-spin" />
+                          Aplicando no preview…
+                        </>
+                      ) : appliedTemplateId === item.collection_id ? (
+                        <>
+                          <Check size={12} />
+                          Aplicado no meu site
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={12} />
+                          Testar no meu site
+                        </>
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={isBusy}
