@@ -1576,17 +1576,15 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
                     {/* Synchronized Visual Inline Block Inspector (synced with Chat IA) */}
                     {(() => {
-                      const activeBlk = selectedSiteBlockId
-                        ? data.website.blocks.find((b) => b.id === selectedSiteBlockId)
-                        : null;
+                      const activeIdx = selectedSiteBlockId
+                        ? data.website.blocks.findIndex((b) => b.id === selectedSiteBlockId)
+                        : -1;
+                      const activeBlk = activeIdx >= 0 ? data.website.blocks[activeIdx] : null;
                       if (!activeBlk) return null;
-                      const saveBlockPatch = async (patch: Partial<typeof activeBlk>) => {
+                      const saveBlocksList = async (nextBlocks: typeof data.website.blocks) => {
                         if (!runId || !data.website) return;
                         setSiteEditBusy(true);
                         try {
-                          const nextBlocks = data.website.blocks.map((b) =>
-                            b.id === activeBlk.id ? { ...b, ...patch } : b,
-                          );
                           const updated = await updateSite({ data: { id: runId, blocks: nextBlocks } });
                           setData((prev) => (prev ? { ...prev, website: updated } : prev));
                         } catch (err) {
@@ -1595,19 +1593,62 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           setSiteEditBusy(false);
                         }
                       };
+                      const saveBlockPatch = (patch: Partial<typeof activeBlk>) =>
+                        saveBlocksList(
+                          data.website!.blocks.map((b) => (b.id === activeBlk.id ? { ...b, ...patch } : b)),
+                        );
+                      const moveBlock = (delta: -1 | 1) => {
+                        const target = activeIdx + delta;
+                        if (target < 0 || target >= data.website!.blocks.length) return;
+                        const next = [...data.website!.blocks];
+                        const [item] = next.splice(activeIdx, 1);
+                        next.splice(target, 0, item!);
+                        void saveBlocksList(next);
+                      };
                       return (
                         <div className="space-y-2.5 border-t border-sky-400/25 bg-sky-500/[0.06] px-4 py-3.5">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <strong className="text-xs font-semibold text-sky-200">
                               Editando seção: {activeBlk.label}
                             </strong>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedSiteBlockId(null)}
-                              className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-white/75 hover:bg-white/15"
-                            >
-                              Fechar editor visual
-                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={activeIdx <= 0 || siteEditBusy}
+                                onClick={() => moveBlock(-1)}
+                                className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-white/80 hover:bg-white/15 disabled:opacity-35"
+                              >
+                                ↑ Subir
+                              </button>
+                              <button
+                                type="button"
+                                disabled={activeIdx >= data.website.blocks.length - 1 || siteEditBusy}
+                                onClick={() => moveBlock(1)}
+                                className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-white/80 hover:bg-white/15 disabled:opacity-35"
+                              >
+                                ↓ Descer
+                              </button>
+                              {activeBlk.kind !== 'hero' && activeBlk.kind !== 'footer' && (
+                                <button
+                                  type="button"
+                                  disabled={siteEditBusy}
+                                  onClick={() => {
+                                    void saveBlockPatch({ enabled: false });
+                                    setSelectedSiteBlockId(null);
+                                  }}
+                                  className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[10.5px] text-red-200 ring-1 ring-red-400/25 hover:bg-red-500/25"
+                                >
+                                  Ocultar seção
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setSelectedSiteBlockId(null)}
+                                className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-white/75 hover:bg-white/15"
+                              >
+                                Fechar
+                              </button>
+                            </div>
                           </div>
                           <div className="grid gap-2 sm:grid-cols-2">
                             <input

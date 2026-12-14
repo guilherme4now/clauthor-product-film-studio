@@ -476,17 +476,47 @@ export async function generateBrandArtWithNanoBanana(
   };
 }
 
-/** Generates a 16:9 editorial hero photograph for the brand's website via Nano Banana and uploads to CDN. */
+function nicheWebsitePhotoDirection(dna: BrandDNA): { hero: string; about: string } {
+  const hay = `${dna.name} ${dna.category} ${dna.description} ${dna.visualDirection}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (/\b(hamburguer|hamburgueria|burger|burguer|smash|churrasc|steak|grill|grelha|brasa|pizz)\b/.test(hay)) {
+    return {
+      hero: 'Dramatic dark-background gourmet smash burger photography on charred volcanic slate, melted aged cheddar, toasted brioche, subtle rising smoke and warm glowing grill embers in the background, Michelin-level food photography',
+      about: 'Cinematic close-up of open-flame charcoal grill searing artisan burger patties with dramatic glowing embers, warm amber rim lighting, dark moody gourmet kitchen atmosphere',
+    };
+  }
+  if (/\b(pet|petshop|veterinar|clinica pet|cao|cachorro|gato|banho e tosa)\b/.test(hay)) {
+    return {
+      hero: 'Warm sunlit boutique veterinary & pet care studio with a happy healthy golden retriever and affectionate modern care environment, soft natural light, clean Scandinavian pet aesthetic',
+      about: 'Editorial candid photograph of a caring modern pet clinic examination and grooming space with warm wood accents, pastel teal touches, and a calm happy puppy',
+    };
+  }
+  if (/\b(barbearia|barber|barbeiro|grooming|navalha)\b/.test(hay)) {
+    return {
+      hero: 'Moody luxury gentlemen barbershop interior with vintage black leather chair, warm brass amber lighting, matte obsidian walls, editorial GQ style',
+      about: 'Artisanal grooming tools, matte black straight razor, warm towel and amber glass bottles arranged on dark walnut counter, dramatic studio lighting',
+    };
+  }
+  return {
+    hero: `Mood & style: ${dna.photographyStyle || dna.category}. Visual direction: ${dna.visualDirection || 'minimalist editorial'}.`,
+    about: `Behind-the-scenes craft, space, or authentic lifestyle scene representing "${dna.name}" (${dna.category}), warm editorial lighting, high-craft studio photography`,
+  };
+}
+
+/** Generates a 16:9 niche-tailored editorial hero photograph for the brand's website via Nano Banana. */
 export async function generateNanoBananaWebsiteHero(
   dna: BrandDNA,
   userId?: string,
 ): Promise<string | undefined> {
   try {
+    const dir = nicheWebsitePhotoDirection(dna);
     const prompt = [
       `Widescreen 16:9 Awwwards-level luxury editorial hero photography for the official website of "${dna.name}" (${dna.category}).`,
-      `Mood & style: ${dna.photographyStyle || dna.category}. Visual direction: ${dna.visualDirection || 'minimalist editorial'}.`,
+      dir.hero,
       `Color harmony: ${paletteText(dna)}.`,
-      `Clean negative space on the left for website headline readability, cinema-grade lighting, 8K editorial commercial photography, zero text or logos overlaid.`,
+      `Clean composition with breathing room, cinema-grade lighting, 8K editorial commercial photography, zero text or logos overlaid.`,
     ].join(' ');
     const res = await callNanoBananaStudio({
       prompt,
@@ -500,6 +530,35 @@ export async function generateNanoBananaWebsiteHero(
     return undefined;
   } catch (err) {
     console.warn('[brand-studio:nano-banana] Website hero exception:', err);
+    return undefined;
+  }
+}
+
+/** Generates a second 16:9 niche-tailored editorial photograph for the About/Experience section via Nano Banana. */
+export async function generateNanoBananaWebsiteAboutPhoto(
+  dna: BrandDNA,
+  userId?: string,
+): Promise<string | undefined> {
+  try {
+    const dir = nicheWebsitePhotoDirection(dna);
+    const prompt = [
+      `Widescreen 16:9 editorial lifestyle & craft photograph for the About section of "${dna.name}" (${dna.category}).`,
+      dir.about,
+      `Color harmony: ${paletteText(dna)}.`,
+      `8K commercial photography, authentic textures, natural depth of field, zero text or watermarks.`,
+    ].join(' ');
+    const res = await callNanoBananaStudio({
+      prompt,
+      aspectRatio: '16:9',
+      feature: `Website About · ${dna.name}`,
+      userId,
+    });
+    if (res.ok) {
+      return await persistBrandAssetImage(res.imageDataUrl, { brandName: dna.name, kind: 'website-about' });
+    }
+    return undefined;
+  } catch (err) {
+    console.warn('[brand-studio:nano-banana] Website about photo exception:', err);
     return undefined;
   }
 }

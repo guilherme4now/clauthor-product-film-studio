@@ -39,6 +39,7 @@ import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as SiteSlugRouteImport } from './routes/site/$slug'
 import { Route as ApiCatalogRepositoriesRouteImport } from './routes/api/catalog/repositories'
 import { Route as ApiPublicGptActionRouteImport } from './routes/api/public/gpt-action'
+import { Route as ApiPublicSiteChatRouteImport } from './routes/api/public/site-chat'
 import { Route as ApiPublicSiteLeadRouteImport } from './routes/api/public/site-lead'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiCatalogRepositoriesIdRouteImport } from './routes/api/catalog/repositories.$id'
@@ -199,6 +200,11 @@ const ApiPublicGptActionRoute = ApiPublicGptActionRouteImport.update({
   path: '/api/public/gpt-action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicSiteChatRoute = ApiPublicSiteChatRouteImport.update({
+  id: '/api/public/site-chat',
+  path: '/api/public/site-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicSiteLeadRoute = ApiPublicSiteLeadRouteImport.update({
   id: '/api/public/site-lead',
   path: '/api/public/site-lead',
@@ -282,6 +288,7 @@ export interface FileRoutesByFullPath {
   '/$lang/': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/public/site-chat': typeof ApiPublicSiteChatRoute
   '/api/public/site-lead': typeof ApiPublicSiteLeadRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
@@ -322,6 +329,7 @@ export interface FileRoutesByTo {
   '/$lang': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/public/site-chat': typeof ApiPublicSiteChatRoute
   '/api/public/site-lead': typeof ApiPublicSiteLeadRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
@@ -364,6 +372,7 @@ export interface FileRoutesById {
   '/$lang/': typeof LangIndexRoute
   '/api/catalog/repositories': typeof ApiCatalogRepositoriesRouteWithChildren
   '/api/public/gpt-action': typeof ApiPublicGptActionRoute
+  '/api/public/site-chat': typeof ApiPublicSiteChatRoute
   '/api/public/site-lead': typeof ApiPublicSiteLeadRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/catalog/repositories/$id': typeof ApiCatalogRepositoriesIdRouteWithChildren
@@ -407,6 +416,7 @@ export interface FileRouteTypes {
     | '/$lang/'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/public/site-chat'
     | '/api/public/site-lead'
     | '/api/v1/$'
     | '/api/catalog/repositories/$id'
@@ -447,6 +457,7 @@ export interface FileRouteTypes {
     | '/$lang'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/public/site-chat'
     | '/api/public/site-lead'
     | '/api/v1/$'
     | '/api/catalog/repositories/$id'
@@ -488,6 +499,7 @@ export interface FileRouteTypes {
     | '/$lang/'
     | '/api/catalog/repositories'
     | '/api/public/gpt-action'
+    | '/api/public/site-chat'
     | '/api/public/site-lead'
     | '/api/v1/$'
     | '/api/catalog/repositories/$id'
@@ -525,6 +537,7 @@ export interface RootRouteChildren {
   SiteSlugRoute: typeof SiteSlugRoute
   ApiCatalogRepositoriesRoute: typeof ApiCatalogRepositoriesRouteWithChildren
   ApiPublicGptActionRoute: typeof ApiPublicGptActionRoute
+  ApiPublicSiteChatRoute: typeof ApiPublicSiteChatRoute
   ApiPublicSiteLeadRoute: typeof ApiPublicSiteLeadRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiPublicEvolutionWebhookRoute: typeof ApiPublicEvolutionWebhookRoute
@@ -744,6 +757,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGptActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/site-chat': {
+      id: '/api/public/site-chat'
+      path: '/api/public/site-chat'
+      fullPath: '/api/public/site-chat'
+      preLoaderRoute: typeof ApiPublicSiteChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/site-lead': {
       id: '/api/public/site-lead'
       path: '/api/public/site-lead'
@@ -888,6 +908,7 @@ const rootRouteChildren: RootRouteChildren = {
   SiteSlugRoute: SiteSlugRoute,
   ApiCatalogRepositoriesRoute: ApiCatalogRepositoriesRouteWithChildren,
   ApiPublicGptActionRoute: ApiPublicGptActionRoute,
+  ApiPublicSiteChatRoute: ApiPublicSiteChatRoute,
   ApiPublicSiteLeadRoute: ApiPublicSiteLeadRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiPublicEvolutionWebhookRoute: ApiPublicEvolutionWebhookRoute,

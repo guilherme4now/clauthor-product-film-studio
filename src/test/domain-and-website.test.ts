@@ -141,7 +141,10 @@ describe('block-based website generator & publisher (Phase 5)', () => {
     const { WEBSITE_THEMES, pickRecommendedTheme } = await import('@/lib/brand-launch/website');
     const { editWebsiteViaChat } = await import('@/lib/brand-launch/website-ai.server');
 
-    expect(WEBSITE_THEMES).toHaveLength(6);
+    expect(WEBSITE_THEMES).toHaveLength(9);
+    expect(pickRecommendedTheme({ ...dna, category: 'Hamburgueria Artesanal Smash Burger na Brasa' })).toBe('burger_grill');
+    expect(pickRecommendedTheme({ ...dna, category: 'Clínica Veterinária e Petshop' })).toBe('pet_care');
+    expect(pickRecommendedTheme({ ...dna, category: 'Barbearia Clássica Masculina' })).toBe('barber_club');
     expect(pickRecommendedTheme({ ...dna, category: 'Clínica de Estética e Saúde' })).toBe('clinic_clean');
     expect(pickRecommendedTheme({ ...dna, category: 'Plataforma SaaS de IA' })).toBe('tech_bento');
     expect(pickRecommendedTheme({ ...dna, category: 'Cafeteria Artesanal' })).toBe('artisan_warm');
@@ -149,15 +152,19 @@ describe('block-based website generator & publisher (Phase 5)', () => {
     const id = generateVisualIdentity(dna);
     const mockups = generateMockupGallery(dna, id);
     const site = {
-      ...generateWebsiteFromBrand(dna, id, mockups, { theme: 'tech_bento' }),
+      ...generateWebsiteFromBrand(dna, id, mockups, { theme: 'burger_grill' }),
       heroImageUrl: 'https://example.com/nano-banana-hero.jpg',
       heroImageCredit: 'Nano Banana · Google AI Studio',
+      aboutImageUrl: 'https://example.com/nano-banana-grill.jpg',
     };
 
     const html = exportWebsiteHtml(site, id, mockups);
     expect(html).toContain('https://example.com/nano-banana-hero.jpg');
+    expect(html).toContain('https://example.com/nano-banana-grill.jpg');
     expect(html).toContain('gallery-grid');
     expect(html).toContain('marquee-track');
+    expect(html).toContain('/api/public/site-chat');
+    expect(html).toContain('Atendente IA · Pedidos');
 
     const edited = await editWebsiteViaChat(
       site,

@@ -3,7 +3,7 @@ import type { BrandDNA } from './brand-dna';
 import { parseJson } from './name-generator.server';
 import { sanitizeSiteText, type WebsiteProject } from './website';
 import { fetchEditorialPhoto } from './stock-photos.server';
-import { generateNanoBananaWebsiteHero } from './nano-banana-assets.server';
+import { generateNanoBananaWebsiteAboutPhoto, generateNanoBananaWebsiteHero } from './nano-banana-assets.server';
 
 const SYSTEM = `Você é diretor de criação e copywriter sênior de uma agência de branding e web design premium.
 Reescreva os textos de uma landing page profissional de alta conversão a partir do Brand DNA fornecido.
@@ -12,7 +12,7 @@ Regras: textos naturais, elegantes, sem clichês genéricos e sem inventar prêm
 
 /**
  * Enhances a generated WebsiteProject with agency-grade AI copywriting (via global AI failover)
- * and bespoke editorial hero photography via Nano Banana (Google AI Studio) with stock photo fallback.
+ * and bespoke editorial hero + about photography via Nano Banana (Google AI Studio) with stock photo fallback.
  */
 export async function enhanceWebsiteWithAi(
   site: WebsiteProject,
@@ -32,7 +32,7 @@ export async function enhanceWebsiteWithAi(
     '{"heroTitle":"...","heroSubtitle":"...","heroCta":"...","aboutTitle":"...","aboutBody":"...","benefits":[{"title":"...","description":"..."}],"products":[{"title":"...","description":"..."}],"differentials":[{"title":"...","description":"..."}],"faqs":[{"question":"...","answer":"..."}],"photoQuery":"short english search query for editorial photography"}',
   ].join('\n');
 
-  const [aiRes, nanoBananaHero] = await Promise.all([
+  const [aiRes, nanoBananaHero, nanoBananaAbout] = await Promise.all([
     generateChatWithFailover({
       messages: [
         { role: 'system', content: SYSTEM },
@@ -41,6 +41,7 @@ export async function enhanceWebsiteWithAi(
       jsonMode: true,
     }),
     process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteHero(dna),
+    process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteAboutPhoto(dna),
   ]);
 
   let parsed: Record<string, unknown> | null = null;
@@ -119,6 +120,7 @@ export async function enhanceWebsiteWithAi(
     ...site,
     heroImageUrl: nanoBananaHero ?? stockPhoto?.url ?? site.heroImageUrl,
     heroImageCredit: nanoBananaHero ? 'Nano Banana · Google AI Studio' : (stockPhoto?.credit ?? site.heroImageCredit),
+    aboutImageUrl: nanoBananaAbout ?? site.aboutImageUrl,
     blocks,
     version: site.version + 1,
     updatedAt: new Date().toISOString(),
@@ -128,7 +130,7 @@ export async function enhanceWebsiteWithAi(
 const EDIT_SYSTEM = `Você é um diretor de web design sênior editando um site já publicado a pedido do cliente no chat.
 Aplique APENAS o que o cliente pediu, mantendo o restante intacto.
 Responda APENAS com JSON válido (sem markdown).
-Temas permitidos em "theme": "editorial", "dark_luxury", "tech_bento", "clinic_clean", "artisan_warm", "modern_bold".
+Temas permitidos em "theme": "burger_grill", "pet_care", "barber_club", "editorial", "dark_luxury", "tech_bento", "clinic_clean", "artisan_warm", "modern_bold".
 Retorne somente os campos que mudaram + "summary" (1 frase curta em português explicando o que foi atualizado).`;
 
 const COLOR_KEYWORDS: Record<string, string> = {
@@ -150,6 +152,9 @@ function detectThemeFromInstruction(text: string): WebsiteProject['theme'] | nul
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
+  if (/\b(hamburguer|hamburgueria|burger|burguer|smash|grelha|brasa|churrasc)\b/.test(norm)) return 'burger_grill';
+  if (/\b(pet|petshop|veterinar|clinica pet|cachorro|gato|patinha)\b/.test(norm)) return 'pet_care';
+  if (/\b(barbearia|barber|barbeiro|grooming|navalha)\b/.test(norm)) return 'barber_club';
   if (/\b(luxo|escuro|dark|preto|sofisticad)\b/.test(norm)) return 'dark_luxury';
   if (/\b(tech|bento|saas|futurist|linear|startup)\b/.test(norm)) return 'tech_bento';
   if (/\b(clinica|saude|clean|medico|limpo|branco)\b/.test(norm)) return 'clinic_clean';

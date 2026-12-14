@@ -9,6 +9,9 @@ import type { BrandMockup } from './mockups';
 import { contrastInk, escapeXml, type VisualIdentity } from './visual-identity';
 
 export const WEBSITE_THEMES = [
+  'burger_grill',
+  'pet_care',
+  'barber_club',
   'editorial',
   'dark_luxury',
   'tech_bento',
@@ -19,6 +22,9 @@ export const WEBSITE_THEMES = [
 export type WebsiteTheme = (typeof WEBSITE_THEMES)[number];
 
 export const WEBSITE_THEME_LABELS: Record<WebsiteTheme, string> = {
+  burger_grill: 'Hamburgueria & Grill',
+  pet_care: 'Clínica Pet & Petshop',
+  barber_club: 'Barbearia Club',
   editorial: 'Editorial Moda',
   dark_luxury: 'Luxo Escuro',
   tech_bento: 'Tech Bento',
@@ -28,6 +34,9 @@ export const WEBSITE_THEME_LABELS: Record<WebsiteTheme, string> = {
 };
 
 export const WEBSITE_THEME_DESCRIPTIONS: Record<WebsiteTheme, string> = {
+  burger_grill: 'Fundo black carvão, ícones de burger & brasa, fotos na grelha e foco em pedidos',
+  pet_care: 'Design pet acolhedor com ícones de patinha, visual veterinário moderno e agendamento',
+  barber_club: 'Estética masculina dark com acabamento cobre/ouro, ícones de barbearia e agenda',
   editorial: 'Estética revista/Vogue com tipografia refinada e respiro editorial',
   dark_luxury: 'Fundo obsidian, brilhos sutis e acabamento de alto padrão',
   tech_bento: 'Grid Bento estilo Linear/Magic UI com glow e marquee animado',
@@ -83,6 +92,7 @@ export type WebsiteProject = {
   googleFontsUrl: string;
   heroImageUrl?: string;
   heroImageCredit?: string;
+  aboutImageUrl?: string;
   blocks: WebsiteBlock[];
   updatedAt: string;
   version: number;
@@ -117,13 +127,22 @@ export function publishedSiteUrl(subdomain: string, customDomain?: string): stri
   return `https://${sanitizeSubdomain(subdomain)}.clauthor.site`;
 }
 
-/** Automatically picks the best agency template based on BrandDNA category and vibe. */
+/** Automatically picks the best niche/agency theme based on BrandDNA category and vibe. */
 export function pickRecommendedTheme(dna: BrandDNA): WebsiteTheme {
-  const haystack = `${dna.category} ${dna.description} ${dna.positioning} ${dna.archetype} ${dna.visualDirection}`
+  const haystack = `${dna.name} ${dna.category} ${dna.description} ${dna.positioning} ${dna.archetype} ${dna.visualDirection}`
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
+  if (/\b(hamburguer|hamburgueria|burger|burguer|smash|churrascaria|churrasco|steakhouse|grill|grelha|brasa|lanchonete|pizzaria)\b/.test(haystack)) {
+    return 'burger_grill';
+  }
+  if (/\b(pet|petshop|pet shop|veterinar|veterinaria|clinica pet|cao|caes|cachorro|gato|banho e tosa|animais)\b/.test(haystack)) {
+    return 'pet_care';
+  }
+  if (/\b(barbearia|barber|barbeiro|grooming|navalha|bigode)\b/.test(haystack)) {
+    return 'barber_club';
+  }
   if (/\b(clinica|saude|medic|odonto|estetica|psico|fisio|bem-estar|wellness|derm|nutri|terapia)\b/.test(haystack)) {
     return 'clinic_clean';
   }
@@ -335,10 +354,90 @@ type ThemeTokens = {
   heroLayout: 'split' | 'centered' | 'editorial';
   radius: string;
   gridTexture: boolean;
+  nicheAccentFallback?: string;
+  nicheBadgeLabel: string;
+  nicheIconSvg: string;
+  trustChips: [string, string, string];
+  agentTitle: string;
+  agentGreeting: (brand: string) => string;
+  agentPrompts: [string, string, string];
 };
+
+const ICON_BURGER =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16a1 1 0 0 0 1-1 7 7 0 0 0-18 0 1 1 0 0 0 1 1Z"/><path d="M3 15h18"/><path d="M5 19h14a2 2 0 0 0 2-2v-1H3v1a2 2 0 0 0 2 2Z"/></svg>';
+const ICON_PAW =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>';
+const ICON_SCISSORS =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88"/><path d="M14.47 14.48 20 20"/><path d="M8.12 8.12 12 12"/></svg>';
+const ICON_HEART =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+const ICON_SPARK =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>';
+const ICON_FLAME =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>';
 
 function resolveThemeTokens(theme: WebsiteTheme): ThemeTokens {
   switch (theme) {
+    case 'burger_grill':
+      return {
+        isDark: true,
+        bg: '#090807',
+        bgAlt: '#14110E',
+        surface: 'rgba(255,245,230,0.045)',
+        ink: '#FFF8F0',
+        muted: 'rgba(255,244,230,0.70)',
+        border: 'rgba(245,158,11,0.18)',
+        heroLayout: 'split',
+        radius: '18px',
+        gridTexture: true,
+        nicheAccentFallback: '#F59E0B',
+        nicheBadgeLabel: 'Na Brasa & Artesanal',
+        nicheIconSvg: ICON_BURGER,
+        trustChips: ['Blend artesanal na brasa', 'Ingredientes selecionados', 'Entrega quente e rápida'],
+        agentTitle: 'Atendente IA · Pedidos',
+        agentGreeting: (b) => `Fala! Sou o atendente IA da ${b}. Quer ver os burgers da casa, combos ou fazer seu pedido agora?`,
+        agentPrompts: ['Ver destaques do cardápio', 'Horário e entrega', 'Quero fazer um pedido'],
+      };
+    case 'pet_care':
+      return {
+        isDark: false,
+        bg: '#FFFDF9',
+        bgAlt: '#F0F9F6',
+        surface: '#FFFFFF',
+        ink: '#132A26',
+        muted: '#4A6660',
+        border: 'rgba(13,148,136,0.14)',
+        heroLayout: 'split',
+        radius: '24px',
+        gridTexture: false,
+        nicheAccentFallback: '#0D9488',
+        nicheBadgeLabel: 'Cuidado Pet Especializado',
+        nicheIconSvg: ICON_PAW,
+        trustChips: ['Equipe veterinária apaixonada', 'Ambiente 100% pet-friendly', 'Agendamento rápido no WhatsApp'],
+        agentTitle: 'Assistente Pet IA',
+        agentGreeting: (b) => `Olá! Sou o assistente IA da ${b}. Como posso cuidar do seu pet hoje?`,
+        agentPrompts: ['Agendar consulta ou banho', 'Quais serviços vocês oferecem?', 'Falar com a clínica'],
+      };
+    case 'barber_club':
+      return {
+        isDark: true,
+        bg: '#0B0A09',
+        bgAlt: '#161411',
+        surface: 'rgba(255,255,255,0.04)',
+        ink: '#FAF6F0',
+        muted: 'rgba(250,246,240,0.68)',
+        border: 'rgba(217,119,6,0.20)',
+        heroLayout: 'split',
+        radius: '16px',
+        gridTexture: true,
+        nicheAccentFallback: '#D97706',
+        nicheBadgeLabel: 'Barbearia & Grooming',
+        nicheIconSvg: ICON_SCISSORS,
+        trustChips: ['Corte & barba de precisão', 'Hora marcada sem espera', 'Experiência de clube'],
+        agentTitle: 'Concierge Barbearia IA',
+        agentGreeting: (b) => `E aí! Sou o assistente IA da ${b}. Quer agendar seu corte/barba ou conhecer nossos planos?`,
+        agentPrompts: ['Agendar horário', 'Ver serviços de corte e barba', 'Endereço e funcionamento'],
+      };
     case 'dark_luxury':
       return {
         isDark: true,
@@ -351,6 +450,12 @@ function resolveThemeTokens(theme: WebsiteTheme): ThemeTokens {
         heroLayout: 'split',
         radius: '18px',
         gridTexture: false,
+        nicheBadgeLabel: 'Exclusividade & Alto Padrão',
+        nicheIconSvg: ICON_SPARK,
+        trustChips: ['Identidade autoral', 'Atendimento exclusivo', 'Acabamento de alto padrão'],
+        agentTitle: 'Concierge IA',
+        agentGreeting: (b) => `Bem-vindo(a) à ${b}. Sou seu concierge IA — como posso auxiliar hoje?`,
+        agentPrompts: ['Conhecer soluções exclusivas', 'Solicitar atendimento VIP', 'Tirar uma dúvida'],
       };
     case 'tech_bento':
       return {
@@ -364,6 +469,12 @@ function resolveThemeTokens(theme: WebsiteTheme): ThemeTokens {
         heroLayout: 'centered',
         radius: '22px',
         gridTexture: true,
+        nicheBadgeLabel: 'Tecnologia & Escala',
+        nicheIconSvg: ICON_SPARK,
+        trustChips: ['Arquitetura moderna', 'Suporte especializado', 'Resultados mensuráveis'],
+        agentTitle: 'Especialista IA',
+        agentGreeting: (b) => `Olá! Sou o agente IA da ${b}. Quer entender como nossa plataforma resolve seu desafio?`,
+        agentPrompts: ['Como funciona na prática?', 'Ver recursos principais', 'Agendar demonstração'],
       };
     case 'clinic_clean':
       return {
@@ -377,6 +488,12 @@ function resolveThemeTokens(theme: WebsiteTheme): ThemeTokens {
         heroLayout: 'split',
         radius: '20px',
         gridTexture: false,
+        nicheBadgeLabel: 'Saúde & Bem-Estar',
+        nicheIconSvg: ICON_HEART,
+        trustChips: ['Atendimento humanizado', 'Protocolos atualizados', 'Agendamento facilitado'],
+        agentTitle: 'Recepção IA',
+        agentGreeting: (b) => `Olá! Sou a assistente IA da ${b}. Posso ajudar com agendamentos ou informações sobre atendimentos.`,
+        agentPrompts: ['Agendar avaliação', 'Especialidades e serviços', 'Horários e localização'],
       };
     case 'artisan_warm':
       return {
@@ -390,6 +507,12 @@ function resolveThemeTokens(theme: WebsiteTheme): ThemeTokens {
         heroLayout: 'editorial',
         radius: '24px',
         gridTexture: false,
+        nicheBadgeLabel: 'Feito à Mão com Alma',
+        nicheIconSvg: ICON_FLAME,
+        trustChips: ['Produção artesanal', 'Ingredientes de origem', 'Experiência acolhedora'],
+        agentTitle: 'Atendente IA',
+        agentGreeting: (b) => `Olá! Sou o assistente IA da ${b}. Quer conhecer nossas criações artesanais ou fazer uma encomenda?`,
+        agentPrompts: ['Ver destaques da casa', 'Encomendas e entregas', 'Falar com a equipe'],
       };
     case 'modern_bold':
       return {
@@ -403,6 +526,12 @@ function resolveThemeTokens(theme: WebsiteTheme): ThemeTokens {
         heroLayout: 'centered',
         radius: '16px',
         gridTexture: true,
+        nicheBadgeLabel: 'Alta Performance',
+        nicheIconSvg: ICON_SPARK,
+        trustChips: ['Identidade marcante', 'Atendimento ágil', 'Foco em resultado'],
+        agentTitle: 'Assistente IA',
+        agentGreeting: (b) => `Olá! Sou o assistente IA da ${b}. Como posso ajudar você hoje?`,
+        agentPrompts: ['Conhecer ofertas', 'Solicitar orçamento', 'Falar no WhatsApp'],
       };
     case 'editorial':
     default:
@@ -417,6 +546,12 @@ function resolveThemeTokens(theme: WebsiteTheme): ThemeTokens {
         heroLayout: 'editorial',
         radius: '14px',
         gridTexture: false,
+        nicheBadgeLabel: 'Curadoria Editorial',
+        nicheIconSvg: ICON_SPARK,
+        trustChips: ['Identidade autoral', 'Curadoria exclusiva', 'Padrão editorial'],
+        agentTitle: 'Consultor IA',
+        agentGreeting: (b) => `Olá! Sou o consultor IA da ${b}. Posso ajudar você a encontrar a opção ideal.`,
+        agentPrompts: ['Ver coleção em destaque', 'Recomendação personalizada', 'Falar com a marca'],
       };
   }
 }
@@ -429,11 +564,12 @@ export function exportWebsiteHtml(
   opts: { interactiveEdit?: boolean; selectedBlockId?: string } = {},
 ): string {
   const tokens = resolveThemeTokens(site.theme);
-  const accent = site.accentColor || '#E5484D';
+  const accent = site.accentColor || tokens.nicheAccentFallback || '#E5484D';
   const accentInk = contrastInk(accent);
   const logoSvg = identity?.logos.horizontal.svg ?? '';
   const enabled = site.blocks.filter((b) => b.enabled);
   const heroSafeUrl = isSafeImageSrc(site.heroImageUrl) ? site.heroImageUrl : '';
+  const aboutSafeUrl = isSafeImageSrc(site.aboutImageUrl) ? site.aboutImageUrl : '';
 
   const contactBlock = enabled.find((b) => b.kind === 'contact');
   const waDigits = (contactBlock?.whatsappNumber ?? '').replace(/\D/g, '');
@@ -478,11 +614,13 @@ export function exportWebsiteHtml(
             </div>`
           : '';
 
+        const pillHtml = `<span class="pill"><span class="niche-ico">${tokens.nicheIconSvg}</span>${eye || escapeXml(tokens.nicheBadgeLabel)}</span>`;
+
         if (tokens.heroLayout === 'split' && heroVisual) {
           return `<section class="section hero hero-split">
             <div class="container hero-grid">
               <div class="hero-copy">
-                ${eye ? `<span class="pill">${eye}</span>` : ''}
+                ${pillHtml}
                 <h1>${t}</h1>
                 <p class="lead">${sub}</p>
                 <div class="actions">
@@ -497,7 +635,7 @@ export function exportWebsiteHtml(
 
         return `<section class="section hero hero-centered">
           <div class="container">
-            ${eye ? `<span class="pill">${eye}</span>` : ''}
+            ${pillHtml}
             <h1>${t}</h1>
             <p class="lead">${sub}</p>
             <div class="actions center">
@@ -510,19 +648,19 @@ export function exportWebsiteHtml(
       }
 
       if (b.kind === 'about') {
+        const chipsHtml = tokens.trustChips
+          .map((c) => `<span class="trust-chip"><span class="niche-ico">${tokens.nicheIconSvg}</span>${escapeXml(c)}</span>`)
+          .join('');
         return `<section id="sobre" class="section section-alt">
           <div class="container about-grid">
             <div>
               ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
               <h2>${t}</h2>
+              ${aboutSafeUrl ? `<div class="about-media"><img src="${escapeXml(aboutSafeUrl)}" alt="${escapeXml(site.brandName)}" loading="lazy" /></div>` : ''}
             </div>
             <div>
               <p class="body-lg">${escapeXml(b.body ?? '')}</p>
-              <div class="trust-row">
-                <span class="trust-chip">✦ Identidade autoral</span>
-                <span class="trust-chip">✦ Atendimento dedicado</span>
-                <span class="trust-chip">✦ Padrão premium</span>
-              </div>
+              <div class="trust-row">${chipsHtml}</div>
             </div>
           </div>
         </section>`;
@@ -716,6 +854,55 @@ export function exportWebsiteHtml(
     : '';
 
   const heroBlock = enabled.find((b) => b.kind === 'hero');
+  const aboutBlock = enabled.find((b) => b.kind === 'about');
+  const productsBlock = enabled.find((b) => b.kind === 'products');
+  const faqBlock = enabled.find((b) => b.kind === 'faq');
+
+  const agentContextJson = JSON.stringify({
+    subdomain: site.subdomain,
+    brandName: site.brandName,
+    theme: site.theme,
+    slogan: heroBlock?.title ?? '',
+    about: aboutBlock?.body ?? '',
+    products: (productsBlock?.items ?? []).map((i) => `${i.title}: ${i.description}`),
+    faqs: (faqBlock?.faqs ?? []).map((f) => ({ q: f.question, a: f.answer })),
+    whatsapp: contactBlock?.whatsappNumber ?? '',
+    email: contactBlock?.contactEmail ?? '',
+  }).replace(/</g, '\\u003c');
+
+  const agentQuickButtons = tokens.agentPrompts
+    .map((p) => `<button type="button" class="cl-agent-chip" data-q="${escapeXml(p)}">${escapeXml(p)}</button>`)
+    .join('');
+
+  const aiAgentWidget = `
+  <div class="cl-agent-wrap" id="cl-agent-wrap">
+    <div class="cl-agent-panel" id="cl-agent-panel" hidden role="dialog" aria-label="${escapeXml(tokens.agentTitle)}">
+      <div class="cl-agent-head">
+        <div class="cl-agent-title">
+          <span class="cl-agent-badge">${tokens.nicheIconSvg}</span>
+          <div>
+            <strong>${escapeXml(tokens.agentTitle)}</strong>
+            <span>${escapeXml(site.brandName)} · Online agora</span>
+          </div>
+        </div>
+        <button type="button" class="cl-agent-close" id="cl-agent-close" aria-label="Fechar atendimento">✕</button>
+      </div>
+      <div class="cl-agent-msgs" id="cl-agent-msgs">
+        <div class="cl-msg cl-msg-bot">${escapeXml(tokens.agentGreeting(site.brandName))}</div>
+      </div>
+      <div class="cl-agent-chips" id="cl-agent-chips">${agentQuickButtons}</div>
+      <form class="cl-agent-form" id="cl-agent-form">
+        <input type="text" id="cl-agent-input" placeholder="Pergunte qualquer coisa..." autocomplete="off" required />
+        <button type="submit" aria-label="Enviar">→</button>
+      </form>
+    </div>
+    <button type="button" class="cl-agent-btn" id="cl-agent-btn" aria-expanded="false" aria-controls="cl-agent-panel">
+      <span class="cl-agent-dot" aria-hidden="true"></span>
+      <span class="niche-ico">${tokens.nicheIconSvg}</span>
+      <span>${escapeXml(tokens.agentTitle)}</span>
+    </button>
+  </div>`;
+
   const seoDesc = escapeXml(
     heroBlock?.subtitle || heroBlock?.title || `Site oficial da marca ${site.brandName}.`,
   );
@@ -1048,13 +1235,78 @@ export function exportWebsiteHtml(
     .footer-inner p { margin: 4px 0 0; font-size: 13px; }
     .footer-note { font-size: 12px; opacity: .75; }
     .wa-float {
-      position: fixed; right: 20px; bottom: 20px; z-index: 50;
+      position: fixed; left: 20px; bottom: 20px; z-index: 50;
       background: #25D366; color: #fff; font-weight: 700; font-size: 13px;
       padding: 12px 20px; border-radius: 999px; text-decoration: none;
       box-shadow: 0 12px 28px rgba(37,211,102,0.4);
       transition: transform .25s cubic-bezier(.16,1,.3,1);
     }
     .wa-float:hover { transform: translateY(-2px) scale(1.03); }
+
+    /* Niche SVG icon & About editorial photo */
+    .niche-ico { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+    .trust-chip { display: inline-flex; align-items: center; gap: 7px; }
+    .about-media {
+      margin-top: 24px; border-radius: var(--radius); overflow: hidden;
+      border: 1px solid var(--border); box-shadow: 0 22px 48px -22px rgba(0,0,0,${tokens.isDark ? '0.65' : '0.18'});
+    }
+    .about-media img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; transition: transform .55s cubic-bezier(.16,1,.3,1); }
+    .about-media:hover img { transform: scale(1.04); }
+
+    /* Built-in Live AI Concierge Widget */
+    .cl-agent-wrap { position: fixed; right: 20px; bottom: 20px; z-index: 70; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+    .cl-agent-btn {
+      display: inline-flex; align-items: center; gap: 9px;
+      background: var(--accent); color: var(--accent-ink); border: 0; cursor: pointer;
+      padding: 13px 20px; border-radius: 999px; font: 700 13.5px/1 var(--font-body);
+      box-shadow: 0 16px 38px -10px color-mix(in srgb, var(--accent) 75%, transparent);
+      transition: transform .25s cubic-bezier(.16,1,.3,1), box-shadow .25s;
+    }
+    .cl-agent-btn:hover { transform: translateY(-2px) scale(1.02); }
+    .cl-agent-dot { width: 8px; height: 8px; border-radius: 999px; background: #22C55E; box-shadow: 0 0 0 3px rgba(34,197,94,0.28); }
+    .cl-agent-panel {
+      width: min(360px, calc(100vw - 32px)); max-height: 480px;
+      display: flex; flex-direction: column; overflow: hidden;
+      border-radius: 22px; border: 1px solid var(--border);
+      background: ${tokens.isDark ? 'rgba(14,14,18,0.96)' : 'rgba(255,255,255,0.98)'};
+      color: var(--ink); backdrop-filter: blur(20px);
+      box-shadow: 0 28px 70px -20px rgba(0,0,0,0.5);
+    }
+    .cl-agent-panel[hidden] { display: none; }
+    .cl-agent-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+    }
+    .cl-agent-title { display: flex; align-items: center; gap: 10px; }
+    .cl-agent-badge {
+      width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center;
+      background: var(--accent); color: var(--accent-ink);
+    }
+    .cl-agent-title strong { display: block; font-size: 13px; line-height: 1.2; }
+    .cl-agent-title span { display: block; font-size: 11px; color: var(--muted); }
+    .cl-agent-close { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; padding: 4px 8px; border-radius: 8px; }
+    .cl-agent-close:hover { background: var(--surface); color: var(--ink); }
+    .cl-agent-msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 9px; min-height: 170px; max-height: 260px; }
+    .cl-msg { max-width: 86%; padding: 10px 13px; border-radius: 15px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+    .cl-msg-bot { align-self: flex-start; background: var(--bg-alt); border: 1px solid var(--border); color: var(--ink); border-bottom-left-radius: 4px; }
+    .cl-msg-user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); font-weight: 500; border-bottom-right-radius: 4px; }
+    .cl-agent-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+    .cl-agent-chip {
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+      font-size: 11px; padding: 6px 10px; border-radius: 999px; cursor: pointer; transition: border-color .2s;
+    }
+    .cl-agent-chip:hover { border-color: var(--accent); }
+    .cl-agent-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+    .cl-agent-form input {
+      flex: 1; border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+      border-radius: 999px; padding: 9px 14px; font-size: 13px; font-family: inherit;
+    }
+    .cl-agent-form input:focus { outline: none; border-color: var(--accent); }
+    .cl-agent-form button {
+      width: 36px; height: 36px; border-radius: 999px; border: 0; cursor: pointer;
+      background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 15px;
+    }
 
     /* Scroll-Triggered Stagger Reveal (safe progressive enhancement) */
     .cl-block { position: relative; }
@@ -1101,6 +1353,7 @@ export function exportWebsiteHtml(
   </header>
   <main>${sections}</main>
   ${floatingWa}
+  ${aiAgentWidget}
   <script>
   (function() {
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1144,6 +1397,68 @@ export function exportWebsiteHtml(
         io.observe(el);
       });
     }
+
+    // Built-in Live AI Concierge Agent
+    var ctx = ${agentContextJson};
+    var panel = document.getElementById('cl-agent-panel');
+    var btn = document.getElementById('cl-agent-btn');
+    var closeBtn = document.getElementById('cl-agent-close');
+    var msgs = document.getElementById('cl-agent-msgs');
+    var form = document.getElementById('cl-agent-form');
+    var inp = document.getElementById('cl-agent-input');
+    var chips = document.getElementById('cl-agent-chips');
+    var history = [];
+    function toggleAgent(open) {
+      if (!panel || !btn) return;
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open && inp) setTimeout(function(){ inp.focus(); }, 60);
+    }
+    if (btn) btn.addEventListener('click', function() { toggleAgent(panel && panel.hidden); });
+    if (closeBtn) closeBtn.addEventListener('click', function() { toggleAgent(false); });
+    function appendMsg(role, text) {
+      if (!msgs) return null;
+      var d = document.createElement('div');
+      d.className = 'cl-msg ' + (role === 'user' ? 'cl-msg-user' : 'cl-msg-bot');
+      d.textContent = text;
+      msgs.appendChild(d);
+      msgs.scrollTop = msgs.scrollHeight;
+      return d;
+    }
+    function sendToAgent(text) {
+      var q = (text || '').trim();
+      if (!q) return;
+      appendMsg('user', q);
+      if (chips) chips.style.display = 'none';
+      var typing = appendMsg('assistant', 'Digitando…');
+      fetch('/api/public/site-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subdomain: ctx.subdomain, message: q, history: history.slice(-6), context: ctx })
+      })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          var reply = (data && data.reply) ? String(data.reply) : ('Obrigado pelo contato com a ' + ctx.brandName + '! Use o formulário ou WhatsApp para falar com nossa equipe.');
+          if (typing) typing.textContent = reply;
+          history.push({ role: 'user', content: q }, { role: 'assistant', content: reply });
+        })
+        .catch(function() {
+          var local = ctx.products && ctx.products.length
+            ? ('Na ' + ctx.brandName + ' trabalhamos com: ' + ctx.products.slice(0, 2).join(' · ') + '. Deixe sua mensagem no formulário abaixo para atendimento imediato!')
+            : ('Obrigado por falar com a ' + ctx.brandName + '! Envie sua mensagem pelo formulário de contato abaixo.');
+          if (typing) typing.textContent = local;
+        });
+    }
+    if (form) form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      if (!inp) return;
+      var v = inp.value;
+      inp.value = '';
+      sendToAgent(v);
+    });
+    if (chips) chips.querySelectorAll('.cl-agent-chip').forEach(function(c) {
+      c.addEventListener('click', function() { sendToAgent(c.getAttribute('data-q') || c.textContent || ''); });
+    });
   })();
   </script>
   ${
