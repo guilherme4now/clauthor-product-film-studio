@@ -74,6 +74,7 @@ import { BrandLaunchWorkspace } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 import { LogoStudioPanel } from './logo-studio-panel';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
+import { BrandPosts15Panel } from './brand-posts-15-panel';
 import { PublishSiteModal } from './publish-site-modal';
 
 type RunData = {
@@ -1074,7 +1075,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ['marca', 'Marca & Logos'],
                         ['identidade', 'Identidade Visual'],
                         ['materiais', 'Materiais Gráficos'],
-                        ['artes', 'Artes Digitais'],
+                        ['artes', 'Artes & 15 Posts'],
                         ['mockups', `Mockups (${data.mockups.length})`],
                         ['website', 'Website & Templates'],
                       ] as const
@@ -1430,9 +1431,18 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   </div>
                 )}
 
-                {/* CATEGORY 4: ARTES DIGITAIS (Instagram, Stories, Anúncios via Nano Banana) */}
+                {/* CATEGORY 4: ARTES DIGITAIS & 15 POSTS (Instagram, Stories, Anúncios via Nano Banana) */}
                 {studioCategory === 'artes' && data.brandDna && (
-                  <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
+                  <div className="space-y-4">
+                    <BrandPosts15Panel
+                      brandName={data.brandDna.name}
+                      category={data.brandDna.category || directSegment || 'Negócios'}
+                      slogan={data.brandDna.slogan}
+                      positioning={data.brandDna.positioning}
+                      primaryColor={data.visualIdentity?.palette?.primary}
+                      accentColor={data.visualIdentity?.palette?.accent}
+                    />
+                    <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div>
                       <p className="text-[11px] font-medium tracking-wide text-white/45">
                         Artes Digitais &amp; Campanhas · Nano Banana
@@ -1552,6 +1562,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ))}
                       </div>
                     )}
+                    </div>
                   </div>
                 )}
 
