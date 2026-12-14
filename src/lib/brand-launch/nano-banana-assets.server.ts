@@ -52,10 +52,13 @@ async function logBrandStudioGeneration(entry: {
     const admin = createServiceClient();
     if (entry.ok && entry.userId) {
       await admin.from('audit_logs').insert({
-        profile_id: entry.userId,
-        actor_id: entry.userId,
-        event: 'brand_studio_asset_generated',
-        detail: `${entry.feature} · ${entry.provider ?? 'google_gemini_direct'} · ${entry.model ?? 'nano-banana'}`,
+        user_id: entry.userId,
+        action: 'brand_studio_asset_generated',
+        details: {
+          feature: entry.feature,
+          provider: entry.provider ?? 'google_gemini_direct',
+          model: entry.model ?? 'nano-banana',
+        },
       });
     } else if (!entry.ok) {
       const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
@@ -205,6 +208,10 @@ export async function generateNanoBananaLogoProposals(
   ];
 
   const baseVer = opts.startingVersion ?? 1;
+  const roundVariationCue =
+    baseVer > 1
+      ? `CREATIVE EXPLORATION ROUND #${baseVer} (seed ${Date.now().toString(36).slice(-4)}): Invent a COMPLETELY NEW, bold, unexpected icon silhouette and fresh typographic character distinct from any previous round.`
+      : '';
   const results = await Promise.all(
     directions.map(async (dir, i) => {
       const prompt = [
@@ -213,6 +220,7 @@ export async function generateNanoBananaLogoProposals(
         `Positioning: ${dna.positioning || dna.category}. Personality: ${personality}.`,
         `Brand color palette: ${paletteText(dna)}.`,
         dir.artDirection,
+        roundVariationCue,
         extra,
         refInstruction,
         `CRITICAL RULES: Render ONE single centered logo mark on a clean solid flat background. Spell the brand name strictly and legibly as "${dna.name}" with zero typos. NO brand board, NO color swatches, NO grid overlays, NO multiple variations, NO taglines, NO watermarks, NO extra text.`,
@@ -275,7 +283,7 @@ export async function generateNanoBananaLogoProposals(
 
 /**
  * Iteratively refines an existing logo via Nano Banana (image-to-image) using a natural-language
- * art-direction command and/or reference image, preserving the original brand concept & spelling.
+ * art-direction command and/or reference image, or recreates from scratch when requested.
  */
 export async function refineNanoBananaLogo(
   dna: BrandDNA,
@@ -288,8 +296,11 @@ export async function refineNanoBananaLogo(
     userId?: string;
   },
 ): Promise<{ ok: true; proposal: LogoProposal } | { ok: false; error: string }> {
+  const wantsFreshRedesign = /recri|do zero|novo logo|nova logo|outr[oa]|diferente|refa[çz]|mudar tudo|totalmente/i.test(
+    opts.instruction,
+  );
   const [baseLogoData, userRefData] = await Promise.all([
-    resolveImageAsDataUrl(opts.currentLogoUrl),
+    wantsFreshRedesign ? Promise.resolve(undefined) : resolveImageAsDataUrl(opts.currentLogoUrl),
     resolveImageAsDataUrl(opts.referenceImageDataUrl),
   ]);
 
@@ -305,13 +316,15 @@ export async function refineNanoBananaLogo(
   }
 
   const prompt = [
-    `Refine the brand logo for "${dna.name}" (${dna.category}) following the founder's exact art-direction command:`,
+    wantsFreshRedesign
+      ? `COMPLETELY RECREATE from scratch a brand-new, world-class agency logo for "${dna.name}" (${dna.category}) following the founder's exact direction:`
+      : `Refine the brand logo for "${dna.name}" (${dna.category}) following the founder's exact art-direction command:`,
     `"${opts.instruction.trim()}".`,
     baseLogoData
       ? 'Preserve the core brand DNA, recognizable silhouette and identity of the current logo while executing the requested evolution cleanly.'
-      : `Create an original agency-grade logo for "${dna.name}" (${dna.category}).`,
+      : `Create a bold, original Pentagram/Wolff-Olins-caliber brand mark for "${dna.name}" (${dna.category}) with unmistakable silhouette and crisp bespoke typography.`,
     `Brand palette: ${paletteText(dna)}. Visual direction: ${dna.visualDirection || dna.category}.`,
-    `CRITICAL: Keep the brand name spelled strictly as "${dna.name}", crisp commercial vector-like quality, centered 1:1 presentation, zero watermarks, zero extra random text.`,
+    `CRITICAL: Keep the brand name spelled strictly as "${dna.name}", crisp commercial vector-like quality on a pure solid flat background, centered 1:1 presentation, zero watermarks, zero extra random text.`,
   ].join(' ');
 
   try {
@@ -348,27 +361,30 @@ export async function refineNanoBananaLogo(
   }
 }
 
+const STUDIO_CRAFT_SUFFIX =
+  'Shot on Hasselblad X2D 100C, 85mm f/2 lens, authentic tactile materials, realistic contact shadows, sculpted natural architectural lighting, Behance featured brand identity case study photography, ZERO plastic CGI look, ZERO distorted text.';
+
 const MOCKUP_PROMPTS: Record<MockupKind, (dna: BrandDNA, hasLogoRef: boolean) => string> = {
   business_card: (dna, hasRef) =>
-    `Photorealistic overhead studio photography of luxury minimalist front-and-back business cards for "${dna.name}" (${dna.category}), thick textured cotton paper in brand colors ${paletteText(dna)}, ${hasRef ? 'applying the EXACT logo from the attached brand logo reference in crisp foil stamping' : `crisp foil-stamped wordmark "${dna.name}"`}, soft architectural shadows on travertine stone desk, 8K editorial brand photography.`,
+    `Photorealistic overhead studio photography of luxury minimalist front-and-back business cards for "${dna.name}" (${dna.category}), thick 600gsm cotton paper in brand colors ${paletteText(dna)}, ${hasRef ? 'applying the EXACT logo from the attached brand logo reference in crisp blind deboss & foil stamping' : `crisp foil-stamped wordmark "${dna.name}"`}, soft architectural shadows on warm travertine stone desk. ${STUDIO_CRAFT_SUFFIX}`,
   storefront: (dna, hasRef) =>
-    `Photorealistic architectural exterior photography of a modern flagship boutique storefront for "${dna.name}" (${dna.category}), illuminated minimalist facade signage ${hasRef ? 'featuring the EXACT logo from the attached brand logo reference' : `reading "${dna.name}"`}, warm twilight editorial lighting, glass display window, brand palette ${paletteText(dna)}, 8K commercial architecture photography.`,
+    `Photorealistic architectural exterior photography of a modern flagship boutique storefront for "${dna.name}" (${dna.category}), backlit brushed metal minimalist facade signage ${hasRef ? 'featuring the EXACT logo from the attached brand logo reference' : `reading "${dna.name}"`}, golden twilight architectural lighting, inviting glass display window, brand palette ${paletteText(dna)}. ${STUDIO_CRAFT_SUFFIX}`,
   mobile: (dna, hasRef) =>
-    `Photorealistic editorial studio shot of a modern bezel-less smartphone held on a clean architectural surface displaying the sleek mobile brand app & website of "${dna.name}" (${dna.category}), ${hasRef ? 'displaying the EXACT logo from the attached brand logo reference in the header' : `header reading "${dna.name}"`}, brand palette ${paletteText(dna)}, crisp UI hierarchy, 8K commercial tech photography.`,
+    `Photorealistic editorial studio shot of a titanium bezel-less smartphone resting on honed limestone displaying the sleek luxury mobile website of "${dna.name}" (${dna.category}), ${hasRef ? 'displaying the EXACT logo from the attached brand logo reference in the header' : `header reading "${dna.name}"`}, brand palette ${paletteText(dna)}, crisp UI hierarchy. ${STUDIO_CRAFT_SUFFIX}`,
   laptop: (dna, hasRef) =>
-    `Photorealistic editorial desk shot of a minimalist aluminum laptop displaying the award-winning website homepage of "${dna.name}" (${dna.category}), ${hasRef ? 'using the EXACT logo from the attached reference' : `reading "${dna.name}"`}, brand colors ${paletteText(dna)}, warm studio daylight, 8K product photography.`,
+    `Photorealistic editorial desk shot of a minimalist anodized aluminum laptop on a designer oak desk displaying the award-winning website homepage of "${dna.name}" (${dna.category}), ${hasRef ? 'using the EXACT logo from the attached reference' : `reading "${dna.name}"`}, brand colors ${paletteText(dna)}, soft architectural daylight. ${STUDIO_CRAFT_SUFFIX}`,
   packaging: (dna, hasRef) =>
-    `Photorealistic luxury studio product packaging photography for "${dna.name}" (${dna.category}), tactile minimalist rigid box and signature product in brand colors ${paletteText(dna)}, ${hasRef ? 'printed with the EXACT logo from the attached brand logo reference' : `clean embossed label "${dna.name}"`}, soft diffused key light, 8K commercial campaign shot.`,
+    `Photorealistic luxury studio product packaging photography for "${dna.name}" (${dna.category}), tactile minimalist rigid box and signature vessel in brand colors ${paletteText(dna)}, ${hasRef ? 'printed with the EXACT logo from the attached brand logo reference' : `clean embossed label "${dna.name}"`}, soft diffused key light. ${STUDIO_CRAFT_SUFFIX}`,
   tshirt: (dna, hasRef) =>
-    `Photorealistic studio apparel photography of a heavyweight premium cotton uniform / t-shirt neatly styled for "${dna.name}" (${dna.category}), brand palette ${paletteText(dna)}, ${hasRef ? 'with the EXACT logo from the attached brand logo reference subtly embroidered/printed on the chest' : `clean chest mark "${dna.name}"`}, editorial fashion lighting, 8K.`,
+    `Photorealistic studio apparel photography of a heavyweight 300gsm organic cotton uniform / t-shirt neatly styled on a minimalist concrete plinth for "${dna.name}" (${dna.category}), brand palette ${paletteText(dna)}, ${hasRef ? 'with the EXACT logo from the attached brand logo reference cleanly embroidered on the left chest' : `clean chest mark "${dna.name}"`}, editorial fashion lighting. ${STUDIO_CRAFT_SUFFIX}`,
   totebag: (dna, hasRef) =>
-    `Photorealistic studio photography of a luxury retail shopping bag & cotton tote bag for "${dna.name}" (${dna.category}) in brand colors ${paletteText(dna)}, ${hasRef ? 'featuring the EXACT logo from the attached brand logo reference centered cleanly' : `minimalist printed wordmark "${dna.name}"`}, soft architectural shadows, 8K.`,
+    `Photorealistic studio photography of a luxury heavyweight retail shopping bag & canvas tote bag for "${dna.name}" (${dna.category}) in brand colors ${paletteText(dna)}, ${hasRef ? 'featuring the EXACT logo from the attached brand logo reference centered cleanly' : `minimalist printed wordmark "${dna.name}"`}, soft architectural shadows. ${STUDIO_CRAFT_SUFFIX}`,
   instagram_post: (dna, hasRef) =>
-    `High-fashion editorial Instagram campaign visual (1:1) for "${dna.name}" (${dna.category}), lifestyle art direction matching "${dna.photographyStyle || dna.category}", brand palette ${paletteText(dna)}, ${hasRef ? 'incorporating the EXACT brand logo from the attached reference cleanly in a refined corner or centerpiece' : `subtle refined brand mark "${dna.name}"`}, 8K luxury commercial photography, zero cluttered text.`,
+    `High-fashion editorial Instagram campaign visual (1:1) for "${dna.name}" (${dna.category}), lifestyle art direction matching "${dna.photographyStyle || dna.category}", brand palette ${paletteText(dna)}, ${hasRef ? 'incorporating the EXACT brand logo from the attached reference cleanly' : `subtle refined brand mark "${dna.name}"`}, zero cluttered text. ${STUDIO_CRAFT_SUFFIX}`,
 };
 
 /**
- * Enhances brand mockups with Nano Banana photorealistic renders sequentially,
+ * Enhances brand mockups with Nano Banana photorealistic renders with gentle pacing,
  * anchoring each mockup to the brand's active logo (image-to-image) for 100% visual cohesion.
  */
 export async function enhanceMockupsWithNanoBanana(
@@ -397,11 +413,11 @@ export async function enhanceMockupsWithNanoBanana(
 
   const logoRefData = await resolveImageAsDataUrl(opts.activeLogoUrl);
   const byId = new Map<string, string>();
-  const BATCH_SIZE = 4;
+  const BATCH_SIZE = 2;
   let hitPaymentLimit = false;
 
   for (let i = 0; i < targets.length && !hitPaymentLimit; i += BATCH_SIZE) {
-    if (i > 0) await sleep(250);
+    if (i > 0) await sleep(450);
     const slice = targets.slice(i, i + BATCH_SIZE);
     await Promise.all(
       slice.map(async (m) => {

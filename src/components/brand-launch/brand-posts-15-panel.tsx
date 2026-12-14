@@ -19,6 +19,7 @@ import {
   build15BrandPostsPlan,
   type BrandPostBriefItem,
 } from '@/lib/brand-launch/brand-posts-15';
+import { composeAgencyBrandPost } from '@/lib/brand-launch/brand-post-composer';
 import { generateBrandPostNanoBanana } from '@/lib/brand-launch/brand-posts-15.functions';
 import { getStudioCreditsSummary, type StudioCreditsSummary } from '@/lib/billing/studio-credits.functions';
 import { createAlbumSessionId } from '@/lib/studio/user-albums';
@@ -42,6 +43,7 @@ interface PostSlotState {
   post: BrandPostBriefItem;
   status: PostSlotStatus;
   imageUrl?: string;
+  rawImageUrl?: string;
   error?: string;
 }
 
@@ -67,6 +69,7 @@ export function BrandPosts15Panel({
   const recordActivity = useServerFn(logUserPanelActivity);
 
   const [format, setFormat] = useState<StudioOutputFormat>('feed-4-5');
+  const [applyAgencyDesign, setApplyAgencyDesign] = useState(true);
   const [customNote, setCustomNote] = useState('');
   const [referenceDataUrl, setReferenceDataUrl] = useState<string>('');
   const [referenceName, setReferenceName] = useState<string>('');
@@ -162,7 +165,18 @@ export function BrandPosts15Panel({
           },
         });
         if (res.ok) {
-          return { ok: true, imageUrl: res.imageDataUrl };
+          const finalUrl = applyAgencyDesign
+            ? await composeAgencyBrandPost({
+                imageUrl: res.imageDataUrl,
+                post,
+                brandName,
+                slogan,
+                primaryColor,
+                accentColor,
+                format: targetFormat,
+              })
+            : res.imageDataUrl;
+          return { ok: true, imageUrl: finalUrl };
         }
         const isTransient = res.code === 'rate_limited' || res.code === 'provider_error';
         if (!isTransient || attempt === 2 || abortRef.current) {
@@ -451,6 +465,16 @@ export function BrandPosts15Panel({
               </button>
             ))}
           </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 pt-1 text-[11px] text-white/75">
+            <input
+              type="checkbox"
+              checked={applyAgencyDesign}
+              disabled={running}
+              onChange={(e) => setApplyAgencyDesign(e.target.checked)}
+              className="accent-[#E5484D]"
+            />
+            <span>Aplicar acabamento de agência (título nítido + assinatura da marca + paleta)</span>
+          </label>
         </div>
 
         <div className="space-y-2">

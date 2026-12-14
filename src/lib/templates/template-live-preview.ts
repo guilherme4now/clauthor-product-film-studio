@@ -221,12 +221,18 @@ export function buildTemplateLivePreviewHtml(item: TemplateCatalogItem, brandNam
   const templateLabel = escapeHtml(item.name);
   const category = escapeHtml(item.category);
   const desc = escapeHtml(item.description_pt_br);
+  const isLight = p.bg.startsWith('#f');
+  const borderCol = isLight ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.1)';
+  const glassBg = isLight ? 'rgba(255,255,255,0.78)' : 'rgba(12,13,18,0.72)';
 
-  const cardsHtml = p.highlights
+  const bentoCardsHtml = p.highlights
     .map(
       (h, i) => `
-      <div class="card">
-        <span class="num">0${i + 1}</span>
+      <div class="bento-card ${i === 0 ? 'bento-wide' : ''}">
+        <div class="bento-top">
+          <span class="pill-num">0${i + 1}</span>
+          <span class="spark">✦</span>
+        </div>
         <h3>${escapeHtml(h.title)}</h3>
         <p>${escapeHtml(h.desc)}</p>
       </div>`,
@@ -239,59 +245,209 @@ export function buildTemplateLivePreviewHtml(item: TemplateCatalogItem, brandNam
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>${title} — ${templateLabel}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:Inter,system-ui,-apple-system,sans-serif;background:${p.bg};color:${p.text};line-height:1.55;min-height:100vh}
+  html{scroll-behavior:smooth}
+  body{font-family:'Inter',system-ui,-apple-system,sans-serif;background:${p.bg};color:${p.text};line-height:1.6;min-height:100vh;overflow-x:hidden}
+  h1,h2,h3,.brand{font-family:'Sora',system-ui,sans-serif;letter-spacing:-.03em}
   a{color:inherit;text-decoration:none}
-  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-  header{position:sticky;top:0;backdrop-filter:blur(12px);border-bottom:1px solid rgba(128,128,128,.16);background:${p.bg}dd;z-index:10}
-  .nav{display:flex;align-items:center;justify-content:space-between;height:64px;gap:16px}
-  .brand{font-weight:800;font-size:18px;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
-  .dot{width:10px;height:10px;border-radius:999px;background:${p.accent};display:inline-block}
-  .links{display:flex;gap:22px;font-size:13px;color:${p.muted}}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 18px;border-radius:999px;font-weight:700;font-size:13px;background:${p.accent};color:${p.accentInk};border:0;cursor:pointer}
-  .btn-ghost{background:transparent;color:${p.text};border:1px solid rgba(128,128,128,.3)}
-  .hero{padding:72px 0 56px;background:${p.heroGrad}}
-  .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;background:${p.badgeBg};color:${p.accent};margin-bottom:18px}
-  h1{font-size:clamp(30px,5vw,52px);line-height:1.08;letter-spacing:-.03em;max-width:740px}
-  .lead{margin-top:16px;font-size:16px;color:${p.muted};max-width:600px}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+  /* Floating Glass Navbar */
+  .nav-outer{position:sticky;top:14px;z-index:20;padding:0 16px}
+  header{max-width:1080px;margin:0 auto;background:${glassBg};backdrop-filter:blur(18px);border:1px solid ${borderCol};border-radius:999px;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;box-shadow:0 14px 40px rgba(0,0,0,0.16)}
+  .brand{font-weight:800;font-size:16px;display:flex;align-items:center;gap:9px}
+  .brand-mark{width:28px;height:28px;border-radius:9px;background:${p.accent};color:${p.accentInk};display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
+  .links{display:flex;gap:22px;font-size:13px;font-weight:500;color:${p.muted}}
+  .links a:hover{color:${p.text}}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:999px;font-weight:700;font-size:13px;background:${p.accent};color:${p.accentInk};border:0;cursor:pointer;transition:transform .18s ease,opacity .18s ease;box-shadow:0 10px 24px ${p.accent}33}
+  .btn:hover{transform:translateY(-1px);opacity:.94}
+  .btn-ghost{background:transparent;color:${p.text};border:1px solid ${borderCol};box-shadow:none}
+  .btn-ghost:hover{background:${p.surface}}
+
+  /* Asymmetric Modern Hero */
+  .hero{position:relative;padding:64px 0 48px;background:${p.heroGrad}}
+  .hero-grid{display:grid;grid-template-columns:1.25fr 0.9fr;gap:36px;align-items:center}
+  .badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;background:${p.badgeBg};color:${p.accent};border:1px solid ${p.accent}33;margin-bottom:20px}
+  h1{font-size:clamp(32px,4.6vw,54px);line-height:1.06;font-weight:800}
+  .lead{margin-top:18px;font-size:16px;color:${p.muted};max-width:560px}
   .actions{margin-top:28px;display:flex;flex-wrap:wrap;gap:12px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin-top:44px}
-  .card{background:${p.surface};border:1px solid rgba(128,128,128,.18);border-radius:16px;padding:22px}
-  .num{font-size:11px;font-weight:800;color:${p.accent};letter-spacing:.12em}
-  .card h3{margin-top:8px;font-size:17px}
-  .card p{margin-top:8px;font-size:13.5px;color:${p.muted}}
-  .cta-band{margin:56px 0;padding:36px;border-radius:20px;background:${p.surface};border:1px solid rgba(128,128,128,.2);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px}
-  footer{border-top:1px solid rgba(128,128,128,.16);padding:24px 0;font-size:12px;color:${p.muted};display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
-  @media (max-width:640px){.links{display:none}.hero{padding:44px 0 36px}}
+  .trust-row{margin-top:30px;display:flex;flex-wrap:wrap;gap:22px;font-size:12.5px;color:${p.muted}}
+  .trust-row strong{color:${p.text};font-size:15px;display:block}
+
+  /* Hero Visual Showcase Card */
+  .showcase{position:relative;border-radius:26px;padding:24px;background:${p.surface};border:1px solid ${borderCol};box-shadow:0 24px 60px rgba(0,0,0,0.22);overflow:hidden}
+  .showcase::before{content:'';position:absolute;inset:-40% -20% auto auto;width:240px;height:240px;border-radius:999px;background:${p.accent}28;filter:blur(40px);pointer-events:none}
+  .showcase-top{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:${p.muted};margin-bottom:18px}
+  .live-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.14);color:#10b981;font-weight:700;font-size:11px}
+  .live-dot{width:7px;height:7px;border-radius:999px;background:#10b981}
+  .metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .metric-box{padding:16px;border-radius:16px;background:${p.bg};border:1px solid ${borderCol}}
+  .metric-box small{font-size:11px;color:${p.muted}}
+  .metric-box strong{display:block;font-size:24px;margin-top:4px;font-family:'Sora',sans-serif;color:${p.accent}}
+  .mini-bars{margin-top:16px;display:flex;align-items:flex-end;gap:8px;height:74px;padding:12px;border-radius:16px;background:${p.bg};border:1px solid ${borderCol}}
+  .bar{flex:1;border-radius:6px 6px 2px 2px;background:${p.accent}44}
+  .bar.hot{background:${p.accent}}
+
+  /* Bento Section */
+  .section{padding:52px 0}
+  .sec-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px}
+  .sec-kicker{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.14em;color:${p.accent}}
+  .sec-head h2{font-size:clamp(24px,3.2vw,36px);margin-top:6px}
+  .bento{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .bento-card{background:${p.surface};border:1px solid ${borderCol};border-radius:22px;padding:26px;transition:transform .2s ease,border-color .2s ease}
+  .bento-card:hover{transform:translateY(-3px);border-color:${p.accent}66}
+  .bento-wide{grid-column:span 2;background:linear-gradient(135deg,${p.surface},${p.accent}14)}
+  .bento-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .pill-num{font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;background:${p.badgeBg};color:${p.accent}}
+  .spark{color:${p.accent};font-size:14px}
+  .bento-card h3{font-size:19px;margin-bottom:8px}
+  .bento-card p{font-size:14px;color:${p.muted}}
+
+  /* Testimonials */
+  .quotes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .quote{background:${p.surface};border:1px solid ${borderCol};border-radius:20px;padding:22px}
+  .stars{color:#f59e0b;font-size:13px;letter-spacing:2px;margin-bottom:10px}
+  .quote p{font-size:13.5px;color:${p.text}}
+  .quote footer{margin-top:14px;padding:0;border:0;font-size:12px;color:${p.muted}}
+
+  /* FAQ Accordion */
+  .faq{display:grid;gap:10px;max-width:780px}
+  details{background:${p.surface};border:1px solid ${borderCol};border-radius:16px;padding:16px 20px}
+  summary{cursor:pointer;font-weight:700;font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+  details p{margin-top:10px;font-size:13.5px;color:${p.muted}}
+
+  /* CTA Band */
+  .cta-band{margin:24px 0 48px;padding:42px;border-radius:28px;background:linear-gradient(135deg,${p.surface},${p.accent}22);border:1px solid ${p.accent}44;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px}
+  .cta-band h2{font-size:clamp(22px,3vw,32px);max-width:540px}
+  .site-footer{border-top:1px solid ${borderCol};padding:26px 0 40px;font-size:12px;color:${p.muted}}
+  .wa-float{position:fixed;right:18px;bottom:18px;z-index:30;padding:12px 18px;border-radius:999px;background:#10b981;color:#fff;font-weight:700;font-size:12.5px;box-shadow:0 12px 28px rgba(16,185,129,0.35)}
+
+  @media (max-width:820px){
+    .hero-grid{grid-template-columns:1fr}
+    .bento{grid-template-columns:1fr}
+    .bento-wide{grid-column:span 1}
+    .links{display:none}
+    .cta-band{padding:28px}
+  }
 </style>
 </head>
 <body>
-  <header>
-    <div class="wrap nav">
-      <div class="brand"><span class="dot"></span>${title}</div>
+  <div class="nav-outer">
+    <header>
+      <div class="brand">
+        <span class="brand-mark">${title.slice(0, 1).toUpperCase()}</span>
+        <span>${title}</span>
+      </div>
       <nav class="links">
-        <a href="#sobre">Sobre</a>
-        <a href="#servicos">Diferenciais</a>
-        <a href="#contato">Contato</a>
+        <a href="#diferenciais">Diferenciais</a>
+        <a href="#depoimentos">Clientes</a>
+        <a href="#faq">Dúvidas</a>
       </nav>
       <a href="#contato" class="btn">${escapeHtml(p.ctaLabel)}</a>
-    </div>
-  </header>
+    </header>
+  </div>
 
   <main>
-    <section class="hero" id="sobre">
-      <div class="wrap">
-        <span class="badge">${category} · Modelo ${templateLabel}</span>
-        <h1>${title}: presença digital profissional para ${category.toLowerCase()}</h1>
-        <p class="lead">${desc}</p>
-        <div class="actions">
-          <a href="#contato" class="btn">${escapeHtml(p.ctaLabel)}</a>
-          <a href="#servicos" class="btn btn-ghost">Ver diferenciais</a>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="badge">✦ ${category} · Padrão Premium</span>
+          <h1>${title}: experiência moderna e memorável em ${category.toLowerCase()}</h1>
+          <p class="lead">${desc}</p>
+          <div class="actions">
+            <a href="#contato" class="btn">${escapeHtml(p.ctaLabel)} →</a>
+            <a href="#diferenciais" class="btn btn-ghost">Explorar soluções</a>
+          </div>
+          <div class="trust-row">
+            <div><strong>+500</strong>Clientes atendidos</div>
+            <div><strong>4.9 ★</strong>Avaliação média</div>
+            <div><strong>100%</strong>Atendimento dedicado</div>
+          </div>
         </div>
 
-        <div class="grid" id="servicos">
-          ${cardsHtml}
+        <div class="showcase">
+          <div class="showcase-top">
+            <span>Painel ${title}</span>
+            <span class="live-pill"><span class="live-dot"></span>Atendimento Online</span>
+          </div>
+          <div class="metric-grid">
+            <div class="metric-box"><small>Satisfação</small><strong>98,7%</strong></div>
+            <div class="metric-box"><small>Tempo de resposta</small><strong>&lt; 5 min</strong></div>
+          </div>
+          <div class="mini-bars" aria-hidden="true">
+            <div class="bar" style="height:42%"></div>
+            <div class="bar" style="height:58%"></div>
+            <div class="bar" style="height:50%"></div>
+            <div class="bar" style="height:74%"></div>
+            <div class="bar" style="height:68%"></div>
+            <div class="bar hot" style="height:96%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="diferenciais">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <div class="sec-kicker">Por que escolher ${title}</div>
+            <h2>Estrutura pensada para encantar e converter</h2>
+          </div>
+        </div>
+        <div class="bento">
+          ${bentoCardsHtml}
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="depoimentos">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <div class="sec-kicker">Prova social</div>
+            <h2>O que nossos clientes dizem</h2>
+          </div>
+        </div>
+        <div class="quotes">
+          <div class="quote">
+            <div class="stars">★★★★★</div>
+            <p>“Atendimento impecável do início ao fim. A qualidade e o cuidado nos detalhes superaram todas as expectativas.”</p>
+            <footer>— Mariana S. · Cliente verificada</footer>
+          </div>
+          <div class="quote">
+            <div class="stars">★★★★★</div>
+            <p>“Experiência rápida, transparente e muito profissional. Recomendo de olhos fechados para quem busca excelência.”</p>
+            <footer>— Rafael M. · Empresário</footer>
+          </div>
+          <div class="quote">
+            <div class="stars">★★★★★</div>
+            <p>“Desde o primeiro contato pelo WhatsApp ficou claro o nível de organização e dedicação da equipe.”</p>
+            <footer>— Camila T. · Cliente recorrente</footer>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <div class="sec-kicker">Dúvidas frequentes</div>
+            <h2>Tudo claro antes de começar</h2>
+          </div>
+        </div>
+        <div class="faq">
+          <details open>
+            <summary>Como funciona o atendimento da ${title}?</summary>
+            <p>Você entra em contato pelo WhatsApp ou formulário, entendemos sua necessidade em minutos e apresentamos a melhor solução sob medida.</p>
+          </details>
+          <details>
+            <summary>Posso solicitar um orçamento personalizado?</summary>
+            <p>Sim! Nosso atendimento analisa seu objetivo e envia uma proposta clara, sem compromisso e com prazos definidos.</p>
+          </details>
         </div>
       </div>
     </section>
@@ -299,20 +455,22 @@ export function buildTemplateLivePreviewHtml(item: TemplateCatalogItem, brandNam
     <section class="wrap" id="contato">
       <div class="cta-band">
         <div>
-          <h2 style="font-size:22px;margin-bottom:6px">Pronto para colocar ${title} no ar?</h2>
-          <p style="font-size:14px;color:${p.muted}">Personalize textos, cores, fotos e publique seu site com domínio próprio.</p>
+          <span class="sec-kicker">Comece agora</span>
+          <h2>Pronto para viver a experiência ${title}?</h2>
         </div>
-        <button class="btn" type="button">${escapeHtml(p.ctaLabel)}</button>
+        <a href="#contato" class="btn">${escapeHtml(p.ctaLabel)} →</a>
       </div>
     </section>
   </main>
 
-  <footer>
-    <div class="wrap" style="width:100%;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px">
+  <footer class="site-footer">
+    <div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px">
       <span>© ${new Date().getFullYear()} ${title}. Todos os direitos reservados.</span>
       <span>Modelo ${templateLabel} · ${category}</span>
     </div>
   </footer>
+
+  <a href="#contato" class="wa-float">WhatsApp · Falar agora</a>
 </body>
 </html>`;
 }

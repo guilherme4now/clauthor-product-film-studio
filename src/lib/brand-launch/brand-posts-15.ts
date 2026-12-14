@@ -251,14 +251,16 @@ export function buildBrandPostNanoBananaPrompt(
     : '';
 
   return [
-    `COMMERCIAL SOCIAL MEDIA ART DIRECTION FOR "${brand.brandName}" (${brand.category}).`,
-    `Post #${post.index}/15 — Pillar: ${post.pillar} — Concept: ${post.title}.`,
-    `Visual Direction: ${post.visualDirection}.`,
-    paletteDesc ? `Color harmony subtly anchored in ${paletteDesc}.` : '',
-    brand.positioning ? `Brand positioning: ${brand.positioning}.` : '',
+    `AWARD-WINNING COMMERCIAL ADVERTISING PHOTOGRAPHY FOR "${brand.brandName}" (${brand.category}).`,
+    `Campaign Post #${post.index}/15 — Pillar: ${post.pillar} — Concept: ${post.title}.`,
+    `Art Direction: ${post.visualDirection}.`,
+    'CINEMATOGRAPHY & CRAFT: Shot on Hasselblad X2D 100C / 85mm f/1.8 prime lens, ultra-clean commercial studio or architectural daylight, tactile authentic materials, sculpted rim lighting, rich contrast, zero generic stock-photo look, zero plastic CGI skin or surfaces.',
+    'COMPOSITION & NEGATIVE SPACE: Keep the lower third (or upper third) clean, uncluttered, and softly shaded with rich negative space so an agency graphic designer can place crisp brand typography over the photograph.',
+    paletteDesc ? `Subtle wardrobe, props, and ambient color grading harmonized with ${paletteDesc}.` : '',
+    brand.positioning ? `Brand positioning & mood: ${brand.positioning}.` : '',
     brand.customNote ? `Extra client instruction: ${brand.customNote}.` : '',
     formatCue,
-    'TEXT RULE: Create a pure, clean photographic/editorial visual WITHOUT garbled AI text, watermarks, or gibberish letters.',
+    'STRICT TEXT RULE: ZERO text, ZERO letters, ZERO watermarks, ZERO logos drawn by AI inside the image — typography is applied cleanly in post-production.',
     referenceRule,
     MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
   ]
