@@ -223,7 +223,7 @@ export const aiBrandNameGenerator: BrandNameGenerator = {
       SYSTEM,
       `${briefText(brief)}\nPosicionamento: ${positioning}\n\n${MODE_HINT[mode]}${focus ? ` Posicionamento pedido: ${focus}.` : ''}
 ${exclude.length ? `Não repita: ${exclude.slice(0, 60).join(', ')}.` : ''}
-Gere exatamente ${count} nomes. Responda {"names":[{"name","rationale","pronunciation","concept","personality":[],"scores":{"differentiation":0-100,"memorability":0-100,"segmentFit":0-100},"linguisticRisks":[],"domainSuggestions":["nome.com.br"]}]}.
+Gere exatamente ${count} nomes originais e altamente registráveis (prefira nomes inventados, fusões criativas ou combinações de 2 palavras marcantes com alta chance de ter domínio .com.br livre — evite palavras genéricas de dicionário já saturadas). Responda {"names":[{"name","rationale","pronunciation","concept","personality":[],"scores":{"differentiation":0-100,"memorability":0-100,"segmentFit":0-100},"linguisticRisks":[],"domainSuggestions":["nome.com.br"]}]}.
 Os scores são estimativas qualitativas suas, seja crítico. Em linguisticRisks liste riscos reais ou [] se não vê nenhum.`,
     );
     if (result) {

@@ -83,5 +83,24 @@ export async function checkBrandDomains(
   fetchImpl: typeof fetch = fetch,
 ): Promise<DomainCheckResult[]> {
   const domains = buildCandidateDomains(brandName, suggested);
-  return Promise.all(domains.map((d) => checkSingleDomain(d, fetchImpl)));
+  const primaryResults = await Promise.all(domains.map((d) => checkSingleDomain(d, fetchImpl)));
+  const hasAvailable = primaryResults.some((r) => r.status === 'available');
+  if (hasAvailable) return primaryResults;
+
+  // If primary .com.br/.com are registered, check clean Brazilian official variants via real RDAP
+  const allRegistered = primaryResults.length > 0 && primaryResults.every((r) => r.status === 'registered');
+  if (!allRegistered) return primaryResults;
+
+  const slug = brandName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+    .slice(0, 32);
+  if (slug.length < 2) return primaryResults;
+
+  const backups = [`${slug}oficial.com.br`, `${slug}br.com.br`].filter((d) => !domains.includes(d));
+  if (backups.length === 0) return primaryResults;
+  const backupResults = await Promise.all(backups.map((d) => checkSingleDomain(d, fetchImpl)));
+  return [...primaryResults, ...backupResults];
 }

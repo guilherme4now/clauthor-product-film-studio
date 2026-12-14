@@ -386,13 +386,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       const text = rawText.trim();
       if (!text || busyLabel) return;
 
-      // Always start a fresh brand if there is no active run, no names yet, or the previous run errored.
-      if (!runId || !data || data.names.length === 0 || Boolean(error)) {
+      const asksForFreshNames =
+        /\b(novos?\s+nomes?|outros?\s+nomes?|quero\s+(uns\s+|alguns\s+|mais\s+)?nomes?|sugir[ae]\s+nomes?|criar\s+(uma\s+)?(nova\s+)?marca|ideias?\s+de\s+nome)\b/i.test(
+          text,
+        );
+      const hasApprovedBrand = Boolean(data?.names.some((n) => n.approved));
+
+      // Start a fresh brand run if there is no active run, no names yet, previous run errored,
+      // OR the user is asking for new names while a previous brand is already approved/open.
+      if (!runId || !data || data.names.length === 0 || Boolean(error) || (hasApprovedBrand && asksForFreshNames)) {
         await startFromPrompt(text);
         return;
       }
 
-      // If the brand's website is already generated, chat edits the website live!
+      // If the brand's website is already generated (and user is not asking for new names), chat edits the website live!
       if (data.website) {
         await handleSiteChatEdit(text);
         return;
@@ -410,9 +417,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
             ? 'portuguese'
             : /internacional|ingl[eê]s|global/.test(lower)
               ? 'international'
-              : 'positioning';
+              : /mais|outros|novos/.test(lower)
+                ? 'more'
+                : 'positioning';
 
-      setBusyLabel('Gerando novas opções de nomes no chat…');
+      setBusyLabel('Gerando novas opções de nomes com domínios liberados…');
       try {
         await regenNames({
           data: { id: runId, mode, positioning: mode === 'positioning' ? text : undefined },

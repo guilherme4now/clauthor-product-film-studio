@@ -980,23 +980,17 @@ function SpaceContent() {
       return;
     }
 
-    // Conversational commands inside active Time Publicitário
-    if (view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID) {
-      setActiveChatTeamId(CHAT_TEAM_AD_ID);
-      setAdTeamActivatedNotice(true);
-      if (view !== 'ad-video') setView('ad-video');
-      setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText }));
-      return;
-    }
-
-    // Conversational commands inside active Estúdio / Álbuns
-    if (view === 'studio') {
-      setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
-      return;
-    }
+    // Explicit intent to create a brand or generate brand names works from ANY view (including home or Natal studio)
+    const wantsBrandOrNames =
+      /\b(criar|lan[çc]ar|montar|desenvolver)\s+(uma\s+)?(nova\s+)?marca\b/i.test(submittedText) ||
+      /\b(quero|preciso|me\s+d[êea]|sugir[ae]|gere?|gerar|criar|ideias?\s+de)\s+(uns\s+|alguns\s+|mais\s+|novos\s+)?nomes?\b/i.test(submittedText);
 
     // Conversational commands inside active Criar Marca (Brand Launch)
-    if (view === 'brand-launch') {
+    if (view === 'brand-launch' || wantsBrandOrNames) {
+      if (view !== 'brand-launch') {
+        setActiveChatTeamId(null);
+        setView('brand-launch');
+      }
       setBrandLaunchPrompt((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
@@ -1007,10 +1001,18 @@ function SpaceContent() {
       return;
     }
 
-    // Instant in-chat open for Criar Marca when user asks to create/launch a brand
-    if (/\b(criar|lan[çc]ar|montar|desenvolver)\s+(uma\s+)?(nova\s+)?marca\b/i.test(submittedText)) {
-      setView('brand-launch');
-      setBrandLaunchPrompt((current) => ({ id: current.id + 1, text: submittedText }));
+    // Conversational commands inside active Time Publicitário (only when in ad-video or home with Ad Team selected)
+    if (view === 'ad-video' || (view === 'home' && activeChatTeamId === CHAT_TEAM_AD_ID)) {
+      setActiveChatTeamId(CHAT_TEAM_AD_ID);
+      setAdTeamActivatedNotice(true);
+      if (view !== 'ad-video') setView('ad-video');
+      setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+
+    // Conversational commands inside active Estúdio / Álbuns (Natal / Pets)
+    if (view === 'studio') {
+      setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
