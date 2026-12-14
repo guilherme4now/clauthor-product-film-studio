@@ -210,7 +210,7 @@ class TrademarkSearchService {
             }),
             signal: controller.signal,
           });
-          // Fallback to GET /v1/trademarks?q=...&offices=BR if POST isn't accepted by this plan/mock
+          // Fallback to GET /v1/trademarks?q=...&offices=BR (and /search) if POST isn't accepted by this plan/mock
           if (!res.ok && res.status !== 401 && res.status !== 403) {
             const getUrl = new URL(apiUrl);
             getUrl.searchParams.set('q', input.query.trim());
@@ -220,6 +220,16 @@ class TrademarkSearchService {
               headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
               signal: controller.signal,
             });
+            if (res.status === 404 && !apiUrl.endsWith('/search')) {
+              const searchUrl = new URL(`${apiUrl.replace(/\/+$/, '')}/search`);
+              searchUrl.searchParams.set('q', input.query.trim());
+              searchUrl.searchParams.set('offices', 'BR');
+              res = await fetchImpl(searchUrl.toString(), {
+                method: 'GET',
+                headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
+                signal: controller.signal,
+              });
+            }
           }
         } else {
           const url = new URL(apiUrl);

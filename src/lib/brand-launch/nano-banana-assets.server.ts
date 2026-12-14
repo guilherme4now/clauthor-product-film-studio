@@ -24,14 +24,16 @@ function sleep(ms: number): Promise<void> {
 async function resolveImageAsDataUrl(urlOrData: string | undefined): Promise<string | undefined> {
   if (!urlOrData) return undefined;
   const trimmed = urlOrData.trim();
+  if (trimmed.startsWith('data:image/svg+xml')) return undefined;
   if (trimmed.startsWith('data:image/')) return trimmed;
   if (!/^https?:\/\//i.test(trimmed)) return undefined;
   try {
     const res = await fetch(trimmed, { signal: AbortSignal.timeout(12_000) });
     if (!res.ok) return undefined;
-    const ct = res.headers.get('content-type') || 'image/png';
+    const ct = (res.headers.get('content-type') || 'image/png').split(';')[0].trim().toLowerCase();
+    if (!ct.startsWith('image/') || ct === 'image/svg+xml') return undefined;
     const buf = Buffer.from(await res.arrayBuffer());
-    return `data:${ct.split(';')[0]};base64,${buf.toString('base64')}`;
+    return `data:${ct};base64,${buf.toString('base64')}`;
   } catch {
     return undefined;
   }
@@ -117,18 +119,19 @@ export type NanoBananaRenderResult = {
   error?: string;
 };
 
-/** Generates a 1:1 luxury studio 3D emblem / logo presentation via Nano Banana and uploads to CDN. */
+/** Generates a 1:1 studio-grade primary logo mark via Nano Banana and uploads to CDN. */
 export async function generateNanoBananaLogoShowcase(
   dna: BrandDNA,
   userId?: string,
 ): Promise<NanoBananaRenderResult> {
   try {
     const prompt = [
-      `Ultra-clean world-class agency brand logo presentation for "${dna.name}" (${dna.category}).`,
-      `Architectural minimalist studio lighting, tactile matte and subtle metallic finish,`,
-      `brand palette: ${paletteText(dna)}.`,
+      `Iconic, world-class agency brand logo design for "${dna.name}" (${dna.category}).`,
+      `SINGLE centered flat vector-style geometric emblem paired with crisp bespoke typography spelling strictly "${dna.name}" on a pure solid matte background.`,
+      `Brand palette: ${paletteText(dna)}.`,
       `Visual direction: ${dna.visualDirection || dna.category}. Logo direction: ${dna.logoDirection || 'minimalist geometric monogram'}.`,
-      `Sharp original geometric emblem, crisp custom typography spelling strictly "${dna.name}", 8K Pentagram/Behance commercial brand portfolio shot, zero watermarks, zero extra random text.`,
+      `Pentagram / Wolff Olins / Studio Dunbar design caliber, generous negative space, razor-sharp edges, balanced kerning.`,
+      `STRICT NEGATIVE: NO presentation board, NO color palette swatches, NO grid lines, NO multiple logo variations, NO mockup props, NO watermarks, NO extra random words or subtitles.`,
     ].join(' ');
     const res = await callNanoBananaStudio({
       prompt,
@@ -155,7 +158,7 @@ export async function generateNanoBananaLogoShowcase(
 /**
  * Generates 3 genuinely diverse, art-directed logo proposals from the full Brand DNA using Nano Banana.
  * Each proposal explores a distinct creative direction (Minimalista & Sofisticada, Conceitual & Autoral,
- * Premium & Marcante) tailored to the brand's segment and optional reference image.
+ * Forte & Editorial Premium) on a pure solid background — generated in parallel to prevent timeouts.
  */
 export async function generateNanoBananaLogoProposals(
   dna: BrandDNA,
@@ -172,6 +175,8 @@ export async function generateNanoBananaLogoProposals(
   const refInstruction = refData
     ? 'Use the attached reference image strictly for aesthetic mood, proportion and material inspiration — never copy its brand name or text.'
     : '';
+  const primaryHex = dna.colorPalette[0]?.hex || '#111114';
+  const accentHex = dna.colorPalette[2]?.hex || '#E5484D';
 
   const directions: Array<{
     direction: LogoProposal['direction'];
@@ -183,78 +188,86 @@ export async function generateNanoBananaLogoProposals(
       direction: 'monogram',
       conceptTitle: 'Minimalista & Sofisticada',
       rationale: `Monograma arquitetônico de alta precisão para ${dna.name}, construído em grid suíço para memorabilidade imediata em ícones, fachadas e selos.`,
-      artDirection: `Ultra-minimalist luxury architectural monogram mark + widely tracked clean wordmark spelling strictly "${dna.name}". Pure Swiss/Pentagram studio precision on matte ivory/obsidian presentation board, crisp flat silhouette.`,
+      artDirection: `SINGLE centered ultra-minimalist geometric monogram symbol above a widely tracked modern sans-serif wordmark spelling strictly "${dna.name}". Pure solid matte dark obsidian (#0D0D10) background, crisp vector-like flat design using ${accentHex} and crisp white, generous negative space, Pentagram studio precision.`,
     },
     {
       direction: 'emblem',
       conceptTitle: 'Conceitual & Autoral',
       rationale: `Símbolo autoral criado sob medida para o segmento ${dna.category} e arquétipo ${dna.archetype || 'Criador'}, traduzindo personalidade (${personality}) sem clichês.`,
-      artDirection: `Original conceptual brand emblem inspired metaphorically by ${dna.category} paired with balanced bespoke wordmark spelling strictly "${dna.name}". Award-winning Behance/Awwwards brand identity case study presentation, tactile subtle studio light, zero generic clip-art.`,
+      artDirection: `SINGLE centered clever negative-space brand symbol metaphorically inspired by ${dna.category} paired with a bespoke balanced wordmark spelling strictly "${dna.name}". Pure solid warm ivory (#F7F5F0) background, flat modern commercial vector logo in ${primaryHex} and ${accentHex}, unmistakable silhouette, zero generic clip-art.`,
     },
     {
       direction: 'wordmark',
       conceptTitle: 'Forte & Editorial Premium',
       rationale: `Wordmark tipográfico de alto impacto com detalhe assinatura único para ${dna.name}, comunicando posicionamento "${dna.positioning || dna.category}".`,
-      artDirection: `Bold high-contrast contemporary editorial wordmark spelling strictly "${dna.name}" with one unmistakable custom typographic ligature/cut, generous negative space, luxury flagship brand board presentation.`,
+      artDirection: `SINGLE centered bold high-contrast contemporary editorial wordmark spelling strictly "${dna.name}" featuring one unmistakable custom typographic ligature or geometric cut. Pure solid deep ${primaryHex} background with crisp contrasting lettering and subtle ${accentHex} accent detail, luxury flagship brand mark.`,
     },
   ];
 
+  const baseVer = opts.startingVersion ?? 1;
+  const results = await Promise.all(
+    directions.map(async (dir, i) => {
+      const prompt = [
+        `Award-winning commercial brand logo design for "${dna.name}" (${dna.category}).`,
+        `Target audience: ${dna.audience || 'modern discerning customers'}.`,
+        `Positioning: ${dna.positioning || dna.category}. Personality: ${personality}.`,
+        `Brand color palette: ${paletteText(dna)}.`,
+        dir.artDirection,
+        extra,
+        refInstruction,
+        `CRITICAL RULES: Render ONE single centered logo mark on a clean solid flat background. Spell the brand name strictly and legibly as "${dna.name}" with zero typos. NO brand board, NO color swatches, NO grid overlays, NO multiple variations, NO taglines, NO watermarks, NO extra text.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      try {
+        const res = await callNanoBananaStudio({
+          prompt,
+          aspectRatio: '1:1',
+          feature: `Proposta Logo (${dir.conceptTitle}) · ${dna.name}`,
+          userId: opts.userId,
+          ...(refData
+            ? {
+                referenceImageDataUrls: [refData],
+                referenceImageLabels: ['Visual style reference uploaded by founder'],
+              }
+            : {}),
+        });
+        if (res.ok) {
+          const cdnUrl = await persistBrandAssetImage(res.imageDataUrl, {
+            brandName: dna.name,
+            kind: `logo-proposal-${dir.direction}-${Date.now().toString(36)}`,
+          });
+          return {
+            ok: true as const,
+            proposal: {
+              id: `lp-${Date.now().toString(36)}-${i + 1}`,
+              conceptTitle: dir.conceptTitle,
+              rationale: dir.rationale,
+              direction: dir.direction,
+              imageUrl: cdnUrl,
+              engine: `Nano Banana · ${res.model}`,
+              prompt,
+              createdAt: new Date().toISOString(),
+              versionNumber: baseVer + i,
+            } satisfies LogoProposal,
+          };
+        }
+        return { ok: false as const, error: `${dir.conceptTitle}: ${res.error}` };
+      } catch (err) {
+        return {
+          ok: false as const,
+          error: `${dir.conceptTitle}: ${err instanceof Error ? err.message : 'erro inesperado'}`,
+        };
+      }
+    }),
+  );
+
   const proposals: LogoProposal[] = [];
   const errors: string[] = [];
-  let ver = opts.startingVersion ?? 1;
-
-  for (let i = 0; i < directions.length; i++) {
-    const dir = directions[i]!;
-    if (i > 0) await sleep(350);
-    const prompt = [
-      `World-class branding studio logo proposal for "${dna.name}" (${dna.category}).`,
-      `Target audience: ${dna.audience || 'modern discerning customers'}.`,
-      `Positioning: ${dna.positioning || dna.category}. Personality: ${personality}.`,
-      `Brand color palette: ${paletteText(dna)}.`,
-      dir.artDirection,
-      extra,
-      refInstruction,
-      `CRITICAL: Spell the brand name strictly and legibly as "${dna.name}" with zero typos, zero extra random words, zero watermarks, centered 1:1 composition.`,
-    ]
-      .filter(Boolean)
-      .join(' ');
-
-    try {
-      const res = await callNanoBananaStudio({
-        prompt,
-        aspectRatio: '1:1',
-        feature: `Proposta Logo (${dir.conceptTitle}) · ${dna.name}`,
-        userId: opts.userId,
-        ...(refData
-          ? {
-              referenceImageDataUrls: [refData],
-              referenceImageLabels: ['Visual style reference uploaded by founder'],
-            }
-          : {}),
-      });
-      if (res.ok) {
-        const cdnUrl = await persistBrandAssetImage(res.imageDataUrl, {
-          brandName: dna.name,
-          kind: `logo-proposal-${dir.direction}-${Date.now().toString(36)}`,
-        });
-        proposals.push({
-          id: `lp-${Date.now().toString(36)}-${i + 1}`,
-          conceptTitle: dir.conceptTitle,
-          rationale: dir.rationale,
-          direction: dir.direction,
-          imageUrl: cdnUrl,
-          engine: `Nano Banana · ${res.model}`,
-          prompt,
-          createdAt: new Date().toISOString(),
-          versionNumber: ver++,
-        });
-      } else {
-        errors.push(`${dir.conceptTitle}: ${res.error}`);
-        if (res.code === 'payment_required') break;
-      }
-    } catch (err) {
-      errors.push(`${dir.conceptTitle}: ${err instanceof Error ? err.message : 'erro inesperado'}`);
-    }
+  for (const r of results) {
+    if (r.ok) proposals.push(r.proposal);
+    else errors.push(r.error);
   }
 
   return { proposals, errors };
@@ -375,39 +388,45 @@ export async function enhanceMockupsWithNanoBanana(
 
   const logoRefData = await resolveImageAsDataUrl(opts.activeLogoUrl);
   const byId = new Map<string, string>();
+  const BATCH_SIZE = 3;
+  let hitPaymentLimit = false;
 
-  for (let i = 0; i < targets.length; i++) {
-    const m = targets[i]!;
-    if (i > 0) await sleep(350);
-    try {
-      const prompt = MOCKUP_PROMPTS[m.kind](dna, Boolean(logoRefData));
-      const aspect: ImageAspectRatio = m.kind === 'instagram_post' ? '1:1' : '16:9';
-      const res = await callNanoBananaStudio({
-        prompt,
-        aspectRatio: aspect,
-        feature: `Mockup ${m.label} · ${dna.name}`,
-        userId: opts.userId,
-        ...(logoRefData
-          ? {
-              referenceImageDataUrls: [logoRefData],
-              referenceImageLabels: [
-                `OFFICIAL BRAND LOGO OF "${dna.name}" — reproduce this exact logo faithfully on the mockup`,
-              ],
-            }
-          : {}),
-      });
-      if (res.ok) {
-        const cdnUrl = await persistBrandAssetImage(res.imageDataUrl, {
-          brandName: dna.name,
-          kind: `mockup-${m.kind}-${Date.now().toString(36)}`,
-        });
-        byId.set(m.id, cdnUrl);
-      } else if (res.code === 'payment_required') {
-        break;
-      }
-    } catch (err) {
-      console.warn(`[brand-studio:nano-banana] Mockup ${m.kind} exception:`, err);
-    }
+  for (let i = 0; i < targets.length && !hitPaymentLimit; i += BATCH_SIZE) {
+    if (i > 0) await sleep(250);
+    const slice = targets.slice(i, i + BATCH_SIZE);
+    await Promise.all(
+      slice.map(async (m) => {
+        try {
+          const prompt = MOCKUP_PROMPTS[m.kind](dna, Boolean(logoRefData));
+          const aspect: ImageAspectRatio = m.kind === 'instagram_post' ? '1:1' : '16:9';
+          const res = await callNanoBananaStudio({
+            prompt,
+            aspectRatio: aspect,
+            feature: `Mockup ${m.label} · ${dna.name}`,
+            userId: opts.userId,
+            ...(logoRefData
+              ? {
+                  referenceImageDataUrls: [logoRefData],
+                  referenceImageLabels: [
+                    `OFFICIAL BRAND LOGO OF "${dna.name}" — reproduce this exact logo faithfully on the mockup`,
+                  ],
+                }
+              : {}),
+          });
+          if (res.ok) {
+            const cdnUrl = await persistBrandAssetImage(res.imageDataUrl, {
+              brandName: dna.name,
+              kind: `mockup-${m.kind}-${Date.now().toString(36)}`,
+            });
+            byId.set(m.id, cdnUrl);
+          } else if (res.code === 'payment_required') {
+            hitPaymentLimit = true;
+          }
+        } catch (err) {
+          console.warn(`[brand-studio:nano-banana] Mockup ${m.kind} exception:`, err);
+        }
+      }),
+    );
   }
 
   if (byId.size === 0) return mockups;

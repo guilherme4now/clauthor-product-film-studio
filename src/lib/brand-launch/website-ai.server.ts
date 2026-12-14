@@ -211,6 +211,9 @@ export async function editWebsiteViaChat(
   }
 
   const validThemes = new Set<WebsiteProject['theme']>([
+    'burger_grill',
+    'pet_care',
+    'barber_club',
     'editorial',
     'dark_luxury',
     'tech_bento',

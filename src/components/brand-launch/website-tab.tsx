@@ -308,10 +308,20 @@ export function WebsiteTab({
           </button>
         </div>
         {website.published && (
-          <p className="flex items-center gap-1.5 text-xs text-emerald-300">
-            <CheckCircle2 size={14} aria-hidden="true" />
-            Endereço configurado: <strong>{publishedSiteUrl(website.subdomain, website.customDomain)}</strong>
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300">
+            <p className="flex items-center gap-1.5">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              Site ativo em: <strong>/site/{website.subdomain}</strong> ({publishedSiteUrl(website.subdomain, website.customDomain)})
+            </p>
+            <a
+              href={`/site/${website.subdomain}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-semibold text-emerald-100 hover:bg-emerald-500/25"
+            >
+              Abrir site ao vivo
+            </a>
+          </div>
         )}
         {notice && (
           <p className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-2.5 text-xs text-emerald-200">

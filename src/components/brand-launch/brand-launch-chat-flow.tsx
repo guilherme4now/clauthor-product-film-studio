@@ -259,24 +259,41 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     }
   }, [approvedIdForScroll, busyLabel]);
 
-  /** Builds DNA → 6 SVG Logos → 8 Mockups → Website for a given approved run in 1 continuous pass. */
+  /** Builds DNA → Logos (Nano Banana + SVG) → 8 Mockups → Website for an approved run with per-step resilience. */
   const buildAllAssetsForRun = useCallback(
     async (targetRunId: string, nameLabel: string) => {
+      const warnings: string[] = [];
       setBusyLabel(`Criando Brand DNA de ${nameLabel}…`);
       await genDna({ data: { id: targetRunId } });
       await refreshRun(targetRunId);
 
-      setBusyLabel(`Gerando 6 logos vetoriais em SVG para ${nameLabel}…`);
-      await genIdentity({ data: { id: targetRunId } });
-      await refreshRun(targetRunId);
+      try {
+        setBusyLabel(`Criando 3 propostas de logo + 6 vetores SVG para ${nameLabel}…`);
+        await genIdentity({ data: { id: targetRunId } });
+        await refreshRun(targetRunId);
+      } catch (e) {
+        warnings.push(`Logos: ${e instanceof Error ? e.message : 'tente gerar novamente na aba Marca & Logos'}`);
+      }
 
-      setBusyLabel(`Criando 8 mockups profissionais de ${nameLabel}…`);
-      await genMockups({ data: { id: targetRunId } });
-      await refreshRun(targetRunId);
+      try {
+        setBusyLabel(`Gerando 8 mockups fotorrealistas de ${nameLabel}…`);
+        await genMockups({ data: { id: targetRunId } });
+        await refreshRun(targetRunId);
+      } catch (e) {
+        warnings.push(`Mockups: ${e instanceof Error ? e.message : 'tente gerar novamente na aba Mockups'}`);
+      }
 
-      setBusyLabel(`Montando o site de agência de ${nameLabel}…`);
-      await genWebsite({ data: { id: targetRunId } });
-      await refreshRun(targetRunId);
+      try {
+        setBusyLabel(`Montando o site de agência de ${nameLabel}…`);
+        await genWebsite({ data: { id: targetRunId } });
+        await refreshRun(targetRunId);
+      } catch (e) {
+        warnings.push(`Website: ${e instanceof Error ? e.message : 'tente montar novamente na aba Website'}`);
+      }
+
+      if (warnings.length > 0) {
+        setError(warnings.join(' · '));
+      }
       void loadHistory();
     },
     [genDna, genIdentity, genMockups, genWebsite, loadHistory, refreshRun],
@@ -917,14 +934,23 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             Checar domínio
                           </button>
                         )}
-                        {n.trademark && (
-                          <span
-                            title={`${n.trademark.source} · ${n.trademark.baseVersion}`}
-                            className={`rounded-full border px-2.5 py-0.5 font-medium ${riskBadgeClass(n.trademark.level)}`}
-                          >
-                            INPI: {riskText(n.trademark.level, n.trademark.baseLoaded)}
-                          </span>
-                        )}
+                        {(() => {
+                          const liveRep = data.trademarkReports.find((r) => r.nameOptionId === n.id);
+                          const tmLevel = liveRep ? liveRep.risk : (n.trademark?.level ?? null);
+                          const tmLoaded = liveRep ? liveRep.baseLoaded : (n.trademark?.baseLoaded ?? false);
+                          const tmSource = liveRep?.source ?? n.trademark?.source ?? 'INPI Brasil';
+                          const tmVersion = liveRep?.baseVersion ?? n.trademark?.baseVersion ?? 'Clique para consultar INPI';
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setAdvancedMode(true)}
+                              title={`${tmSource} · ${tmVersion} — clique para ver consulta INPI completa`}
+                              className={`rounded-full border px-2.5 py-0.5 font-medium transition hover:opacity-90 ${riskBadgeClass(tmLevel)}`}
+                            >
+                              INPI: {riskText(tmLevel, tmLoaded)}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
                   ))}
@@ -1231,7 +1257,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 )}
 
                 {/* CATEGORY 3 & 5: MATERIAIS GRÁFICOS & MOCKUPS EDITÁVEIS */}
-                {(studioCategory === 'materiais' || studioCategory === 'mockups') && data.mockups.length > 0 && (
+                {(studioCategory === 'materiais' || studioCategory === 'mockups') && (
                   <div className="space-y-3 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -1244,10 +1270,38 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           {studioCategory === 'materiais' ? 'Materiais Gráficos Editáveis' : `Mockups Editáveis (${data.mockups.length})`}
                         </h3>
                       </div>
-                      <span className="text-[11px] text-white/45">
-                        Clique em “Editar no Canvas” para mover, redimensionar, editar textos e exportar
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyLabel !== null}
+                          onClick={async () => {
+                            if (!runId) return;
+                            setError('');
+                            setBusyLabel(`Gerando 8 mockups fotorrealistas de ${data.brandDna?.name || approved.name}…`);
+                            try {
+                              await genMockups({ data: { id: runId } });
+                              await refreshRun(runId);
+                              setNotice('Mockups atualizados com sucesso!');
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Erro ao gerar mockups.');
+                            } finally {
+                              setBusyLabel(null);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
+                        >
+                          <RefreshCw size={11} />
+                          {data.mockups.length > 0 ? 'Regenerar mockups com IA' : 'Gerar 8 mockups agora'}
+                        </button>
+                      </div>
                     </div>
+                    {data.mockups.length === 0 ? (
+                      <div className="rounded-[18px] bg-black/30 p-6 text-center ring-1 ring-white/[0.07]">
+                        <p className="text-xs text-white/65">
+                          Os mockups ainda não foram gerados para esta marca. Clique no botão acima para criar os 8 mockups fotorrealistas agora.
+                        </p>
+                      </div>
+                    ) : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {data.mockups
                         .filter((m) =>
@@ -1344,6 +1398,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           </div>
                         ))}
                     </div>
+                    )}
                   </div>
                 )}
 
@@ -1473,6 +1528,40 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 )}
 
                 {/* CATEGORY 6: WEBSITE (macOS Safari-style Live Website Studio) */}
+                {studioCategory === 'website' && !data.website && (
+                  <div className="space-y-3 rounded-[24px] bg-white/[0.03] p-8 text-center ring-1 ring-white/[0.1]">
+                    <Globe size={28} className="mx-auto text-white/70" aria-hidden="true" />
+                    <h3 className="text-base font-semibold text-white">
+                      Montar site profissional de {data.brandDna?.name || approved.name}
+                    </h3>
+                    <p className="mx-auto max-w-md text-xs text-white/60">
+                      Geramos automaticamente o site completo com tema do seu nicho, fotos editoriais IA, galeria de mockups e atendente Concierge IA.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={busyLabel !== null}
+                      onClick={async () => {
+                        if (!runId) return;
+                        setError('');
+                        setBusyLabel(`Montando o site de agência de ${data.brandDna?.name || approved.name}…`);
+                        try {
+                          await genWebsite({ data: { id: runId } });
+                          await refreshRun(runId);
+                          setNotice('Site montado com sucesso!');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Erro ao montar o site.');
+                        } finally {
+                          setBusyLabel(null);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
+                    >
+                      <Sparkles size={13} />
+                      Montar site agora
+                    </button>
+                  </div>
+                )}
+
                 {studioCategory === 'website' && data.website && (
                   <div className="overflow-hidden rounded-[24px] bg-white/[0.03] ring-1 ring-white/[0.1]">
                     {/* Safari window chrome */}

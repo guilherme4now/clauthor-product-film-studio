@@ -42,7 +42,7 @@ export const Route = createFileRoute('/site/$slug')({
           });
         }
 
-        const html = exportWebsiteHtml(found.website, found.identity);
+        const html = exportWebsiteHtml(found.website, found.identity, found.mockups ?? []);
         return new Response(html, {
           status: 200,
           headers: {

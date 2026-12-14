@@ -226,17 +226,50 @@ export function createSupabaseBrandRepository(): BrandRepository {
     },
 
     async listNames(userId, runId) {
-      const { data } = await db()
+      const client = db();
+      const { data } = await client
         .from('brand_name_options')
         .select('*')
         .eq('run_id', runId)
         .eq('user_id', userId)
         .order('batch', { ascending: true })
         .order('created_at', { ascending: true });
-      return (data ?? []).map((r) => {
+      const rows = data ?? [];
+      if (rows.length === 0) return [];
+
+      const ids = rows.map((r) => String(r.id));
+      const reportByOptionId = new Map<string, NameTrademarkReport>();
+      const { data: tmRows } = await client
+        .from('trademark_searches')
+        .select('name_option_id, report')
+        .eq('user_id', userId)
+        .in('name_option_id', ids);
+      for (const tr of tmRows ?? []) {
+        const rep = tr.report as NameTrademarkReport | null;
+        if (rep && typeof rep === 'object') {
+          reportByOptionId.set(String(tr.name_option_id), rep);
+        }
+      }
+
+      return rows.map((r) => {
         const mapped = mapNameOption(r as Record<string, unknown>);
         const cached = domainChecksCache.get(mapped.id);
-        return cached ? { ...mapped, domainChecks: cached } : mapped;
+        const rep = reportByOptionId.get(mapped.id);
+        const trademark = rep
+          ? {
+              baseLoaded: rep.baseLoaded,
+              level: rep.risk,
+              matchCount: Array.isArray(rep.matches) ? rep.matches.length : 0,
+              searchedAt: rep.searchedAt,
+              source: rep.source,
+              baseVersion: rep.baseVersion,
+            }
+          : mapped.trademark;
+        return {
+          ...mapped,
+          trademark,
+          ...(cached ? { domainChecks: cached } : {}),
+        };
       });
     },
 
@@ -520,18 +553,31 @@ export function createSupabaseBrandRepository(): BrandRepository {
       const website = data.blocks as WebsiteProject;
       if (!website.published) return null;
 
-      const { data: idRow } = await client
-        .from('brand_assets')
-        .select('payload')
-        .eq('project_id', data.project_id)
-        .eq('kind', 'logo')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const [{ data: idRow }, { data: mockupRows }] = await Promise.all([
+        client
+          .from('brand_assets')
+          .select('payload')
+          .eq('project_id', data.project_id)
+          .eq('kind', 'logo')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        client
+          .from('brand_assets')
+          .select('payload')
+          .eq('project_id', data.project_id)
+          .eq('kind', 'mockup')
+          .order('created_at', { ascending: true }),
+      ]);
+
+      const mockups = (mockupRows ?? [])
+        .map((r) => r.payload as BrandMockup | null)
+        .filter((x): x is BrandMockup => Boolean(x && typeof x === 'object'));
 
       return {
         website,
         identity: (idRow?.payload as VisualIdentity | undefined) ?? null,
+        mockups,
       };
     },
 

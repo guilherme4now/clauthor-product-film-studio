@@ -219,6 +219,25 @@ export function TrademarkTab({
                 </span>
               ))}
             </div>
+            {quickResult.inpi && (
+              <p className="text-[11px] text-white/60">
+                Fonte INPI: <strong className="text-white/80">{quickResult.inpi.source}</strong> · {quickResult.inpi.baseVersion}
+                {!quickResult.inpi.baseLoaded && ' (Configure SIGNA_API_KEY em Admin → APIs para busca automática em tempo real no INPI)'}
+              </p>
+            )}
+            {quickResult.inpi && quickResult.inpi.matches.length > 0 && (
+              <ul className="space-y-1 rounded-lg border border-white/10 bg-black/30 p-2 text-[11px]">
+                {quickResult.inpi.matches.slice(0, 6).map((m, idx) => (
+                  <li key={`${m.mark}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 text-white/80">
+                    <span>
+                      <strong>{m.mark}</strong> {m.processNumber ? `(#${m.processNumber})` : ''}{' '}
+                      {m.niceClasses.length > 0 ? `· NCL ${m.niceClasses.join(', ')}` : ''}
+                    </span>
+                    <span className="text-white/55">{m.reasonText}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <p className="text-white/80">{quickResult.aiAnalysis.summary}</p>
             {quickResult.aiAnalysis.conflictHighlights.length > 0 && (
               <ul className="list-disc space-y-0.5 pl-4 text-white/70">

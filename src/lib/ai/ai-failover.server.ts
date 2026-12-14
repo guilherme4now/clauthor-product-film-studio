@@ -54,9 +54,9 @@ export type FailoverChatResult =
   | { ok: false; code: 'payment_required' | 'rate_limited' | 'error'; error: string };
 
 export const DEFAULT_GEMINI_IMAGE_MODELS = [
-  'gemini-2.5-flash-image',
-  'gemini-3.1-flash-image-preview',
   'gemini-3-pro-image-preview',
+  'gemini-3.1-flash-image-preview',
+  'gemini-2.5-flash-image',
 ] as const;
 
 export const DEFAULT_GEMINI_TEXT_MODELS = [
@@ -802,13 +802,18 @@ async function generateImagePassOnce(input: {
   strictGoogleNanoBanana?: boolean;
 }): Promise<FailoverImageResult> {
   const aspectRatio: ImageAspectRatio = input.aspectRatio ?? '4:5';
-  const refs = (input.referenceImageDataUrls ?? []).filter((u) => u.startsWith('data:image/'));
+  const refs = (input.referenceImageDataUrls ?? []).filter(
+    (u) => u.startsWith('data:image/') && !u.startsWith('data:image/svg+xml'),
+  );
   const refLabels = input.referenceImageLabels;
   const creds = await loadBackupAICredentials();
   const hasAnyBackup = Boolean(creds.googleGeminiKey || creds.openrouterKey || creds.openaiKey);
   const strictGoogle = Boolean(input.strictGoogleNanoBanana && creds.googleGeminiKey);
+  // Keep Nano Banana strictly on Google Gemini image models (Direct -> Lovable Gateway -> OpenRouter),
+  // so billing/quota/429 errors on Google AI Studio Direct automatically fail over to Lovable's Gemini models
+  // instead of crashing all logo, mockup, and website hero generation.
   const order: ImageProviderSlot[] = strictGoogle
-    ? ['google_gemini_direct']
+    ? ['google_gemini_direct', 'lovable', 'openrouter']
     : resolveImageProviderOrder(creds);
   const state: ProviderAttemptState = {
     sawPaymentRequired: false,
@@ -836,8 +841,8 @@ async function generateImagePassOnce(input: {
     if (hit) return hit;
   }
 
-  // Safety net: only when NOT in strict Google Nano Banana mode
-  if (!strictGoogle && !state.attemptedAny) {
+  // Safety net: if all providers were skipped due to cooldown, give Lovable AI Gateway one clean attempt
+  if (!state.attemptedAny) {
     providerCooldownUntil.delete('lovable_image');
     const lastChance = await tryLovableImage(input.prompt, refs, refLabels, aspectRatio, false, state);
     if (lastChance) return lastChance;

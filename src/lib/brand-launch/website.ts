@@ -980,8 +980,11 @@ export function exportWebsiteHtml(
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
       height: 70px;
     }
-    .brand-logo { height: 34px; display: flex; align-items: center; }
-    .brand-logo svg { height: 34px; width: auto; max-width: 170px; }
+    .brand-logo {
+      height: 38px; display: flex; align-items: center;
+      ${tokens.isDark ? 'background: rgba(255,255,255,0.95); padding: 4px 12px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.35);' : ''}
+    }
+    .brand-logo svg { height: 30px; width: auto; max-width: 170px; }
     .nav-links { display: flex; gap: 26px; font-size: 13.5px; color: var(--muted); font-weight: 500; }
     .nav-links a { text-decoration: none; position: relative; transition: color .2s; }
     .nav-links a::after {
@@ -1379,7 +1382,7 @@ export function exportWebsiteHtml(
       });
     });
 
-    // Progressive scroll-reveal with stagger
+    // Progressive scroll-reveal with stagger (safe inside compact preview iframes)
     if (!reduced && 'IntersectionObserver' in window) {
       document.documentElement.classList.add('cl-js');
       var targets = document.querySelectorAll('.sec-head, .bento-card, .feature-card, .diff-card, .gallery-tile, .cta-box, .about-grid > div');
@@ -1390,12 +1393,21 @@ export function exportWebsiteHtml(
             io.unobserve(entry.target);
           }
         });
-      }, { threshold: 0.12, rootMargin: '0px 0px -30px 0px' });
+      }, { threshold: 0.01, rootMargin: '80px 0px 80px 0px' });
       targets.forEach(function(el, i) {
         el.classList.add('cl-reveal');
-        el.style.setProperty('--cl-delay', ((i % 4) * 70) + 'ms');
-        io.observe(el);
+        el.style.setProperty('--cl-delay', ((i % 4) * 60) + 'ms');
+        var rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight + 80) {
+          el.classList.add('cl-in');
+        } else {
+          io.observe(el);
+        }
       });
+      // Safety net: never leave any section permanently hidden if iframe/scroll observer stalls
+      setTimeout(function() {
+        targets.forEach(function(el) { el.classList.add('cl-in'); });
+      }, 1200);
     }
 
     // Built-in Live AI Concierge Agent

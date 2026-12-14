@@ -747,6 +747,7 @@ export const generateLogoProposalsFn = createServerFn({ method: 'POST' })
       customBrief: data.customBrief,
       referenceImageDataUrl: data.referenceImageDataUrl,
       startingVersion: existingHistory.length + 1,
+      userId: context.userId,
     });
 
     if (proposals.length === 0) {
@@ -817,6 +818,7 @@ export const refineLogoFn = createServerFn({ method: 'POST' })
       referenceImageDataUrl: data.referenceImageDataUrl,
       parentVersionId: baseProposal?.id,
       nextVersionNumber: existingHistory.length + 1,
+      userId: context.userId,
     });
 
     if (!refined.ok) {

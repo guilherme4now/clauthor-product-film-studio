@@ -65,7 +65,11 @@ function normalizeRemoteRecords(
   for (const item of rawItems) {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
-    const mark = String(r.mark ?? r.markName ?? r.name ?? r.word_mark ?? '').trim();
+    const firstOwner =
+      Array.isArray(r.owners) && r.owners[0] && typeof r.owners[0] === 'object'
+        ? String((r.owners[0] as Record<string, unknown>).name ?? '')
+        : '';
+    const mark = String(r.mark_text ?? r.mark ?? r.markName ?? r.name ?? r.word_mark ?? '').trim();
     if (!mark) continue;
     const cmp = compareMarks(query, mark) ?? {
       reason: 'textual' as const,
@@ -82,12 +86,14 @@ function normalizeRemoteRecords(
 
     out.push({
       mark,
-      processNumber: r.processNumber || r.registration_number || r.ir_number
-        ? String(r.processNumber ?? r.registration_number ?? r.ir_number)
+      processNumber: r.processNumber || r.registration_number || r.ir_number || r.serial_number
+        ? String(r.processNumber ?? r.registration_number ?? r.ir_number ?? r.serial_number)
         : undefined,
       niceClasses: classes,
       status: r.status ? String(r.status) : undefined,
-      holder: r.holder || r.owner || r.applicant ? String(r.holder ?? r.owner ?? r.applicant) : undefined,
+      holder: firstOwner || r.holder || r.owner || r.applicant
+        ? String(firstOwner || (r.holder ?? r.owner ?? r.applicant))
+        : undefined,
       country: String(r.country ?? r.jurisdiction ?? r.office ?? 'WIPO/Madrid'),
       reason: cmp.reason,
       reasonText: cmp.text,
@@ -131,7 +137,7 @@ export async function searchInternationalTrademarks(
     if (input.niceClasses.length > 0) {
       url.searchParams.set('classes', input.niceClasses.join(','));
     }
-    const res = await fetchImpl(url.toString(), {
+    let res = await fetchImpl(url.toString(), {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -139,6 +145,22 @@ export async function searchInternationalTrademarks(
       },
       signal: controller.signal,
     });
+    if (!res.ok && cfg.provider === 'signa' && (res.status === 404 || res.status === 405)) {
+      res = await fetchImpl(cfg.url, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.apiKey}`,
+        },
+        body: JSON.stringify({
+          query: input.query.trim(),
+          ...(input.niceClasses.length > 0 ? { filters: { nice_classes: input.niceClasses } } : {}),
+          limit: 25,
+        }),
+        signal: controller.signal,
+      });
+    }
     if (!res.ok) {
       return {
         source: cfg.provider === 'signa' ? 'WIPO / Madrid (via Signa API)' : 'WIPO Global Brand Database (API)',
