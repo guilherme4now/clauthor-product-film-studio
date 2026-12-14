@@ -186,7 +186,7 @@ class TrademarkSearchService {
 
     if (apiUrl && apiKey) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 9000);
+      const timer = setTimeout(() => controller.abort(), 5000);
       let lastHttpStatus: number | null = null;
       try {
         let res: Response;

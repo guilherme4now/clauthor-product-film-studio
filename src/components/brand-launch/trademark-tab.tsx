@@ -34,7 +34,7 @@ export function riskBadgeClass(risk: TrademarkRisk | null): string {
 }
 
 export function riskText(risk: TrademarkRisk | null, baseLoaded: boolean): string {
-  if (!baseLoaded || !risk) return 'Consulta automática pendente';
+  if (!baseLoaded || !risk) return 'Verificar no INPI ↗';
   return RISK_LABEL[risk];
 }
 

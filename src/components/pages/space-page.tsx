@@ -985,10 +985,18 @@ function SpaceContent() {
       /\b(criar|lan[çc]ar|montar|desenvolver)\s+(uma\s+)?(nova\s+)?marca\b/i.test(submittedText) ||
       /\b(quero|preciso|me\s+d[êea]|sugir[ae]|gere?|gerar|criar|ideias?\s+de)\s+(uns\s+|alguns\s+|mais\s+|novos\s+)?nomes?\b/i.test(submittedText);
 
-    // Conversational commands inside active Criar Marca (Brand Launch)
-    if (view === 'brand-launch' || wantsBrandOrNames) {
+    const wantsOtherStudio =
+      detectPetAlbumIntent(submittedText) ||
+      detectInfluencerIntent(submittedText) ||
+      detectAdvertisingIntent(submittedText) ||
+      detectReelsStudioIntent(submittedText) ||
+      detectStudioAlbumIntent(submittedText) ||
+      /\b(abrir|ver|acessar|usar|ir\s+para)?\s*(meu\s+)?(crm|funil\s+de\s+vendas|erp|financeiro)\b/i.test(submittedText);
+
+    // Conversational commands inside active Criar Marca (Brand Launch) — unless user explicitly asks for another module
+    if ((view === 'brand-launch' && !wantsOtherStudio) || wantsBrandOrNames) {
       if (view !== 'brand-launch') {
-        setActiveChatTeamId(null);
+        setActiveChatTeamId('');
         setView('brand-launch');
       }
       setBrandLaunchPrompt((current) => ({ id: current.id + 1, text: submittedText }));

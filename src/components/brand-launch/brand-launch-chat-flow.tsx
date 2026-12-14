@@ -401,7 +401,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const submitPromptText = useCallback(
     async (rawText: string) => {
       const text = rawText.trim();
-      if (!text || busyLabel) return;
+      if (!text) return;
+      if (busyLabel) {
+        setNotice(`Aguarde finalizar "${busyLabel}" antes de enviar um novo comando.`);
+        return;
+      }
 
       const asksForFreshNames =
         /\b(novos?\s+nomes?|outros?\s+nomes?|quero\s+(uns\s+|alguns\s+|mais\s+)?nomes?|sugir[ae]\s+nomes?|criar\s+(uma\s+)?(nova\s+)?marca|ideias?\s+de\s+nome)\b/i.test(
