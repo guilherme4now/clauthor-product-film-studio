@@ -381,14 +381,23 @@ export async function enhanceMockupsWithNanoBanana(
   } = {},
 ): Promise<BrandMockup[]> {
   const allowedKinds = new Set<MockupKind>(
-    opts.kinds ?? ['business_card', 'storefront', 'mobile', 'packaging', 'totebag', 'instagram_post'],
+    opts.kinds ?? [
+      'business_card',
+      'storefront',
+      'mobile',
+      'laptop',
+      'packaging',
+      'tshirt',
+      'totebag',
+      'instagram_post',
+    ],
   );
   const targets = mockups.filter((m) => allowedKinds.has(m.kind));
   if (targets.length === 0) return mockups;
 
   const logoRefData = await resolveImageAsDataUrl(opts.activeLogoUrl);
   const byId = new Map<string, string>();
-  const BATCH_SIZE = 3;
+  const BATCH_SIZE = 4;
   let hitPaymentLimit = false;
 
   for (let i = 0; i < targets.length && !hitPaymentLimit; i += BATCH_SIZE) {

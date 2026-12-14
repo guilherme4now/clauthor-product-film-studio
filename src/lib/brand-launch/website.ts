@@ -566,18 +566,36 @@ export function exportWebsiteHtml(
   const tokens = resolveThemeTokens(site.theme);
   const accent = site.accentColor || tokens.nicheAccentFallback || '#E5484D';
   const accentInk = contrastInk(accent);
-  const logoSvg = identity?.logos.horizontal.svg ?? '';
   const enabled = site.blocks.filter((b) => b.enabled);
-  const heroSafeUrl = isSafeImageSrc(site.heroImageUrl) ? site.heroImageUrl : '';
-  const aboutSafeUrl = isSafeImageSrc(site.aboutImageUrl) ? site.aboutImageUrl : '';
-
-  const contactBlock = enabled.find((b) => b.kind === 'contact');
-  const waDigits = (contactBlock?.whatsappNumber ?? '').replace(/\D/g, '');
-  const waHref = waDigits ? `https://wa.me/${waDigits}` : '';
 
   const showcaseMockups = [...mockups]
     .sort((a, b) => Number(Boolean(b.aiImageUrl)) - Number(Boolean(a.aiImageUrl)))
     .slice(0, 6);
+
+  const fallbackMockupHero =
+    mockups.find((m) => m.kind === 'storefront' && isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
+    mockups.find((m) => m.kind === 'packaging' && isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
+    mockups.find((m) => m.kind === 'instagram_post' && isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
+    showcaseMockups.find((m) => isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
+    '';
+  const heroSafeUrl = isSafeImageSrc(site.heroImageUrl) ? site.heroImageUrl : fallbackMockupHero;
+  const aboutSafeUrl = isSafeImageSrc(site.aboutImageUrl) ? site.aboutImageUrl : '';
+
+  const aiLogoSafeUrl = isSafeImageSrc(identity?.aiLogoShowcaseUrl) ? identity!.aiLogoShowcaseUrl! : '';
+  const brandInitials = site.brandName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('') || 'M';
+  const headerBrandHtml = aiLogoSafeUrl
+    ? `<img class="brand-emblem" src="${escapeXml(aiLogoSafeUrl)}" alt="${escapeXml(site.brandName)}" /><span class="brand-wordmark">${escapeXml(site.brandName)}</span>`
+    : `<span class="brand-monogram" aria-hidden="true">${escapeXml(brandInitials)}</span><span class="brand-wordmark">${escapeXml(site.brandName)}</span>`;
+
+  const contactBlock = enabled.find((b) => b.kind === 'contact');
+  const waDigits = (contactBlock?.whatsappNumber ?? '').replace(/\D/g, '');
+  const waHref = waDigits ? `https://wa.me/${waDigits}` : '';
 
   const navLinks = [
     enabled.some((b) => b.kind === 'about') ? '<a href="#sobre">Sobre</a>' : '',
@@ -981,10 +999,21 @@ export function exportWebsiteHtml(
       height: 70px;
     }
     .brand-logo {
-      height: 38px; display: flex; align-items: center;
-      ${tokens.isDark ? 'background: rgba(255,255,255,0.95); padding: 4px 12px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.35);' : ''}
+      display: inline-flex; align-items: center; gap: 11px; text-decoration: none;
     }
-    .brand-logo svg { height: 30px; width: auto; max-width: 170px; }
+    .brand-emblem {
+      width: 36px; height: 36px; border-radius: 10px; object-fit: cover;
+      border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+    }
+    .brand-monogram {
+      width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+      background: var(--accent); color: var(--accent-ink);
+      font-family: var(--font-head); font-size: 13px; font-weight: 800; letter-spacing: 0.04em;
+    }
+    .brand-wordmark {
+      font-family: var(--font-head); font-size: 18px; font-weight: 800;
+      letter-spacing: -0.03em; color: var(--ink);
+    }
     .nav-links { display: flex; gap: 26px; font-size: 13.5px; color: var(--muted); font-weight: 500; }
     .nav-links a { text-decoration: none; position: relative; transition: color .2s; }
     .nav-links a::after {
@@ -1349,7 +1378,7 @@ export function exportWebsiteHtml(
   <div class="scroll-progress" id="cl-progress" aria-hidden="true"></div>
   <header class="site-header" id="cl-header">
     <div class="container header-inner">
-      <div class="brand-logo">${logoSvg || `<strong>${escapeXml(site.brandName)}</strong>`}</div>
+      <div class="brand-logo">${headerBrandHtml}</div>
       <nav class="nav-links" aria-label="Navegação">${navLinks}</nav>
       <a class="btn-primary btn-sm" href="#contato">Contato</a>
     </div>

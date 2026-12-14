@@ -90,9 +90,12 @@ export async function runTrademarkAnalysisForRun(
   const reports: NameTrademarkReport[] = [];
   const briefText = [run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ');
 
-  // Run live INPI lookups (Signa API / configured INPI API / local fallback) in small parallel batches
-  const BATCH_SIZE = 4;
+  // Run live INPI lookups in small gentle batches (2 at a time) so Signa API never hits 429 burst limits
+  const BATCH_SIZE = 2;
   for (let i = 0; i < names.length; i += BATCH_SIZE) {
+    if (i > 0 && !process.env.VITEST) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
     const slice = names.slice(i, i + BATCH_SIZE);
     const batchReports = await Promise.all(
       slice.map((n) =>

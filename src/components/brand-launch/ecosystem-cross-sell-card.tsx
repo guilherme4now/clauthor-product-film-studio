@@ -20,7 +20,7 @@ const UPGRADES: EcosystemUpgrade[] = [
     title: 'CRM & Funil de Vendas',
     fallbackPrice: 49,
     tagline: 'Leads do seu site caem direto no Kanban e geram propostas em 1 clique.',
-    engine: 'Twenty CRM · 58k ⭐',
+    engine: 'CLauthor CRM Nativo',
     cta: 'Ativar Funil',
   },
   {
@@ -30,7 +30,7 @@ const UPGRADES: EcosystemUpgrade[] = [
     title: 'Prospecção & WhatsApp IA',
     fallbackPrice: 79,
     tagline: 'Cadências automáticas, inbox omnichannel e agentes respondendo 24h.',
-    engine: 'Chatwoot + Activepieces · 58k ⭐',
+    engine: 'CLauthor WhatsApp & Inbox IA',
     cta: 'Ativar Prospecção',
   },
   {
@@ -40,7 +40,7 @@ const UPGRADES: EcosystemUpgrade[] = [
     title: 'ERP & Financeiro',
     fallbackPrice: 99,
     tagline: 'Fluxo de caixa, estoque, pedidos e cobrança Pix conectados às vendas.',
-    engine: 'ERPNext / Odoo · 95k ⭐',
+    engine: 'CLauthor Financeiro & Pix',
     cta: 'Ativar ERP',
   },
 ];

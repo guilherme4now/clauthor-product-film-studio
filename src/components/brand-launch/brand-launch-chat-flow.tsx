@@ -64,6 +64,7 @@ import {
   publishWebsiteFn,
   regenerateMockupFn,
   regenerateNamesFn,
+  runTrademarkSearchFn,
   updateWebsiteFn,
 } from '@/lib/brand-launch/brand-launch.functions';
 import { openBrandBookPdfPrintWindow } from '@/lib/brand-launch/brand-book-pdf';
@@ -166,6 +167,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const updateSite = useServerFn(updateWebsiteFn);
   const editSiteChat = useServerFn(editWebsiteChatFn);
   const publishSite = useServerFn(publishWebsiteFn);
+  const runInpiCheck = useServerFn(runTrademarkSearchFn);
 
   const [advancedMode, setAdvancedMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -947,9 +949,28 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           return (
                             <button
                               type="button"
-                              onClick={() => setAdvancedMode(true)}
-                              title={`${tmSource} · ${tmVersion} — clique para ver consulta INPI completa`}
-                              className={`rounded-full border px-2.5 py-0.5 font-medium transition hover:opacity-90 ${riskBadgeClass(tmLevel)}`}
+                              disabled={busyLabel !== null}
+                              onClick={async () => {
+                                if (!runId) return;
+                                setError('');
+                                setNotice('');
+                                setBusyLabel('Consultando INPI Brasil em tempo real via Signa API…');
+                                try {
+                                  const res = await runInpiCheck({ data: { id: runId } });
+                                  await refreshRun(runId);
+                                  setNotice(
+                                    res.inpiStatus.loaded
+                                      ? `INPI atualizado (${res.inpiStatus.source}) para ${res.count} nomes!`
+                                      : `INPI: ${res.inpiStatus.baseVersion}`,
+                                  );
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Erro ao consultar INPI agora.');
+                                } finally {
+                                  setBusyLabel(null);
+                                }
+                              }}
+                              title={`${tmSource} · ${tmVersion} — clique para consultar INPI agora`}
+                              className={`rounded-full border px-2.5 py-0.5 font-medium transition hover:opacity-90 disabled:opacity-50 ${riskBadgeClass(tmLevel)}`}
                             >
                               INPI: {riskText(tmLevel, tmLoaded)}
                             </button>
@@ -1102,29 +1123,29 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
                     <div
                       className={`grid gap-3 ${
-                        data.visualIdentity.aiLogoShowcaseUrl ? 'sm:grid-cols-3' : 'sm:grid-cols-[1.35fr_1fr]'
+                        data.visualIdentity.aiLogoShowcaseUrl ? 'sm:grid-cols-[1.35fr_1fr]' : 'sm:grid-cols-[1.35fr_1fr]'
                       }`}
                     >
-                      <div className="relative flex h-44 items-center justify-center rounded-[18px] bg-white p-5">
-                        <span className="absolute left-3 top-2.5 rounded-full bg-black/[0.06] px-2 py-0.5 text-[10px] font-medium text-black/55">
-                          Vetor SVG
-                        </span>
-                        <img
-                          src={svgUri(data.visualIdentity.logos.primary.svg)}
-                          alt={data.brandDna.name}
-                          className="max-h-full max-w-full object-contain"
-                        />
-                      </div>
-
-                      {data.visualIdentity.aiLogoShowcaseUrl && (
-                        <div className="relative h-44 overflow-hidden rounded-[18px] bg-black ring-1 ring-white/[0.1]">
-                          <span className="absolute left-3 top-2.5 z-10 rounded-full bg-black/60 px-2.5 py-0.5 text-[10px] font-medium text-white/90 backdrop-blur-md">
-                            {data.visualIdentity.aiLogoEngine ?? 'Nano Banana 3D'}
+                      {data.visualIdentity.aiLogoShowcaseUrl ? (
+                        <div className="relative flex h-60 items-center justify-center overflow-hidden rounded-[18px] bg-[#0B0B0E] p-3 ring-1 ring-white/[0.12]">
+                          <span className="absolute left-3 top-2.5 z-10 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-medium text-white/90 backdrop-blur-md">
+                            {data.visualIdentity.aiLogoEngine ?? 'Nano Banana IA'}
                           </span>
                           <img
                             src={data.visualIdentity.aiLogoShowcaseUrl}
-                            alt={`Apresentação 3D ${data.brandDna.name}`}
-                            className="h-full w-full object-cover"
+                            alt={`Logotipo principal ${data.brandDna.name}`}
+                            className="max-h-full max-w-full rounded-xl object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <div className="relative flex h-48 items-center justify-center rounded-[18px] bg-white p-5">
+                          <span className="absolute left-3 top-2.5 rounded-full bg-black/[0.06] px-2 py-0.5 text-[10px] font-medium text-black/55">
+                            Vetor SVG
+                          </span>
+                          <img
+                            src={svgUri(data.visualIdentity.logos.primary.svg)}
+                            alt={data.brandDna.name}
+                            className="max-h-full max-w-full object-contain"
                           />
                         </div>
                       )}
@@ -1670,8 +1691,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         title={`Preview do site ${data.brandDna?.name ?? approved.name}`}
                         srcDoc={sitePreviewHtml}
                         sandbox="allow-scripts allow-same-origin"
-                        className={`h-[440px] rounded-[16px] bg-white ring-1 ring-white/[0.1] transition-all duration-300 ${
-                          sitePreviewDevice === 'mobile' ? 'w-[340px]' : 'w-full'
+                        className={`h-[620px] rounded-[16px] bg-white ring-1 ring-white/[0.1] transition-all duration-300 ${
+                          sitePreviewDevice === 'mobile' ? 'w-[375px]' : 'w-full'
                         }`}
                       />
                     </div>

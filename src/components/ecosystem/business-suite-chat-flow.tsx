@@ -137,7 +137,7 @@ export function BusinessSuiteChatFlow({ externalPrompt, onClose }: Props) {
     const timer = setInterval(async () => {
       try {
         const res = await checkMp({ data: { paymentId: pixData.paymentId } });
-        if (res.ok && res.paid) {
+        if (res.status === 'paid') {
           setPageUnlocked(true);
           setNotice('Pagamento aprovado! Sua página dedicada /crm foi criada e liberada.');
         }
