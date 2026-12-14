@@ -73,6 +73,7 @@ import { BrandCanvasEditor, type BrandCanvasEditorProps } from './brand-canvas-e
 import { BrandLaunchWorkspace } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 import { LogoStudioPanel } from './logo-studio-panel';
+import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 import { PublishSiteModal } from './publish-site-modal';
 
 type RunData = {
@@ -1995,6 +1996,21 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       }}
                     />
                   </div>
+                )}
+
+                {studioCategory === 'website' && (
+                  <BrandSegmentTemplatesSection
+                    brandName={data.brandDna?.name || approved.name}
+                    segmentContext={[
+                      data.brandDna?.category,
+                      data.run.brief.brief,
+                      data.project?.title,
+                      data.brandDna?.positioning,
+                      directSegment,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  />
                 )}
 
                 {/* Connected Ecosystem Cross-Sell & Affordable Upgrades */}

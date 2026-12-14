@@ -6,6 +6,7 @@ export function albumPrimaryAction(input: {
 }): 'busy' | 'upload' | 'checkout' | 'generate' {
   if (input.busy) return 'busy';
   if (!input.hasPhoto) return 'upload';
-  if (input.hasPreview || input.photosRemaining === 0) return 'checkout';
+  if (input.photosRemaining === 0) return 'checkout';
+  if (input.hasPreview && (input.photosRemaining === null || input.photosRemaining <= 0)) return 'checkout';
   return 'generate';
 }

@@ -165,6 +165,19 @@ export function saveStudioAlbumDraft(
   }));
 }
 
+export function clearStudioAlbumDraft(): UnifiedOnboardingSession {
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.removeItem("clauthor_express_upload_v1");
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return patchOnboardingSession(() => ({
+    albumDraft: null,
+  }));
+}
+
 export function appendUnifiedConversation(
   role: "user" | "assistant",
   text: string,

@@ -759,6 +759,28 @@ function SpaceContent() {
 
   useEffect(() => { if (auth.state === 'authenticated') loadWorkspace(); }, [loadWorkspace, auth.state]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onCreditsUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ tokensLimit?: number; tokensUsed?: number } | undefined>).detail;
+      if (detail && typeof detail.tokensLimit === 'number' && typeof detail.tokensUsed === 'number') {
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                tokens_limit: detail.tokensLimit!,
+                tokens_used: detail.tokensUsed!,
+              }
+            : prev,
+        );
+      } else if (auth.state === 'authenticated') {
+        void loadWorkspace();
+      }
+    };
+    window.addEventListener('clauthor:credits-updated', onCreditsUpdated);
+    return () => window.removeEventListener('clauthor:credits-updated', onCreditsUpdated);
+  }, [auth.state, loadWorkspace]);
+
   const checkoutHandledRef = useRef('');
   useEffect(() => {
     if (auth.state !== 'authenticated') return;
@@ -1551,11 +1573,25 @@ function SpaceContent() {
     activity: 'Acompanhamento',
   };
 
+  const studioPhotoCreditsRemaining = Math.floor(
+    Math.max(0, profile.tokens_limit - profile.tokens_used) / 50_000,
+  );
+
   const workspaceChips = (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} data-tour="workspace-chips">
-      <div className="ms-credit-chip" title="Créditos disponíveis para vídeos e álbuns">
-        <Coins size={12} strokeWidth={1.7} /><span>{profile.credits} créditos</span>
-      </div>
+      <button
+        type="button"
+        className="ms-credit-chip"
+        style={{ cursor: 'pointer' }}
+        onClick={() => {
+          setAccountInitialTab('tokens');
+          setView('account');
+        }}
+        title="Ver saldo detalhado e histórico em Minha Conta → Meus Créditos"
+      >
+        <Coins size={12} strokeWidth={1.7} />
+        <span>MEUS CRÉDITOS: {studioPhotoCreditsRemaining}</span>
+      </button>
       <div className={cn('ms-token-chip', tokenPercent >= 80 && 'is-warning', tokenPercent >= 95 && 'is-critical')} title={TOKEN_TOOLTIP}>
         <Zap size={11} />
         <span className="ms-token-chip-label">{tokensToWords(profile.tokens_used)}<i>/</i>{tokensToWords(profile.tokens_limit)}</span>
@@ -2713,6 +2749,8 @@ function SpaceContent() {
                 onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
                 onOpenInfluencer={() => influencerTeam && openTeam(influencerTeam)}
                 onConnectWhatsApp={() => setShowWhatsappConnection(true)}
+                onOpenStudio={() => setView('studio')}
+                onBuyCredits={() => router.push('/tokens')}
               />
             </Suspense>
           )}
@@ -3044,7 +3082,12 @@ function SpaceContent() {
                 onOpenIntegrations={() => setView('integrations')}
                 onOpenAdmin={() => navigate('/admin')}
                 onSignOut={signOut}
-                onProfileRefresh={() => void loadWorkspace()}
+                onProfileRefresh={() => {
+                  void loadWorkspace();
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
+                  }
+                }}
               />
             </Suspense>
           )}

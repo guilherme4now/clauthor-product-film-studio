@@ -27,6 +27,7 @@ export function Footer() {
           <a href="/estudio">Estúdio de Fotos <ArrowUpRight size={12} /></a>
           <a href="/propostas">Propostas &amp; Contratos <ArrowUpRight size={12} /></a>
           <a href="/solucoes">Soluções de IA <ArrowUpRight size={12} /></a>
+          <a href="/templates">Catálogo de Templates <ArrowUpRight size={12} /></a>
           <a href={`${home}#planos`}>{t('nav.plans')} <ArrowUpRight size={12} /></a>
         </div>
         <div className="footer-col">

@@ -6,7 +6,7 @@ import { resolveServerWorkspaceAccess } from '@/lib/auth/tester-access.server';
 
 export interface StudioCreditHistoryItem {
   id: string;
-  kind: 'purchase' | 'usage';
+  kind: 'purchase' | 'usage' | 'refund';
   label: string;
   deltaPhotos: number;
   createdAt: string;
@@ -17,14 +17,36 @@ export interface StudioCreditsSummary {
   photosRemaining: number;
   tokensLimit: number;
   tokensUsed: number;
+  totalAddedPhotos: number;
+  totalUsedPhotos: number;
   isAdmin: boolean;
   subscriptionStatus: string;
   history: StudioCreditHistoryItem[];
 }
 
+const CREDIT_HISTORY_EVENTS = [
+  'mercadopago_pix_album_paid',
+  'stripe_tokens_pack_paid',
+  'mp_token_purchase',
+  'mp_plan_pix',
+  'mp_plan_subscription',
+  'mp_addon_purchase',
+  'studio_photo_generated',
+  'studio_photo_refunded',
+] as const;
+
+const PURCHASE_EVENTS = new Set<string>([
+  'mercadopago_pix_album_paid',
+  'stripe_tokens_pack_paid',
+  'mp_token_purchase',
+  'mp_plan_pix',
+  'mp_plan_subscription',
+  'mp_addon_purchase',
+]);
+
 /**
  * Returns the signed-in user's individual Studio photo-credit balance and recent
- * purchase + consumption history. Strictly scoped to `context.userId`.
+ * purchase + consumption + refund history. Strictly scoped to `context.userId`.
  */
 export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
@@ -44,13 +66,9 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
         .from('audit_logs')
         .select('id, event, detail, created_at')
         .eq('profile_id', userId)
-        .in('event', [
-          'mercadopago_pix_album_paid',
-          'studio_photo_generated',
-          'stripe_tokens_pack_paid',
-        ])
+        .in('event', [...CREDIT_HISTORY_EVENTS])
         .order('created_at', { ascending: false })
-        .limit(20),
+        .limit(50),
     ]);
 
     const isAdmin = Boolean(access?.isAdmin);
@@ -64,27 +82,39 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     const history: StudioCreditHistoryItem[] = rows.map((row) => {
       const ev = String((row as { event?: string }).event ?? '');
       const detail = String((row as { detail?: string }).detail ?? '');
-      const isPurchase = ev === 'mercadopago_pix_album_paid' || ev === 'stripe_tokens_pack_paid';
+      const isPurchase = PURCHASE_EVENTS.has(ev);
+      const isRefund = ev === 'studio_photo_refunded';
       const photosMatch = /\+(\d+)\s*fotos?/i.exec(detail);
-      const deltaPhotos = isPurchase ? (photosMatch ? Number(photosMatch[1]) : 15) : -1;
+      const deltaPhotos = isPurchase
+        ? (photosMatch ? Number(photosMatch[1]) : 15)
+        : isRefund
+          ? 1
+          : -1;
       const cleanLabel = isPurchase
-        ? detail.split(':')[0] || 'Compra de créditos'
-        : detail || 'Foto gerada no Estúdio';
+        ? detail.split(':')[0] || 'Recarga de créditos'
+        : isRefund
+          ? detail || 'Estorno automático (falha na geração)'
+          : detail || 'Foto gerada no Estúdio';
 
       return {
         id: String((row as { id?: string }).id ?? `${ev}-${Math.random().toString(36).slice(2, 6)}`),
-        kind: isPurchase ? 'purchase' : 'usage',
+        kind: isPurchase ? 'purchase' : isRefund ? 'refund' : 'usage',
         label: cleanLabel,
         deltaPhotos,
         createdAt: String((row as { created_at?: string }).created_at ?? new Date().toISOString()),
       };
     });
 
+    const totalAddedPhotos = Math.floor(tokensLimit / TOKENS_PER_ALBUM_PHOTO);
+    const totalUsedPhotos = Math.floor(tokensUsed / TOKENS_PER_ALBUM_PHOTO);
+
     return {
       ok: true,
       photosRemaining,
       tokensLimit,
       tokensUsed,
+      totalAddedPhotos,
+      totalUsedPhotos,
       isAdmin,
       subscriptionStatus,
       history,

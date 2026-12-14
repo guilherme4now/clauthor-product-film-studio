@@ -16,9 +16,9 @@ export const AI_QUOTA_CONFIG: Record<
   AiQuotaKind,
   { reserveTokens: number; minBillTokens: number; maxPerMinute: number; bucket: 'image' | 'chat' }
 > = {
-  scene_swap: { reserveTokens: TOKENS_PER_ALBUM_PHOTO, minBillTokens: TOKENS_PER_ALBUM_PHOTO, maxPerMinute: 18, bucket: 'image' },
-  album_image: { reserveTokens: TOKENS_PER_ALBUM_PHOTO, minBillTokens: TOKENS_PER_ALBUM_PHOTO, maxPerMinute: 18, bucket: 'image' },
-  editorial_visual: { reserveTokens: TOKENS_PER_ALBUM_PHOTO, minBillTokens: TOKENS_PER_ALBUM_PHOTO, maxPerMinute: 12, bucket: 'image' },
+  scene_swap: { reserveTokens: TOKENS_PER_ALBUM_PHOTO, minBillTokens: TOKENS_PER_ALBUM_PHOTO, maxPerMinute: 45, bucket: 'image' },
+  album_image: { reserveTokens: TOKENS_PER_ALBUM_PHOTO, minBillTokens: TOKENS_PER_ALBUM_PHOTO, maxPerMinute: 45, bucket: 'image' },
+  editorial_visual: { reserveTokens: TOKENS_PER_ALBUM_PHOTO, minBillTokens: TOKENS_PER_ALBUM_PHOTO, maxPerMinute: 24, bucket: 'image' },
   carousel_copy: { reserveTokens: 1400, minBillTokens: 500, maxPerMinute: 18, bucket: 'chat' },
   general_chat: { reserveTokens: 2400, minBillTokens: 350, maxPerMinute: 18, bucket: 'chat' },
   album_concept: { reserveTokens: 1600, minBillTokens: 500, maxPerMinute: 12, bucket: 'chat' },
@@ -32,6 +32,8 @@ export interface QuotaReservation {
   kind: AiQuotaKind;
   reservedTokens: number;
   bypassed: boolean;
+  settled?: boolean;
+  released?: boolean;
 }
 
 export type AcquireQuotaResult =
@@ -264,7 +266,8 @@ export async function settleAiQuota(
   reservation: QuotaReservation,
   actualTokens?: number,
 ): Promise<void> {
-  if (reservation.bypassed || reservation.reservedTokens <= 0) return;
+  if (reservation.bypassed || reservation.reservedTokens <= 0 || reservation.settled || reservation.released) return;
+  reservation.settled = true;
   const cfg = AI_QUOTA_CONFIG[reservation.kind];
   const billable = Math.max(
     cfg.minBillTokens,
@@ -285,16 +288,21 @@ export async function settleAiQuota(
   }
 }
 
-/** Releases 100% of reserved tokens if an AI request fails. */
-export async function releaseAiQuota(reservation: QuotaReservation): Promise<void> {
-  if (reservation.bypassed || reservation.reservedTokens <= 0) return;
+/** Releases 100% of reserved tokens if an AI request fails (idempotent per reservation). */
+export async function releaseAiQuota(reservation: QuotaReservation): Promise<boolean> {
+  if (reservation.bypassed || reservation.reservedTokens <= 0 || reservation.settled || reservation.released) {
+    return false;
+  }
+  reservation.released = true;
   try {
     const admin = createServiceClient();
     await admin.rpc('release_agent_tokens', {
       p_user_id: reservation.userId,
       p_reserved: reservation.reservedTokens,
     });
+    return true;
   } catch (err) {
     console.error('[usage-guard] release_agent_tokens failed', err);
+    return false;
   }
 }

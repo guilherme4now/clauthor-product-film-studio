@@ -44,9 +44,11 @@ import {
   IconIdentityMark,
   IconOrchestStack,
 } from '@/components/studio/studio-icons';
+import { useServerFn } from '@tanstack/react-start';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
 import { supabase } from '@/lib/supabase';
+import { listUserNotifications, markUserNotificationRead } from '@/lib/space/user-panel.functions';
 import clauthorSymbol from '@/assets/clauthor-symbol-white-red.png.asset.json';
 
 type NavItem = {
@@ -74,6 +76,8 @@ const adminNav: NavItem[] = [
 ];
 
 const userNav: NavItem[] = [
+  { label: 'Painel & Créditos', href: '/space?view=activity', icon: BarChart3 },
+  { label: 'Meus Álbuns', href: '/space?view=activity&tab=albums', icon: Images },
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack, comingSoon: true, badge: 'Em breve' },
@@ -259,11 +263,32 @@ export function AppShell({
     });
   }, []);
 
+  const fetchPersistentNotifs = useServerFn(listUserNotifications);
+  const markPersistentNotifRead = useServerFn(markUserNotificationRead);
+
   const loadNotifications = useCallback(async () => {
     setNotifLoading(true);
     try {
       const { data: session } = await supabase.auth.getSession();
       if (!session.session) { setNotifLoading(false); return; }
+      try {
+        const res = await fetchPersistentNotifs();
+        if (res?.ok && Array.isArray(res.notifications) && res.notifications.length > 0) {
+          setNotifications(
+            res.notifications.slice(0, 10).map((n) => ({
+              id: n.id,
+              title: n.title,
+              preview: n.message,
+              status: n.type === 'generation_error' ? 'error' : n.read ? 'read' : 'completed',
+              created_at: n.createdAt,
+            })),
+          );
+          setNotifLoading(false);
+          return;
+        }
+      } catch {
+        /* fallback to agent_runs below */
+      }
       const userId = session.session.user.id;
       const { data, error } = await supabase
         .from('agent_runs')
@@ -285,7 +310,7 @@ export function AppShell({
     } finally {
       setNotifLoading(false);
     }
-  }, []);
+  }, [fetchPersistentNotifs]);
 
   useEffect(() => {
     void loadNotifications();
@@ -545,7 +570,7 @@ export function AppShell({
                   >
                     <div style={{ padding: '10px 12px', borderBottom: '1px solid hsl(var(--scheme-border))', marginBottom: 4, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <strong style={{ fontSize: 13, color: 'hsl(var(--scheme-foreground))' }}>Notificações</strong>
-                      <Link href="/space?view=history" onClick={() => setNotifOpen(false)} style={{ fontSize: 11, color: 'hsl(var(--scheme-primary))' }}>Ver tudo</Link>
+                      <Link href="/space?view=activity&tab=notifications" onClick={() => setNotifOpen(false)} style={{ fontSize: 11, color: 'hsl(var(--scheme-primary))' }}>Ver tudo</Link>
                     </div>
                     {notifLoading ? (
                       <div style={{ padding: '20px 12px', display: 'flex', justifyContent: 'center' }}><LoaderCircle size={16} className="auth-spinner" style={{ color: 'hsl(var(--scheme-muted-foreground))' }} /></div>
@@ -557,14 +582,17 @@ export function AppShell({
                     ) : (
                       notifications.map((n) => {
                         const isError = n.status === 'error';
-                        const isDone = n.status === 'completed';
+                        const isDone = n.status === 'completed' || n.status === 'read';
                         const Icon = isError ? AlertCircle : isDone ? CheckCircle2 : LoaderCircle;
                         const color = isError ? 'hsl(var(--scheme-destructive))' : isDone ? 'hsl(var(--brand-success))' : 'hsl(var(--scheme-muted-foreground))';
                         return (
                           <Link
                             key={n.id}
-                            href="/space?view=history"
-                            onClick={() => setNotifOpen(false)}
+                            href="/space?view=activity&tab=notifications"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              void markPersistentNotifRead({ data: { notificationId: n.id } }).catch(() => undefined);
+                            }}
                             style={{
                               display: 'flex',
                               alignItems: 'flex-start',

@@ -413,8 +413,12 @@ export async function generateImageWithFailover(input: {
   strictGoogleNanoBanana?: boolean;
 }): Promise<FailoverImageResult> {
   let result = await generateImagePassOnce(input);
-  for (let attempt = 0; attempt < 2 && !result.ok && result.code === 'rate_limited'; attempt++) {
-    await sleep(computeBackoffDelayMs(attempt, 1100));
+  const isRetryable = (res: FailoverImageResult) =>
+    !res.ok &&
+    (res.code === 'rate_limited' ||
+      (res.code === 'error' && !res.error.includes('recusou esta foto por segurança')));
+  for (let attempt = 0; attempt < 3 && isRetryable(result); attempt++) {
+    await sleep(computeBackoffDelayMs(attempt, 1200));
     clearShortRateLimitCooldowns(['lovable_image', 'google_gemini_image', 'openrouter_image', 'openai_image']);
     result = await generateImagePassOnce(input);
   }
@@ -861,7 +865,7 @@ async function generateImagePassOnce(input: {
     return {
       ok: false,
       code: 'rate_limited',
-      error: 'Muitas fotos sendo geradas ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
+      error: 'A geração de imagens está temporariamente ocupada. Nenhum crédito foi descontado — você pode tentar novamente esta imagem em alguns segundos.',
     };
   }
   if (state.sawPaymentRequired) {
@@ -880,14 +884,14 @@ async function generateImagePassOnce(input: {
     return {
       ok: false,
       code: 'payment_required',
-      error: 'Nosso estúdio está com alta demanda neste momento. Aguarde alguns instantes e tente novamente — sua foto continua salva.',
+      error: 'O serviço de geração de imagens está temporariamente indisponível no momento. Nenhum crédito foi consumido — sua foto continua salva para tentar novamente.',
     };
   }
   if (state.sawRateLimit) {
     return {
       ok: false,
       code: 'rate_limited',
-      error: 'Muitas fotos sendo geradas ao mesmo tempo. Aguarde alguns segundos e tente novamente.',
+      error: 'A geração de imagens está temporariamente ocupada. Nenhum crédito foi descontado — tente novamente em alguns segundos.',
     };
   }
   console.error('[ai-failover:image] Image generation failed:', state.lastError || 'unknown');

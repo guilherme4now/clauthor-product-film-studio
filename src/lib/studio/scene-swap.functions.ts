@@ -267,7 +267,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
           admin
             .from('company_profiles')
-            .select('plan, subscription_status, credits')
+            .select('plan, subscription_status, credits, tokens_limit')
             .eq('id', context.userId)
             .maybeSingle(),
           admin
@@ -280,9 +280,12 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         ]);
         const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
         const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
-        const hasPaidPlan = plan === 'scale' || plan === 'enterprise';
+        const tokensLimit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
+        const hasPaidPlan = plan === 'scale' || plan === 'enterprise' || plan === 'pro' || plan === 'starter';
         const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
-        hasCleanImageAccess = hasPaidPlan || hasActiveBilling;
+        // Free accounts only receive 1 preview (<= 50_000 tokens). Any higher limit comes from paid packs/albums.
+        const hasPaidTokenBalance = tokensLimit > 50_000;
+        hasCleanImageAccess = hasPaidPlan || hasActiveBilling || hasPaidTokenBalance;
       } catch {
         hasCleanImageAccess = false;
       }
@@ -415,7 +418,20 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
     };
     } finally {
       if (!settled) {
-        await releaseAiQuota(quota.reservation);
+        const released = await releaseAiQuota(quota.reservation);
+        if (released) {
+          try {
+            const adminLog = createServiceClient();
+            await adminLog.from('audit_logs').insert({
+              profile_id: context.userId,
+              actor_id: context.userId,
+              event: 'studio_photo_refunded',
+              detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
+            });
+          } catch {
+            // non-blocking refund audit log
+          }
+        }
       }
     }
   });

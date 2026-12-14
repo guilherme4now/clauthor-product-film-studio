@@ -25,6 +25,7 @@ import { Route as RepositoriosRouteImport } from './routes/repositorios'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SolucoesRouteImport } from './routes/solucoes'
 import { Route as SpaceRouteImport } from './routes/space'
+import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as TermosUsoRouteImport } from './routes/termos-uso'
 import { Route as TimeDeInfluencerIaRouteImport } from './routes/time-de-influencer-ia'
 import { Route as TimeVendaDeFimDeAnoRouteImport } from './routes/time-venda-de-fim-de-ano'
@@ -128,6 +129,11 @@ const SolucoesRoute = SolucoesRouteImport.update({
 const SpaceRoute = SpaceRouteImport.update({
   id: '/space',
   path: '/space',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TemplatesRoute = TemplatesRouteImport.update({
+  id: '/templates',
+  path: '/templates',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermosUsoRoute = TermosUsoRouteImport.update({
@@ -274,6 +280,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
+  '/templates': typeof TemplatesRoute
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
@@ -315,6 +322,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
+  '/templates': typeof TemplatesRoute
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
@@ -358,6 +366,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/solucoes': typeof SolucoesRoute
   '/space': typeof SpaceRoute
+  '/templates': typeof TemplatesRoute
   '/termos-uso': typeof TermosUsoRoute
   '/time-de-influencer-ia': typeof TimeDeInfluencerIaRoute
   '/time-venda-de-fim-de-ano': typeof TimeVendaDeFimDeAnoRoute
@@ -402,6 +411,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/solucoes'
     | '/space'
+    | '/templates'
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
@@ -443,6 +453,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/solucoes'
     | '/space'
+    | '/templates'
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
@@ -485,6 +496,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/solucoes'
     | '/space'
+    | '/templates'
     | '/termos-uso'
     | '/time-de-influencer-ia'
     | '/time-venda-de-fim-de-ano'
@@ -528,6 +540,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SolucoesRoute: typeof SolucoesRoute
   SpaceRoute: typeof SpaceRoute
+  TemplatesRoute: typeof TemplatesRoute
   TermosUsoRoute: typeof TermosUsoRoute
   TimeDeInfluencerIaRoute: typeof TimeDeInfluencerIaRoute
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
@@ -657,6 +670,13 @@ declare module '@tanstack/react-router' {
       path: '/space'
       fullPath: '/space'
       preLoaderRoute: typeof SpaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/templates': {
+      id: '/templates'
+      path: '/templates'
+      fullPath: '/templates'
+      preLoaderRoute: typeof TemplatesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/termos-uso': {
@@ -899,6 +919,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SolucoesRoute: SolucoesRoute,
   SpaceRoute: SpaceRoute,
+  TemplatesRoute: TemplatesRoute,
   TermosUsoRoute: TermosUsoRoute,
   TimeDeInfluencerIaRoute: TimeDeInfluencerIaRoute,
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,

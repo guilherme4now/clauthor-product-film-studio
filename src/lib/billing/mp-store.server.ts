@@ -108,6 +108,21 @@ async function applyGrant(userId: string, grant: MpStoreGrant, event: string, de
       detail: `Plano atualizado para ${grant.planId} via Mercado Pago (${detail}).`,
     });
   }
+  try {
+    const photosGranted = grant.tokens > 0 ? Math.floor(grant.tokens / 50_000) : 0;
+    const auditDetail =
+      photosGranted > 0
+        ? `Recarga confirmada (${grant.title} · ${detail}): +${photosGranted} fotos liberadas.`
+        : `Recarga confirmada (${grant.title} · ${detail}): +${grant.credits} créditos.`;
+    await admin.from('audit_logs').insert({
+      profile_id: userId,
+      actor_id: userId,
+      event,
+      detail: auditDetail,
+    });
+  } catch {
+    // non-blocking credit history log
+  }
   return { credited: true, duplicate: false };
 }
 

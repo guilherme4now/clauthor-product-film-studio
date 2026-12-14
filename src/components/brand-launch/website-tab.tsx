@@ -33,6 +33,7 @@ import {
   publishWebsiteFn,
   updateWebsiteFn,
 } from '@/lib/brand-launch/brand-launch.functions';
+import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -210,19 +211,26 @@ export function WebsiteTab({
     );
   }
 
+  const brandSegmentContext = [dna.category, run.brief.brief, dna.positioning]
+    .filter(Boolean)
+    .join(' ');
+
   if (!website) {
     return (
-      <div className={`${card} p-8 text-center`}>
-        <Globe className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
-        <h2 className="text-lg font-semibold">Montar site automático para {dna.name}</h2>
-        <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
-          Criamos um site estruturado por blocos editáveis (Hero, Sobre, Benefícios, Produtos, Diferenciais, Galeria,
-          Depoimentos, FAQ, Contato com WhatsApp e Rodapé) com 3 estilos visuais e preview Desktop, Tablet e Celular.
-        </p>
-        <button type="button" className={`${btnPrimary} mt-5`} disabled={busy !== null} onClick={() => void handleGenerate()}>
-          {busy === 'gen' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
-          Montar site agora
-        </button>
+      <div className="space-y-4">
+        <div className={`${card} p-8 text-center`}>
+          <Globe className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
+          <h2 className="text-lg font-semibold">Montar site automático para {dna.name}</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
+            Criamos um site estruturado por blocos editáveis (Hero, Sobre, Benefícios, Produtos, Diferenciais, Galeria,
+            Depoimentos, FAQ, Contato com WhatsApp e Rodapé) com 3 estilos visuais e preview Desktop, Tablet e Celular.
+          </p>
+          <button type="button" className={`${btnPrimary} mt-5`} disabled={busy !== null} onClick={() => void handleGenerate()}>
+            {busy === 'gen' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+            Montar site agora
+          </button>
+        </div>
+        <BrandSegmentTemplatesSection brandName={dna.name} segmentContext={brandSegmentContext} />
       </div>
     );
   }
@@ -449,6 +457,8 @@ export function WebsiteTab({
           </div>
         </div>
       )}
+
+      <BrandSegmentTemplatesSection brandName={dna.name} segmentContext={brandSegmentContext} />
     </div>
   );
 }
