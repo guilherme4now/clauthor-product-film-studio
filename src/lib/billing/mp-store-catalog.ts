@@ -11,9 +11,9 @@ export type EcosystemAddonPack = {
 
 export const ECOSYSTEM_ADDON_PACKS: EcosystemAddonPack[] = [
   { id: 'site-publish-49', label: 'Publicar Site + Domínio Próprio + CRM (Mensal)', priceBrl: 49, tokens: 250_000, credits: 0 },
-  { id: 'crm-funnel', label: 'CRM & Funil de Vendas (Mensal)', priceBrl: 49, tokens: 250_000, credits: 0 },
+  { id: 'crm-funnel', label: 'CRM & Funil de Vendas (Mensal)', priceBrl: 79, tokens: 250_000, credits: 0 },
   { id: 'prospecting-wa', label: 'Prospecção & WhatsApp IA (Mensal)', priceBrl: 79, tokens: 500_000, credits: 0 },
-  { id: 'erp-finance', label: 'ERP & Financeiro Completo (Mensal)', priceBrl: 99, tokens: 500_000, credits: 0 },
+  { id: 'erp-finance', label: 'ERP & Financeiro Completo (Mensal)', priceBrl: 79, tokens: 500_000, credits: 0 },
   { id: 'ecosystem-combo', label: 'Combo Ecossistema Completo (CRM + Prospecção + ERP)', priceBrl: 179, tokens: 1_500_000, credits: 3 },
 ];
 
