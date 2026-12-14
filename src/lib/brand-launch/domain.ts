@@ -8,7 +8,7 @@ import { z } from 'zod';
 export const TRADEMARK_DISCLAIMER =
   'Análise preliminar baseada nos dados consultados. Esta análise não substitui a avaliação de um profissional especializado em propriedade industrial.';
 
-export const NAME_OPTIONS_COUNT = 10;
+export const NAME_OPTIONS_COUNT = 18;
 
 /* ───────────── Brief ───────────── */
 

@@ -135,6 +135,70 @@ export function buildFallbackNames(input: {
       { name: 'Calma Pele', concept: 'Ritual minimalista de equilíbrio cutâneo', personality: ['Serena', 'Brasileira', 'Autêntica'], rationale: 'Conversa diretamente com o desejo de rotina simples.' },
       { name: 'Lumen Bio', concept: 'Viço natural com biotecnologia limpa', personality: ['Moderna', 'Premium', 'Sustentável'], rationale: 'Forte apelo contemporâneo e internacional.' },
     ],
+    health: [
+      { name: 'Vitalia', concept: 'Saúde plena e cuidado contínuo', personality: ['Acolhedora', 'Confiável', 'Moderna'], rationale: 'Sonoridade limpa e luminosa que transmite vida e confiança clínica.' },
+      { name: 'Clínica Plena', concept: 'Atendimento integral centrado no paciente', personality: ['Humana', 'Clara', 'Premium'], rationale: 'Direto, acolhedor e com ótima percepção de excelência.' },
+      { name: 'Alvorada Med', concept: 'Novo começo em saúde preventiva', personality: ['Esperançosa', 'Sólida', 'Brasileira'], rationale: 'Forte vínculo emocional e fácil memorização local.' },
+      { name: 'Sana Vita', concept: 'Equilíbrio, prevenção e bem-estar real', personality: ['Clássica', 'Segura', 'Elegante'], rationale: 'Raiz latina universalmente associada à saúde.' },
+      { name: 'Lumen Saúde', concept: 'Diagnóstico preciso e cuidado humanizado', personality: ['Tecnológica', 'Limpa', 'Confiável'], rationale: 'Combina precisão clínica com acolhimento.' },
+      { name: 'Cuidar+', concept: 'Atenção contínua em cada etapa', personality: ['Próxima', 'Moderna', 'Direta'], rationale: 'Curto, contemporâneo e excelente para aplicativo e fachada.' },
+      { name: 'BioNúcleo', concept: 'Ciência médica integrada em um só lugar', personality: ['Técnica', 'Robusta', 'Atual'], rationale: 'Passa autoridade para clínicas multidisciplinares.' },
+      { name: 'Serena Odonto', concept: 'Experiência leve e sem medo no consultório', personality: ['Suave', 'Premium', 'Humana'], rationale: 'Quebra a ansiedade típica do segmento odontológico.' },
+      { name: 'Veredas Saúde', concept: 'Caminhos claros para viver melhor', personality: ['Brasileira', 'Acolhedora', 'Autoral'], rationale: 'Diferenciado e memorável no mercado de clínicas.' },
+      { name: 'Acalma', concept: 'Bem-estar emocional e clínico em harmonia', personality: ['Minimalista', 'Gentil', 'Memorável'], rationale: 'Perfeito para psicologia, terapias e medicina integrativa.' },
+      { name: 'Nexo Clínico', concept: 'Especialistas conectados pelo seu histórico', personality: ['Inteligente', 'Organizada', 'Moderna'], rationale: 'Comunica agilidade e cuidado coordenado.' },
+      { name: 'VivaMed', concept: 'Saúde acessível com padrão superior', personality: ['Enérgica', 'Direta', 'Confiável'], rationale: 'Fácil de pronunciar e forte em mídia local.' },
+    ],
+    pet: [
+      { name: 'Pata Nobre', concept: 'Cuidado premium para cães e gatos', personality: ['Carinhosa', 'Premium', 'Confiável'], rationale: 'Comunica imediatamente o segmento pet com toque sofisticado.' },
+      { name: 'Bicho Feliz', concept: 'Alegria, saúde e bem-estar animal', personality: ['Alegre', 'Próxima', 'Acolhedora'], rationale: 'Simpático, fácil de lembrar e ótimo para bairro e Instagram.' },
+      { name: 'Focinho Lab', concept: 'Nutrição e estética pet baseada em ciência', personality: ['Moderna', 'Criativa', 'Técnica'], rationale: 'Une carinho com posicionamento atual de petshop boutique.' },
+      { name: 'Casa da Pata', concept: 'Um segundo lar para o seu pet', personality: ['Calorosa', 'Humana', 'Segura'], rationale: 'Ideal para creche, hotelzinho, banho e tosa.' },
+      { name: 'Lobo Manso', concept: 'Estilo urbano e cuidado de verdade', personality: ['Autoral', 'Cool', 'Memorável'], rationale: 'Nome com personalidade única que se destaca no feed.' },
+      { name: 'Zelo Pet', concept: 'Carinho técnico em cada detalhe', personality: ['Clean', 'Confiável', 'Premium'], rationale: 'Curto, elegante e excelente para clínica veterinária.' },
+      { name: 'Amicão', concept: 'Amizade verdadeira em forma de cuidado', personality: ['Afetiva', 'Brasileira', 'Divertida'], rationale: 'Jogo de palavras imediato e super memorável.' },
+      { name: 'Ninho Pet', concept: 'Aconchego, segurança e proteção', personality: ['Delicada', 'Acolhedora', 'Moderna'], rationale: 'Transmite calma e confiança para tutores exigentes.' },
+      { name: 'VetViva', concept: 'Medicina veterinária moderna e ágil', personality: ['Profissional', 'Clara', 'Segura'], rationale: 'Direto ao ponto para clínicas e hospitais veterinários.' },
+      { name: 'Pelos & Co.', concept: 'Estética animal de padrão boutique', personality: ['Editorial', 'Clean', 'Chic'], rationale: 'Perfeito para banho e tosa premium e acessórios.' },
+    ],
+    barber: [
+      { name: 'Navalha Clube', concept: 'Tradição clássica com conforto moderno', personality: ['Masculina', 'Clássica', 'Premium'], rationale: 'Evoca ritual de barbearia tradicional e clube exclusivo.' },
+      { name: 'Barba Brava', concept: 'Atitude, precisão e estilo próprio', personality: ['Forte', 'Brasileira', 'Autêntica'], rationale: 'Marcante, fácil de lembrar e forte em fachada e produtos.' },
+      { name: 'Corte & Malte', concept: 'Experiência completa de cuidado e resenha', personality: ['Sofisticada', 'Urbana', 'Acolhedora'], rationale: 'Comunica lifestyle masculino além do corte.' },
+      { name: 'Oficina do Fio', concept: 'Precisão artesanal em cada detalhe', personality: ['Artesanal', 'Moderna', 'Técnica'], rationale: 'Valoriza a habilidade do barbeiro.' },
+      { name: 'Dom Cavalheiro', concept: 'Elegância atemporal masculina', personality: ['Nobre', 'Clássica', 'Refinada'], rationale: 'Eleva o ticket médio e a percepção de serviço.' },
+      { name: 'Fio Negro', concept: 'Estética dark minimalista de alta precisão', personality: ['Minimalista', 'Urbana', 'Premium'], rationale: 'Excelente para logo geométrico e linha própria de pomadas.' },
+      { name: 'Confraria Corte', concept: 'Ponto de encontro de estilo e confiança', personality: ['Exclusiva', 'Próxima', 'Forte'], rationale: 'Cria senso de comunidade e recorrência mensal.' },
+      { name: 'Vigo Barber', concept: 'Vigor, ritmo urbano e acabamento limpo', personality: ['Contemporânea', 'Ágil', 'Clean'], rationale: 'Curto, internacional e fácil de fixar.' },
+    ],
+    legal: [
+      { name: 'Veredito', concept: 'Clareza jurídica e decisões seguras', personality: ['Forte', 'Autoridade', 'Direta'], rationale: 'Palavra poderosa que transmite confiança e domínio técnico.' },
+      { name: 'Ápice Jurídico', concept: 'Estratégia legal de alto nível', personality: ['Sólida', 'Executiva', 'Premium'], rationale: 'Comunica excelência para empresas e clientes exigentes.' },
+      { name: 'Balanço Claro', concept: 'Contabilidade transparente e consultiva', personality: ['Transparente', 'Moderna', 'Confiável'], rationale: 'Quebra a imagem burocrática da contabilidade tradicional.' },
+      { name: 'Norte Legal', concept: 'Segurança jurídica para crescer sem riscos', personality: ['Estratégica', 'Clara', 'Atual'], rationale: 'Fácil de lembrar e excelente para B2B.' },
+      { name: 'Lexa Consultoria', concept: 'Direito empresarial ágil e descomplicado', personality: ['Contemporânea', 'Precisa', 'Digital'], rationale: 'Curto, moderno e registrável.' },
+      { name: 'Pacto Contábil', concept: 'Parceria real nos números da empresa', personality: ['Humana', 'Séria', 'Próxima'], rationale: 'Transmite compromisso de longo prazo.' },
+      { name: 'Vértice Direito', concept: 'Visão estratégica e defesa técnica', personality: ['Sofisticada', 'Firme', 'Editorial'], rationale: 'Elegante em cartões, propostas e site institucional.' },
+      { name: 'Exata Finanças', concept: 'Precisão fiscal e inteligência tributária', personality: ['Objetiva', 'Confiável', 'Técnica'], rationale: 'Direto ao ponto e fácil de encontrar no Google.' },
+    ],
+    realestate: [
+      { name: 'Morada Alta', concept: 'Imóveis selecionados com padrão elevado', personality: ['Sofisticada', 'Sólida', 'Brasileira'], rationale: 'Comunica alto padrão e acolhimento residencial.' },
+      { name: 'Traço Urbano', concept: 'Arquitetura e imóveis com design autoral', personality: ['Contemporânea', 'Criativa', 'Minimalista'], rationale: 'Ideal para arquitetura, interiores e incorporadoras.' },
+      { name: 'Viga & Forma', concept: 'Engenharia precisa e estética duradoura', personality: ['Técnica', 'Robusta', 'Elegante'], rationale: 'Une estrutura e design com autoridade.' },
+      { name: 'Horizonte Lar', concept: 'O próximo capítulo da sua família', personality: ['Humana', 'Inspiradora', 'Confiável'], rationale: 'Forte apelo emocional para vendas residenciais.' },
+      { name: 'Atrium Imóveis', concept: 'Curadoria arquitetônica de espaços únicos', personality: ['Luxuosa', 'Clássica', 'Global'], rationale: 'Referência arquitetônica nobre e memorável.' },
+      { name: 'Base Forte', concept: 'Construção civil com prazo e confiança', personality: ['Firme', 'Direta', 'Honesta'], rationale: 'Passa segurança imediata para obras e reformas.' },
+      { name: 'Solaris Construtora', concept: 'Empreendimentos luminosos e sustentáveis', personality: ['Moderna', 'Premium', 'Visionária'], rationale: 'Sonoridade marcante para lançamentos imobiliários.' },
+      { name: 'Pátio Studio', concept: 'Espaços pensados para viver bem', personality: ['Clean', 'Editorial', 'Acolhedora'], rationale: 'Curto, poético e ótimo para estúdio de arquitetura.' },
+    ],
+    education: [
+      { name: 'Farol Academy', concept: 'Direção clara para acelerar sua carreira', personality: ['Inspiradora', 'Moderna', 'Forte'], rationale: 'Metáfora imediata de guia e aprendizado prático.' },
+      { name: 'Saber Vivo', concept: 'Educação prática que gera resultado real', personality: ['Humana', 'Dinâmica', 'Brasileira'], rationale: 'Próximo, acolhedor e fácil de lembrar.' },
+      { name: 'Impulso Edu', concept: 'Do conhecimento à ação em menos tempo', personality: ['Ágil', 'Jovem', 'Objetiva'], rationale: 'Excelente para cursos online, mentorias e infoprodutos.' },
+      { name: 'Trilha Pro', concept: 'Passo a passo estruturado para dominar a área', personality: ['Organizada', 'Moderna', 'Clara'], rationale: 'Comunica método e progressão clara.' },
+      { name: 'Mente Aberta Lab', concept: 'Aprendizado contínuo e inovação', personality: ['Criativa', 'Curiosa', 'Contemporânea'], rationale: 'Forte para workshops, treinamentos e comunidades.' },
+      { name: 'Ponto de Virada', concept: 'Formação que transforma trajetórias', personality: ['Emocional', 'Forte', 'Memorável'], rationale: 'Alto poder de conversão em lançamentos digitais.' },
+    ],
     general: [
       { name: 'Aurelia', concept: 'Excelência atemporal e presença marcante', personality: ['Sofisticada', 'Memorável', 'Sólida'], rationale: 'Nome elegante e versátil que eleva a percepção de valor.' },
       { name: 'Vértice', concept: 'Ponto alto de qualidade e direção', personality: ['Estratégica', 'Moderna', 'Precisa'], rationale: 'Forte em português e excelente para identidade geométrica.' },
@@ -148,20 +212,38 @@ export function buildFallbackNames(input: {
       { name: 'Orbe', concept: 'Visão completa e presença integrada', personality: ['Sólida', 'Minimalista', 'Global'], rationale: 'Curto, memorável e atemporal.' },
       { name: 'Vero', concept: 'Autenticidade e verdade na entrega', personality: ['Honesta', 'Sofisticada', 'Direta'], rationale: 'Sonoridade limpa que funciona em múltiplos segmentos.' },
       { name: 'Trama', concept: 'Conexão inteligente entre ideias e pessoas', personality: ['Criativa', 'Brasileira', 'Autoral'], rationale: 'Nome forte com personalidade cultural própria.' },
+      { name: 'Brio', concept: 'Energia, capricho e personalidade forte', personality: ['Brasileira', 'Autêntica', 'Memorável'], rationale: '4 letras com significado positivo e muita força visual.' },
+      { name: 'Lazzo', concept: 'Vínculo duradouro com cada cliente', personality: ['Acolhedora', 'Moderna', 'Elegante'], rationale: 'Sonoridade marcante e ótima registrabilidade.' },
+      { name: 'Nexo Brasil', concept: 'Conexão inteligente feita para o mercado local', personality: ['Estratégica', 'Confiável', 'Atual'], rationale: 'Comunica autoridade e abrangência nacional.' },
+      { name: 'Faro Criativo', concept: 'Instinto apurado para o que realmente funciona', personality: ['Criativa', 'Ágil', 'Direta'], rationale: 'Expressivo e fácil de associar a resultados.' },
+      { name: 'Selo Uno', concept: 'Exclusividade e assinatura única', personality: ['Premium', 'Minimalista', 'Forte'], rationale: 'Transmite curadoria e padrão diferenciado.' },
+      { name: 'Vento Sul', concept: 'Renovação, leveza e movimento constante', personality: ['Poética', 'Brasileira', 'Clean'], rationale: 'Visual forte e ótimo potencial de storytelling.' },
     ],
   };
 
   const bucket = /fitness|roupa|moda|esport|academia|treino/.test(text)
     ? 'fitness'
-    : /caf[eé]|restaurante|padaria|gastronom|comida|doceria|burguer/.test(text)
+    : /caf[eé]|restaurante|padaria|gastronom|comida|doceria|burguer|hamburgu|pizza|lanch/.test(text)
       ? 'food'
-      : /saas|tech|software|app|ia|intelig[eê]ncia|financ|gest[aã]o|sistema/.test(text)
-        ? 'tech'
-        : /skincare|beleza|cosm[eé]t|est[eé]tica|perfum|cabelo|bot[aâ]nic/.test(text)
-          ? 'beauty'
-          : 'general';
+      : /cl[ií]nic|sa[uú]de|m[eé]dic|odonto|psico|terap|fisiot|hospital/.test(text)
+        ? 'health'
+        : /pet|veterin|cachorro|gato|banho e tosa|ra[cç][aã]o/.test(text)
+          ? 'pet'
+          : /barbear|barber|corte masculino|barba/.test(text)
+            ? 'barber'
+            : /advog|jur[ií]dic|direito|contab|tribut|escrit[oó]rio/.test(text)
+              ? 'legal'
+              : /im[oó]ve|imobili|arquitet|constru|engenh|reforma|interiores/.test(text)
+                ? 'realestate'
+                : /curso|escola|mentor|educa|treinament|aula|ensino/.test(text)
+                  ? 'education'
+                  : /saas|tech|software|app|ia|intelig[eê]ncia|financ|gest[aã]o|sistema/.test(text)
+                    ? 'tech'
+                    : /skincare|beleza|cosm[eé]t|est[eé]tica|perfum|cabelo|bot[aâ]nic|sal[aã]o/.test(text)
+                      ? 'beauty'
+                      : 'general';
 
-  const combined = [...pools[bucket], ...pools.general, ...pools.fitness, ...pools.tech];
+  const combined = [...pools[bucket], ...pools.general, ...pools.food, ...pools.fitness, ...pools.tech];
   const filtered = combined.filter((item) => {
     const low = item.name.toLowerCase();
     if (excluded.has(low)) return false;
@@ -223,7 +305,12 @@ export const aiBrandNameGenerator: BrandNameGenerator = {
       SYSTEM,
       `${briefText(brief)}\nPosicionamento: ${positioning}\n\n${MODE_HINT[mode]}${focus ? ` Posicionamento pedido: ${focus}.` : ''}
 ${exclude.length ? `Não repita: ${exclude.slice(0, 60).join(', ')}.` : ''}
-Gere exatamente ${count} nomes originais e altamente registráveis (prefira nomes inventados, fusões criativas ou combinações de 2 palavras marcantes com alta chance de ter domínio .com.br livre — evite palavras genéricas de dicionário já saturadas). Responda {"names":[{"name","rationale","pronunciation","concept","personality":[],"scores":{"differentiation":0-100,"memorability":0-100,"segmentFit":0-100},"linguisticRisks":[],"domainSuggestions":["nome.com.br"]}]}.
+Gere exatamente ${count} nomes CRIATIVOS, MEMORÁVEIS e QUE FAÇAM REAL SENTIDO para o segmento do negócio informado — distribua entre:
+1) Nomes curtos e autorais (4 a 7 letras, fáceis de falar no Brasil);
+2) Nomes compostos modernos que comunicam o nicho com elegância;
+3) Nomes conceituais/metafóricos com história forte;
+4) Nomes premium com potencial de registro e domínio .com.br livre.
+Evite clichês genéricos saturados. Responda {"names":[{"name","rationale","pronunciation","concept","personality":[],"scores":{"differentiation":0-100,"memorability":0-100,"segmentFit":0-100},"linguisticRisks":[],"domainSuggestions":["nome.com.br"]}]}.
 Os scores são estimativas qualitativas suas, seja crítico. Em linguisticRisks liste riscos reais ou [] se não vê nenhum.`,
     );
     if (result) {
