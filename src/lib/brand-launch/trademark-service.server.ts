@@ -185,15 +185,24 @@ class TrademarkSearchService {
       : 'INPI Brasil (via Signa API)';
 
     if (apiUrl && apiKey) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
       let lastHttpStatus: number | null = null;
+      let lastErrDetail = '';
+      const timedFetch = async (url: string, init: RequestInit, ms = 7000) => {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), ms);
+        try {
+          return await fetchImpl(url, { ...init, signal: ctrl.signal });
+        } finally {
+          clearTimeout(t);
+        }
+      };
+
       try {
         let res: Response;
         const isSigna = apiUrl.includes('api.signa.so');
         if (isSigna) {
-          // Official Signa v1 Search Trademarks: POST /v1/trademarks with filters.offices = ["BR"]
-          res = await fetchImpl(apiUrl, {
+          // Official Signa v1 Search Trademarks: POST /v1/trademarks with `q` + `filters.offices = ["BR"]`
+          res = await timedFetch(apiUrl, {
             method: 'POST',
             headers: {
               Accept: 'application/json',
@@ -201,33 +210,34 @@ class TrademarkSearchService {
               Authorization: `Bearer ${apiKey}`,
             },
             body: JSON.stringify({
-              query: input.query.trim(),
+              q: input.query.trim(),
               filters: {
                 offices: ['BR'],
                 ...(classes.length > 0 ? { nice_classes: classes } : {}),
               },
               limit: 25,
             }),
-            signal: controller.signal,
           });
-          // Fallback to GET /v1/trademarks?q=...&offices=BR (and /search) if POST isn't accepted by this plan/mock
+          // Fallback to official Signa GET /v1/trademarks?q=...&offices=BR if POST fails (e.g. validation/plan)
           if (!res.ok && res.status !== 401 && res.status !== 403) {
             const getUrl = new URL(apiUrl);
             getUrl.searchParams.set('q', input.query.trim());
             getUrl.searchParams.set('offices', 'BR');
-            res = await fetchImpl(getUrl.toString(), {
+            if (classes.length > 0) getUrl.searchParams.set('nice_classes', classes.join(','));
+            getUrl.searchParams.set('limit', '25');
+            res = await timedFetch(getUrl.toString(), {
               method: 'GET',
               headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
-              signal: controller.signal,
             });
-            if (res.status === 404 && !apiUrl.endsWith('/search')) {
-              const searchUrl = new URL(`${apiUrl.replace(/\/+$/, '')}/search`);
-              searchUrl.searchParams.set('q', input.query.trim());
-              searchUrl.searchParams.set('offices', 'BR');
-              res = await fetchImpl(searchUrl.toString(), {
+            // If nice_classes filter caused 400, retry without nice_classes filter
+            if (res.status === 400 && classes.length > 0) {
+              const broadUrl = new URL(apiUrl);
+              broadUrl.searchParams.set('q', input.query.trim());
+              broadUrl.searchParams.set('offices', 'BR');
+              broadUrl.searchParams.set('limit', '25');
+              res = await timedFetch(broadUrl.toString(), {
                 method: 'GET',
                 headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
-                signal: controller.signal,
               });
             }
           }
@@ -236,10 +246,9 @@ class TrademarkSearchService {
           url.searchParams.set('offices', 'BR');
           url.searchParams.set('q', input.query.trim());
           if (classes.length > 0) url.searchParams.set('classes', classes.join(','));
-          res = await fetchImpl(url.toString(), {
+          res = await timedFetch(url.toString(), {
             method: 'GET',
             headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
-            signal: controller.signal,
           });
         }
 
@@ -267,6 +276,27 @@ class TrademarkSearchService {
                 Array.isArray(r.owners) && r.owners[0] && typeof r.owners[0] === 'object'
                   ? String((r.owners[0] as Record<string, unknown>).name ?? '')
                   : '';
+
+              // Signa returns `status` as `{ primary, stage, raw: { code, label } }` or a string
+              let statusText: string | undefined;
+              if (r.status && typeof r.status === 'object') {
+                const st = r.status as {
+                  primary?: unknown;
+                  stage?: unknown;
+                  raw?: { label?: unknown; code?: unknown } | null;
+                };
+                statusText = String(st.raw?.label || st.stage || st.primary || '').trim() || undefined;
+              } else if (r.status || r.status_stage) {
+                statusText = String(r.status ?? r.status_stage).trim() || undefined;
+              }
+
+              // Signa returns Nice classes in `nice_classes` and/or `classifications[].nice_class`
+              const rawClassesList: unknown[] = Array.isArray(r.nice_classes ?? r.niceClasses ?? r.classes)
+                ? ((r.nice_classes ?? r.niceClasses ?? r.classes) as unknown[])
+                : Array.isArray(r.classifications)
+                  ? (r.classifications as Array<Record<string, unknown>>).map((c) => c?.nice_class)
+                  : [];
+
               return {
                 mark: String(
                   r.mark_text ??
@@ -288,12 +318,10 @@ class TrademarkSearchService {
                           r.number,
                       )
                     : undefined,
-                niceClasses: Array.isArray(r.nice_classes ?? r.niceClasses ?? r.classes)
-                  ? ((r.nice_classes ?? r.niceClasses ?? r.classes) as unknown[])
-                      .map((c) => Number(c))
-                      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 45)
-                  : [],
-                status: r.status || r.status_stage ? String(r.status ?? r.status_stage) : undefined,
+                niceClasses: rawClassesList
+                  .map((c) => Number(c))
+                  .filter((n) => Number.isInteger(n) && n >= 1 && n <= 45),
+                status: statusText,
                 holder:
                   firstOwner || r.owner || r.owner_name || r.holder || r.applicant || r.applicant_name
                     ? String(firstOwner || (r.owner ?? r.owner_name ?? r.holder ?? r.applicant ?? r.applicant_name))
@@ -310,11 +338,15 @@ class TrademarkSearchService {
             baseVersion: `Consulta online (${new Date().toISOString().slice(0, 10)})`,
           });
           return { nameOptionId: input.nameOptionId, baseLoaded: true, ...report };
+        } else {
+          lastErrDetail = await res.text().catch(() => '');
+          console.warn(
+            `[brand-launch:inpi] Signa/INPI HTTP ${res.status} for "${input.query}":`,
+            lastErrDetail.slice(0, 200),
+          );
         }
       } catch (err) {
         console.warn('[brand-launch:inpi] Signa/INPI live lookup error:', err instanceof Error ? err.message : err);
-      } finally {
-        clearTimeout(timer);
       }
 
       if (lastHttpStatus !== null && !this.status.loaded) {

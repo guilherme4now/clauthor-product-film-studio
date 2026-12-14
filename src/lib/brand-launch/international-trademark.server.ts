@@ -80,21 +80,31 @@ function normalizeRemoteRecords(
       ? r.niceClasses
       : Array.isArray(r.nice_classes)
         ? r.nice_classes
-        : [];
+        : Array.isArray(r.classifications)
+          ? (r.classifications as Array<Record<string, unknown>>).map((c) => c?.nice_class)
+          : [];
     const classes = rawClasses.map((c) => Number(c)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 45);
     const sameClass = wanted.size === 0 ? true : classes.some((c) => wanted.has(c));
 
+    let statusText: string | undefined;
+    if (r.status && typeof r.status === 'object') {
+      const st = r.status as { primary?: unknown; stage?: unknown; raw?: { label?: unknown } | null };
+      statusText = String(st.raw?.label || st.stage || st.primary || '').trim() || undefined;
+    } else if (r.status) {
+      statusText = String(r.status);
+    }
+
     out.push({
       mark,
-      processNumber: r.processNumber || r.registration_number || r.ir_number || r.serial_number
-        ? String(r.processNumber ?? r.registration_number ?? r.ir_number ?? r.serial_number)
+      processNumber: r.processNumber || r.registration_number || r.ir_number || r.serial_number || r.application_number
+        ? String(r.processNumber ?? r.registration_number ?? r.ir_number ?? r.serial_number ?? r.application_number)
         : undefined,
       niceClasses: classes,
-      status: r.status ? String(r.status) : undefined,
+      status: statusText,
       holder: firstOwner || r.holder || r.owner || r.applicant
         ? String(firstOwner || (r.holder ?? r.owner ?? r.applicant))
         : undefined,
-      country: String(r.country ?? r.jurisdiction ?? r.office ?? 'WIPO/Madrid'),
+      country: String(r.country ?? r.jurisdiction ?? r.office_code ?? r.office ?? 'WIPO/Madrid'),
       reason: cmp.reason,
       reasonText: cmp.text,
       similarity: cmp.similarity,
@@ -135,7 +145,10 @@ export async function searchInternationalTrademarks(
     const url = new URL(cfg.url);
     url.searchParams.set('q', input.query.trim());
     if (input.niceClasses.length > 0) {
-      url.searchParams.set('classes', input.niceClasses.join(','));
+      url.searchParams.set(cfg.provider === 'signa' ? 'nice_classes' : 'classes', input.niceClasses.join(','));
+    }
+    if (cfg.provider === 'signa') {
+      url.searchParams.set('limit', '25');
     }
     let res = await fetchImpl(url.toString(), {
       method: 'GET',
@@ -145,7 +158,7 @@ export async function searchInternationalTrademarks(
       },
       signal: controller.signal,
     });
-    if (!res.ok && cfg.provider === 'signa' && (res.status === 404 || res.status === 405)) {
+    if (!res.ok && cfg.provider === 'signa' && (res.status === 400 || res.status === 404 || res.status === 405)) {
       res = await fetchImpl(cfg.url, {
         method: 'POST',
         headers: {
@@ -154,7 +167,7 @@ export async function searchInternationalTrademarks(
           Authorization: `Bearer ${cfg.apiKey}`,
         },
         body: JSON.stringify({
-          query: input.query.trim(),
+          q: input.query.trim(),
           ...(input.niceClasses.length > 0 ? { filters: { nice_classes: input.niceClasses } } : {}),
           limit: 25,
         }),

@@ -107,12 +107,12 @@ describe('Multi-source trademark & domain integrations', () => {
         capturedBody = typeof init?.body === 'string' ? init.body : '';
         return new Response(
           JSON.stringify({
-            results: [
+            data: [
               {
                 mark_text: 'VELOCE FIT',
-                serial_number: '923456789',
-                nice_classes: [25],
-                status: 'Registro de marca em vigor',
+                application_number: '923456789',
+                classifications: [{ nice_class: 25 }],
+                status: { primary: 'active', stage: 'registered', raw: { code: 'REG', label: 'Registro de marca em vigor' } },
                 owners: [{ name: 'Veloce Esportes Ltda' }],
               },
             ],
@@ -128,10 +128,12 @@ describe('Multi-source trademark & domain integrations', () => {
 
       expect(capturedUrl).toBe('https://api.signa.so/v1/trademarks');
       expect(capturedMethod).toBe('POST');
+      expect(capturedBody).toContain('"q":"Veloce Fit"');
       expect(capturedBody).toContain('"offices":["BR"]');
       expect(report.baseLoaded).toBe(true);
       expect(report.matches).toHaveLength(1);
       expect(report.matches[0]?.processNumber).toBe('923456789');
+      expect(report.matches[0]?.status).toBe('Registro de marca em vigor');
       expect(report.risk).toBe('not_recommended');
     } finally {
       if (prevKey === undefined) delete process.env.SIGNA_API_KEY;
