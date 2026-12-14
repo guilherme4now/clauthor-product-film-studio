@@ -143,4 +143,34 @@ describe('brand-launch pipeline', () => {
   it('detects near-duplicate names', () => {
     expect(findNearDuplicates([{ name: 'Aura' }, { name: 'Aurea' }, { name: 'Zeta' }])).toHaveLength(1);
   });
+
+  it('hides names whose domains are all registered and keeps only available domains', async () => {
+    const repo = createMemoryBrandRepository();
+    const { run } = await repo.createProjectAndRun('u1', brief);
+    let callIdx = 0;
+    const mixedChecker = async (name: string) => {
+      callIdx++;
+      // Even-indexed names have 1 available + 1 registered; odd-indexed names have both registered
+      if (callIdx % 2 === 0) {
+        return [
+          { domain: `${name.toLowerCase()}.com.br`, status: 'available' as const, source: 'mock', checkedAt: '2026-12-13T00:00:00Z' },
+          { domain: `${name.toLowerCase()}.com`, status: 'registered' as const, source: 'mock', checkedAt: '2026-12-13T00:00:00Z' },
+        ];
+      }
+      return [
+        { domain: `${name.toLowerCase()}.com.br`, status: 'registered' as const, source: 'mock', checkedAt: '2026-12-13T00:00:00Z' },
+        { domain: `${name.toLowerCase()}.com`, status: 'registered' as const, source: 'mock', checkedAt: '2026-12-13T00:00:00Z' },
+      ];
+    };
+    await executeBrandRun({ repo, generator: generator(), domainChecker: mixedChecker }, 'u1', run.id);
+    const names = await repo.listNames('u1', run.id);
+    const visible = names.filter((n) => !n.hidden);
+    const hidden = names.filter((n) => n.hidden);
+    expect(visible.length).toBe(5);
+    expect(hidden.length).toBe(5);
+    for (const v of visible) {
+      expect(v.domainChecks?.length).toBeGreaterThan(0);
+      expect(v.domainChecks?.every((d) => d.status === 'available')).toBe(true);
+    }
+  });
 });

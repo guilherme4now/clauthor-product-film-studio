@@ -425,7 +425,11 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
         ctx.fillStyle = layer.fill || '#FFFFFF';
         const r = layer.borderRadius ?? 12;
         ctx.beginPath();
-        ctx.roundRect(-lw / 2, -lh / 2, lw, lh, r);
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(-lw / 2, -lh / 2, lw, lh, r);
+        } else {
+          ctx.rect(-lw / 2, -lh / 2, lw, lh);
+        }
         ctx.fill();
       } else if (layer.kind === 'image' && layer.src) {
         try {
@@ -449,7 +453,11 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
       ctx.restore();
     }
 
-    return canvas.toDataURL(format, 0.94);
+    try {
+      return canvas.toDataURL(format, 0.94);
+    } catch {
+      throw new Error('Não foi possível exportar esta imagem externa por restrição de CORS do navegador.');
+    }
   };
 
   const handleExport = async (ext: 'png' | 'jpg') => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
   ArrowUp,
@@ -17,9 +17,11 @@ import {
   Monitor,
   Package,
   Plus,
+  RefreshCw,
   Shirt,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Wand2,
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
@@ -200,6 +202,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [notice, setNotice] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
   const studioTopRef = useRef<HTMLDivElement>(null);
+  const siteIframeRef = useRef<HTMLIFrameElement>(null);
   const lastExternalPromptId = useRef(0);
 
   useEffect(() => {
@@ -211,6 +214,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
   }, []);
+
+  useEffect(() => {
+    siteIframeRef.current?.contentWindow?.postMessage(
+      { type: 'clauthor:highlight-block', blockId: selectedSiteBlockId ?? '' },
+      '*',
+    );
+  }, [selectedSiteBlockId]);
+
+  const sitePreviewHtml = useMemo(() => {
+    if (!data?.website) return '';
+    return exportWebsiteHtml(data.website, data.visualIdentity, data.mockups, {
+      interactiveEdit: visualSiteEdit,
+    });
+  }, [data?.website, data?.visualIdentity, data?.mockups, visualSiteEdit]);
 
   const loadHistory = useCallback(async () => {
     try {
@@ -486,7 +503,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   };
 
   const approved = data?.names.find((n) => n.approved);
-  const visibleNames = (data?.names ?? []).filter((n) => !n.hidden);
+  const nonHiddenNames = (data?.names ?? []).filter((n) => !n.hidden);
+  const availableDomainNames = nonHiddenNames.filter(
+    (n) => !n.domainChecks || n.domainChecks.length === 0 || n.domainChecks.some((d) => d.status === 'available'),
+  );
+  const visibleNames = availableDomainNames.length > 0 ? availableDomainNames : nonHiddenNames;
 
   return (
     <div
@@ -842,35 +863,36 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
                       <p className="line-clamp-2 text-[12px] leading-relaxed text-white/55">{n.rationale}</p>
 
-                      {/* Clean frosted Domain + INPI status pills */}
+                      {/* Clean frosted Domain + INPI status pills (only available domains shown) */}
                       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-[10.5px]">
                         {n.domainChecks && n.domainChecks.length > 0 ? (
-                          n.domainChecks.slice(0, 2).map((d) => (
-                            <button
-                              key={d.domain}
-                              type="button"
-                              title={d.detail || `${d.source} — clique para reconsultar`}
-                              onClick={() => void handleCheckDomain(n.id)}
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ring-1 transition hover:opacity-90 ${
-                                d.status === 'available'
-                                  ? 'bg-emerald-500/12 text-emerald-200 ring-emerald-400/25'
-                                  : d.status === 'registered'
-                                    ? 'bg-red-500/12 text-red-200 ring-red-400/25'
-                                    : 'bg-white/[0.05] text-white/60 ring-white/10'
-                              }`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                  d.status === 'available'
-                                    ? 'bg-emerald-400'
-                                    : d.status === 'registered'
-                                      ? 'bg-red-400'
-                                      : 'bg-white/40'
-                                }`}
-                              />
-                              {d.domain}
-                            </button>
-                          ))
+                          (() => {
+                            const freeDomains = n.domainChecks.filter((d) => d.status === 'available');
+                            if (freeDomains.length === 0) {
+                              return (
+                                <button
+                                  type="button"
+                                  title="Nenhum domínio livre encontrado nesta consulta — clique para reconsultar"
+                                  onClick={() => void handleCheckDomain(n.id)}
+                                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-0.5 font-medium text-white/55 ring-1 ring-white/10 transition hover:bg-white/[0.1]"
+                                >
+                                  Sem domínio livre
+                                </button>
+                              );
+                            }
+                            return freeDomains.slice(0, 3).map((d) => (
+                              <button
+                                key={d.domain}
+                                type="button"
+                                title={d.detail || `${d.source} — domínio liberado`}
+                                onClick={() => void handleCheckDomain(n.id)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-medium text-emerald-200 ring-1 ring-emerald-400/25 transition hover:opacity-90"
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                {d.domain} · livre
+                              </button>
+                            ));
+                          })()
                         ) : (
                           <button
                             type="button"
@@ -1177,8 +1199,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       <div className="rounded-[18px] bg-black/30 p-4 ring-1 ring-white/[0.07]">
                         <strong className="block text-xs font-semibold text-white">Posicionamento &amp; Manifesto</strong>
                         <p className="mt-1.5 text-xs leading-relaxed text-white/65">{data.brandDna.positioning}</p>
-                        {data.brandDna.manifesto && (
-                          <p className="mt-2 text-[11.5px] italic text-white/50">"{data.brandDna.manifesto}"</p>
+                        {data.brandDna.shortManifesto && (
+                          <p className="mt-2 text-[11.5px] italic text-white/50">"{data.brandDna.shortManifesto}"</p>
                         )}
                       </div>
                       <div className="rounded-[18px] bg-black/30 p-4 ring-1 ring-white/[0.07]">
@@ -1542,11 +1564,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         </div>
                       )}
                       <iframe
+                        ref={siteIframeRef}
                         title={`Preview do site ${data.brandDna?.name ?? approved.name}`}
-                        srcDoc={exportWebsiteHtml(data.website, data.visualIdentity, data.mockups, {
-                          interactiveEdit: visualSiteEdit,
-                          selectedBlockId: selectedSiteBlockId ?? undefined,
-                        })}
+                        srcDoc={sitePreviewHtml}
                         sandbox="allow-scripts allow-same-origin"
                         className={`h-[440px] rounded-[16px] bg-white ring-1 ring-white/[0.1] transition-all duration-300 ${
                           sitePreviewDevice === 'mobile' ? 'w-[340px]' : 'w-full'
@@ -1567,7 +1587,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           const nextBlocks = data.website.blocks.map((b) =>
                             b.id === activeBlk.id ? { ...b, ...patch } : b,
                           );
-                          const updated = await updateSite({ data: { runId, blocks: nextBlocks } });
+                          const updated = await updateSite({ data: { id: runId, blocks: nextBlocks } });
                           setData((prev) => (prev ? { ...prev, website: updated } : prev));
                         } catch (err) {
                           setError(err instanceof Error ? err.message : 'Erro ao salvar seção do site.');

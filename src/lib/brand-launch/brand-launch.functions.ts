@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { brandBriefSchema, nextRunnableStep, refineRequestSchema } from './domain';
 import {
+  checkAndFilterAvailableDomainsForRun,
   checkDomainsForNameOption,
   executeBrandRun,
   generateBrandDnaForRun,
@@ -189,6 +190,9 @@ export const regenerateNamesFn = createServerFn({ method: 'POST' })
       const created = await generateNameBatch(deps(), run, positioning, data.mode, data.positioning);
       if (run.brief.checkTrademark) {
         await runTrademarkAnalysisForRun(repo, context.userId, run.id, { trademarkService: trademarkSearchService });
+      }
+      if (run.brief.checkDomains) {
+        await checkAndFilterAvailableDomainsForRun(repo, context.userId, run.id, created);
       }
       await repo.audit(context.userId, 'brand.names.regenerated', run.id, { mode: data.mode });
       await settleAiQuota(quota.reservation, 2000);
@@ -902,7 +906,7 @@ export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
     const [dna, existingIdentity, existingMockups, existingWebsite] = await Promise.all([
       repo.getBrandDna(context.userId, data.projectId),
       repo.getVisualIdentity(context.userId, data.projectId),
-      repo.getMockups(context.userId, data.projectId),
+      repo.listMockups(context.userId, data.projectId),
       repo.getWebsite(context.userId, data.projectId),
     ]);
     if (!dna) throw new Error('Brand DNA não encontrado.');
@@ -932,7 +936,7 @@ export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
     const { generateVisualIdentity } = await import('./visual-identity');
     const regeneratedIdentity = generateVisualIdentity(updatedDna, {
       symbolStyle: existingIdentity?.symbolStyle,
-      version: (existingIdentity?.version ?? 1) + 1,
+      prevVersion: existingIdentity?.version ?? 0,
     });
     const updatedIdentity = {
       ...regeneratedIdentity,
@@ -946,8 +950,8 @@ export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
     await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
 
     // Propagate vector mockups while preserving any AI-enhanced mockup renders
-    const { generateBrandMockups } = await import('./mockups');
-    const freshMockups = generateBrandMockups(updatedDna, updatedIdentity);
+    const { generateMockupGallery } = await import('./mockups');
+    const freshMockups = generateMockupGallery(updatedDna, updatedIdentity);
     const updatedMockups = freshMockups.map((m) => {
       const prev = existingMockups.find((x) => x.kind === m.kind);
       return prev ? { ...m, id: prev.id, aiImageUrl: prev.aiImageUrl, inKit: prev.inKit } : m;

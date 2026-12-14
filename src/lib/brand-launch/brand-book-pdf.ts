@@ -168,11 +168,11 @@ export function buildBrandBookPdfHtml(input: {
 
   <section class="page">
     <h2>1. Estratégia &amp; Brand DNA</h2>
-    <p class="lead">${escapeXml(dna.manifesto || dna.description)}</p>
+    <p class="lead">${escapeXml(dna.shortManifesto || dna.description)}</p>
     <div class="dna-grid">
       <div class="box"><strong>Posicionamento</strong>${escapeXml(dna.positioning)}</div>
       <div class="box"><strong>Proposta de Valor</strong>${escapeXml(dna.valueProposition)}</div>
-      <div class="box"><strong>Público-Alvo</strong>${escapeXml(dna.targetAudience)}</div>
+      <div class="box"><strong>Público-Alvo</strong>${escapeXml(dna.audience)}</div>
       <div class="box"><strong>Arquétipo &amp; Tom de Voz</strong>${escapeXml(dna.archetype)} · ${escapeXml(dna.toneOfVoice)}</div>
     </div>
 

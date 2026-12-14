@@ -208,7 +208,7 @@ export async function generateNanoBananaLogoProposals(
     if (i > 0) await sleep(350);
     const prompt = [
       `World-class branding studio logo proposal for "${dna.name}" (${dna.category}).`,
-      `Target audience: ${dna.targetAudience || 'modern discerning customers'}.`,
+      `Target audience: ${dna.audience || 'modern discerning customers'}.`,
       `Positioning: ${dna.positioning || dna.category}. Personality: ${personality}.`,
       `Brand color palette: ${paletteText(dna)}.`,
       dir.artDirection,

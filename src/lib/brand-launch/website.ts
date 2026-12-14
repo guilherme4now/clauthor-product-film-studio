@@ -998,14 +998,27 @@ export function exportWebsiteHtml(
   ${
     opts.interactiveEdit
       ? `<script>
+  function clHighlight(id) {
+    document.querySelectorAll('[data-clauthor-block].cl-selected').forEach(function(n) { n.classList.remove('cl-selected'); });
+    if (!id) return;
+    var target = document.querySelector('[data-clauthor-block="' + id.replace(/"/g, '') + '"]');
+    if (target) target.classList.add('cl-selected');
+  }
+  window.addEventListener('message', function(ev) {
+    if (ev.data && ev.data.type === 'clauthor:highlight-block') {
+      clHighlight(ev.data.blockId || '');
+    }
+  });
   document.addEventListener('click', function(ev) {
     var el = ev.target && ev.target.closest ? ev.target.closest('[data-clauthor-block]') : null;
     if (!el) return;
     ev.preventDefault();
     ev.stopPropagation();
+    var bid = el.getAttribute('data-clauthor-block');
+    clHighlight(bid);
     window.parent.postMessage({
       type: 'clauthor:select-block',
-      blockId: el.getAttribute('data-clauthor-block'),
+      blockId: bid,
       kind: el.getAttribute('data-clauthor-kind'),
       label: el.getAttribute('data-clauthor-label')
     }, '*');

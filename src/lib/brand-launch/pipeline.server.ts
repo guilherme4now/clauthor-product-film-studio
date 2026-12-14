@@ -340,8 +340,53 @@ export async function checkDomainsForNameOption(
   const target = names.find((n) => n.id === nameId);
   if (!target) throw new Error('Nome não encontrado.');
   const results = await checker(target.name, target.domainSuggestions);
-  await repo.saveDomainChecks(userId, runId, nameId, results);
-  return results;
+  const available = results.filter((r) => r.status === 'available');
+  const toSave = available.length > 0 ? available : results;
+  await repo.saveDomainChecks(userId, runId, nameId, toSave);
+  return toSave;
+}
+
+/**
+ * Checks RDAP domain availability for a list of brand name options in parallel batches,
+ * keeping ONLY available (liberados) domains on each name and automatically hiding names
+ * whose checked domains are all confirmed registered (when at least 1 name has a free domain).
+ */
+export async function checkAndFilterAvailableDomainsForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  targetNames: BrandNameOption[],
+  checker: typeof checkBrandDomains = checkBrandDomains,
+): Promise<{ checked: number; availableNames: number; hiddenTaken: number }> {
+  const BATCH_SIZE = 5;
+  const evaluated: Array<{ name: BrandNameOption; available: DomainCheckResult[]; allRegistered: boolean }> = [];
+
+  for (let i = 0; i < targetNames.length; i += BATCH_SIZE) {
+    const slice = targetNames.slice(i, i + BATCH_SIZE);
+    const batch = await Promise.all(
+      slice.map(async (n) => {
+        const results = await checker(n.name, n.domainSuggestions);
+        const available = results.filter((r) => r.status === 'available');
+        const allRegistered = results.length > 0 && results.every((r) => r.status === 'registered');
+        await repo.saveDomainChecks(userId, runId, n.id, available.length > 0 ? available : results);
+        return { name: n, available, allRegistered };
+      }),
+    );
+    evaluated.push(...batch);
+  }
+
+  const availableNames = evaluated.filter((e) => e.available.length > 0).length;
+  let hiddenTaken = 0;
+  if (availableNames > 0) {
+    for (const item of evaluated) {
+      if (item.available.length === 0 && item.allRegistered && !item.name.approved) {
+        await repo.patchName(userId, item.name.id, { hidden: true });
+        hiddenTaken++;
+      }
+    }
+  }
+
+  return { checked: targetNames.length, availableNames, hiddenTaken };
 }
 
 export async function generateWebsiteForRun(
@@ -504,17 +549,13 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
     case 'domains': {
       const names = await repo.listNames(u, run.id);
       const checker = deps.domainChecker ?? checkBrandDomains;
-      // Check first 6 names during initial pipeline; user can click any remaining name to check on demand.
-      const sample = names.slice(0, 6);
-      await Promise.all(
-        sample.map(async (n) => {
-          const results = await checker(n.name, n.domainSuggestions);
-          await repo.saveDomainChecks(u, run.id, n.id, results);
-        }),
-      );
+      const summary = await checkAndFilterAvailableDomainsForRun(repo, u, run.id, names, checker);
       await repo.updateStep(u, run.id, key, {
         status: 'completed',
-        message: `Domínios verificados via RDAP para ${sample.length} nomes iniciais.`,
+        message:
+          summary.availableNames > 0
+            ? `${summary.availableNames} nome(s) com domínio liberado via RDAP${summary.hiddenTaken > 0 ? ` (${summary.hiddenTaken} já registrados ocultados)` : ''}.`
+            : `Domínios verificados via RDAP para ${summary.checked} nomes.`,
         finishedAt: now(),
       });
       return;

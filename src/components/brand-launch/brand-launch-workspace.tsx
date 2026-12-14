@@ -742,21 +742,25 @@ function NamesTab({ data, refresh, onError }: { data: Data; refresh: () => Promi
               </div>
               {n.domainChecks && n.domainChecks.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {n.domainChecks.map((d) => (
-                    <span
-                      key={d.domain}
-                      title={`${d.source}${d.detail ? ` · ${d.detail}` : ''}`}
-                      className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                        d.status === 'available'
-                          ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
-                          : d.status === 'registered'
-                            ? 'border-red-400/35 bg-red-500/15 text-red-200'
-                            : 'border-white/15 bg-white/10 text-white/70'
-                      }`}
-                    >
-                      {d.domain} · {d.status === 'available' ? 'Disponível' : d.status === 'registered' ? 'Registrado' : 'Não verificado'}
-                    </span>
-                  ))}
+                  {(() => {
+                    const freeDomains = n.domainChecks.filter((d) => d.status === 'available');
+                    if (freeDomains.length === 0) {
+                      return (
+                        <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] text-white/55">
+                          Nenhum domínio .com/.com.br liberado
+                        </span>
+                      );
+                    }
+                    return freeDomains.map((d) => (
+                      <span
+                        key={d.domain}
+                        title={`${d.source}${d.detail ? ` · ${d.detail}` : ''}`}
+                        className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-200"
+                      >
+                        {d.domain} · Liberado
+                      </span>
+                    ));
+                  })()}
                 </div>
               ) : (
                 n.domainSuggestions.length > 0 && (
