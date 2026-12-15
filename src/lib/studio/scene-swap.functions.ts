@@ -281,10 +281,16 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
         const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
         const tokensLimit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
-        const hasPaidPlan = plan === 'scale' || plan === 'enterprise' || plan === 'pro' || plan === 'starter';
+        const hasPaidPlan =
+          plan === 'essential' ||
+          plan === 'scale' ||
+          plan === 'enterprise' ||
+          plan === 'pro' ||
+          plan === 'starter';
         const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
-        // Free accounts only receive 1 preview (<= 50_000 tokens). Any higher limit comes from paid packs/albums.
-        const hasPaidTokenBalance = tokensLimit > 50_000;
+        // Free accounts receive 1 preview (50_000 tokens, occasionally padded slightly by legacy migrations).
+        // Paid packs/albums grant >= 100_000 tokens (2+ photos) or activate billing/plan.
+        const hasPaidTokenBalance = tokensLimit >= 100_000;
         hasCleanImageAccess = hasPaidPlan || hasActiveBilling || hasPaidTokenBalance;
       } catch {
         hasCleanImageAccess = false;
@@ -375,6 +381,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       referenceImageDataUrls,
       referenceImageLabels,
       aspectRatio,
+      previewFastMode: !hasCleanImageAccess,
     });
 
     if (result.ok) {
@@ -383,10 +390,15 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       try {
         const adminLog = createServiceClient();
         await adminLog.from('audit_logs').insert({
-          profile_id: context.userId,
-          actor_id: context.userId,
-          event: 'studio_photo_generated',
-          detail: `${data.sceneTitle} (${effectiveCategory}) · -1 crédito de foto`,
+          user_id: context.userId,
+          event_type: 'studio_photo_generated',
+          metadata: {
+            detail: `${data.sceneTitle} (${effectiveCategory}) · -1 crédito de foto`,
+            sceneTitle: data.sceneTitle,
+            category: effectiveCategory,
+            watermarked: !hasCleanImageAccess,
+            tokens: 50_000,
+          },
         });
       } catch {
         // non-blocking history log
@@ -423,10 +435,13 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           try {
             const adminLog = createServiceClient();
             await adminLog.from('audit_logs').insert({
-              profile_id: context.userId,
-              actor_id: context.userId,
-              event: 'studio_photo_refunded',
-              detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
+              user_id: context.userId,
+              event_type: 'studio_photo_refunded',
+              metadata: {
+                detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
+                sceneTitle: data.sceneTitle,
+                category: data.subjectCategory,
+              },
             });
           } catch {
             // non-blocking refund audit log

@@ -36,6 +36,7 @@ import {
 } from '@/lib/brand-launch/domain';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import type { BrandMockup } from '@/lib/brand-launch/mockups';
+import { BRAND_MOCKUP_BOARDS, type BrandMockupBoardId } from '@/lib/brand-launch/mockup-boards';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
 import {
@@ -48,6 +49,7 @@ import {
 } from '@/lib/brand-launch/website';
 import { downloadBrandKitZip } from '@/lib/brand-launch/brand-kit-zip';
 import {
+  applyBrandToMockupBoardFn,
   approveNameFn,
   checkNameDomainsFn,
   createBrandRunFn,
@@ -164,6 +166,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const genIdentity = useServerFn(generateVisualIdentityFn);
   const genMockups = useServerFn(generateMockupsFn);
   const regenMockup = useServerFn(regenerateMockupFn);
+  const applyMockupBoard = useServerFn(applyBrandToMockupBoardFn);
   const genDigitalArt = useServerFn(generateBrandDigitalArtFn);
   const genWebsite = useServerFn(generateWebsiteFn);
   const updateSite = useServerFn(updateWebsiteFn);
@@ -191,6 +194,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [artPrompt, setArtPrompt] = useState('');
   const [artBusy, setArtBusy] = useState(false);
   const [regenMockupId, setRegenMockupId] = useState<string | null>(null);
+  const [applyingBoardId, setApplyingBoardId] = useState<BrandMockupBoardId | null>(null);
+  const [boardBatchProgress, setBoardBatchProgress] = useState<{ done: number; total: number } | null>(null);
+  const [showOriginalBoard, setShowOriginalBoard] = useState<Record<string, boolean>>({});
   const [digitalArts, setDigitalArts] = useState<
     Array<{ url: string; format: string; instruction: string; engine: string; createdAt: string }>
   >([]);
@@ -1076,7 +1082,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ['identidade', 'Identidade Visual'],
                         ['materiais', 'Materiais Gráficos'],
                         ['artes', 'Artes & 15 Posts'],
-                        ['mockups', `Mockups (${data.mockups.length})`],
+                        ['mockups', `Mockups (${BRAND_MOCKUP_BOARDS.length + data.mockups.filter((m) => !m.boardId).length})`],
                         ['website', 'Website & Templates'],
                       ] as const
                     ).map(([cat, label]) => (
@@ -1287,16 +1293,268 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
                 {/* CATEGORY 3 & 5: MATERIAIS GRÁFICOS & MOCKUPS EDITÁVEIS */}
                 {(studioCategory === 'materiais' || studioCategory === 'mockups') && (
+                  <div className="space-y-5">
+                    {studioCategory === 'mockups' && (
+                      <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <p className="text-[11px] font-medium tracking-wide text-white/45">
+                              9 Pranchas de Estúdio · Substituição Automática pela Sua Marca
+                            </p>
+                            <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-white">
+                              Mockups da Marca {data.brandDna?.name || approved.name} ({BRAND_MOCKUP_BOARDS.length} pranchas)
+                            </h3>
+                            <p className="mt-0.5 text-[11px] text-white/55">
+                              Clique em qualquer prancha abaixo (ou aplique nas 9 de uma vez) para substituir a marca de exemplo pela logo, nome, slogan e cores de{' '}
+                              <strong className="text-white/85">{data.brandDna?.name || approved.name}</strong>.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busyLabel !== null || applyingBoardId !== null || boardBatchProgress !== null}
+                              onClick={async () => {
+                                if (!runId) return;
+                                const brandLabel = data.brandDna?.name || approved.name;
+                                const pendingBoards = BRAND_MOCKUP_BOARDS.filter(
+                                  (b) => !data.mockups.some((m) => m.boardId === b.id && m.aiImageUrl),
+                                );
+                                const queue = pendingBoards.length > 0 ? pendingBoards : [...BRAND_MOCKUP_BOARDS];
+                                setError('');
+                                setBoardBatchProgress({ done: 0, total: queue.length });
+                                let appliedCount = 0;
+                                try {
+                                  for (let i = 0; i < queue.length; i++) {
+                                    const b = queue[i];
+                                    setApplyingBoardId(b.id);
+                                    setBoardBatchProgress({ done: i, total: queue.length });
+                                    const res = await applyMockupBoard({
+                                      data: {
+                                        runId,
+                                        boardId: b.id,
+                                        originUrl: window.location.origin,
+                                      },
+                                    });
+                                    if (res.ok) {
+                                      appliedCount++;
+                                      setData((prev) => (prev ? { ...prev, mockups: res.mockups } : prev));
+                                      window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
+                                    }
+                                  }
+                                  setNotice(
+                                    `${appliedCount}/${queue.length} pranchas personalizadas com a marca ${brandLabel} e salvas no Brand Kit!`,
+                                  );
+                                } catch (err) {
+                                  setError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : `Erro ao aplicar ${brandLabel} nas pranchas de mockup.`,
+                                  );
+                                } finally {
+                                  setApplyingBoardId(null);
+                                  setBoardBatchProgress(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
+                            >
+                              {boardBatchProgress ? (
+                                <>
+                                  <Loader2 size={11} className="animate-spin" />
+                                  Aplicando {boardBatchProgress.done + 1}/{boardBatchProgress.total}…
+                                </>
+                              ) : (
+                                <>
+                                  <Wand2 size={11} />
+                                  Aplicar {data.brandDna?.name || approved.name} nas 9 pranchas
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                          {BRAND_MOCKUP_BOARDS.map((board) => {
+                            const brandLabel = data.brandDna?.name || approved.name;
+                            const savedBoard = data.mockups.find((m) => m.boardId === board.id && m.aiImageUrl);
+                            const isApplying = applyingBoardId === board.id;
+                            const showingOriginal = Boolean(showOriginalBoard[board.id]);
+                            const displayUrl =
+                              savedBoard?.aiImageUrl && !showingOriginal
+                                ? savedBoard.aiImageUrl
+                                : board.templateSrc;
+
+                            return (
+                              <div
+                                key={board.id}
+                                className="group flex flex-col justify-between overflow-hidden rounded-[18px] bg-black/35 ring-1 ring-white/[0.08]"
+                              >
+                                <div className="relative overflow-hidden bg-black/50">
+                                  <span
+                                    className={
+                                      savedBoard && !showingOriginal
+                                        ? 'absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500/85 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-md'
+                                        : 'absolute left-2.5 top-2.5 z-10 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-medium text-white/90 backdrop-blur-md'
+                                    }
+                                  >
+                                    {savedBoard && !showingOriginal ? (
+                                      <>
+                                        <CheckCircle2 size={10} /> {brandLabel} aplicada
+                                      </>
+                                    ) : (
+                                      `Template · ${board.itemsSummary}`
+                                    )}
+                                  </span>
+
+                                  {savedBoard && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setShowOriginalBoard((prev) => ({
+                                          ...prev,
+                                          [board.id]: !prev[board.id],
+                                        }))
+                                      }
+                                      className="absolute right-2.5 top-2.5 z-10 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white/85 backdrop-blur-md hover:bg-black/90"
+                                    >
+                                      {showingOriginal ? `Ver ${brandLabel}` : 'Ver template'}
+                                    </button>
+                                  )}
+
+                                  <img
+                                    src={displayUrl}
+                                    alt={savedBoard ? `${board.title} — ${brandLabel}` : board.title}
+                                    loading="lazy"
+                                    className="aspect-[4/5] w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                                  />
+
+                                  {isApplying && (
+                                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/70 px-4 text-center backdrop-blur-sm">
+                                      <Loader2 size={20} className="animate-spin text-white" />
+                                      <span className="text-[11px] font-medium text-white">
+                                        Substituindo pela marca {brandLabel}…
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className="space-y-2 p-3">
+                                  <div>
+                                    <strong className="block text-xs font-semibold text-white">{board.title}</strong>
+                                    <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-white/55">
+                                      {board.subtitle}
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={isApplying || boardBatchProgress !== null || busyLabel !== null}
+                                      onClick={async () => {
+                                        if (!runId) return;
+                                        setError('');
+                                        setApplyingBoardId(board.id);
+                                        try {
+                                          const res = await applyMockupBoard({
+                                            data: {
+                                              runId,
+                                              boardId: board.id,
+                                              originUrl: window.location.origin,
+                                            },
+                                          });
+                                          if (res.ok) {
+                                            setData((prev) => (prev ? { ...prev, mockups: res.mockups } : prev));
+                                            setShowOriginalBoard((prev) => ({ ...prev, [board.id]: false }));
+                                            setNotice(`${board.title} atualizada com a marca ${brandLabel}!`);
+                                            window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
+                                          }
+                                        } catch (err) {
+                                          setError(
+                                            err instanceof Error
+                                              ? err.message
+                                              : 'Não foi possível aplicar sua marca nesta prancha.',
+                                          );
+                                        } finally {
+                                          setApplyingBoardId(null);
+                                        }
+                                      }}
+                                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
+                                    >
+                                      {isApplying ? (
+                                        <Loader2 size={11} className="animate-spin" />
+                                      ) : (
+                                        <Sparkles size={11} />
+                                      )}
+                                      {savedBoard ? `Regerar ${brandLabel}` : `Aplicar ${brandLabel}`}
+                                    </button>
+
+                                    {savedBoard?.aiImageUrl && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setCanvasTarget({
+                                              projectId: data.run.projectId,
+                                              mockupId: savedBoard.id,
+                                              title: `${board.title} · ${brandLabel}`,
+                                              brandName: brandLabel,
+                                              brandSlogan: data.brandDna?.slogan,
+                                              brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
+                                              brandLogoUrl:
+                                                data.visualIdentity?.aiLogoShowcaseUrl ||
+                                                (data.visualIdentity ? svgUri(data.visualIdentity.logos.icon.svg) : undefined),
+                                              initialBackgroundUrl: savedBoard.aiImageUrl,
+                                              aspectRatio: board.aspectRatio === '1:1' ? '1:1' : '3:2',
+                                              onSaved: (newUrl) => {
+                                                setData((prev) =>
+                                                  prev
+                                                    ? {
+                                                        ...prev,
+                                                        mockups: prev.mockups.map((item) =>
+                                                          item.id === savedBoard.id ? { ...item, aiImageUrl: newUrl } : item,
+                                                        ),
+                                                      }
+                                                    : prev,
+                                                );
+                                              },
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1.5 text-[11px] text-white/85 ring-1 ring-white/10 hover:bg-white/15"
+                                          title="Editar no Canvas"
+                                        >
+                                          Canvas
+                                        </button>
+                                        <a
+                                          href={savedBoard.aiImageUrl}
+                                          download={`${brandLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${board.id}.png`}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1.5 text-[11px] text-white/85 ring-1 ring-white/10 hover:bg-white/15"
+                                          title="Baixar imagem em alta definição"
+                                        >
+                                          <Download size={11} />
+                                        </a>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                   <div className="space-y-3 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-[11px] font-medium tracking-wide text-white/45">
                           {studioCategory === 'materiais'
                             ? 'Cartão, Fachada, Embalagem, Sacola & Uniforme'
-                            : 'Todas as Aplicações da Marca'}
+                            : 'Peças Individuais Editáveis'}
                         </p>
                         <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-white">
-                          {studioCategory === 'materiais' ? 'Materiais Gráficos Editáveis' : `Mockups Editáveis (${data.mockups.length})`}
+                          {studioCategory === 'materiais'
+                            ? 'Materiais Gráficos Editáveis'
+                            : `Peças Individuais (${data.mockups.filter((m) => !m.boardId).length})`}
                         </h3>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -1320,19 +1578,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                         >
                           <RefreshCw size={11} />
-                          {data.mockups.length > 0 ? 'Regenerar mockups com IA' : 'Gerar 8 mockups agora'}
+                          {data.mockups.some((m) => !m.boardId) ? 'Regenerar peças com IA' : 'Gerar 8 peças agora'}
                         </button>
                       </div>
                     </div>
-                    {data.mockups.length === 0 ? (
+                    {data.mockups.filter((m) => !m.boardId).length === 0 ? (
                       <div className="rounded-[18px] bg-black/30 p-6 text-center ring-1 ring-white/[0.07]">
                         <p className="text-xs text-white/65">
-                          Os mockups ainda não foram gerados para esta marca. Clique no botão acima para criar os 8 mockups fotorrealistas agora.
+                          Os mockups individuais ainda não foram gerados para esta marca. Clique no botão acima para criar as 8 peças fotorrealistas agora.
                         </p>
                       </div>
                     ) : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {data.mockups
+                        .filter((m) => !m.boardId)
                         .filter((m) =>
                           studioCategory === 'materiais'
                             ? ['business_card', 'storefront', 'packaging', 'totebag', 'tshirt'].includes(m.kind)
@@ -1428,6 +1687,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ))}
                     </div>
                     )}
+                  </div>
                   </div>
                 )}
 

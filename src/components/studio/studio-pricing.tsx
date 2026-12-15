@@ -63,7 +63,17 @@ export function StudioPricing() {
         <div className="mt-10 grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B0D] px-5 py-4 text-center">
             <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Economia real</div>
-            <div className="mt-1 text-lg font-bold text-white">A partir de R$ 2,48 / foto</div>
+            <div className="mt-1 text-lg font-bold text-white">
+              A partir de R${' '}
+              {(() => {
+                const candidates = plans
+                  .filter((p) => p.approxPhotos > 0 && p.monthlyPriceBrl > 0)
+                  .map((p) => (p.annualPriceBrl > 0 ? p.annualPriceBrl : p.monthlyPriceBrl) / p.approxPhotos);
+                const minPerPhoto = candidates.length > 0 ? Math.min(...candidates) : 2.39;
+                return minPerPhoto.toFixed(2).replace('.', ',');
+              })()}{' '}
+              / foto
+            </div>
             <p className="mt-1 text-xs text-zinc-400">Até 95% mais barato que um estúdio físico</p>
           </div>
           <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.05] px-5 py-4 text-center">

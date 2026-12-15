@@ -214,7 +214,7 @@
     "customPrice": "Sob medida",
     "perMonth": "/mês",
     "cta": "Começar agora",
-    "note": "Recargas extras de Tokens (a partir de R$ 69) e Créditos de Vídeo (a partir de R$ 59) disponíveis via Stripe sem trocar de plano.",
+    "note": "Recargas extras de Tokens (a partir de R$ 79) e Créditos de Vídeo (a partir de R$ 59) disponíveis via Mercado Pago (Pix ou cartão) sem trocar de plano.",
     "plans": {
       "essential": {
         "name": "Essencial",

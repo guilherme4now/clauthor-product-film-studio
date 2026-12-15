@@ -10,19 +10,29 @@ export function TokenLimitGate() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const checkBalance = async () => {
       const { data: session } = await supabase.auth.getSession();
       if (!session.session) return;
       const { data, error } = await supabase
         .from('company_profiles')
-        .select('tokens_used, tokens_limit')
+        .select('tokens_used, tokens_limit, tokens_reserved')
         .eq('id', session.session.user.id)
         .maybeSingle();
       if (cancelled || error || !data) return;
-      const row = data as { tokens_used: number; tokens_limit: number };
-      setExhausted(row.tokens_limit > 0 && row.tokens_used >= row.tokens_limit);
-    })();
-    return () => { cancelled = true; };
+      const row = data as { tokens_used: number; tokens_limit: number; tokens_reserved?: number };
+      const effectiveUsed = Number(row.tokens_used ?? 0) + Number(row.tokens_reserved ?? 0);
+      setExhausted(row.tokens_limit > 0 && effectiveUsed >= row.tokens_limit);
+    };
+    void checkBalance();
+    const onCreditsUpdated = () => {
+      setDismissed(false);
+      void checkBalance();
+    };
+    window.addEventListener('clauthor:credits-updated', onCreditsUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('clauthor:credits-updated', onCreditsUpdated);
+    };
   }, []);
 
   useEffect(() => {

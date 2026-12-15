@@ -160,6 +160,8 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
     const userId = context.userId;
     const admin = createServiceClient();
 
+    const { listPaymentLedgerRecords } = await import('@/lib/billing/payments-ledger.server');
+
     const [
       authUserRes,
       profileRes,
@@ -167,11 +169,13 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
       subEventsRes,
       auditLogsRes,
       runsRes,
+      squadRunsRes,
       videosRes,
       ticketsRes,
       legalRes,
       detailsRes,
       stripeKey,
+      ledgerRecords,
     ] = await Promise.all([
       admin.auth.admin.getUserById(userId),
       admin
@@ -195,16 +199,22 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         .select('id, event_type, metadata, created_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
-        .limit(40),
+        .limit(200),
       admin
         .from('agent_runs')
         .select('id, agent_slug, status, tokens_used, created_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
-        .limit(200),
+        .limit(500),
+      admin
+        .from('squad_runs')
+        .select('id, total_tokens, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(300),
       admin
         .from('video_generations')
-        .select('id, status, credits_charged, created_at')
+        .select('id, status, credits_cost, created_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
         .limit(100),
@@ -227,6 +237,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         .maybeSingle()
         .then((r) => r, () => ({ data: null, error: null })),
       loadStripeSecretKey(),
+      listPaymentLedgerRecords().catch(() => []),
     ]);
 
     const authUser = authUserRes.data?.user;
@@ -400,31 +411,76 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
       }
     }
 
-    // Build real usage history (daily last 14 days + monthly last 6 months) from agent_runs
+    // Merge Mercado Pago (and persisted ledger) payments so Financeiro reflects ALL real purchases, not just Stripe
+    const stripePaymentIds = new Set(payments.map((p) => p.id));
+    for (const rec of ledgerRecords) {
+      if (rec.userId !== userId) continue;
+      if (stripePaymentIds.has(rec.externalId)) continue;
+      const mappedStatus: StripePaymentItem['status'] =
+        rec.status === 'approved'
+          ? 'paid'
+          : rec.status === 'refunded'
+            ? 'refunded'
+            : rec.status === 'pending' || rec.status === 'in_process'
+              ? 'pending'
+              : rec.status === 'cancelled'
+                ? 'canceled'
+                : 'failed';
+      const amountBrl = Number(rec.totalPaidBrl ?? rec.amountBrl ?? 0);
+      payments.push({
+        id: rec.externalId || rec.id,
+        description: rec.albumTitle || `Pagamento ${rec.provider === 'mercadopago' ? 'Mercado Pago' : 'Stripe'}`,
+        planName: rec.albumTitle || profile?.plan || 'avulso',
+        createdAt: rec.createdAt,
+        amountCents: Math.round(amountBrl * 100),
+        currency: 'BRL',
+        method: rec.paymentMethod || (rec.provider === 'mercadopago' ? 'Mercado Pago' : 'Stripe'),
+        status: mappedStatus,
+        receiptUrl: rec.nfseUrl ?? null,
+      });
+    }
+    payments.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+    // Build real usage history (daily last 14 days + monthly last 6 months) from agent_runs + squad_runs + studio audit_logs
     const runs = runsRes.data ?? [];
+    const squadRuns = squadRunsRes.data ?? [];
+    const photoAuditEvents = (auditLogsRes.data ?? []).filter((l) => l.event_type === 'studio_photo_generated');
+
+    const usageEvents: Array<{ createdAt: string; tokens: number }> = [
+      ...runs.map((r) => ({ createdAt: r.created_at, tokens: Number(r.tokens_used ?? 0) })),
+      ...squadRuns.map((s) => ({ createdAt: s.created_at, tokens: Number(s.total_tokens ?? 0) })),
+      ...photoAuditEvents.map((l) => {
+        const meta =
+          l.metadata && typeof l.metadata === 'object' && !Array.isArray(l.metadata)
+            ? (l.metadata as Record<string, unknown>)
+            : {};
+        return { createdAt: l.created_at, tokens: Number(meta.tokensUsed ?? 50_000) };
+      }),
+    ];
+
     const now = new Date();
     const dailyUsage: Array<{ label: string; tokens: number; runs: number }> = [];
     for (let i = 13; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
       const key = d.toISOString().slice(0, 10);
-      const dayRuns = runs.filter((r) => r.created_at.slice(0, 10) === key);
+      const dayEvents = usageEvents.filter((e) => e.createdAt.slice(0, 10) === key);
       dailyUsage.push({
-        label: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`,
-        tokens: dayRuns.reduce((sum, r) => sum + (r.tokens_used ?? 0), 0),
-        runs: dayRuns.length,
+        label: `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`,
+        tokens: dayEvents.reduce((sum, e) => sum + e.tokens, 0),
+        runs: dayEvents.length,
       });
     }
 
     const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const monthlyUsage: Array<{ label: string; tokens: number; runs: number }> = [];
     for (let i = 5; i >= 0; i--) {
-      const target = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const prefix = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
-      const mRuns = runs.filter((r) => r.created_at.startsWith(prefix));
+      const target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+      const prefix = `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, '0')}`;
+      const mEvents = usageEvents.filter((e) => e.createdAt.startsWith(prefix));
       monthlyUsage.push({
-        label: `${monthNames[target.getMonth()]}/${String(target.getFullYear()).slice(-2)}`,
-        tokens: mRuns.reduce((sum, r) => sum + (r.tokens_used ?? 0), 0),
-        runs: mRuns.length,
+        label: `${monthNames[target.getUTCMonth()]}/${String(target.getUTCFullYear()).slice(-2)}`,
+        tokens: mEvents.reduce((sum, e) => sum + e.tokens, 0),
+        runs: mEvents.length,
       });
     }
 
@@ -451,8 +507,16 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
     for (const ev of subEventsRes.data ?? []) {
       const labelMap: Record<string, string> = {
         plan_changed: 'Plano alterado',
+        mercadopago_pix_album_paid: 'Álbum liberado via Mercado Pago',
+        mp_token_purchase: 'Compra de pacote de tokens (Mercado Pago)',
+        mp_credit_purchase: 'Compra de créditos de vídeo (Mercado Pago)',
+        mp_plan_pix: 'Plano ativado via Pix',
+        mp_plan_subscription: 'Assinatura Mercado Pago ativa',
+        mp_addon_purchase: 'Add-on ativado via Mercado Pago',
         stripe_token_purchase: 'Compra de pacote de tokens',
         stripe_video_credits_purchase: 'Compra de créditos de vídeo',
+        stripe_plan_upgrade: 'Upgrade de plano via Stripe',
+        stripe_plan_renewal: 'Renovação mensal creditada',
         stripe_team_upgrade: 'Assinatura de time ativada',
         admin_token_grant: 'Tokens creditados',
         profile_updated: 'Dados da conta atualizados',
@@ -462,15 +526,26 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         id: `sub-${ev.id}`,
         title: labelMap[ev.event] ?? ev.event,
         detail: ev.detail ?? 'Evento registrado na conta.',
-        category: ev.event.includes('stripe') || ev.event.includes('plan') || ev.event.includes('token') ? 'billing' : 'account',
+        category:
+          ev.event.includes('stripe') ||
+          ev.event.includes('mp_') ||
+          ev.event.includes('mercadopago') ||
+          ev.event.includes('plan') ||
+          ev.event.includes('token')
+            ? 'billing'
+            : 'account',
         createdAt: ev.created_at,
       });
     }
     for (const log of (auditLogsRes.data ?? []).slice(0, 15)) {
+      const meta =
+        log.metadata && typeof log.metadata === 'object' && !Array.isArray(log.metadata)
+          ? (log.metadata as Record<string, unknown>)
+          : {};
       timeline.push({
         id: `audit-${log.id}`,
-        title: log.event_type,
-        detail: 'Ação registrada na plataforma.',
+        title: typeof meta.label === 'string' ? meta.label : log.event_type,
+        detail: typeof meta.detail === 'string' ? meta.detail : typeof meta.sceneTitle === 'string' ? meta.sceneTitle : 'Ação registrada na plataforma.',
         category: 'usage',
         createdAt: log.created_at,
       });
@@ -484,6 +559,11 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
 
     const factors = (authUser?.factors ?? []) as Array<{ id: string; factor_type: string; status: string }>;
     const mfaEnabled = factors.some((f) => f.status === 'verified');
+
+    const rawPlan = String(profile?.plan ?? 'free').toLowerCase();
+    const normalizedPlan = (['free', 'essential', 'scale', 'enterprise'].includes(rawPlan)
+      ? rawPlan
+      : 'free') as 'free' | 'essential' | 'scale' | 'enterprise';
 
     return {
       user: {
@@ -500,10 +580,11 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         company_size: profile?.company_size ?? '',
         company_website: profile?.company_website ?? '',
         role: profile?.role ?? 'member',
-        plan: (profile?.plan ?? 'essential') as 'essential' | 'scale' | 'enterprise',
-        subscription_status: profile?.subscription_status ?? 'active',
+        plan: normalizedPlan,
+        subscription_status: profile?.subscription_status ?? 'inactive',
         tokens_used: profile?.tokens_used ?? 0,
         tokens_limit: profile?.tokens_limit ?? 0,
+        tokens_reserved: profile?.tokens_reserved ?? 0,
         credits: profile?.credits ?? 0,
         cycle_started_at: profile?.cycle_started_at ?? profile?.created_at ?? null,
         payment_provider: profile?.payment_provider ?? (stripeConfigured ? 'stripe' : null),
@@ -529,9 +610,9 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
       usage: {
         daily: dailyUsage,
         monthly: monthlyUsage,
-        totalRuns: runs.length,
+        totalRuns: runs.length + squadRuns.length + photoAuditEvents.length,
         totalVideos: (videosRes.data ?? []).length,
-        videosCreditsSpent: (videosRes.data ?? []).reduce((sum, v) => sum + Number((v as { credits_charged?: number }).credits_charged ?? 0), 0),
+        videosCreditsSpent: (videosRes.data ?? []).reduce((sum, v) => sum + Number((v as { credits_cost?: number }).credits_cost ?? 0), 0),
       },
       tickets: ticketsRes.data ?? [],
       legalAcceptances: legalRes.data ?? [],

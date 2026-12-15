@@ -20,10 +20,13 @@ export const generateAlbumImage = createServerFn({ method: 'POST' })
           const { createServiceClient } = await import('@/lib/backend/clients.server');
           const admin = createServiceClient();
           await admin.from('audit_logs').insert({
-            profile_id: context.userId,
-            actor_id: context.userId,
-            event: 'studio_photo_generated',
-            detail: `Foto de produto gerada${data.theme ? ` (${data.theme})` : ''} · -1 crédito de foto`,
+            user_id: context.userId,
+            event_type: 'studio_photo_generated',
+            metadata: {
+              sceneTitle: data.theme ? `Foto de produto (${data.theme})` : 'Foto de produto',
+              tokensUsed: quota.reservation.reservedTokens,
+              detail: `Foto de produto gerada${data.theme ? ` (${data.theme})` : ''} · -1 crédito de foto`,
+            },
           });
         } catch {
           // non-blocking history log

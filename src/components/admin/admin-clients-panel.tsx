@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { AdminCustomerRow } from "@/lib/admin/admin-dashboard.server";
 import { productSquads } from "@/lib/product-squads-data";
+import { SINGLE_ALBUM_OFFER } from "@/lib/billing/pricing-catalog";
 
 const PLAN_LABEL: Record<string, string> = {
   essential: "Essencial",
@@ -263,7 +264,7 @@ export function AdminClientsPanel({
                       <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
                         <span className="ds-badge ds-badge-info">
                           {row.payment_provider === "mercadopago" && row.plan === "essential"
-                            ? "Álbum Avulso · R$ 50"
+                            ? `Álbum Avulso · R$ ${SINGLE_ALBUM_OFFER.priceBrl}`
                             : PLAN_LABEL[row.plan]}
                         </span>
                         <span

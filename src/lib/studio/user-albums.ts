@@ -19,6 +19,8 @@ export interface StoredUserAlbumImage {
   sceneId: string;
   sceneTitle: string;
   sceneSrc: string;
+  /** Optional storage path of the template scene image (for admin-uploaded scenes whose signed URL expires after 24h). */
+  sceneStoragePath?: string;
   seasonTag: string;
   category: 'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet';
   format: StudioOutputFormat;

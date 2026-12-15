@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { clauthorAdCreativeService } from './ad-creative-service.server';
 import type { AdBriefing } from './types';
 
@@ -58,7 +59,18 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    return clauthorAdCreativeService.generateBriefing(context.userId, data);
+    const quota = await acquireAiQuota(context.userId, 'influencer_plan');
+    if (!quota.ok) {
+      throw new Error(quota.message);
+    }
+    try {
+      const result = await clauthorAdCreativeService.generateBriefing(context.userId, data);
+      await settleAiQuota(quota.reservation, 2200);
+      return result;
+    } catch (err) {
+      await releaseAiQuota(quota.reservation);
+      throw err;
+    }
   });
 
 export const saveAdBriefingDraft = createServerFn({ method: 'POST' })

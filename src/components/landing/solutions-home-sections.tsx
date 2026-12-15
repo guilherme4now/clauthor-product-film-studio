@@ -13,6 +13,7 @@ import { SOLUTIONS_CATALOG } from '@/lib/solutions/solutions-catalog';
 import { localizedPath } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
 import { ClayParallaxFrame, ClayReveal, ClayScrollTrack } from './clay-motion';
+import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 
 const EASE_CLAY: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -51,7 +52,11 @@ const CLAY_PRODUCT_TABS = [
     desc: 'Fidelidade absoluta ao seu produto real. Teste a 1ª prévia gratuitamente e desbloqueie o álbum completo pronto para vender.',
     href: '/estudio',
     cta: 'Abrir Estúdio',
-    metrics: ['1ª prévia grátis', '15 fotos de estúdio', 'Pix R$ 50 sem mensalidade'],
+    metrics: [
+      '1ª prévia grátis',
+      `${SINGLE_ALBUM_OFFER.postsCount} fotos de estúdio`,
+      `Pix R$ ${SINGLE_ALBUM_OFFER.priceBrl} sem mensalidade`,
+    ],
     kind: 'studio' as const,
   },
   {

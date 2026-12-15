@@ -127,8 +127,34 @@ export async function classifyAndValidateStudioPhoto(input: {
 export const validateStudioPhoto = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => validatePhotoSchema.parse(input))
   .handler(async ({ data }): Promise<PhotoValidationResult> => {
+    let clientKey = 'anon';
+    try {
+      const { getRequestHeader } = await import('@tanstack/react-start/server');
+      const forwarded = getRequestHeader('x-forwarded-for') ?? getRequestHeader('cf-connecting-ip') ?? '';
+      const firstIp = forwarded.split(',')[0]?.trim();
+      if (firstIp) clientKey = `ip:${firstIp.slice(0, 64)}`;
+    } catch {
+      // non-request test environment
+    }
+
+    // Strict per-IP cap (10/min) + global abuse cap (60/min) for unauthenticated landing uploads
+    const perIp = checkSlidingRateLimit(`photo_validate_ip:${clientKey}`, 10);
+    const globalCap = checkSlidingRateLimit('photo_validate_global', 60);
+    if (!perIp.allowed || !globalCap.allowed) {
+      return {
+        status: 'needs_confirmation',
+        detected: 'uncertain',
+        targetCategory: data.targetCategory,
+        confidence: 0,
+        title: 'Confirme sua foto',
+        message: 'Muitas validações em sequência. Confirme se a foto combina com o álbum escolhido.',
+        canConfirmOverride: true,
+      };
+    }
+
     return classifyAndValidateStudioPhoto({
       imageDataUrl: data.imageDataUrl,
       targetCategory: data.targetCategory,
+      rateKey: clientKey,
     });
   });

@@ -2,6 +2,8 @@ import { createServiceClient, createUserClient, env, type AnyClient } from "../c
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
 import { invalidateBackupAICredentialsCache, resetProviderCooldowns } from "@/lib/ai/ai-failover.server";
 import { clearSignaKeyCache } from "@/lib/brand-launch/signa-credentials.server";
+import { clearInfosimplesTokenCache } from "@/lib/brand-launch/infosimples-credentials.server";
+import { clearInfosimplesInpiCache, queryInfosimplesInpiMarcas } from "@/lib/brand-launch/infosimples-inpi.server";
 function isSafeExternalHttpsUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -120,6 +122,51 @@ export async function handler(req: Request): Promise<Response> {
           return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         } catch (err) {
           const msg = `Falha ao conectar na Signa API: ${err instanceof Error ? err.message : "timeout"}`;
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
+
+      if (integrationId === "infosimples_inpi") {
+        const { data: savedConfig } = await adminClient
+          .from("api_keys_config")
+          .select("config_data")
+          .eq("id", integrationId)
+          .maybeSingle();
+        const config = (savedConfig?.config_data ?? {}) as Record<string, unknown>;
+        const apiToken =
+          (typeof config["api_token"] === "string" ? config["api_token"].trim() : "") ||
+          (typeof config["api_key"] === "string" ? config["api_key"].trim() : "") ||
+          env("INFOSIMPLES_API_TOKEN")?.trim() ||
+          env("INFOSIMPLES_TOKEN")?.trim() ||
+          "";
+        if (!apiToken) {
+          const msg = "INFOSIMPLES_API_TOKEN não configurado. Cole seu token em Admin → APIs → Infosimples API (INPI / Marcas Brasil).";
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+          return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        try {
+          const testRes = await queryInfosimplesInpiMarcas({
+            token: apiToken,
+            marca: "CLAUTHOR",
+            pedidosVivos: true,
+            pesquisaTextual: "exata",
+            bypassCache: true,
+          });
+          if (!testRes.ok) {
+            const msg = `Infosimples INPI falhou (${testRes.apiCode ?? testRes.httpStatus}): ${testRes.message}`;
+            await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
+            return new Response(JSON.stringify({ success: false, message: msg }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+          clearInfosimplesTokenCache();
+          const msg = `Infosimples INPI conectada com sucesso! (${testRes.totalProcesses} processo(s) retornado(s) no teste ao vivo · cache 12h ativo).`;
+          await markIntegrationConfigured(integrationId);
+          await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "success", p_message: msg });
+          return new Response(JSON.stringify({ success: true, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch (err) {
+          const msg = `Falha ao conectar na Infosimples INPI: ${err instanceof Error ? err.message : "timeout"}`;
           await userClient.rpc("update_integration_test_result", { p_id: integrationId, p_status: "failed", p_message: msg });
           return new Response(JSON.stringify({ success: false, message: msg }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
@@ -761,6 +808,8 @@ export async function handler(req: Request): Promise<Response> {
       invalidateBackupAICredentialsCache();
       resetProviderCooldowns();
       clearSignaKeyCache();
+      clearInfosimplesTokenCache();
+      clearInfosimplesInpiCache();
       return new Response(JSON.stringify({ success: true, message: "Configuração salva e aplicada imediatamente." }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -778,6 +827,8 @@ export async function handler(req: Request): Promise<Response> {
       invalidateBackupAICredentialsCache();
       resetProviderCooldowns();
       clearSignaKeyCache();
+      clearInfosimplesTokenCache();
+      clearInfosimplesInpiCache();
       return new Response(JSON.stringify({ success: true, message: "Configuração removida." }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

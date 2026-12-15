@@ -54,6 +54,8 @@ export type FailoverChatResult =
   | { ok: false; code: 'payment_required' | 'rate_limited' | 'error'; error: string };
 
 export const DEFAULT_GEMINI_IMAGE_MODELS = [
+  'gemini-3-pro-image',
+  'gemini-3.1-flash-image',
   'gemini-3-pro-image-preview',
   'gemini-3.1-flash-image-preview',
   'gemini-2.5-flash-image',
@@ -411,6 +413,8 @@ export async function generateImageWithFailover(input: {
   aspectRatio?: ImageAspectRatio;
   /** When true and Google AI Studio key is configured in Admin, uses strictly Google AI Studio (no silent downgrade to OpenAI/OpenRouter). */
   strictGoogleNanoBanana?: boolean;
+  /** When true (e.g., unpaid watermarked preview), prefers fast 1K image generation to reduce free-tier COGS while keeping paid photos at 2K Pro. */
+  previewFastMode?: boolean;
 }): Promise<FailoverImageResult> {
   let result = await generateImagePassOnce(input);
   const isRetryable = (res: FailoverImageResult) =>
@@ -432,6 +436,7 @@ async function tryLovableImage(
   aspectRatio: ImageAspectRatio,
   hasOtherProvider: boolean,
   state: ProviderAttemptState,
+  previewFastMode = false,
 ): Promise<FailoverImageResult | null> {
   const cooldownReason = getProviderCooldownReason('lovable_image');
   if (cooldownReason && hasOtherProvider) {
@@ -442,12 +447,19 @@ async function tryLovableImage(
 
   state.attemptedAny = true;
 
-  const lovableModels = [
-    'google/gemini-3-pro-image',
-    'google/gemini-3.1-flash-image',
-    'google/gemini-3.1-flash-lite-image',
-    'google/gemini-2.5-flash-image',
-  ] as const;
+  const lovableModels = previewFastMode
+    ? ([
+        'google/gemini-3.1-flash-image',
+        'google/gemini-3.1-flash-lite-image',
+        'google/gemini-2.5-flash-image',
+        'google/gemini-3-pro-image',
+      ] as const)
+    : ([
+        'google/gemini-3-pro-image',
+        'google/gemini-3.1-flash-image',
+        'google/gemini-3.1-flash-lite-image',
+        'google/gemini-2.5-flash-image',
+      ] as const);
 
   const userContent: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> = [];
   if (refLabels && refLabels.length > 0) {
@@ -465,13 +477,14 @@ async function tryLovableImage(
   let sawModelRateLimit = false;
   for (const model of lovableModels) {
     try {
+      const imageSize = previewFastMode ? '1K' : '2K';
       const res =
         model === 'google/gemini-3-pro-image' || model === 'google/gemini-3.1-flash-image'
           ? await generateImage({
               model,
               messages: [{ role: 'user', content: userContent }],
               modalities: ['image', 'text'],
-              image_config: { aspect_ratio: aspectRatio, image_size: '2K' },
+              image_config: { aspect_ratio: aspectRatio, image_size: imageSize },
             })
           : model === 'google/gemini-3.1-flash-lite-image'
             ? await generateImage({
@@ -804,6 +817,7 @@ async function generateImagePassOnce(input: {
   referenceImageLabels?: string[];
   aspectRatio?: ImageAspectRatio;
   strictGoogleNanoBanana?: boolean;
+  previewFastMode?: boolean;
 }): Promise<FailoverImageResult> {
   const aspectRatio: ImageAspectRatio = input.aspectRatio ?? '4:5';
   const refs = (input.referenceImageDataUrls ?? []).filter(
@@ -836,7 +850,15 @@ async function generateImagePassOnce(input: {
     if (slot === 'google_gemini_direct') {
       hit = await tryGoogleGeminiDirectImage(creds, input.prompt, refs, refLabels, aspectRatio, state);
     } else if (slot === 'lovable') {
-      hit = await tryLovableImage(input.prompt, refs, refLabels, aspectRatio, hasAnyBackup, state);
+      hit = await tryLovableImage(
+        input.prompt,
+        refs,
+        refLabels,
+        aspectRatio,
+        hasAnyBackup,
+        state,
+        Boolean(input.previewFastMode),
+      );
     } else if (slot === 'openrouter') {
       hit = await tryOpenRouterImage(creds, input.prompt, refs, aspectRatio, state);
     } else if (slot === 'openai') {
@@ -848,7 +870,15 @@ async function generateImagePassOnce(input: {
   // Safety net: if all providers were skipped due to cooldown, give Lovable AI Gateway one clean attempt
   if (!state.attemptedAny) {
     providerCooldownUntil.delete('lovable_image');
-    const lastChance = await tryLovableImage(input.prompt, refs, refLabels, aspectRatio, false, state);
+    const lastChance = await tryLovableImage(
+      input.prompt,
+      refs,
+      refLabels,
+      aspectRatio,
+      false,
+      state,
+      Boolean(input.previewFastMode),
+    );
     if (lastChance) return lastChance;
   }
 

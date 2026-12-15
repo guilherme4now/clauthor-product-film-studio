@@ -185,9 +185,16 @@ export function PostAlbumOfferModal({
   const isPixQrReady =
     pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
 
-  // Load Mercado Pago Public Key + live price + real installment terms when modal opens
+  // Reset stale payment state whenever modal reopens so repeat purchases always work cleanly
   useEffect(() => {
     if (!open) return;
+    setPixApproved(false);
+    setPixFeedback(null);
+    setLocalQr(null);
+    setCopiedPix(false);
+    setQrImgFallback(false);
+    setPixLoading(false);
+
     let active = true;
     void fetchMpPublicConfig()
       .then((cfg) => {
@@ -212,11 +219,12 @@ export function PostAlbumOfferModal({
     };
   }, [open, fetchInstallments, fetchMpPublicConfig]);
 
-  // Real-time Pix confirmation polling (every 4s) so payment auto-unlocks inside the popup
-  // Never marks paid until Mercado Pago API/webhook confirms real approval.
+  // Real-time Pix confirmation polling (every 4s) so payment auto-unlocks inside the popup.
+  // NOTE: Do NOT include `pixApproved` in the dependency array or cleanup will cancel the 1.6s auto-close timer!
   useEffect(() => {
-    if (!open || !isPixQrReady || pixApproved) return;
+    if (!open || !isPixQrReady) return;
     if (
+      pixFeedback?.pixStatus === "approved" ||
       pixFeedback?.pixStatus === "expired" ||
       pixFeedback?.pixStatus === "cancelled" ||
       pixFeedback?.pixStatus === "rejected"
@@ -224,17 +232,21 @@ export function PostAlbumOfferModal({
       return;
     }
     let active = true;
+    let settled = false;
     let closeTimer: number | null = null;
 
     const checkOnce = async () => {
+      if (settled || !active) return;
       try {
         if (pixFeedback?.expiresAt && Date.now() > Date.parse(pixFeedback.expiresAt)) {
+          settled = true;
           setPixFeedback((prev) => (prev ? { ...prev, pixStatus: "expired" } : prev));
           return;
         }
         const res = await pollPixStatus({ data: { paymentId: pixFeedback?.paymentId, albumId } });
-        if (!active || !res) return;
+        if (!active || settled || !res) return;
         if (res.status === "cancelled" || res.status === "expired" || res.status === "rejected") {
+          settled = true;
           setPixFeedback((prev) =>
             prev
               ? {
@@ -246,6 +258,8 @@ export function PostAlbumOfferModal({
           return;
         }
         if (!res.paid) return;
+        settled = true;
+        window.clearInterval(intervalId);
         setPixApproved(true);
         setPixFeedback((prev) => (prev ? { ...prev, pixStatus: "approved" } : prev));
         patchOnboardingSession(() => ({
@@ -278,9 +292,10 @@ export function PostAlbumOfferModal({
   }, [
     open,
     isPixQrReady,
-    pixApproved,
     pixFeedback?.paymentId,
+    pixFeedback?.expiresAt,
     albumId,
+    livePostsCount,
     pollPixStatus,
     onClose,
     onPixApproved,
@@ -858,7 +873,11 @@ export function PostAlbumOfferModal({
                 {pixFeedback && pixFeedback.type !== "success" && (
                   <div
                     role="alert"
-                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs leading-relaxed text-rose-800"
+                    className={
+                      pixFeedback.type === "info"
+                        ? "rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900"
+                        : "rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs leading-relaxed text-rose-800"
+                    }
                   >
                     {pixFeedback.text}
                   </div>
@@ -996,7 +1015,7 @@ export function PostAlbumOfferModal({
                       <div>
                         <strong className="block text-xs font-semibold text-[#111111]">{plan.name}</strong>
                         <span className="text-[11px] text-[#71717A]">
-                          {plan.tokensLimit / 1_000_000}M tokens/mês · {plan.creditsIncluded} vídeos
+                          {plan.approxPhotos} fotos ({plan.tokensLimit / 1_000_000}M tokens) · {plan.creditsIncluded} cr. vídeo
                         </span>
                       </div>
                       <span className="text-xs font-bold text-[#111111]">

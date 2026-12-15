@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 
 const steps = [
   { selector: '.seas-album-bar [role="tab"]', title: 'Escolha o álbum', text: 'Selecione o álbum de homem, mulher, casal, produto ou pet que combina com sua foto.' },
-  { selector: '.seas-showcase-photo', title: 'Escolha as cenas', text: 'Marque até 15 cenas. As fotos aqui são referências de cenário, não o seu resultado.' },
+  { selector: '.seas-showcase-card', title: 'Escolha as cenas', text: 'Marque até 15 cenas. As fotos aqui são referências de cenário, não o seu resultado.' },
   { selector: '[data-album-tour="photo"]', title: 'Envie sua foto', text: 'Use uma foto nítida, sem filtro, com o rosto visível. Confira a categoria e troque a foto se necessário.' },
   { selector: '[data-album-tour="continue"]', title: 'Prévia e pagamento', text: 'A primeira prévia é grátis. Confira a semelhança antes de pagar. Para liberar o álbum, toque em “Liberar álbum”. Só um pagamento confirmado libera as fotos.' },
 ];

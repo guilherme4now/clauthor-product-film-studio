@@ -214,7 +214,7 @@
     "customPrice": "Custom",
     "perMonth": "/month",
     "cta": "Get started",
-    "note": "Extra Token packs (from R$ 69) and Video Credit packs (from R$ 59) available via Stripe without changing plans.",
+    "note": "Extra Token packs (from R$ 79) and Video Credit packs (from R$ 59) available via Mercado Pago (Pix or card) without changing plans.",
     "plans": {
       "essential": {
         "name": "Essential",

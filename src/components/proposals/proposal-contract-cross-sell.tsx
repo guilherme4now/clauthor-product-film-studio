@@ -14,8 +14,8 @@ export function ProposalContractCrossSell({
 }) {
   const { getPrice } = useLiveAddons();
   const sitePrice = getPrice('site-publish-49', 49);
-  const crmPrice = getPrice('crm-funnel', 49);
-  const erpPrice = getPrice('erp-finance', 99);
+  const crmPrice = getPrice('crm-funnel', 79);
+  const erpPrice = getPrice('erp-finance', 79);
   const comboPrice = getPrice('ecosystem-combo', 179);
 
   return (

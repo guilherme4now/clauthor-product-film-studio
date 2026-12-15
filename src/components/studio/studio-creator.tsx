@@ -49,6 +49,7 @@ import {
 } from "@/lib/studio-campaign";
 import { StudioResult } from "@/components/studio/studio-result";
 import { StudioConcept } from "@/components/studio/studio-concept";
+import { GLOBAL_PLANS, SINGLE_ALBUM_OFFER } from "@/lib/billing/pricing-catalog";
 import { cn } from "@/lib/utils";
 
 type Stage = "config" | "result" | "checkout";
@@ -304,34 +305,40 @@ function ThumbStrip({
   max: number;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInput = (
+    <input
+      ref={inputRef}
+      type="file"
+      accept={ACCEPTED_TYPES.join(",")}
+      multiple
+      className="hidden"
+      onChange={(e) => {
+        const files = Array.from(e.target.files ?? []);
+        files.forEach((file) => {
+          if (isProcessable(file)) onAdd(file);
+        });
+        e.target.value = "";
+      }}
+    />
+  );
   if (images.length === 0 && max > 0) {
     return (
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-[#E5484D]/40 hover:text-white"
-      >
-        <Images className="h-3.5 w-3.5" aria-hidden="true" />
-        Adicionar até {max} imagens de apoio
-      </button>
+      <>
+        {fileInput}
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-[#E5484D]/40 hover:text-white"
+        >
+          <Images className="h-3.5 w-3.5" aria-hidden="true" />
+          Adicionar até {max} imagens de apoio
+        </button>
+      </>
     );
   }
   return (
     <div className="mt-1">
-      <input
-        ref={inputRef}
-        type="file"
-        accept={ACCEPTED_TYPES.join(",")}
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? []);
-          files.forEach((file) => {
-            if (isProcessable(file)) onAdd(file);
-          });
-          e.target.value = "";
-        }}
-      />
+      {fileInput}
       <div className="flex flex-wrap items-center gap-2">
         {images.map((img) => (
           <div key={img.id} className="group relative">
@@ -763,7 +770,7 @@ export function StudioCreator() {
               </p>
               <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm text-zinc-200">
                 {[
-                  "Planos a partir de R$ 97/mês",
+                  `Planos a partir de R$ ${GLOBAL_PLANS[0].monthlyPriceBrl}/mês`,
                   "Álbuns + vídeos animados inclusos",
                   "Chat unificado com agentes especialistas",
                   "Cancele quando quiser",
@@ -786,10 +793,10 @@ export function StudioCreator() {
 
             <div className="flex flex-col rounded-3xl border border-white/10 bg-[#111]/80 p-6 sm:p-8">
               <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
-                Somente este álbum · R$ 50,00
+                Somente este álbum · {SINGLE_ALBUM_OFFER.priceLabel}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">
-                Pagamento único via Pix para 15 postagens, sem mensalidade.
+                Pagamento único via Pix ou até {SINGLE_ALBUM_OFFER.installmentsCount}x no cartão para {SINGLE_ALBUM_OFFER.postsCount} postagens, sem mensalidade.
               </p>
               <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm text-zinc-200">
                 {[
@@ -957,7 +964,7 @@ export function StudioCreator() {
               label="Arraste uma foto ou toque no botão"
               image={draft.mainRef}
               onPick={handlePickFile}
-              onRemove={() => setDraft((p) => ({ ...p, mainRef: null }))}
+              onRemove={() => { setDraft((p) => ({ ...p, mainRef: null })); setUploadedDataUrl(undefined); }}
               acceptCamera
             />
           </div>
@@ -1116,7 +1123,7 @@ export function StudioCreator() {
                   label="Envie a imagem do produto"
                   image={draft.mainRef}
                   onPick={handlePickFile}
-                  onRemove={() => setDraft((p) => ({ ...p, mainRef: null }))}
+                  onRemove={() => { setDraft((p) => ({ ...p, mainRef: null })); setUploadedDataUrl(undefined); }}
                   acceptCamera
                 />
                 <button
@@ -1234,6 +1241,7 @@ export function StudioCreator() {
                     ...p,
                     themeId: t.id,
                     imageCount: t.suggestedCount,
+                    actionId: t.suggestedCount > 1 ? "album" : p.actionId,
                     style: t.style as CampaignStyle,
                   }))
                 }
@@ -1329,7 +1337,13 @@ export function StudioCreator() {
                   <button
                     key={n}
                     type="button"
-                    onClick={() => setDraft((p) => ({ ...p, imageCount: n }))}
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        imageCount: n,
+                        actionId: n > 1 ? "album" : "imagem",
+                      }))
+                    }
                     className={cn(
                       "rounded-xl border py-2.5 text-sm font-semibold transition-all duration-200",
                       draft.imageCount === n

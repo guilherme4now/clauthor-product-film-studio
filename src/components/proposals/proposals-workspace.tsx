@@ -523,7 +523,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/20 bg-white/[0.04] px-5 py-3.5 text-xs text-zinc-200">
             <span>{quotaNotice}</span>
             <a
-              href="/tokens"
+              href="/space?view=account&tab=tokens"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-[#050507] hover:bg-zinc-200"
             >
               Ver tokens

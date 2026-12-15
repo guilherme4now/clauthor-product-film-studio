@@ -232,6 +232,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           ];
 
           const liveOffer = formatSingleAlbumOffer((await readDynamicPricingCatalog()).singleAlbumOffer);
+          const uniqueExtRef = `${user.id}:${data.albumId}:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
           const prefBody: Record<string, unknown> = {
             items: [
               {
@@ -256,7 +257,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
               offer_id: liveOffer.id,
               payment_method: preferCard ? "credit_card" : "pix",
             },
-            external_reference: `${user.id}:${data.albumId}`,
+            external_reference: uniqueExtRef,
           };
 
           if (cleanOrigin) {
@@ -294,9 +295,10 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
               userId: user.id,
               userEmail: primaryEmail,
               albumId: data.albumId,
-              amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
+              photoCount: liveOffer.postsCount,
+              amountBrl: liveOffer.priceBrl,
               paymentMethod: preferCard ? "Cartão de Crédito (Checkout Pro)" : "Mercado Pago (Pix/Cartão)",
-              installments: preferCard ? SINGLE_ALBUM_OFFER.installmentsCount : 1,
+              installments: preferCard ? liveOffer.installmentsCount : 1,
               status: "pending",
               fiscal: data.fiscal,
               historyDetail: "Checkout Pro Mercado Pago gerado — aguardando pagamento",
@@ -305,14 +307,14 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
               ok: true,
               status: "pending_pix",
               provider: "mercadopago",
-              amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
-              postsCount: SINGLE_ALBUM_OFFER.postsCount,
+              amountBrl: liveOffer.priceBrl,
+              postsCount: liveOffer.postsCount,
               albumId: data.albumId,
-              paymentId: prefJson.id,
+              paymentId: uniqueExtRef,
               checkoutUrl: hostedUrl,
               message: preferCard
-                ? "Checkout seguro Mercado Pago pronto! Escolha o parcelamento em até 5x no cartão."
-                : "Checkout seguro Mercado Pago pronto! Pague via Pix ou em até 5x no cartão.",
+                ? `Checkout seguro Mercado Pago pronto! Escolha o parcelamento em até ${liveOffer.installmentsCount}x no cartão.`
+                : `Checkout seguro Mercado Pago pronto! Pague via Pix ou em até ${liveOffer.installmentsCount}x no cartão.`,
             };
           }
           return null;
@@ -466,6 +468,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             userId: user.id,
             userEmail: primaryEmail,
             albumId: data.albumId,
+            photoCount: livePixOffer.postsCount,
             amountBrl: livePixOffer.priceBrl,
             paymentMethod: "Pix",
             installments: 1,
@@ -520,6 +523,7 @@ async function creditApprovedMercadoPagoPayment(
   paymentId: string,
   postsCountRaw?: number | string,
   source: "active_check" | "popup_card" = "active_check",
+  extra?: { amountBrl?: number; totalPaidBrl?: number; methodLabel?: string; installments?: number; albumId?: string },
 ): Promise<void> {
   const { creditApprovedMercadoPagoPaymentOnce } = await import(
     "@/lib/billing/mercadopago-credit.server"
@@ -530,6 +534,11 @@ async function creditApprovedMercadoPagoPayment(
     paymentId,
     postsCountRaw,
     source,
+    amountBrl: extra?.amountBrl,
+    totalPaidBrl: extra?.totalPaidBrl,
+    methodLabel: extra?.methodLabel,
+    installments: extra?.installments,
+    albumId: extra?.albumId,
   });
 }
 
@@ -556,6 +565,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
         const { data: existingEvent } = await admin
           .from("subscription_events")
           .select("id")
+          .eq("profile_id", userId)
           .eq("event", "mercadopago_pix_album_paid")
           .eq("detail", detailKey)
           .maybeSingle();
@@ -576,7 +586,8 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
             if (verifyRes.ok) {
               const payment = (await verifyRes.json().catch(() => ({}))) as {
                 status?: string;
-                metadata?: { user_id?: string; posts_count?: number | string };
+                transaction_amount?: number;
+                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string };
               };
               if (
                 payment.status === "approved" &&
@@ -588,6 +599,12 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                   data.paymentId,
                   payment.metadata?.posts_count,
                   "active_check",
+                  {
+                    amountBrl: payment.transaction_amount,
+                    totalPaidBrl: payment.transaction_amount,
+                    methodLabel: "Pix",
+                    albumId: payment.metadata?.album_id || data.albumId,
+                  },
                 );
                 return { ok: true as const, paid: true, status: "approved" };
               }
@@ -604,11 +621,14 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
 
         return { ok: true as const, paid: false, status: "pending" };
       } else if (mpToken && data.albumId) {
-        // Checkout Pro preference ID: search for approved payment matching this user + album
+        // Checkout Pro preference unique reference (never match legacy non-unique refs from old purchases)
+        const expectedPrefix = `${userId}:${data.albumId}:`;
+        if (!data.paymentId.startsWith(expectedPrefix)) {
+          return { ok: true as const, paid: false, status: "pending" };
+        }
         try {
-          const extRef = `${userId}:${data.albumId}`;
           const searchRes = await fetch(
-            `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(extRef)}&status=approved&sort=date_created&criteria=desc&limit=1`,
+            `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(data.paymentId)}&status=approved&sort=date_created&criteria=desc&limit=1`,
             {
               headers: { Authorization: `Bearer ${mpToken}` },
               signal: AbortSignal.timeout(10_000),
@@ -619,7 +639,8 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
               results?: Array<{
                 id?: number | string;
                 status?: string;
-                metadata?: { user_id?: string; posts_count?: number | string };
+                transaction_amount?: number;
+                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string };
               }>;
             };
             const matched = searchJson.results?.[0];
@@ -630,6 +651,11 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                 String(matched.id),
                 matched.metadata?.posts_count,
                 "active_check",
+                {
+                  amountBrl: matched.transaction_amount,
+                  totalPaidBrl: matched.transaction_amount,
+                  albumId: matched.metadata?.album_id || data.albumId,
+                },
               );
               return { ok: true as const, paid: true, status: "approved" };
             }
@@ -880,6 +906,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
             userEmail: payerEmail,
             albumId: data.albumId,
             albumTitle: `Álbum (${liveOffer.postsCount} fotos)`,
+            photoCount: liveOffer.postsCount,
             amountBrl: liveOffer.priceBrl,
             totalPaidBrl: totalPaid,
             paymentMethod: `credit_card (${data.paymentMethodId})`,
@@ -894,13 +921,26 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
         }
 
         if (mpJson.status === "approved" && paymentId) {
-          await creditApprovedMercadoPagoPayment(admin, user.id, paymentId, liveOffer.postsCount);
+          await creditApprovedMercadoPagoPayment(
+            admin,
+            user.id,
+            paymentId,
+            liveOffer.postsCount,
+            "popup_card",
+            {
+              amountBrl: liveOffer.priceBrl,
+              totalPaidBrl: totalPaid,
+              methodLabel: `Cartão (${data.paymentMethodId.toUpperCase()})`,
+              installments: safeInstallments,
+              albumId: data.albumId,
+            },
+          );
           return {
             ok: true,
             paid: true,
             status: "approved",
             paymentId,
-            message: "Pagamento aprovado! Liberando suas 15 fotos agora...",
+            message: `Pagamento aprovado! Liberando suas ${liveOffer.postsCount} fotos agora...`,
           };
         }
 

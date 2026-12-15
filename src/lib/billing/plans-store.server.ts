@@ -118,7 +118,7 @@ const ADDON_DESCRIPTIONS: Record<string, { description: string; badge?: string }
     description: 'Mini-ERP com fluxo de caixa, contas a pagar/receber e baixa automática do CRM.',
   },
   'ecosystem-combo': {
-    description: 'Todos os módulos liberados (Site + CRM + Prospecção + ERP) + 1,5M tokens + 3 vídeos.',
+    description: 'Todos os módulos liberados (Site + CRM + Prospecção + ERP) + 1,5M tokens + 3 créditos de vídeo.',
     badge: 'Melhor custo-benefício',
   },
 };
@@ -188,8 +188,8 @@ export function buildDefaultPricingCatalog(): DynamicPricingCatalog {
 }
 
 export function formatSingleAlbumOffer(offer: DynamicSingleAlbumOffer): SingleAlbumOffer {
-  const priceBrl = Math.max(1, Number(offer.priceBrl) || 50);
-  const postsCount = Math.max(1, Math.round(Number(offer.postsCount) || 15));
+  const priceBrl = Math.max(1, Number(offer.priceBrl) || SINGLE_ALBUM_OFFER.priceBrl);
+  const postsCount = Math.max(1, Math.round(Number(offer.postsCount) || SINGLE_ALBUM_OFFER.postsCount));
   const installmentsCount = Math.max(1, Math.min(12, Math.round(Number(offer.installmentsCount) || 5)));
   const perPhoto = (priceBrl / postsCount).toFixed(2).replace('.', ',');
   const priceFormatted = priceBrl.toFixed(2).replace('.', ',');
@@ -305,7 +305,10 @@ export function buildPlanPriceOverrides(catalog: DynamicPricingCatalog): {
   }
   return {
     planPrices,
-    singleAlbumPriceBrl: Math.max(1, Number(catalog.singleAlbumOffer.priceBrl) || 50),
+    singleAlbumPriceBrl: Math.max(
+      1,
+      Number(catalog.singleAlbumOffer.priceBrl) || SINGLE_ALBUM_OFFER.priceBrl,
+    ),
   };
 }
 
@@ -367,7 +370,9 @@ export async function updateDynamicSingleAlbumOffer(
 ): Promise<DynamicPricingCatalog> {
   const catalog = await readDynamicPricingCatalog();
   const nextPrice =
-    patch.priceBrl !== undefined ? Math.max(1, Number(patch.priceBrl) || 50) : catalog.singleAlbumOffer.priceBrl;
+    patch.priceBrl !== undefined
+      ? Math.max(1, Number(patch.priceBrl) || SINGLE_ALBUM_OFFER.priceBrl)
+      : catalog.singleAlbumOffer.priceBrl;
   const nextPosts =
     patch.postsCount !== undefined
       ? Math.max(1, Math.round(Number(patch.postsCount) || 15))

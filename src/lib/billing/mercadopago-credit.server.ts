@@ -13,6 +13,7 @@ export interface CreditMercadoPagoParams {
   postsCountRaw?: number | string;
   methodLabel?: string;
   installments?: number;
+  amountBrl?: number;
   totalPaidBrl?: number;
   source: 'webhook' | 'active_check' | 'popup_card';
   userName?: string;
@@ -32,6 +33,7 @@ export interface CreditMercadoPagoResult {
  * Idempotently credits a verified Mercado Pago approved payment to a single user's account.
  * Guarantees:
  * - Same paymentId can never be credited twice (in-flight lock + subscription_events guard).
+ * - Rolls back the idempotency row if updating company_profiles fails, so paid credits are never lost.
  * - Individual per-user balance only (company_profiles.id = userId).
  * - Never produces negative balance.
  */
@@ -48,10 +50,11 @@ export async function creditApprovedMercadoPagoPaymentOnce(
 
   const run = (async (): Promise<CreditMercadoPagoResult> => {
     const admin = params.admin ?? createServiceClient();
-    const postsCount = Math.max(
-      SINGLE_ALBUM_OFFER.postsCount,
-      Number(params.postsCountRaw ?? SINGLE_ALBUM_OFFER.postsCount) || SINGLE_ALBUM_OFFER.postsCount,
-    );
+    const parsedPosts = Number(params.postsCountRaw);
+    const postsCount =
+      Number.isFinite(parsedPosts) && parsedPosts >= 1
+        ? Math.round(parsedPosts)
+        : SINGLE_ALBUM_OFFER.postsCount;
     const tokensToCredit = postsCount * TOKENS_PER_ALBUM_PHOTO;
 
     // Strict idempotency check in DB
@@ -79,18 +82,27 @@ export async function creditApprovedMercadoPagoPaymentOnce(
       return { credited: false, duplicate: true, postsCount, tokensCredited: 0 };
     }
 
-    const { data: profile } = await admin
+    const { data: profile, error: profileErr } = await admin
       .from('company_profiles')
       .select('full_name, tokens_limit, tokens_used')
       .eq('id', params.userId)
       .maybeSingle();
+
+    if (profileErr) {
+      await admin
+        .from('subscription_events')
+        .delete()
+        .eq('event', 'mercadopago_pix_album_paid')
+        .eq('detail', detailKey);
+      throw new Error(`profile_lookup_failed: ${profileErr.message}`);
+    }
 
     const currentLimit = Math.max(0, Number(profile?.tokens_limit ?? 0));
     const currentUsed = Math.max(0, Number(profile?.tokens_used ?? 0));
     const baseTokens = Math.max(currentLimit, currentUsed);
     const nextLimit = baseTokens + tokensToCredit;
 
-    await admin
+    const { error: updateErr } = await admin
       .from('company_profiles')
       .update({
         tokens_limit: nextLimit,
@@ -98,13 +110,25 @@ export async function creditApprovedMercadoPagoPaymentOnce(
         payment_provider: 'mercadopago',
       })
       .eq('id', params.userId);
+
+    if (updateErr) {
+      // Roll back idempotency guard so retries/webhooks can credit the user safely
+      await admin
+        .from('subscription_events')
+        .delete()
+        .eq('event', 'mercadopago_pix_album_paid')
+        .eq('detail', detailKey);
+      throw new Error(`credit_update_failed: ${updateErr.message}`);
+    }
+
     invalidateSubscriptionStatusCache(params.userId);
 
     const methodLabel = params.methodLabel || 'Mercado Pago';
     const installments = Math.max(1, Number(params.installments ?? 1) || 1);
-    const totalPaidBrl = Number(params.totalPaidBrl ?? SINGLE_ALBUM_OFFER.priceBrl) || SINGLE_ALBUM_OFFER.priceBrl;
+    const amountBrl = Number(params.amountBrl ?? params.totalPaidBrl ?? SINGLE_ALBUM_OFFER.priceBrl) || SINGLE_ALBUM_OFFER.priceBrl;
+    const totalPaidBrl = Number(params.totalPaidBrl ?? amountBrl) || amountBrl;
 
-    if (params.source !== 'webhook') {
+    if (params.source !== 'webhook' && params.source !== 'popup_card') {
       await upsertPaymentLedgerRecord({
         provider: 'mercadopago',
         externalId: cleanPaymentId,
@@ -112,24 +136,36 @@ export async function creditApprovedMercadoPagoPaymentOnce(
         userName: params.userName || (profile as { full_name?: string | null } | null)?.full_name || undefined,
         userEmail: params.userEmail,
         albumId: params.albumId,
-        amountBrl: SINGLE_ALBUM_OFFER.priceBrl,
+        photoCount: postsCount,
+        amountBrl,
         totalPaidBrl,
         paymentMethod: methodLabel,
         installments,
         status: 'approved',
-        historyDetail:
-          params.source === 'popup_card'
-            ? 'Pagamento confirmado no popup (Cartão)'
-            : 'Pagamento confirmado via verificação ativa Mercado Pago',
+        historyDetail: 'Pagamento confirmado via verificação ativa Mercado Pago',
       });
     }
 
-    await admin.from('audit_logs').insert({
-      profile_id: params.userId,
-      actor_id: params.userId,
-      event: 'mercadopago_pix_album_paid',
-      detail: `Compra confirmada (${methodLabel} · ${installments}x · R$ ${totalPaidBrl.toFixed(2)} · ${detailKey}): +${postsCount} fotos liberadas.`,
-    });
+    try {
+      await admin.from('audit_logs').insert({
+        user_id: params.userId,
+        event_type: 'mercadopago_pix_album_paid',
+        metadata: {
+          paymentId: cleanPaymentId,
+          referenceId: detailKey,
+          provider: 'Mercado Pago',
+          method: methodLabel,
+          installments,
+          amountBrl: totalPaidBrl,
+          tokensGranted: tokensToCredit,
+          photosGranted: postsCount,
+          label: `Compra confirmada (${methodLabel} · +${postsCount} fotos)`,
+          detail: `Compra confirmada (${methodLabel} · ${installments}x · R$ ${totalPaidBrl.toFixed(2)} · ${detailKey}): +${postsCount} fotos liberadas.`,
+        },
+      });
+    } catch {
+      // non-blocking history audit
+    }
 
     return {
       credited: true,

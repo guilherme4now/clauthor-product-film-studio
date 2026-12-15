@@ -108,7 +108,16 @@ export function BrandPosts15Panel({
   const refreshCredits = useCallback(async () => {
     try {
       const res = await fetchCredits();
-      if (res?.ok && res.summary) setCredits(res.summary);
+      if (res?.ok) {
+        setCredits(res);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('clauthor:credits-updated', {
+              detail: { tokensLimit: res.tokensLimit, tokensUsed: res.tokensUsed },
+            }),
+          );
+        }
+      }
     } catch {
       /* ignore */
     }
@@ -435,7 +444,7 @@ export function BrandPosts15Panel({
           </span>
           {!credits?.isAdmin && availableCredits < 15 && (
             <a
-              href="/tokens"
+              href="/space?view=account&tab=tokens"
               className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-semibold text-white hover:bg-white/15"
             >
               <Wallet size={12} /> Adicionar créditos

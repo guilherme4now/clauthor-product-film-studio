@@ -87,9 +87,11 @@ export async function handler(req: Request): Promise<Response> {
       return Response.json({ received: true }, { status: 200 });
     }
     if (eventType === "subscription_authorized_payment" && /^\d+$/.test(paymentId)) {
-      const { ok, status, json } = await store.mpFetch<{ preapproval_id?: string }>(mpToken, `authorized_payments/${paymentId}`);
+      const { ok, status, json } = await store.mpFetch<{ preapproval_id?: string; status?: string }>(mpToken, `authorized_payments/${paymentId}`);
       if (!ok) return Response.json({ error: "retry" }, { status: status === 404 ? 500 : 502 });
-      if (json.preapproval_id) await store.syncMpStoreSubscription(json.preapproval_id);
+      if (json.preapproval_id && (!json.status || json.status === "processed" || json.status === "approved" || json.status === "authorized")) {
+        await store.syncMpStoreSubscription(json.preapproval_id, undefined, paymentId);
+      }
       return Response.json({ received: true }, { status: 200 });
     }
     if ((!eventType || eventType === "payment") && /^\d+$/.test(paymentId)) {
@@ -143,6 +145,11 @@ export async function handler(req: Request): Promise<Response> {
       : payment.payment_type_id === "credit_card"
         ? `Cartão (${(payment.payment_method_id || "crédito").toUpperCase()})`
         : payment.payment_method_id || "Mercado Pago";
+  const parsedPostsCount = Number(payment.metadata?.posts_count);
+  const photoCount =
+    Number.isFinite(parsedPostsCount) && parsedPostsCount >= 1
+      ? Math.round(parsedPostsCount)
+      : SINGLE_ALBUM_OFFER.postsCount;
 
   const { data: profileInfo } = await admin
     .from("company_profiles")
@@ -163,6 +170,7 @@ export async function handler(req: Request): Promise<Response> {
     userName: payerName,
     userEmail: payment.payer?.email,
     albumId,
+    photoCount,
     amountBrl,
     totalPaidBrl,
     paymentMethod: methodLabel,
@@ -196,9 +204,10 @@ export async function handler(req: Request): Promise<Response> {
     admin,
     userId,
     paymentId,
-    postsCountRaw: payment.metadata?.posts_count,
+    postsCountRaw: photoCount,
     methodLabel,
     installments,
+    amountBrl,
     totalPaidBrl,
     source: "webhook",
     userName: payerName,

@@ -231,10 +231,11 @@ export async function handler(req: Request): Promise<Response> {
       if (!existing) {
         const { data: profile } = await admin
           .from("company_profiles")
-          .select("tokens_limit, credits")
+          .select("tokens_limit, tokens_used, credits")
           .eq("id", userId)
           .single();
-        const nextLimit = Math.max(Number(profile?.tokens_limit ?? 0), planSpec.tokens);
+        const baseTokens = Math.max(Number(profile?.tokens_limit ?? 0), Number(profile?.tokens_used ?? 0));
+        const nextLimit = baseTokens + planSpec.tokens;
         const nextCredits = Number(profile?.credits ?? 0) + planSpec.credits;
         await admin
           .from("company_profiles")
@@ -244,6 +245,7 @@ export async function handler(req: Request): Promise<Response> {
             credits: nextCredits,
             subscription_status: "active",
             payment_provider: "stripe",
+            cycle_started_at: new Date().toISOString(),
             ...(session.customer ? { payment_customer_id: session.customer } : {}),
           })
           .eq("id", userId);
@@ -276,11 +278,13 @@ export async function handler(req: Request): Promise<Response> {
       if (!existing) {
         const { data: profile } = await admin
           .from("company_profiles")
-          .select("tokens_limit")
+          .select("tokens_limit, tokens_used")
           .eq("id", userId)
           .single();
-        const nextLimit = Number(profile?.tokens_limit ?? 0) + tokensToAdd;
-        await admin.from("company_profiles").update({ tokens_limit: nextLimit }).eq("id", userId);
+        const baseTokens = Math.max(Number(profile?.tokens_limit ?? 0), Number(profile?.tokens_used ?? 0));
+        const nextLimit = baseTokens + tokensToAdd;
+        await admin.from("company_profiles").update({ tokens_limit: nextLimit, subscription_status: "active" }).eq("id", userId);
+        invalidateSubscriptionStatusCache(userId);
         await admin.from("subscription_events").insert({
           profile_id: userId,
           actor_id: userId,
@@ -311,10 +315,52 @@ export async function handler(req: Request): Promise<Response> {
         .from("company_profiles")
         .update({ subscription_status: nextStatus })
         .eq("payment_customer_id", customerId)
-        .select("id");
+        .select("id, plan, tokens_limit, tokens_used, credits");
+
       if (Array.isArray(updatedProfiles) && updatedProfiles.length > 0) {
-        for (const row of updatedProfiles as Array<{ id?: string }>) {
-          if (row.id) invalidateSubscriptionStatusCache(row.id);
+        const planLimits: Record<string, { tokens: number; credits: number }> = {
+          essential: { tokens: 1_000_000, credits: 3 },
+          scale: { tokens: 3_000_000, credits: 9 },
+          enterprise: { tokens: 10_000_000, credits: 25 },
+        };
+        const isRecurringRenewal =
+          event.type === "invoice.paid" &&
+          obj.billing_reason === "subscription_cycle" &&
+          typeof obj.id === "string" &&
+          obj.id.length > 0;
+
+        for (const row of updatedProfiles as Array<{
+          id?: string;
+          plan?: string | null;
+          tokens_limit?: number | null;
+          tokens_used?: number | null;
+          credits?: number | null;
+        }>) {
+          if (!row.id) continue;
+          if (isRecurringRenewal) {
+            const invoiceId = String(obj.id);
+            const planSpec = planLimits[String(row.plan ?? "").toLowerCase()];
+            if (planSpec) {
+              const { error: evErr } = await admin.from("subscription_events").insert({
+                profile_id: row.id,
+                actor_id: row.id,
+                event: "stripe_plan_renewal",
+                detail: invoiceId,
+              });
+              if (!evErr) {
+                const baseTokens = Math.max(Number(row.tokens_limit ?? 0), Number(row.tokens_used ?? 0));
+                await admin
+                  .from("company_profiles")
+                  .update({
+                    tokens_limit: baseTokens + planSpec.tokens,
+                    credits: Number(row.credits ?? 0) + planSpec.credits,
+                    cycle_started_at: new Date().toISOString(),
+                  })
+                  .eq("id", row.id);
+              }
+            }
+          }
+          invalidateSubscriptionStatusCache(row.id);
         }
       } else {
         invalidateSubscriptionStatusCache();

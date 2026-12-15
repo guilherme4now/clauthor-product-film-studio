@@ -241,6 +241,32 @@ export const integrationRegistry: IntegrationDef[] = [
       'Ao salvar sua chave aqui no Admin, a busca automática de marcas no INPI Brasil e na WIPO Internacional passa a funcionar em 1 clique para todos os usuários.',
   },
   {
+    id: 'infosimples_inpi',
+    name: 'Infosimples API (INPI / Marcas Brasil)',
+    category: 'ai',
+    description:
+      'Consulta oficial em tempo real no portal do INPI Brasil (busca.inpi.gov.br/pePI) via API JSON da Infosimples, com cache automático de 12h para economizar saldo.',
+    icon: 'shield',
+    docsUrl: 'https://infosimples.com/consultas/inpi-marcas/',
+    fields: [
+      {
+        key: 'api_token',
+        label: 'Token da API Infosimples',
+        type: 'password',
+        required: true,
+        isSecret: true,
+        placeholder: 'Cole seu token gerado na Área do Cliente Infosimples',
+        helpText:
+          'Salvo com segurança no backend (api_keys_config). Também aceita secret INFOSIMPLES_API_TOKEN. Nunca é exposto no navegador.',
+      },
+    ],
+    envVars: ['INFOSIMPLES_API_TOKEN'],
+    edgeFunction: 'brand-launch',
+    implemented: true,
+    notes:
+      'Consulta direta no INPI Brasil (retorna até 100 processos por pesquisa, classe NCL, situação e titular). Quando ativo, tem prioridade automática na busca INPI do módulo Criar Marca (com fallback automático para Signa API se configurada).',
+  },
+  {
     id: 'litellm',
     name: 'LiteLLM Proxy (BerriAI · Gateway SaaS 100+ IAs)',
     category: 'ai',

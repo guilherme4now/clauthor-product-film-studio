@@ -97,14 +97,28 @@ async function processMessage(admin: AnyClient, cfg: EvolutionConfig | null, con
   const parsed = messageText(item.message);
   let text = parsed.text;
   const type = parsed.type;
-  if (parsed.isAudio && !text && key.fromMe !== true) {
-    text = await transcribeAudio(cfg, conn.instance_name, key, parsed.base64, parsed.audioMime);
-  }
 
   let ownerPhone = conn.phone_number;
   if (!ownerPhone && cfg) {
     ownerPhone = await fetchOwnerPhone(cfg, conn.instance_name);
     if (ownerPhone) await admin.from("whatsapp_connections").update({ phone_number: ownerPhone }).eq("instance_name", conn.instance_name);
+  }
+
+  // Decide BEFORE transcribing audio so other people's chats remain private and never burn transcription credits.
+  const preDecision = decideReply(
+    {
+      remoteJid,
+      remoteJidAlt: key.remoteJidAlt ?? null,
+      senderPn: key.senderPn ?? item.senderPn ?? null,
+      fromMe: key.fromMe === true,
+      text: parsed.isAudio && !text ? "(audio)" : text,
+    },
+    { mode: conn.reply_mode ?? "self", ownerPhone, allowedNumbers: conn.allowed_numbers ?? [] },
+  );
+  if (!preDecision.answer) return preDecision.reason;
+
+  if (parsed.isAudio && !text && key.fromMe !== true) {
+    text = await transcribeAudio(cfg, conn.instance_name, key, parsed.base64, parsed.audioMime);
   }
 
   const decision = decideReply(

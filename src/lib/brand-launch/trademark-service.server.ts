@@ -12,6 +12,8 @@
  */
 import { TRADEMARK_DISCLAIMER } from './domain';
 import { parseInpiFile } from './inpi-importer';
+import { loadInfosimplesApiToken } from './infosimples-credentials.server';
+import { queryInfosimplesInpiMarcas } from './infosimples-inpi.server';
 import { inferNiceClassesFromBrief } from './nice-classes';
 import { loadSignaApiKey } from './signa-credentials.server';
 import {
@@ -35,6 +37,16 @@ class TrademarkSearchService {
   };
 
   getDatasetStatus(): InpiDatasetStatus {
+    if (process.env.INFOSIMPLES_API_TOKEN?.trim() || process.env.INFOSIMPLES_TOKEN?.trim()) {
+      return {
+        loaded: true,
+        source: 'INPI Brasil (via Infosimples API · Tempo Real)',
+        baseVersion: 'Consulta oficial ao vivo (pePI INPI)',
+        importedAt: new Date().toISOString(),
+        recordCount: 6_715_767,
+        format: null,
+      };
+    }
     if (process.env.SIGNA_API_KEY?.trim()) {
       return {
         loaded: true,
@@ -58,9 +70,22 @@ class TrademarkSearchService {
     return { ...this.status };
   }
 
-  /** Async status check that also reads SIGNA_API_KEY saved in Admin → APIs (`api_keys_config`). */
+  /** Async status check that also reads Infosimples / Signa tokens saved in Admin → APIs (`api_keys_config`). */
   async getDatasetStatusLive(): Promise<InpiDatasetStatus> {
-    const signaKey = await loadSignaApiKey();
+    const [infosimplesToken, signaKey] = await Promise.all([
+      loadInfosimplesApiToken(),
+      loadSignaApiKey(),
+    ]);
+    if (infosimplesToken) {
+      return {
+        loaded: true,
+        source: 'INPI Brasil (via Infosimples API · Tempo Real)',
+        baseVersion: 'Consulta oficial ao vivo (pePI INPI)',
+        importedAt: new Date().toISOString(),
+        recordCount: 6_715_767,
+        format: null,
+      };
+    }
     if (signaKey) {
       return {
         loaded: true,
@@ -130,7 +155,7 @@ class TrademarkSearchService {
         matches: [],
         classesSearched: classes,
         source: 'INPI Brasil',
-        baseVersion: 'Aguardando ativação da chave SIGNA_API_KEY no servidor',
+        baseVersion: 'Aguardando ativação da API Infosimples INPI ou Signa em Admin → APIs',
         searchedAt: new Date().toISOString(),
         disclaimer: TRADEMARK_DISCLAIMER,
       };
@@ -153,9 +178,10 @@ class TrademarkSearchService {
 
   /**
    * Automatic live INPI Brazil search (zero file upload for the user!):
-   * 1. If `SIGNA_API_KEY` is configured on the server, queries INPI Brazil (`offices=BR`) via Signa API.
-   * 2. Else if `INPI_API_URL` + `INPI_API_KEY` are configured, queries the custom authorized endpoint.
-   * 3. Else falls back to local imported INPI index if present, or honestly reports not configured.
+   * 1. If `INFOSIMPLES_API_TOKEN` is configured (env or Admin → APIs), queries official INPI Brazil live via Infosimples API (12h cached).
+   * 2. Else (or on failover) if `SIGNA_API_KEY` is configured, queries INPI Brazil (`offices=BR`) via Signa API.
+   * 3. Else if `INPI_API_URL` + `INPI_API_KEY` are configured, queries the custom authorized endpoint.
+   * 4. Else falls back to local imported INPI index if present, or honestly reports not configured.
    */
   async analyzeNameLive(
     input: {
@@ -171,7 +197,42 @@ class TrademarkSearchService {
         ? input.niceClasses
         : inferNiceClassesFromBrief(input.briefText);
 
-    const signaKey = await loadSignaApiKey();
+    const [infosimplesToken, signaKey] = await Promise.all([
+      loadInfosimplesApiToken(),
+      loadSignaApiKey(),
+    ]);
+
+    let infosimplesErrMsg: string | null = null;
+    if (infosimplesToken) {
+      const infoRes = await queryInfosimplesInpiMarcas(
+        {
+          token: infosimplesToken,
+          marca: input.query.trim(),
+          niceClasses: classes,
+          pedidosVivos: true,
+          pesquisaTextual: 'radical',
+        },
+        fetchImpl,
+      );
+      if (infoRes.ok) {
+        const report = searchTrademarks({
+          query: input.query,
+          records: infoRes.records,
+          niceClasses: classes,
+          source: 'INPI Brasil (via Infosimples API)',
+          baseVersion: infoRes.cached
+            ? `Consulta oficial INPI · cache 12h (${new Date().toISOString().slice(0, 10)})`
+            : `Consulta oficial INPI ao vivo (${new Date().toISOString().slice(0, 10)})`,
+        });
+        return { nameOptionId: input.nameOptionId, baseLoaded: true, ...report };
+      }
+      infosimplesErrMsg = infoRes.message;
+      console.warn(
+        `[brand-launch:inpi] Infosimples INPI failed for "${input.query}":`,
+        infoRes.message,
+      );
+    }
+
     const customUrl = process.env.INPI_API_URL?.trim();
     const customKey = process.env.INPI_API_KEY?.trim();
     const apiUrl = customUrl && customKey
@@ -183,6 +244,21 @@ class TrademarkSearchService {
     const sourceLabel = customUrl && customKey
       ? 'INPI Brasil (API autorizada)'
       : 'INPI Brasil (via Signa API)';
+
+    if (!apiUrl && infosimplesErrMsg && !this.status.loaded) {
+      return {
+        nameOptionId: input.nameOptionId,
+        query: input.query,
+        baseLoaded: false,
+        risk: null,
+        matches: [],
+        classesSearched: classes,
+        source: 'INPI Brasil (via Infosimples API)',
+        baseVersion: `Indisponível agora (${infosimplesErrMsg.slice(0, 120)} — verifique o token em Admin → APIs)`,
+        searchedAt: new Date().toISOString(),
+        disclaimer: TRADEMARK_DISCLAIMER,
+      };
+    }
 
     if (apiUrl && apiKey) {
       let lastHttpStatus: number | null = null;

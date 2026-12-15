@@ -251,6 +251,8 @@ export async function generateMockupsForRun(
 
   await repo.updateStep(userId, runId, 'mockups', { status: 'processing', startedAt: now(), error: undefined });
   try {
+    const existingMockups = await repo.listMockups(userId, run.projectId);
+    const preservedBoards = existingMockups.filter((m) => Boolean(m.boardId));
     const baseGallery = generateMockupGallery(dna, identity);
     const gallery = process.env.VITEST
       ? baseGallery
@@ -258,7 +260,8 @@ export async function generateMockupsForRun(
           activeLogoUrl: identity.aiLogoShowcaseUrl,
           userId,
         });
-    const saved = await repo.saveMockups(userId, run.projectId, gallery);
+    const combined = [...gallery, ...preservedBoards];
+    const saved = await repo.saveMockups(userId, run.projectId, combined);
     const aiCount = saved.filter((m) => Boolean(m.aiImageUrl)).length;
     await repo.updateStep(userId, runId, 'mockups', {
       status: 'completed',

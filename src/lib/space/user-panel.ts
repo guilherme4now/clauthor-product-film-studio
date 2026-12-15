@@ -136,6 +136,7 @@ export interface RawProfileInput {
   subscription_status?: string | null;
   tokens_limit?: number | null;
   tokens_used?: number | null;
+  tokens_reserved?: number | null;
   credits?: number | null;
 }
 
@@ -235,6 +236,22 @@ function parseTokensFromDetail(detail: string | null | undefined, detailsObj?: R
   return 0;
 }
 
+const WALLET_PURCHASE_ACTIONS = new Set([
+  'mp_pack_credited',
+  'mp_token_purchase',
+  'mp_credit_purchase',
+  'mp_plan_pix',
+  'mp_plan_subscription',
+  'mp_addon_purchase',
+  'mercadopago_pix_album_paid',
+  'tokens_purchased',
+  'credits_added',
+  'stripe_tokens_credited',
+  'stripe_token_purchase',
+  'stripe_plan_upgrade',
+  'stripe_plan_renewal',
+]);
+
 /**
  * Pure financial & wallet aggregator.
  * Enforces owner scoping, ignores pending/rejected payments when crediting balance,
@@ -244,7 +261,8 @@ export function buildUserWalletSummary(input: UserPanelAggregationInput): UserWa
   const { userId, profile } = input;
   const tokensLimit = Math.max(0, Number(profile.tokens_limit ?? 0));
   const tokensUsed = Math.max(0, Number(profile.tokens_used ?? 0));
-  const tokensRemaining = Math.max(0, tokensLimit - tokensUsed);
+  const tokensReserved = Math.max(0, Number(profile.tokens_reserved ?? 0));
+  const tokensRemaining = Math.max(0, tokensLimit - tokensUsed - tokensReserved);
   const videoCreditsAvailable = Math.max(0, Number(profile.credits ?? 0));
 
   const ownAlbums = input.albums.filter((a) => a.ownerUserId === userId);
@@ -352,17 +370,26 @@ export function buildUserWalletSummary(input: UserPanelAggregationInput): UserWa
         status: 'confirmed',
         referenceId: refId,
       });
-    } else if (
-      log.action === 'mp_pack_credited' ||
-      log.action === 'tokens_purchased' ||
-      log.action === 'credits_added' ||
-      log.action === 'stripe_tokens_credited'
-    ) {
+    } else if (WALLET_PURCHASE_ACTIONS.has(log.action)) {
       const amountBrl = Number(details.amountBrl ?? details.priceBrl ?? 0);
       const tokens = parseTokensFromDetail(undefined, details);
-      const photoQty = tokens > 0 ? Math.max(1, Math.round(tokens / TOKENS_PER_ALBUM_PHOTO)) : Number(details.credits ?? 0);
-      const dedupeKey = `pay_${refId}`;
-      if (!txMap.has(dedupeKey)) {
+      const photosFromMeta = Number(details.photosGranted ?? 0);
+      const photoQty =
+        photosFromMeta > 0
+          ? Math.round(photosFromMeta)
+          : tokens > 0
+            ? Math.max(1, Math.round(tokens / TOKENS_PER_ALBUM_PHOTO))
+            : Number(details.credits ?? 0);
+      const normalizedRef = refId.replace(/^mp:/, '');
+      const dedupeKey = `pay_${normalizedRef}`;
+      const existingPay = txMap.get(dedupeKey);
+      if (existingPay) {
+        // Hydrate photo credits onto matching ledger record if it lacked photoCount
+        if (existingPay.status === 'confirmed' && existingPay.creditsDelta === 0 && photoQty > 0) {
+          existingPay.creditsDelta = photoQty;
+          existingPay.unit = log.action === 'mp_credit_purchase' || (log.action === 'credits_added' && tokens === 0) ? 'video_credits' : 'photo_credits';
+        }
+      } else {
         if (amountBrl > 0) totalPurchasedBrl += amountBrl;
         txMap.set(dedupeKey, {
           id: dedupeKey,
@@ -376,30 +403,39 @@ export function buildUserWalletSummary(input: UserPanelAggregationInput): UserWa
           amountBrl: amountBrl > 0 ? amountBrl : undefined,
           creditsDelta: photoQty,
           tokensDelta: tokens > 0 ? tokens : undefined,
-          unit: log.action === 'credits_added' && tokens === 0 ? 'video_credits' : 'photo_credits',
+          unit: log.action === 'mp_credit_purchase' || (log.action === 'credits_added' && tokens === 0) ? 'video_credits' : 'photo_credits',
           status: 'confirmed',
-          referenceId: refId,
+          referenceId: normalizedRef,
         });
       }
     }
   }
 
   for (const ev of ownSubEvents) {
+    const cleanRef = (ev.detail ?? ev.id).replace(/^mp:/, '');
+    if (txMap.has(`pay_${cleanRef}`)) continue;
     const dedupeKey = `sub_${ev.event}_${ev.detail ?? ev.id}`;
     if (txMap.has(dedupeKey)) continue;
-    const isMpPayment = ev.event.startsWith('mp_pack_') || ev.event.startsWith('stripe_');
-    if (!isMpPayment && ev.event !== 'credits_grant' && ev.event !== 'tokens_grant') continue;
+    const isPurchaseEv =
+      ev.event.startsWith('mp_') ||
+      ev.event.startsWith('mercadopago_') ||
+      ev.event.startsWith('stripe_') ||
+      ev.event === 'credits_grant' ||
+      ev.event === 'tokens_grant' ||
+      ev.event === 'admin_token_grant';
+    if (!isPurchaseEv) continue;
     const tokens = parseTokensFromDetail(ev.detail);
     const photos = tokens > 0 ? Math.max(1, Math.round(tokens / TOKENS_PER_ALBUM_PHOTO)) : 0;
+    const isVideoEv = ev.event.includes('credit_purchase') || ev.event.includes('video_credits');
     txMap.set(dedupeKey, {
       id: dedupeKey,
       date: ev.created_at,
       type: 'purchase',
-      title: 'Crédito de pacote / assinatura',
+      title: isVideoEv ? 'Créditos de vídeo adicionados' : 'Crédito de pacote / assinatura',
       description: ev.detail ? `Ref: ${ev.detail}` : ev.event,
       creditsDelta: photos,
       tokensDelta: tokens > 0 ? tokens : undefined,
-      unit: 'photo_credits',
+      unit: isVideoEv ? 'video_credits' : 'photo_credits',
       status: 'confirmed',
       referenceId: ev.detail ?? ev.id,
     });

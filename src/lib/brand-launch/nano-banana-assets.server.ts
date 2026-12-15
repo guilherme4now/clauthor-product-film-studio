@@ -7,7 +7,9 @@
  * to `pushAdminNotification`.
  */
 import { generateImageWithFailover, type ImageAspectRatio } from '@/lib/ai/ai-failover.server';
+import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
+import { TOKENS_PER_ALBUM_PHOTO } from '@/lib/billing/pricing-catalog';
 import { persistBrandAssetImage } from './asset-storage.server';
 import type { BrandDNA } from './brand-dna';
 import type { BrandMockup, MockupKind } from './mockups';
@@ -53,9 +55,11 @@ async function logBrandStudioGeneration(entry: {
     if (entry.ok && entry.userId) {
       await admin.from('audit_logs').insert({
         user_id: entry.userId,
-        action: 'brand_studio_asset_generated',
-        details: {
-          feature: entry.feature,
+        event_type: 'studio_photo_generated',
+        metadata: {
+          source: 'brand_studio',
+          sceneTitle: entry.feature,
+          tokensUsed: TOKENS_PER_ALBUM_PHOTO,
           provider: entry.provider ?? 'google_gemini_direct',
           model: entry.model ?? 'nano-banana',
         },
@@ -84,34 +88,54 @@ async function callNanoBananaStudio(input: {
   feature: string;
   userId?: string;
 }) {
-  const res = await generateImageWithFailover({
-    prompt: input.prompt,
-    aspectRatio: input.aspectRatio,
-    referenceImageDataUrls: input.referenceImageDataUrls,
-    referenceImageLabels: input.referenceImageLabels,
-    strictGoogleNanoBanana: true,
-  });
-
-  if (res.ok) {
-    console.info(`[brand-studio:nano-banana] ${input.feature} → provider=${res.provider} model=${res.model}`);
-    void logBrandStudioGeneration({
-      userId: input.userId,
-      feature: input.feature,
-      provider: res.provider,
-      model: res.model,
-      ok: true,
-    });
-  } else {
-    console.warn(`[brand-studio:nano-banana] ${input.feature} FAILED [${res.code}]: ${res.error}`);
-    void logBrandStudioGeneration({
-      userId: input.userId,
-      feature: input.feature,
-      ok: false,
-      error: res.error,
-      errorCode: res.code,
-    });
+  const quota = input.userId ? await acquireAiQuota(input.userId, 'editorial_visual') : null;
+  if (quota && !quota.ok) {
+    return {
+      ok: false as const,
+      code: quota.code === 'rate_limited' ? ('rate_limited' as const) : ('payment_required' as const),
+      error: quota.message,
+    };
   }
-  return res;
+
+  let settled = false;
+  try {
+    const res = await generateImageWithFailover({
+      prompt: input.prompt,
+      aspectRatio: input.aspectRatio,
+      referenceImageDataUrls: input.referenceImageDataUrls,
+      referenceImageLabels: input.referenceImageLabels,
+      strictGoogleNanoBanana: true,
+    });
+
+    if (res.ok) {
+      if (quota?.ok) {
+        settled = true;
+        await settleAiQuota(quota.reservation);
+      }
+      console.info(`[brand-studio:nano-banana] ${input.feature} → provider=${res.provider} model=${res.model}`);
+      void logBrandStudioGeneration({
+        userId: input.userId,
+        feature: input.feature,
+        provider: res.provider,
+        model: res.model,
+        ok: true,
+      });
+    } else {
+      console.warn(`[brand-studio:nano-banana] ${input.feature} FAILED [${res.code}]: ${res.error}`);
+      void logBrandStudioGeneration({
+        userId: input.userId,
+        feature: input.feature,
+        ok: false,
+        error: res.error,
+        errorCode: res.code,
+      });
+    }
+    return res;
+  } finally {
+    if (quota?.ok && !settled) {
+      await releaseAiQuota(quota.reservation);
+    }
+  }
 }
 
 export type NanoBananaRenderResult = {
@@ -456,6 +480,150 @@ export async function enhanceMockupsWithNanoBanana(
 
   if (byId.size === 0) return mockups;
   return mockups.map((m) => (byId.has(m.id) ? { ...m, aiImageUrl: byId.get(m.id) } : m));
+}
+
+const boardTemplateCache = new Map<string, string>();
+
+async function resolveBoardTemplateAsDataUrl(
+  templateSrc: string,
+  originUrl?: string,
+): Promise<string | undefined> {
+  const cached = boardTemplateCache.get(templateSrc);
+  if (cached) return cached;
+
+  // 1. Try local filesystem first (Node / dev / SSR with public/ folder)
+  if (templateSrc.startsWith('/brand-mockups/') && !templateSrc.includes('..')) {
+    try {
+      const [{ readFile }, { join }] = await Promise.all([
+        import('node:fs/promises'),
+        import('node:path'),
+      ]);
+      const diskPath = join(process.cwd(), 'public', templateSrc.replace(/^\/+/, ''));
+      const buf = await readFile(diskPath);
+      const mime = templateSrc.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      const dataUrl = `data:${mime};base64,${buf.toString('base64')}`;
+      boardTemplateCache.set(templateSrc, dataUrl);
+      return dataUrl;
+    } catch {
+      // Fall through to HTTP origin fetch (Cloudflare Workers / edge runtime)
+    }
+  }
+
+  // 2. Fetch from app origin (trusted static public asset)
+  const candidates: string[] = [];
+  if (originUrl && /^https?:\/\//i.test(originUrl)) {
+    candidates.push(`${originUrl.replace(/\/+$/, '')}${templateSrc.startsWith('/') ? '' : '/'}${templateSrc}`);
+  }
+  candidates.push(`https://clauthor.com${templateSrc.startsWith('/') ? '' : '/'}${templateSrc}`);
+
+  for (const url of candidates) {
+    const dataUrl = await resolveImageAsDataUrl(url);
+    if (dataUrl) {
+      boardTemplateCache.set(templateSrc, dataUrl);
+      return dataUrl;
+    }
+  }
+  return undefined;
+}
+
+function brandSlug(name: string): string {
+  return (
+    name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '') || 'suamarca'
+  );
+}
+
+/**
+ * Takes one of the 9 official attached Agency Mockup Boards (`public/brand-mockups/board-01.jpg`..`board-09.jpg`)
+ * and uses Nano Banana image-to-image to COMPLETELY REPLACE the placeholder "CLAUTHOR" brand, "C•" icon,
+ * slogans, emails, domains, and colors across EVERY item in the board with the customer's chosen brand.
+ */
+export async function applyBrandToMockupBoardWithNanoBanana(
+  dna: BrandDNA,
+  opts: {
+    board: import('./mockup-boards').BrandMockupBoardSpec;
+    activeLogoUrl?: string;
+    originUrl?: string;
+    userId?: string;
+  },
+): Promise<NanoBananaRenderResult> {
+  const [templateDataUrl, logoDataUrl] = await Promise.all([
+    resolveBoardTemplateAsDataUrl(opts.board.templateSrc, opts.originUrl),
+    resolveImageAsDataUrl(opts.activeLogoUrl),
+  ]);
+
+  if (!templateDataUrl) {
+    return {
+      error: `Não foi possível carregar o template ${opts.board.title}. Tente novamente.`,
+    };
+  }
+
+  const slug = brandSlug(dna.name);
+  const slogan = (dna.slogan || dna.positioning || dna.category).trim();
+  const primaryHex = dna.colorPalette[0]?.hex || '#111114';
+  const secondaryHex = dna.colorPalette[1]?.hex || '#F4F4F5';
+  const accentHex = dna.colorPalette[2]?.hex || '#E5484D';
+  const hexSummary = dna.colorPalette.slice(0, 4).map((c) => `${c.name} ${c.hex}`).join(', ');
+
+  const refs: string[] = [];
+  const labels: string[] = [];
+  if (logoDataUrl) {
+    refs.push(logoDataUrl);
+    labels.push(
+      `=== IMAGE 1 (OFFICIAL CUSTOMER BRAND LOGO FOR "${dna.name}"): COPY THIS EXACT SYMBOL & WORDMARK FAITHFULLY ONTO EVERY MOCKUP OBJECT ===`,
+    );
+    refs.push(templateDataUrl);
+    labels.push(
+      `=== IMAGE 2 (AGENCY MOCKUP BOARD LAYOUT TEMPLATE): PRESERVE THIS EXACT MULTI-PANEL COMPOSITION, PHOTOGRAPHY, LIGHTING & MATERIALS — COMPLETELY ERASE "CLAUTHOR" AND ITS "C•" LOGO AND REPLACE WITH IMAGE 1'S BRAND "${dna.name}" ===`,
+    );
+  } else {
+    refs.push(templateDataUrl);
+    labels.push(
+      `=== IMAGE 1 (AGENCY MOCKUP BOARD LAYOUT TEMPLATE): PRESERVE THIS EXACT MULTI-PANEL COMPOSITION, PHOTOGRAPHY, LIGHTING & MATERIALS — COMPLETELY ERASE "CLAUTHOR" AND ITS "C•" LOGO AND REPLACE WITH "${dna.name}" ===`,
+    );
+  }
+
+  const prompt = [
+    `WORLD-CLASS BRAND IDENTITY REBRANDING & MOCKUP BOARD REPLACEMENT FOR "${dna.name}" (${dna.category}).`,
+    `LAYOUT & PHOTOGRAPHY LOCK: Preserve the EXACT multi-panel grid composition, objects, camera angles, tactile materials (cotton embroidery, blind deboss, metallic foil stamping, kraft paper, matte ceramic, brushed aluminum, glass, stone), studio lighting, reflections, and contact shadows from the Mockup Board Template (${opts.board.layoutNotes}).`,
+    `COMPLETE PLACEHOLDER ERASURE (ZERO LEFTOVERS): COMPLETELY ERASE every single occurrence of the placeholder word "CLAUTHOR", the placeholder "C" with red dot emblem, and ALL placeholder taglines/contacts ("STAY REAL. LOOK SHARP.", "QUALITY INSIDE. CONFIDENCE OUTSIDE.", "BUILT DIFFERENT. MADE TO LAST.", "Soluções Inteligentes. Negócios Mais Fortes.", "SUA MARCA • SUA ESTRATÉGIA • SEUS RESULTADOS", "SUA FRASE OU SLOGAN AQUI", "hello@clauthor.com", "www.clauthor.com", "clauthor.com.br", "contato@seulogo.com"). ZERO trace of "CLAUTHOR" or the old "C•" icon may remain anywhere in the image.`,
+    logoDataUrl
+      ? `BRAND REPLACEMENT (FROM IMAGE 1): Apply the EXACT logo mark and typography of "${dna.name}" from Image 1 onto EVERY panel, cap, bag, hoodie, t-shirt, notebook, pen, bottle, mug, smartwatch screen, smartphone screen, laptop screen, storefront sign, hangtag, packaging box, business card, repeat pattern, and billboard in the template.`
+      : `BRAND REPLACEMENT: Design a cohesive bespoke emblem + crisp typography spelling strictly "${dna.name}" (${dna.logoDirection || dna.visualDirection || dna.category}) and apply it consistently across EVERY object, sign, screen, pattern, and print piece in the template.`,
+    `COPY & COLOR HARMONIZATION: Replace slogans/taglines with "${slogan}" (short and legible in Portuguese). Update business card / website / footer contact text to "contato@${slug}.com.br" and "www.${slug}.com.br". Re-harmonize the product colors, backgrounds, watch straps, bags, apparel, packaging, and color palette swatches (including any visible HEX code labels) to the customer's official palette: ${hexSummary} (primary ${primaryHex}, secondary ${secondaryHex}, accent ${accentHex}).`,
+    `STRICT SPELLING & REALISM: Spell "${dna.name}" 100% accurately everywhere with zero gibberish characters. Maintain realistic fabric warp, embroidery stitching, debossing depth, specular reflections, and 8K Behance agency presentation quality. ${STUDIO_CRAFT_SUFFIX}`,
+  ].join('\n\n');
+
+  try {
+    const res = await callNanoBananaStudio({
+      prompt,
+      aspectRatio: opts.board.aspectRatio,
+      referenceImageDataUrls: refs,
+      referenceImageLabels: labels,
+      feature: `${opts.board.title} · ${dna.name}`,
+      userId: opts.userId,
+    });
+    if (!res.ok) {
+      return { error: res.error };
+    }
+    const cdnUrl = await persistBrandAssetImage(res.imageDataUrl, {
+      brandName: dna.name,
+      kind: `mockup-${opts.board.id}-${Date.now().toString(36)}`,
+    });
+    return {
+      url: cdnUrl,
+      engine: `Nano Banana · ${res.model}`,
+      model: res.model,
+      provider: res.provider,
+    };
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : 'Erro ao aplicar sua marca na prancha de mockup.',
+    };
+  }
 }
 
 /**

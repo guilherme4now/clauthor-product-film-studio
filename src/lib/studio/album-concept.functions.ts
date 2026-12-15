@@ -16,7 +16,11 @@ export const generateAlbumConcept = createServerFn({ method: 'POST' })
     }
     try {
       const result = await createAlbumConcept(data);
-      await settleAiQuota(quota.reservation, 1200);
+      if ('ok' in result && result.ok === false) {
+        await releaseAiQuota(quota.reservation);
+      } else {
+        await settleAiQuota(quota.reservation, 1200);
+      }
       return result;
     } catch (err) {
       await releaseAiQuota(quota.reservation);

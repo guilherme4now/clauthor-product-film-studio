@@ -33,14 +33,14 @@ vi.mock('@tanstack/react-start', () => ({
     if (desc === 'getStudioCreditsSummary') {
       return async () => ({
         ok: true,
-        summary: {
-          plan: 'essential',
-          isAdmin: false,
-          photosRemaining: mockCreditsRemaining,
-          tokensLimit: 20 * 50_000,
-          tokensUsed: (20 - mockCreditsRemaining) * 50_000,
-          history: [],
-        },
+        plan: 'essential',
+        isAdmin: false,
+        photosRemaining: mockCreditsRemaining,
+        tokensLimit: 20 * 50_000,
+        tokensUsed: (20 - mockCreditsRemaining) * 50_000,
+        tokensRemaining: mockCreditsRemaining * 50_000,
+        videoCredits: 0,
+        history: [],
       });
     }
     if (desc === 'generateBrandPostNanoBanana') {

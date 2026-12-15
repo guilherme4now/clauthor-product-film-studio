@@ -240,6 +240,15 @@ export function ActivityDashboard({
     void loadAll(period, false);
   }, [loadAll, period]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onCreditsUpdated = () => {
+      void loadAll(period, true);
+    };
+    window.addEventListener('clauthor:credits-updated', onCreditsUpdated);
+    return () => window.removeEventListener('clauthor:credits-updated', onCreditsUpdated);
+  }, [loadAll, period]);
+
   const handleOpenCreateAlbum = () => {
     setShowNewAlbumModal(true);
   };
@@ -257,7 +266,7 @@ export function ActivityDashboard({
     if (onBuyCredits) {
       onBuyCredits();
     } else {
-      router.push('/tokens');
+      router.push('/space?view=account&tab=tokens');
     }
   };
 
@@ -270,10 +279,18 @@ export function ActivityDashboard({
       for (const img of album.images) {
         const srcUrl = img.imageUrl || img.sceneSrc;
         const formatted = await renderArtworkInFormat(srcUrl, img.format).catch(() => srcUrl);
+        let bytes: Uint8Array;
+        if (formatted.startsWith('data:')) {
+          bytes = dataUrlToUint8Array(formatted);
+        } else {
+          const resp = await fetch(formatted);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          bytes = new Uint8Array(await resp.arrayBuffer());
+        }
         const slug = img.sceneId.replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
         zipEntries.push({
           filename: `${String(idx).padStart(2, '0')}-${slug}-${img.format}.png`,
-          data: dataUrlToUint8Array(formatted),
+          data: bytes,
         });
         idx++;
       }

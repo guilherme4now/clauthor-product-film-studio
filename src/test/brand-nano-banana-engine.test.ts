@@ -18,6 +18,15 @@ vi.mock('@/lib/backend/clients.server', () => ({
   }),
 }));
 
+vi.mock('@/lib/ai/usage-guard.server', () => ({
+  acquireAiQuota: vi.fn(async () => ({
+    ok: true,
+    reservation: { userId: 'test-user', reservedTokens: 15_000, bypassed: false },
+  })),
+  settleAiQuota: vi.fn(async () => true),
+  releaseAiQuota: vi.fn(async () => true),
+}));
+
 import {
   enhanceMockupsWithNanoBanana,
   generateBrandArtWithNanoBanana,

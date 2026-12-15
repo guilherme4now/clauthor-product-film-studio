@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Bot, Check, Clapperboard, Film, ImageIcon, Pause, Play, RotateCcw, Sparkles, Wand2 } from 'lucide-react';
 import {
@@ -143,18 +143,42 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
   const [genError, setGenError] = useState<string | null>(null);
   const [genRun, setGenRun] = useState(0);
 
+  const scenesRef = useRef<SceneState[]>(scenes);
+  scenesRef.current = scenes;
+
   useEffect(() => {
     if (!productFile) return;
     let cancelled = false;
     setGenError(null);
-    setScenes(baseImages.map(() => ({ status: 'pending' })));
+    const prevScenes = scenesRef.current;
+    const isRetryRun = genRun > 0 && prevScenes.length === baseImages.length;
+    const indicesToRun: number[] = [];
+    const initialScenes: SceneState[] = baseImages.map((_, i) => {
+      if (isRetryRun && prevScenes[i]?.status === 'done' && prevScenes[i]?.src) {
+        return prevScenes[i];
+      }
+      indicesToRun.push(i);
+      return { status: 'pending' };
+    });
+    setScenes(initialScenes);
+    if (indicesToRun.length === 0) return;
+
     (async () => {
       let dataUrl: string;
-      try { dataUrl = await productToDataUrl(productFile); } catch { setGenError('Não consegui ler a foto do produto.'); return; }
+      try {
+        dataUrl = await productToDataUrl(productFile);
+      } catch {
+        setScenes((p) => p.map((s) => (s.status === 'pending' ? { status: 'error' } : s)));
+        setGenError('Não consegui ler a foto do produto.');
+        return;
+      }
       const count = baseImages.length;
       let stoppedForQuota = false;
       const runOne = async (i: number) => {
-        if (stoppedForQuota) return;
+        if (stoppedForQuota) {
+          setScenes((p) => p.map((s, j) => (j === i && s.status === 'pending' ? { status: 'error' } : s)));
+          return;
+        }
         try {
           const res = await generateAlbumImage({ data: {
             productImage: dataUrl, sceneIndex: i, sceneCount: count,
@@ -164,6 +188,7 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
           if (cancelled) return;
           if (res.ok) {
             setScenes((p) => p.map((s, j) => (j === i ? { status: 'done', src: res.image } : s)));
+            window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
             try {
               const { saveCreativeItem } = await import('@/lib/brand-kit-store');
               saveCreativeItem({
@@ -188,9 +213,18 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
           setGenError('Entre na sua conta para criar as fotos com o seu produto.');
         }
       };
-      for (let i = 0; i < count; i += 2) {
-        if (cancelled || stoppedForQuota) return;
-        await Promise.all([runOne(i), i + 1 < count ? runOne(i + 1) : Promise.resolve()]);
+      for (let idx = 0; idx < indicesToRun.length; idx += 2) {
+        if (cancelled) return;
+        if (stoppedForQuota) {
+          setScenes((p) => p.map((s) => (s.status === 'pending' ? { status: 'error' } : s)));
+          return;
+        }
+        const first = indicesToRun[idx];
+        const second = idx + 1 < indicesToRun.length ? indicesToRun[idx + 1] : null;
+        await Promise.all([runOne(first), second !== null ? runOne(second) : Promise.resolve()]);
+      }
+      if (!cancelled && stoppedForQuota) {
+        setScenes((p) => p.map((s) => (s.status === 'pending' ? { status: 'error' } : s)));
       }
     })();
     return () => { cancelled = true; };

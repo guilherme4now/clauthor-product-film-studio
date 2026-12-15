@@ -78,6 +78,10 @@ export type BrandMockup = {
   height: number;
   svg: string;
   aiImageUrl?: string;
+  /** Optional ID of one of the 9 official agency Mockup Board templates ('board-01'..'board-09'). */
+  boardId?: string;
+  /** Optional static template URL used to generate this board ('/brand-mockups/board-01.jpg'). */
+  templateImageUrl?: string;
   variant: number;
   inKit: boolean;
   generatedAt: string;

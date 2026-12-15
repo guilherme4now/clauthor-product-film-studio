@@ -936,6 +936,7 @@ export function CreativePostStudio({
       });
       setSlides(nextSlides);
       setActiveSlideIdx(0);
+      window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
       studioShellRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
       if (alsoGeneratePhotos && nextSlides.length > 0) {
@@ -966,6 +967,7 @@ export function CreativePostStudio({
         });
         if (res.ok) {
           setSlides((prev) => prev.map((item, idx) => (idx === i ? { ...item, imageUrl: res.image } : item)));
+          window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
         } else {
           setAiError(res.error);
           break;
@@ -1009,6 +1011,7 @@ export function CreativePostStudio({
       } else {
         setQuotePhotoUrl(res.image);
       }
+      window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
     } catch {
       setAiError('Não foi possível gerar a fotografia editorial agora.');
     } finally {

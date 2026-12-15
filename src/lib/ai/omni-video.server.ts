@@ -113,11 +113,18 @@ export async function submitOmniFirstVideo(
     | { model: "google/veo-3.1-fast"; resolution: "1080p"; durationSeconds: 8 }
     | { model: "google/veo-3.1-fast"; resolution: "720p"; durationSeconds: 6 }
     | { model: "google/veo-3.1-lite"; resolution: "720p"; durationSeconds: 6 }
-  > = [
-    { model: "google/veo-3.1-fast", resolution: "1080p", durationSeconds: 8 },
-    { model: "google/veo-3.1-fast", resolution: "720p", durationSeconds: 6 },
-    { model: "google/veo-3.1-lite", resolution: "720p", durationSeconds: 6 },
-  ];
+  > =
+    durationSec <= 6
+      ? [
+          { model: "google/veo-3.1-fast", resolution: "720p", durationSeconds: 6 },
+          { model: "google/veo-3.1-lite", resolution: "720p", durationSeconds: 6 },
+          { model: "google/veo-3.1-fast", resolution: "1080p", durationSeconds: 8 },
+        ]
+      : [
+          { model: "google/veo-3.1-fast", resolution: "1080p", durationSeconds: 8 },
+          { model: "google/veo-3.1-fast", resolution: "720p", durationSeconds: 6 },
+          { model: "google/veo-3.1-lite", resolution: "720p", durationSeconds: 6 },
+        ];
 
   for (const attempt of veoAttempts) {
     try {

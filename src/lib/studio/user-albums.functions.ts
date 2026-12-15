@@ -30,6 +30,7 @@ const saveUserAlbumSchema = z.object({
         sceneId: z.string().min(1).max(160),
         sceneTitle: z.string().min(1).max(200),
         sceneSrc: z.string().min(1).max(2000),
+        sceneStoragePath: z.string().max(400).optional(),
         seasonTag: z.string().max(120).default('Estúdio'),
         category: categoryEnum,
         format: formatEnum,

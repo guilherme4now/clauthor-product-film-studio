@@ -333,6 +333,25 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
       };
     }
 
+    let dbRowId: string | null = null;
+    try {
+      const admin = createServiceClient();
+      const { data: inserted } = await admin
+        .from('video_generations')
+        .insert({
+          user_id: context.userId,
+          provider_operation: jobId,
+          duration_seconds: 6,
+          credits_cost: creditsCharged,
+          status: 'processing',
+        })
+        .select('id')
+        .maybeSingle();
+      dbRowId = inserted?.id ?? null;
+    } catch {
+      // non-blocking persistence fallback
+    }
+
     activeJobs.set(jobId, {
       userId: context.userId,
       creditsCharged,
@@ -345,6 +364,7 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
       jobId,
       creditsCharged,
       creditsRemaining,
+      videoGenerationId: dbRowId,
     };
   });
 
@@ -352,11 +372,78 @@ const pollSchema = z.object({
   jobId: z.string().min(4).max(400),
 });
 
+async function markDbVideoFailedAndCheckRefund(
+  userId: string,
+  jobId: string,
+  errorMessage: string,
+): Promise<boolean> {
+  try {
+    const admin = createServiceClient();
+    const { data: updated } = await admin
+      .from('video_generations')
+      .update({
+        status: 'failed',
+        error_message: errorMessage.slice(0, 400),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('provider_operation', jobId)
+      .eq('user_id', userId)
+      .eq('status', 'processing')
+      .select('id');
+    return Array.isArray(updated) && updated.length > 0;
+  } catch {
+    return true;
+  }
+}
+
 export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => pollSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const record = activeJobs.get(data.jobId);
+    let record = activeJobs.get(data.jobId);
+    if (!record || record.userId !== context.userId) {
+      // Recover durable job metadata from video_generations across serverless instances / restarts
+      try {
+        const admin = createServiceClient();
+        const { data: dbRow } = await admin
+          .from('video_generations')
+          .select('id, user_id, credits_cost, status, video_url, error_message, created_at')
+          .eq('provider_operation', data.jobId)
+          .eq('user_id', context.userId)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (dbRow) {
+          if (dbRow.status === 'completed' && dbRow.video_url) {
+            return {
+              ok: true as const,
+              status: 'completed' as const,
+              videoUrl: dbRow.video_url,
+            };
+          }
+          if (dbRow.status === 'failed') {
+            return {
+              ok: false as const,
+              status: 'failed' as const,
+              message:
+                dbRow.error_message ||
+                'A animação de vídeo falhou. Caso créditos tenham sido debitados, o estorno já foi processado.',
+            };
+          }
+          record = {
+            userId: dbRow.user_id,
+            creditsCharged: Number(dbRow.credits_cost ?? 0),
+            refunded: false,
+            createdAt: dbRow.created_at ? Date.parse(dbRow.created_at) : Date.now(),
+          };
+          activeJobs.set(data.jobId, record);
+        }
+      } catch {
+        // fall through to not-found below
+      }
+    }
+
     if (!record || record.userId !== context.userId) {
       return {
         ok: false as const,
@@ -396,7 +483,12 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
       }
 
       if (status === 'failed') {
-        if (record.creditsCharged > 0 && !record.refunded) {
+        const canRefund = await markDbVideoFailedAndCheckRefund(
+          record.userId,
+          data.jobId,
+          errorMessage,
+        );
+        if (record.creditsCharged > 0 && !record.refunded && canRefund) {
           record.refunded = true;
           await refundVideoCredits(record.userId, record.creditsCharged, errorMessage);
         }
@@ -427,17 +519,36 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
         .from('influencer-videos')
         .upload(storagePath, bytes, { contentType: 'video/mp4', upsert: true });
 
+      let finalVideoUrl: string | null = null;
       if (!uploadErr) {
         const { data: signed } = await admin.storage
           .from('influencer-videos')
           .createSignedUrl(storagePath, 3600);
         if (signed?.signedUrl) {
-          return {
-            ok: true as const,
-            status: 'completed' as const,
-            videoUrl: signed.signedUrl,
-          };
+          finalVideoUrl = signed.signedUrl;
         }
+      }
+
+      try {
+        await admin
+          .from('video_generations')
+          .update({
+            status: 'completed',
+            video_url: finalVideoUrl ?? storagePath,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('provider_operation', data.jobId)
+          .eq('user_id', context.userId);
+      } catch {
+        // non-blocking KPI update
+      }
+
+      if (finalVideoUrl) {
+        return {
+          ok: true as const,
+          status: 'completed' as const,
+          videoUrl: finalVideoUrl,
+        };
       }
 
       // Fallback to inline base64 data URL if storage bucket upload fails
@@ -449,7 +560,12 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao consultar animação de vídeo.';
-      if (record.creditsCharged > 0 && !record.refunded) {
+      const canRefund = await markDbVideoFailedAndCheckRefund(
+        record.userId,
+        data.jobId,
+        msg,
+      );
+      if (record.creditsCharged > 0 && !record.refunded && canRefund) {
         record.refunded = true;
         await refundVideoCredits(record.userId, record.creditsCharged, msg);
       }

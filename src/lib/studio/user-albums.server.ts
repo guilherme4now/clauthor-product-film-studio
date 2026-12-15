@@ -77,12 +77,19 @@ async function hydrateAlbumUrls(album: UserAlbumRecord, storage: StorageProvider
       : Promise.resolve(null),
     Promise.all(
       album.images.map(async (img) => {
-        const signed = img.storagePath
-          ? await storage.createSignedUrl(img.storagePath, SIGNED_URL_TTL_SECONDS).catch(() => null)
-          : null;
+        const [signed, signedScene] = await Promise.all([
+          img.storagePath
+            ? storage.createSignedUrl(img.storagePath, SIGNED_URL_TTL_SECONDS).catch(() => null)
+            : Promise.resolve(null),
+          img.sceneStoragePath
+            ? storage.createSignedUrl(img.sceneStoragePath, SIGNED_URL_TTL_SECONDS).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        const sceneSrc = signedScene ?? img.sceneSrc;
         return {
           ...img,
-          imageUrl: signed ?? img.imageUrl ?? img.sceneSrc,
+          sceneSrc,
+          imageUrl: signed ?? img.imageUrl ?? sceneSrc,
         };
       }),
     ),
@@ -94,6 +101,17 @@ async function hydrateAlbumUrls(album: UserAlbumRecord, storage: StorageProvider
     referenceUrl: referenceUrl ?? album.referenceUrl,
     images: hydratedImages,
   };
+}
+
+function filterUnreferencedStoragePaths(
+  candidatePaths: string[],
+  remainingAlbums: UserAlbumRecord[],
+): string[] {
+  if (candidatePaths.length === 0) return [];
+  const stillReferenced = new Set(
+    remainingAlbums.flatMap((album) => collectAlbumStoragePaths(album)),
+  );
+  return candidatePaths.filter((path) => path && !stillReferenced.has(path));
 }
 
 export interface SaveUserAlbumInput {
@@ -112,6 +130,7 @@ export interface SaveUserAlbumInput {
     sceneId: string;
     sceneTitle: string;
     sceneSrc: string;
+    sceneStoragePath?: string;
     seasonTag: string;
     category: 'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet';
     format: StudioOutputFormat;
@@ -134,7 +153,10 @@ export async function listUserAlbumsServer(
   const { active, expired } = partitionExpiredAlbums(idx.albums, nowMs);
 
   if (expired.length > 0) {
-    const expiredPaths = expired.flatMap((a) => collectAlbumStoragePaths(a));
+    const expiredPaths = filterUnreferencedStoragePaths(
+      expired.flatMap((a) => collectAlbumStoragePaths(a)),
+      active,
+    );
     if (expiredPaths.length > 0) {
       await storage.removeFiles(expiredPaths).catch(() => undefined);
     }
@@ -162,7 +184,10 @@ export async function saveUserAlbumServer(
   const idx = await readIndex(userId, storage);
   const { active, expired } = partitionExpiredAlbums(idx.albums, nowMs);
   if (expired.length > 0) {
-    const expiredPaths = expired.flatMap((a) => collectAlbumStoragePaths(a));
+    const expiredPaths = filterUnreferencedStoragePaths(
+      expired.flatMap((a) => collectAlbumStoragePaths(a)),
+      active,
+    );
     if (expiredPaths.length > 0) {
       await storage.removeFiles(expiredPaths).catch(() => undefined);
     }
@@ -184,11 +209,12 @@ export async function saveUserAlbumServer(
   // Upload any newly generated data URLs to Supabase Storage
   const storedImages: StoredUserAlbumImage[] = [];
   for (const img of input.images) {
-    let storagePath = img.storagePath || existing?.images.find((e) => e.id === img.id)?.storagePath || '';
-    if (!storagePath && img.imageUrl.startsWith('data:image/')) {
+    const existingImg = existing?.images.find((e) => e.id === img.id);
+    let storagePath = img.storagePath || existingImg?.storagePath || '';
+    if (img.imageUrl.startsWith('data:image/')) {
       const parsed = parseDataUrl(img.imageUrl);
       if (parsed && parsed.bytes.byteLength <= 10 * 1024 * 1024) {
-        const path = userAlbumImagePath(userId, albumId, img.id, parsed.ext);
+        const path = storagePath || userAlbumImagePath(userId, albumId, img.id, parsed.ext);
         await storage.uploadBinary(path, parsed.bytes, parsed.mime);
         storagePath = path;
       }
@@ -198,6 +224,7 @@ export async function saveUserAlbumServer(
       sceneId: img.sceneId,
       sceneTitle: img.sceneTitle,
       sceneSrc: img.sceneSrc,
+      sceneStoragePath: img.sceneStoragePath || existingImg?.sceneStoragePath,
       seasonTag: img.seasonTag,
       category: img.category,
       format: img.format,
@@ -233,7 +260,8 @@ export async function saveUserAlbumServer(
 }
 
 /**
- * Deletes a single user album and its stored image files.
+ * Deletes a single user album and its stored image files (only removing paths
+ * not shared with any remaining duplicated album).
  * Strictly NEVER modifies user credits or token balances.
  */
 export async function deleteUserAlbumServer(
@@ -248,12 +276,12 @@ export async function deleteUserAlbumServer(
     return { ok: true, deleted: false };
   }
 
-  const paths = collectAlbumStoragePaths(target);
+  const remaining = idx.albums.filter((a) => a.id !== albumId);
+  const paths = filterUnreferencedStoragePaths(collectAlbumStoragePaths(target), remaining);
   if (paths.length > 0) {
     await storage.removeFiles(paths).catch(() => undefined);
   }
 
-  const remaining = idx.albums.filter((a) => a.id !== albumId);
   await writeIndex(userId, remaining, storage);
   return { ok: true, deleted: true };
 }
@@ -276,6 +304,8 @@ export async function getUserAlbumServer(
 
 /**
  * Duplicates an existing user album into a new independent record (never overwrites original).
+ * Shared storage paths are protected by reference counting on delete/expiration, and creditsUsed
+ * is set to 0 on the copy so KPIs never double-count credits spent.
  */
 export async function duplicateUserAlbumServer(
   userId: string,
@@ -296,6 +326,7 @@ export async function duplicateUserAlbumServer(
     id: newId,
     ownerUserId: userId,
     title: copyTitle,
+    creditsUsed: 0,
     images: source.images.map((img) => ({ ...img })),
     createdAt: nowIso,
     updatedAt: nowIso,

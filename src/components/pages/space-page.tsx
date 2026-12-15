@@ -38,7 +38,7 @@ import { buildCustomTeamTemplate, type CustomSquadRow } from '@/lib/custom-squad
 import { needs, getNeedById, FREE_TEXT_EXAMPLE, DISAMBIGUATION_OPTIONS, type NeedConfig } from '@/lib/need-config';
 import { integrations, recentActivity, paymentIntegrations, type Integration } from '@/lib/workspace-data';
 import { cn } from '@/lib/utils';
-import { tokensToWords, tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
+import { formatTokensCompact, tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { AppShell } from '@/components/app-shell';
 import { BriefingWorkspace } from '@/components/space/briefing-workspace';
 import { ChatWorkspace } from '@/components/space/chat-workspace';
@@ -174,7 +174,7 @@ type View =
 type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
 type Profile = {
   full_name: string; company_name: string; company_segment: string; company_size: string;
-  role: 'member' | 'admin'; plan: string; tokens_used: number; tokens_limit: number; credits: number;
+  role: 'member' | 'admin'; plan: string; tokens_used: number; tokens_limit: number; tokens_reserved?: number; credits: number;
 };
 type Run = HistoryRun;
 type TeamStepResult = { agentSlug: string; agentName: string; output: string; tokensUsed: number; status: string };
@@ -350,7 +350,7 @@ function SpaceContent() {
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
   const [buyingCreditPackId, setBuyingCreditPackId] = useState<string | null>(null);
   const [checkoutFeedback, setCheckoutFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [accountInitialTab, setAccountInitialTab] = useState<'overview' | 'tokens'>('overview');
+  const [accountInitialTab, setAccountInitialTab] = useState<'overview' | 'tokens' | 'subscription' | 'billing' | 'usage'>('overview');
   const startTokenCheckout = useServerFn(createTokenCheckoutSession);
   const verifyTokenCheckout = useServerFn(verifyStripeCheckoutAndCredit);
   const startVideoCreditsCheckout = useServerFn(createVideoCreditsCheckoutSession);
@@ -661,6 +661,7 @@ function SpaceContent() {
     const teamParam = searchParams.get('team');
     const albumParam = searchParams.get('album');
     const viewParam = searchParams.get('view');
+    const tabParam = searchParams.get('tab');
     if (teamParam === CHAT_TEAM_AD_ID) {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
@@ -673,6 +674,11 @@ function SpaceContent() {
         normalizedAlbumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio',
       );
       setViewState('studio');
+    } else if (viewParam === 'account') {
+      if (tabParam === 'tokens' || tabParam === 'subscription' || tabParam === 'billing' || tabParam === 'usage' || tabParam === 'overview') {
+        setAccountInitialTab(tabParam);
+      }
+      setViewState('account');
     } else if (viewParam === 'home' && !teamParam && !albumParam) {
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
       setAdTeamActivatedNotice(false);
@@ -686,7 +692,7 @@ function SpaceContent() {
     if (!sessionData.session) { navigate('/login'); return; }
     const userId = sessionData.session.user.id;
     const [profileResult, squadRunsResult, agentRunsResult, teamSettingsResult, subsResult, whatsappResult, accessResult] = await Promise.all([
-      supabase.from('company_profiles').select('full_name, company_name, company_segment, company_size, role, plan, tokens_used, tokens_limit, credits').eq('id', userId).maybeSingle(),
+      supabase.from('company_profiles').select('full_name, company_name, company_segment, company_size, role, plan, tokens_used, tokens_limit, tokens_reserved, credits').eq('id', userId).maybeSingle(),
       supabase.from('squad_runs').select('id, squad_config_id, status, created_at, request_text, final_output, error_message, total_tokens').eq('user_id', userId).order('created_at', { ascending: false }).limit(30),
       supabase.from('agent_runs').select('id, agent_slug, status, created_at, input_preview, output_text, tokens_used').eq('user_id', userId).order('created_at', { ascending: false }).limit(30),
       supabase.from('squad_settings').select('squad_id, is_active'),
@@ -786,8 +792,26 @@ function SpaceContent() {
     if (auth.state !== 'authenticated') return;
     const checkout = searchParams.get('checkout');
     const sessionId = searchParams.get('session_id');
-    if (checkout === 'cancel') {
-      setCheckoutFeedback({ type: 'error', text: 'Compra cancelada. Nenhum valor foi cobrado.' });
+    if (checkout === 'cancel' || checkout === 'failure') {
+      setCheckoutFeedback({ type: 'error', text: 'Compra cancelada ou não concluída. Nenhum valor foi cobrado.' });
+      return;
+    }
+    if (checkout === 'pending') {
+      setCheckoutFeedback({
+        type: 'success',
+        text: 'Pagamento recebido e em processamento. Assim que confirmar, seus créditos aparecem automaticamente.',
+      });
+      void loadWorkspace();
+      return;
+    }
+    if (checkout === 'paid' && checkoutHandledRef.current !== 'mp-paid') {
+      checkoutHandledRef.current = 'mp-paid';
+      setCheckoutFeedback({
+        type: 'success',
+        text: 'Pagamento confirmado! Seus créditos foram liberados e o painel está atualizado.',
+      });
+      void loadWorkspace();
+      window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
       return;
     }
     if (checkout === 'plan_success' && sessionId && checkoutHandledRef.current !== sessionId) {
@@ -1573,12 +1597,14 @@ function SpaceContent() {
     activity: 'Acompanhamento',
   };
 
-  const studioPhotoCreditsRemaining = Math.floor(
-    Math.max(0, profile.tokens_limit - profile.tokens_used) / 50_000,
+  const studioTokensAvailable = Math.max(
+    0,
+    profile.tokens_limit - profile.tokens_used - (profile.tokens_reserved ?? 0),
   );
+  const studioPhotoCreditsRemaining = Math.floor(studioTokensAvailable / 50_000);
 
   const workspaceChips = (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} data-tour="workspace-chips">
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }} data-tour="workspace-chips">
       <button
         type="button"
         className="ms-credit-chip"
@@ -1590,11 +1616,24 @@ function SpaceContent() {
         title="Ver saldo detalhado e histórico em Minha Conta → Meus Créditos"
       >
         <Coins size={12} strokeWidth={1.7} />
-        <span>MEUS CRÉDITOS: {studioPhotoCreditsRemaining}</span>
+        <span>FOTOS: {studioPhotoCreditsRemaining}</span>
+      </button>
+      <button
+        type="button"
+        className="ms-credit-chip"
+        style={{ cursor: 'pointer' }}
+        onClick={() => {
+          setAccountInitialTab('tokens');
+          setView('account');
+        }}
+        title="Créditos de vídeo (Veo / Álbum Animado / Anúncios). Clique para recarregar."
+      >
+        <Film size={12} strokeWidth={1.7} />
+        <span>VÍDEOS: {profile.credits} cr.</span>
       </button>
       <div className={cn('ms-token-chip', tokenPercent >= 80 && 'is-warning', tokenPercent >= 95 && 'is-critical')} title={TOKEN_TOOLTIP}>
         <Zap size={11} />
-        <span className="ms-token-chip-label">{tokensToWords(profile.tokens_used)}<i>/</i>{tokensToWords(profile.tokens_limit)}</span>
+        <span className="ms-token-chip-label">{formatTokensCompact(profile.tokens_used)}<i>/</i>{formatTokensCompact(profile.tokens_limit)} tokens</span>
         <span className="ms-token-chip-pct">{tokenPercent}%</span>
         <div className="ms-token-chip-bar"><i style={{ width: `${tokenPercent}%` }} /></div>
       </div>
@@ -2768,7 +2807,10 @@ function SpaceContent() {
                 onOpenInfluencer={() => influencerTeam && openTeam(influencerTeam)}
                 onConnectWhatsApp={() => setShowWhatsappConnection(true)}
                 onOpenStudio={() => setView('studio')}
-                onBuyCredits={() => router.push('/tokens')}
+                onBuyCredits={() => {
+                  setAccountInitialTab('tokens');
+                  setView('account');
+                }}
               />
             </Suspense>
           )}
@@ -2827,7 +2869,7 @@ function SpaceContent() {
                   executionId={liveExecutionId}
                   team={activeTeam}
                   tokenPercent={tokenPercent}
-                  tokensRemaining={profile.tokens_limit - profile.tokens_used}
+                  tokensRemaining={Math.max(0, profile.tokens_limit - profile.tokens_used - (profile.tokens_reserved ?? 0))}
                   isExecuting={sending}
                   onCompleted={handleLiveRunCompleted}
                   onCloseDrawer={closeDrawer}

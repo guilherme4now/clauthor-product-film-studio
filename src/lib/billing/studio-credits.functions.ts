@@ -26,8 +26,12 @@ export interface StudioCreditsSummary {
 
 const CREDIT_HISTORY_EVENTS = [
   'mercadopago_pix_album_paid',
+  'stripe_token_purchase',
   'stripe_tokens_pack_paid',
+  'stripe_plan_upgrade',
+  'stripe_plan_renewal',
   'mp_token_purchase',
+  'mp_credit_purchase',
   'mp_plan_pix',
   'mp_plan_subscription',
   'mp_addon_purchase',
@@ -37,8 +41,12 @@ const CREDIT_HISTORY_EVENTS = [
 
 const PURCHASE_EVENTS = new Set<string>([
   'mercadopago_pix_album_paid',
+  'stripe_token_purchase',
   'stripe_tokens_pack_paid',
+  'stripe_plan_upgrade',
+  'stripe_plan_renewal',
   'mp_token_purchase',
+  'mp_credit_purchase',
   'mp_plan_pix',
   'mp_plan_subscription',
   'mp_addon_purchase',
@@ -59,14 +67,14 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
       resolveServerWorkspaceAccess(userId, claimsEmail).catch(() => null),
       admin
         .from('company_profiles')
-        .select('tokens_limit, tokens_used, subscription_status')
+        .select('tokens_limit, tokens_used, tokens_reserved, subscription_status')
         .eq('id', userId)
         .maybeSingle(),
       admin
         .from('audit_logs')
-        .select('id, event, detail, created_at')
-        .eq('profile_id', userId)
-        .in('event', [...CREDIT_HISTORY_EVENTS])
+        .select('id, event_type, metadata, created_at')
+        .eq('user_id', userId)
+        .in('event_type', [...CREDIT_HISTORY_EVENTS])
         .order('created_at', { ascending: false })
         .limit(50),
     ]);
@@ -74,27 +82,40 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     const isAdmin = Boolean(access?.isAdmin);
     const tokensLimit = Math.max(0, Number(profileRes.data?.tokens_limit ?? 0));
     const tokensUsed = Math.max(0, Number(profileRes.data?.tokens_used ?? 0));
-    const remainingTokens = Math.max(0, tokensLimit - tokensUsed);
+    const tokensReserved = Math.max(0, Number(profileRes.data?.tokens_reserved ?? 0));
+    const remainingTokens = Math.max(0, tokensLimit - tokensUsed - tokensReserved);
     const photosRemaining = Math.floor(remainingTokens / TOKENS_PER_ALBUM_PHOTO);
     const subscriptionStatus = String(profileRes.data?.subscription_status ?? '').toLowerCase();
 
     const rows = Array.isArray(logsRes.data) ? logsRes.data : [];
     const history: StudioCreditHistoryItem[] = rows.map((row) => {
-      const ev = String((row as { event?: string }).event ?? '');
-      const detail = String((row as { detail?: string }).detail ?? '');
+      const ev = String((row as { event_type?: string }).event_type ?? '');
+      const meta =
+        row && typeof (row as { metadata?: unknown }).metadata === 'object' && (row as { metadata?: unknown }).metadata !== null
+          ? ((row as { metadata: Record<string, unknown> }).metadata)
+          : {};
+      const detail = typeof meta.detail === 'string' ? meta.detail : typeof meta.label === 'string' ? meta.label : '';
       const isPurchase = PURCHASE_EVENTS.has(ev);
       const isRefund = ev === 'studio_photo_refunded';
+      const photosFromMeta = Number(meta.photosGranted ?? 0);
+      const tokensFromMeta = Number(meta.tokensGranted ?? 0);
       const photosMatch = /\+(\d+)\s*fotos?/i.exec(detail);
       const deltaPhotos = isPurchase
-        ? (photosMatch ? Number(photosMatch[1]) : 15)
+        ? (photosFromMeta > 0
+            ? Math.round(photosFromMeta)
+            : tokensFromMeta > 0
+              ? Math.max(1, Math.round(tokensFromMeta / TOKENS_PER_ALBUM_PHOTO))
+              : photosMatch
+                ? Number(photosMatch[1])
+                : 15)
         : isRefund
           ? 1
           : -1;
       const cleanLabel = isPurchase
-        ? detail.split(':')[0] || 'Recarga de créditos'
+        ? (typeof meta.label === 'string' && meta.label.trim() ? meta.label : detail.split(':')[0] || 'Recarga de créditos')
         : isRefund
-          ? detail || 'Estorno automático (falha na geração)'
-          : detail || 'Foto gerada no Estúdio';
+          ? (typeof meta.sceneTitle === 'string' ? `Estorno automático (${meta.sceneTitle})` : detail || 'Estorno automático (falha na geração)')
+          : (typeof meta.sceneTitle === 'string' ? meta.sceneTitle : detail || 'Foto gerada no Estúdio');
 
       return {
         id: String((row as { id?: string }).id ?? `${ev}-${Math.random().toString(36).slice(2, 6)}`),

@@ -48,7 +48,14 @@ function statusBadgeClass(status: UserAlbumRecord['status']): string {
       return 'border-amber-400/30 bg-amber-500/15 text-amber-200';
     case 'preview':
       return 'border-sky-400/30 bg-sky-500/15 text-sky-200';
+    case 'creating':
+    case 'queued':
+    case 'processing':
+      return 'border-indigo-400/30 bg-indigo-500/15 text-indigo-200';
+    case 'cancelled':
+      return 'border-zinc-400/30 bg-zinc-500/15 text-zinc-300';
     case 'failed':
+    default:
       return 'border-red-400/30 bg-red-500/15 text-red-200';
   }
 }

@@ -495,6 +495,7 @@ export function ReelsStudio({
         { projectId: saved.id, member: 'Copywriter', task: 'Criou legendas em 4 tons', result: 'Educativo, emocional, direto e comercial' },
       ]);
       if (embedded) setChatStage('text'); else setEditorStep('script');
+      window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
       setNotice({ type: 'success', text: `O time criou ${result.content.variations.length} ${result.content.variations.length === 1 ? 'roteiro' : 'roteiros'} e 4 opções de legenda.` });
       return true;
     } catch {

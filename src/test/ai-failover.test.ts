@@ -69,7 +69,7 @@ describe('Multi-Provider AI Failover & 1000-User Scale Shields', () => {
     });
     expect(imgNoKey[0]).toBe('lovable');
 
-    expect(DEFAULT_GEMINI_IMAGE_MODELS[0]).toBe('gemini-3-pro-image-preview');
+    expect(DEFAULT_GEMINI_IMAGE_MODELS[0]).toBe('gemini-3-pro-image');
     expect(DEFAULT_GEMINI_IMAGE_MODELS).toContain('gemini-2.5-flash-image');
     expect(DEFAULT_GEMINI_TEXT_MODELS).toContain('gemini-2.5-flash');
     expect(DEFAULT_GEMINI_TEXT_MODELS).toContain('gemini-2.5-flash-lite');
@@ -133,7 +133,7 @@ describe('Multi-Provider AI Failover & 1000-User Scale Shields', () => {
     expect(ALBUM_VIDEO_CREDITS_COST).toBe(2);
     expect(INFLUENCER_VIDEO_CREDITS_COST).toBe(3);
 
-    expect(GLOBAL_PLANS.map((p) => p.monthlyPriceBrl)).toEqual([97, 197, 497]);
+    expect(GLOBAL_PLANS.map((p) => p.monthlyPriceBrl)).toEqual([117, 247, 597]);
     expect(GLOBAL_PLANS.every((p) => p.creditsIncluded >= ALBUM_VIDEO_CREDITS_COST)).toBe(true);
     expect(CURRENCY_GUIDE['pt-BR'].tokensTitle).toContain('Tokens');
     expect(CURRENCY_GUIDE['pt-BR'].creditsTitle).toContain('Créditos de Vídeo');

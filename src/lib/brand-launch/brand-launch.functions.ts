@@ -473,6 +473,92 @@ export const toggleMockupInKitFn = createServerFn({ method: 'POST' })
     return toggleMockupInKitForRun(getBrandRepository(), context.userId, data.runId, data.mockupId, data.inKit);
   });
 
+const applyMockupBoardSchema = z.object({
+  runId: z.string().uuid(),
+  boardId: z.enum([
+    'board-01',
+    'board-02',
+    'board-03',
+    'board-04',
+    'board-05',
+    'board-06',
+    'board-07',
+    'board-08',
+    'board-09',
+  ]),
+  originUrl: z.string().url().optional(),
+});
+
+/**
+ * Replaces the placeholder "CLAUTHOR" brand inside one of the 9 official agency Mockup Boards
+ * with the customer's chosen brand name, active logo, slogan, and color palette via Nano Banana,
+ * persisting the generated 2K board into the project's mockups & Brand Kit.
+ */
+export const applyBrandToMockupBoardFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => applyMockupBoardSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const run = await repo.getRun(context.userId, data.runId);
+    if (!run) throw new Error('Projeto de marca não encontrado.');
+
+    const dna = await repo.getBrandDna(context.userId, run.projectId);
+    if (!dna) throw new Error('Selecione e gere o Brand DNA da sua marca antes de aplicar nos mockups.');
+
+    const identity = await repo.getVisualIdentity(context.userId, run.projectId);
+    const { getBrandMockupBoard } = await import('./mockup-boards');
+    const board = getBrandMockupBoard(data.boardId);
+    if (!board) throw new Error('Template de prancha de mockup não encontrado.');
+
+    const { applyBrandToMockupBoardWithNanoBanana } = await import('./nano-banana-assets.server');
+    const rendered = await applyBrandToMockupBoardWithNanoBanana(dna, {
+      board,
+      activeLogoUrl: identity?.aiLogoShowcaseUrl,
+      originUrl: data.originUrl,
+      userId: context.userId,
+    });
+
+    if (!rendered.url) {
+      throw new Error(rendered.error || 'Não foi possível aplicar sua marca nesta prancha agora.');
+    }
+
+    const existingMockups = await repo.listMockups(context.userId, run.projectId);
+    const prevBoard = existingMockups.find((m) => m.boardId === board.id);
+    const boardMockup: import('./mockups').BrandMockup = {
+      id: prevBoard?.id ?? crypto.randomUUID(),
+      kind: 'instagram_post',
+      boardId: board.id,
+      templateImageUrl: board.templateSrc,
+      label: board.title,
+      description: board.subtitle,
+      width: board.width,
+      height: board.height,
+      svg: prevBoard?.svg ?? '',
+      aiImageUrl: rendered.url,
+      variant: (prevBoard?.variant ?? 0) + 1,
+      inKit: true,
+      generatedAt: new Date().toISOString(),
+    };
+
+    const nextMockups = prevBoard
+      ? existingMockups.map((m) => (m.id === prevBoard.id ? boardMockup : m))
+      : [...existingMockups, boardMockup];
+
+    await repo.saveMockups(context.userId, run.projectId, nextMockups);
+    await repo.audit(context.userId, 'brand.mockup_board.applied', run.projectId, {
+      boardId: board.id,
+      brandName: dna.name,
+      engine: rendered.engine,
+    });
+
+    return {
+      ok: true as const,
+      mockup: boardMockup,
+      mockups: nextMockups,
+      engine: rendered.engine,
+    };
+  });
+
 /** Live RDAP domain check (.com.br, .com, etc.) when user clicks a brand name. */
 export const checkNameDomainsFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -496,9 +582,17 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
       const run = await repo.getRun(context.userId, data.id);
       const dna = run ? await repo.getBrandDna(context.userId, run.projectId) : null;
       if (run && dna) {
-        const enhanced = await enhanceWebsiteWithAi(baseSite, dna);
-        const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
-        if (saved) return saved;
+        const quota = await acquireAiQuota(context.userId, 'brand_launch');
+        if (quota.ok) {
+          try {
+            const enhanced = await enhanceWebsiteWithAi(baseSite, dna, context.userId);
+            await settleAiQuota(quota.reservation, 2200);
+            const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
+            if (saved) return saved;
+          } catch {
+            await releaseAiQuota(quota.reservation);
+          }
+        }
       }
     } catch {
       // Non-blocking: return base site if AI enhancement fails
@@ -617,7 +711,7 @@ export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
     const quota = await acquireAiQuota(context.userId, 'brand_launch');
     if (!quota.ok) throw new Error(quota.message);
     try {
-      const enhanced = await enhanceWebsiteWithAi(site, dna);
+      const enhanced = await enhanceWebsiteWithAi(site, dna, context.userId);
       const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
       await settleAiQuota(quota.reservation, 2200);
       await repo.audit(context.userId, 'brand.website.enhanced', run.projectId, { version: saved?.version });
@@ -645,13 +739,21 @@ export const editWebsiteChatFn = createServerFn({ method: 'POST' })
     const dna = await repo.getBrandDna(context.userId, run.projectId);
     const site = await repo.getWebsite(context.userId, run.projectId);
     if (!dna || !site) throw new Error('Gere o Brand DNA e o site antes de editar no chat.');
-    const { website, summary } = await editWebsiteViaChat(site, dna, data.instruction);
-    const saved = await repo.saveWebsite(context.userId, run.projectId, website);
-    await repo.audit(context.userId, 'brand.website.chat_edited', run.projectId, {
-      version: saved?.version,
-      theme: saved?.theme,
-    });
-    return { website: saved ?? website, summary };
+    const quota = await acquireAiQuota(context.userId, 'brand_launch');
+    if (!quota.ok) throw new Error(quota.message);
+    try {
+      const { website, summary } = await editWebsiteViaChat(site, dna, data.instruction);
+      await settleAiQuota(quota.reservation, 1600);
+      const saved = await repo.saveWebsite(context.userId, run.projectId, website);
+      await repo.audit(context.userId, 'brand.website.chat_edited', run.projectId, {
+        version: saved?.version,
+        theme: saved?.theme,
+      });
+      return { website: saved ?? website, summary };
+    } catch (e) {
+      await releaseAiQuota(quota.reservation);
+      throw e;
+    }
   });
 
 export const getBrandSettingsDataFn = createServerFn({ method: 'POST' })
@@ -951,13 +1053,17 @@ export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
     };
     await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
 
-    // Propagate vector mockups while preserving any AI-enhanced mockup renders
+    // Propagate vector mockups while preserving any AI-enhanced mockup renders and personalized agency boards
     const { generateMockupGallery } = await import('./mockups');
     const freshMockups = generateMockupGallery(updatedDna, updatedIdentity);
-    const updatedMockups = freshMockups.map((m) => {
-      const prev = existingMockups.find((x) => x.kind === m.kind);
-      return prev ? { ...m, id: prev.id, aiImageUrl: prev.aiImageUrl, inKit: prev.inKit } : m;
-    });
+    const preservedBoards = existingMockups.filter((x) => Boolean(x.boardId));
+    const updatedMockups = [
+      ...freshMockups.map((m) => {
+        const prev = existingMockups.find((x) => !x.boardId && x.kind === m.kind);
+        return prev ? { ...m, id: prev.id, aiImageUrl: prev.aiImageUrl, inKit: prev.inKit } : m;
+      }),
+      ...preservedBoards,
+    ];
     await repo.saveMockups(context.userId, data.projectId, updatedMockups);
 
     // Propagate colors & fonts into the website project

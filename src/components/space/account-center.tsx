@@ -50,7 +50,7 @@ import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS, type TokenPack, type VideoCreditPack } from '@/lib/billing/token-packs';
 import { CURRENCY_GUIDE } from '@/lib/billing/pricing-catalog';
-import { tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
+import { formatTokensFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { ThemeToggle } from '@/components/theme-toggle';
 import {
   createAccountSupportTicket,
@@ -125,6 +125,7 @@ const NAV_GROUPS: Array<{
 ];
 
 const PLAN_LABEL: Record<string, string> = {
+  free: 'Gratuito / Avulso',
   essential: 'Essencial',
   scale: 'Profissional',
   enterprise: 'Agência',
@@ -135,7 +136,8 @@ const SUB_STATUS_LABEL: Record<string, { label: string; tone: 'success' | 'warni
   trialing: { label: 'Em teste', tone: 'warning' },
   past_due: { label: 'Pagamento pendente', tone: 'danger' },
   canceled: { label: 'Cancelada', tone: 'danger' },
-  none: { label: 'Ativa', tone: 'success' },
+  inactive: { label: 'Sem assinatura', tone: 'neutral' },
+  none: { label: 'Sem assinatura', tone: 'neutral' },
 };
 
 const PAYMENT_STATUS_LABEL: Record<StripePaymentItem['status'], string> = {
@@ -242,10 +244,6 @@ export function AccountCenter({
   const [upgradingPlanId, setUpgradingPlanId] = useState<string | null>(null);
   const [openingPortal, setOpeningPortal] = useState(false);
   const [mpRequest, setMpRequest] = useState<MpPurchaseRequest | null>(null);
-  useMercadoPagoReturn((r) => {
-    setNotice(r);
-    if (r.type === 'success') onProfileRefresh();
-  });
 
   // Payments filters & detail modal
   const [paySearch, setPaySearch] = useState('');
@@ -318,6 +316,22 @@ export function AccountCenter({
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  useEffect(() => {
+    const onCreditsUpdated = () => {
+      void loadOverview();
+    };
+    window.addEventListener('clauthor:credits-updated', onCreditsUpdated);
+    return () => window.removeEventListener('clauthor:credits-updated', onCreditsUpdated);
+  }, [loadOverview]);
+
+  useMercadoPagoReturn((r) => {
+    setNotice(r);
+    if (r.type === 'success') {
+      onProfileRefresh();
+      void loadOverview();
+    }
+  });
 
   const tokenPercent = useMemo(() => {
     if (!data || data.profile.tokens_limit <= 0) return 0;
@@ -605,8 +619,13 @@ export function AccountCenter({
     );
   }
 
-  const subStatus = SUB_STATUS_LABEL[data.profile.subscription_status] ?? SUB_STATUS_LABEL.active;
+  const subStatus = SUB_STATUS_LABEL[data.profile.subscription_status] ?? SUB_STATUS_LABEL.inactive;
+  const isPaidPlan = data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan);
   const currentPlan = SAAS_PLANS.find((p) => p.id === data.profile.plan) ?? SAAS_PLANS[0];
+  const tokensRemainingExact = Math.max(
+    0,
+    data.profile.tokens_limit - data.profile.tokens_used - (data.profile.tokens_reserved ?? 0),
+  );
   const initials = (data.details.display_name || data.profile.full_name || data.user.email || 'U')
     .slice(0, 2)
     .toUpperCase();
@@ -625,7 +644,7 @@ export function AccountCenter({
             <strong>{data.details.display_name || data.profile.full_name || 'Minha Conta'}</strong>
             <span>{data.user.email}</span>
             <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
-              <Crown size={10} /> {PLAN_LABEL[data.profile.plan] ?? currentPlan.name} · {subStatus.label}
+              <Crown size={10} /> {PLAN_LABEL[data.profile.plan] ?? 'Gratuito / Avulso'} · {subStatus.label}
             </span>
           </div>
         </div>
@@ -734,7 +753,7 @@ export function AccountCenter({
                 <div>
                   <div className="ac-hero-badges">
                     <span className="ds-badge ds-badge-info">{PLAN_LABEL[data.profile.plan] ?? data.profile.plan}</span>
-                    <span className={cn('ds-badge', subStatus.tone === 'success' ? 'ds-badge-success' : subStatus.tone === 'warning' ? 'ds-badge-warning' : 'ds-badge-danger')}>
+                    <span className={cn('ds-badge', subStatus.tone === 'success' ? 'ds-badge-success' : subStatus.tone === 'warning' ? 'ds-badge-warning' : subStatus.tone === 'neutral' ? 'ds-badge-info' : 'ds-badge-danger')}>
                       {subStatus.label}
                     </span>
                     {data.user.mfaEnabled && <span className="ds-badge ds-badge-success"><ShieldCheck size={11} /> 2FA ativo</span>}
@@ -769,21 +788,31 @@ export function AccountCenter({
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Próxima cobrança</span>
                 <strong className="ac-kpi-value">
-                  {data.financial.nextBillingAmountCents ? formatBrl(data.financial.nextBillingAmountCents) : `R$ ${currentPlan.monthlyPriceBrl}`}
+                  {data.financial.nextBillingAmountCents
+                    ? formatBrl(data.financial.nextBillingAmountCents)
+                    : isPaidPlan && data.profile.subscription_status === 'active'
+                      ? `R$ ${currentPlan.monthlyPriceBrl}`
+                      : 'R$ 0,00'}
                 </strong>
                 <span className="ac-kpi-sub">
-                  {data.financial.nextBillingDate ? `Em ${formatDate(data.financial.nextBillingDate)}` : 'Sem renovação automática ativa'}
+                  {data.financial.nextBillingDate
+                    ? `Em ${formatDate(data.financial.nextBillingDate)}`
+                    : isPaidPlan && data.profile.subscription_status === 'active'
+                      ? 'Recorrência ativa'
+                      : 'Sem assinatura mensal ativa'}
                 </span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Saldo de tokens</span>
                 <strong className="ac-kpi-value" title={TOKEN_TOOLTIP}>
-                  {tokensToWordsFull(Math.max(0, data.profile.tokens_limit - data.profile.tokens_used))}
+                  {formatTokensFull(tokensRemainingExact)}
                 </strong>
                 <div className="ms-account-progress">
                   <i className={cn(tokenPercent >= 80 && 'is-warn', tokenPercent >= 95 && 'is-crit')} style={{ width: `${tokenPercent}%` }} />
                 </div>
-                <span className="ac-kpi-sub">{tokenPercent}% utilizado</span>
+                <span className="ac-kpi-sub">
+                  ~{Math.floor(tokensRemainingExact / 50_000)} foto(s) · {tokenPercent}% usado
+                </span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Créditos de vídeo</span>
@@ -1387,18 +1416,37 @@ export function AccountCenter({
             <div className="ac-kpi-grid-4">
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Tokens usados</span>
-                <strong className="ac-kpi-value">{tokensToWordsFull(data.profile.tokens_used)}</strong>
-                <span className="ac-kpi-sub">de {tokensToWordsFull(data.profile.tokens_limit)} ({tokenPercent}%)</span>
+                <strong className="ac-kpi-value">{formatTokensFull(data.profile.tokens_used)}</strong>
+                <span className="ac-kpi-sub">de {formatTokensFull(data.profile.tokens_limit)} ({tokenPercent}%)</span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Saldo disponível</span>
-                <strong className="ac-kpi-value">{tokensToWordsFull(Math.max(0, data.profile.tokens_limit - data.profile.tokens_used))}</strong>
-                <span className="ac-kpi-sub">Pronto para uso imediato</span>
+                <strong className="ac-kpi-value">
+                  {formatTokensFull(
+                    Math.max(
+                      0,
+                      data.profile.tokens_limit -
+                        data.profile.tokens_used -
+                        (data.profile.tokens_reserved ?? 0),
+                    ),
+                  )}
+                </strong>
+                <span className="ac-kpi-sub">
+                  {Math.floor(
+                    Math.max(
+                      0,
+                      data.profile.tokens_limit -
+                        data.profile.tokens_used -
+                        (data.profile.tokens_reserved ?? 0),
+                    ) / 50_000,
+                  )}{' '}
+                  fotos prontas para uso
+                </span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Execuções de IA</span>
                 <strong className="ac-kpi-value">{data.usage.totalRuns}</strong>
-                <span className="ac-kpi-sub">Registros reais de agentes</span>
+                <span className="ac-kpi-sub">Registros reais de agentes e estúdio</span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Vídeos gerados</span>
@@ -1592,28 +1640,54 @@ export function AccountCenter({
 
             <section className="ms-account-section">
               <h3>Descontos ativos nos pacotes</h3>
-              <div className="ac-kpi-grid-4">
-                <div className="ac-kpi">
-                  <span className="ac-kpi-label">Pacote 5M Tokens</span>
-                  <strong className="ac-kpi-value">-15%</strong>
-                  <span className="ac-kpi-sub">Aplicado automaticamente</span>
-                </div>
-                <div className="ac-kpi">
-                  <span className="ac-kpi-label">Pacote 10M Tokens</span>
-                  <strong className="ac-kpi-value">-24%</strong>
-                  <span className="ac-kpi-sub">Melhor custo por milhão</span>
-                </div>
-                <div className="ac-kpi">
-                  <span className="ac-kpi-label">60 Créditos Vídeo</span>
-                  <strong className="ac-kpi-value">-32%</strong>
-                  <span className="ac-kpi-sub">R$ 6,65 por crédito</span>
-                </div>
-                <div className="ac-kpi">
-                  <span className="ac-kpi-label">Plano Anual</span>
-                  <strong className="ac-kpi-value">-20%</strong>
-                  <span className="ac-kpi-sub">Na aba Minha Assinatura</span>
-                </div>
-              </div>
+              {(() => {
+                const baseToken = TOKEN_PACKS.find((p) => p.id === 'pack-1m');
+                const pack5m = TOKEN_PACKS.find((p) => p.id === 'pack-5m');
+                const pack10m = TOKEN_PACKS.find((p) => p.id === 'pack-10m');
+                const baseVideo = VIDEO_CREDIT_PACKS.find((p) => p.id === 'credits-5');
+                const video60 = VIDEO_CREDIT_PACKS.find((p) => p.id === 'credits-60');
+                const disc5m =
+                  baseToken && pack5m
+                    ? Math.round((1 - pack5m.pricePerMillionBrl / baseToken.pricePerMillionBrl) * 100)
+                    : 24;
+                const disc10m =
+                  baseToken && pack10m
+                    ? Math.round((1 - pack10m.pricePerMillionBrl / baseToken.pricePerMillionBrl) * 100)
+                    : 31;
+                const baseVideoUnit = baseVideo ? baseVideo.priceBrl / baseVideo.credits : 11.8;
+                const video60Unit = video60 ? video60.priceBrl / video60.credits : 7.98;
+                const discVideo60 = Math.round((1 - video60Unit / baseVideoUnit) * 100);
+                return (
+                  <div className="ac-kpi-grid-4">
+                    <div className="ac-kpi">
+                      <span className="ac-kpi-label">Pacote 5M Tokens</span>
+                      <strong className="ac-kpi-value">-{disc5m}%</strong>
+                      <span className="ac-kpi-sub">
+                        {pack5m ? `R$ ${pack5m.pricePerMillionBrl}/M · automático` : 'Aplicado automaticamente'}
+                      </span>
+                    </div>
+                    <div className="ac-kpi">
+                      <span className="ac-kpi-label">Pacote 10M Tokens</span>
+                      <strong className="ac-kpi-value">-{disc10m}%</strong>
+                      <span className="ac-kpi-sub">
+                        {pack10m ? `R$ ${pack10m.pricePerMillionBrl}/M · melhor custo` : 'Melhor custo por milhão'}
+                      </span>
+                    </div>
+                    <div className="ac-kpi">
+                      <span className="ac-kpi-label">60 Créditos Vídeo</span>
+                      <strong className="ac-kpi-value">-{discVideo60}%</strong>
+                      <span className="ac-kpi-sub">
+                        R$ {video60Unit.toFixed(2).replace('.', ',')} por crédito
+                      </span>
+                    </div>
+                    <div className="ac-kpi">
+                      <span className="ac-kpi-label">Plano Anual</span>
+                      <strong className="ac-kpi-value">-20%</strong>
+                      <span className="ac-kpi-sub">Na aba Minha Assinatura</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
           </div>
         )}

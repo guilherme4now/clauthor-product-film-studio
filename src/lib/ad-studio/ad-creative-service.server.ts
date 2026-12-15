@@ -1,5 +1,9 @@
 import { createServiceClient } from '@/lib/backend/clients.server';
 import {
+  ALBUM_VIDEO_CREDITS_COST,
+  INFLUENCER_VIDEO_CREDITS_COST,
+} from '@/lib/billing/pricing-catalog';
+import {
   getProvidersAvailability,
   speechProvider,
   storageProvider,
@@ -32,6 +36,73 @@ const AD_VIDEO_PATH = (userId: string, projectId: string) => `${userId}/ad-studi
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+async function isAdAdminUser(userId: string): Promise<boolean> {
+  try {
+    const admin = createServiceClient();
+    const { data } = await admin
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .eq('role', 'admin')
+      .maybeSingle();
+    return Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
+async function deductAdVideoCredits(
+  userId: string,
+  amount: number,
+): Promise<{ ok: true; remaining: number } | { ok: false; balance: number }> {
+  const admin = createServiceClient();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data: profile, error } = await admin
+      .from('company_profiles')
+      .select('credits')
+      .eq('id', userId)
+      .single();
+    if (error || !profile) return { ok: false, balance: 0 };
+    const current = Number(profile.credits ?? 0);
+    if (current < amount) return { ok: false, balance: current };
+    const next = current - amount;
+    const { data: updated, error: updErr } = await admin
+      .from('company_profiles')
+      .update({ credits: next })
+      .eq('id', userId)
+      .eq('credits', current)
+      .select('credits')
+      .maybeSingle();
+    if (!updErr && updated) {
+      return { ok: true, remaining: Number(updated.credits ?? next) };
+    }
+  }
+  const { data: latest } = await admin.from('company_profiles').select('credits').eq('id', userId).maybeSingle();
+  return { ok: false, balance: Number(latest?.credits ?? 0) };
+}
+
+async function refundAdVideoCredits(userId: string, amount: number, reason: string): Promise<void> {
+  if (amount <= 0) return;
+  try {
+    const admin = createServiceClient();
+    const { data: profile } = await admin
+      .from('company_profiles')
+      .select('credits')
+      .eq('id', userId)
+      .maybeSingle();
+    const next = Number(profile?.credits ?? 0) + amount;
+    await admin.from('company_profiles').update({ credits: next }).eq('id', userId);
+    await admin.from('subscription_events').insert({
+      profile_id: userId,
+      actor_id: userId,
+      event: 'ad_video_credit_refund',
+      detail: `+${amount} créditos estornados (${reason.slice(0, 120)})`,
+    });
+  } catch (err) {
+    console.error('[ad-studio] refundAdVideoCredits failed', err);
+  }
 }
 
 async function logAdAudit(userId: string, eventType: string, metadata: Record<string, unknown>): Promise<void> {
@@ -672,15 +743,31 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       }
     }
 
-    // Optional real TTS voiceover synthesis
+    // Veo supports 4, 6 or 8 seconds; default to 8s for 1080p stability unless user explicitly picked 6s
+    const veoDuration: 4 | 6 | 8 = project.briefing.durationSeconds <= 6 ? 6 : 8;
+    const creditsRequired = veoDuration <= 6 ? ALBUM_VIDEO_CREDITS_COST : INFLUENCER_VIDEO_CREDITS_COST;
+    const adminFlag = await isAdAdminUser(userId);
+    let creditsCharged = 0;
+
+    if (!adminFlag) {
+      const deducted = await deductAdVideoCredits(userId, creditsRequired);
+      if (!deducted.ok) {
+        return {
+          ok: false,
+          error: `Você precisa de ${creditsRequired} créditos de vídeo para gerar este vídeo publicitário (saldo atual: ${deducted.balance}). Recarregue créditos de vídeo em Minha Conta → Tokens & Créditos.`,
+          project,
+        };
+      }
+      creditsCharged = creditsRequired;
+    }
+
+    // Optional real TTS voiceover synthesis (runs AFTER credits are secured)
     let voiceoverAudioDataUrl = project.videoJob.voiceoverAudioDataUrl ?? null;
     if (options?.generateVoiceover && project.briefing.voiceover.trim()) {
       const tts = await speechProvider.synthesize({ text: project.briefing.voiceover });
       if (tts.ok) voiceoverAudioDataUrl = tts.audioDataUrl;
     }
 
-    // Veo supports 4, 6 or 8 seconds; default to 8s for 1080p stability unless user explicitly picked 6s
-    const veoDuration: 4 | 6 | 8 = project.briefing.durationSeconds <= 6 ? 6 : 8;
     const started = await videoGenerationProvider.startVideo({
       prompt,
       aspectRatio: formatSpec.veoAspectRatio,
@@ -691,21 +778,26 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
 
     const now = nowIso();
     if (!started.ok) {
+      if (creditsCharged > 0) {
+        await refundAdVideoCredits(userId, creditsCharged, started.error);
+      }
       const updated: AdProject = {
         ...project,
         status: started.code === 'not_configured' ? 'aprovado' : 'erro',
         videoJob: {
           status: started.code === 'not_configured' ? 'not_configured' : 'failed',
           voiceoverAudioDataUrl,
-          errorMessage: started.error,
+          errorMessage: `${started.error}${creditsCharged > 0 ? ` Seus ${creditsCharged} créditos de vídeo foram estornados automaticamente.` : ''}`,
           startedAt: now,
+          creditsCharged: 0,
+          creditsRefunded: creditsCharged > 0,
         },
         updatedAt: now,
       };
       store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
       await this.saveStore(userId, store);
       await logAdAudit(userId, 'ad_video_generation_failed', { projectId, code: started.code, error: started.error });
-      return { ok: false, error: started.error, project: updated };
+      return { ok: false, error: updated.videoJob.errorMessage || started.error, project: updated };
     }
 
     const updated: AdProject = {
@@ -719,6 +811,8 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
         voiceoverAudioDataUrl,
         errorMessage: null,
         startedAt: now,
+        creditsCharged,
+        creditsRefunded: false,
       },
       updatedAt: now,
     };
@@ -730,6 +824,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       jobId: started.jobId,
       provider: started.provider,
       model: started.model,
+      creditsCharged,
     });
 
     return { ok: true, project: updated };
@@ -802,17 +897,37 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
         store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
         await this.saveStore(userId, store);
         await logAdAudit(userId, 'ad_video_generation_completed', { projectId, storagePath });
+        // Record in video_generations so completed Ad Studio videos appear in User KPIs
+        try {
+          const admin = createServiceClient();
+          await admin.from('video_generations').insert({
+            user_id: userId,
+            status: 'completed',
+            credits_cost: project.videoJob.creditsCharged ?? 0,
+            duration_seconds: project.briefing.durationSeconds <= 6 ? 6 : 8,
+            video_url: storagePath,
+            provider_operation: jobId,
+          });
+        } catch {
+          // non-blocking KPI record
+        }
         return { ok: true, project: updated };
       } catch (downloadErr) {
         const message = downloadErr instanceof Error ? downloadErr.message : 'Erro ao salvar o vídeo gerado.';
         console.error('[pollVideoJob] download/store failed', projectId, downloadErr);
+        const charged = project.videoJob.creditsCharged ?? 0;
+        const shouldRefund = charged > 0 && !project.videoJob.creditsRefunded;
+        if (shouldRefund) {
+          await refundAdVideoCredits(userId, charged, message);
+        }
         const updated: AdProject = {
           ...project,
           status: 'erro',
           videoJob: {
             ...project.videoJob,
             status: 'failed',
-            errorMessage: message,
+            errorMessage: `${message}${shouldRefund ? ` Seus ${charged} créditos de vídeo foram estornados.` : ''}`,
+            creditsRefunded: shouldRefund || project.videoJob.creditsRefunded,
           },
           updatedAt: now,
         };
@@ -823,13 +938,19 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     }
 
     if (poll.status === 'failed') {
+      const charged = project.videoJob.creditsCharged ?? 0;
+      const shouldRefund = charged > 0 && !project.videoJob.creditsRefunded;
+      if (shouldRefund) {
+        await refundAdVideoCredits(userId, charged, poll.error);
+      }
       const updated: AdProject = {
         ...project,
         status: 'erro',
         videoJob: {
           ...project.videoJob,
           status: 'failed',
-          errorMessage: poll.error,
+          errorMessage: `${poll.error}${shouldRefund ? ` Seus ${charged} créditos de vídeo foram estornados automaticamente.` : ''}`,
+          creditsRefunded: shouldRefund || project.videoJob.creditsRefunded,
         },
         updatedAt: now,
       };

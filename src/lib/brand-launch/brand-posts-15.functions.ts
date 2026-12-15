@@ -107,8 +107,8 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
         const admin = createServiceClient();
         await admin.from('audit_logs').insert({
           user_id: userId,
-          action: 'studio_photo_generated',
-          details: {
+          event_type: 'studio_photo_generated',
+          metadata: {
             source: 'brand_posts_15',
             brandName: data.brandName,
             sceneTitle: `Post ${data.post.index}/15 · ${data.post.title}`,

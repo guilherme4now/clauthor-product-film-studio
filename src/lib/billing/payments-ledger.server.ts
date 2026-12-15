@@ -39,6 +39,8 @@ export interface PaymentLedgerRecord {
   userEmail?: string;
   albumId?: string;
   albumTitle?: string;
+  photoCount?: number;
+  videoCredits?: number;
   amountBrl: number;
   totalPaidBrl?: number;
   paymentMethod: string;
@@ -116,6 +118,8 @@ export async function upsertPaymentLedgerRecord(
         userEmail: input.userEmail || existing.userEmail,
         albumId: input.albumId || existing.albumId,
         albumTitle: input.albumTitle || existing.albumTitle,
+        photoCount: input.photoCount ?? existing.photoCount,
+        videoCredits: input.videoCredits ?? existing.videoCredits,
         fiscal: input.fiscal || existing.fiscal,
         nfseStatus: input.nfseStatus || existing.nfseStatus,
         createdAt: existing.createdAt,

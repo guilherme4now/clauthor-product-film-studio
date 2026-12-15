@@ -123,8 +123,8 @@ export async function recordUserActivityServer(
     const admin = createServiceClient();
     await admin.from('audit_logs').insert({
       user_id: userId,
-      action,
-      details,
+      event_type: action,
+      metadata: details as unknown as never,
     });
   } catch (err) {
     console.warn('[user-panel] Failed to record activity audit log:', err);
@@ -163,19 +163,19 @@ export async function getUserPanelSnapshotServer(
   ] = await Promise.all([
     admin
       .from('company_profiles')
-      .select('id, plan, subscription_status, tokens_limit, tokens_used, credits')
+      .select('id, plan, subscription_status, tokens_limit, tokens_used, tokens_reserved, credits')
       .eq('id', userId)
       .maybeSingle(),
     admin
       .from('audit_logs')
-      .select('id, user_id, action, details, created_at')
+      .select('id, user_id, event_type, metadata, created_at')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(250),
     admin
       .from('subscription_events')
-      .select('id, user_id, event, detail, created_at')
-      .eq('user_id', userId)
+      .select('id, profile_id, event, detail, created_at')
+      .eq('profile_id', userId)
       .order('created_at', { ascending: false })
       .limit(150),
     admin
@@ -201,6 +201,7 @@ export async function getUserPanelSnapshotServer(
     subscription_status: 'inactive',
     tokens_limit: 0,
     tokens_used: 0,
+    tokens_reserved: 0,
     credits: 0,
   };
 
@@ -223,8 +224,28 @@ export async function getUserPanelSnapshotServer(
       paymentMethod: p.paymentMethod,
       albumTitle: p.albumTitle,
       albumId: p.albumId,
+      photoCount: p.photoCount,
       gateway: p.provider,
     }));
+
+  const mappedAuditLogs: RawAuditLogInput[] = (auditLogsRes.data ?? []).map((row) => ({
+    id: row.id,
+    user_id: row.user_id,
+    action: row.event_type,
+    details:
+      row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+        ? (row.metadata as Record<string, unknown>)
+        : {},
+    created_at: row.created_at,
+  }));
+
+  const mappedSubEvents: RawSubscriptionEventInput[] = (subEventsRes.data ?? []).map((row) => ({
+    id: row.id,
+    user_id: row.profile_id,
+    event: row.event,
+    detail: row.detail,
+    created_at: row.created_at,
+  }));
 
   const mappedVideos: RawVideoGenerationInput[] = (videosRes.data ?? []).map((v) => ({
     id: v.id,
@@ -239,8 +260,8 @@ export async function getUserPanelSnapshotServer(
     userId,
     profile,
     payments: ownPayments,
-    auditLogs: (auditLogsRes.data ?? []) as RawAuditLogInput[],
-    subscriptionEvents: (subEventsRes.data ?? []) as RawSubscriptionEventInput[],
+    auditLogs: mappedAuditLogs,
+    subscriptionEvents: mappedSubEvents,
     albums: albumsRes.albums,
     videos: mappedVideos,
     agentRuns: (agentRunsRes.data ?? []) as RawAgentRunInput[],

@@ -140,6 +140,7 @@ export function buildBrandKitZipEntries(input: BrandKitZipInput): ZipEntry[] {
   }
 
   for (const mockup of input.mockups) {
+    if (mockup.boardId || !mockup.svg?.trim()) continue;
     entries.push({
       filename: `02-mockups/${slug}-${mockup.kind}.svg`,
       data: enc.encode(mockup.svg),

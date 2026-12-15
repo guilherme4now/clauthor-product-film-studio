@@ -17,6 +17,7 @@ Regras: textos naturais, elegantes, sem clichês genéricos e sem inventar prêm
 export async function enhanceWebsiteWithAi(
   site: WebsiteProject,
   dna: BrandDNA,
+  userId?: string,
 ): Promise<WebsiteProject> {
   const prompt = [
     `Marca: ${dna.name} (${dna.category})`,
@@ -40,8 +41,8 @@ export async function enhanceWebsiteWithAi(
       ],
       jsonMode: true,
     }),
-    process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteHero(dna),
-    process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteAboutPhoto(dna),
+    process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteHero(dna, userId),
+    process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteAboutPhoto(dna, userId),
   ]);
 
   let parsed: Record<string, unknown> | null = null;
