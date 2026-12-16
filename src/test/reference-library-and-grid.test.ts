@@ -1,4 +1,10 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  GRAPHIC_MATERIALS_3D_SHOWCASE,
+  LOGO_REFERENCE_SHOWCASE,
+} from '@/lib/brand-launch/graphic-materials-showcase';
 import {
   GRAPHIC_MATERIAL_TYPES,
   PLATFORM_SEED_REFERENCES,
@@ -315,4 +321,22 @@ describe('Grade Multi-Post Admin — Recorte 9/12, Análise Individual e Síntes
   it('registers the new references admin tab cleanly', () => {
     expect(resolveAdminTab('references')).toBe('references');
   });
+
+  it('ships all 11 3D graphic material references, 3 logo references, and seed previews on disk in public/', () => {
+    expect(GRAPHIC_MATERIALS_3D_SHOWCASE).toHaveLength(11);
+    expect(LOGO_REFERENCE_SHOWCASE).toHaveLength(3);
+
+    for (const item of [...GRAPHIC_MATERIALS_3D_SHOWCASE, ...LOGO_REFERENCE_SHOWCASE]) {
+      const diskPath = join(process.cwd(), 'public', item.imageUrl.replace(/^\/+/, ''));
+      expect(existsSync(diskPath), `Missing 3D showcase file: ${item.imageUrl}`).toBe(true);
+    }
+
+    const seededWithPreviews = PLATFORM_SEED_REFERENCES.filter((a) => Boolean(a.previewUrl));
+    expect(seededWithPreviews.length).toBeGreaterThanOrEqual(12);
+    for (const seed of seededWithPreviews) {
+      const diskPath = join(process.cwd(), 'public', seed.previewUrl!.replace(/^\/+/, ''));
+      expect(existsSync(diskPath), `Missing seed preview file: ${seed.previewUrl}`).toBe(true);
+    }
+  });
 });
+

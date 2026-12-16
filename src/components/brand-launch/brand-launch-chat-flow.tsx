@@ -80,6 +80,8 @@ import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 import { BrandPosts15Panel } from './brand-posts-15-panel';
 import { PublishSiteModal } from './publish-site-modal';
 import { InpiStatusModal, type InpiInspectorDeepData } from './inpi-status-modal';
+import { GraphicMaterials3DShowcase, LogoReferencesShowcase } from './graphic-materials-3d-showcase';
+import type { GraphicMaterialShowcaseItem } from '@/lib/brand-launch/graphic-materials-showcase';
 
 type RunData = {
   run: BrandRun;
@@ -180,6 +182,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [inpiModalLoading, setInpiModalLoading] = useState(false);
   const [inpiModalError, setInpiModalError] = useState('');
   const [inpiDeepCache, setInpiDeepCache] = useState<Record<string, InpiInspectorDeepData>>({});
+  const [material3DGenerated, setMaterial3DGenerated] = useState<Record<string, string>>({});
+  const [generatingMaterial3DId, setGeneratingMaterial3DId] = useState<string | null>(null);
 
   const [advancedMode, setAdvancedMode] = useState(false);
   const [advancedTab, setAdvancedTab] = useState<BrandWorkspaceTab>('overview');
@@ -585,6 +589,30 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     }
   };
 
+  /** Personalizes any 3D graphic material showcase item with the active brand logo & palette via Nano Banana. */
+  const handleGenerate3DMaterial = async (item: GraphicMaterialShowcaseItem) => {
+    if (!data?.run.projectId || generatingMaterial3DId) return;
+    setError('');
+    setNotice('');
+    setGeneratingMaterial3DId(item.id);
+    try {
+      const res = await genDigitalArt({
+        data: {
+          projectId: data.run.projectId,
+          format: item.aspectRatio === '1:1' ? 'instagram_post' : 'ad_banner',
+          instruction: `${item.title}: ${item.nanoBananaInstruction}`,
+        },
+      });
+      setMaterial3DGenerated((prev) => ({ ...prev, [item.id]: res.url }));
+      setNotice(`${item.title} gerado em 3D com a sua marca (${res.engine})!`);
+      window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Erro ao gerar ${item.title} com a sua marca.`);
+    } finally {
+      setGeneratingMaterial3DId(null);
+    }
+  };
+
   const handlePublish = async (opts?: { subdomain?: string; customDomain?: string }) => {
     if (!runId || busyLabel) return;
     setBusyLabel('Publicando site…');
@@ -894,6 +922,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 )}
               </div>
             )}
+
+            {/* Immediate 3D Graphic Materials & Logos Visual Showcase on Entry */}
+            <div className="mt-6 w-full space-y-4 text-left">
+              <GraphicMaterials3DShowcase compact />
+              <LogoReferencesShowcase compact />
+            </div>
           </div>
         ) : (
           <>
@@ -1337,6 +1371,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         )
                       }
                     />
+                    <LogoReferencesShowcase onSelectDirection={() => openWorkspace('identity', 'list')} />
                   </div>
                 )}
 
@@ -1410,6 +1445,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 {/* CATEGORY 3 & 5: MATERIAIS GRÁFICOS & MOCKUPS EDITÁVEIS */}
                 {(studioCategory === 'materiais' || studioCategory === 'mockups') && (
                   <div className="space-y-5">
+                    {studioCategory === 'materiais' && (
+                      <GraphicMaterials3DShowcase
+                        brandName={data.brandDna?.name || approved.name}
+                        generatedByItemId={material3DGenerated}
+                        generatingItemId={generatingMaterial3DId}
+                        onGenerateWithBrand={(item) => void handleGenerate3DMaterial(item)}
+                      />
+                    )}
                     {studioCategory === 'mockups' && (
                       <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                         <div className="flex flex-wrap items-center justify-between gap-3">
