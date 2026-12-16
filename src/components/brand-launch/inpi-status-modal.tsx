@@ -2,10 +2,15 @@ import { createPortal } from 'react-dom';
 import { ExternalLink, Globe, Loader2, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { TRADEMARK_DISCLAIMER } from '@/lib/brand-launch/domain';
 import type { NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
-import { INPI_RISK_EXPLANATIONS, InpiRiskHelpButton } from './inpi-risk-help';
+import {
+  INPI_RISK_EXPLANATIONS,
+  InpiRiskHelpButton,
+  formatInpiBaseVersionForUser,
+  formatInpiSourceForUser,
+} from './inpi-risk-help';
 import { riskBadgeClass, riskText } from './trademark-tab';
 
-export { INPI_RISK_EXPLANATIONS, InpiRiskHelpButton };
+export { INPI_RISK_EXPLANATIONS, InpiRiskHelpButton, formatInpiSourceForUser, formatInpiBaseVersionForUser };
 
 export type InpiInspectorDeepData = {
   inpi: NameTrademarkReport;
@@ -79,8 +84,8 @@ export function InpiStatusModal({
             </div>
             <p className="mt-1 text-xs text-white/55">
               {activeReport
-                ? `${activeReport.source} · ${activeReport.baseVersion}`
-                : 'Consulta individual sob demanda (Infosimples INPI / Signa API).'}
+                ? `${formatInpiSourceForUser(activeReport.source)} · ${formatInpiBaseVersionForUser(activeReport.baseVersion)}`
+                : 'Consulta individual sob demanda na base oficial do INPI Brasil.'}
             </p>
           </div>
           <button
@@ -101,7 +106,7 @@ export function InpiStatusModal({
               <div>
                 <p className="font-medium text-white">Consultando INPI Brasil ao vivo para “{brandName}”…</p>
                 <p className="mt-0.5 text-[11px] text-white/55">
-                  Usa Infosimples INPI (com cache de 12h) ou Signa API + domínios RDAP e análise de conflitos.
+                  Verificando registros na base do INPI Brasil, domínios e análise de conflitos por IA.
                 </p>
               </div>
             </div>
@@ -147,8 +152,7 @@ export function InpiStatusModal({
 
                 {!baseLoaded && (
                   <p className="mt-2 leading-relaxed text-white/65">
-                    {activeReport.baseVersion}. Verifique se o token da <strong>Infosimples API</strong> ou{' '}
-                    <strong>Signa API</strong> está salvo e validado em <strong>/admin → APIs</strong>, ou confira
+                    Não foi possível completar a consulta automática agora. Tente novamente em instantes ou confira
                     diretamente no portal oficial do INPI pelo botão abaixo.
                   </p>
                 )}

@@ -3,6 +3,35 @@ import { createPortal } from 'react-dom';
 import { HelpCircle, X } from 'lucide-react';
 import { TRADEMARK_DISCLAIMER, type TrademarkRisk } from '@/lib/brand-launch/domain';
 
+/**
+ * Sanitizes internal trademark provider names ("Signa", "Infosimples") so end users
+ * only see clean Clauthor / INPI Brasil labels (admin panel still shows exact APIs).
+ */
+export function formatInpiSourceForUser(rawSource?: string | null): string {
+  const s = (rawSource ?? '').trim();
+  if (!s) return 'INPI Brasil · Consulta Oficial';
+  if (/infosimples/i.test(s)) {
+    return /tempo real/i.test(s)
+      ? 'INPI Brasil · Consulta em Tempo Real'
+      : 'INPI Brasil · Consulta Oficial';
+  }
+  if (/signa/i.test(s)) {
+    return /6,7M|6\.7M/i.test(s)
+      ? 'INPI Brasil · Base Oficial (6,7M marcas)'
+      : 'INPI Brasil · Base Oficial';
+  }
+  return s.replace(/\s*\(via\s+[^)]+\)/gi, '').trim() || 'INPI Brasil · Consulta Oficial';
+}
+
+export function formatInpiBaseVersionForUser(rawVersion?: string | null): string {
+  const v = (rawVersion ?? '').trim();
+  if (!v) return 'Consulta preliminar INPI Brasil';
+  if (/signa|infosimples|admin\s*→\s*apis/i.test(v)) {
+    return 'Consulta automática INPI temporariamente indisponível';
+  }
+  return v;
+}
+
 export const INPI_RISK_EXPLANATIONS: Record<
   TrademarkRisk | 'unloaded',
   { label: string; shortTip: string; explanation: string; dotClass: string }

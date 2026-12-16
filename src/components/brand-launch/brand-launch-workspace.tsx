@@ -48,6 +48,7 @@ import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
 import type { WebsiteProject } from '@/lib/brand-launch/website';
 import { publishedSiteUrl } from '@/lib/brand-launch/website';
+import { formatInpiBaseVersionForUser, formatInpiSourceForUser } from './inpi-risk-help';
 import { TrademarkTab, riskBadgeClass, riskText } from './trademark-tab';
 import { BrandDnaTab } from './brand-dna-tab';
 import { VisualIdentityTab } from './visual-identity-tab';
@@ -658,8 +659,8 @@ function ProjectView({
             value={approvedTm ? riskText(approvedTm.level, approvedTm.baseLoaded) : 'Ainda não consultado'}
             hint={
               approvedTm
-                ? `${approvedTm.source} · base ${approvedTm.baseVersion}`
-                : 'Importe a base oficial na aba Análise INPI.'
+                ? `${formatInpiSourceForUser(approvedTm.source)} · ${formatInpiBaseVersionForUser(approvedTm.baseVersion)}`
+                : 'Consulte na aba Análise INPI.'
             }
           />
           <Info

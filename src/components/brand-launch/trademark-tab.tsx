@@ -9,7 +9,11 @@ import {
   quickSearchBrandFn,
   runTrademarkSearchFn,
 } from '@/lib/brand-launch/brand-launch.functions';
-import { InpiRiskHelpButton } from './inpi-risk-help';
+import {
+  InpiRiskHelpButton,
+  formatInpiBaseVersionForUser,
+  formatInpiSourceForUser,
+} from './inpi-risk-help';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -163,7 +167,7 @@ export function TrademarkTab({
             <h2 className="text-sm font-semibold">Pesquisar marca agora (INPI · WIPO · Domínios · IA)</h2>
             <p className="mt-0.5 text-xs text-white/60">
               {inpiStatus.loaded
-                ? `Consulta automática ativa (${inpiStatus.source})`
+                ? `Consulta automática ativa (${formatInpiSourceForUser(inpiStatus.source)})`
                 : 'Digite qualquer nome abaixo para verificar domínios (.com.br e .com), INPI, WIPO e receber análise de conflitos por IA.'}
             </p>
           </div>
@@ -229,8 +233,8 @@ export function TrademarkTab({
             </div>
             {quickResult.inpi && (
               <p className="text-[11px] text-white/60">
-                Fonte INPI: <strong className="text-white/80">{quickResult.inpi.source}</strong> · {quickResult.inpi.baseVersion}
-                {!quickResult.inpi.baseLoaded && ' (Configure Infosimples INPI ou Signa API em Admin → APIs para busca automática em tempo real no INPI)'}
+                Fonte INPI: <strong className="text-white/80">{formatInpiSourceForUser(quickResult.inpi.source)}</strong> · {formatInpiBaseVersionForUser(quickResult.inpi.baseVersion)}
+                {!quickResult.inpi.baseLoaded && ' (Consulta automática indisponível no momento — confira no portal oficial do INPI acima)'}
               </p>
             )}
             {quickResult.inpi && quickResult.inpi.matches.length > 0 && (
@@ -290,7 +294,7 @@ export function TrademarkTab({
                     {report && (
                       <p className="mt-0.5 text-[11px] text-white/50">
                         Classes consultadas: {report.classesSearched.map((c) => `NCL ${c}`).join(', ') || 'Todas'} ·
-                        Base: {report.baseVersion} · Consulta: {new Date(report.searchedAt).toLocaleString('pt-BR')}
+                        Base: {formatInpiBaseVersionForUser(report.baseVersion)} · Consulta: {new Date(report.searchedAt).toLocaleString('pt-BR')}
                       </p>
                     )}
                   </div>

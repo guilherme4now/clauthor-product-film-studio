@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
 import {
   ArrowUp,
@@ -79,7 +80,13 @@ import { LogoStudioPanel } from './logo-studio-panel';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 import { BrandPosts15Panel } from './brand-posts-15-panel';
 import { PublishSiteModal } from './publish-site-modal';
-import { InpiRiskHelpButton, InpiStatusModal, type InpiInspectorDeepData } from './inpi-status-modal';
+import {
+  InpiRiskHelpButton,
+  InpiStatusModal,
+  formatInpiBaseVersionForUser,
+  formatInpiSourceForUser,
+  type InpiInspectorDeepData,
+} from './inpi-status-modal';
 import { GraphicMaterials3DShowcase, LogoReferencesShowcase } from './graphic-materials-3d-showcase';
 import type { GraphicMaterialShowcaseItem } from '@/lib/brand-launch/graphic-materials-showcase';
 
@@ -1081,8 +1088,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           const liveRep = data.trademarkReports.find((r) => r.nameOptionId === n.id);
                           const tmLevel = liveRep ? liveRep.risk : (n.trademark?.level ?? null);
                           const tmLoaded = liveRep ? liveRep.baseLoaded : (n.trademark?.baseLoaded ?? false);
-                          const tmSource = liveRep?.source ?? n.trademark?.source ?? 'INPI Brasil';
-                          const tmVersion = liveRep?.baseVersion ?? n.trademark?.baseVersion ?? 'Clique para ver status e processos no INPI';
+                          const tmSource = formatInpiSourceForUser(liveRep?.source ?? n.trademark?.source);
+                          const tmVersion = formatInpiBaseVersionForUser(
+                            liveRep?.baseVersion ?? n.trademark?.baseVersion ?? 'Clique para ver status e processos no INPI',
+                          );
                           const isThisChecking = inpiModalLoading && inpiModalTarget?.nameId === n.id;
                           return (
                             <span className="inline-flex items-center gap-1">
@@ -1154,8 +1163,17 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 <div className="sticky top-0 z-20 space-y-2.5 rounded-[22px] bg-[#0B0B0F]/92 px-4 py-3 backdrop-blur-xl ring-1 ring-white/[0.1]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
-                      <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-hidden="true" />
+                      {busyLabel ? (
+                        <Loader2 size={16} strokeWidth={2} className="animate-spin text-emerald-400" aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-hidden="true" />
+                      )}
                       <strong className="font-semibold text-white">{data.brandDna?.name || approved.name}</strong>
+                      {busyLabel && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-200 ring-1 ring-emerald-400/30">
+                          {busyLabel}
+                        </span>
+                      )}
                       {(() => {
                         const liveRep = data.trademarkReports.find((r) => r.nameOptionId === approved.id);
                         const tmLevel = liveRep ? liveRep.risk : (approved.trademark?.level ?? null);
@@ -2567,6 +2585,46 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         }}
         onOpenFullTrademarkTab={() => openWorkspace('trademark', 'list')}
       />
+
+      {/* Always-visible floating progress HUD via body portal — never hidden above scroll */}
+      {(() => {
+        const floatingStatus =
+          busyLabel ??
+          (boardBatchProgress
+            ? `Aplicando sua marca nas pranchas 3D (${boardBatchProgress.done + 1}/${boardBatchProgress.total})…`
+            : generatingMaterial3DId
+              ? 'Gerando material gráfico 3D com a sua marca…'
+              : artBusy
+                ? 'Gerando arte digital com a identidade da sua marca…'
+                : siteEditBusy
+                  ? 'Aplicando ajustes no site ao vivo…'
+                  : applyingTemplateId
+                    ? 'Aplicando template na sua marca…'
+                    : regenMockupId
+                      ? 'Gerando nova versão fotorrealista do mockup…'
+                      : null);
+        if (!floatingStatus || typeof document === 'undefined') return null;
+        return createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none fixed bottom-6 left-1/2 z-[125] w-[min(92vw,480px)] -translate-x-1/2"
+          >
+            <div className="flex items-center gap-3 rounded-2xl border border-emerald-400/35 bg-[#111218]/95 px-4 py-3 text-white shadow-[0_20px_50px_-12px_rgba(0,0,0,0.85)] backdrop-blur-xl">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-400/30">
+                <Loader2 size={18} strokeWidth={2.2} className="animate-spin text-emerald-300" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold text-white">{floatingStatus}</p>
+                <p className="mt-0.5 text-[11px] text-white/60">
+                  Aguarde alguns instantes — atualizando automaticamente na tela…
+                </p>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        );
+      })()}
     </div>
   );
 }

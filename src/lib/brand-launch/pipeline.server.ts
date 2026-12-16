@@ -127,11 +127,12 @@ export async function runTrademarkAnalysisForRun(
   }
 
   const skippedCount = Math.max(0, names.length - targetNames.length);
+  const publicSource = ds.source.replace(/\s*\(via\s+[^)]+\)/gi, '').trim() || 'INPI Brasil';
   const message = ds.loaded
     ? skippedCount > 0
-      ? `${reports.length} nomes consultados em ${ds.source}; clique no selo INPI de qualquer outro nome para consultar ao vivo.`
-      : `${reports.length} nomes consultados em ${ds.source} (${ds.baseVersion}).`
-    : 'Consulta automática no INPI aguardando ativação da Infosimples INPI ou Signa API no Admin → APIs.';
+      ? `${reports.length} nomes consultados em ${publicSource}; clique no selo INPI de qualquer outro nome para consultar ao vivo.`
+      : `${reports.length} nomes consultados em ${publicSource} (${ds.baseVersion}).`
+    : 'Consulta automática no INPI aguardando ativação da consulta oficial.';
   await repo.updateStep(userId, runId, 'trademark', {
     status: 'completed',
     message,
