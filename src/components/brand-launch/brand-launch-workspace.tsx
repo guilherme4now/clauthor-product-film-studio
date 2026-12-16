@@ -73,21 +73,72 @@ const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : 'A
 type ProjectItem = { project: BrandProject; run: BrandRun | null; approvedName: string | null };
 type Screen = { kind: 'list' } | { kind: 'new' } | { kind: 'project'; runId: string };
 
-export function BrandLaunchWorkspace() {
-  const [screen, setScreen] = useState<Screen>({ kind: 'list' });
+export type BrandWorkspaceTab =
+  | 'overview'
+  | 'names'
+  | 'trademark'
+  | 'dna'
+  | 'references'
+  | 'identity'
+  | 'social15'
+  | 'mockups'
+  | 'website'
+  | 'brandbook'
+  | 'history'
+  | 'connectors'
+  | 'settings';
+
+export type BrandLaunchWorkspaceProps = {
+  initialRunId?: string | null;
+  initialTab?: BrandWorkspaceTab;
+  initialScreen?: 'list' | 'new';
+};
+
+export function BrandLaunchWorkspace({
+  initialRunId = null,
+  initialTab = 'overview',
+  initialScreen = 'list',
+}: BrandLaunchWorkspaceProps = {}) {
+  const [screen, setScreen] = useState<Screen>(() =>
+    initialRunId ? { kind: 'project', runId: initialRunId } : { kind: initialScreen },
+  );
+  const [pendingTab, setPendingTab] = useState<BrandWorkspaceTab>(initialTab);
+
+  useEffect(() => {
+    if (initialRunId) {
+      setScreen({ kind: 'project', runId: initialRunId });
+      setPendingTab(initialTab);
+    } else if (initialScreen === 'new') {
+      setScreen({ kind: 'new' });
+    }
+  }, [initialRunId, initialTab, initialScreen]);
+
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-6 text-white" aria-labelledby="bl-title">
       {screen.kind === 'list' && (
-        <ProjectList onNew={() => setScreen({ kind: 'new' })} onOpen={(runId) => setScreen({ kind: 'project', runId })} />
+        <ProjectList
+          onNew={() => setScreen({ kind: 'new' })}
+          onOpen={(runId) => {
+            setPendingTab('overview');
+            setScreen({ kind: 'project', runId });
+          }}
+        />
       )}
       {screen.kind === 'new' && (
         <NewBrandForm
           onBack={() => setScreen({ kind: 'list' })}
-          onCreated={(runId) => setScreen({ kind: 'project', runId })}
+          onCreated={(runId) => {
+            setPendingTab('names');
+            setScreen({ kind: 'project', runId });
+          }}
         />
       )}
       {screen.kind === 'project' && (
-        <ProjectView runId={screen.runId} onBack={() => setScreen({ kind: 'list' })} />
+        <ProjectView
+          runId={screen.runId}
+          initialTab={pendingTab}
+          onBack={() => setScreen({ kind: 'list' })}
+        />
       )}
     </section>
   );
@@ -488,13 +539,25 @@ type Data = {
   inpiStatus: InpiDatasetStatus;
 };
 
-function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
+function ProjectView({
+  runId,
+  initialTab = 'overview',
+  onBack,
+}: {
+  runId: string;
+  initialTab?: BrandWorkspaceTab;
+  onBack: () => void;
+}) {
   const get = useServerFn(getBrandRunFn);
   const exec = useServerFn(executeBrandRunFn);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'references' | 'identity' | 'social15' | 'mockups' | 'website' | 'brandbook' | 'history' | 'connectors' | 'settings'>('overview');
+  const [tab, setTab] = useState<BrandWorkspaceTab>(initialTab);
   const executing = useRef(false);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const refresh = useCallback(async () => {
     try {

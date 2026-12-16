@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
 import {
+  CREATIVE_AVAILABILITY_DISCLAIMER,
   STEP_LABELS,
   TRADEMARK_DISCLAIMER,
   brandBriefSchema,
@@ -72,7 +73,7 @@ import {
 import { openBrandBookPdfPrintWindow } from '@/lib/brand-launch/brand-book-pdf';
 import { riskBadgeClass, riskText } from './trademark-tab';
 import { BrandCanvasEditor, type BrandCanvasEditorProps } from './brand-canvas-editor';
-import { BrandLaunchWorkspace } from './brand-launch-workspace';
+import { BrandLaunchWorkspace, type BrandWorkspaceTab } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 import { LogoStudioPanel } from './logo-studio-panel';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
@@ -175,7 +176,15 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const runInpiCheck = useServerFn(runTrademarkSearchFn);
 
   const [advancedMode, setAdvancedMode] = useState(false);
+  const [advancedTab, setAdvancedTab] = useState<BrandWorkspaceTab>('overview');
+  const [advancedScreen, setAdvancedScreen] = useState<'list' | 'new'>('list');
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  const openWorkspace = useCallback((tab: BrandWorkspaceTab = 'overview', screen: 'list' | 'new' = 'list') => {
+    setAdvancedTab(tab);
+    setAdvancedScreen(screen);
+    setAdvancedMode(true);
+  }, []);
   const [startMode, setStartMode] = useState<'segment' | 'direct_name'>('segment');
   const [directName, setDirectName] = useState('');
   const [directSegment, setDirectSegment] = useState('');
@@ -479,16 +488,27 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   if (advancedMode) {
     return (
       <div className={embedded ? 'max-h-[72vh] w-full overflow-y-auto px-1 pt-1' : 'mx-auto w-full max-w-5xl px-4 pt-3'}>
-        <div className="mb-2 flex justify-end">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[11px] text-white/50">
+            Estúdio Completo · Naming v2, Brand DNA versionado, Referências, Logo 2 Fases, 15 Artes + Consistência, Histórico/Custos e Conectores
+          </span>
           <button
             type="button"
-            onClick={() => setAdvancedMode(false)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
+            onClick={() => {
+              setAdvancedMode(false);
+              void loadHistory();
+              if (runId) void refreshRun(runId);
+            }}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
           >
             ← Voltar para o Chat rápido
           </button>
         </div>
-        <BrandLaunchWorkspace />
+        <BrandLaunchWorkspace
+          initialRunId={advancedScreen === 'new' ? null : runId}
+          initialTab={advancedTab}
+          initialScreen={advancedScreen}
+        />
       </div>
     );
   }
@@ -605,12 +625,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           )}
           <button
             type="button"
-            onClick={() => setAdvancedMode(true)}
-            title="Abrir painel completo (INPI, Editor de Site, API e Webhooks)"
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-white/70 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
+            onClick={() => openWorkspace(runId ? 'overview' : 'overview', 'list')}
+            title="Abrir Estúdio Completo (Naming v2, Brand DNA versionado, Referências, Logo 2 Fases, 15 Artes + Consistência, Histórico/Custos e Conectores)"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 ring-1 ring-white/[0.12] transition hover:bg-white/[0.12] hover:text-white active:scale-[0.98]"
           >
             <SlidersHorizontal size={12} strokeWidth={1.65} aria-hidden="true" />
-            Painel
+            Estúdio Completo
           </button>
           {onClose && (
             <button
@@ -664,11 +684,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
               Da ideia à primeira venda no Pix em 5 minutos.
             </h1>
             <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
-              Marca, logo, mockups, site publicado, funil de leads e proposta — tudo conectado em 1 clique.
+              Naming inteligente, Brand DNA versionado, Logo em 2 Fases, 15 Artes + Verificador de Consistência, Mockups e Site — tudo conectado.
             </p>
 
             {/* Apple iOS/macOS Segmented Control */}
-            <div className="mt-5 inline-flex rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
+            <div className="mt-5 inline-flex flex-wrap justify-center rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
               <button
                 type="button"
                 onClick={() => {
@@ -696,6 +716,13 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 }`}
               >
                 Já tenho o nome
+              </button>
+              <button
+                type="button"
+                onClick={() => openWorkspace('names', 'new')}
+                className="rounded-full px-4 py-1.5 font-medium text-emerald-200 transition hover:bg-emerald-500/15 hover:text-white"
+              >
+                Briefing completo (Naming v2)
               </button>
             </div>
 
@@ -869,8 +896,18 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   <p className="text-[13.5px] text-white/75">
                     Selecione um nome para gerar <strong className="font-medium text-white">Logo, Mockups e Site</strong> em 1 clique.
                   </p>
-                  <span className="text-[11px] text-white/40">{visibleNames.length} sugestões</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-white/40">{visibleNames.length} sugestões</span>
+                    <button
+                      type="button"
+                      onClick={() => openWorkspace('names', 'list')}
+                      className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-200 ring-1 ring-emerald-400/25 hover:bg-emerald-500/15"
+                    >
+                      Ver detalhes Naming v2
+                    </button>
+                  </div>
                 </div>
+                <p className="text-[11px] text-white/45">{CREATIVE_AVAILABILITY_DISCLAIMER}</p>
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {visibleNames.map((n) => (
@@ -903,7 +940,26 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         </button>
                       </div>
 
+                      {n.meaning && (
+                        <p className="text-[11.5px] text-white/75">
+                          <span className="text-white/45">Significado:</span> {n.meaning}
+                        </p>
+                      )}
                       <p className="line-clamp-2 text-[12px] leading-relaxed text-white/55">{n.rationale}</p>
+                      {(n.sloganSuggestions?.[0] || n.genericRisk) && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                          {n.sloganSuggestions?.[0] && (
+                            <span className="rounded-full bg-white/[0.05] px-2 py-0.5 italic text-white/65">
+                              “{n.sloganSuggestions[0]}”
+                            </span>
+                          )}
+                          {n.genericRisk && (
+                            <span className="rounded-full bg-white/[0.05] px-2 py-0.5 text-white/50">
+                              Risco genérico: {n.genericRisk === 'baixo' ? 'baixo' : n.genericRisk === 'alto' ? 'alto' : 'médio'}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {/* Clean frosted Domain + INPI status pills (only available domains shown) */}
                       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-[10.5px]">
@@ -1066,10 +1122,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       )}
                       <button
                         type="button"
-                        onClick={() => setAdvancedMode(true)}
-                        className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-3 py-1 text-[11px] font-medium text-white/80 ring-1 ring-white/[0.1] hover:bg-white/[0.12] hover:text-white"
+                        onClick={() => openWorkspace('overview', 'list')}
+                        className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-3 py-1 text-[11px] font-medium text-white/85 ring-1 ring-white/[0.12] hover:bg-white/[0.12] hover:text-white"
                       >
-                        Painel Completo
+                        Estúdio Completo
                       </button>
                     </div>
                   </div>
@@ -1095,6 +1151,30 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             ? 'bg-white text-[#0A0A0C] font-semibold'
                             : 'bg-white/[0.05] text-white/70 ring-1 ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
                         }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Direct 1-click shortcuts to new Branding Platform modules for this active brand */}
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-white/40">Plataforma:</span>
+                    {(
+                      [
+                        ['dna', 'Brand DNA & Versões'],
+                        ['references', 'Referências'],
+                        ['identity', 'Logo 2 Fases'],
+                        ['social15', '15 Artes + Consistência'],
+                        ['history', 'Histórico & Custos'],
+                        ['connectors', 'Conectores'],
+                      ] as const
+                    ).map(([targetTab, label]) => (
+                      <button
+                        key={targetTab}
+                        type="button"
+                        onClick={() => openWorkspace(targetTab, 'list')}
+                        className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-200 ring-1 ring-emerald-400/25 transition hover:bg-emerald-500/20 hover:text-white"
                       >
                         {label}
                       </button>

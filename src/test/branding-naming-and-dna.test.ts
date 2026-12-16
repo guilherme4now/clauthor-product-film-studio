@@ -10,7 +10,9 @@ import {
   patchBrandDna,
   toStructuredBrandDnaJson,
 } from '@/lib/brand-launch/brand-dna';
+import type { StorageProvider } from '@/lib/ai/providers.server';
 import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';
+import { createStorageBrandRepository } from '@/lib/brand-launch/storage-repository.server';
 import {
   executeBrandRun,
   generateBrandDnaForRun,
@@ -278,3 +280,92 @@ describe('Brand DNA Persistente, Estruturado e Versionado (Seção 11)', () => {
     expect(patched.colorPalette).toEqual(v3.colorPalette);
   });
 });
+
+function createSharedMockStorage(): StorageProvider {
+  const jsonFiles = new Map<string, string>();
+  const binaryFiles = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  return {
+    async readJson<T>(path: string, fallback: T): Promise<T> {
+      const raw = jsonFiles.get(path);
+      return raw ? (JSON.parse(raw) as T) : structuredClone(fallback);
+    },
+    async writeJson(path: string, value: unknown): Promise<void> {
+      jsonFiles.set(path, JSON.stringify(value));
+    },
+    async uploadBinary(path: string, bytes: Uint8Array, contentType: string): Promise<void> {
+      binaryFiles.set(path, { bytes, contentType });
+    },
+    async downloadBinary(path: string) {
+      return binaryFiles.get(path) ?? null;
+    },
+    async removeFiles(paths: string[]): Promise<void> {
+      for (const p of paths) {
+        jsonFiles.delete(p);
+        binaryFiles.delete(p);
+      }
+    },
+    async createSignedUrl(path: string): Promise<string | null> {
+      return jsonFiles.has(path) || binaryFiles.has(path) ? `https://signed.local/${path}` : null;
+    },
+  };
+}
+
+describe('Persistência cross-isolate no Brand Launch (fix "Nome não encontrado.")', () => {
+  it('persists generated names, approval, domain checks, and Brand DNA versions across separate worker instances', async () => {
+    const sharedStorage = createSharedMockStorage();
+    // Simulate Worker Isolate A creating the project and generating names
+    const isolateA = createStorageBrandRepository(sharedStorage);
+    const brief = brandBriefSchema.parse({
+      brief: 'Clínica estética facial minimalista e editorial em São Paulo',
+      segment: 'Beleza & Skincare',
+      checkTrademark: false,
+      checkDomains: false,
+      suggestionCount: 6,
+    });
+
+    const { project, run } = await isolateA.createProjectAndRun('user-prod-1', brief);
+    await executeBrandRun(
+      {
+        repo: isolateA,
+        generator: {
+          async positioning() {
+            return { text: 'Beleza editorial minimalista', model: 'fake' };
+          },
+          async names({ count }) {
+            return {
+              raw: buildFallbackNames({ brief, mode: 'more', exclude: [], count }),
+              model: 'fake',
+            };
+          },
+        },
+      },
+      'user-prod-1',
+      run.id,
+    );
+
+    const namesFromA = await isolateA.listNames('user-prod-1', run.id);
+    expect(namesFromA.length).toBe(6);
+    const clickedName = namesFromA[0]!;
+
+    // Simulate Worker Isolate B handling the user clicking the brand name (domain check + approve)
+    const isolateB = createStorageBrandRepository(sharedStorage);
+    const namesFromB = await isolateB.listNames('user-prod-1', run.id);
+    expect(namesFromB.find((n) => n.id === clickedName.id)?.name).toBe(clickedName.name);
+
+    const approved = await isolateB.approveName('user-prod-1', run.id, clickedName.id);
+    expect(approved).not.toBeNull();
+    expect(approved?.approved).toBe(true);
+
+    // Brand DNA generated in Isolate B is visible and restorable from Isolate C
+    const dnaV1 = await generateBrandDnaForRun({ repo: isolateB }, 'user-prod-1', run.id);
+    const isolateC = createStorageBrandRepository(sharedStorage);
+    const versionsFromC = await isolateC.listBrandDnaVersions('user-prod-1', project.id);
+    expect(versionsFromC).toHaveLength(1);
+    expect(versionsFromC[0]?.dna.name).toBe(dnaV1.name);
+
+    // Other users remain strictly isolated
+    expect(await isolateC.listNames('other-user', run.id)).toEqual([]);
+    expect(await isolateC.approveName('other-user', run.id, clickedName.id)).toBeNull();
+  });
+});
+

@@ -5,8 +5,10 @@
  * - Every user-facing method is strictly scoped by `user_id`.
  * - `getPublishedWebsiteBySubdomain` ONLY returns websites with `published_at IS NOT NULL`.
  * - `createAutoBrandRepository()` probes `public.brand_projects` (cached 60s):
- *     - While the Lovable schema is not yet applied (or in local tests without Supabase env),
- *       it transparently falls back to `createMemoryBrandRepository()` with zero errors.
+ *     - While the Lovable schema is not yet applied, it persists durably in Supabase Storage
+ *       (`squad-attachments` private bucket) via `createStorageBrandRepository()` so serverless
+ *       workers never lose runs or names across requests.
+ *     - In local unit tests without Supabase env, it uses `createMemoryBrandRepository()`.
  *     - The moment Lovable applies `docs/brand-launch/schema.proposal.sql`, it automatically
  *       switches to permanent Postgres persistence with no code changes required.
  */
@@ -26,6 +28,7 @@ import {
 } from './domain';
 import type { BrandMockup } from './mockups';
 import { createMemoryBrandRepository, type BrandRepository } from './repository';
+import { createStorageBrandRepository } from './storage-repository.server';
 import type { NameTrademarkReport } from './trademark-search';
 import type { VisualIdentity } from './visual-identity';
 import type { WebsiteProject } from './website';
@@ -693,29 +696,34 @@ export function createSupabaseBrandRepository(): BrandRepository {
 /**
  * Automatic hybrid repository:
  * - Uses Supabase Postgres automatically as soon as `public.brand_projects` exists.
- * - Falls back cleanly to in-memory storage if tables are not created yet or env vars are absent.
+ * - While Postgres tables are not yet created in Lovable, uses durable Supabase Storage
+ *   (`squad-attachments`, per-user JSON) so serverless workers NEVER lose brand names or
+ *   projects between requests ("Nome não encontrado.").
+ * - Falls back to in-memory storage only in local/unit tests without Supabase env vars.
  */
 export function createAutoBrandRepository(): BrandRepository {
   const memory = createMemoryBrandRepository();
+  const storageRepo = createStorageBrandRepository();
   const supa = createSupabaseBrandRepository();
-  let probe: { ready: boolean; expiresAt: number } | null = null;
+  let probe: { target: 'supa' | 'storage' | 'memory'; expiresAt: number } | null = null;
 
   async function pick(): Promise<BrandRepository> {
     if (probe && Date.now() < probe.expiresAt) {
-      return probe.ready ? supa : memory;
+      return probe.target === 'supa' ? supa : probe.target === 'storage' ? storageRepo : memory;
     }
-    if (!env('SUPABASE_URL')?.trim() || !env('SUPABASE_SERVICE_ROLE_KEY')?.trim()) {
-      probe = { ready: false, expiresAt: Date.now() + 60_000 };
+    const hasSupabaseEnv = Boolean(env('SUPABASE_URL')?.trim() && env('SUPABASE_SERVICE_ROLE_KEY')?.trim());
+    if (!hasSupabaseEnv || process.env.VITEST) {
+      probe = { target: 'memory', expiresAt: Date.now() + 60_000 };
       return memory;
     }
     try {
       const { error } = await createServiceClient().from('brand_projects').select('id').limit(1);
-      const ready = !error;
-      probe = { ready, expiresAt: Date.now() + 60_000 };
-      return ready ? supa : memory;
+      const target = !error ? 'supa' : 'storage';
+      probe = { target, expiresAt: Date.now() + 60_000 };
+      return target === 'supa' ? supa : storageRepo;
     } catch {
-      probe = { ready: false, expiresAt: Date.now() + 60_000 };
-      return memory;
+      probe = { target: 'storage', expiresAt: Date.now() + 60_000 };
+      return storageRepo;
     }
   }
 
