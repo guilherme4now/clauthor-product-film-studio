@@ -17,6 +17,8 @@ export interface StudioCreditsSummary {
   photosRemaining: number;
   tokensLimit: number;
   tokensUsed: number;
+  tokensReserved?: number;
+  freePreviewAvailable?: boolean;
   totalAddedPhotos: number;
   totalUsedPhotos: number;
   isAdmin: boolean;
@@ -80,12 +82,46 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     ]);
 
     const isAdmin = Boolean(access?.isAdmin);
-    const tokensLimit = Math.max(0, Number(profileRes.data?.tokens_limit ?? 0));
+    let tokensLimit = Math.max(0, Number(profileRes.data?.tokens_limit ?? 0));
     const tokensUsed = Math.max(0, Number(profileRes.data?.tokens_used ?? 0));
     const tokensReserved = Math.max(0, Number(profileRes.data?.tokens_reserved ?? 0));
+    const subscriptionStatus = String(profileRes.data?.subscription_status ?? '').toLowerCase();
+    const isDelinquent =
+      subscriptionStatus === 'past_due' ||
+      subscriptionStatus === 'unpaid' ||
+      subscriptionStatus === 'canceled';
+
+    // Self-heal brand-new accounts before their 1st free preview so the UI never shows 0 credits
+    // and never blocks the free preview with the checkout modal before the user sees 1 real photo.
+    if (
+      !isAdmin &&
+      !isDelinquent &&
+      tokensUsed < 10_000 &&
+      tokensLimit - tokensUsed < TOKENS_PER_ALBUM_PHOTO
+    ) {
+      const nextLimit = tokensUsed + TOKENS_PER_ALBUM_PHOTO;
+      try {
+        if (profileRes.data) {
+          await admin
+            .from('company_profiles')
+            .update({ tokens_limit: nextLimit })
+            .eq('id', userId);
+        }
+      } catch {
+        // non-blocking self-heal; acquireAiQuota also self-heals on generation
+      }
+      tokensLimit = nextLimit;
+    }
+
     const remainingTokens = Math.max(0, tokensLimit - tokensUsed - tokensReserved);
     const photosRemaining = Math.floor(remainingTokens / TOKENS_PER_ALBUM_PHOTO);
-    const subscriptionStatus = String(profileRes.data?.subscription_status ?? '').toLowerCase();
+    const freePreviewAvailable =
+      !isAdmin &&
+      !isDelinquent &&
+      tokensUsed < 10_000 &&
+      tokensLimit < 100_000 &&
+      subscriptionStatus !== 'active' &&
+      subscriptionStatus !== 'paid';
 
     const rows = Array.isArray(logsRes.data) ? logsRes.data : [];
     const history: StudioCreditHistoryItem[] = rows.map((row) => {
@@ -134,6 +170,8 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
       photosRemaining,
       tokensLimit,
       tokensUsed,
+      tokensReserved,
+      freePreviewAvailable,
       totalAddedPhotos,
       totalUsedPhotos,
       isAdmin,

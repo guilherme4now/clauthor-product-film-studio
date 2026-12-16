@@ -84,7 +84,7 @@ export async function creditApprovedMercadoPagoPaymentOnce(
 
     const { data: profile, error: profileErr } = await admin
       .from('company_profiles')
-      .select('full_name, tokens_limit, tokens_used')
+      .select('full_name, tokens_limit, tokens_used, tokens_reserved')
       .eq('id', params.userId)
       .maybeSingle();
 
@@ -99,7 +99,8 @@ export async function creditApprovedMercadoPagoPaymentOnce(
 
     const currentLimit = Math.max(0, Number(profile?.tokens_limit ?? 0));
     const currentUsed = Math.max(0, Number(profile?.tokens_used ?? 0));
-    const baseTokens = Math.max(currentLimit, currentUsed);
+    const currentReserved = Math.max(0, Number((profile as { tokens_reserved?: number | null } | null)?.tokens_reserved ?? 0));
+    const baseTokens = Math.max(currentLimit, currentUsed + currentReserved);
     const nextLimit = baseTokens + tokensToCredit;
 
     const { error: updateErr } = await admin

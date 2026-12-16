@@ -60,6 +60,7 @@ let mockTokensUsed = 0;
 let mockFailNextSwap = false;
 let mockSwapCallCount = 0;
 let mockSwapDelayMs = 0;
+let mockFreePreviewAvailable = false;
 let mockCreditHistory: StudioCreditsSummary['history'] = [
   {
     id: 'hist-init',
@@ -180,10 +181,11 @@ vi.mock('@tanstack/react-start', async () => {
           photosRemaining: mockPhotosRemaining,
           tokensLimit: mockTokensLimit,
           tokensUsed: mockTokensUsed,
+          freePreviewAvailable: mockFreePreviewAvailable,
           totalAddedPhotos: Math.floor(mockTokensLimit / 50_000),
           totalUsedPhotos: Math.floor(mockTokensUsed / 50_000),
           isAdmin: false,
-          subscriptionStatus: 'active',
+          subscriptionStatus: mockFreePreviewAvailable ? 'free' : 'active',
           history: [...mockCreditHistory],
         }));
       }
@@ -225,13 +227,17 @@ vi.mock('@tanstack/react-start', async () => {
                 message: 'Falha simulada na API de geração. Crédito estornado automaticamente.',
               };
             }
-            if (mockPhotosRemaining <= 0) {
+            const isFreePreviewTurn = mockFreePreviewAvailable && mockTokensUsed === 0;
+            if (mockPhotosRemaining <= 0 && !isFreePreviewTurn) {
               return {
                 ok: false,
                 code: 'payment_required',
                 notConfigured: false,
                 message: 'Seus créditos acabaram.',
               };
+            }
+            if (isFreePreviewTurn) {
+              mockFreePreviewAvailable = false;
             }
             mockPhotosRemaining = Math.max(0, mockPhotosRemaining - 1);
             mockTokensUsed += 50_000;
@@ -251,7 +257,7 @@ vi.mock('@tanstack/react-start', async () => {
               ok: true,
               imageDataUrl: `data:image/jpeg;base64,${tag}`,
               format: 'reels',
-              watermarked: false,
+              watermarked: isFreePreviewTurn,
             };
           },
         );
@@ -306,6 +312,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     mockFailNextSwap = false;
     mockSwapCallCount = 0;
     mockSwapDelayMs = 0;
+    mockFreePreviewAvailable = false;
     mockCreditHistory = [
       {
         id: 'hist-init',
@@ -646,5 +653,53 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     expect(
       albumPrimaryAction({ hasPhoto: true, hasPreview: true, photosRemaining: 0, busy: false }),
     ).toBe('checkout');
+  });
+
+  it('TESTE 9 — Conta nova gera a 1ª prévia grátis ao clicar sem abrir pagamento, sem tour travando e com atalho de histórico ao voltar', async () => {
+    window.localStorage.removeItem('clauthor-panel-album-tour-seen');
+    mockPhotosRemaining = 0;
+    mockTokensLimit = 0;
+    mockTokensUsed = 0;
+    mockFreePreviewAvailable = true;
+
+    const onOpenOffer = vi.fn();
+    const { container, unmount } = render(
+      <SeasonalStudioPanel initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOpenOffer} />,
+    );
+
+    // Tour overlay must NOT auto-open blocking the user from selecting albums
+    expect(screen.queryByRole('dialog', { name: /Tour do álbum no painel/i })).toBeNull();
+
+    mockUploadFile(container, 'meu-produto-gratis.jpg', 'FREE_PREVIEW_IMG');
+
+    const cta = await waitFor(() => {
+      const btn = screen.getByTestId('generate-album-cta');
+      expect(btn.textContent).toMatch(/Gerar 1ª prévia grátis/i);
+      return btn;
+    });
+
+    fireEvent.click(cta);
+
+    // Must generate the 1st free preview (1 call only, NOT opening payment modal!)
+    await waitFor(() => {
+      expect(mockSwapCallCount).toBe(1);
+    });
+    expect(onOpenOffer).not.toHaveBeenCalled();
+
+    // Wait for automatic history persistence
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (1)');
+      },
+      { timeout: 4000 },
+    );
+
+    // Simulate user leaving and returning to the Album Studio -> saved history shortcut must appear immediately
+    unmount();
+    render(<SeasonalStudioPanel initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOpenOffer} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('saved-albums-shortcut')).toBeTruthy();
+      expect(screen.getByTestId('saved-albums-shortcut').textContent).toContain('Você tem 1 álbum salvo');
+    });
   });
 });

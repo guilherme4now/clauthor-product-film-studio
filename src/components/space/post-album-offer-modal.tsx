@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -219,8 +219,14 @@ export function PostAlbumOfferModal({
     };
   }, [open, fetchInstallments, fetchMpPublicConfig]);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onPixApprovedRef = useRef(onPixApproved);
+  onPixApprovedRef.current = onPixApproved;
+
   // Real-time Pix confirmation polling (every 4s) so payment auto-unlocks inside the popup.
-  // NOTE: Do NOT include `pixApproved` in the dependency array or cleanup will cancel the 1.6s auto-close timer!
+  // NOTE: Do NOT include `pixApproved` or inline callback props in the dependency array or cleanup
+  // will cancel the 1.6s auto-close timer whenever the parent re-renders!
   useEffect(() => {
     if (!open || !isPixQrReady) return;
     if (
@@ -270,11 +276,13 @@ export function PostAlbumOfferModal({
             updatedAt: new Date().toISOString(),
           },
         }));
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("clauthor:credits-updated"));
+        }
         closeTimer = window.setTimeout(() => {
-          if (!active) return;
-          onClose();
-          onPixApproved?.();
-        }, 1600);
+          onCloseRef.current();
+          onPixApprovedRef.current?.();
+        }, 1200);
       } catch {
         // silent retry on next tick
       }
@@ -297,8 +305,6 @@ export function PostAlbumOfferModal({
     albumId,
     livePostsCount,
     pollPixStatus,
-    onClose,
-    onPixApproved,
   ]);
 
   if (!open) return null;
@@ -441,13 +447,17 @@ export function PostAlbumOfferModal({
               updatedAt: new Date().toISOString(),
             },
           }));
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("clauthor:credits-updated"));
+          }
           setPixFeedback({
             type: "success",
             text: cardRes.message,
             paymentId: cardRes.paymentId,
           });
           window.setTimeout(() => {
-            onPixApproved?.();
+            onCloseRef.current();
+            onPixApprovedRef.current?.();
           }, 900);
         } else {
           setPixFeedback({

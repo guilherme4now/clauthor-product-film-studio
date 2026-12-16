@@ -59,12 +59,13 @@ async function applyGrant(userId: string, grant: MpStoreGrant, event: string, de
 
   const { data: profile } = await admin
     .from('company_profiles')
-    .select('tokens_limit, tokens_used, credits, subscription_status')
+    .select('tokens_limit, tokens_used, tokens_reserved, credits, subscription_status')
     .eq('id', userId)
     .single();
   const tokensLimit = Math.max(0, Number(profile?.tokens_limit ?? 0));
   const tokensUsed = Math.max(0, Number(profile?.tokens_used ?? 0));
-  const baseTokens = Math.max(tokensLimit, tokensUsed);
+  const tokensReserved = Math.max(0, Number((profile as { tokens_reserved?: number | null } | null)?.tokens_reserved ?? 0));
+  const baseTokens = Math.max(tokensLimit, tokensUsed + tokensReserved);
   const credits = Math.max(0, Number(profile?.credits ?? 0));
   const currentSubStatus = String(profile?.subscription_status ?? '').toLowerCase();
   const reactivateIfBlocked =

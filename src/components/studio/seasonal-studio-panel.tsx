@@ -544,24 +544,39 @@ export function SeasonalStudioPanel({
   const [validatingPhoto, setValidatingPhoto] = useState(false);
   const [photoValidationConfirmed, setPhotoValidationConfirmed] = useState(false);
   const [studioCredits, setStudioCredits] = useState<StudioCreditsSummary | null>(null);
+  const [creditsRefreshing, setCreditsRefreshing] = useState(false);
+  const [creditsSyncError, setCreditsSyncError] = useState(false);
+  const [albumSaveError, setAlbumSaveError] = useState('');
+  const lastPersistParamsRef = useRef<{
+    sessionId: string;
+    artworks: GeneratedArtwork[];
+    expectedCount: number;
+    status: UserAlbumStatus;
+    referencePreview?: string;
+    productFileName?: string;
+  } | null>(null);
+  const userSelectedAlbumRef = useRef(false);
+  const lastInitialAlbumIdRef = useRef<string | null | undefined>(initialAlbumId);
   const [showCreditsHistory, setShowCreditsHistory] = useState(false);
   const [albumTourOpen, setAlbumTourOpen] = useState(false);
-  useEffect(() => {
-    if (window.localStorage.getItem('clauthor-panel-album-tour-seen')) return;
-    const timer = window.setTimeout(() => setAlbumTourOpen(true), 1200);
-    return () => window.clearTimeout(timer);
-  }, []);
   const closeAlbumTour = () => {
-    window.localStorage.setItem('clauthor-panel-album-tour-seen', '1');
+    try {
+      window.localStorage.setItem('clauthor-panel-album-tour-seen', '1');
+    } catch {
+      // ignore
+    }
     setAlbumTourOpen(false);
   };
   const [customNote, setCustomNote] = useState<string>('');
 
-  const refreshStudioCredits = (broadcast = false) => {
+  const refreshStudioCredits = (broadcast = false, attempt = 0) => {
+    if (attempt === 0) setCreditsRefreshing(true);
     void fetchStudioCredits()
       .then((res) => {
         if (res?.ok) {
           setStudioCredits(res);
+          setCreditsSyncError(false);
+          setCreditsRefreshing(false);
           if (broadcast && typeof window !== 'undefined') {
             window.dispatchEvent(
               new CustomEvent('clauthor:credits-updated', {
@@ -569,10 +584,20 @@ export function SeasonalStudioPanel({
               }),
             );
           }
+        } else if (attempt < 2) {
+          window.setTimeout(() => refreshStudioCredits(broadcast, attempt + 1), 1200 * (attempt + 1));
+        } else {
+          setCreditsSyncError(true);
+          setCreditsRefreshing(false);
         }
       })
       .catch(() => {
-        // ignore transient errors
+        if (attempt < 2) {
+          window.setTimeout(() => refreshStudioCredits(broadcast, attempt + 1), 1200 * (attempt + 1));
+        } else {
+          setCreditsSyncError(true);
+          setCreditsRefreshing(false);
+        }
       });
   };
 
@@ -872,14 +897,10 @@ export function SeasonalStudioPanel({
     });
   };
 
-  // Gentle auto-scroll on first open if user hasn't uploaded a photo yet
+  // Highlight upload area gently without hijacking scroll away from the album picker
   useEffect(() => {
     if (uploadedBase64 || generatedResults.length > 0) return;
-    const timer = setTimeout(() => {
-      guideTo('upload', true);
-    }, 360);
-    return () => clearTimeout(timer);
-    // Only on initial mount / album switch when no photo is uploaded
+    guideTo('upload', false);
   }, [initialAlbumId]);
 
   // Smooth micro-progression ticker for the circular reload ring while images are rendering
@@ -913,9 +934,14 @@ export function SeasonalStudioPanel({
     };
   }, [fetchPublishedAlbums]);
 
-  // Honor external initialAlbumId changes (e.g. clicking "Álbum de Pets" vs "Álbum de Natal")
+  // Honor external initialAlbumId changes without overwriting a user's manual album click
   useEffect(() => {
-    if (!initialAlbumId) return;
+    const initialChanged = lastInitialAlbumIdRef.current !== initialAlbumId;
+    if (initialChanged) {
+      lastInitialAlbumIdRef.current = initialAlbumId;
+      userSelectedAlbumRef.current = false;
+    }
+    if (!initialAlbumId || userSelectedAlbumRef.current) return;
     const match = albums.find((a) => a.id === initialAlbumId || a.slug === initialAlbumId);
     if (match) {
       setSelectedAlbumId(match.id);
@@ -1257,11 +1283,14 @@ export function SeasonalStudioPanel({
     productFileName?: string;
   }) => {
     if (params.artworks.length === 0) return;
+    lastPersistParamsRef.current = params;
     setSavingAlbumToHistory(true);
+    setAlbumSaveError('');
     try {
       const albumTitle = activeAlbum?.title ?? 'Estúdio de Álbuns';
       const productName = formatAlbumProductName(params.productFileName ?? uploadedName, albumTitle);
-      const CHUNK_SIZE = 3;
+      // 1 image per POST keeps every request lightweight on mobile & serverless runtimes
+      const CHUNK_SIZE = 1;
       const working = params.artworks.map((art) => ({ ...art }));
       const storedPathById = new Map<string, string>();
       const signedUrlById = new Map<string, string>();
@@ -1282,7 +1311,7 @@ export function SeasonalStudioPanel({
           unsavedIndices.slice(pass * CHUNK_SIZE, (pass + 1) * CHUNK_SIZE),
         );
         const isFinalPass = pass === totalPasses - 1;
-        // Include already-stored images (tiny metadata + signed URL) plus the current chunk of data URLs
+        // Include already-stored images (tiny metadata + signed URL) plus the current single new image
         const imagesPayload = working
           .filter((_, idx) => storedPathById.has(working[idx].id) || chunkIndices.has(idx) || isFinalPass)
           .map((art) => {
@@ -1303,30 +1332,44 @@ export function SeasonalStudioPanel({
             };
           });
 
-        const res = await persistMyAlbum({
-          data: {
-            albumId: params.sessionId,
-            title: albumTitle,
-            productName,
-            catalogAlbumId: activeAlbum?.id ?? selectedAlbumId,
-            category: subject,
-            format: working[0]?.format ?? outputFormat,
-            status: isFinalPass ? params.status : 'processing',
-            expectedCount: params.expectedCount,
-            creditsUsed: working.length,
-            referenceDataUrl:
-              pass === 0 && params.referencePreview?.startsWith('data:image/')
-                ? params.referencePreview
-                : undefined,
-            images: imagesPayload,
-          },
-        });
+        let res: Awaited<ReturnType<typeof persistMyAlbum>> | null = null;
+        let lastErr: unknown = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            res = await persistMyAlbum({
+              data: {
+                albumId: params.sessionId,
+                title: albumTitle,
+                productName,
+                catalogAlbumId: activeAlbum?.id ?? selectedAlbumId,
+                category: subject,
+                format: working[0]?.format ?? outputFormat,
+                status: isFinalPass ? params.status : 'processing',
+                expectedCount: params.expectedCount,
+                creditsUsed: working.length,
+                referenceDataUrl:
+                  pass === 0 && params.referencePreview?.startsWith('data:image/')
+                    ? params.referencePreview
+                    : undefined,
+                images: imagesPayload,
+              },
+            });
+            if (res?.ok && res.album) break;
+          } catch (err) {
+            lastErr = err;
+            if (attempt === 0) {
+              await new Promise((resolve) => window.setTimeout(resolve, 900));
+            }
+          }
+        }
         if (res?.ok && res.album) {
           lastAlbum = res.album;
           for (const savedImg of res.album.images) {
             if (savedImg.storagePath) storedPathById.set(savedImg.id, savedImg.storagePath);
             if (savedImg.imageUrl) signedUrlById.set(savedImg.id, savedImg.imageUrl);
           }
+        } else if (lastErr) {
+          throw lastErr;
         }
       }
 
@@ -1339,10 +1382,13 @@ export function SeasonalStudioPanel({
             return path && item.storagePath !== path ? { ...item, storagePath: path } : item;
           }),
         );
+        setAlbumSaveError('');
         setAlbumSavedNotice('Álbum salvo automaticamente em Meus Álbuns (30 dias).');
+      } else {
+        setAlbumSaveError('Não foi possível confirmar o salvamento no histórico agora.');
       }
     } catch {
-      // non-blocking history persistence
+      setAlbumSaveError('Não foi possível salvar este álbum no histórico agora. Clique em "Tentar salvar novamente".');
     } finally {
       setSavingAlbumToHistory(false);
     }
@@ -1627,6 +1673,18 @@ export function SeasonalStudioPanel({
           setDarkroomSlots([]);
         }
         const errCode = res && 'code' in res ? res.code : undefined;
+        if (errCode === 'photo_needs_confirmation') {
+          setPhotoValidation({
+            status: 'needs_confirmation',
+            detected: 'uncertain',
+            targetCategory: resolvedCategory,
+            confidence: 0,
+            title: 'Confirme a categoria da foto',
+            message: msg,
+            canConfirmOverride: true,
+          });
+          setPhotoValidationConfirmed(false);
+        }
         if (errCode === 'payment_required' && !studioCredits?.isAdmin) {
           onOpenAlbumOffer?.();
         }
@@ -1706,6 +1764,7 @@ export function SeasonalStudioPanel({
         hasPhoto: Boolean(base64),
         hasPreview: !paidCreditsAvailable && generatedResults.some((art) => art.watermarked),
         photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+        freePreviewAvailable: Boolean(studioCredits?.freePreviewAvailable),
         busy: false,
       }) === 'checkout'
     ) {
@@ -1805,6 +1864,16 @@ export function SeasonalStudioPanel({
       } else if (firstResult.artwork?.watermarked) {
         stoppedAtFreePreview = true;
       } else if (finalQueue.length > 1 && !abortPackRef.current) {
+        // Persist the 1st paid photo right away so progress is never lost if the user reloads mid-batch
+        if (firstResult.artwork) {
+          void persistAlbumToHistory({
+            sessionId: batchSessionId,
+            artworks: [...batchArtworks],
+            expectedCount: finalQueue.length,
+            status: 'processing',
+            referencePreview: previewUrl,
+          });
+        }
         // Paid account: continue revealing the remaining 14 scenes in parallel
         let nextIndex = 1;
         const worker = async () => {
@@ -2064,6 +2133,7 @@ export function SeasonalStudioPanel({
       hasPhoto: Boolean(uploadedBase64),
       hasPreview: generatedResults.some((art) => art.watermarked),
       photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+      freePreviewAvailable: Boolean(studioCredits?.freePreviewAvailable),
       busy: false,
     });
     if (action === 'checkout') {
@@ -2220,6 +2290,7 @@ export function SeasonalStudioPanel({
       hasPhoto: Boolean(uploadedBase64),
       hasPreview: generatedResults.some((art) => art.watermarked),
       photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+      freePreviewAvailable: Boolean(studioCredits?.freePreviewAvailable),
       busy: isBusy || validatingPhoto,
     });
     if (action === 'busy') return;
@@ -2236,7 +2307,7 @@ export function SeasonalStudioPanel({
     void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
   };
 
-  // Auto-handoff from /estudio Express 3-Step Flow: restore photo + category and start generating 15 photos automatically
+  // Auto-handoff from /estudio Express 3-Step Flow: restore photo + category and start generating automatically
   const expressAutoGenRef = useRef<{
     ready: boolean;
     fired: boolean;
@@ -2330,7 +2401,7 @@ export function SeasonalStudioPanel({
         setSubject(targetSubject);
         setUploadedForCategory(targetSubject);
         if (targetSubject !== 'pet') {
-          setNatalFilter(targetSubject as 'produto' | 'mulher' | 'homem' | 'bebe');
+          setNatalFilter(targetSubject as 'produto' | 'mulher' | 'homem' | 'bebe' | 'familia');
         }
       }
       if (fileName) {
@@ -2357,11 +2428,19 @@ export function SeasonalStudioPanel({
     const state = expressAutoGenRef.current;
     if (!state.ready || state.fired) return;
     if (!uploadedBase64 || filteredScenes.length === 0 || isBusy) return;
-    if (state.targetAlbumId && activeAlbum?.id !== state.targetAlbumId) {
+    const targetAlbumExists = Boolean(
+      state.targetAlbumId && albums.some((a) => a.id === state.targetAlbumId),
+    );
+    if (targetAlbumExists && activeAlbum?.id !== state.targetAlbumId) {
       return;
     }
-    // Wait until subject/filter matches targetSubject (if non-pet) so the 15 picked scenes belong to the chosen category
-    if (state.targetSubject && state.targetSubject !== 'pet' && natalFilter !== state.targetSubject) {
+    // Only wait for natalFilter when using the multi-category Natal album
+    if (
+      activeAlbum?.id === NATAL_ALBUM_ID &&
+      state.targetSubject &&
+      state.targetSubject !== 'pet' &&
+      natalFilter !== state.targetSubject
+    ) {
       return;
     }
     state.fired = true;
@@ -2374,7 +2453,7 @@ export function SeasonalStudioPanel({
     window.setTimeout(() => {
       void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
     }, 180);
-  }, [uploadedBase64, uploadedMime, uploadedPreview, filteredScenes.length, natalFilter, activeAlbum?.id, isBusy]);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, filteredScenes.length, natalFilter, activeAlbum?.id, albums, isBusy]);
 
   const toggleSceneInPack = (sceneId: string) => {
     userEditedSelectionRef.current = true;
@@ -2745,21 +2824,39 @@ export function SeasonalStudioPanel({
                   ? studioCredits.isAdmin
                     ? 'MEUS CRÉDITOS: Ilimitado (Admin)'
                     : `MEUS CRÉDITOS: ${studioCredits.photosRemaining}`
-                  : 'MEUS CRÉDITOS: …'}
+                  : creditsSyncError
+                    ? 'MEUS CRÉDITOS: erro ao sincronizar'
+                    : 'MEUS CRÉDITOS: …'}
               </p>
               <p className="text-[11px] text-white/60">
                 {studioCredits?.isAdmin
                   ? 'Acesso administrativo ativo · 1 crédito = 1 foto gerada'
-                  : studioCredits && studioCredits.photosRemaining > 0
-                    ? `${studioCredits.photosRemaining} ${studioCredits.photosRemaining === 1 ? 'foto disponível' : 'fotos disponíveis'} · saldo sincronizado automaticamente`
-                    : studioCredits
-                      ? 'Saldo zerado — adicione créditos para gerar novos álbuns'
-                      : 'Sincronizando saldo com o servidor…'}
+                  : studioCredits?.freePreviewAvailable && studioCredits.photosRemaining > 0
+                    ? '1ª prévia grátis disponível · envie sua foto e clique em gerar para testar'
+                    : studioCredits && studioCredits.photosRemaining > 0
+                      ? `${studioCredits.photosRemaining} ${studioCredits.photosRemaining === 1 ? 'foto disponível' : 'fotos disponíveis'} · saldo sincronizado automaticamente`
+                      : studioCredits
+                        ? 'Saldo zerado — adicione créditos para gerar novos álbuns'
+                        : creditsSyncError
+                          ? 'Não foi possível ler seu saldo agora. Clique em Atualizar saldo.'
+                          : 'Sincronizando saldo com o servidor…'}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => refreshStudioCredits(true)}
+              disabled={creditsRefreshing}
+              title="Atualizar saldo de créditos"
+              aria-label="Atualizar saldo de créditos"
+              data-testid="refresh-credits-btn"
+              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-white/80 transition-colors hover:bg-white/10 disabled:opacity-50"
+            >
+              <RefreshCw size={11} className={creditsRefreshing ? 'animate-spin' : ''} />
+              {creditsSyncError ? 'Atualizar saldo' : ''}
+            </button>
             {(generatedResults.length > 0 || Boolean(uploadedBase64) || Boolean(viewingSavedAlbumId)) && (
               <button
                 type="button"
@@ -2903,6 +3000,67 @@ export function SeasonalStudioPanel({
         )}
       </div>
 
+      {/* Retry notice if history save failed */}
+      {albumSaveError && (
+        <div
+          role="alert"
+          data-testid="album-save-error-banner"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-950/40 px-4 py-2.5 text-xs text-amber-100"
+        >
+          <span>{albumSaveError}</span>
+          {lastPersistParamsRef.current && (
+            <button
+              type="button"
+              disabled={savingAlbumToHistory}
+              onClick={() => {
+                if (lastPersistParamsRef.current) {
+                  void persistAlbumToHistory(lastPersistParamsRef.current);
+                }
+              }}
+              className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-black hover:bg-white/90 disabled:opacity-50"
+            >
+              {savingAlbumToHistory ? 'Salvando…' : 'Tentar salvar novamente'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Quick shortcut to saved album history when returning with empty stage */}
+      {savedAlbums.length > 0 && !showMyAlbums && generatedResults.length === 0 && (
+        <div
+          data-testid="saved-albums-shortcut"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-white/85"
+        >
+          <span className="inline-flex items-center gap-2">
+            <FolderOpen size={14} className="text-emerald-400" />
+            <span>
+              Você tem <strong>{savedAlbums.length}</strong>{' '}
+              {savedAlbums.length === 1 ? 'álbum salvo' : 'álbuns salvos'} · Último:{' '}
+              <strong>{savedAlbums[0].productName}</strong>
+            </span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleViewSavedAlbum(savedAlbums[0])}
+              className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-black hover:bg-white/90"
+            >
+              Abrir último
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowMyAlbums(true);
+                refreshMyAlbums();
+              }}
+              className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-white/85 hover:bg-white/10"
+            >
+              Ver todos
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* MEUS ÁLBUNS (30-day persistent album history) */}
       {showMyAlbums && (
         <MyAlbumsHistory
@@ -2994,6 +3152,7 @@ export function SeasonalStudioPanel({
                   aria-selected={active}
                   className={`seas-album-pill ${active ? 'is-active' : ''}`}
                   onClick={() => {
+                    userSelectedAlbumRef.current = true;
                     clearPhotoIfIncompatible(album.subjectType);
                     setSelectedAlbumId(album.id);
                     setSubject(album.subjectType);
@@ -3660,12 +3819,17 @@ export function SeasonalStudioPanel({
                       hasPhoto: Boolean(uploadedBase64),
                       hasPreview: hasWatermarkedResults,
                       photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+                      freePreviewAvailable: Boolean(studioCredits?.freePreviewAvailable),
                       busy: false,
                     }) === 'checkout'
                       ? 'Liberar álbum'
                       : uploadedBase64
-                        ? `Gerar Álbum (${selectedPackCount} cenários)`
-                        : `Enviar foto e gerar ${selectedPackCount} artes`}
+                        ? studioCredits?.freePreviewAvailable && !hasWatermarkedResults
+                          ? 'Gerar 1ª prévia grátis'
+                          : `Gerar Álbum (${selectedPackCount} cenários)`
+                        : studioCredits?.freePreviewAvailable
+                          ? 'Enviar foto e ver 1ª prévia grátis'
+                          : `Enviar foto e gerar ${selectedPackCount} artes`}
                   </button>
                 )}
               </div>
@@ -5305,12 +5469,17 @@ export function SeasonalStudioPanel({
                     hasPhoto: Boolean(uploadedBase64),
                     hasPreview: hasWatermarkedResults,
                     photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+                    freePreviewAvailable: Boolean(studioCredits?.freePreviewAvailable),
                     busy: isBusy || validatingPhoto,
                   }) === 'checkout'
                     ? 'Liberar álbum'
                     : uploadedBase64
-                    ? `Gerar ${selectedSceneIds.length} escolhidos`
-                    : `Enviar foto e gerar ${selectedSceneIds.length} escolhidos`}
+                      ? studioCredits?.freePreviewAvailable && !hasWatermarkedResults
+                        ? 'Gerar 1ª prévia grátis'
+                        : `Gerar ${selectedSceneIds.length} escolhidos`
+                      : studioCredits?.freePreviewAvailable
+                        ? 'Enviar foto e ver 1ª prévia grátis'
+                        : `Enviar foto e gerar ${selectedSceneIds.length} escolhidos`}
                 </button>
               </div>
             )}

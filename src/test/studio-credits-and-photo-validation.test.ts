@@ -168,4 +168,69 @@ describe('Idempotent Mercado Pago Pix Crediting', () => {
     expect(second.duplicate).toBe(true);
     expect(tokensLimit).toBe(50_000 + 15 * TOKENS_PER_ALBUM_PHOTO);
   });
+
+  it('preserves 100% of newly paid photos even if stale tokens_reserved remained from an interrupted generation', async () => {
+    const insertedEvents = new Set<string>();
+    let tokensLimit = 50_000;
+    const tokensUsed = 50_000;
+    const tokensReserved = 50_000; // stale reservation from a crashed tab
+
+    const fakeAdmin = {
+      from: (table: string) => {
+        if (table === 'subscription_events') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: (_col: string, val: string) => ({
+                  maybeSingle: async () => ({ data: insertedEvents.has(val) ? { id: 'ev-1' } : null }),
+                }),
+              }),
+            }),
+            insert: async (row: { detail: string }) => {
+              if (insertedEvents.has(row.detail)) return { error: { message: 'duplicate' } };
+              insertedEvents.add(row.detail);
+              return { error: null };
+            },
+            delete: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
+          };
+        }
+        if (table === 'company_profiles') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    full_name: 'Cliente Pago',
+                    tokens_limit: tokensLimit,
+                    tokens_used: tokensUsed,
+                    tokens_reserved: tokensReserved,
+                  },
+                }),
+              }),
+            }),
+            update: (patch: { tokens_limit: number }) => ({
+              eq: async () => {
+                tokensLimit = patch.tokens_limit;
+                return { error: null };
+              },
+            }),
+          };
+        }
+        return { insert: async () => ({ error: null }) };
+      },
+    };
+
+    const res = await creditApprovedMercadoPagoPaymentOnce({
+      admin: fakeAdmin as never,
+      userId: 'user-stuck-reserve',
+      paymentId: '77665544',
+      postsCountRaw: 15,
+      source: 'webhook',
+    });
+
+    expect(res.credited).toBe(true);
+    // Available balance = tokensLimit - tokensUsed - tokensReserved MUST equal all 15 paid photos
+    const availableTokens = tokensLimit - tokensUsed - tokensReserved;
+    expect(Math.floor(availableTokens / TOKENS_PER_ALBUM_PHOTO)).toBe(15);
+  });
 });

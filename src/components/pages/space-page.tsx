@@ -3330,7 +3330,11 @@ function SpaceContent() {
           setView('studio');
           void loadWorkspace();
           if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
             window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved'));
+            window.setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
+            }, 1500);
           }
         }}
       />

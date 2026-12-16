@@ -17,4 +17,25 @@ describe('Continuação do álbum para conta comum', () => {
   it('não inicia outra ação enquanto está gerando', () => {
     expect(albumPrimaryAction({ hasPhoto: true, hasPreview: true, photosRemaining: 0, busy: true })).toBe('busy');
   });
+  it('permite gerar a 1ª foto grátis para conta nova antes da prévia mesmo se o saldo inicial reportar 0', () => {
+    expect(
+      albumPrimaryAction({
+        hasPhoto: true,
+        hasPreview: false,
+        photosRemaining: 0,
+        busy: false,
+        freePreviewAvailable: true,
+      }),
+    ).toBe('generate');
+    // Depois da prévia já gerada, direciona para o pagamento normalmente
+    expect(
+      albumPrimaryAction({
+        hasPhoto: true,
+        hasPreview: true,
+        photosRemaining: 0,
+        busy: false,
+        freePreviewAvailable: true,
+      }),
+    ).toBe('checkout');
+  });
 });
