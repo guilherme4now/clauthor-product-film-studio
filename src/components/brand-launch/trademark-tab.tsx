@@ -9,6 +9,7 @@ import {
   quickSearchBrandFn,
   runTrademarkSearchFn,
 } from '@/lib/brand-launch/brand-launch.functions';
+import { InpiRiskHelpButton } from './inpi-risk-help';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -199,8 +200,15 @@ export function TrademarkTab({
           <div className="space-y-2.5 rounded-xl border border-white/10 bg-black/25 p-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm text-white">Resultado para “{quickResult.query}”</strong>
-              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${riskBadgeClass(quickResult.inpi?.risk ?? null)}`}>
-                INPI: {riskText(quickResult.inpi?.risk ?? null, quickResult.inpi?.baseLoaded ?? false)}
+              <span className="inline-flex items-center gap-1.5">
+                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${riskBadgeClass(quickResult.inpi?.risk ?? null)}`}>
+                  INPI: {riskText(quickResult.inpi?.risk ?? null, quickResult.inpi?.baseLoaded ?? false)}
+                </span>
+                <InpiRiskHelpButton
+                  risk={quickResult.inpi?.risk ?? null}
+                  baseLoaded={quickResult.inpi?.baseLoaded ?? false}
+                  brandName={quickResult.query}
+                />
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -287,8 +295,11 @@ export function TrademarkTab({
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${riskBadgeClass(risk)}`}>
-                      {riskText(risk, baseLoaded)}
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${riskBadgeClass(risk)}`}>
+                        {riskText(risk, baseLoaded)}
+                      </span>
+                      <InpiRiskHelpButton risk={risk} baseLoaded={baseLoaded} brandName={n.name} />
                     </span>
                     <button
                       type="button"

@@ -79,7 +79,7 @@ import { LogoStudioPanel } from './logo-studio-panel';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 import { BrandPosts15Panel } from './brand-posts-15-panel';
 import { PublishSiteModal } from './publish-site-modal';
-import { InpiStatusModal, type InpiInspectorDeepData } from './inpi-status-modal';
+import { InpiRiskHelpButton, InpiStatusModal, type InpiInspectorDeepData } from './inpi-status-modal';
 import { GraphicMaterials3DShowcase, LogoReferencesShowcase } from './graphic-materials-3d-showcase';
 import type { GraphicMaterialShowcaseItem } from '@/lib/brand-launch/graphic-materials-showcase';
 
@@ -1085,16 +1085,24 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           const tmVersion = liveRep?.baseVersion ?? n.trademark?.baseVersion ?? 'Clique para ver status e processos no INPI';
                           const isThisChecking = inpiModalLoading && inpiModalTarget?.nameId === n.id;
                           return (
-                            <button
-                              type="button"
-                              disabled={busyLabel !== null}
-                              onClick={() => void openInpiInspector(n.id, n.name)}
-                              title={`${tmSource} · ${tmVersion} — clique para abrir detalhes e consultar este nome no INPI`}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium transition hover:opacity-90 disabled:opacity-50 ${riskBadgeClass(tmLevel)}`}
-                            >
-                              {isThisChecking && <Loader2 size={10} className="animate-spin" />}
-                              INPI: {riskText(tmLevel, tmLoaded)}
-                            </button>
+                            <span className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={busyLabel !== null}
+                                onClick={() => void openInpiInspector(n.id, n.name)}
+                                title={`${tmSource} · ${tmVersion} — clique para abrir detalhes e consultar este nome no INPI`}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium transition hover:opacity-90 disabled:opacity-50 ${riskBadgeClass(tmLevel)}`}
+                              >
+                                {isThisChecking && <Loader2 size={10} className="animate-spin" />}
+                                INPI: {riskText(tmLevel, tmLoaded)}
+                              </button>
+                              <InpiRiskHelpButton
+                                risk={tmLevel}
+                                baseLoaded={tmLoaded}
+                                brandName={n.name}
+                                onInspectName={() => void openInpiInspector(n.id, n.name)}
+                              />
+                            </span>
                           );
                         })()}
                       </div>
@@ -1152,15 +1160,24 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         const liveRep = data.trademarkReports.find((r) => r.nameOptionId === approved.id);
                         const tmLevel = liveRep ? liveRep.risk : (approved.trademark?.level ?? null);
                         const tmLoaded = liveRep ? liveRep.baseLoaded : (approved.trademark?.baseLoaded ?? false);
+                        const brandLabel = data.brandDna?.name || approved.name;
                         return (
-                          <button
-                            type="button"
-                            onClick={() => void openInpiInspector(approved.id, data.brandDna?.name || approved.name)}
-                            title="Clique para ver o status detalhado, processos e análise de conflitos no INPI"
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition hover:opacity-90 ${riskBadgeClass(tmLevel)}`}
-                          >
-                            INPI: {riskText(tmLevel, tmLoaded)}
-                          </button>
+                          <span className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void openInpiInspector(approved.id, brandLabel)}
+                              title="Clique para ver o status detalhado, processos e análise de conflitos no INPI"
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition hover:opacity-90 ${riskBadgeClass(tmLevel)}`}
+                            >
+                              INPI: {riskText(tmLevel, tmLoaded)}
+                            </button>
+                            <InpiRiskHelpButton
+                              risk={tmLevel}
+                              baseLoaded={tmLoaded}
+                              brandName={brandLabel}
+                              onInspectName={() => void openInpiInspector(approved.id, brandLabel)}
+                            />
+                          </span>
                         );
                       })()}
                       {data.visualIdentity?.aiLogoEngine && (

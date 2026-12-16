@@ -2,7 +2,10 @@ import { createPortal } from 'react-dom';
 import { ExternalLink, Globe, Loader2, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { TRADEMARK_DISCLAIMER } from '@/lib/brand-launch/domain';
 import type { NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
+import { INPI_RISK_EXPLANATIONS, InpiRiskHelpButton } from './inpi-risk-help';
 import { riskBadgeClass, riskText } from './trademark-tab';
+
+export { INPI_RISK_EXPLANATIONS, InpiRiskHelpButton };
 
 export type InpiInspectorDeepData = {
   inpi: NameTrademarkReport;
@@ -135,6 +138,12 @@ export function InpiStatusModal({
                     </span>
                   )}
                 </div>
+
+                {baseLoaded && risk && (
+                  <p className="mt-2 leading-relaxed text-white/75">
+                    {INPI_RISK_EXPLANATIONS[risk].explanation}
+                  </p>
+                )}
 
                 {!baseLoaded && (
                   <p className="mt-2 leading-relaxed text-white/65">
