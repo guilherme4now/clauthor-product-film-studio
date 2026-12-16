@@ -123,6 +123,7 @@ describe('Multi-Provider AI Failover & 1000-User Scale Shields', () => {
       CURRENCY_GUIDE,
       GLOBAL_PLANS,
       INFLUENCER_VIDEO_CREDITS_COST,
+      SINGLE_ALBUM_OFFER,
       TOKENS_PER_ALBUM_PHOTO,
     } = await import('@/lib/billing/pricing-catalog');
     const { AI_QUOTA_CONFIG } = await import('@/lib/ai/usage-guard.server');
@@ -134,7 +135,15 @@ describe('Multi-Provider AI Failover & 1000-User Scale Shields', () => {
     expect(INFLUENCER_VIDEO_CREDITS_COST).toBe(3);
 
     expect(GLOBAL_PLANS.map((p) => p.monthlyPriceBrl)).toEqual([117, 247, 597]);
+    expect(GLOBAL_PLANS.map((p) => p.approxPhotos)).toEqual([40, 95, 260]);
     expect(GLOBAL_PLANS.every((p) => p.creditsIncluded >= ALBUM_VIDEO_CREDITS_COST)).toBe(true);
+    // Every subscription plan must have lower cost per photo than single-album avulso and decrease across tiers
+    const singlePerPhoto = SINGLE_ALBUM_OFFER.priceBrl / SINGLE_ALBUM_OFFER.postsCount;
+    const planPerPhoto = GLOBAL_PLANS.map((p) => p.monthlyPriceBrl / p.approxPhotos);
+    expect(planPerPhoto[0]).toBeLessThan(singlePerPhoto);
+    expect(planPerPhoto[1]).toBeLessThan(planPerPhoto[0]);
+    expect(planPerPhoto[2]).toBeLessThan(planPerPhoto[1]);
+    expect(GLOBAL_PLANS.every((p) => p.tokensLimit === p.approxPhotos * TOKENS_PER_ALBUM_PHOTO)).toBe(true);
     expect(CURRENCY_GUIDE['pt-BR'].tokensTitle).toContain('Tokens');
     expect(CURRENCY_GUIDE['pt-BR'].creditsTitle).toContain('Créditos de Vídeo');
     expect(CURRENCY_GUIDE.en.creditsTitle).toContain('Video Credits');
