@@ -1088,32 +1088,56 @@ export function AccountCenter({
             <section className="ms-account-section">
               <div className="ac-section-head">
                 <div>
-                  <span className="ms-account-label">Assinatura ativa</span>
-                  <h3>Plano {currentPlan.name}</h3>
-                  <p>{currentPlan.description}</p>
+                  <span className="ms-account-label">
+                    {isPaidPlan ? 'Assinatura ativa' : 'Conta avulsa (sem mensalidade)'}
+                  </span>
+                  <h3>{isPaidPlan ? `Plano ${currentPlan.name}` : 'Sem assinatura mensal ativa'}</h3>
+                  <p>
+                    {isPaidPlan
+                      ? currentPlan.description
+                      : 'Você pode comprar álbuns avulsos quantas vezes quiser — ou assinar um plano abaixo para pagar menos por foto, ganhar vídeos IA e somar aos créditos que já possui.'}
+                  </p>
                 </div>
-                <div className="ac-inline-actions">
-                  <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={openingPortal} onClick={() => void handleOpenStripePortal()}>
-                    {openingPortal ? <LoaderCircle size={13} className="ms-spinner" /> : <ExternalLink size={13} />}
-                    Gerenciar / Cancelar no Stripe
-                  </button>
-                </div>
+                {isPaidPlan && (
+                  <div className="ac-inline-actions">
+                    <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={openingPortal} onClick={() => void handleOpenStripePortal()}>
+                      {openingPortal ? <LoaderCircle size={13} className="ms-spinner" /> : <ExternalLink size={13} />}
+                      Gerenciar / Cancelar no Stripe
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="ac-kpi-grid-4">
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Status</span>
-                  <strong className="ac-kpi-value" style={{ fontSize: 18 }}>{subStatus.label}</strong>
-                  <span className="ac-kpi-sub">{data.financial.cancelAtPeriodEnd ? 'Cancelamento agendado no fim do ciclo' : 'Renovação ativa'}</span>
+                  <strong className="ac-kpi-value" style={{ fontSize: 18 }}>
+                    {isPaidPlan ? subStatus.label : 'Avulso'}
+                  </strong>
+                  <span className="ac-kpi-sub">
+                    {!isPaidPlan
+                      ? 'Sem cobrança recorrente'
+                      : data.financial.cancelAtPeriodEnd
+                        ? 'Cancelamento agendado no fim do ciclo'
+                        : 'Renovação ativa'}
+                  </span>
                 </div>
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Periodicidade</span>
-                  <strong className="ac-kpi-value" style={{ fontSize: 18 }}>{data.financial.billingInterval === 'year' ? 'Anual' : 'Mensal'}</strong>
-                  <span className="ac-kpi-sub">Contratado em {formatDate(data.profile.cycle_started_at)}</span>
+                  <strong className="ac-kpi-value" style={{ fontSize: 18 }}>
+                    {!isPaidPlan ? 'Por álbum' : data.financial.billingInterval === 'year' ? 'Anual' : 'Mensal'}
+                  </strong>
+                  <span className="ac-kpi-sub">
+                    {isPaidPlan ? `Contratado em ${formatDate(data.profile.cycle_started_at)}` : 'Seus álbuns pagos ficam salvos'}
+                  </span>
                 </div>
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Próxima renovação</span>
-                  <strong className="ac-kpi-value" style={{ fontSize: 18 }}>{formatDate(data.financial.nextBillingDate)}</strong>
-                  <span className="ac-kpi-sub">Via {data.profile.payment_provider?.toUpperCase() || 'Stripe'}</span>
+                  <strong className="ac-kpi-value" style={{ fontSize: 18 }}>
+                    {isPaidPlan ? formatDate(data.financial.nextBillingDate) : '—'}
+                  </strong>
+                  <span className="ac-kpi-sub">
+                    {isPaidPlan ? `Via ${data.profile.payment_provider?.toUpperCase() || 'Stripe'}` : 'Nenhuma renovação automática'}
+                  </span>
                 </div>
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Times contratados</span>

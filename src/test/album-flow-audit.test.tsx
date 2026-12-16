@@ -702,4 +702,48 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
       expect(screen.getByTestId('saved-albums-shortcut').textContent).toContain('Você tem 1 álbum salvo');
     });
   });
+
+  it('TESTE 10 — Recompra de novo álbum após finalizar o anterior reinicia limpo para outro segmento sem queimar créditos e preserva álbuns passados', async () => {
+    mockPhotosRemaining = 2;
+    mockTokensLimit = 2 * 50_000;
+    mockTokensUsed = 0;
+
+    const { container } = render(<SeasonalStudioPanel initialAlbumId="album-natal-produtos" />);
+
+    // 1. User completes Album 1 (2 scenes -> uses 2 credits -> balance reaches 0)
+    mockUploadFile(container, 'album-1-produto.jpg', 'ALBUM_ONE_SIG');
+    const cta1 = await waitFor(() => {
+      const btn = screen.getByTestId('generate-album-cta');
+      expect(btn.textContent).toMatch(/Gerar Álbum/i);
+      return btn;
+    });
+    fireEvent.click(cta1);
+
+    await waitFor(() => {
+      expect(mockSwapCallCount).toBe(2);
+    });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (1)');
+      },
+      { timeout: 4000 },
+    );
+
+    const callsBeforeRepeatPurchase = mockSwapCallCount;
+
+    // 2. User buys a 2nd album (+15 credits) via Pix/Card
+    mockPhotosRemaining = 15;
+    mockTokensLimit += 15 * 50_000;
+    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved'));
+
+    // Must show ready notice for new segment and MUST NOT auto-burn the new 15 credits on Album 1's old photo!
+    await waitFor(() => {
+      expect(screen.getByTestId('new-album-ready-notice')).toBeTruthy();
+      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 15');
+    });
+    expect(mockSwapCallCount).toBe(callsBeforeRepeatPurchase);
+
+    // 3. Past Album 1 is still safely preserved in Meus Álbuns
+    expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (1)');
+  });
 });

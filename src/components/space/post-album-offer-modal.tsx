@@ -579,6 +579,52 @@ export function PostAlbumOfferModal({
         </div>
 
         <div className="space-y-4 p-5">
+          {/* Clear 2-option switcher: Single Album Avulso vs Subscription Plan (Better Value) */}
+          {!isPixQrReady && !pixApproved && (
+            <div
+              role="tablist"
+              aria-label="Tipo de liberação"
+              className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#F2F2F6] p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isPixMode}
+                onClick={() => {
+                  setPixFeedback(null);
+                  setMode("pix");
+                }}
+                className={`rounded-lg px-2.5 py-2 text-xs font-bold transition-all ${
+                  isPixMode ? "bg-white text-[#111111] shadow-sm" : "text-[#52525B] hover:text-[#111111]"
+                }`}
+              >
+                1 Álbum Avulso
+                <span className="block text-[10px] font-medium text-[#71717A]">Sem mensalidade</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!isPixMode}
+                onClick={() => {
+                  setPixFeedback(null);
+                  setMode("subscription");
+                }}
+                className={`relative rounded-lg px-2.5 py-2 text-xs font-bold transition-all ${
+                  !isPixMode ? "bg-[#111111] text-white shadow-sm" : "text-[#111111] hover:bg-white/60"
+                }`}
+              >
+                Assinar Plano
+                <span
+                  className={`block text-[10px] font-semibold ${
+                    !isPixMode ? "text-emerald-300" : "text-emerald-700"
+                  }`}
+                >
+                  Mais fotos + vídeos IA
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* Compact 1-Line Order Strip */}
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#EAEAEF] bg-[#FAFAFC] px-4 py-3">
             <div className="min-w-0">
@@ -586,7 +632,9 @@ export function PostAlbumOfferModal({
                 {isPixMode ? `Álbum 2K · ${livePostsCount} fotos` : `Plano ${selectedPlan.name}`}
               </strong>
               <span className="block truncate text-xs text-[#71717A]">
-                {isPixMode ? "Sem marca d'água · Liberação imediata" : `${selectedPlan.tokensLimit / 1_000_000}M tokens/mês`}
+                {isPixMode
+                  ? "Sem marca d'água · Compre quantas vezes quiser · Álbuns anteriores preservados"
+                  : `${selectedPlan.approxPhotos} fotos/mês + ${selectedPlan.creditsIncluded} cr. vídeo + Branding & Reels`}
               </span>
             </div>
             <div className="shrink-0 text-right">
@@ -1001,14 +1049,70 @@ export function PostAlbumOfferModal({
                     </div>
                   )}
                 </div>
+
+                {/* Compact Subscription vs Avulso Value Callout */}
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-left">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-bold text-emerald-950">
+                        Assinatura compensa muito mais que créditos avulsos
+                      </p>
+                      <p className="text-[11px] leading-relaxed text-emerald-900/85">
+                        Mais fotos em 2K por menos por foto, vídeos IA inclusos, Branding + 15 Artes + Reels e todos os segmentos. Seus álbuns e créditos avulsos continuam somados.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPixFeedback(null);
+                      setMode("subscription");
+                    }}
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-900 underline underline-offset-2 hover:text-emerald-950"
+                  >
+                    Comparar planos e benefícios →
+                  </button>
+                </div>
               </div>
             )
           ) : (
             /* SUBSCRIPTION MODE */
             <div className="space-y-3.5">
+              {/* Clear comparison of why a subscription beats single album credits */}
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-[11px] text-emerald-950">
+                <p className="font-bold">Por que assinar é melhor que comprar avulso?</p>
+                <ul className="mt-1.5 space-y-1 text-emerald-900/90">
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong>Muito mais barato por foto</strong> do que {livePriceLabel} por álbum avulso ({formatBrl(liveAmountBrl / Math.max(1, livePostsCount))}/foto)
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong>Vídeos IA + Reels + Branding + 15 Artes</strong> inclusos no mesmo plano
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong>Todos os segmentos de álbuns</strong> liberados e <strong>soma com créditos avulsos</strong> que você já tiver
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong>Seus álbuns anteriores continuam salvos</strong> em Meus Álbuns e você pode cancelar quando quiser
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
               <div className="space-y-2" role="radiogroup" aria-label="Escolha o plano Clauthor">
                 {GLOBAL_PLANS.map((plan) => {
                   const active = selectedPlanId === plan.id;
+                  const perPhoto = plan.approxPhotos > 0 ? plan.monthlyPriceBrl / plan.approxPhotos : 0;
                   return (
                     <button
                       key={plan.id}
@@ -1023,9 +1127,16 @@ export function PostAlbumOfferModal({
                       }`}
                     >
                       <div>
-                        <strong className="block text-xs font-semibold text-[#111111]">{plan.name}</strong>
+                        <strong className="block text-xs font-semibold text-[#111111]">
+                          {plan.name}
+                          {plan.highlighted && (
+                            <span className="ml-1.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[9.5px] font-bold text-emerald-800">
+                              Melhor custo-benefício
+                            </span>
+                          )}
+                        </strong>
                         <span className="text-[11px] text-[#71717A]">
-                          {plan.approxPhotos} fotos ({plan.tokensLimit / 1_000_000}M tokens) · {plan.creditsIncluded} cr. vídeo
+                          ~{plan.approxPhotos} fotos ({perPhoto > 0 ? `~${formatBrl(perPhoto)}/foto` : ''}) · {plan.creditsIncluded} cr. vídeo
                         </span>
                       </div>
                       <span className="text-xs font-bold text-[#111111]">
@@ -1041,7 +1152,7 @@ export function PostAlbumOfferModal({
                 onClick={handleChooseSubscription}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-3.5 text-sm font-bold text-white hover:bg-black"
               >
-                Continuar assinatura · {summaryPrice}/mês
+                Ver planos e assinar · {summaryPrice}/mês
               </button>
             </div>
           )}

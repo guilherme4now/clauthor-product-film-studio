@@ -3322,7 +3322,7 @@ function SpaceContent() {
         onClose={() => setPostAlbumOfferOpen(false)}
         onChoosePlan={() => {
           setPostAlbumOfferOpen(false);
-          setAccountInitialTab('overview');
+          setAccountInitialTab('subscription');
           setView('account');
         }}
         onPixApproved={() => {

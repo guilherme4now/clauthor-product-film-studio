@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albumPrimaryAction } from '@/lib/studio/album-primary-action';
+import { albumPrimaryAction, decidePostPaymentStudioAction } from '@/lib/studio/album-primary-action';
 
 describe('Continuação do álbum para conta comum', () => {
   it('abre o pagamento depois de consumir a prévia gratuita', () => {
@@ -37,5 +37,37 @@ describe('Continuação do álbum para conta comum', () => {
         freePreviewAvailable: true,
       }),
     ).toBe('checkout');
+  });
+
+  it('decidePostPaymentStudioAction reinicia para novo segmento em recompra e só auto-gera quando destravando prévia ou foto nova', () => {
+    // Destravando prévia grátis atual -> gera automaticamente
+    expect(
+      decidePostPaymentStudioAction({
+        hasFreshUploadedPhoto: true,
+        hasWatermarkedPreview: true,
+        hasCompletedPaidResults: false,
+        isViewingSavedAlbum: false,
+      }),
+    ).toBe('generate_current');
+
+    // Já terminou um álbum pago anterior e comprou outro álbum -> reinicia limpo para novo segmento sem queimar créditos no álbum velho
+    expect(
+      decidePostPaymentStudioAction({
+        hasFreshUploadedPhoto: true,
+        hasWatermarkedPreview: false,
+        hasCompletedPaidResults: true,
+        isViewingSavedAlbum: false,
+      }),
+    ).toBe('reset_for_new_album');
+
+    // Visualizando álbum antigo do histórico e comprou novo álbum -> reinicia limpo preservando o antigo
+    expect(
+      decidePostPaymentStudioAction({
+        hasFreshUploadedPhoto: false,
+        hasWatermarkedPreview: false,
+        hasCompletedPaidResults: false,
+        isViewingSavedAlbum: true,
+      }),
+    ).toBe('reset_for_new_album');
   });
 });

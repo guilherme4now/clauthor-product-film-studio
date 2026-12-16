@@ -101,7 +101,7 @@ import {
 import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
 import { Button } from '@/components/ui/button';
 import { PanelAlbumTour } from '@/components/studio/panel-album-tour';
-import { albumPrimaryAction } from '@/lib/studio/album-primary-action';
+import { albumPrimaryAction, decidePostPaymentStudioAction } from '@/lib/studio/album-primary-action';
 import {
   createAlbumSessionId,
   formatAlbumProductName,
@@ -503,6 +503,7 @@ export function SeasonalStudioPanel({
   const darkroomRef = useRef<HTMLElement | null>(null);
   const resultsRef = useRef<HTMLElement | null>(null);
   const scenesSectionRef = useRef<HTMLElement | null>(null);
+  const albumBarRef = useRef<HTMLDivElement | null>(null);
   const pendingActionRef = useRef<{ type: 'single'; scene: SceneCard } | { type: 'pack' } | null>(null);
   const abortPackRef = useRef(false);
   const batchInFlightRef = useRef(false);
@@ -519,6 +520,7 @@ export function SeasonalStudioPanel({
   const [deletingSavedAlbumId, setDeletingSavedAlbumId] = useState<string | null>(null);
   const [savingAlbumToHistory, setSavingAlbumToHistory] = useState(false);
   const [albumSavedNotice, setAlbumSavedNotice] = useState<string>('');
+  const [newAlbumReadyNotice, setNewAlbumReadyNotice] = useState<string>('');
 
   const [albums, setAlbums] = useState<StudioAlbum[]>(() =>
     filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
@@ -1399,7 +1401,11 @@ export function SeasonalStudioPanel({
    * all temporary upload, configuration, preview, and generation states so the
    * user can immediately create another album without refreshing or logging out.
    */
-  const handleStartNewAlbum = () => {
+  const handleStartNewAlbum = (opts?: { notice?: string } | unknown) => {
+    const customNotice =
+      opts && typeof opts === 'object' && 'notice' in opts && typeof (opts as { notice?: unknown }).notice === 'string'
+        ? (opts as { notice: string }).notice
+        : undefined;
     // 1. Preserve current unsaved results in history if any exist and not already viewing a saved album
     if (generatedResults.length > 0 && !viewingSavedAlbumId) {
       const status: UserAlbumStatus = generatedResults.some((art) => art.watermarked)
@@ -1451,6 +1457,7 @@ export function SeasonalStudioPanel({
     setFreeReelBusy(null);
     setViewingSavedAlbumId(null);
     setAlbumSavedNotice('');
+    setAlbumSaveError('');
     setErrorMsg('');
 
     // 4. Clear uploaded image & validation state + persistent draft
@@ -1480,12 +1487,19 @@ export function SeasonalStudioPanel({
     // 6. Allocate a brand-new album session ID so the next album never overwrites previous ones
     setCurrentAlbumSessionId(createAlbumSessionId());
     setShowMyAlbums(false);
+    setNewAlbumReadyNotice(
+      customNotice ??
+        'Novo álbum pronto! Escolha o segmento abaixo e envie a nova foto. Seus álbuns anteriores continuam salvos em Meus Álbuns.',
+    );
 
-    // 7. Refresh credit balance and guide directly to upload
+    // 7. Refresh credit balance and focus the album segment picker so user can switch segments freely
     refreshStudioCredits();
-    guideTo('upload', true);
+    guideTo('upload', false);
+    window.setTimeout(() => {
+      albumBarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 90);
     onCommandReply?.(
-      'Pronto para um **Novo Álbum**! O álbum anterior foi preservado em **Meus Álbuns**. Envie a foto do próximo produto ou pessoa para começar.',
+      'Pronto para um **Novo Álbum**! O álbum anterior foi preservado em **Meus Álbuns**. Escolha o segmento desejado e envie a próxima foto.',
     );
   };
 
@@ -2553,20 +2567,29 @@ export function SeasonalStudioPanel({
 
   const runBatchPackRef = useRef(runBatchPack);
   runBatchPackRef.current = runBatchPack;
+  const handleStartNewAlbumRef = useRef(handleStartNewAlbum);
+  handleStartNewAlbumRef.current = handleStartNewAlbum;
 
-  // Auto-generate all 15 clean 2K photos immediately when Pix payment is approved in PostAlbumOfferModal
+  // Handle confirmed Pix/Card album payment:
+  // - If user is unlocking a current watermarked preview or just uploaded a fresh photo: generate immediately.
+  // - If user already finished a previous paid album (repeat purchase): preserve old albums in Meus Álbuns
+  //   and reset cleanly to the segment picker so they can pick a new segment without burning credits on the old photo.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPixApproved = () => {
       setErrorMsg('');
-      refreshStudioCredits();
+      refreshStudioCredits(true);
       if (packProgress !== null) return;
+
+      const currentResults = generatedResultsRef.current;
+      const hasWatermarkedPreview = currentResults.some((art) => art.watermarked);
+      const hasCompletedPaidResults = currentResults.some((art) => !art.watermarked);
 
       let b64 = uploadedBase64;
       let mime = uploadedMime || 'image/jpeg';
       let preview = uploadedPreview;
 
-      if (!b64) {
+      if (!b64 && !hasCompletedPaidResults && !viewingSavedAlbumId) {
         const draftUrl = loadOnboardingSession().albumDraft?.uploadedImageDataUrl;
         if (draftUrl && draftUrl.startsWith('data:image/')) {
           const commaIdx = draftUrl.indexOf(',');
@@ -2582,7 +2605,23 @@ export function SeasonalStudioPanel({
         }
       }
 
+      const nextAction = decidePostPaymentStudioAction({
+        hasFreshUploadedPhoto: Boolean(b64),
+        hasWatermarkedPreview,
+        hasCompletedPaidResults,
+        isViewingSavedAlbum: Boolean(viewingSavedAlbumId),
+      });
+
+      if (nextAction === 'reset_for_new_album') {
+        handleStartNewAlbumRef.current({
+          notice:
+            'Pagamento confirmado! Novos créditos liberados. Escolha o segmento do seu novo álbum abaixo e envie a nova foto — seus álbuns anteriores continuam salvos em Meus Álbuns.',
+        });
+        return;
+      }
+
       if (!b64) return;
+      setNewAlbumReadyNotice('');
       onCommandReply?.(
         'Pagamento confirmado! Agora estamos preparando suas fotos. Você não precisa fazer mais nada.',
       );
@@ -2591,7 +2630,7 @@ export function SeasonalStudioPanel({
     };
     window.addEventListener('clauthor:pix-album-approved', onPixApproved);
     return () => window.removeEventListener('clauthor:pix-album-approved', onPixApproved);
-  }, [uploadedBase64, uploadedMime, uploadedPreview, packProgress, onCommandReply]);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, packProgress, viewingSavedAlbumId, onCommandReply]);
 
   const handleShareAllMobile = async () => {
     if (generatedResults.length === 0) return;
@@ -3140,8 +3179,30 @@ export function SeasonalStudioPanel({
           </div>
         )}
 
+      {/* Confirmation banner when starting or buying a fresh album of another segment */}
+      {newAlbumReadyNotice && (
+        <div
+          role="status"
+          data-testid="new-album-ready-notice"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/40 bg-emerald-950/45 px-4 py-2.5 text-xs text-emerald-100"
+        >
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 size={14} className="shrink-0 text-emerald-400" />
+            <span>{newAlbumReadyNotice}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setNewAlbumReadyNotice('')}
+            aria-label="Fechar aviso"
+            className="rounded-full p-1 text-emerald-200/75 hover:bg-white/10 hover:text-white"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
       {/* Dynamic Album Picker — synced live with Admin */}
-          <div className="seas-album-bar" role="tablist" aria-label="Selecionar álbum pronto">
+          <div ref={albumBarRef} className="seas-album-bar" role="tablist" aria-label="Selecionar álbum pronto">
             {albums.map((album) => {
               const active = album.id === activeAlbum?.id;
               return (
