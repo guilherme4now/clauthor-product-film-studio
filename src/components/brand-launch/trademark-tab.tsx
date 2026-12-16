@@ -222,7 +222,7 @@ export function TrademarkTab({
             {quickResult.inpi && (
               <p className="text-[11px] text-white/60">
                 Fonte INPI: <strong className="text-white/80">{quickResult.inpi.source}</strong> · {quickResult.inpi.baseVersion}
-                {!quickResult.inpi.baseLoaded && ' (Configure SIGNA_API_KEY em Admin → APIs para busca automática em tempo real no INPI)'}
+                {!quickResult.inpi.baseLoaded && ' (Configure Infosimples INPI ou Signa API em Admin → APIs para busca automática em tempo real no INPI)'}
               </p>
             )}
             {quickResult.inpi && quickResult.inpi.matches.length > 0 && (

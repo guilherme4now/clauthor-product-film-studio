@@ -81,7 +81,12 @@ export async function runTrademarkAnalysisForRun(
   repo: BrandRepository,
   userId: string,
   runId: string,
-  opts: { niceClasses?: number[]; trademarkService?: TrademarkSearchService } = {},
+  opts: {
+    niceClasses?: number[];
+    trademarkService?: TrademarkSearchService;
+    /** When true (auto pipeline), caps slow per-query Infosimples lookups so initial name generation stays fast and saves balance. */
+    autoPipeline?: boolean;
+  } = {},
 ): Promise<NameTrademarkReport[]> {
   const run = await repo.getRun(userId, runId);
   if (!run) return [];
@@ -89,14 +94,22 @@ export async function runTrademarkAnalysisForRun(
   const names = await repo.listNames(userId, runId);
   const reports: NameTrademarkReport[] = [];
   const briefText = [run.brief.brief, run.brief.audience, ...run.brief.style].filter(Boolean).join(' ');
+  const ds = await svc.getDatasetStatusLive();
 
-  // Run live INPI lookups in small gentle batches (2 at a time) so Signa API never hits 429 burst limits
+  // Infosimples queries the live INPI pePI portal (~5-12s and billed per name).
+  // During automatic multi-name generation, consult the first 3 names right away and let the user
+  // click the INPI status pill on any other name on demand (fast, zero timeout, zero wasted balance).
+  const isInfosimples = ds.loaded && ds.source.toLowerCase().includes('infosimples');
+  const maxBatch = opts.autoPipeline && isInfosimples ? 3 : names.length;
+  const targetNames = names.slice(0, maxBatch);
+
+  // Run live INPI lookups in small gentle batches (2 at a time) so APIs never hit 429 burst limits
   const BATCH_SIZE = 2;
-  for (let i = 0; i < names.length; i += BATCH_SIZE) {
+  for (let i = 0; i < targetNames.length; i += BATCH_SIZE) {
     if (i > 0 && !process.env.VITEST) {
       await new Promise((r) => setTimeout(r, 200));
     }
-    const slice = names.slice(i, i + BATCH_SIZE);
+    const slice = targetNames.slice(i, i + BATCH_SIZE);
     const batchReports = await Promise.all(
       slice.map((n) =>
         svc.analyzeNameLive({
@@ -113,10 +126,12 @@ export async function runTrademarkAnalysisForRun(
     }
   }
 
-  const ds = await svc.getDatasetStatusLive();
+  const skippedCount = Math.max(0, names.length - targetNames.length);
   const message = ds.loaded
-    ? `${reports.length} nomes consultados em ${ds.source} (${ds.baseVersion}).`
-    : 'Consulta automática no INPI aguardando ativação da Signa API no Admin → APIs.';
+    ? skippedCount > 0
+      ? `${reports.length} nomes consultados em ${ds.source}; clique no selo INPI de qualquer outro nome para consultar ao vivo.`
+      : `${reports.length} nomes consultados em ${ds.source} (${ds.baseVersion}).`
+    : 'Consulta automática no INPI aguardando ativação da Infosimples INPI ou Signa API no Admin → APIs.';
   await repo.updateStep(userId, runId, 'trademark', {
     status: 'completed',
     message,
@@ -587,7 +602,10 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
       return;
     }
     case 'trademark': {
-      await runTrademarkAnalysisForRun(repo, u, run.id, { trademarkService: deps.trademarkService });
+      await runTrademarkAnalysisForRun(repo, u, run.id, {
+        trademarkService: deps.trademarkService,
+        autoPipeline: true,
+      });
       return;
     }
     case 'domains': {

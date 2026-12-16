@@ -203,7 +203,10 @@ export const regenerateNamesFn = createServerFn({ method: 'POST' })
       const positioning = run.steps.find((s) => s.key === 'positioning')?.message ?? run.brief.brief;
       const created = await generateNameBatch(deps(), run, positioning, data.mode, data.positioning);
       if (run.brief.checkTrademark) {
-        await runTrademarkAnalysisForRun(repo, context.userId, run.id, { trademarkService: trademarkSearchService });
+        await runTrademarkAnalysisForRun(repo, context.userId, run.id, {
+          trademarkService: trademarkSearchService,
+          autoPipeline: true,
+        });
       }
       if (run.brief.checkDomains) {
         await checkAndFilterAvailableDomainsForRun(repo, context.userId, run.id, created);

@@ -50,6 +50,7 @@ import {
 } from '@/lib/brand-launch/website';
 import { downloadBrandKitZip } from '@/lib/brand-launch/brand-kit-zip';
 import {
+  analyzeBrandConflictsFn,
   applyBrandToMockupBoardFn,
   approveNameFn,
   checkNameDomainsFn,
@@ -67,7 +68,6 @@ import {
   publishWebsiteFn,
   regenerateMockupFn,
   regenerateNamesFn,
-  runTrademarkSearchFn,
   updateWebsiteFn,
 } from '@/lib/brand-launch/brand-launch.functions';
 import { openBrandBookPdfPrintWindow } from '@/lib/brand-launch/brand-book-pdf';
@@ -79,6 +79,7 @@ import { LogoStudioPanel } from './logo-studio-panel';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 import { BrandPosts15Panel } from './brand-posts-15-panel';
 import { PublishSiteModal } from './publish-site-modal';
+import { InpiStatusModal, type InpiInspectorDeepData } from './inpi-status-modal';
 
 type RunData = {
   run: BrandRun;
@@ -173,7 +174,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const updateSite = useServerFn(updateWebsiteFn);
   const editSiteChat = useServerFn(editWebsiteChatFn);
   const publishSite = useServerFn(publishWebsiteFn);
-  const runInpiCheck = useServerFn(runTrademarkSearchFn);
+  const analyzeConflicts = useServerFn(analyzeBrandConflictsFn);
+
+  const [inpiModalTarget, setInpiModalTarget] = useState<{ nameId: string; name: string } | null>(null);
+  const [inpiModalLoading, setInpiModalLoading] = useState(false);
+  const [inpiModalError, setInpiModalError] = useState('');
+  const [inpiDeepCache, setInpiDeepCache] = useState<Record<string, InpiInspectorDeepData>>({});
 
   const [advancedMode, setAdvancedMode] = useState(false);
   const [advancedTab, setAdvancedTab] = useState<BrandWorkspaceTab>('overview');
@@ -545,6 +551,37 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       setError(err instanceof Error ? err.message : 'Não foi possível verificar domínios agora.');
     } finally {
       setCheckingDomainId(null);
+    }
+  };
+
+  /** Opens the INPI inspector modal for a single brand name and queries INPI live on demand when needed. */
+  const openInpiInspector = async (nameId: string, nameLabel: string, forceRefresh = false) => {
+    if (!runId) return;
+    setInpiModalTarget({ nameId, name: nameLabel });
+    setInpiModalError('');
+
+    const existingReport = data?.trademarkReports.find((r) => r.nameOptionId === nameId && r.baseLoaded);
+    if (!forceRefresh && (inpiDeepCache[nameId] || existingReport)) {
+      return;
+    }
+
+    setInpiModalLoading(true);
+    try {
+      const res = await analyzeConflicts({ data: { runId, nameId } });
+      setInpiDeepCache((prev) => ({
+        ...prev,
+        [nameId]: {
+          inpi: res.inpi,
+          domains: res.domains,
+          aiAnalysis: res.aiAnalysis,
+          officialLinks: res.officialLinks,
+        },
+      }));
+      await refreshRun(runId);
+    } catch (err) {
+      setInpiModalError(err instanceof Error ? err.message : 'Não foi possível consultar o INPI agora.');
+    } finally {
+      setInpiModalLoading(false);
     }
   };
 
@@ -1011,33 +1048,17 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           const tmLevel = liveRep ? liveRep.risk : (n.trademark?.level ?? null);
                           const tmLoaded = liveRep ? liveRep.baseLoaded : (n.trademark?.baseLoaded ?? false);
                           const tmSource = liveRep?.source ?? n.trademark?.source ?? 'INPI Brasil';
-                          const tmVersion = liveRep?.baseVersion ?? n.trademark?.baseVersion ?? 'Clique para consultar INPI';
+                          const tmVersion = liveRep?.baseVersion ?? n.trademark?.baseVersion ?? 'Clique para ver status e processos no INPI';
+                          const isThisChecking = inpiModalLoading && inpiModalTarget?.nameId === n.id;
                           return (
                             <button
                               type="button"
                               disabled={busyLabel !== null}
-                              onClick={async () => {
-                                if (!runId) return;
-                                setError('');
-                                setNotice('');
-                                setBusyLabel('Consultando INPI Brasil em tempo real via Signa API…');
-                                try {
-                                  const res = await runInpiCheck({ data: { id: runId } });
-                                  await refreshRun(runId);
-                                  setNotice(
-                                    res.inpiStatus.loaded
-                                      ? `INPI atualizado (${res.inpiStatus.source}) para ${res.count} nomes!`
-                                      : `INPI: ${res.inpiStatus.baseVersion}`,
-                                  );
-                                } catch (err) {
-                                  setError(err instanceof Error ? err.message : 'Erro ao consultar INPI agora.');
-                                } finally {
-                                  setBusyLabel(null);
-                                }
-                              }}
-                              title={`${tmSource} · ${tmVersion} — clique para consultar INPI agora`}
-                              className={`rounded-full border px-2.5 py-0.5 font-medium transition hover:opacity-90 disabled:opacity-50 ${riskBadgeClass(tmLevel)}`}
+                              onClick={() => void openInpiInspector(n.id, n.name)}
+                              title={`${tmSource} · ${tmVersion} — clique para abrir detalhes e consultar este nome no INPI`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium transition hover:opacity-90 disabled:opacity-50 ${riskBadgeClass(tmLevel)}`}
                             >
+                              {isThisChecking && <Loader2 size={10} className="animate-spin" />}
                               INPI: {riskText(tmLevel, tmLoaded)}
                             </button>
                           );
@@ -1090,9 +1111,24 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 {/* Sticky Project Header + 6 Category Navigation Pills */}
                 <div className="sticky top-0 z-20 space-y-2.5 rounded-[22px] bg-[#0B0B0F]/92 px-4 py-3 backdrop-blur-xl ring-1 ring-white/[0.1]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 text-[13.5px]">
+                    <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
                       <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-hidden="true" />
                       <strong className="font-semibold text-white">{data.brandDna?.name || approved.name}</strong>
+                      {(() => {
+                        const liveRep = data.trademarkReports.find((r) => r.nameOptionId === approved.id);
+                        const tmLevel = liveRep ? liveRep.risk : (approved.trademark?.level ?? null);
+                        const tmLoaded = liveRep ? liveRep.baseLoaded : (approved.trademark?.baseLoaded ?? false);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => void openInpiInspector(approved.id, data.brandDna?.name || approved.name)}
+                            title="Clique para ver o status detalhado, processos e análise de conflitos no INPI"
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition hover:opacity-90 ${riskBadgeClass(tmLevel)}`}
+                          >
+                            INPI: {riskText(tmLevel, tmLoaded)}
+                          </button>
+                        );
+                      })()}
                       {data.visualIdentity?.aiLogoEngine && (
                         <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[10px] font-medium text-emerald-200 ring-1 ring-emerald-400/25">
                           {data.visualIdentity.aiLogoEngine}
@@ -2451,6 +2487,26 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           </button>
         </form>
       )}
+
+      <InpiStatusModal
+        open={inpiModalTarget !== null}
+        brandName={inpiModalTarget?.name ?? ''}
+        loading={inpiModalLoading}
+        error={inpiModalError}
+        report={
+          inpiModalTarget
+            ? (data?.trademarkReports.find((r) => r.nameOptionId === inpiModalTarget.nameId) ?? null)
+            : null
+        }
+        deepData={inpiModalTarget ? (inpiDeepCache[inpiModalTarget.nameId] ?? null) : null}
+        onClose={() => setInpiModalTarget(null)}
+        onRefresh={() => {
+          if (inpiModalTarget) {
+            void openInpiInspector(inpiModalTarget.nameId, inpiModalTarget.name, true);
+          }
+        }}
+        onOpenFullTrademarkTab={() => openWorkspace('trademark', 'list')}
+      />
     </div>
   );
 }

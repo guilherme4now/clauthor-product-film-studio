@@ -40,6 +40,10 @@ import {
 } from '@/lib/brand-launch/infosimples-inpi.server';
 import { clearInfosimplesTokenCache } from '@/lib/brand-launch/infosimples-credentials.server';
 import { TrademarkSearchService } from '@/lib/brand-launch/trademark-service.server';
+import { brandBriefSchema, normalizeNameOptions } from '@/lib/brand-launch/domain';
+import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';
+import { buildFallbackNames } from '@/lib/brand-launch/name-generator.server';
+import { runTrademarkAnalysisForRun } from '@/lib/brand-launch/pipeline.server';
 import { BRAND_MOCKUP_BOARDS, getBrandMockupBoard } from '@/lib/brand-launch/mockup-boards';
 import { applyBrandToMockupBoardWithNanoBanana } from '@/lib/brand-launch/nano-banana-assets.server';
 import { integrationRegistry } from '@/lib/integration-registry';
@@ -231,4 +235,60 @@ describe('Infosimples INPI / Marcas API + 9 Brand Mockup Boards', () => {
     expect(callArg.prompt).toContain('Veloce');
     expect(callArg.prompt).toContain('#0F172A');
   });
+
+  it('caps automatic Infosimples batch queries to 3 names during autoPipeline and allows full lookup on manual request', async () => {
+    const repo = createMemoryBrandRepository();
+    const brief = brandBriefSchema.parse({
+      brief: 'Marca de skincare editorial minimalista',
+      segment: 'Beleza',
+      suggestionCount: 6,
+    });
+    const { run } = await repo.createProjectAndRun('u-inpi', brief);
+    const rawNames = buildFallbackNames({ brief, mode: 'more', exclude: [], count: 6 });
+    await repo.addNames('u-inpi', run.id, normalizeNameOptions(rawNames, { count: 6 }));
+
+    let calls = 0;
+    const fakeInfosimplesSvc = {
+      async getDatasetStatusLive() {
+        return {
+          loaded: true,
+          source: 'INPI Brasil (via Infosimples API · Tempo Real)',
+          baseVersion: 'Consulta oficial ao vivo (pePI INPI)',
+          importedAt: new Date().toISOString(),
+          recordCount: 6_715_767,
+          format: null,
+        };
+      },
+      async analyzeNameLive(input: { nameOptionId: string; query: string; briefText: string }) {
+        calls += 1;
+        return {
+          nameOptionId: input.nameOptionId,
+          query: input.query,
+          baseLoaded: true,
+          risk: 'low' as const,
+          matches: [],
+          classesSearched: [3],
+          source: 'INPI Brasil (via Infosimples API)',
+          baseVersion: 'Consulta oficial INPI ao vivo',
+          searchedAt: new Date().toISOString(),
+          disclaimer: 'Aviso',
+        };
+      },
+    } as unknown as TrademarkSearchService;
+
+    const autoReports = await runTrademarkAnalysisForRun(repo, 'u-inpi', run.id, {
+      trademarkService: fakeInfosimplesSvc,
+      autoPipeline: true,
+    });
+    expect(autoReports).toHaveLength(3);
+    expect(calls).toBe(3);
+
+    const manualReports = await runTrademarkAnalysisForRun(repo, 'u-inpi', run.id, {
+      trademarkService: fakeInfosimplesSvc,
+      autoPipeline: false,
+    });
+    expect(manualReports).toHaveLength(6);
+    expect(calls).toBe(9);
+  });
 });
+
