@@ -8,6 +8,9 @@ import { z } from 'zod';
 export const TRADEMARK_DISCLAIMER =
   'Análise preliminar baseada nos dados consultados. Esta análise não substitui a avaliação de um profissional especializado em propriedade industrial.';
 
+export const CREATIVE_AVAILABILITY_DISCLAIMER =
+  'Sugestão criativa gerada por IA. Não afirma disponibilidade de domínio, razão social ou registro de marca sem consulta oficial específica.';
+
 export const NAME_OPTIONS_COUNT = 18;
 
 /* ───────────── Brief ───────────── */
@@ -20,18 +23,27 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
+const stringList = (maxItems: number, maxLen: number) =>
+  z.array(z.string().trim().min(1).max(maxLen)).max(maxItems).default([]);
+
 export const brandBriefSchema = z.object({
   brief: z
     .string()
     .trim()
     .min(10, 'Conte um pouco mais sobre o negócio (mínimo 10 caracteres).')
     .max(1200, 'Use no máximo 1200 caracteres na descrição.'),
+  segment: optionalText(120),
   audience: optionalText(300),
   region: optionalText(200),
-  style: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+  positioning: optionalText(240),
+  style: stringList(8, 40),
+  desiredPersonality: stringList(8, 40),
+  requiredWords: stringList(10, 40),
+  forbiddenWords: stringList(15, 40),
   priceRange: optionalText(80),
   locale: z.enum(['pt-BR', 'en-US', 'es-ES']).default('pt-BR'),
   market: z.enum(['BR', 'US', 'LATAM', 'EU', 'GLOBAL']).default('BR'),
+  suggestionCount: z.coerce.number().int().min(4).max(24).default(NAME_OPTIONS_COUNT),
   checkTrademark: z.boolean().default(true),
   checkDomains: z.boolean().default(true),
   generateIdentity: z.boolean().default(true),
@@ -169,12 +181,21 @@ export const refineRequestSchema = z.object({
 });
 export type RefineRequest = z.infer<typeof refineRequestSchema>;
 
+export type PronunciationEase = 'alta' | 'media' | 'complexa';
+export type GenericRiskLevel = 'baixo' | 'medio' | 'alto';
+
 export type BrandNameOption = {
   id: string;
   runId: string;
   name: string;
+  meaning?: string;
   rationale: string;
   pronunciation: string;
+  pronunciationEase?: PronunciationEase;
+  genericRisk?: GenericRiskLevel;
+  spellingVariations?: string[];
+  sloganSuggestions?: string[];
+  availabilityStatus?: 'creative_suggestion_only' | 'verified_external';
   concept: string;
   personality: string[];
   scores: { differentiation: number; memorability: number; segmentFit: number };
@@ -218,17 +239,97 @@ const str = (v: unknown, max: number): string =>
 const strList = (v: unknown, maxItems: number, maxLen: number): string[] =>
   Array.isArray(v) ? v.map((x) => str(x, maxLen)).filter(Boolean).slice(0, maxItems) : [];
 
+function normalizePronunciationEase(raw: unknown, name: string): PronunciationEase {
+  if (typeof raw === 'string') {
+    const low = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (low.includes('alt') || low.includes('facil') || low === 'easy' || low === 'high') return 'alta';
+    if (low.includes('comp') || low.includes('dific') || low === 'hard' || low === 'low') return 'complexa';
+    if (low.includes('med') || low.includes('moder')) return 'media';
+  }
+  const letters = name.replace(/[^a-zA-ZÀ-ÿ]/g, '');
+  if (letters.length <= 8 && !/[bcdfghjklmnpqrstvwxyz]{4,}/i.test(letters)) return 'alta';
+  if (letters.length <= 14) return 'media';
+  return 'complexa';
+}
+
+function normalizeGenericRisk(raw: unknown, differentiationScore: number, name: string): GenericRiskLevel {
+  if (typeof raw === 'string') {
+    const low = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (low.includes('baix') || low === 'low') return 'baixo';
+    if (low.includes('alt') || low === 'high') return 'alto';
+    if (low.includes('med') || low === 'medium') return 'medio';
+  }
+  const genericTerms = /\b(brasil|center|express|prime|pro|master|top|super|mega|plus|store|shop|group|studio)\b/i;
+  if (differentiationScore >= 78 && !genericTerms.test(name)) return 'baixo';
+  if (differentiationScore < 50 || (genericTerms.test(name) && differentiationScore < 70)) return 'alto';
+  return 'medio';
+}
+
+function deriveSpellingVariations(name: string): string[] {
+  const clean = name.trim();
+  if (!clean) return [];
+  const compact = clean.replace(/\s+/g, '');
+  const upper = clean.toUpperCase();
+  const variants = new Set<string>();
+  if (clean.includes(' ')) {
+    variants.add(compact);
+    variants.add(clean.replace(/\s+/g, ' · '));
+  } else {
+    variants.add(upper);
+    variants.add(`${clean} Co.`);
+  }
+  variants.delete(clean);
+  return [...variants].slice(0, 3);
+}
+
+function deriveSloganSuggestions(name: string, concept: string): string[] {
+  if (concept && concept.length >= 8) {
+    return [
+      `${name} — ${concept.replace(/\.$/, '')}.`,
+      `A assinatura ${name} em cada detalhe.`,
+    ];
+  }
+  return [
+    `${name}. Identidade pensada para permanecer.`,
+    `Experiência ${name}, do primeiro olhar ao resultado.`,
+  ];
+}
+
+function matchesForbiddenWord(name: string, forbidden: string[]): boolean {
+  if (forbidden.length === 0) return false;
+  const folded = foldName(name);
+  const words = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  for (const term of forbidden) {
+    const clean = term
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+    if (!clean) continue;
+    if (words.includes(clean) || folded.includes(foldName(clean))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export type RawNameOption = Omit<
   BrandNameOption,
   'id' | 'runId' | 'trademark' | 'favorite' | 'hidden' | 'approved' | 'batch' | 'createdAt'
 >;
 
-/** Sanitises model output: dedupes, drops names already used, caps at `count`. */
+/** Sanitises model output: dedupes, drops names already used or with forbidden words, caps at `count`. */
 export function normalizeNameOptions(
   raw: unknown,
-  opts: { count?: number; exclude?: string[] } = {},
+  opts: { count?: number; exclude?: string[]; forbiddenWords?: string[] } = {},
 ): RawNameOption[] {
   const count = opts.count ?? NAME_OPTIONS_COUNT;
+  const forbiddenWords = opts.forbiddenWords ?? [];
   const root = raw && typeof raw === 'object' ? (raw as { names?: unknown }) : {};
   const list = Array.isArray(root.names) ? root.names : Array.isArray(raw) ? raw : [];
   const seen = new Set((opts.exclude ?? []).map(foldName));
@@ -238,20 +339,34 @@ export function normalizeNameOptions(
     const r = item as Record<string, unknown>;
     const name = str(r.name, 40);
     if (name.length < 2) continue;
+    if (matchesForbiddenWord(name, forbiddenWords)) continue;
     const key = foldName(name);
     if (seen.has(key)) continue;
     seen.add(key);
     const scores = (r.scores && typeof r.scores === 'object' ? r.scores : r) as Record<string, unknown>;
+    const differentiation = clampScore(scores.differentiation);
+    const memorability = clampScore(scores.memorability);
+    const segmentFit = clampScore(scores.segmentFit);
+    const concept = str(r.concept, 300);
+    const meaning = str(r.meaning, 300) || concept;
+    const rawVariations = strList(r.spellingVariations, 4, 40).filter((v) => v.trim() !== name.trim());
+    const rawSlogans = strList(r.sloganSuggestions, 3, 120);
     out.push({
       name,
+      meaning,
       rationale: str(r.rationale, 400),
-      pronunciation: str(r.pronunciation, 60),
-      concept: str(r.concept, 300),
+      pronunciation: str(r.pronunciation, 60) || name,
+      pronunciationEase: normalizePronunciationEase(r.pronunciationEase, name),
+      genericRisk: normalizeGenericRisk(r.genericRisk, differentiation, name),
+      spellingVariations: rawVariations.length > 0 ? rawVariations : deriveSpellingVariations(name),
+      sloganSuggestions: rawSlogans.length > 0 ? rawSlogans : deriveSloganSuggestions(name, concept),
+      availabilityStatus: 'creative_suggestion_only',
+      concept,
       personality: strList(r.personality, 5, 30),
       scores: {
-        differentiation: clampScore(scores.differentiation),
-        memorability: clampScore(scores.memorability),
-        segmentFit: clampScore(scores.segmentFit),
+        differentiation,
+        memorability,
+        segmentFit,
       },
       linguisticRisks: strList(r.linguisticRisks, 4, 160),
       domainSuggestions: strList(r.domainSuggestions, 4, 60).map((d) => d.toLowerCase().replace(/\s+/g, '')),

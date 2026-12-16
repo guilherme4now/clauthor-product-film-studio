@@ -15,8 +15,10 @@ import {
   generateWebsiteForRun,
   publishWebsiteForRun,
   regenerateSingleMockupForRun,
+  restoreBrandDnaVersionForRun,
   runTrademarkAnalysisForRun,
   toggleMockupInKitForRun,
+  updateBrandDnaForRun,
   updateWebsiteForRun,
 } from './pipeline.server';
 import { getServerBrandRepository as getBrandRepository } from './supabase-repository.server';
@@ -162,11 +164,23 @@ export const getBrandRunFn = createServerFn({ method: 'POST' })
     const names = await repo.listNames(context.userId, run.id);
     const trademarkReports = await repo.listTrademarkReports(context.userId, run.id);
     const brandDna = await repo.getBrandDna(context.userId, run.projectId);
+    const brandDnaVersions = await repo.listBrandDnaVersions(context.userId, run.projectId);
     const visualIdentity = await repo.getVisualIdentity(context.userId, run.projectId);
     const mockups = await repo.listMockups(context.userId, run.projectId);
     const website = await repo.getWebsite(context.userId, run.projectId);
     const inpiStatus = await trademarkSearchService.getDatasetStatusLive();
-    return { run, project, names, trademarkReports, brandDna, visualIdentity, mockups, website, inpiStatus };
+    return {
+      run,
+      project,
+      names,
+      trademarkReports,
+      brandDna,
+      brandDnaVersions,
+      visualIdentity,
+      mockups,
+      website,
+      inpiStatus,
+    };
   });
 
 export const listBrandProjectsFn = createServerFn({ method: 'POST' })
@@ -425,6 +439,62 @@ export const generateBrandDnaFn = createServerFn({ method: 'POST' })
       await releaseAiQuota(quota.reservation);
       throw e;
     }
+  });
+
+/** Lists persisted version history for a project's Brand DNA. */
+export const listBrandDnaVersionsFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => idSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getBrandRepository();
+    const run = await repo.getRun(context.userId, data.id);
+    if (!run) throw new Error('Projeto não encontrado.');
+    const versions = await repo.listBrandDnaVersions(context.userId, run.projectId);
+    return { versions };
+  });
+
+/** Saves a manual/structured update to Brand DNA, creating a new version snapshot. */
+export const updateBrandDnaFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    idSchema
+      .extend({
+        patch: z.object({
+          segment: z.string().trim().max(100).optional(),
+          audience: z.string().trim().max(300).optional(),
+          positioning: z.string().trim().max(400).optional(),
+          slogan: z.string().trim().max(140).optional(),
+          toneOfVoice: z.string().trim().max(300).optional(),
+          values: z.array(z.string().trim().min(1).max(40)).max(8).optional(),
+          personality: z.array(z.string().trim().min(1).max(40)).max(6).optional(),
+          keywords: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
+          wordsToUse: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+          wordsToAvoid: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+          approvedReferences: z.array(z.string().trim().min(1).max(80)).max(32).optional(),
+          approvedAssets: z.array(z.string().trim().min(1).max(80)).max(32).optional(),
+        }),
+        changeSummary: z.string().trim().max(200).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return updateBrandDnaForRun(
+      getBrandRepository(),
+      context.userId,
+      data.id,
+      data.patch,
+      data.changeSummary,
+    );
+  });
+
+/** Restores a prior Brand DNA version into a new versioned snapshot. */
+export const restoreBrandDnaVersionFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    idSchema.extend({ version: z.number().int().min(1) }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    return restoreBrandDnaVersionForRun(getBrandRepository(), context.userId, data.id, data.version);
   });
 
 /** Generates (or regenerates) the deterministic vector SVG Visual Identity from Brand DNA. */

@@ -9,35 +9,114 @@ export type BrandColorSwatch = {
   role: 'primary' | 'secondary' | 'accent' | 'neutral';
 };
 
+export type BrandColorsSpec = {
+  primary: string;
+  secondary: string[];
+  background: string;
+  text: string;
+  forbidden: string[];
+};
+
 export type BrandTypography = {
   headings: string;
+  heading?: string;
   body: string;
+  accent?: string;
   notes: string;
+};
+
+export type BrandLogoRules = {
+  minSizePx?: number;
+  clearSpaceRatio?: number;
+  allowTextInsideSymbol?: boolean;
+  backgrounds?: string[];
+  notes?: string;
+};
+
+export type BrandVisualStyle = {
+  aesthetic?: string;
+  lighting?: string;
+  texture?: string;
+  composition?: string;
+  photographyStyle?: string;
+  illustrationStyle?: string;
+  directionSummary?: string;
+};
+
+export type BrandSocialRules = {
+  maxWordsPerArt?: number;
+  preferredFormats?: string[];
+  ctaStyle?: string;
+  pillars?: string[];
+  doNotInventData?: boolean;
 };
 
 export type BrandDNA = {
   name: string;
+  brandName?: string;
   category: string;
+  segment?: string;
   description: string;
   audience: string;
   positioning: string;
   valueProposition: string;
+  values?: string[];
   personality: string[];
+  keywords?: string[];
   archetype: string;
   toneOfVoice: string;
+  toneOfVoiceTags?: string[];
   wordsToUse: string[];
   wordsToAvoid: string[];
   slogan: string;
   shortManifesto: string;
   visualDirection: string;
   colorPalette: BrandColorSwatch[];
+  colors?: BrandColorsSpec;
   typography: BrandTypography;
   logoDirection: string;
+  logoRules?: BrandLogoRules;
   photographyStyle: string;
   illustrationStyle: string;
+  visualStyle?: BrandVisualStyle;
+  socialRules?: BrandSocialRules;
+  approvedReferences?: string[];
+  approvedAssets?: string[];
   usageRules: string[];
   generatedAt: string;
   version: number;
+  changeSummary?: string;
+  restoredFromVersion?: number;
+};
+
+export type BrandDnaVersionRecord = {
+  version: number;
+  dna: BrandDNA;
+  changeSummary?: string;
+  restoredFromVersion?: number;
+  createdAt: string;
+};
+
+export type StructuredBrandDnaJson = {
+  brandName: string;
+  segment: string;
+  audience: string;
+  positioning: string;
+  values: string[];
+  personality: string[];
+  keywords: string[];
+  toneOfVoice: string[];
+  colors: BrandColorsSpec;
+  typography: {
+    heading: string;
+    body: string;
+    accent: string;
+  };
+  logoRules: BrandLogoRules;
+  visualStyle: BrandVisualStyle;
+  socialRules: BrandSocialRules;
+  approvedReferences: string[];
+  approvedAssets: string[];
 };
 
 const cleanStr = (v: unknown, max: number, fallback = ''): string => {
@@ -50,6 +129,19 @@ const cleanList = (v: unknown, maxItems: number, maxLen: number): string[] =>
   Array.isArray(v) ? v.map((x) => cleanStr(x, maxLen)).filter(Boolean).slice(0, maxItems) : [];
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+const cleanHex = (v: unknown, fallback: string): string => {
+  if (typeof v === 'string' && HEX_RE.test(v.trim())) return v.trim().toUpperCase();
+  return fallback;
+};
+
+const cleanHexList = (v: unknown, maxItems: number): string[] =>
+  Array.isArray(v)
+    ? v
+        .filter((x): x is string => typeof x === 'string' && HEX_RE.test(x.trim()))
+        .map((x) => x.trim().toUpperCase())
+        .slice(0, maxItems)
+    : [];
 
 type CuratedBrandStyle = {
   palette: BrandColorSwatch[];
@@ -199,42 +291,215 @@ function normalizePalette(raw: unknown, fallbackPalette: BrandColorSwatch[]): Br
   return out.length >= 2 ? out : fallbackPalette;
 }
 
+function buildColorsSpec(palette: BrandColorSwatch[], rawColors: unknown): BrandColorsSpec {
+  const c = (rawColors && typeof rawColors === 'object' ? rawColors : {}) as Record<string, unknown>;
+  const primarySwatch = palette.find((p) => p.role === 'primary') ?? palette[0];
+  const secondarySwatches = palette.filter((p) => p.role === 'secondary' || p.role === 'accent').map((p) => p.hex);
+  const bgFallback = palette.find((p) => p.role === 'secondary')?.hex ?? '#F8F7F4';
+  const textFallback = primarySwatch?.hex ?? '#111114';
+
+  const secondaryFromRaw = cleanHexList(c.secondary, 5);
+  return {
+    primary: cleanHex(c.primary, primarySwatch?.hex ?? '#111114'),
+    secondary: secondaryFromRaw.length > 0 ? secondaryFromRaw : secondarySwatches,
+    background: cleanHex(c.background, bgFallback),
+    text: cleanHex(c.text, textFallback),
+    forbidden: cleanHexList(c.forbidden, 6),
+  };
+}
+
 export function normalizeBrandDNA(
   raw: unknown,
-  fallback: { name: string; brief: string; audience?: string; positioning?: string },
+  fallback: {
+    name: string;
+    brief: string;
+    segment?: string;
+    audience?: string;
+    positioning?: string;
+    values?: string[];
+    keywords?: string[];
+  },
   prevVersion = 0,
 ): BrandDNA | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const typo = (r.typography && typeof r.typography === 'object' ? r.typography : {}) as Record<string, unknown>;
-  const curated = pickCuratedStyle(fallback.brief, fallback.name);
+  const curated = pickCuratedStyle(`${fallback.segment ?? ''} ${fallback.brief}`, fallback.name);
+  const palette = normalizePalette(r.colorPalette, curated.palette);
+  const colors = buildColorsSpec(palette, r.colors);
+
+  const brandName = cleanStr(r.brandName ?? r.name, 60, fallback.name);
+  const segment = cleanStr(r.segment ?? r.category, 100, fallback.segment || 'Marca');
+  const headings = cleanStr(typo.headings ?? typo.heading, 60, curated.headings);
+  const body = cleanStr(typo.body, 60, curated.body);
+  const accent = cleanStr(typo.accent, 60, headings);
+
+  const rawToneStr = Array.isArray(r.toneOfVoice)
+    ? cleanList(r.toneOfVoice, 6, 40).join(', ')
+    : cleanStr(r.toneOfVoice, 300, 'Claro, autêntico e coerente com o posicionamento.');
+  const toneTagsFromRaw = Array.isArray(r.toneOfVoiceTags)
+    ? cleanList(r.toneOfVoiceTags, 6, 40)
+    : Array.isArray(r.toneOfVoice)
+      ? cleanList(r.toneOfVoice, 6, 40)
+      : rawToneStr
+          .split(/[,;·/]+/)
+          .map((t) => t.trim())
+          .filter((t) => t.length >= 2 && t.length <= 36)
+          .slice(0, 6);
+
+  const wordsToUse = cleanList(r.wordsToUse, 10, 40);
+  const keywordsRaw = cleanList(r.keywords, 12, 40);
+  const keywords = keywordsRaw.length > 0 ? keywordsRaw : (fallback.keywords?.length ? fallback.keywords : wordsToUse);
+
+  const valuesRaw = cleanList(r.values, 8, 40);
+  const values = valuesRaw.length > 0 ? valuesRaw : (fallback.values?.length ? fallback.values : ['Qualidade', 'Consistência', 'Autenticidade']);
+
+  const rawLogoRules = (r.logoRules && typeof r.logoRules === 'object' ? r.logoRules : {}) as Record<string, unknown>;
+  const rawVisualStyle = (r.visualStyle && typeof r.visualStyle === 'object' ? r.visualStyle : {}) as Record<string, unknown>;
+  const rawSocialRules = (r.socialRules && typeof r.socialRules === 'object' ? r.socialRules : {}) as Record<string, unknown>;
+
+  const visualDirection = cleanStr(r.visualDirection, 500);
+  const logoDirection = cleanStr(r.logoDirection, 400);
+  const photographyStyle = cleanStr(r.photographyStyle, 400);
+  const illustrationStyle = cleanStr(r.illustrationStyle, 400);
 
   return {
-    name: cleanStr(r.name, 60, fallback.name),
-    category: cleanStr(r.category, 100, 'Marca'),
+    name: brandName,
+    brandName,
+    category: segment,
+    segment,
     description: cleanStr(r.description, 500, fallback.brief.slice(0, 500)),
     audience: cleanStr(r.audience, 300, fallback.audience || 'Público principal da marca'),
     positioning: cleanStr(r.positioning, 400, fallback.positioning || ''),
     valueProposition: cleanStr(r.valueProposition, 400),
+    values,
     personality: cleanList(r.personality, 6, 40),
+    keywords,
     archetype: cleanStr(r.archetype, 80, 'Criador'),
-    toneOfVoice: cleanStr(r.toneOfVoice, 300),
-    wordsToUse: cleanList(r.wordsToUse, 10, 40),
+    toneOfVoice: rawToneStr,
+    toneOfVoiceTags: toneTagsFromRaw,
+    wordsToUse,
     wordsToAvoid: cleanList(r.wordsToAvoid, 10, 40),
     slogan: cleanStr(r.slogan, 140),
     shortManifesto: cleanStr(r.shortManifesto, 800),
-    visualDirection: cleanStr(r.visualDirection, 500),
-    colorPalette: normalizePalette(r.colorPalette, curated.palette),
+    visualDirection,
+    colorPalette: palette,
+    colors,
     typography: {
-      headings: cleanStr(typo.headings, 60, curated.headings),
-      body: cleanStr(typo.body, 60, curated.body),
+      headings,
+      heading: headings,
+      body,
+      accent,
       notes: cleanStr(typo.notes, 240, 'Hierarquia limpa com bom contraste para leitura em desktop e celular.'),
     },
-    logoDirection: cleanStr(r.logoDirection, 400),
-    photographyStyle: cleanStr(r.photographyStyle, 400),
-    illustrationStyle: cleanStr(r.illustrationStyle, 400),
+    logoDirection,
+    logoRules: {
+      minSizePx: typeof rawLogoRules.minSizePx === 'number' ? rawLogoRules.minSizePx : 24,
+      clearSpaceRatio: typeof rawLogoRules.clearSpaceRatio === 'number' ? rawLogoRules.clearSpaceRatio : 0.25,
+      allowTextInsideSymbol: typeof rawLogoRules.allowTextInsideSymbol === 'boolean' ? rawLogoRules.allowTextInsideSymbol : false,
+      backgrounds: cleanList(rawLogoRules.backgrounds, 4, 40).length
+        ? cleanList(rawLogoRules.backgrounds, 4, 40)
+        : ['fundo claro', 'fundo escuro', 'monocromático'],
+      notes: cleanStr(rawLogoRules.notes, 240, logoDirection || 'Preservar proporção do símbolo e área de respiro.'),
+    },
+    photographyStyle,
+    illustrationStyle,
+    visualStyle: {
+      aesthetic: cleanStr(rawVisualStyle.aesthetic, 120, visualDirection.slice(0, 120) || 'Editorial contemporâneo'),
+      lighting: cleanStr(rawVisualStyle.lighting, 120, 'Luz natural suave com contraste equilibrado'),
+      texture: cleanStr(rawVisualStyle.texture, 120, 'Superfícies limpas e acabamento tátil refinado'),
+      composition: cleanStr(rawVisualStyle.composition, 160, 'Espaço negativo generoso e hierarquia visual clara'),
+      photographyStyle: photographyStyle || cleanStr(rawVisualStyle.photographyStyle, 240),
+      illustrationStyle: illustrationStyle || cleanStr(rawVisualStyle.illustrationStyle, 240),
+      directionSummary: cleanStr(rawVisualStyle.directionSummary, 400, visualDirection),
+    },
+    socialRules: {
+      maxWordsPerArt: typeof rawSocialRules.maxWordsPerArt === 'number' ? rawSocialRules.maxWordsPerArt : 18,
+      preferredFormats: cleanList(rawSocialRules.preferredFormats, 4, 30).length
+        ? cleanList(rawSocialRules.preferredFormats, 4, 30)
+        : ['feed-4-5', 'feed-1-1', 'stories', 'reels'],
+      ctaStyle: cleanStr(rawSocialRules.ctaStyle, 120, 'Direto, elegante e sem exageros promocionais'),
+      pillars: cleanList(rawSocialRules.pillars, 6, 40).length
+        ? cleanList(rawSocialRules.pillars, 6, 40)
+        : ['Institucional', 'Educativo', 'Produto/Serviço', 'Prova Social', 'Chamada para Ação', 'Promocional'],
+      doNotInventData: rawSocialRules.doNotInventData !== false,
+    },
+    approvedReferences: cleanList(r.approvedReferences, 32, 80),
+    approvedAssets: cleanList(r.approvedAssets, 32, 80),
     usageRules: cleanList(r.usageRules, 8, 220),
     generatedAt: new Date().toISOString(),
     version: prevVersion + 1,
+    changeSummary: cleanStr(r.changeSummary, 200) || undefined,
+  };
+}
+
+/** Exports the canonical structured Brand DNA JSON contract for downstream AI generators and APIs. */
+export function toStructuredBrandDnaJson(dna: BrandDNA): StructuredBrandDnaJson {
+  const colors = dna.colors ?? buildColorsSpec(dna.colorPalette, undefined);
+  return {
+    brandName: dna.brandName || dna.name,
+    segment: dna.segment || dna.category,
+    audience: dna.audience,
+    positioning: dna.positioning,
+    values: dna.values ?? [],
+    personality: dna.personality ?? [],
+    keywords: dna.keywords ?? dna.wordsToUse ?? [],
+    toneOfVoice:
+      dna.toneOfVoiceTags && dna.toneOfVoiceTags.length > 0
+        ? dna.toneOfVoiceTags
+        : dna.toneOfVoice
+          ? [dna.toneOfVoice]
+          : [],
+    colors,
+    typography: {
+      heading: dna.typography.heading || dna.typography.headings,
+      body: dna.typography.body,
+      accent: dna.typography.accent || dna.typography.headings,
+    },
+    logoRules: dna.logoRules ?? {},
+    visualStyle: dna.visualStyle ?? {
+      photographyStyle: dna.photographyStyle,
+      illustrationStyle: dna.illustrationStyle,
+      directionSummary: dna.visualDirection,
+    },
+    socialRules: dna.socialRules ?? { doNotInventData: true },
+    approvedReferences: dna.approvedReferences ?? [],
+    approvedAssets: dna.approvedAssets ?? [],
+  };
+}
+
+/** Creates a new incremented Brand DNA version from a partial user/admin edit. */
+export function patchBrandDna(
+  current: BrandDNA,
+  patch: Partial<BrandDNA>,
+  changeSummary = 'Edição manual do Brand DNA',
+): BrandDNA {
+  const mergedPalette = patch.colorPalette && patch.colorPalette.length >= 2 ? patch.colorPalette : current.colorPalette;
+  const mergedColors = patch.colors ? { ...(current.colors ?? buildColorsSpec(mergedPalette, undefined)), ...patch.colors } : buildColorsSpec(mergedPalette, current.colors);
+  const headings = patch.typography?.headings ?? patch.typography?.heading ?? current.typography.headings;
+  const body = patch.typography?.body ?? current.typography.body;
+  const accent = patch.typography?.accent ?? current.typography.accent ?? headings;
+
+  return {
+    ...current,
+    ...patch,
+    name: patch.brandName ?? patch.name ?? current.name,
+    brandName: patch.brandName ?? patch.name ?? current.brandName ?? current.name,
+    category: patch.segment ?? patch.category ?? current.category,
+    segment: patch.segment ?? patch.category ?? current.segment ?? current.category,
+    colorPalette: mergedPalette,
+    colors: mergedColors,
+    typography: {
+      ...current.typography,
+      ...(patch.typography ?? {}),
+      headings,
+      heading: headings,
+      body,
+      accent,
+    },
+    version: current.version + 1,
+    generatedAt: new Date().toISOString(),
+    changeSummary,
+    restoredFromVersion: undefined,
   };
 }

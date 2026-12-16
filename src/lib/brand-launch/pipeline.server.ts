@@ -14,7 +14,7 @@ import type { BrandNameGenerator } from './name-generator.server';
 import type { BrandDnaGenerator } from './brand-dna.server';
 import { aiBrandDnaGenerator } from './brand-dna.server';
 import { trademarkSearchService, type TrademarkSearchService } from './trademark-service.server';
-import type { BrandDNA } from './brand-dna';
+import { patchBrandDna, type BrandDNA } from './brand-dna';
 import type { NameTrademarkReport } from './trademark-search';
 import {
   generateVisualIdentity,
@@ -163,6 +163,44 @@ export async function generateBrandDnaForRun(
     await repo.updateStep(userId, runId, 'dna', { status: 'failed', error: message, finishedAt: now() });
     throw e;
   }
+}
+
+export async function updateBrandDnaForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  patch: Partial<BrandDNA>,
+  changeSummary?: string,
+): Promise<BrandDNA> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const current = await repo.getBrandDna(userId, run.projectId);
+  if (!current) throw new Error('Gere o Brand DNA antes de editar.');
+  const next = patchBrandDna(current, patch, changeSummary);
+  const saved = await repo.saveBrandDna(userId, run.projectId, next);
+  if (!saved) throw new Error('Não foi possível salvar a nova versão do Brand DNA.');
+  await repo.audit(userId, 'brand.dna.updated', run.projectId, {
+    version: saved.version,
+    changeSummary: saved.changeSummary,
+  });
+  return saved;
+}
+
+export async function restoreBrandDnaVersionForRun(
+  repo: BrandRepository,
+  userId: string,
+  runId: string,
+  version: number,
+): Promise<BrandDNA> {
+  const run = await repo.getRun(userId, runId);
+  if (!run) throw new Error('Projeto não encontrado.');
+  const restored = await repo.restoreBrandDnaVersion(userId, run.projectId, version);
+  if (!restored) throw new Error(`Versão v${version} do Brand DNA não encontrada.`);
+  await repo.audit(userId, 'brand.dna.restored', run.projectId, {
+    restoredFromVersion: version,
+    newVersion: restored.version,
+  });
+  return restored;
 }
 
 export async function generateVisualIdentityForRun(
@@ -605,15 +643,20 @@ export async function generateNameBatch(
   const { repo, generator } = deps;
   const existing = await repo.listNames(run.userId, run.id);
   const exclude = existing.map((n) => n.name);
+  const targetCount = run.brief.suggestionCount ?? NAME_OPTIONS_COUNT;
   const { raw, model } = await generator.names({
     brief: run.brief,
     positioning,
     mode,
     focus,
     exclude,
-    count: NAME_OPTIONS_COUNT,
+    count: targetCount,
   });
-  const normalized = normalizeNameOptions(raw, { count: NAME_OPTIONS_COUNT, exclude });
+  const normalized = normalizeNameOptions(raw, {
+    count: targetCount,
+    exclude,
+    forbiddenWords: run.brief.forbiddenWords ?? [],
+  });
   if (normalized.length === 0) {
     throw new Error('A IA não retornou nomes utilizáveis. Tente gerar novamente.');
   }

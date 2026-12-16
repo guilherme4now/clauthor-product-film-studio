@@ -11,7 +11,7 @@
  *       switches to permanent Postgres persistence with no code changes required.
  */
 import { createServiceClient, env } from '@/lib/backend/clients.server';
-import type { BrandDNA } from './brand-dna';
+import type { BrandDNA, BrandDnaVersionRecord } from './brand-dna';
 import type { DomainCheckResult } from './domain-check';
 import {
   deriveRunStatus,
@@ -423,12 +423,81 @@ export function createSupabaseBrandRepository(): BrandRepository {
         { onConflict: 'project_id' },
       );
       if (error) return null;
+      // Persist version history snapshot when `brand_dna_versions` exists (non-blocking)
+      try {
+        await client.from('brand_dna_versions').upsert(
+          {
+            project_id: projectId,
+            user_id: userId,
+            version: dna.version,
+            dna,
+            change_summary: dna.changeSummary ?? null,
+            restored_from_version: dna.restoredFromVersion ?? null,
+            created_at: dna.generatedAt || nowIso(),
+          },
+          { onConflict: 'project_id,version' },
+        );
+      } catch {
+        /* table not yet applied in Postgres */
+      }
       await client
         .from('brand_projects')
         .update({ updated_at: nowIso() })
         .eq('id', projectId)
         .eq('user_id', userId);
       return structuredClone(dna);
+    },
+
+    async listBrandDnaVersions(userId, projectId): Promise<BrandDnaVersionRecord[]> {
+      try {
+        const { data, error } = await db()
+          .from('brand_dna_versions')
+          .select('version, dna, change_summary, restored_from_version, created_at')
+          .eq('project_id', projectId)
+          .eq('user_id', userId)
+          .order('version', { ascending: false })
+          .limit(30);
+        if (!error && Array.isArray(data) && data.length > 0) {
+          return data.map((row) => ({
+            version: Number(row.version ?? 1),
+            dna: row.dna as BrandDNA,
+            changeSummary: row.change_summary ? String(row.change_summary) : undefined,
+            restoredFromVersion:
+              typeof row.restored_from_version === 'number' ? row.restored_from_version : undefined,
+            createdAt: String(row.created_at ?? nowIso()),
+          }));
+        }
+      } catch {
+        /* fallback below */
+      }
+      const current = await this.getBrandDna(userId, projectId);
+      return current
+        ? [
+            {
+              version: current.version,
+              dna: current,
+              changeSummary: current.changeSummary,
+              restoredFromVersion: current.restoredFromVersion,
+              createdAt: current.generatedAt || nowIso(),
+            },
+          ]
+        : [];
+    },
+
+    async restoreBrandDnaVersion(userId, projectId, version) {
+      const versions = await this.listBrandDnaVersions(userId, projectId);
+      const target = versions.find((v) => v.version === version);
+      if (!target) return null;
+      const current = await this.getBrandDna(userId, projectId);
+      const nextVersion = (current?.version ?? versions[0]?.version ?? version) + 1;
+      const restored: BrandDNA = {
+        ...structuredClone(target.dna),
+        version: nextVersion,
+        generatedAt: nowIso(),
+        changeSummary: `Restaurado a partir da versão v${version}`,
+        restoredFromVersion: version,
+      };
+      return this.saveBrandDna(userId, projectId, restored);
     },
 
     async getVisualIdentity(userId, projectId) {
@@ -666,6 +735,8 @@ export function createAutoBrandRepository(): BrandRepository {
     listTrademarkReports: async (u, r) => (await pick()).listTrademarkReports(u, r),
     getBrandDna: async (u, p) => (await pick()).getBrandDna(u, p),
     saveBrandDna: async (u, p, d) => (await pick()).saveBrandDna(u, p, d),
+    listBrandDnaVersions: async (u, p) => (await pick()).listBrandDnaVersions(u, p),
+    restoreBrandDnaVersion: async (u, p, v) => (await pick()).restoreBrandDnaVersion(u, p, v),
     getVisualIdentity: async (u, p) => (await pick()).getVisualIdentity(u, p),
     saveVisualIdentity: async (u, p, i) => (await pick()).saveVisualIdentity(u, p, i),
     listMockups: async (u, p) => (await pick()).listMockups(u, p),

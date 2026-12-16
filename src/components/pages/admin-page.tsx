@@ -37,6 +37,8 @@ import { AdminDashboardCockpit } from "@/components/admin/admin-dashboard-cockpi
 import { AdminProductionPanel } from "@/components/admin/admin-production-panel";
 import { AdminClientsPanel } from "@/components/admin/admin-clients-panel";
 import { AdminAlbumsPanel } from "@/components/admin/admin-albums-panel";
+import { AdminReferenceLibraryPanel } from "@/components/admin/admin-reference-library-panel";
+import { ConnectorHubPanel } from "@/components/connectors/connector-hub-panel";
 import { AdminPaymentsAlertsPanel } from "@/components/admin/admin-payments-alerts-panel";
 import { AdminPlansPanel } from "@/components/admin/admin-plans-panel";
 import { AdminGrowthHub } from "@/components/admin/admin-growth-hub";
@@ -155,6 +157,10 @@ const TAB_TITLES: Record<AdminTabKey, { title: string; subtitle: string }> = {
   albums: {
     title: "Álbuns & Estúdio",
     subtitle: "Crie álbuns (Pets, Natal e temas), suba imagens com prompts prontos e publique no site e no chat",
+  },
+  references: {
+    title: "Biblioteca de Referências & Grades",
+    subtitle: "Suba grades multi-post (3×3, 3×4), recorte, revise, analise linguagem visual e publique referências por segmento",
   },
   times: {
     title: "Agentes & Times",
@@ -945,6 +951,15 @@ function AdminContent() {
         </div>
       )}
 
+      {/* ── 4c. Biblioteca de Referências & Grades Multi-Post ── */}
+      {view === "references" && (
+        <div className="admin-pane">
+          <div className="admin-scroll-area">
+            <AdminReferenceLibraryPanel />
+          </div>
+        </div>
+      )}
+
       {/* ── 5. Agentes & Times ── */}
       {view === "times" && (
         <div className="admin-pane">
@@ -1488,6 +1503,9 @@ function AdminContent() {
                     </div>
                   </>
                 )}
+                <div style={{ marginTop: 8 }}>
+                  <ConnectorHubPanel compact />
+                </div>
               </div>
             </div>
           );

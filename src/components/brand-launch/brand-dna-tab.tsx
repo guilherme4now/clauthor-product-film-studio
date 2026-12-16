@@ -1,9 +1,16 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { Loader2, RefreshCw, Sparkles } from 'lucide-react';
-import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
+import { Check, Copy, History, Loader2, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  toStructuredBrandDnaJson,
+  type BrandDNA,
+  type BrandDnaVersionRecord,
+} from '@/lib/brand-launch/brand-dna';
 import type { BrandNameOption, BrandRun } from '@/lib/brand-launch/domain';
-import { generateBrandDnaFn } from '@/lib/brand-launch/brand-launch.functions';
+import {
+  generateBrandDnaFn,
+  restoreBrandDnaVersionFn,
+} from '@/lib/brand-launch/brand-launch.functions';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -22,17 +29,22 @@ export function BrandDnaTab({
   run,
   approvedName,
   dna,
+  versions = [],
   refresh,
   onError,
 }: {
   run: BrandRun;
   approvedName: BrandNameOption | undefined;
   dna: BrandDNA | null;
+  versions?: BrandDnaVersionRecord[];
   refresh: () => Promise<void>;
   onError: (m: string) => void;
 }) {
   const gen = useServerFn(generateBrandDnaFn);
+  const restore = useServerFn(restoreBrandDnaVersionFn);
   const [busy, setBusy] = useState(false);
+  const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
+  const [copiedJson, setCopiedJson] = useState(false);
 
   const handleGenerate = async () => {
     setBusy(true);
@@ -47,6 +59,30 @@ export function BrandDnaTab({
     }
   };
 
+  const handleRestore = async (version: number) => {
+    setRestoringVersion(version);
+    onError('');
+    try {
+      await restore({ data: { id: run.id, version } });
+      await refresh();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Erro ao restaurar versão do Brand DNA.');
+    } finally {
+      setRestoringVersion(null);
+    }
+  };
+
+  const handleCopyJson = async () => {
+    if (!dna) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(toStructuredBrandDnaJson(dna), null, 2));
+      setCopiedJson(true);
+      setTimeout(() => setCopiedJson(false), 2000);
+    } catch {
+      onError('Não foi possível copiar o JSON do Brand DNA.');
+    }
+  };
+
   if (!approvedName) {
     return (
       <div className={`${card} p-8 text-center`}>
@@ -54,7 +90,7 @@ export function BrandDnaTab({
         <h2 className="text-base font-semibold">Aprove um nome primeiro</h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
           Vá até a aba <strong>Nomes</strong>, escolha o nome da sua marca e clique em “Aprovar este nome”. Depois
-          disso, geramos o Brand DNA completo para guiar logo, mockups e site.
+          disso, geramos o Brand DNA completo para guiar logo, mockups, artes sociais e site.
         </p>
       </div>
     );
@@ -66,8 +102,8 @@ export function BrandDnaTab({
         <Sparkles className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
         <h2 className="text-lg font-semibold">Pronto para criar o DNA da marca {approvedName.name}</h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
-          Vamos estruturar posicionamento, tom de voz, arquétipo, slogan, manifesto, paleta, tipografia e regras de uso
-          para reutilizar na identidade visual, mockups e site.
+          Vamos estruturar posicionamento, valores, palavras-chave, tom de voz, arquétipo, slogan, manifesto, paleta,
+          tipografia e regras de uso para reutilizar em todas as criações futuras.
         </p>
         <button type="button" className={`${btnPrimary} mt-5`} disabled={busy} onClick={() => void handleGenerate()}>
           {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
@@ -81,16 +117,25 @@ export function BrandDnaTab({
     <div className="space-y-4">
       <div className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}>
         <div>
-          <p className="text-xs text-white/55">Brand DNA · versão {dna.version}</p>
+          <p className="text-xs text-white/55">
+            Brand DNA · versão v{dna.version}
+            {dna.restoredFromVersion ? ` (restaurado de v${dna.restoredFromVersion})` : ''}
+          </p>
           <h2 className="text-xl font-semibold">
-            {dna.name} <span className="text-sm font-normal text-white/60">· {dna.category}</span>
+            {dna.brandName || dna.name} <span className="text-sm font-normal text-white/60">· {dna.segment || dna.category}</span>
           </h2>
           {dna.slogan && <p className="mt-0.5 text-sm italic text-white/80">“{dna.slogan}”</p>}
         </div>
-        <button type="button" className={btnGhost} disabled={busy} onClick={() => void handleGenerate()}>
-          {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={13} aria-hidden="true" />}
-          Regenerar DNA
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btnGhost} onClick={() => void handleCopyJson()}>
+            {copiedJson ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+            {copiedJson ? 'JSON copiado' : 'Copiar JSON'}
+          </button>
+          <button type="button" className={btnGhost} disabled={busy} onClick={() => void handleGenerate()}>
+            {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={13} aria-hidden="true" />}
+            Nova versão
+          </button>
+        </div>
       </div>
 
       {/* Estratégia */}
@@ -100,6 +145,32 @@ export function BrandDnaTab({
         <Block title="Posicionamento" text={dna.positioning} />
         <Block title="Proposta de valor" text={dna.valueProposition} />
       </div>
+
+      {/* Valores & Palavras-chave */}
+      {((dna.values && dna.values.length > 0) || (dna.keywords && dna.keywords.length > 0)) && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className={`${card} p-4`}>
+            <p className="text-xs font-medium text-white/55">Valores da marca</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(dna.values ?? []).map((val) => (
+                <span key={val} className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-xs">
+                  {val}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className={`${card} p-4`}>
+            <p className="text-xs font-medium text-white/55">Palavras-chave estratégicas</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(dna.keywords ?? []).map((kw) => (
+                <span key={kw} className="rounded-full border border-sky-400/25 bg-sky-500/15 px-2.5 py-0.5 text-xs text-sky-200">
+                  {kw}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Manifesto */}
       {dna.shortManifesto && (
@@ -170,21 +241,31 @@ export function BrandDnaTab({
               </div>
             ))}
           </div>
+          {dna.colors?.forbidden && dna.colors.forbidden.length > 0 && (
+            <p className="mt-2.5 text-[11px] text-red-200/80">
+              Cores proibidas: {dna.colors.forbidden.join(', ')}
+            </p>
+          )}
         </div>
 
         <div className={`${card} space-y-2 p-4`}>
           <p className="text-xs font-medium text-white/55">Tipografia</p>
           <p className="text-sm">
-            <span className="text-white/60">Títulos:</span> <strong>{dna.typography.headings}</strong>
+            <span className="text-white/60">Títulos:</span> <strong>{dna.typography.heading || dna.typography.headings}</strong>
           </p>
           <p className="text-sm">
             <span className="text-white/60">Textos:</span> <strong>{dna.typography.body}</strong>
           </p>
+          {dna.typography.accent && (
+            <p className="text-sm">
+              <span className="text-white/60">Destaque:</span> <strong>{dna.typography.accent}</strong>
+            </p>
+          )}
           <p className="text-xs text-white/65">{dna.typography.notes}</p>
         </div>
       </div>
 
-      {/* Direção visual */}
+      {/* Direção visual & Regras de Social/Logo */}
       <div className="grid gap-3 md:grid-cols-2">
         <Block title="Direção visual" text={dna.visualDirection} />
         <Block title="Direção de logo" text={dna.logoDirection} />
@@ -200,6 +281,52 @@ export function BrandDnaTab({
             {dna.usageRules.map((r, i) => (
               <li key={i}>{r}</li>
             ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Histórico de versões */}
+      {versions.length > 1 && (
+        <div className={`${card} p-4`}>
+          <div className="mb-2.5 flex items-center gap-2">
+            <History size={14} className="text-white/65" aria-hidden="true" />
+            <p className="text-xs font-medium text-white/65">Histórico de versões do Brand DNA ({versions.length})</p>
+          </div>
+          <ul className="space-y-2">
+            {versions.map((v) => {
+              const isCurrent = v.version === dna.version;
+              return (
+                <li
+                  key={v.version}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/25 px-3 py-2 text-xs"
+                >
+                  <div>
+                    <span className="font-semibold text-white">v{v.version}</span>
+                    {isCurrent && (
+                      <span className="ml-2 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] text-emerald-200">
+                        Ativa
+                      </span>
+                    )}
+                    {v.changeSummary && <span className="ml-2 text-white/65">· {v.changeSummary}</span>}
+                  </div>
+                  {!isCurrent && (
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      disabled={restoringVersion !== null}
+                      onClick={() => void handleRestore(v.version)}
+                    >
+                      {restoringVersion === v.version ? (
+                        <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <RotateCcw size={12} aria-hidden="true" />
+                      )}
+                      Restaurar v{v.version}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

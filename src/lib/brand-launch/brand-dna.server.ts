@@ -37,18 +37,23 @@ export const aiBrandDnaGenerator: BrandDnaGenerator = {
   async generate({ brief, approvedName, positioning, prevVersion = 0 }) {
     const userPrompt = [
       `Nome aprovado da marca: ${approvedName.name}`,
+      approvedName.meaning ? `Significado do nome: ${approvedName.meaning}` : '',
       approvedName.concept ? `Conceito do nome: ${approvedName.concept}` : '',
       approvedName.rationale ? `Explicação estratégica: ${approvedName.rationale}` : '',
+      brief.segment ? `Segmento: ${brief.segment}` : '',
       `Negócio: ${brief.brief}`,
       brief.audience ? `Público-alvo: ${brief.audience}` : '',
       brief.region ? `Região: ${brief.region}` : '',
       brief.style.length ? `Estilo desejado: ${brief.style.join(', ')}` : '',
+      brief.desiredPersonality?.length ? `Personalidade desejada: ${brief.desiredPersonality.join(', ')}` : '',
+      brief.requiredWords?.length ? `Palavras importantes: ${brief.requiredWords.join(', ')}` : '',
+      brief.forbiddenWords?.length ? `Palavras proibidas: ${brief.forbiddenWords.join(', ')}` : '',
       brief.priceRange ? `Faixa de preço: ${brief.priceRange}` : '',
-      `Posicionamento: ${positioning}`,
+      `Posicionamento: ${brief.positioning || positioning}`,
       `Idioma: ${brief.locale}. Mercado: ${brief.market}.`,
       '',
       'Responda com JSON contendo exatamente as chaves:',
-      '{"name","category","description","audience","positioning","valueProposition","personality":[],"archetype","toneOfVoice","wordsToUse":[],"wordsToAvoid":[],"slogan","shortManifesto","visualDirection","colorPalette":[{"name","hex":"#RRGGBB","role":"primary|secondary|accent|neutral"}],"typography":{"headings","body","notes"},"logoDirection","photographyStyle","illustrationStyle","usageRules":[]}',
+      '{"name","segment","category","description","audience","positioning","valueProposition","values":[],"personality":[],"keywords":[],"archetype","toneOfVoice","toneOfVoiceTags":[],"wordsToUse":[],"wordsToAvoid":[],"slogan","shortManifesto","visualDirection","colorPalette":[{"name","hex":"#RRGGBB","role":"primary|secondary|accent|neutral"}],"colors":{"primary":"#RRGGBB","secondary":["#RRGGBB"],"background":"#RRGGBB","text":"#RRGGBB","forbidden":[]},"typography":{"headings","body","accent","notes"},"logoDirection","logoRules":{"minSizePx":24,"allowTextInsideSymbol":false,"notes":""},"photographyStyle","illustrationStyle","visualStyle":{"aesthetic":"","lighting":"","texture":"","composition":""},"socialRules":{"maxWordsPerArt":18,"ctaStyle":"","doNotInventData":true},"usageRules":[]}',
     ]
       .filter(Boolean)
       .join('\n');
@@ -57,7 +62,14 @@ export const aiBrandDnaGenerator: BrandDnaGenerator = {
     const parsed = result ? parseJson(result.text) : {};
     const dna = normalizeBrandDNA(
       parsed ?? {},
-      { name: approvedName.name, brief: brief.brief, audience: brief.audience, positioning },
+      {
+        name: approvedName.name,
+        brief: brief.brief,
+        segment: brief.segment,
+        audience: brief.audience,
+        positioning: brief.positioning || positioning,
+        keywords: brief.requiredWords,
+      },
       prevVersion,
     );
     if (!dna) {

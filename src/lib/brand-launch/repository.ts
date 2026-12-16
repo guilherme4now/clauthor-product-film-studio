@@ -1,4 +1,4 @@
-import type { BrandDNA } from './brand-dna';
+import type { BrandDNA, BrandDnaVersionRecord } from './brand-dna';
 import type { DomainCheckResult } from './domain-check';
 import type { BrandMockup } from './mockups';
 import type { NameTrademarkReport } from './trademark-search';
@@ -50,6 +50,8 @@ export interface BrandRepository {
   listTrademarkReports(userId: string, runId: string): Promise<NameTrademarkReport[]>;
   getBrandDna(userId: string, projectId: string): Promise<BrandDNA | null>;
   saveBrandDna(userId: string, projectId: string, dna: BrandDNA): Promise<BrandDNA | null>;
+  listBrandDnaVersions(userId: string, projectId: string): Promise<BrandDnaVersionRecord[]>;
+  restoreBrandDnaVersion(userId: string, projectId: string, version: number): Promise<BrandDNA | null>;
   getVisualIdentity(userId: string, projectId: string): Promise<VisualIdentity | null>;
   saveVisualIdentity(userId: string, projectId: string, identity: VisualIdentity): Promise<VisualIdentity | null>;
   listMockups(userId: string, projectId: string): Promise<BrandMockup[]>;
@@ -79,6 +81,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
   const names = new Map<string, BrandNameOption>();
   const trademarkReports = new Map<string, NameTrademarkReport>(); // keyed by nameOptionId
   const brandDnas = new Map<string, BrandDNA>(); // keyed by projectId
+  const brandDnaVersions = new Map<string, BrandDnaVersionRecord[]>(); // keyed by projectId
   const identities = new Map<string, VisualIdentity>(); // keyed by projectId
   const mockupsMap = new Map<string, BrandMockup[]>(); // keyed by projectId
   const websitesMap = new Map<string, WebsiteProject>(); // keyed by projectId
@@ -199,6 +202,9 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
       const n = names.get(nameId);
       if (!n || n.runId !== runId) return null;
       n.domainChecks = structuredClone(checks);
+      if (checks.length > 0) {
+        n.availabilityStatus = 'verified_external';
+      }
       return structuredClone(n);
     },
     async approveName(userId, runId, nameId) {
@@ -247,9 +253,43 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
     async saveBrandDna(userId, projectId, dna) {
       const p = projects.get(projectId);
       if (!p || p.userId !== userId) return null;
-      brandDnas.set(projectId, structuredClone(dna));
+      const cloned = structuredClone(dna);
+      brandDnas.set(projectId, cloned);
+      const history = brandDnaVersions.get(projectId) ?? [];
+      const filtered = history.filter((v) => v.version !== cloned.version);
+      filtered.push({
+        version: cloned.version,
+        dna: structuredClone(cloned),
+        changeSummary: cloned.changeSummary,
+        restoredFromVersion: cloned.restoredFromVersion,
+        createdAt: cloned.generatedAt || now(),
+      });
+      filtered.sort((a, b) => b.version - a.version);
+      brandDnaVersions.set(projectId, filtered.slice(0, 30));
       p.updatedAt = now();
-      return structuredClone(dna);
+      return structuredClone(cloned);
+    },
+    async listBrandDnaVersions(userId, projectId) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return [];
+      const list = brandDnaVersions.get(projectId) ?? [];
+      return structuredClone(list);
+    },
+    async restoreBrandDnaVersion(userId, projectId, version) {
+      const p = projects.get(projectId);
+      if (!p || p.userId !== userId) return null;
+      const history = brandDnaVersions.get(projectId) ?? [];
+      const target = history.find((v) => v.version === version);
+      if (!target) return null;
+      const currentVersion = brandDnas.get(projectId)?.version ?? history[0]?.version ?? version;
+      const restored: BrandDNA = {
+        ...structuredClone(target.dna),
+        version: currentVersion + 1,
+        generatedAt: now(),
+        changeSummary: `Restaurado a partir da versão v${version}`,
+        restoredFromVersion: version,
+      };
+      return this.saveBrandDna(userId, projectId, restored);
     },
     async getVisualIdentity(userId, projectId) {
       const p = projects.get(projectId);
@@ -326,6 +366,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
         runs.delete(r.id);
       }
       brandDnas.delete(projectId);
+      brandDnaVersions.delete(projectId);
       identities.delete(projectId);
       mockupsMap.delete(projectId);
       websitesMap.delete(projectId);

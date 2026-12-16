@@ -17,6 +17,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  CREATIVE_AVAILABILITY_DISCLAIMER,
+  NAME_OPTIONS_COUNT,
   REFINE_LABELS,
   STEP_LABELS,
   TRADEMARK_DISCLAIMER,
@@ -40,7 +42,7 @@ import {
   regenerateNamesFn,
   updateNameOptionFn,
 } from '@/lib/brand-launch/brand-launch.functions';
-import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
+import type { BrandDNA, BrandDnaVersionRecord } from '@/lib/brand-launch/brand-dna';
 import type { BrandMockup } from '@/lib/brand-launch/mockups';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
@@ -53,6 +55,10 @@ import { MockupsTab } from './mockups-tab';
 import { WebsiteTab } from './website-tab';
 import { BrandBookTab } from './brand-book-tab';
 import { HistoryTab, SettingsTab } from './history-settings-tab';
+import { ClientPrivateAssetsPanel } from './client-private-assets-panel';
+import { GenerationTimelinePanel } from './generation-timeline-panel';
+import { SocialCampaign15Studio } from './social-campaign-15-studio';
+import { ConnectorHubPanel } from '@/components/connectors/connector-hub-panel';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -203,29 +209,50 @@ function RunBadge({ run, approved }: { run: BrandRun | null; approved: boolean }
 /* ───────────── New brand form ───────────── */
 
 const STYLE_CHIPS = ['forte', 'minimalista', 'premium', 'divertido', 'acolhedor', 'moderno', 'artesanal', 'tecnológico'];
+const PERSONALITY_CHIPS = ['sofisticada', 'próxima', 'inovadora', 'ousada', 'confiável', 'editorial', 'sustentável', 'exclusiva'];
+const SEGMENT_PRESETS = ['Beleza & Estética', 'Barbearia', 'Gastronomia', 'Saúde & Clínicas', 'Moda', 'Construção', 'Imobiliário', 'Tech & SaaS'];
+
+function parseCsvTags(raw: string): string[] {
+  return raw
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
 function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (runId: string) => void }) {
   const create = useServerFn(createBrandRunFn);
   const [v, setV] = useState<BrandBriefInput>({
     brief: '',
+    segment: '',
     audience: '',
     region: '',
+    positioning: '',
     priceRange: '',
     style: [],
+    desiredPersonality: [],
+    requiredWords: [],
+    forbiddenWords: [],
     locale: 'pt-BR',
     market: 'BR',
+    suggestionCount: NAME_OPTIONS_COUNT,
     checkTrademark: true,
     checkDomains: true,
     generateIdentity: true,
     generateMockups: true,
     generateWebsite: true,
   });
+  const [requiredWordsRaw, setRequiredWordsRaw] = useState('');
+  const [forbiddenWordsRaw, setForbiddenWordsRaw] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = brandBriefSchema.safeParse(v);
+    const parsed = brandBriefSchema.safeParse({
+      ...v,
+      requiredWords: parseCsvTags(requiredWordsRaw),
+      forbiddenWords: parseCsvTags(forbiddenWordsRaw),
+    });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Revise os campos.');
       return;
@@ -263,19 +290,57 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
           </label>
           <textarea
             id="bl-brief"
-            rows={4}
+            rows={3}
             maxLength={1200}
             className={field}
-            placeholder="Exemplo: Quero criar uma marca de roupas fitness femininas, premium, para mulheres de 25 a 40 anos."
+            placeholder="Exemplo: Quero criar uma clínica de estética facial premium com atendimento acolhedor e resultados naturais."
             value={v.brief}
             onChange={(e) => setV({ ...v, brief: e.target.value })}
           />
         </div>
+
+        <div className="space-y-2">
+          <TextField
+            id="bl-seg"
+            label="Segmento do negócio"
+            placeholder="Ex.: Beleza & Estética, Barbearia, Gastronomia..."
+            value={v.segment ?? ''}
+            onChange={(x) => setV({ ...v, segment: x })}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {SEGMENT_PRESETS.map((seg) => (
+              <button
+                key={seg}
+                type="button"
+                onClick={() => setV({ ...v, segment: seg })}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] ${v.segment === seg ? 'border-[#E5484D] bg-[#E5484D]/20 text-white' : 'border-white/10 text-white/60 hover:bg-white/10'}`}
+              >
+                {seg}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField id="bl-aud" label="Público-alvo (opcional)" value={v.audience ?? ''} onChange={(x) => setV({ ...v, audience: x })} />
-          <TextField id="bl-reg" label="Região de atuação (opcional)" value={v.region ?? ''} onChange={(x) => setV({ ...v, region: x })} />
+          <TextField id="bl-reg" label="Cidade ou região (opcional)" value={v.region ?? ''} onChange={(x) => setV({ ...v, region: x })} />
+          <TextField id="bl-pos" label="Posicionamento desejado (opcional)" placeholder="Ex.: Premium acessível, luxo editorial, técnico" value={v.positioning ?? ''} onChange={(x) => setV({ ...v, positioning: x })} />
           <TextField id="bl-price" label="Faixa de preço (opcional)" value={v.priceRange ?? ''} onChange={(x) => setV({ ...v, priceRange: x })} />
-          <div className="grid grid-cols-2 gap-3">
+          <TextField
+            id="bl-req"
+            label="Palavras importantes que deseja usar (opcional)"
+            placeholder="Separe por vírgula: ex. aura, atelier, casa"
+            value={requiredWordsRaw}
+            onChange={setRequiredWordsRaw}
+          />
+          <TextField
+            id="bl-forb"
+            label="Palavras proibidas (opcional)"
+            placeholder="Separe por vírgula: ex. express, center, top"
+            value={forbiddenWordsRaw}
+            onChange={setForbiddenWordsRaw}
+          />
+          <div className="grid grid-cols-3 gap-3 sm:col-span-2">
             <div>
               <label htmlFor="bl-loc" className="mb-1.5 block text-sm font-medium">Idioma</label>
               <select id="bl-loc" className={field} value={v.locale} onChange={(e) => setV({ ...v, locale: e.target.value as BrandBriefInput['locale'] })}>
@@ -294,10 +359,49 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
                 <option value="GLOBAL">Global</option>
               </select>
             </div>
+            <div>
+              <label htmlFor="bl-count" className="mb-1.5 block text-sm font-medium">Qtd. sugestões</label>
+              <select
+                id="bl-count"
+                className={field}
+                value={v.suggestionCount ?? NAME_OPTIONS_COUNT}
+                onChange={(e) => setV({ ...v, suggestionCount: Number(e.target.value) })}
+              >
+                {[6, 10, 12, 18, 24].map((n) => (
+                  <option key={n} value={n}>{n} nomes</option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
         <fieldset>
-          <legend className="mb-1.5 text-sm font-medium">Estilo (opcional)</legend>
+          <legend className="mb-1.5 text-sm font-medium">Personalidade desejada (opcional)</legend>
+          <div className="flex flex-wrap gap-2">
+            {PERSONALITY_CHIPS.map((p) => {
+              const on = (v.desiredPersonality ?? []).includes(p);
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setV({
+                      ...v,
+                      desiredPersonality: on
+                        ? (v.desiredPersonality ?? []).filter((x) => x !== p)
+                        : [...(v.desiredPersonality ?? []), p],
+                    })
+                  }
+                  className={`rounded-full border px-3 py-1 text-xs ${on ? 'border-emerald-400 bg-emerald-500/20 text-white' : 'border-white/15 text-white/70 hover:bg-white/10'}`}
+                >
+                  {p}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium">Estilo visual (opcional)</legend>
           <div className="flex flex-wrap gap-2">
             {STYLE_CHIPS.map((s) => {
               const on = (v.style ?? []).includes(s);
@@ -331,7 +435,7 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
             ))}
           </div>
           <p className="mt-2 text-xs text-white/50">
-            Todas as etapas de criação estão ativas: nomes, análise preliminar INPI (dados abertos), verificação de domínios (RDAP), Brand DNA, identidade visual SVG/PNG, 8 mockups, site por blocos e manual da marca.
+            {CREATIVE_AVAILABILITY_DISCLAIMER}
           </p>
         </fieldset>
         {error && (
@@ -348,11 +452,23 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
   );
 }
 
-function TextField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+function TextField({
+  id,
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChange: (v: string) => void;
+}) {
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
-      <input id={id} className={field} value={value} maxLength={300} onChange={(e) => onChange(e.target.value)} />
+      <input id={id} className={field} value={value} placeholder={placeholder} maxLength={300} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }
@@ -365,6 +481,7 @@ type Data = {
   names: BrandNameOption[];
   trademarkReports: NameTrademarkReport[];
   brandDna: BrandDNA | null;
+  brandDnaVersions?: BrandDnaVersionRecord[];
   visualIdentity: VisualIdentity | null;
   mockups: BrandMockup[];
   website: WebsiteProject | null;
@@ -376,7 +493,7 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
   const exec = useServerFn(executeBrandRunFn);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'identity' | 'mockups' | 'website' | 'brandbook' | 'history' | 'settings'>('overview');
+  const [tab, setTab] = useState<'overview' | 'names' | 'trademark' | 'dna' | 'references' | 'identity' | 'social15' | 'mockups' | 'website' | 'brandbook' | 'history' | 'connectors' | 'settings'>('overview');
   const executing = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -450,11 +567,14 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
             ['names', 'Nomes'],
             ['trademark', 'Análise INPI'],
             ['dna', 'DNA da marca'],
+            ['references', 'Referências'],
             ['identity', 'Identidade visual'],
+            ['social15', '15 Artes & Social'],
             ['mockups', 'Mockups'],
             ['website', 'Site'],
             ['brandbook', 'Manual da marca'],
             ['history', 'Histórico'],
+            ['connectors', 'Conectores'],
             ['settings', 'Configurações'],
           ] as const
         ).map(([k, l]) => (
@@ -514,8 +634,15 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
           run={data.run}
           approvedName={approved}
           dna={data.brandDna ?? null}
+          versions={data.brandDnaVersions ?? []}
           refresh={refresh}
           onError={setError}
+        />
+      )}
+      {tab === 'references' && data.project && (
+        <ClientPrivateAssetsPanel
+          projectId={data.project.id}
+          segment={data.brandDna?.segment || data.run.brief.segment}
         />
       )}
       {tab === 'identity' && (
@@ -527,6 +654,15 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
           onError={setError}
         />
       )}
+      {tab === 'social15' &&
+        (data.brandDna && data.project ? (
+          <SocialCampaign15Studio projectId={data.project.id} dna={data.brandDna} />
+        ) : (
+          <div className={`${card} p-6 text-center text-sm text-white/65`}>
+            Gere o <strong>DNA da marca</strong> primeiro para montar a matriz editável de 15 artes, legendas e
+            calendário editorial.
+          </div>
+        ))}
       {tab === 'mockups' && (
         <MockupsTab
           run={data.run}
@@ -554,7 +690,13 @@ function ProjectView({ runId, onBack }: { runId: string; onBack: () => void }) {
           mockups={data.mockups ?? []}
         />
       )}
-      {tab === 'history' && <HistoryTab run={data.run} />}
+      {tab === 'history' && (
+        <div className="space-y-4">
+          {data.project && <GenerationTimelinePanel projectId={data.project.id} />}
+          <HistoryTab run={data.run} />
+        </div>
+      )}
+      {tab === 'connectors' && <ConnectorHubPanel />}
       {tab === 'settings' && <SettingsTab project={data.project} onDeleted={onBack} onError={setError} />}
     </>
   );
@@ -705,7 +847,51 @@ function NamesTab({ data, refresh, onError }: { data: Data; refresh: () => Promi
               </div>
             </div>
             <p className="text-sm text-white/80">{n.rationale}</p>
-            {n.concept && <p className="text-xs text-white/60"><strong className="text-white/80">Conceito:</strong> {n.concept}</p>}
+            {(n.meaning || n.concept) && (
+              <p className="text-xs text-white/65">
+                <strong className="text-white/85">Significado / Conceito:</strong> {n.meaning || n.concept}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              {n.pronunciationEase && (
+                <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-white/75">
+                  Pronúncia: {n.pronunciationEase === 'alta' ? 'Fácil' : n.pronunciationEase === 'media' ? 'Moderada' : 'Complexa'}
+                </span>
+              )}
+              {n.genericRisk && (
+                <span
+                  className={`rounded-full border px-2 py-0.5 ${
+                    n.genericRisk === 'baixo'
+                      ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
+                      : n.genericRisk === 'alto'
+                        ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                        : 'border-white/15 bg-white/5 text-white/75'
+                  }`}
+                >
+                  Risco genérico: {n.genericRisk}
+                </span>
+              )}
+              {n.availabilityStatus !== 'verified_external' && (
+                <span className="rounded-full border border-sky-400/25 bg-sky-500/10 px-2 py-0.5 text-sky-200">
+                  Sugestão criativa (sem consulta externa)
+                </span>
+              )}
+            </div>
+            {n.spellingVariations && n.spellingVariations.length > 0 && (
+              <p className="text-xs text-white/60">
+                <strong className="text-white/80">Variações de escrita:</strong> {n.spellingVariations.join(' · ')}
+              </p>
+            )}
+            {n.sloganSuggestions && n.sloganSuggestions.length > 0 && (
+              <div className="rounded-lg bg-black/20 p-2 text-xs text-white/70">
+                <strong className="text-white/85">Sugestões de slogan:</strong>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {n.sloganSuggestions.slice(0, 2).map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {n.personality.length > 0 && (
               <p className="flex flex-wrap gap-1.5">
                 {n.personality.map((p) => <span key={p} className="rounded-full bg-white/10 px-2 py-0.5 text-[11px]">{p}</span>)}

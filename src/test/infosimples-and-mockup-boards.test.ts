@@ -65,11 +65,13 @@ const sampleDna: BrandDNA = {
     { name: 'Areia', hex: '#F5F2EB', role: 'secondary' },
     { name: 'Laranja Pulso', hex: '#F97316', role: 'accent' },
   ],
-  typography: { headings: 'Sora', body: 'Inter' },
+  typography: { headings: 'Sora', body: 'Inter', notes: 'Contraste geométrico esportivo' },
   logoDirection: 'Monograma V dinâmico minimalista',
   photographyStyle: 'Luz natural urbana em alto contraste',
   illustrationStyle: 'Linhas cinéticas limpas',
   usageRules: ['Preservar área de respiro'],
+  version: 1,
+  generatedAt: new Date().toISOString(),
 };
 
 describe('Infosimples INPI / Marcas API + 9 Brand Mockup Boards', () => {

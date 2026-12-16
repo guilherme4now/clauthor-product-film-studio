@@ -1699,8 +1699,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       category={data.brandDna.category || directSegment || 'Negócios'}
                       slogan={data.brandDna.slogan}
                       positioning={data.brandDna.positioning}
-                      primaryColor={data.visualIdentity?.palette?.primary}
-                      accentColor={data.visualIdentity?.palette?.accent}
+                      primaryColor={
+                        data.visualIdentity?.primaryPalette?.[0]?.hex ?? data.brandDna.colors?.primary
+                      }
+                      accentColor={
+                        data.visualIdentity?.secondaryPalette?.[0]?.hex ??
+                        data.visualIdentity?.primaryPalette?.[1]?.hex ??
+                        data.brandDna.colors?.secondary?.[0]
+                      }
                     />
                     <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div>

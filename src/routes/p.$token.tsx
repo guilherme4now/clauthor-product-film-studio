@@ -729,7 +729,11 @@ function PublicProposalPage() {
         )}
 
         <ProposalContractCrossSell
-          contextLabel={proposal.stage === 'contrato' ? 'Contrato Digital' : 'Proposta Comercial'}
+          contextLabel={
+            proposal.documentMode === 'contract_only' || Boolean(proposal.contract)
+              ? 'Contrato Digital'
+              : 'Proposta Comercial'
+          }
           clientName={proposal.clientName}
         />
       </div>

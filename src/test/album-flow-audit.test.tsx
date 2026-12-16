@@ -74,11 +74,15 @@ const TEST_ALBUM: StudioAlbum = {
   id: 'album-natal-produtos',
   slug: 'natal-produtos',
   title: 'Natal Produtos',
+  subtitle: 'Cenários natalinos para produtos',
   theme: 'Natal',
   subjectType: 'produto',
   badge: 'Natal',
-  published: true,
-  surfaces: ['chat', 'estudio'],
+  coverSrc: '/images/scene-1.jpg',
+  showInEstudio: true,
+  showInChat: true,
+  isPublished: true,
+  updatedAt: '2026-12-14T10:00:00.000Z',
   scenes: [
     {
       id: 'scene-prod-1',

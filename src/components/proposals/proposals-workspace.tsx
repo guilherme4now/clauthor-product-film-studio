@@ -1508,7 +1508,11 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
             )}
 
             <ProposalContractCrossSell
-              contextLabel={activeProposal.stage === 'contrato' ? 'Contrato' : 'Proposta'}
+              contextLabel={
+                activeProposal.documentMode === 'contract_only' || Boolean(activeProposal.contract)
+                  ? 'Contrato'
+                  : 'Proposta'
+              }
               clientName={activeProposal.clientName}
             />
           </div>

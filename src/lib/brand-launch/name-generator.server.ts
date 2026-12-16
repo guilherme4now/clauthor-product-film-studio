@@ -30,9 +30,14 @@ const MODE_HINT: Record<NameRefineMode, string> = {
 function briefText(b: BrandBrief): string {
   return [
     `Negócio: ${b.brief}`,
-    b.audience && `Público: ${b.audience}`,
-    b.region && `Região: ${b.region}`,
+    b.segment && `Segmento: ${b.segment}`,
+    b.audience && `Público-alvo: ${b.audience}`,
+    b.region && `Cidade/Região: ${b.region}`,
+    b.positioning && `Posicionamento: ${b.positioning}`,
     b.style.length ? `Estilo: ${b.style.join(', ')}` : '',
+    b.desiredPersonality?.length ? `Personalidade desejada: ${b.desiredPersonality.join(', ')}` : '',
+    b.requiredWords?.length ? `Palavras que deseja usar: ${b.requiredWords.join(', ')}` : '',
+    b.forbiddenWords?.length ? `Palavras proibidas (NUNCA usar): ${b.forbiddenWords.join(', ')}` : '',
     b.priceRange && `Faixa de preço: ${b.priceRange}`,
     `Idioma: ${b.locale}. Mercado: ${b.market}.`,
   ]
@@ -221,32 +226,61 @@ export function buildFallbackNames(input: {
     ],
   };
 
-  const bucket = /fitness|roupa|moda|esport|academia|treino/.test(text)
+  const bucketText = `${input.brief.segment ?? ''} ${text}`.toLowerCase();
+  const bucket = /fitness|roupa|moda|esport|academia|treino/.test(bucketText)
     ? 'fitness'
-    : /caf[eé]|restaurante|padaria|gastronom|comida|doceria|burguer|hamburgu|pizza|lanch/.test(text)
+    : /caf[eé]|restaurante|padaria|gastronom|comida|doceria|burguer|hamburgu|pizza|lanch/.test(bucketText)
       ? 'food'
-      : /cl[ií]nic|sa[uú]de|m[eé]dic|odonto|psico|terap|fisiot|hospital/.test(text)
+      : /cl[ií]nic|sa[uú]de|m[eé]dic|odonto|psico|terap|fisiot|hospital/.test(bucketText)
         ? 'health'
-        : /pet|veterin|cachorro|gato|banho e tosa|ra[cç][aã]o/.test(text)
+        : /pet|veterin|cachorro|gato|banho e tosa|ra[cç][aã]o/.test(bucketText)
           ? 'pet'
-          : /barbear|barber|corte masculino|barba/.test(text)
+          : /barbear|barber|corte masculino|barba/.test(bucketText)
             ? 'barber'
-            : /advog|jur[ií]dic|direito|contab|tribut|escrit[oó]rio/.test(text)
+            : /advog|jur[ií]dic|direito|contab|tribut|escrit[oó]rio/.test(bucketText)
               ? 'legal'
-              : /im[oó]ve|imobili|arquitet|constru|engenh|reforma|interiores/.test(text)
+              : /im[oó]ve|imobili|arquitet|constru|engenh|reforma|interiores/.test(bucketText)
                 ? 'realestate'
-                : /curso|escola|mentor|educa|treinament|aula|ensino/.test(text)
+                : /curso|escola|mentor|educa|treinament|aula|ensino/.test(bucketText)
                   ? 'education'
-                  : /saas|tech|software|app|ia|intelig[eê]ncia|financ|gest[aã]o|sistema/.test(text)
+                  : /saas|tech|software|app|ia|intelig[eê]ncia|financ|gest[aã]o|sistema/.test(bucketText)
                     ? 'tech'
-                    : /skincare|beleza|cosm[eé]t|est[eé]tica|perfum|cabelo|bot[aâ]nic|sal[aã]o/.test(text)
+                    : /skincare|beleza|cosm[eé]t|est[eé]tica|perfum|cabelo|bot[aâ]nic|sal[aã]o/.test(bucketText)
                       ? 'beauty'
                       : 'general';
 
-  const combined = [...pools[bucket], ...pools.general, ...pools.food, ...pools.fitness, ...pools.tech];
+  const forbidden = (input.brief.forbiddenWords ?? []).map((w) =>
+    w
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim(),
+  ).filter(Boolean);
+
+  const hasForbidden = (candidate: string) => {
+    const clean = candidate.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return forbidden.some((f) => clean.includes(f));
+  };
+
+  const requiredEntries: PoolEntry[] = (input.brief.requiredWords ?? []).slice(0, 4).flatMap((word) => {
+    const cap = word.trim().charAt(0).toUpperCase() + word.trim().slice(1);
+    if (!cap || hasForbidden(cap)) return [];
+    const suffixes = ['Maison', 'Atelier', 'Lab', 'Co.'];
+    return suffixes.slice(0, 2).map((suf) => ({
+      name: `${cap} ${suf}`,
+      concept: `Construído a partir da palavra-chave "${cap}" com acabamento autoral`,
+      personality: input.brief.desiredPersonality?.length
+        ? input.brief.desiredPersonality.slice(0, 3)
+        : ['Autoral', 'Memorável', 'Elegante'],
+      rationale: `Incorpora diretamente "${cap}" solicitada no briefing com estrutura pronta para marca.`,
+    }));
+  });
+
+  const combined = [...requiredEntries, ...pools[bucket], ...pools.general, ...pools.food, ...pools.fitness, ...pools.tech];
   const filtered = combined.filter((item) => {
     const low = item.name.toLowerCase();
     if (excluded.has(low)) return false;
+    if (hasForbidden(item.name)) return false;
     if (input.mode === 'shorter' && item.name.replace(/\s+/g, '').length > 7) return false;
     return true;
   });
@@ -255,7 +289,7 @@ export function buildFallbackNames(input: {
   const seen = new Set<string>();
   for (const item of [...filtered, ...combined]) {
     const key = item.name.toLowerCase();
-    if (seen.has(key) || excluded.has(key)) continue;
+    if (seen.has(key) || excluded.has(key) || hasForbidden(item.name)) continue;
     seen.add(key);
     picked.push(item);
     if (picked.length >= input.count) break;
@@ -268,14 +302,25 @@ export function buildFallbackNames(input: {
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '');
+      const differentiation = 82 + ((idx * 3) % 14);
       return {
         name: p.name,
+        meaning: p.concept,
         rationale: p.rationale,
         pronunciation: p.name,
+        pronunciationEase: p.name.replace(/\s+/g, '').length <= 8 ? 'alta' : 'media',
+        genericRisk: differentiation >= 85 ? 'baixo' : 'medio',
+        spellingVariations: p.name.includes(' ')
+          ? [p.name.replace(/\s+/g, ''), p.name.toUpperCase()]
+          : [p.name.toUpperCase(), `${p.name} Studio`],
+        sloganSuggestions: [
+          `${p.name} — ${p.concept}.`,
+          `${p.name}: assinatura própria em cada detalhe.`,
+        ],
         concept: p.concept,
         personality: p.personality,
         scores: {
-          differentiation: 82 + ((idx * 3) % 14),
+          differentiation,
           memorability: 84 + ((idx * 5) % 13),
           segmentFit: 86 + ((idx * 2) % 12),
         },
@@ -297,7 +342,10 @@ export const aiBrandNameGenerator: BrandNameGenerator = {
       const p = typeof parsed?.positioning === 'string' ? parsed.positioning.trim() : '';
       if (p) return { text: p.slice(0, 300), model: result.model };
     }
-    const fallbackText = `Marca contemporânea e memorável focada em ${brief.brief.slice(0, 140)}, combinando identidade forte, clareza de proposta e presença digital pronta para escalar.`;
+    const basePos = brief.positioning?.trim();
+    const fallbackText =
+      basePos ||
+      `Marca contemporânea e memorável focada em ${brief.segment ? `${brief.segment} — ` : ''}${brief.brief.slice(0, 140)}, combinando identidade forte, clareza de proposta e presença digital pronta para escalar.`;
     return { text: fallbackText.slice(0, 300), model: 'clauthor-local-engine' };
   },
   async names({ brief, positioning, mode, focus, exclude, count }) {
@@ -305,12 +353,14 @@ export const aiBrandNameGenerator: BrandNameGenerator = {
       SYSTEM,
       `${briefText(brief)}\nPosicionamento: ${positioning}\n\n${MODE_HINT[mode]}${focus ? ` Posicionamento pedido: ${focus}.` : ''}
 ${exclude.length ? `Não repita: ${exclude.slice(0, 60).join(', ')}.` : ''}
-Gere exatamente ${count} nomes CRIATIVOS, MEMORÁVEIS e QUE FAÇAM REAL SENTIDO para o segmento do negócio informado — distribua entre:
-1) Nomes curtos e autorais (4 a 7 letras, fáceis de falar no Brasil);
+Gere exatamente ${count} nomes CRIATIVOS, MEMORÁVEIS e QUE FAÇAM REAL SENTIDO para o segmento informado — distribua entre:
+1) Nomes curtos e autorais (4 a 7 letras, fáceis de falar no idioma pedido);
 2) Nomes compostos modernos que comunicam o nicho com elegância;
 3) Nomes conceituais/metafóricos com história forte;
-4) Nomes premium com potencial de registro e domínio .com.br livre.
-Evite clichês genéricos saturados. Responda {"names":[{"name","rationale","pronunciation","concept","personality":[],"scores":{"differentiation":0-100,"memorability":0-100,"segmentFit":0-100},"linguisticRisks":[],"domainSuggestions":["nome.com.br"]}]}.
+4) Nomes premium e diferenciados.
+NUNCA afirme que domínio, razão social ou marca estão disponíveis (trate tudo apenas como sugestão criativa).
+Evite clichês genéricos saturados e respeite estritamente palavras proibidas.
+Responda {"names":[{"name","meaning","rationale","pronunciation","pronunciationEase":"alta|media|complexa","genericRisk":"baixo|medio|alto","spellingVariations":["..."],"sloganSuggestions":["..."],"concept","personality":[],"scores":{"differentiation":0-100,"memorability":0-100,"segmentFit":0-100},"linguisticRisks":[],"domainSuggestions":["nome.com.br"]}]}.
 Os scores são estimativas qualitativas suas, seja crítico. Em linguisticRisks liste riscos reais ou [] se não vê nenhum.`,
     );
     if (result) {

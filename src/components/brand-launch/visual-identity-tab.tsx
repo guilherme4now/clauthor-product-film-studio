@@ -14,6 +14,7 @@ import {
 } from '@/lib/brand-launch/visual-identity';
 import { generateVisualIdentityFn } from '@/lib/brand-launch/brand-launch.functions';
 import { LogoStudioPanel } from './logo-studio-panel';
+import { LogoTwoPhasePanel } from './logo-two-phase-panel';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -179,6 +180,9 @@ export function VisualIdentityTab({
         onIdentityUpdated={() => void refresh()}
         onBrandSystemPropagated={() => void refresh()}
       />
+
+      {/* Fluxo guiado em 2 fases: Fase A (4-8 símbolos sem texto) → Fase B (refinamento + 11 derivações) */}
+      <LogoTwoPhasePanel projectId={run.projectId} dna={dna} />
 
       {/* Chips de estilo */}
       <div className="flex flex-wrap items-center gap-2">
