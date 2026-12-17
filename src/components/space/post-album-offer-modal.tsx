@@ -168,6 +168,8 @@ export function PostAlbumOfferModal({
   } | null>(null);
   const [qrImgFallback, setQrImgFallback] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
+  const [copyPixError, setCopyPixError] = useState(false);
+  const pixCodeInputRef = useRef<HTMLInputElement>(null);
   const [localQr, setLocalQr] = useState<string | null>(null);
   // Draw the QR locally from the Pix "copia e cola" code so it never depends on an external image service
   useEffect(() => {
@@ -192,6 +194,7 @@ export function PostAlbumOfferModal({
     setPixFeedback(null);
     setLocalQr(null);
     setCopiedPix(false);
+    setCopyPixError(false);
     setQrImgFallback(false);
     setPixLoading(false);
 
@@ -521,11 +524,21 @@ export function PostAlbumOfferModal({
     }
   };
 
-  const handleCopyPix = () => {
+  const handleCopyPix = async () => {
     if (!pixFeedback?.pixCode) return;
-    navigator.clipboard?.writeText(pixFeedback.pixCode).catch(() => {});
-    setCopiedPix(true);
-    window.setTimeout(() => setCopiedPix(false), 2600);
+    setCopiedPix(false);
+    setCopyPixError(false);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(pixFeedback.pixCode);
+      setCopiedPix(true);
+      window.setTimeout(() => setCopiedPix(false), 2600);
+    } catch {
+      // Show the complete selectable code on browsers that block clipboard access.
+      setCopyPixError(true);
+      pixCodeInputRef.current?.focus();
+      pixCodeInputRef.current?.select();
+    }
   };
 
   const livePriceLabel = formatBrl(liveAmountBrl);
@@ -739,9 +752,10 @@ export function PostAlbumOfferModal({
                         </>
                       )}
                     </button>
-                    <div className="truncate rounded-xl border border-[#EAEAEF] bg-[#FAFAFC] px-3 py-2 font-mono text-[10.5px] text-[#71717A]">
-                      {pixFeedback.pixCode}
-                    </div>
+                    <input ref={pixCodeInputRef} readOnly value={pixFeedback.pixCode} aria-label="Código Pix para copiar manualmente"
+                      onFocus={(event) => event.currentTarget.select()}
+                      className="w-full rounded-xl border border-[#EAEAEF] bg-[#FAFAFC] px-3 py-2 font-mono text-[10.5px] text-[#71717A]" />
+                    {copyPixError && <p role="status" className="text-xs text-amber-700">Não foi possível copiar automaticamente. O código está selecionado; copie manualmente e cole no app do banco.</p>}
                   </div>
                 )}
 
