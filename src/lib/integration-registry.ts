@@ -74,6 +74,27 @@ export const STATUS_LABELS: Record<IntegrationStatus, string> = {
 
 export const integrationRegistry: IntegrationDef[] = [
   {
+    id: 'tavily', name: 'Tavily — pesquisa e leitura web', category: 'ai', description: 'Pesquisa e extração básica de páginas públicas, integrada ao chat geral.',
+    icon: 'search', docsUrl: 'https://app.tavily.com/',
+    fields: [{ key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true }],
+    envVars: ['TAVILY_API_KEY'], edgeFunction: 'manage-integration', implemented: true,
+    notes: 'Opcional; use Secrets do Lovable ou configure aqui. O teste de conexão faz uma chamada real, sujeita ao limite do provedor.',
+  },
+  {
+    id: 'firecrawl', name: 'Firecrawl — extração de páginas', category: 'ai', description: 'Leitura de páginas públicas em Markdown para pesquisas detalhadas. Chave própria opcional.',
+    icon: 'search', docsUrl: 'https://www.firecrawl.dev/app/api-keys',
+    fields: [{ key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true }],
+    envVars: ['FIRECRAWL_API_KEY'], edgeFunction: 'manage-integration', implemented: true,
+    notes: 'Opcional; use Secrets do Lovable ou configure aqui. O teste de conexão faz uma chamada real, sujeita ao limite do provedor.',
+  },
+  {
+    id: 'serper', name: 'Serper — pesquisa web de reserva', category: 'ai', description: 'Pesquisa de reserva caso Tavily não retorne resultados.',
+    icon: 'search', docsUrl: 'https://serper.dev/',
+    fields: [{ key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true }],
+    envVars: ['SERPER_API_KEY'], edgeFunction: 'manage-integration', implemented: true,
+    notes: 'Opcional; use Secrets do Lovable ou configure aqui. O teste de conexão faz uma chamada real, sujeita ao limite do provedor.',
+  },
+  {
     id: 'google_gemini',
     name: 'Google AI Studio (Gemini — Fotos, Chat & Vídeos)',
     category: 'ai',
