@@ -4,17 +4,25 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
+import {
+  commitBrandingGenerationServer,
+  reserveBrandingGenerationServer,
+  rollbackBrandingGenerationServer,
+} from '@/lib/branding/branding-entitlements.server';
 import { buildBrandPostNanoBananaPrompt } from './brand-posts-15';
 
 const generateBrandPostSchema = z.object({
+  projectId: z.string().max(120).optional(),
   brandName: z.string().min(1).max(120),
   category: z.string().min(1).max(120),
   slogan: z.string().max(180).optional(),
   positioning: z.string().max(300).optional(),
   primaryColor: z.string().max(40).optional(),
   accentColor: z.string().max(40).optional(),
-  customNote: z.string().max(300).optional(),
+  customNote: z.string().max(600).optional(),
   format: z.enum(['feed-4-5', 'feed-1-1', 'stories', 'reels']).default('feed-4-5'),
+  isVariation: z.boolean().optional(),
+  requestId: z.string().max(80).optional(),
   post: z.object({
     index: z.number().int().min(1).max(15),
     id: z.string().min(1).max(120),
@@ -46,7 +54,7 @@ const FORMAT_TO_ASPECT: Record<'feed-4-5' | 'feed-1-1' | 'stories' | 'reels', '4
 
 /**
  * Generates 1 social media post artwork via Nano Banana with strict credit reservation,
- * automatic settlement on success, and automatic idempotent refund on failure.
+ * 2-variation enforcement per art, automatic settlement on success, and automatic refund on failure.
  */
 export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -54,8 +62,26 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const userId = context.userId;
 
+    const reserve = await reserveBrandingGenerationServer({
+      userId,
+      projectId: data.projectId || data.brandName,
+      assetKey: `post-15-${data.post.id}`,
+      cost: 1,
+      isVariation: Boolean(data.isVariation),
+      requestId: data.requestId,
+    });
+    if (!reserve.ok) {
+      return {
+        ok: false as const,
+        code: reserve.code,
+        message: reserve.message,
+        requiresSubscription: reserve.requiresSubscription,
+      };
+    }
+
     const quota = await acquireAiQuota(userId, 'album_image');
     if (!quota.ok) {
+      await rollbackBrandingGenerationServer(reserve.reservation, quota.message);
       return {
         ok: false as const,
         code: quota.code,
@@ -94,6 +120,7 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
 
       if (!result.ok) {
         await releaseAiQuota(quota.reservation);
+        await rollbackBrandingGenerationServer(reserve.reservation, result.error);
         return {
           ok: false as const,
           code: result.code === 'rate_limited' ? ('rate_limited' as const) : ('provider_error' as const),
@@ -102,6 +129,10 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
       }
 
       await settleAiQuota(quota.reservation);
+      const entitlement = await commitBrandingGenerationServer(
+        reserve.reservation,
+        `Arte social ${data.post.index}/15 · ${data.post.title}`,
+      );
 
       try {
         const admin = createServiceClient();
@@ -125,9 +156,14 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
         imageDataUrl: result.imageDataUrl,
         provider: result.provider,
         model: result.model,
+        entitlement,
       };
     } catch {
       await releaseAiQuota(quota.reservation);
+      await rollbackBrandingGenerationServer(
+        reserve.reservation,
+        'Falha temporária ao gerar post — crédito e variação preservados.',
+      );
       return {
         ok: false as const,
         code: 'provider_error' as const,

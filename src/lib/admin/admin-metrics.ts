@@ -5,6 +5,7 @@ export type AdminTabKey =
   | "tokens"
   | "production"
   | "albums"
+  | "branding_studio"
   | "references"
   | "times"
   | "apis"
@@ -20,6 +21,7 @@ export const VALID_ADMIN_TABS: readonly AdminTabKey[] = [
   "tokens",
   "production",
   "albums",
+  "branding_studio",
   "references",
   "times",
   "apis",

@@ -4,6 +4,11 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { getServerBrandRepository } from '@/lib/brand-launch/supabase-repository.server';
 import { runLogoPhaseAExplorationServer, runLogoPhaseBRefinementServer } from './logo-workflow.server';
 import {
+  commitBrandingGenerationServer,
+  reserveBrandingGenerationServer,
+  rollbackBrandingGenerationServer,
+} from './branding-entitlements.server';
+import {
   SOCIAL_CAMPAIGN_FORMATS,
   SOCIAL_CAMPAIGN_PILLARS,
   SOCIAL_TONES_OF_VOICE,
@@ -20,9 +25,10 @@ export const runLogoExplorationPhaseAFn = createServerFn({ method: 'POST' })
         count: z.number().int().min(4).max(8).default(4),
         desiredElements: z.array(z.string().max(60)).max(8).optional(),
         forbiddenElements: z.array(z.string().max(60)).max(10).optional(),
-        referenceDirectionSummary: z.string().max(600).optional(),
+        referenceDirectionSummary: z.string().max(1200).optional(),
         referenceIds: z.array(z.string().max(80)).max(12).optional(),
         forceNewGeneration: z.boolean().optional(),
+        requestId: z.string().max(80).optional(),
       })
       .parse(input),
   )
@@ -31,19 +37,54 @@ export const runLogoExplorationPhaseAFn = createServerFn({ method: 'POST' })
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Gere o Brand DNA antes de iniciar a Fase A de exploração do logo.');
 
-    return runLogoPhaseAExplorationServer({
+    const reserve = await reserveBrandingGenerationServer({
       userId: context.userId,
       projectId: data.projectId,
-      dna,
-      count: data.count,
-      briefOverrides: {
-        desiredElements: data.desiredElements,
-        forbiddenElements: data.forbiddenElements,
-      },
-      referenceDirectionSummary: data.referenceDirectionSummary,
-      referenceIds: data.referenceIds,
-      forceNewGeneration: data.forceNewGeneration,
+      assetKey: 'logo-phase-a',
+      cost: 1,
+      isVariation: Boolean(data.forceNewGeneration),
+      requestId: data.requestId,
     });
+    if (!reserve.ok) {
+      throw new Error(reserve.message);
+    }
+
+    try {
+      const result = await runLogoPhaseAExplorationServer({
+        userId: context.userId,
+        projectId: data.projectId,
+        dna,
+        count: data.count,
+        briefOverrides: {
+          desiredElements: data.desiredElements,
+          forbiddenElements: data.forbiddenElements,
+        },
+        referenceDirectionSummary: data.referenceDirectionSummary,
+        referenceIds: data.referenceIds,
+        forceNewGeneration: data.forceNewGeneration,
+      });
+
+      const hasAnySuccess = result.concepts.some((c) => Boolean(c.imageUrl));
+      if (!hasAnySuccess) {
+        await rollbackBrandingGenerationServer(
+          reserve.reservation,
+          'Falha técnica na geração da logo (Fase A) — crédito preservado.',
+        );
+        throw new Error(result.concepts[0]?.error || 'Não foi possível gerar os conceitos de logo agora.');
+      }
+
+      const entitlement = await commitBrandingGenerationServer(
+        reserve.reservation,
+        `Logo Fase A (${result.concepts.length} conceitos)`,
+      );
+      return { ...result, entitlement };
+    } catch (err) {
+      await rollbackBrandingGenerationServer(
+        reserve.reservation,
+        'Erro técnico na geração da logo (Fase A) — crédito preservado.',
+      );
+      throw err;
+    }
   });
 
 export const runLogoRefinementPhaseBFn = createServerFn({ method: 'POST' })
@@ -56,6 +97,7 @@ export const runLogoRefinementPhaseBFn = createServerFn({ method: 'POST' })
         approvedConceptImageUrl: z.string().max(8_000_000).optional(),
         extraInstruction: z.string().max(400).optional(),
         forceNewGeneration: z.boolean().optional(),
+        requestId: z.string().max(80).optional(),
       })
       .parse(input),
   )
@@ -64,15 +106,49 @@ export const runLogoRefinementPhaseBFn = createServerFn({ method: 'POST' })
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Gere o Brand DNA antes de iniciar a Fase B de refinamento.');
 
-    return runLogoPhaseBRefinementServer({
+    const reserve = await reserveBrandingGenerationServer({
       userId: context.userId,
       projectId: data.projectId,
-      dna,
-      approvedConceptNumber: data.approvedConceptNumber,
-      approvedConceptImageUrl: data.approvedConceptImageUrl,
-      extraInstruction: data.extraInstruction,
-      forceNewGeneration: data.forceNewGeneration,
+      assetKey: `logo-concept-${data.approvedConceptNumber}`,
+      cost: 1,
+      isVariation: true,
+      requestId: data.requestId,
     });
+    if (!reserve.ok) {
+      throw new Error(reserve.message);
+    }
+
+    try {
+      const result = await runLogoPhaseBRefinementServer({
+        userId: context.userId,
+        projectId: data.projectId,
+        dna,
+        approvedConceptNumber: data.approvedConceptNumber,
+        approvedConceptImageUrl: data.approvedConceptImageUrl,
+        extraInstruction: data.extraInstruction,
+        forceNewGeneration: data.forceNewGeneration,
+      });
+
+      if (!result.refinedSymbolUrl) {
+        await rollbackBrandingGenerationServer(
+          reserve.reservation,
+          'Falha técnica no refinamento da logo — variação e crédito preservados.',
+        );
+        throw new Error(result.error || 'Não foi possível refinar o logotipo agora.');
+      }
+
+      const entitlement = await commitBrandingGenerationServer(
+        reserve.reservation,
+        `Refinamento da logo (Conceito #${data.approvedConceptNumber})`,
+      );
+      return { ...result, entitlement };
+    } catch (err) {
+      await rollbackBrandingGenerationServer(
+        reserve.reservation,
+        'Erro técnico no refinamento da logo — variação e crédito preservados.',
+      );
+      throw err;
+    }
   });
 
 export const enhanceSocialPostCopyFn = createServerFn({ method: 'POST' })
@@ -118,11 +194,13 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
     z
       .object({
         projectId: z.string().min(1).max(80),
-        visualDirectionDoc: z.string().max(1000).optional(),
+        visualDirectionDoc: z.string().max(2400).optional(),
         referenceIds: z.array(z.string().max(80)).max(12).optional(),
         clientReferenceImageDataUrl: z.string().max(8_000_000).optional(),
         knownBusinessFacts: z.array(z.string().max(240)).max(12).optional(),
         forceNewGeneration: z.boolean().optional(),
+        isVariation: z.boolean().optional(),
+        requestId: z.string().max(80).optional(),
         consentForPlatformLibrary: z.boolean().optional(),
         post: z.object({
           index: z.number().int().min(1).max(15),
@@ -154,6 +232,19 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Gere o Brand DNA antes de gerar artes sociais.');
 
+    const isVariation = Boolean(data.isVariation ?? data.forceNewGeneration);
+    const reserve = await reserveBrandingGenerationServer({
+      userId: context.userId,
+      projectId: data.projectId,
+      assetKey: `social-art-${data.post.id}`,
+      cost: 1,
+      isVariation,
+      requestId: data.requestId,
+    });
+    if (!reserve.ok) {
+      throw new Error(reserve.message);
+    }
+
     const fullPost: SocialCampaignPostItem = {
       ...data.post,
       generationStatus: 'idle',
@@ -172,16 +263,38 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
       },
     };
 
-    return generateSocialCampaignArtServer({
-      userId: context.userId,
-      projectId: data.projectId,
-      dna,
-      post: fullPost,
-      visualDirectionDoc: data.visualDirectionDoc,
-      referenceIds: data.referenceIds,
-      clientReferenceImageDataUrl: data.clientReferenceImageDataUrl,
-      knownBusinessFacts: data.knownBusinessFacts,
-      forceNewGeneration: data.forceNewGeneration,
-      consentForPlatformLibrary: data.consentForPlatformLibrary,
-    });
+    try {
+      const result = await generateSocialCampaignArtServer({
+        userId: context.userId,
+        projectId: data.projectId,
+        dna,
+        post: fullPost,
+        visualDirectionDoc: data.visualDirectionDoc,
+        referenceIds: data.referenceIds,
+        clientReferenceImageDataUrl: data.clientReferenceImageDataUrl,
+        knownBusinessFacts: data.knownBusinessFacts,
+        forceNewGeneration: data.forceNewGeneration,
+        consentForPlatformLibrary: data.consentForPlatformLibrary,
+      });
+
+      if (!result.ok || !result.imageUrl) {
+        await rollbackBrandingGenerationServer(
+          reserve.reservation,
+          `Falha técnica ao gerar arte #${data.post.index} — crédito e variação preservados.`,
+        );
+        return { ...result, entitlement: reserve.state };
+      }
+
+      const entitlement = await commitBrandingGenerationServer(
+        reserve.reservation,
+        `Arte social #${data.post.index} (${data.post.title})`,
+      );
+      return { ...result, entitlement };
+    } catch (err) {
+      await rollbackBrandingGenerationServer(
+        reserve.reservation,
+        `Erro técnico ao gerar arte #${data.post.index} — crédito e variação preservados.`,
+      );
+      throw err;
+    }
   });

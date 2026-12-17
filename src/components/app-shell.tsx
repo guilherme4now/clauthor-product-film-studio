@@ -39,6 +39,7 @@ import {
   BookOpen,
   TrendingUp,
   Layers,
+  Sparkles,
 } from 'lucide-react';
 import {
   IconDialogue,
@@ -68,7 +69,8 @@ const adminNav: NavItem[] = [
   { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
   { label: 'Produção & Canais', href: '/admin?tab=production', icon: Clapperboard },
   { label: 'Álbuns & Estúdio', href: '/admin?tab=albums', icon: Images },
-  { label: 'Referências & Branding', href: '/admin?tab=references', icon: Layers },
+  { label: 'Branding & Artes', href: '/admin?tab=branding_studio', icon: Sparkles },
+  { label: 'Referências & Grades', href: '/admin?tab=references', icon: Layers },
   { label: 'Agentes & Times', href: '/admin?tab=times', icon: CircleUserRound },
   { label: 'APIs', href: '/admin?tab=apis', icon: Plug },
   { label: 'Suporte', href: '/admin?tab=support', icon: Ticket },
@@ -134,7 +136,8 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       tokens: 'Tokens & Créditos',
       production: 'Produção & Canais',
       albums: 'Álbuns & Estúdio',
-      references: 'Referências & Branding',
+      branding_studio: 'Branding & Artes',
+      references: 'Referências & Grades',
       agents: 'Agentes & Times',
       times: 'Agentes & Times',
       support: 'Suporte',

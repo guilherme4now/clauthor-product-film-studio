@@ -7,6 +7,10 @@
 import type { BrandDNA } from './brand-dna';
 import type { BrandMockup } from './mockups';
 import { contrastInk, escapeXml, type VisualIdentity } from './visual-identity';
+import {
+  resolveBrandingSegmentProfile,
+  type BrandingSegmentId,
+} from '@/lib/branding/segment-intelligence';
 
 export const WEBSITE_THEMES = [
   'burger_grill',
@@ -77,8 +81,20 @@ export type WebsiteBlock = {
   contactEmail?: string;
 };
 
+export type WebsiteGenerationExtras = {
+  segment?: string;
+  location?: string;
+  services?: string[];
+  referenceSummary?: string;
+  desiredStructure?: string[];
+  availableImages?: string[];
+};
+
 export type WebsiteProject = {
   brandName: string;
+  segment?: BrandingSegmentId;
+  segmentLabel?: string;
+  location?: string;
   theme: WebsiteTheme;
   subdomain: string;
   customDomain: string;
@@ -91,8 +107,10 @@ export type WebsiteProject = {
   bodyFont: string;
   googleFontsUrl: string;
   heroImageUrl?: string;
+  heroImageAlt?: string;
   heroImageCredit?: string;
   aboutImageUrl?: string;
+  aboutImageAlt?: string;
   blocks: WebsiteBlock[];
   updatedAt: string;
   version: number;
@@ -129,7 +147,7 @@ export function publishedSiteUrl(subdomain: string, customDomain?: string): stri
 
 /** Automatically picks the best niche/agency theme based on BrandDNA category and vibe. */
 export function pickRecommendedTheme(dna: BrandDNA): WebsiteTheme {
-  const haystack = `${dna.name} ${dna.category} ${dna.description} ${dna.positioning} ${dna.archetype} ${dna.visualDirection}`
+  const haystack = `${dna.name} ${dna.segment ?? ''} ${dna.category} ${dna.description} ${dna.positioning} ${dna.archetype} ${dna.visualDirection}`
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
@@ -143,19 +161,22 @@ export function pickRecommendedTheme(dna: BrandDNA): WebsiteTheme {
   if (/\b(barbearia|barber|barbeiro|grooming|navalha|bigode)\b/.test(haystack)) {
     return 'barber_club';
   }
-  if (/\b(clinica|saude|medic|odonto|estetica|psico|fisio|bem-estar|wellness|derm|nutri|terapia)\b/.test(haystack)) {
+  if (/\b(clinica|saude|medic|odonto|estetica|psico|fisio|bem-estar|wellness|derm|nutri|terapia|spa)\b/.test(haystack)) {
     return 'clinic_clean';
   }
   if (/\b(saas|software|app|tech|ia|inteligencia artificial|startup|fintech|dev|plataforma|automacao|dados)\b/.test(haystack)) {
     return 'tech_bento';
   }
-  if (/\b(cafe|restaurante|gastronomia|padaria|confeitaria|chocolate|vinho|artesanal|cerveja|bistro|food|culinaria)\b/.test(haystack)) {
+  if (/\b(cafe|cafeteria|restaurante|gastronomia|padaria|confeitaria|chocolate|vinho|artesanal|cerveja|bistro|food|culinaria)\b/.test(haystack)) {
     return 'artisan_warm';
   }
-  if (/\b(luxo|joia|relogio|alta costura|premium|exclusive|boutique|arquitetura|imobiliaria alto|perfume)\b/.test(haystack)) {
+  if (/\b(luxo|joia|relogio|alta costura|premium|exclusive|boutique|arquitetura|imobiliaria|imoveis|perfume|sushi)\b/.test(haystack)) {
     return 'dark_luxury';
   }
-  if (/\b(moda|roupa|fitness|beleza|cosmetico|skincare|acessorio|fashion|editorial|studio)\b/.test(haystack)) {
+  if (/\b(academia|musculacao|crossfit|treino|gym)\b/.test(haystack)) {
+    return 'modern_bold';
+  }
+  if (/\b(moda|roupa|fitness|beleza|cosmetico|skincare|acessorio|fashion|editorial|studio|salao|maquiagem)\b/.test(haystack)) {
     return 'editorial';
   }
   return 'modern_bold';
@@ -165,15 +186,45 @@ export function generateWebsiteFromBrand(
   dna: BrandDNA,
   identity: VisualIdentity,
   mockups: BrandMockup[],
-  opts: { theme?: WebsiteTheme; prevVersion?: number; subdomain?: string; customDomain?: string } = {},
+  opts: {
+    theme?: WebsiteTheme;
+    prevVersion?: number;
+    subdomain?: string;
+    customDomain?: string;
+    extras?: WebsiteGenerationExtras;
+  } = {},
 ): WebsiteProject {
-  const primary = identity.primaryPalette[0]?.hex ?? '#18181B';
-  const secondary = identity.primaryPalette[1]?.hex ?? '#F5F4F0';
-  const accent = identity.primaryPalette[2]?.hex ?? '#E5484D';
+  const segmentProfile = resolveBrandingSegmentProfile(
+    opts.extras?.segment || dna.segment || dna.category || dna.description,
+  );
+  const primary = identity.primaryPalette[0]?.hex ?? segmentProfile.palette.primary;
+  const secondary = identity.primaryPalette[1]?.hex ?? segmentProfile.palette.secondary;
+  const accent = identity.primaryPalette[2]?.hex ?? segmentProfile.palette.accent;
   const subdomain = sanitizeSubdomain(opts.subdomain || dna.name);
   const name = sanitizeSiteText(dna.name, 60);
-  const slogan = sanitizeSiteText(dna.slogan || dna.positioning || `Conheça a ${name}`, 140);
-  const valueProp = sanitizeSiteText(dna.valueProposition || dna.description, 320);
+  const location = opts.extras?.location ? sanitizeSiteText(opts.extras.location, 100) : '';
+  const slogan = sanitizeSiteText(dna.slogan || dna.positioning || `${name} — ${segmentProfile.label}`, 140);
+  const valueProp = sanitizeSiteText(
+    dna.valueProposition || dna.description || `${segmentProfile.heroEyebrow} sob medida para ${dna.audience || 'você'}.`,
+    320,
+  );
+
+  const customServiceItems: WebsiteItem[] =
+    opts.extras?.services && opts.extras.services.length > 0
+      ? opts.extras.services.slice(0, 4).map((svc, idx) => ({
+          title: sanitizeSiteText(svc, 70),
+          description: sanitizeSiteText(
+            segmentProfile.defaultServices[idx]?.description ||
+              `Atendimento especializado em ${svc} para o segmento de ${segmentProfile.label}.`,
+            180,
+          ),
+        }))
+      : segmentProfile.defaultServices;
+
+  const curatedHero =
+    opts.extras?.availableImages?.[0] ||
+    segmentProfile.curatedPhotoUrl ||
+    undefined;
 
   const blocks: WebsiteBlock[] = [
     {
@@ -181,10 +232,10 @@ export function generateWebsiteFromBrand(
       kind: 'hero',
       label: 'Hero (Topo)',
       enabled: true,
-      eyebrow: sanitizeSiteText(dna.category, 60),
+      eyebrow: sanitizeSiteText(segmentProfile.heroEyebrow || dna.category, 60),
       title: slogan,
-      subtitle: valueProp,
-      ctaLabel: 'Falar com a marca',
+      subtitle: location ? `${valueProp} · ${location}` : valueProp,
+      ctaLabel: segmentProfile.heroCta,
       ctaHref: '#contato',
     },
     {
@@ -192,44 +243,35 @@ export function generateWebsiteFromBrand(
       kind: 'about',
       label: 'Sobre a marca',
       enabled: true,
-      eyebrow: 'Nossa essência',
-      title: `Por que criamos a ${name}`,
-      body: sanitizeSiteText(dna.shortManifesto || dna.description, 700),
+      eyebrow: `Sobre · ${segmentProfile.label}`,
+      title: `A essência da ${name}`,
+      body: sanitizeSiteText(
+        dna.shortManifesto ||
+          dna.description ||
+          `A ${name} nasceu para elevar a experiência em ${segmentProfile.label}${location ? ` em ${location}` : ''}, unindo atendimento próximo e padrão consistente.`,
+        700,
+      ),
     },
     {
       id: 'benefits',
       kind: 'benefits',
       label: 'Benefícios',
       enabled: true,
-      eyebrow: 'Benefícios',
-      title: `O que você sente com a ${name}`,
-      items: [
-        {
-          title: sanitizeSiteText(dna.personality[0] || 'Qualidade pensada nos detalhes', 60),
-          description: sanitizeSiteText(dna.valueProposition || 'Experiência desenhada para o seu dia a dia.', 180),
-        },
-        {
-          title: sanitizeSiteText(dna.personality[1] || 'Identidade autêntica', 60),
-          description: sanitizeSiteText(dna.positioning || 'Posicionamento claro e consistente em cada entrega.', 180),
-        },
-        {
-          title: sanitizeSiteText(dna.personality[2] || 'Atendimento próximo', 60),
-          description: sanitizeSiteText(`Feito sob medida para ${dna.audience || 'quem valoriza resultado'}.`, 180),
-        },
-      ],
+      eyebrow: 'Experiência do cliente',
+      title: `O que você encontra na ${name}`,
+      items: segmentProfile.defaultBenefits.map((b) => ({
+        title: sanitizeSiteText(b.title, 70),
+        description: sanitizeSiteText(b.description, 190),
+      })),
     },
     {
       id: 'products',
       kind: 'products',
       label: 'Produtos ou serviços',
       enabled: true,
-      eyebrow: 'Oferta principal',
-      title: 'Destaques da coleção',
-      items: [
-        { title: 'Linha Essencial', description: sanitizeSiteText(`Soluções principais de ${dna.category} com acabamento superior.`, 180) },
-        { title: 'Edição Signature', description: sanitizeSiteText(`Peças e experiências exclusivas alinhadas ao estilo ${dna.archetype}.`, 180) },
-        { title: 'Atendimento Personalizado', description: 'Acompanhamento direto para escolher a opção ideal para você.' },
-      ],
+      eyebrow: segmentProfile.label,
+      title: segmentProfile.defaultServicesTitle,
+      items: customServiceItems,
     },
     {
       id: 'differentials',
@@ -238,11 +280,10 @@ export function generateWebsiteFromBrand(
       enabled: true,
       eyebrow: 'Por que escolher',
       title: `Diferenciais da ${name}`,
-      items: [
-        { title: 'Direção clara', description: sanitizeSiteText(dna.positioning || 'Proposta focada no que realmente importa.', 160) },
-        { title: 'Padrão visual e técnico', description: sanitizeSiteText(dna.visualDirection || 'Cuidado estético e funcional em cada ponto de contato.', 160) },
-        { title: 'Comunicação transparente', description: sanitizeSiteText(dna.toneOfVoice || 'Conversa direta, sem promessas vazias.', 160) },
-      ],
+      items: segmentProfile.defaultDifferentials.map((d) => ({
+        title: sanitizeSiteText(d.title, 70),
+        description: sanitizeSiteText(d.description, 180),
+      })),
     },
     {
       id: 'gallery',
@@ -251,7 +292,7 @@ export function generateWebsiteFromBrand(
       enabled: mockups.length > 0,
       eyebrow: 'Identidade em uso',
       title: `O universo visual de ${name}`,
-      subtitle: 'Mockups e aplicações reais da marca.',
+      subtitle: `Aplicações reais de ${segmentProfile.label}.`,
     },
     {
       id: 'testimonials',
@@ -259,19 +300,19 @@ export function generateWebsiteFromBrand(
       label: 'Depoimentos',
       enabled: true,
       eyebrow: 'Prova social',
-      title: 'O que dizem sobre a experiência',
+      title: `Quem já escolheu a ${name}`,
       items: [
         {
-          title: 'Cliente verificado · Experiência real',
-          description: `“A experiência com a ${name} entregou exatamente o cuidado e o padrão que eu procurava.”`,
+          title: `Cliente de ${segmentProfile.label}`,
+          description: `“A experiência com a ${name} superou o esperado — cuidado em cada detalhe desde o primeiro contato.”`,
         },
         {
-          title: 'Parceiro de marca · Indicação',
-          description: `“Identidade marcante, atendimento rápido e clareza do início ao fim.”`,
+          title: 'Indicação recorrente',
+          description: `“Atendimento ágil, ambiente coerente com a proposta e clareza total nos serviços.”`,
         },
         {
-          title: 'Comprador recorrente · 5 estrelas',
-          description: `“Cada detalhe da ${name} mostra capricho e profissionalismo acima da média.”`,
+          title: 'Avaliação 5 estrelas',
+          description: `“Dá para sentir o padrão profissional da ${name} em cada etapa. Recomendo sem hesitar.”`,
         },
       ],
     },
@@ -282,30 +323,19 @@ export function generateWebsiteFromBrand(
       enabled: true,
       eyebrow: 'Dúvidas',
       title: 'Perguntas frequentes',
-      faqs: [
-        {
-          question: `Como funciona o atendimento da ${name}?`,
-          answer: 'Você pode enviar uma mensagem pelo formulário abaixo ou falar diretamente pelo botão de WhatsApp.',
-        },
-        {
-          question: 'Vocês atendem minha região?',
-          answer: 'Consulte prazos e disponibilidade informando sua cidade no contato.',
-        },
-        {
-          question: 'Posso solicitar uma recomendação personalizada?',
-          answer: 'Sim! Nossa equipe ajuda você a escolher a melhor opção para o seu objetivo.',
-        },
-      ],
+      faqs: segmentProfile.defaultFaqs,
     },
     {
       id: 'contact',
       kind: 'contact',
       label: 'Contato e WhatsApp',
       enabled: true,
-      eyebrow: 'Vamos conversar',
+      eyebrow: location ? `Atendimento · ${location}` : 'Vamos conversar',
       title: `Fale com a ${name}`,
-      subtitle: 'Deixe sua mensagem ou chame direto no WhatsApp.',
-      ctaLabel: 'Enviar mensagem',
+      subtitle: location
+        ? `Atendemos em ${location}. Envie sua mensagem ou chame no WhatsApp.`
+        : 'Deixe sua mensagem ou chame direto no WhatsApp.',
+      ctaLabel: segmentProfile.heroCta,
       whatsappNumber: '',
       contactEmail: `contato@${subdomain}.com.br`,
     },
@@ -315,12 +345,15 @@ export function generateWebsiteFromBrand(
       label: 'Rodapé',
       enabled: true,
       title: name,
-      subtitle: slogan,
+      subtitle: location ? `${slogan} · ${location}` : slogan,
     },
   ];
 
   return {
     brandName: name,
+    segment: segmentProfile.id,
+    segmentLabel: segmentProfile.label,
+    location: location || undefined,
     theme: opts.theme ?? pickRecommendedTheme(dna),
     subdomain,
     customDomain: opts.customDomain?.trim() ?? '',
@@ -329,9 +362,14 @@ export function generateWebsiteFromBrand(
     primaryColor: primary,
     secondaryColor: secondary,
     accentColor: accent,
-    headingsFont: identity.typography.headings,
-    bodyFont: identity.typography.body,
+    headingsFont: identity.typography.headings || segmentProfile.typography.headings,
+    bodyFont: identity.typography.body || segmentProfile.typography.body,
     googleFontsUrl: identity.typography.googleFontsUrl,
+    heroImageUrl: curatedHero,
+    heroImageAlt: `${name} — ${segmentProfile.curatedPhotoAlt}`,
+    heroImageCredit: curatedHero?.startsWith('/brand-references/')
+      ? `Curadoria ${segmentProfile.label} · CLauthor`
+      : undefined,
     blocks,
     updatedAt: new Date().toISOString(),
     version: (opts.prevVersion ?? 0) + 1,
@@ -340,7 +378,12 @@ export function generateWebsiteFromBrand(
 
 function isSafeImageSrc(url?: string): boolean {
   if (!url) return false;
-  return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('data:image/');
+  return (
+    url.startsWith('https://') ||
+    url.startsWith('http://') ||
+    url.startsWith('data:image/') ||
+    url.startsWith('/brand-references/')
+  );
 }
 
 type ThemeTokens = {
@@ -563,7 +606,16 @@ export function exportWebsiteHtml(
   mockups: BrandMockup[] = [],
   opts: { interactiveEdit?: boolean; selectedBlockId?: string } = {},
 ): string {
-  const tokens = resolveThemeTokens(site.theme);
+  const baseTokens = resolveThemeTokens(site.theme);
+  const segProfile = site.segment ? resolveBrandingSegmentProfile(site.segment) : null;
+  const tokens: ThemeTokens = segProfile
+    ? {
+        ...baseTokens,
+        nicheBadgeLabel: segProfile.heroEyebrow,
+        nicheIconSvg: segProfile.iconSvg,
+        trustChips: segProfile.trustChips,
+      }
+    : baseTokens;
   const accent = site.accentColor || tokens.nicheAccentFallback || '#E5484D';
   const accentInk = contrastInk(accent);
   const enabled = site.blocks.filter((b) => b.enabled);
@@ -577,9 +629,12 @@ export function exportWebsiteHtml(
     mockups.find((m) => m.kind === 'packaging' && isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
     mockups.find((m) => m.kind === 'instagram_post' && isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
     showcaseMockups.find((m) => isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
+    segProfile?.curatedPhotoUrl ??
     '';
   const heroSafeUrl = isSafeImageSrc(site.heroImageUrl) ? site.heroImageUrl : fallbackMockupHero;
   const aboutSafeUrl = isSafeImageSrc(site.aboutImageUrl) ? site.aboutImageUrl : '';
+  const heroAlt = site.heroImageAlt || `${site.brandName}${segProfile ? ` — ${segProfile.curatedPhotoAlt}` : ' — imagem principal'}`;
+  const aboutAlt = site.aboutImageAlt || `Sobre a ${site.brandName}${segProfile ? ` (${segProfile.label})` : ''}`;
 
   const aiLogoSafeUrl = isSafeImageSrc(identity?.aiLogoShowcaseUrl) ? identity!.aiLogoShowcaseUrl! : '';
   const brandInitials = site.brandName
@@ -590,7 +645,7 @@ export function exportWebsiteHtml(
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('') || 'M';
   const headerBrandHtml = aiLogoSafeUrl
-    ? `<img class="brand-emblem" src="${escapeXml(aiLogoSafeUrl)}" alt="${escapeXml(site.brandName)}" /><span class="brand-wordmark">${escapeXml(site.brandName)}</span>`
+    ? `<img class="brand-emblem" src="${escapeXml(aiLogoSafeUrl)}" alt="Logotipo ${escapeXml(site.brandName)}" /><span class="brand-wordmark">${escapeXml(site.brandName)}</span>`
     : `<span class="brand-monogram" aria-hidden="true">${escapeXml(brandInitials)}</span><span class="brand-wordmark">${escapeXml(site.brandName)}</span>`;
 
   const contactBlock = enabled.find((b) => b.kind === 'contact');
@@ -599,9 +654,10 @@ export function exportWebsiteHtml(
 
   const navLinks = [
     enabled.some((b) => b.kind === 'about') ? '<a href="#sobre">Sobre</a>' : '',
-    enabled.some((b) => b.kind === 'products') ? '<a href="#oferta">Soluções</a>' : '',
+    enabled.some((b) => b.kind === 'products') ? '<a href="#oferta">Serviços</a>' : '',
     enabled.some((b) => b.kind === 'gallery') && showcaseMockups.length > 0 ? '<a href="#galeria">Galeria</a>' : '',
     enabled.some((b) => b.kind === 'faq') ? '<a href="#faq">Dúvidas</a>' : '',
+    enabled.some((b) => b.kind === 'contact') ? '<a href="#contato">Contato</a>' : '',
   ]
     .filter(Boolean)
     .join('');
@@ -620,14 +676,14 @@ export function exportWebsiteHtml(
       const eye = escapeXml(b.eyebrow ?? '');
 
       if (b.kind === 'hero') {
-        const ctaLabel = escapeXml(b.ctaLabel || 'Falar com a marca');
+        const ctaLabel = escapeXml(b.ctaLabel || segProfile?.heroCta || 'Falar com a marca');
         const secondaryBtn = waHref
           ? `<a class="btn-ghost" href="${escapeXml(waHref)}" target="_blank" rel="noopener noreferrer">WhatsApp direto</a>`
-          : `<a class="btn-ghost" href="#sobre">Conhecer a marca</a>`;
+          : `<a class="btn-ghost" href="#sobre">${escapeXml(segProfile?.secondaryCta || 'Conhecer a marca')}</a>`;
 
         const heroVisual = heroSafeUrl
           ? `<div class="hero-media">
-              <img src="${escapeXml(heroSafeUrl)}" alt="${escapeXml(site.brandName)}" loading="eager" />
+              <img src="${escapeXml(heroSafeUrl)}" alt="${escapeXml(heroAlt)}" loading="eager" />
               ${site.heroImageCredit ? `<span class="media-badge">${escapeXml(site.heroImageCredit)}</span>` : ''}
             </div>`
           : '';
@@ -635,7 +691,7 @@ export function exportWebsiteHtml(
         const pillHtml = `<span class="pill"><span class="niche-ico">${tokens.nicheIconSvg}</span>${eye || escapeXml(tokens.nicheBadgeLabel)}</span>`;
 
         if (tokens.heroLayout === 'split' && heroVisual) {
-          return `<section class="section hero hero-split">
+          return `<section class="section hero hero-split" aria-label="Apresentação">
             <div class="container hero-grid">
               <div class="hero-copy">
                 ${pillHtml}
@@ -651,7 +707,7 @@ export function exportWebsiteHtml(
           </section>`;
         }
 
-        return `<section class="section hero hero-centered">
+        return `<section class="section hero hero-centered" aria-label="Apresentação">
           <div class="container">
             ${pillHtml}
             <h1>${t}</h1>
@@ -674,7 +730,7 @@ export function exportWebsiteHtml(
             <div>
               ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
               <h2>${t}</h2>
-              ${aboutSafeUrl ? `<div class="about-media"><img src="${escapeXml(aboutSafeUrl)}" alt="${escapeXml(site.brandName)}" loading="lazy" /></div>` : ''}
+              ${aboutSafeUrl ? `<div class="about-media"><img src="${escapeXml(aboutSafeUrl)}" alt="${escapeXml(aboutAlt)}" loading="lazy" /></div>` : ''}
             </div>
             <div>
               <p class="body-lg">${escapeXml(b.body ?? '')}</p>
@@ -1349,8 +1405,33 @@ export function exportWebsiteHtml(
     }
     .cl-js .cl-reveal.cl-in { opacity: 1; transform: translateY(0) scale(1); }
 
+    /* Accessibility: skip link & keyboard focus rings */
+    .skip-link {
+      position: absolute; left: -9999px; top: 8px; z-index: 120;
+      padding: 10px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+      font-weight: 700; font-size: 13px; text-decoration: none;
+    }
+    .skip-link:focus { left: 12px; }
+    a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    .nav-toggle {
+      display: none; align-items: center; justify-content: center;
+      width: 38px; height: 38px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+      cursor: pointer; font-size: 18px;
+    }
+    .nav-mobile {
+      display: none; flex-direction: column; gap: 10px;
+      padding: 12px 24px 18px; border-top: 1px solid var(--border);
+      background: ${tokens.isDark ? 'rgba(9,9,11,0.96)' : 'rgba(255,255,255,0.98)'};
+    }
+    .nav-mobile.is-open { display: flex; }
+    .nav-mobile a { text-decoration: none; font-size: 14px; font-weight: 600; color: var(--ink); padding: 6px 0; }
+
     @media (max-width: 820px) {
       .nav-links { display: none; }
+      .nav-toggle { display: inline-flex; }
       .hero-grid, .about-grid, .bento-grid, .form-row { grid-template-columns: 1fr; }
       .bento-span { grid-column: auto; }
       .section { padding: 60px 0; }
@@ -1375,19 +1456,38 @@ export function exportWebsiteHtml(
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#conteudo-principal">Pular para o conteúdo principal</a>
   <div class="scroll-progress" id="cl-progress" aria-hidden="true"></div>
   <header class="site-header" id="cl-header">
     <div class="container header-inner">
-      <div class="brand-logo">${headerBrandHtml}</div>
-      <nav class="nav-links" aria-label="Navegação">${navLinks}</nav>
-      <a class="btn-primary btn-sm" href="#contato">Contato</a>
+      <a class="brand-logo" href="#conteudo-principal" aria-label="${escapeXml(site.brandName)} — início">${headerBrandHtml}</a>
+      <nav class="nav-links" aria-label="Navegação principal">${navLinks}</nav>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <a class="btn-primary btn-sm" href="#contato">Contato</a>
+        <button type="button" class="nav-toggle" id="cl-nav-toggle" aria-label="Abrir menu" aria-expanded="false" aria-controls="cl-nav-mobile">☰</button>
+      </div>
     </div>
+    <nav class="nav-mobile" id="cl-nav-mobile" aria-label="Menu móvel">${navLinks}</nav>
   </header>
-  <main>${sections}</main>
+  <main id="conteudo-principal">${sections}</main>
   ${floatingWa}
   ${aiAgentWidget}
   <script>
   (function() {
+    var navToggle = document.getElementById('cl-nav-toggle');
+    var navMobile = document.getElementById('cl-nav-mobile');
+    if (navToggle && navMobile) {
+      navToggle.addEventListener('click', function() {
+        var open = navMobile.classList.toggle('is-open');
+        navToggle.setAttribute('aria-expanded', String(open));
+      });
+      navMobile.querySelectorAll('a').forEach(function(a) {
+        a.addEventListener('click', function() {
+          navMobile.classList.remove('is-open');
+          navToggle.setAttribute('aria-expanded', 'false');
+        });
+      });
+    }
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var bar = document.getElementById('cl-progress');
     var hdr = document.getElementById('cl-header');

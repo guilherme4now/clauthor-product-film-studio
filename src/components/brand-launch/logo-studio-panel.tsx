@@ -7,6 +7,7 @@ import {
   ImagePlus,
   Layers,
   Loader2,
+  Lock,
   Palette,
   RefreshCw,
   Send,
@@ -24,11 +25,28 @@ import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import type { BrandMockup } from '@/lib/brand-launch/mockups';
 import type { LogoProposal, VisualIdentity } from '@/lib/brand-launch/visual-identity';
 import type { WebsiteProject } from '@/lib/brand-launch/website';
+import {
+  MAX_IMAGE_VARIATIONS,
+  TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE,
+  VARIATION_LIMIT_REACHED_MESSAGE,
+  getBrandingVariationStatus,
+  type BrandingEntitlementState,
+} from '@/lib/branding/branding-entitlements';
+import { authorizeBrandingDownloadFn } from '@/lib/branding/branding-entitlements.functions';
 
 type Props = {
   projectId: string;
   brandDna: BrandDNA;
   visualIdentity: VisualIdentity;
+  entitlement?: BrandingEntitlementState | null;
+  onEntitlementUpdated?: (next: BrandingEntitlementState) => void;
+  onRequestAuthorizedDownload?: (input: {
+    projectId?: string;
+    assetType: 'logo_svg' | 'logo_png' | 'social_art' | 'canvas_export' | 'website_html' | 'brand_kit_zip';
+    assetId?: string;
+    filename?: string;
+    onAuthorized: () => void | Promise<void>;
+  }) => Promise<{ allowed: boolean; message: string | null }>;
   onIdentityUpdated: (identity: VisualIdentity) => void;
   onBrandSystemPropagated?: (payload: {
     brandDna: BrandDNA;
@@ -52,15 +70,27 @@ const FONT_PAIRS = [
   { label: 'Clássico Autoral', headings: 'Playfair Display', body: 'DM Sans' },
 ];
 
+function readSavedReferenceSummary(projectId: string): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(`clauthor:branding:ref-summary:${projectId}`) || '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Interactive Nano Banana Logo Studio + Live Brand System Propagator.
  * Supports 3 original conceptual proposals, iterative image-to-image text refinements,
- * user-uploaded visual references, full version history, and 1-click propagation to Mockups & Website.
+ * user-uploaded visual references, full version history, 2-variation limit, and subscription-gated download.
  */
 export function LogoStudioPanel({
   projectId,
   brandDna,
   visualIdentity,
+  entitlement,
+  onEntitlementUpdated,
+  onRequestAuthorizedDownload,
   onIdentityUpdated,
   onBrandSystemPropagated,
 }: Props) {
@@ -68,6 +98,7 @@ export function LogoStudioPanel({
   const runRefine = useServerFn(refineLogoFn);
   const runSelect = useServerFn(selectLogoProposalFn);
   const runPropagate = useServerFn(propagateBrandSystemFn);
+  const authorizeDownload = useServerFn(authorizeBrandingDownloadFn);
 
   const [instruction, setInstruction] = useState('');
   const [referencePreview, setReferencePreview] = useState<string | null>(null);
@@ -75,6 +106,8 @@ export function LogoStudioPanel({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [showSystemSync, setShowSystemSync] = useState(false);
+  const [localVariations, setLocalVariations] = useState(0);
+  const inFlightRef = useRef(false);
 
   const [primaryHex, setPrimaryHex] = useState(brandDna.colorPalette[0]?.hex || '#111113');
   const [secondaryHex, setSecondaryHex] = useState(brandDna.colorPalette[1]?.hex || '#F5F5F7');
@@ -90,6 +123,17 @@ export function LogoStudioPanel({
     history.find((p) => p.id === visualIdentity.activeLogoProposalId) ??
     proposals.find((p) => p.id === visualIdentity.activeLogoProposalId) ??
     proposals[0];
+
+  const variationAssetKey = activeProposal ? `logo-${activeProposal.id}` : 'primary-logo';
+  const serverVarStatus = entitlement
+    ? getBrandingVariationStatus(entitlement.variationCounts, projectId, variationAssetKey)
+    : null;
+  const usedVariations = Math.min(
+    MAX_IMAGE_VARIATIONS,
+    Math.max(serverVarStatus?.used ?? 0, localVariations),
+  );
+  const variationLimitReached = usedVariations >= MAX_IMAGE_VARIATIONS;
+  const isTrialMode = entitlement ? entitlement.isTrialMode : true;
 
   const handleFileUpload = (file: File | undefined) => {
     if (!file) return;
@@ -112,32 +156,45 @@ export function LogoStudioPanel({
   };
 
   const handleGenerate3Proposals = async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setBusyMode('proposals');
     setError('');
     setNotice('');
     try {
+      const refSummary = readSavedReferenceSummary(projectId);
+      const mergedBrief = [instruction.trim(), refSummary].filter(Boolean).join('\n').slice(0, 1180);
       const res = await runProposals({
         data: {
           projectId,
-          customBrief: instruction.trim() || undefined,
+          customBrief: mergedBrief || undefined,
           referenceImageDataUrl: referencePreview || undefined,
+          requestId: `logo-prop-${Date.now().toString(36)}`,
         },
       });
       onIdentityUpdated(res.visualIdentity);
+      if (res.entitlement) onEntitlementUpdated?.(res.entitlement);
       setNotice(`${res.proposals.length} propostas originais criadas com Nano Banana.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao gerar propostas no Nano Banana.');
     } finally {
+      inFlightRef.current = false;
       setBusyMode(null);
     }
   };
 
   const handleRefine = async (customCmd?: string) => {
+    if (inFlightRef.current) return;
+    if (variationLimitReached) {
+      setError(VARIATION_LIMIT_REACHED_MESSAGE);
+      return;
+    }
     const cmd = (customCmd ?? instruction).trim();
     if (cmd.length < 3) {
       setError('Escreva o que deseja ajustar no logotipo (ex.: "Deixe mais luxuoso e minimalista").');
       return;
     }
+    inFlightRef.current = true;
     setBusyMode('refine');
     setError('');
     setNotice('');
@@ -148,15 +205,61 @@ export function LogoStudioPanel({
           instruction: cmd,
           baseProposalId: activeProposal?.id,
           referenceImageDataUrl: referencePreview || undefined,
+          requestId: `logo-ref-${Date.now().toString(36)}`,
         },
       });
       onIdentityUpdated(res.visualIdentity);
+      if (res.entitlement) onEntitlementUpdated?.(res.entitlement);
+      setLocalVariations((v) => Math.min(MAX_IMAGE_VARIATIONS, v + 1));
       setInstruction('');
       setNotice(`Versão v${res.proposal.versionNumber} criada preservando a identidade da ${brandDna.name}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao refinar logotipo.');
     } finally {
+      inFlightRef.current = false;
       setBusyMode(null);
+    }
+  };
+
+  const handleDownloadProposal = async (prop: LogoProposal) => {
+    const filename = `${brandDna.name.toLowerCase().replace(/\s+/g, '-')}-logo-v${prop.versionNumber}.png`;
+    const runFileDownload = () => {
+      const a = document.createElement('a');
+      a.href = prop.imageUrl;
+      a.download = filename;
+      a.target = '_blank';
+      a.rel = 'noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    };
+
+    if (onRequestAuthorizedDownload) {
+      const res = await onRequestAuthorizedDownload({
+        projectId,
+        assetType: 'logo_png',
+        assetId: prop.id,
+        filename,
+        onAuthorized: runFileDownload,
+      });
+      if (!res.allowed) {
+        setError(res.message || TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
+      }
+      return;
+    }
+
+    try {
+      const auth = await authorizeDownload({
+        data: { projectId, assetType: 'logo_png', assetId: prop.id, filename },
+      });
+      if (auth.state) onEntitlementUpdated?.(auth.state);
+      if (!auth.allowed) {
+        setError(auth.message || TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
+        return;
+      }
+      runFileDownload();
+    } catch {
+      setError(TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
     }
   };
 
@@ -371,16 +474,15 @@ export function LogoStudioPanel({
                     >
                       {isActive ? 'Logo principal' : 'Escolher esta'}
                     </button>
-                    <a
-                      href={prop.imageUrl}
-                      download={`${brandDna.name.toLowerCase().replace(/\s+/g, '-')}-logo-v${prop.versionNumber}.png`}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadProposal(prop)}
                       className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.07] text-white/80 hover:bg-white/[0.15]"
-                      title="Baixar PNG em alta resolução"
+                      title={isTrialMode ? TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE : 'Baixar PNG em alta resolução'}
+                      aria-label={isTrialMode ? 'Download bloqueado no teste gratuito' : 'Baixar PNG em alta resolução'}
                     >
-                      <Download size={12} />
-                    </a>
+                      {isTrialMode ? <Lock size={11} /> : <Download size={12} />}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -392,9 +494,21 @@ export function LogoStudioPanel({
       {/* Iterative Refinement Bar (Text Command + Optional Reference Image Upload) */}
       <div className="space-y-2.5 rounded-[18px] bg-black/30 p-3.5 ring-1 ring-white/[0.08]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11.5px] font-medium text-white/80">
-            Refinar logotipo atual por comando (Nano Banana Image-to-Image)
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11.5px] font-medium text-white/80">
+              Refinar logotipo atual por comando (1 crédito por versão)
+            </span>
+            <span
+              data-testid="logo-variation-counter"
+              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                variationLimitReached
+                  ? 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/35'
+                  : 'bg-white/[0.08] text-white/75'
+              }`}
+            >
+              Variações utilizadas: {usedVariations} de {MAX_IMAGE_VARIATIONS}
+            </span>
+          </div>
           <div className="flex items-center gap-2">
             <input
               ref={fileInputRef}
@@ -414,6 +528,11 @@ export function LogoStudioPanel({
             </button>
           </div>
         </div>
+        {variationLimitReached && (
+          <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-500/15 px-3 py-1.5 text-[11px] text-amber-100">
+            {VARIATION_LIMIT_REACHED_MESSAGE}
+          </p>
+        )}
 
         {referencePreview && (
           <div className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] p-2 ring-1 ring-white/[0.08]">

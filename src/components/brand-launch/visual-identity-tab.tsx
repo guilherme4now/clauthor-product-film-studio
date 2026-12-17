@@ -1,6 +1,18 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
-import { Check, Copy, Download, Loader2, Palette, RefreshCw, Sparkles } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Download,
+  Loader2,
+  Lock,
+  Palette,
+  RefreshCw,
+  Sparkles,
+  X,
+  ZoomIn,
+} from 'lucide-react';
 import type { BrandColorSwatch, BrandDNA } from '@/lib/brand-launch/brand-dna';
 import type { BrandRun } from '@/lib/brand-launch/domain';
 import {
@@ -13,6 +25,11 @@ import {
   type VisualIdentity,
 } from '@/lib/brand-launch/visual-identity';
 import { generateVisualIdentityFn } from '@/lib/brand-launch/brand-launch.functions';
+import {
+  TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE,
+  applyTrialWatermarkToSvg,
+} from '@/lib/branding/branding-entitlements';
+import { BrandingEntitlementBar, useBrandingEntitlement } from './branding-entitlement-bar';
 import { LogoStudioPanel } from './logo-studio-panel';
 import { LogoTwoPhasePanel } from './logo-two-phase-panel';
 
@@ -88,9 +105,18 @@ export function VisualIdentityTab({
   onError: (m: string) => void;
 }) {
   const gen = useServerFn(generateVisualIdentityFn);
+  const {
+    entitlement,
+    setEntitlement,
+    downloadLockError,
+    requestAuthorizedDownload,
+  } = useBrandingEntitlement();
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
+  const [zoomLogo, setZoomLogo] = useState<LogoVariant | null>(null);
+
+  const isTrialMode = entitlement ? entitlement.isTrialMode : true;
 
   const runGenerate = async (opts: { symbolStyle?: SymbolStyle; cycleStyle?: boolean } = {}) => {
     setBusy(true);
@@ -130,17 +156,25 @@ export function VisualIdentityTab({
 
   if (!identity) {
     return (
-      <div className={`${card} p-8 text-center`}>
-        <Palette className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
-        <h2 className="text-lg font-semibold">Criar identidade visual de {dna.name}</h2>
-        <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
-          Geramos 6 versões vetoriais da logo (principal, secundária, ícone, horizontal, vertical e monocromática),
-          paleta principal e secundária, tipografia e exemplos de aplicação, tudo exportável em SVG e PNG.
-        </p>
-        <button type="button" className={`${btnPrimary} mt-5`} disabled={busy} onClick={() => void runGenerate()}>
-          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
-          Gerar identidade visual
-        </button>
+      <div className="space-y-4">
+        <BrandingEntitlementBar
+          entitlement={entitlement}
+          operationCost={1}
+          actionLabel="Gerar identidade visual"
+          downloadLockError={downloadLockError}
+        />
+        <div className={`${card} p-8 text-center`}>
+          <Palette className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
+          <h2 className="text-lg font-semibold">Criar identidade visual de {dna.name}</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
+            Geramos 6 versões vetoriais da logo (principal, secundária, ícone, horizontal, vertical e monocromática),
+            paleta principal e secundária, tipografia e exemplos de aplicação.
+          </p>
+          <button type="button" className={`${btnPrimary} mt-5`} disabled={busy} onClick={() => void runGenerate()}>
+            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+            Gerar identidade visual
+          </button>
+        </div>
       </div>
     );
   }
@@ -151,6 +185,13 @@ export function VisualIdentityTab({
 
   return (
     <div className="space-y-5">
+      <BrandingEntitlementBar
+        entitlement={entitlement}
+        operationCost={1}
+        actionLabel="Gerar ou refinar logo"
+        downloadLockError={downloadLockError}
+      />
+
       {/* Cabeçalho + seletor de estilo */}
       <div className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}>
         <div>
@@ -168,7 +209,7 @@ export function VisualIdentityTab({
           onClick={() => void runGenerate({ cycleStyle: true })}
         >
           {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={13} aria-hidden="true" />}
-          Testar outro símbolo
+          Testar outro símbolo (Grátis)
         </button>
       </div>
 
@@ -177,6 +218,9 @@ export function VisualIdentityTab({
         projectId={run.projectId}
         brandDna={dna}
         visualIdentity={identity}
+        entitlement={entitlement}
+        onEntitlementUpdated={setEntitlement}
+        onRequestAuthorizedDownload={requestAuthorizedDownload}
         onIdentityUpdated={() => void refresh()}
         onBrandSystemPropagated={() => void refresh()}
       />
@@ -210,23 +254,36 @@ export function VisualIdentityTab({
 
       {/* 6 versões da logo */}
       <div>
-        <h3 className="mb-3 text-sm font-semibold">Logotipos vetoriais (SVG e PNG)</h3>
+        <h3 className="mb-3 text-sm font-semibold">Logotipos vetoriais (Visualização gratuita · Download com plano)</h3>
         <div className="grid gap-3 md:grid-cols-2">
           {LOGO_ORDER.map((key) => {
             const v = identity.logos[key];
             const isLightCanvas = v.recommendedBg === 'light';
+            const previewSvg = isTrialMode ? applyTrialWatermarkToSvg(v.svg) : v.svg;
             return (
               <div key={key} className={`${card} flex flex-col gap-3 p-4`}>
                 <div
-                  className={`flex h-40 items-center justify-center rounded-xl border border-white/10 p-4 ${
+                  onContextMenu={(e) => {
+                    if (isTrialMode) e.preventDefault();
+                  }}
+                  className={`relative flex h-40 items-center justify-center rounded-xl border border-white/10 p-4 select-none ${
                     isLightCanvas ? 'bg-white' : 'bg-[#0F0F12]'
                   }`}
                 >
                   <img
-                    src={svgToDataUri(v.svg)}
+                    src={svgToDataUri(previewSvg)}
                     alt={`${v.label} — ${identity.brandName}`}
-                    className="max-h-full max-w-full object-contain"
+                    draggable={!isTrialMode}
+                    className="max-h-full max-w-full object-contain pointer-events-none"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setZoomLogo(v)}
+                    aria-label={`Ampliar ${v.label}`}
+                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[10.5px] font-medium text-white hover:bg-black/85"
+                  >
+                    <ZoomIn size={11} aria-hidden="true" /> Ampliar
+                  </button>
                 </div>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -236,19 +293,36 @@ export function VisualIdentityTab({
                   <div className="flex gap-1.5">
                     <button
                       type="button"
+                      data-testid={`btn-download-logo-svg-${key}`}
                       className={btnGhost}
-                      onClick={() => downloadSvg(identity.brandName, v)}
+                      onClick={() =>
+                        void requestAuthorizedDownload({
+                          projectId: run.projectId,
+                          assetType: 'logo_svg',
+                          assetId: key,
+                          filename: `${slugify(identity.brandName)}-logo-${v.key}.svg`,
+                          onAuthorized: () => downloadSvg(identity.brandName, v),
+                        })
+                      }
                     >
-                      <Download size={12} aria-hidden="true" /> SVG
+                      {isTrialMode ? <Lock size={11} aria-hidden="true" /> : <Download size={12} aria-hidden="true" />}{' '}
+                      Baixar SVG
                     </button>
                     <button
                       type="button"
+                      data-testid={`btn-download-logo-png-${key}`}
                       className={btnGhost}
                       disabled={exporting === key}
                       onClick={async () => {
                         setExporting(key);
                         try {
-                          await downloadPng(identity.brandName, v);
+                          await requestAuthorizedDownload({
+                            projectId: run.projectId,
+                            assetType: 'logo_png',
+                            assetId: key,
+                            filename: `${slugify(identity.brandName)}-logo-${v.key}.png`,
+                            onAuthorized: () => downloadPng(identity.brandName, v),
+                          });
                         } catch (e) {
                           onError(e instanceof Error ? e.message : 'Erro ao exportar PNG.');
                         } finally {
@@ -258,10 +332,12 @@ export function VisualIdentityTab({
                     >
                       {exporting === key ? (
                         <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                      ) : isTrialMode ? (
+                        <Lock size={11} aria-hidden="true" />
                       ) : (
                         <Download size={12} aria-hidden="true" />
                       )}{' '}
-                      PNG
+                      Baixar PNG
                     </button>
                   </div>
                 </div>
@@ -270,6 +346,59 @@ export function VisualIdentityTab({
           })}
         </div>
       </div>
+
+      {/* Lightbox de ampliação via portal */}
+      {zoomLogo && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Prévia ampliada — ${zoomLogo.label}`}
+            className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+            onClick={() => setZoomLogo(null)}
+          >
+            <div
+              className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#121216] p-5 text-white shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <strong className="text-sm">{zoomLogo.label}</strong>
+                  <p className="text-xs text-white/55">{identity.brandName} · Visualização gratuita em tela cheia</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Fechar prévia ampliada"
+                  onClick={() => setZoomLogo(null)}
+                  className="rounded-lg border border-white/15 p-1.5 text-white/75 hover:bg-white/10"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <div
+                onContextMenu={(e) => {
+                  if (isTrialMode) e.preventDefault();
+                }}
+                className={`flex h-80 items-center justify-center rounded-xl p-6 select-none ${
+                  zoomLogo.recommendedBg === 'light' ? 'bg-white' : 'bg-[#09090B]'
+                }`}
+              >
+                <img
+                  src={svgToDataUri(isTrialMode ? applyTrialWatermarkToSvg(zoomLogo.svg) : zoomLogo.svg)}
+                  alt={zoomLogo.label}
+                  draggable={!isTrialMode}
+                  className="max-h-full max-w-full object-contain pointer-events-none"
+                />
+              </div>
+              {isTrialMode && (
+                <p className="mt-3 text-center text-xs text-amber-200">
+                  {TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE}
+                </p>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* Paletas */}
       <div className="grid gap-3 md:grid-cols-2">

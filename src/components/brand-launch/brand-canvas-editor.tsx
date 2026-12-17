@@ -5,21 +5,33 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Columns2,
+  Copy,
   Download,
   ImagePlus,
   Layers,
   Loader2,
   Plus,
   Redo2,
+  RefreshCw,
   RotateCw,
   Save,
+  Sparkles,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   Type,
   Undo2,
   X,
 } from 'lucide-react';
 import { saveEditedCanvasAssetFn } from '@/lib/brand-launch/brand-launch.functions';
+import {
+  MAX_IMAGE_VARIATIONS,
+  TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE,
+  VARIATION_LIMIT_REACHED_MESSAGE,
+} from '@/lib/branding/branding-entitlements';
+import { authorizeBrandingDownloadFn } from '@/lib/branding/branding-entitlements.functions';
 
 export type CanvasLayerKind = 'text' | 'image' | 'shape';
 
@@ -55,12 +67,19 @@ export type BrandCanvasEditorProps = {
   title: string;
   brandName: string;
   brandSlogan?: string;
+  initialCta?: string;
   brandPalette: string[];
   brandLogoUrl?: string;
   initialBackgroundUrl?: string;
+  previousImageUrl?: string;
   initialBackgroundColor?: string;
   aspectRatio?: '16:9' | '1:1' | '9:16' | '3:2';
+  variationCount?: number;
+  approvalStatus?: 'pending' | 'approved' | 'rejected';
   onSaved?: (newUrl: string) => void;
+  onDuplicateArt?: () => void;
+  onRegenerateArt?: () => Promise<string | null | void>;
+  onApprovalChange?: (status: 'approved' | 'rejected') => void;
 };
 
 const CANVAS_DIMENSIONS: Record<NonNullable<BrandCanvasEditorProps['aspectRatio']>, { w: number; h: number }> = {
@@ -151,8 +170,22 @@ function loadImg(src: string): Promise<HTMLImageElement> {
  * layer reordering, Undo/Redo, high-res PNG/JPG export and direct project persistence.
  */
 export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
-  const { open, onClose, projectId, mockupId, title, brandName, brandPalette, brandLogoUrl, onSaved } = props;
+  const {
+    open,
+    onClose,
+    projectId,
+    mockupId,
+    title,
+    brandName,
+    brandPalette,
+    brandLogoUrl,
+    onSaved,
+    onDuplicateArt,
+    onRegenerateArt,
+    onApprovalChange,
+  } = props;
   const saveAsset = useServerFn(saveEditedCanvasAssetFn);
+  const authorizeDownload = useServerFn(authorizeBrandingDownloadFn);
 
   const ratio = props.aspectRatio ?? '3:2';
   const dim = CANVAS_DIMENSIONS[ratio];
@@ -164,6 +197,10 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
   const [past, setPast] = useState<CanvasLayer[][]>([]);
   const [future, setFuture] = useState<CanvasLayer[][]>([]);
   const [saving, setSaving] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [ctaText, setCtaText] = useState(props.initialCta || 'Saiba mais');
+  const [approval, setApproval] = useState<'pending' | 'approved' | 'rejected'>(props.approvalStatus ?? 'pending');
   const [savedNotice, setSavedNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -176,19 +213,46 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
     origY: number;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bgFileInputRef = useRef<HTMLInputElement>(null);
+  const regenLockRef = useRef(false);
+
+  const usedVariations = Math.max(0, Math.min(MAX_IMAGE_VARIATIONS, props.variationCount ?? 0));
+  const variationLimitReached = usedVariations >= MAX_IMAGE_VARIATIONS;
 
   useEffect(() => {
     if (!open) return;
     const init = makeInitialLayers(props);
+    if (props.initialCta) {
+      init.push({
+        id: 'layer-cta',
+        kind: 'text',
+        name: 'Botão CTA',
+        x: 50,
+        y: 86,
+        width: 56,
+        height: 10,
+        rotation: 0,
+        opacity: 1,
+        text: props.initialCta,
+        fontFamily: 'Inter',
+        fontSize: 28,
+        fontWeight: 700,
+        color: brandPalette[2] || '#FFFFFF',
+        letterSpacing: 1,
+      });
+    }
     setBgUrl(props.initialBackgroundUrl || '');
     setBgColor(props.initialBackgroundColor || brandPalette[0] || '#111114');
     setLayers(init);
     setSelectedId(init[0]?.id ?? null);
     setPast([]);
     setFuture([]);
+    setComparing(false);
+    setCtaText(props.initialCta || 'Saiba mais');
+    setApproval(props.approvalStatus ?? 'pending');
     setSavedNotice('');
     setError('');
-  }, [open, props.initialBackgroundUrl, props.mockupId, props.title]);
+  }, [open, props.initialBackgroundUrl, props.mockupId, props.title, props.initialCta, props.approvalStatus]);
 
   const commitLayers = useCallback((next: CanvasLayer[]) => {
     setLayers((prev) => {
@@ -463,13 +527,88 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
   const handleExport = async (ext: 'png' | 'jpg') => {
     setError('');
     try {
+      const filename = `${brandName.toLowerCase().replace(/\s+/g, '-')}-${title.toLowerCase().replace(/\s+/g, '-')}.${ext}`;
+      const auth = await authorizeDownload({
+        data: { projectId, assetType: 'canvas_export', assetId: mockupId, filename },
+      });
+      if (!auth.allowed) {
+        setError(auth.message || TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
+        return;
+      }
       const dataUrl = await renderToDataUrl(ext === 'jpg' ? 'image/jpeg' : 'image/png');
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `${brandName.toLowerCase().replace(/\s+/g, '-')}-${title.toLowerCase().replace(/\s+/g, '-')}.${ext}`;
+      a.download = filename;
       a.click();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao exportar arquivo.');
+    }
+  };
+
+  const handleSwapBackground = (file: File | undefined) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setBgUrl(reader.result);
+        setSavedNotice('Imagem de fundo trocada (0 créditos).');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const applyCtaLayer = (nextText: string) => {
+    setCtaText(nextText);
+    const existing = layers.find((l) => l.id === 'layer-cta');
+    if (existing) {
+      commitLayers(layers.map((l) => (l.id === 'layer-cta' ? { ...l, text: nextText } : l)));
+      setSelectedId('layer-cta');
+    } else {
+      commitLayers([
+        ...layers,
+        {
+          id: 'layer-cta',
+          kind: 'text',
+          name: 'Botão CTA',
+          x: 50,
+          y: 86,
+          width: 58,
+          height: 10,
+          rotation: 0,
+          opacity: 1,
+          text: nextText,
+          fontFamily: 'Inter',
+          fontSize: 28,
+          fontWeight: 700,
+          color: brandPalette[2] || '#FFFFFF',
+          letterSpacing: 1,
+        },
+      ]);
+      setSelectedId('layer-cta');
+    }
+  };
+
+  const handleRegenerateSelectedOnly = async () => {
+    if (!onRegenerateArt || regenLockRef.current) return;
+    if (variationLimitReached) {
+      setError(VARIATION_LIMIT_REACHED_MESSAGE);
+      return;
+    }
+    regenLockRef.current = true;
+    setRegenerating(true);
+    setError('');
+    setSavedNotice('');
+    try {
+      const nextUrl = await onRegenerateArt();
+      if (typeof nextUrl === 'string' && nextUrl) {
+        setBgUrl(nextUrl);
+        setSavedNotice('Somente esta arte foi regenerada com sucesso.');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erro ao regenerar esta arte.');
+    } finally {
+      regenLockRef.current = false;
+      setRegenerating(false);
     }
   };
 
@@ -512,7 +651,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
             <div>
               <strong className="block text-sm font-semibold">Editor Visual · {title}</strong>
               <span className="text-[11px] text-white/45">
-                Arraste elementos diretamente na arte · Camadas reais · Ctrl+Z para desfazer
+                Edite somente esta arte · Variações utilizadas: {usedVariations} de {MAX_IMAGE_VARIATIONS}
               </span>
             </div>
           </div>
@@ -536,6 +675,76 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
             >
               <Redo2 size={14} />
             </button>
+            {onDuplicateArt && (
+              <button
+                type="button"
+                onClick={() => {
+                  onDuplicateArt();
+                  setSavedNotice('Arte duplicada na campanha.');
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white/90 ring-1 ring-white/10 hover:bg-white/15"
+              >
+                <Copy size={12} /> Duplicar arte
+              </button>
+            )}
+            {onRegenerateArt && (
+              <button
+                type="button"
+                disabled={regenerating || variationLimitReached}
+                onClick={() => void handleRegenerateSelectedOnly()}
+                className="inline-flex items-center gap-1 rounded-full bg-[#E5484D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d13b40] disabled:opacity-45"
+              >
+                {regenerating ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                {variationLimitReached ? 'Limite de 2 variações' : 'Refazer só esta arte'}
+              </button>
+            )}
+            {props.previousImageUrl && (
+              <button
+                type="button"
+                onClick={() => setComparing((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ${
+                  comparing
+                    ? 'bg-sky-500/20 text-sky-100 ring-sky-400/40'
+                    : 'bg-white/[0.07] text-white/90 ring-white/10 hover:bg-white/15'
+                }`}
+              >
+                <Columns2 size={12} /> {comparing ? 'Voltar ao Canvas' : 'Comparar versões'}
+              </button>
+            )}
+            {onApprovalChange && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApproval('approved');
+                    onApprovalChange('approved');
+                    setSavedNotice('Arte marcada como aprovada.');
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium ring-1 ${
+                    approval === 'approved'
+                      ? 'bg-emerald-500/25 text-emerald-100 ring-emerald-400/50'
+                      : 'bg-white/[0.06] text-white/80 ring-white/10 hover:bg-white/15'
+                  }`}
+                >
+                  <ThumbsUp size={12} /> Aprovar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApproval('rejected');
+                    onApprovalChange('rejected');
+                    setSavedNotice('Arte marcada como rejeitada.');
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium ring-1 ${
+                    approval === 'rejected'
+                      ? 'bg-red-500/25 text-red-100 ring-red-400/50'
+                      : 'bg-white/[0.06] text-white/80 ring-white/10 hover:bg-white/15'
+                  }`}
+                >
+                  <ThumbsDown size={12} /> Rejeitar
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => void handleExport('png')}
@@ -557,7 +766,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
               className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
             >
               {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-              Salvar no projeto
+              Salvar versão
             </button>
             <button
               type="button"
@@ -570,14 +779,42 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
           </div>
         </div>
 
-        {(error || savedNotice) && (
+        {(error || savedNotice || variationLimitReached) && (
           <div
-            className={`flex items-center gap-2 border-b border-white/[0.07] px-4 py-2 text-xs ${
-              error ? 'bg-red-500/15 text-red-200' : 'bg-emerald-500/15 text-emerald-200'
+            className={`flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-2 text-xs ${
+              error
+                ? 'bg-red-500/15 text-red-200'
+                : savedNotice
+                  ? 'bg-emerald-500/15 text-emerald-200'
+                  : 'bg-amber-500/15 text-amber-100'
             }`}
           >
-            {savedNotice && <Check size={13} />}
-            {error || savedNotice}
+            <span className="flex items-center gap-2">
+              {savedNotice && !error && <Check size={13} />}
+              {error || savedNotice || VARIATION_LIMIT_REACHED_MESSAGE}
+            </span>
+            {error && error === TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE && (
+              <a href="/pricing" className="rounded-full bg-amber-400 px-3 py-0.5 text-[11px] font-semibold text-black">
+                Assinar plano
+              </a>
+            )}
+          </div>
+        )}
+
+        {comparing && props.previousImageUrl && (
+          <div className="grid grid-cols-2 gap-3 border-b border-white/10 bg-black/50 p-4">
+            <div className="space-y-1 text-center">
+              <span className="text-xs font-semibold text-white/70">Versão anterior</span>
+              <img src={props.previousImageUrl} alt="Versão anterior" className="mx-auto max-h-48 rounded-xl object-contain" />
+            </div>
+            <div className="space-y-1 text-center">
+              <span className="text-xs font-semibold text-emerald-300">Versão atual</span>
+              {bgUrl ? (
+                <img src={bgUrl} alt="Versão atual" className="mx-auto max-h-48 rounded-xl object-contain" />
+              ) : (
+                <p className="text-xs text-white/50">Fundo sólido atual</p>
+              )}
+            </div>
           </div>
         )}
 
@@ -587,7 +824,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
           <div className="flex flex-col gap-3 overflow-y-auto border-b border-white/[0.08] bg-white/[0.02] p-3 lg:border-b-0 lg:border-r">
             <div className="space-y-1.5">
               <span className="text-[10.5px] font-semibold uppercase tracking-wider text-white/45">
-                Adicionar elemento
+                Adicionar ou trocar
               </span>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -620,6 +857,13 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
                 >
                   <ImagePlus size={12} /> Imagem
                 </button>
+                <button
+                  type="button"
+                  onClick={() => bgFileInputRef.current?.click()}
+                  className="col-span-2 inline-flex items-center justify-center gap-1 rounded-xl bg-white/[0.06] px-2.5 py-2 text-[11px] font-medium hover:bg-white/12"
+                >
+                  <Sparkles size={12} /> Trocar imagem de fundo
+                </button>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -627,7 +871,28 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
                   className="hidden"
                   onChange={(e) => handleUploadImage(e.target.files?.[0])}
                 />
+                <input
+                  ref={bgFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleSwapBackground(e.target.files?.[0])}
+                />
               </div>
+            </div>
+
+            {/* Quick CTA Editor */}
+            <div className="space-y-1">
+              <label htmlFor="canvas-cta-input" className="text-[10.5px] font-semibold uppercase tracking-wider text-white/45">
+                Texto do CTA
+              </label>
+              <input
+                id="canvas-cta-input"
+                value={ctaText}
+                onChange={(e) => applyCtaLayer(e.target.value)}
+                placeholder="Ex.: Agende pelo WhatsApp"
+                className="w-full rounded-xl border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white"
+              />
             </div>
 
             <div className="space-y-1.5">

@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
   CheckCircle2,
   Download,
+  ExternalLink,
   Globe,
   Laptop,
   Loader2,
-  MessageCircle,
+  Lock,
   RefreshCw,
   Rocket,
   Save,
@@ -17,7 +18,7 @@ import {
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import type { BrandRun } from '@/lib/brand-launch/domain';
 import type { BrandMockup } from '@/lib/brand-launch/mockups';
-import { contrastInk, type VisualIdentity } from '@/lib/brand-launch/visual-identity';
+import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
 import {
   WEBSITE_THEMES,
   WEBSITE_THEME_LABELS,
@@ -33,6 +34,13 @@ import {
   publishWebsiteFn,
   updateWebsiteFn,
 } from '@/lib/brand-launch/brand-launch.functions';
+import { authorizeBrandingDownloadFn } from '@/lib/branding/branding-entitlements.functions';
+import {
+  BRANDING_SEGMENT_IDS,
+  BRANDING_SEGMENT_PROFILES,
+  resolveBrandingSegmentProfile,
+  type BrandingSegmentId,
+} from '@/lib/branding/segment-intelligence';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
@@ -43,16 +51,21 @@ const btnGhost =
 const field =
   'w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-white placeholder:text-white/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E5484D]';
 
-function svgToDataUri(svg: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
 type Viewport = 'desktop' | 'tablet' | 'mobile';
 const VIEWPORT_WIDTH: Record<Viewport, string> = {
   desktop: 'w-full',
   tablet: 'mx-auto w-full max-w-[768px]',
   mobile: 'mx-auto w-full max-w-[390px]',
 };
+
+function readProjectReferenceSummary(projectId: string): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return window.localStorage.getItem(`clauthor:branding:ref-summary:${projectId}`) || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function WebsiteTab({
   run,
@@ -75,48 +88,70 @@ export function WebsiteTab({
   const updateFn = useServerFn(updateWebsiteFn);
   const publishFn = useServerFn(publishWebsiteFn);
   const enhanceFn = useServerFn(enhanceWebsiteWithAiFn);
+  const authorizeDownload = useServerFn(authorizeBrandingDownloadFn);
+
+  const initialSegment = useMemo<BrandingSegmentId>(
+    () =>
+      resolveBrandingSegmentProfile(
+        website?.segment || dna?.segment || dna?.category || run.brief.segment || run.brief.brief,
+      ).id,
+    [website?.segment, dna?.segment, dna?.category, run.brief.segment, run.brief.brief],
+  );
 
   const [viewport, setViewport] = useState<Viewport>('desktop');
   const [mode, setMode] = useState<'preview' | 'edit'>('preview');
   const [draftBlocks, setDraftBlocks] = useState<WebsiteBlock[]>(website?.blocks ?? []);
   const [subdomain, setSubdomain] = useState(website?.subdomain ?? '');
   const [customDomain, setCustomDomain] = useState(website?.customDomain ?? '');
+  const [segment, setSegment] = useState<BrandingSegmentId>(initialSegment);
+  const [location, setLocation] = useState(website?.location || run.brief.region || '');
+  const [servicesRaw, setServicesRaw] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
 
   useEffect(() => {
     if (website) {
       setDraftBlocks(website.blocks);
       setSubdomain(website.subdomain);
       setCustomDomain(website.customDomain);
+      if (website.segment) setSegment(website.segment);
+      if (website.location) setLocation(website.location);
     }
   }, [website]);
 
-  // Dynamically load the brand's real Google Fonts so the preview looks agency-grade.
-  useEffect(() => {
-    if (!website?.googleFontsUrl || typeof document === 'undefined') return;
-    const id = 'bl-site-google-fonts';
-    let link = document.getElementById(id) as HTMLLinkElement | null;
-    if (!link) {
-      link = document.createElement('link');
-      link.id = id;
-      link.rel = 'stylesheet';
-      document.head.appendChild(link);
-    }
-    link.href = website.googleFontsUrl;
-  }, [website?.googleFontsUrl]);
+  const parsedServices = useMemo(
+    () =>
+      servicesRaw
+        .split(/[,;\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 6),
+    [servicesRaw],
+  );
+
+  const activeProfile = BRANDING_SEGMENT_PROFILES[segment];
 
   const handleEnhanceWithAi = async () => {
     setBusy('enhance');
     setNotice('');
     onError('');
     try {
-      const updated = await enhanceFn({ data: { id: run.id } });
+      const updated = await enhanceFn({
+        data: {
+          id: run.id,
+          segment,
+          location: location.trim() || undefined,
+          services: parsedServices.length > 0 ? parsedServices : undefined,
+          referenceSummary: readProjectReferenceSummary(run.projectId),
+          desiredStructure: activeProfile.siteStructure,
+        },
+      });
       await refresh();
       setNotice(
         updated?.heroImageUrl
-          ? 'Copy editorial aprimorada com IA e fotografia editorial aplicada no Hero.'
-          : 'Copy editorial aprimorada com IA. (Configure PEXELS_API_KEY ou UNSPLASH_ACCESS_KEY no servidor para fotos editoriais automáticas.)',
+          ? `Site aprimorado para o segmento "${activeProfile.label}" com copy adaptada e imagem coerente.`
+          : `Copy editorial adaptada para o segmento "${activeProfile.label}".`,
       );
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Erro ao aprimorar site com IA.');
@@ -130,8 +165,19 @@ export function WebsiteTab({
     setNotice('');
     onError('');
     try {
-      await genFn({ data: { id: run.id, theme } });
+      await genFn({
+        data: {
+          id: run.id,
+          theme: theme ?? activeProfile.recommendedTheme,
+          segment,
+          location: location.trim() || undefined,
+          services: parsedServices.length > 0 ? parsedServices : undefined,
+          referenceSummary: readProjectReferenceSummary(run.projectId),
+          desiredStructure: activeProfile.siteStructure,
+        },
+      });
       await refresh();
+      setNotice(`Site gerado com sucesso para o segmento "${activeProfile.label}".`);
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Erro ao montar site.');
     } finally {
@@ -159,7 +205,7 @@ export function WebsiteTab({
     try {
       await updateFn({ data: { id: run.id, blocks: draftBlocks, subdomain, customDomain } });
       await refresh();
-      setNotice('Alterações do site salvas.');
+      setNotice('Alterações do site salvas (edição gratuita — 0 créditos consumidos).');
       setMode('preview');
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Erro ao salvar alterações.');
@@ -176,7 +222,7 @@ export function WebsiteTab({
       const pub = await publishFn({ data: { id: run.id, subdomain, customDomain } });
       await refresh();
       setNotice(
-        `Site publicado em ${publishedSiteUrl(pub.subdomain, pub.customDomain)}. (Observação: o roteamento DNS real de *.clauthor.site depende da configuração de wildcard no servidor.)`,
+        `Site publicado e disponível ao vivo em /site/${pub.subdomain} (endereço de exibição: ${publishedSiteUrl(pub.subdomain, pub.customDomain)}).`,
       );
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Erro ao publicar site.');
@@ -185,19 +231,49 @@ export function WebsiteTab({
     }
   };
 
-  const handleExportHtml = () => {
+  const handleExportHtml = async () => {
     if (!website) return;
-    const html = exportWebsiteHtml({ ...website, blocks: draftBlocks }, identity);
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${website.subdomain || 'marca'}-site.html`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setUpgradePrompt(null);
+    onError('');
+    try {
+      const auth = await authorizeDownload({
+        data: {
+          projectId: run.projectId,
+          assetType: 'website_html',
+          filename: `${website.subdomain || 'marca'}-site.html`,
+        },
+      });
+      if (!auth.allowed) {
+        setUpgradePrompt(
+          auth.message ||
+            'Você pode visualizar seu site gratuitamente. Assine um plano para baixar o arquivo HTML.',
+        );
+        return;
+      }
+      const html = exportWebsiteHtml({ ...website, blocks: draftBlocks }, identity, mockups);
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${website.subdomain || 'marca'}-site.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Erro ao exportar HTML do site.');
+    }
   };
+
+  const liveSite = useMemo(
+    () => (website ? { ...website, segment, location: location || website.location, blocks: draftBlocks } : null),
+    [website, segment, location, draftBlocks],
+  );
+
+  const previewHtml = useMemo(() => {
+    if (!liveSite) return '';
+    return exportWebsiteHtml(liveSite, identity, mockups);
+  }, [liveSite, identity, mockups]);
 
   if (!dna) {
     return (
@@ -205,30 +281,88 @@ export function WebsiteTab({
         <Globe className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
         <h2 className="text-base font-semibold">Gere o Brand DNA primeiro</h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
-          O site por blocos usa automaticamente o nome aprovado, paleta, tipografia, slogan, posicionamento e mockups.
+          O site por blocos usa automaticamente o nome aprovado, segmento, paleta, tipografia, referências visuais e mockups.
         </p>
       </div>
     );
   }
 
-  const brandSegmentContext = [dna.category, run.brief.brief, dna.positioning]
+  const brandSegmentContext = [activeProfile.label, dna.category, run.brief.brief, dna.positioning]
     .filter(Boolean)
     .join(' ');
 
   if (!website) {
     return (
       <div className="space-y-4">
-        <div className={`${card} p-8 text-center`}>
-          <Globe className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
-          <h2 className="text-lg font-semibold">Montar site automático para {dna.name}</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
-            Criamos um site estruturado por blocos editáveis (Hero, Sobre, Benefícios, Produtos, Diferenciais, Galeria,
-            Depoimentos, FAQ, Contato com WhatsApp e Rodapé) com 3 estilos visuais e preview Desktop, Tablet e Celular.
-          </p>
-          <button type="button" className={`${btnPrimary} mt-5`} disabled={busy !== null} onClick={() => void handleGenerate()}>
-            {busy === 'gen' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
-            Montar site agora
-          </button>
+        <div className={`${card} space-y-4 p-6`}>
+          <div className="text-center">
+            <Globe className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
+            <h2 className="text-lg font-semibold">Montar site sob medida para {dna.name}</h2>
+            <p className="mx-auto mt-1 max-w-xl text-sm text-white/65">
+              O site se adapta automaticamente ao segmento escolhido — cores, ícones, serviços, cardápio/agendamento,
+              imagens curadas, HTML semântico acessível e preview real em Desktop, Tablet e Celular.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="ws-init-seg" className="mb-1 block text-xs text-white/70">
+                Segmento principal (regra mestra)
+              </label>
+              <select
+                id="ws-init-seg"
+                className={field}
+                value={segment}
+                onChange={(e) => setSegment(e.target.value as BrandingSegmentId)}
+              >
+                {BRANDING_SEGMENT_IDS.map((id) => (
+                  <option key={id} value={id} className="bg-[#141418] text-white">
+                    {BRANDING_SEGMENT_PROFILES[id].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="ws-init-loc" className="mb-1 block text-xs text-white/70">
+                Cidade / Localização (opcional)
+              </label>
+              <input
+                id="ws-init-loc"
+                className={field}
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="Ex.: São Paulo · Pinheiros"
+              />
+            </div>
+            <div>
+              <label htmlFor="ws-init-svc" className="mb-1 block text-xs text-white/70">
+                Serviços principais (separados por vírgula)
+              </label>
+              <input
+                id="ws-init-svc"
+                className={field}
+                value={servicesRaw}
+                onChange={(e) => setServicesRaw(e.target.value)}
+                placeholder={activeProfile.defaultServices.map((s) => s.title).join(', ')}
+              />
+            </div>
+          </div>
+
+          <div className="text-center">
+            <button
+              type="button"
+              className={btnPrimary}
+              disabled={busy !== null}
+              onClick={() => void handleGenerate()}
+            >
+              {busy === 'gen' ? (
+                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles size={16} aria-hidden="true" />
+              )}
+              Montar site adaptado para {activeProfile.label}
+            </button>
+          </div>
         </div>
         <BrandSegmentTemplatesSection brandName={dna.name} segmentContext={brandSegmentContext} />
       </div>
@@ -241,10 +375,71 @@ export function WebsiteTab({
 
   return (
     <div className="space-y-4">
+      {/* Contexto por Segmento (Segmento como Regra Principal) */}
+      <div className={`${card} space-y-3 p-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-white">
+              Segmento ativo do site: <span className="text-[#F87171]">{activeProfile.label}</span>
+            </p>
+            <p className="text-[11px] text-white/55">
+              Estrutura sugerida: {activeProfile.siteStructure.slice(0, 5).join(' · ')}
+            </p>
+          </div>
+          <span className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-200">
+            Visualização e edição de texto: 0 créditos
+          </span>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          <div>
+            <label htmlFor="ws-seg" className="mb-1 block text-[11px] text-white/65">
+              Segmento do negócio
+            </label>
+            <select
+              id="ws-seg"
+              className={field}
+              value={segment}
+              onChange={(e) => setSegment(e.target.value as BrandingSegmentId)}
+            >
+              {BRANDING_SEGMENT_IDS.map((id) => (
+                <option key={id} value={id} className="bg-[#141418] text-white">
+                  {BRANDING_SEGMENT_PROFILES[id].label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ws-loc" className="mb-1 block text-[11px] text-white/65">
+              Localização / Bairro / Cidade
+            </label>
+            <input
+              id="ws-loc"
+              className={field}
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Ex.: Curitiba · Batel"
+            />
+          </div>
+          <div>
+            <label htmlFor="ws-svc" className="mb-1 block text-[11px] text-white/65">
+              Serviços / Ofertas (vírgula)
+            </label>
+            <input
+              id="ws-svc"
+              className={field}
+              value={servicesRaw}
+              onChange={(e) => setServicesRaw(e.target.value)}
+              placeholder={activeProfile.defaultServices.map((s) => s.title).join(', ')}
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Barra de controle */}
       <div className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-white/55">Estilo:</span>
+          <span className="text-xs text-white/55">Estilo ({WEBSITE_THEMES.length}):</span>
           {WEBSITE_THEMES.map((t) => (
             <button
               key={t}
@@ -264,21 +459,57 @@ export function WebsiteTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" className={btnGhost} disabled={busy !== null} onClick={() => void handleEnhanceWithAi()}>
-            {busy === 'enhance' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Sparkles size={12} aria-hidden="true" />}
-            Aprimorar com IA Editorial
+          <button
+            type="button"
+            className={btnGhost}
+            disabled={busy !== null}
+            onClick={() => void handleEnhanceWithAi()}
+          >
+            {busy === 'enhance' ? (
+              <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Sparkles size={12} aria-hidden="true" />
+            )}
+            Aprimorar textos com IA
           </button>
-          <button type="button" className={btnGhost} onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')}>
-            {mode === 'preview' ? 'Editar blocos' : 'Ver preview'}
+          <button
+            type="button"
+            className={btnGhost}
+            onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')}
+          >
+            {mode === 'preview' ? 'Editar blocos (Grátis)' : 'Voltar para preview ao vivo'}
           </button>
-          <button type="button" className={btnGhost} onClick={handleExportHtml}>
+          <button type="button" className={btnGhost} onClick={() => void handleExportHtml()}>
             <Download size={12} aria-hidden="true" /> Exportar HTML
           </button>
-          <button type="button" className={btnGhost} disabled={busy !== null} onClick={() => void handleGenerate(website.theme)}>
-            <RefreshCw size={12} aria-hidden="true" /> Regenerar
+          <button
+            type="button"
+            className={btnGhost}
+            disabled={busy !== null}
+            onClick={() => void handleGenerate(website.theme)}
+          >
+            <RefreshCw size={12} aria-hidden="true" /> Regerar pelo segmento
           </button>
         </div>
       </div>
+
+      {upgradePrompt && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/35 bg-amber-500/15 p-3.5 text-xs text-amber-100"
+        >
+          <div className="flex items-center gap-2">
+            <Lock size={14} aria-hidden="true" />
+            <span>{upgradePrompt}</span>
+          </div>
+          <a
+            href="/pricing"
+            className="rounded-full bg-amber-400 px-3.5 py-1 font-semibold text-black hover:bg-amber-300"
+          >
+            Assinar plano para baixar
+          </a>
+        </div>
+      )}
 
       {/* Publicação / Subdomínio / Domínio próprio */}
       <div className={`${card} space-y-3 p-4`}>
@@ -310,8 +541,17 @@ export function WebsiteTab({
               placeholder="www.suamarca.com.br"
             />
           </div>
-          <button type="button" className={btnPrimary} disabled={busy !== null} onClick={() => void handlePublish()}>
-            {busy === 'publish' ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Rocket size={15} aria-hidden="true" />}
+          <button
+            type="button"
+            className={btnPrimary}
+            disabled={busy !== null}
+            onClick={() => void handlePublish()}
+          >
+            {busy === 'publish' ? (
+              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Rocket size={15} aria-hidden="true" />
+            )}
             {website.published ? 'Atualizar publicação' : 'Publicar site'}
           </button>
         </div>
@@ -319,7 +559,8 @@ export function WebsiteTab({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300">
             <p className="flex items-center gap-1.5">
               <CheckCircle2 size={14} aria-hidden="true" />
-              Site ativo em: <strong>/site/{website.subdomain}</strong> ({publishedSiteUrl(website.subdomain, website.customDomain)})
+              Site ativo em: <strong>/site/{website.subdomain}</strong> (
+              {publishedSiteUrl(website.subdomain, website.customDomain)})
             </p>
             <a
               href={`/site/${website.subdomain}`}
@@ -327,7 +568,7 @@ export function WebsiteTab({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-semibold text-emerald-100 hover:bg-emerald-500/25"
             >
-              Abrir site ao vivo
+              Abrir site ao vivo <ExternalLink size={11} aria-hidden="true" />
             </a>
           </div>
         )}
@@ -342,8 +583,17 @@ export function WebsiteTab({
         <div className={`${card} space-y-4 p-4`}>
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Editar blocos do site</h3>
-            <button type="button" className={btnPrimary} disabled={busy !== null} onClick={() => void handleSaveBlocks()}>
-              {busy === 'save' ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
+            <button
+              type="button"
+              className={btnPrimary}
+              disabled={busy !== null}
+              onClick={() => void handleSaveBlocks()}
+            >
+              {busy === 'save' ? (
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Save size={14} aria-hidden="true" />
+              )}
               Salvar alterações
             </button>
           </div>
@@ -422,12 +672,12 @@ export function WebsiteTab({
       ) : (
         <div className="space-y-3">
           {/* Seletor responsivo */}
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
                 ['desktop', 'Desktop', Laptop],
-                ['tablet', 'Tablet', Tablet],
-                ['mobile', 'Celular', Smartphone],
+                ['tablet', 'Tablet (768px)', Tablet],
+                ['mobile', 'Celular (390px)', Smartphone],
               ] as const
             ).map(([k, l, Icon]) => (
               <button
@@ -446,14 +696,22 @@ export function WebsiteTab({
             ))}
           </div>
 
-          {/* Preview responsivo */}
+          {/* Preview HTML5 REAL (fiel ao site publicado e exportado em todos os 9 temas) */}
           <div className={`${VIEWPORT_WIDTH[viewport]} transition-all duration-300`}>
-            <SitePreviewFrame
-              site={{ ...website, blocks: draftBlocks }}
-              identity={identity}
-              mockups={mockups}
-              compact={viewport === 'mobile'}
-            />
+            <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#09090B] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/10 bg-black/60 px-4 py-2 text-[11px] text-white/60">
+                <span className="truncate font-mono">
+                  /site/{website.subdomain} · Tema: {WEBSITE_THEME_LABELS[website.theme]} · {activeProfile.label}
+                </span>
+                <span className="text-emerald-300">HTML5 fiel ao vivo</span>
+              </div>
+              <iframe
+                title={`Prévia interativa do site ${website.brandName}`}
+                srcDoc={previewHtml}
+                sandbox="allow-scripts allow-forms allow-popups"
+                className="h-[680px] w-full border-0 bg-white"
+              />
+            </div>
           </div>
         </div>
       )}
@@ -465,241 +723,6 @@ export function WebsiteTab({
           await handleThemeSwitch(suggestedTheme);
         }}
       />
-    </div>
-  );
-}
-
-function SitePreviewFrame({
-  site,
-  identity,
-  mockups,
-  compact,
-}: {
-  site: WebsiteProject;
-  identity: VisualIdentity | null;
-  mockups: BrandMockup[];
-  compact: boolean;
-}) {
-  const isDark = site.theme === 'dark_luxury';
-  const isBold = site.theme === 'modern_bold';
-  const bg = isDark ? '#0D0D12' : isBold ? '#FFFFFF' : '#FAF9F6';
-  const ink = isDark ? '#F4F4F5' : '#141418';
-  const muted = isDark ? 'rgba(244,244,245,0.68)' : 'rgba(20,20,24,0.68)';
-  const cardBg = isDark ? '#171720' : '#FFFFFF';
-  const border = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(20,20,24,0.1)';
-  const accentInk = contrastInk(site.accentColor);
-  const enabled = site.blocks.filter((b) => b.enabled);
-
-  return (
-    <div
-      className="overflow-hidden rounded-2xl border border-white/15 shadow-2xl"
-      style={{ backgroundColor: bg, color: ink, fontFamily: `${site.bodyFont}, system-ui, sans-serif` }}
-    >
-      {/* Top nav */}
-      <div
-        className="flex items-center justify-between px-5 py-3.5"
-        style={{ borderBottom: `1px solid ${border}` }}
-      >
-        {identity ? (
-          <img src={svgToDataUri(identity.logos.horizontal.svg)} alt={site.brandName} className="h-7 w-auto" />
-        ) : (
-          <strong className="text-sm font-bold">{site.brandName}</strong>
-        )}
-        <span
-          className="rounded-full px-3 py-1 text-[11px] font-semibold"
-          style={{ backgroundColor: site.accentColor, color: accentInk }}
-        >
-          Contato
-        </span>
-      </div>
-
-      {/* Blocks */}
-      <div className="divide-y" style={{ borderColor: border }}>
-        {enabled.map((b) => {
-          if (b.kind === 'hero') {
-            return (
-              <div
-                key={b.id}
-                className="px-6 py-12 text-center"
-                style={
-                  isBold
-                    ? { background: `linear-gradient(135deg, ${site.primaryColor}, ${site.accentColor})`, color: '#FFFFFF' }
-                    : undefined
-                }
-              >
-                {b.eyebrow && (
-                  <p
-                    className="text-[11px] font-bold uppercase tracking-[0.18em]"
-                    style={{ color: isBold ? 'rgba(255,255,255,0.85)' : site.accentColor }}
-                  >
-                    {b.eyebrow}
-                  </p>
-                )}
-                <h2
-                  className={`mx-auto mt-2 max-w-2xl font-bold leading-tight ${compact ? 'text-2xl' : 'text-4xl'}`}
-                  style={{ fontFamily: `${site.headingsFont}, system-ui, sans-serif` }}
-                >
-                  {b.title}
-                </h2>
-                <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed" style={{ color: isBold ? 'rgba(255,255,255,0.88)' : muted }}>
-                  {b.subtitle}
-                </p>
-                <span
-                  className="mt-6 inline-block rounded-full px-6 py-2.5 text-xs font-bold shadow"
-                  style={{
-                    backgroundColor: isBold ? '#FFFFFF' : site.accentColor,
-                    color: isBold ? site.primaryColor : accentInk,
-                  }}
-                >
-                  {b.ctaLabel || 'Começar'}
-                </span>
-                {site.heroImageUrl && (
-                  <div className="mx-auto mt-8 max-w-3xl overflow-hidden rounded-2xl shadow-xl">
-                    <img src={site.heroImageUrl} alt={site.brandName} className="aspect-[16/9] w-full object-cover" />
-                    {site.heroImageCredit && (
-                      <p className="py-1.5 text-[10px] opacity-60">{site.heroImageCredit}</p>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          }
-
-          if (b.kind === 'about') {
-            return (
-              <div key={b.id} className="px-6 py-10">
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: site.accentColor }}>
-                  {b.eyebrow}
-                </p>
-                <h3 className="mt-1 text-2xl font-bold" style={{ fontFamily: `${site.headingsFont}, system-ui, sans-serif` }}>
-                  {b.title}
-                </h3>
-                <p className="mt-3 text-sm leading-relaxed" style={{ color: muted }}>
-                  {b.body}
-                </p>
-              </div>
-            );
-          }
-
-          if (b.kind === 'gallery') {
-            const shown = mockups.slice(0, 4);
-            if (shown.length === 0) return null;
-            return (
-              <div key={b.id} className="px-6 py-10">
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: site.accentColor }}>
-                  {b.eyebrow}
-                </p>
-                <h3 className="mt-1 text-2xl font-bold" style={{ fontFamily: `${site.headingsFont}, system-ui, sans-serif` }}>
-                  {b.title}
-                </h3>
-                <div className={`mt-4 grid gap-3 ${compact ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {shown.map((m) => (
-                    <img
-                      key={m.id}
-                      src={svgToDataUri(m.svg)}
-                      alt={m.label}
-                      className="aspect-[3/2] w-full rounded-xl object-cover"
-                      style={{ border: `1px solid ${border}` }}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          }
-
-          if (b.items && b.items.length > 0) {
-            return (
-              <div key={b.id} className="px-6 py-10">
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: site.accentColor }}>
-                  {b.eyebrow}
-                </p>
-                <h3 className="mt-1 text-2xl font-bold" style={{ fontFamily: `${site.headingsFont}, system-ui, sans-serif` }}>
-                  {b.title}
-                </h3>
-                <div className={`mt-4 grid gap-3 ${compact ? 'grid-cols-1' : b.items.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                  {b.items.map((it, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-xl p-4"
-                      style={{ backgroundColor: cardBg, border: `1px solid ${border}` }}
-                    >
-                      <h4 className="text-sm font-semibold">{it.title}</h4>
-                      <p className="mt-1 text-xs leading-relaxed" style={{ color: muted }}>
-                        {it.description}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          }
-
-          if (b.kind === 'faq' && b.faqs) {
-            return (
-              <div key={b.id} className="px-6 py-10">
-                <h3 className="text-2xl font-bold" style={{ fontFamily: `${site.headingsFont}, system-ui, sans-serif` }}>
-                  {b.title}
-                </h3>
-                <div className="mt-4 space-y-2">
-                  {b.faqs.map((f, idx) => (
-                    <details
-                      key={idx}
-                      className="rounded-xl p-3.5"
-                      style={{ backgroundColor: cardBg, border: `1px solid ${border}` }}
-                    >
-                      <summary className="cursor-pointer text-xs font-semibold">{f.question}</summary>
-                      <p className="mt-2 text-xs leading-relaxed" style={{ color: muted }}>
-                        {f.answer}
-                      </p>
-                    </details>
-                  ))}
-                </div>
-              </div>
-            );
-          }
-
-          if (b.kind === 'contact') {
-            return (
-              <div key={b.id} className="px-6 py-10 text-center">
-                <h3 className="text-2xl font-bold" style={{ fontFamily: `${site.headingsFont}, system-ui, sans-serif` }}>
-                  {b.title}
-                </h3>
-                <p className="mt-1 text-xs" style={{ color: muted }}>
-                  {b.subtitle}
-                </p>
-                <div className="mx-auto mt-4 max-w-md space-y-2 text-left">
-                  <div className="rounded-lg px-3 py-2 text-xs" style={{ backgroundColor: cardBg, border: `1px solid ${border}`, color: muted }}>
-                    Seu nome
-                  </div>
-                  <div className="rounded-lg px-3 py-2 text-xs" style={{ backgroundColor: cardBg, border: `1px solid ${border}`, color: muted }}>
-                    Seu e-mail ou WhatsApp
-                  </div>
-                  <div className="flex flex-wrap justify-center gap-2 pt-2">
-                    <span
-                      className="rounded-full px-5 py-2 text-xs font-bold"
-                      style={{ backgroundColor: site.accentColor, color: accentInk }}
-                    >
-                      {b.ctaLabel || 'Enviar mensagem'}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#25D366] px-4 py-2 text-xs font-bold text-white">
-                      <MessageCircle size={13} aria-hidden="true" /> WhatsApp
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          }
-
-          if (b.kind === 'footer') {
-            return (
-              <div key={b.id} className="px-6 py-6 text-center text-xs" style={{ color: muted }}>
-                <strong style={{ color: ink }}>{b.title}</strong> · {b.subtitle}
-              </div>
-            );
-          }
-          return null;
-        })}
-      </div>
     </div>
   );
 }

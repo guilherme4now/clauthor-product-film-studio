@@ -646,11 +646,30 @@ export const checkNameDomainsFn = createServerFn({ method: 'POST' })
 export const generateWebsiteFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
-    idSchema.extend({ theme: z.enum(WEBSITE_THEMES).optional() }).parse(input),
+    idSchema
+      .extend({
+        theme: z.enum(WEBSITE_THEMES).optional(),
+        segment: z.string().max(80).optional(),
+        location: z.string().max(120).optional(),
+        services: z.array(z.string().max(100)).max(6).optional(),
+        referenceSummary: z.string().max(2400).optional(),
+        desiredStructure: z.array(z.string().max(100)).max(12).optional(),
+      })
+      .parse(input),
   )
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
-    const baseSite = await generateWebsiteForRun(repo, context.userId, data.id, { theme: data.theme });
+    const extras = {
+      segment: data.segment,
+      location: data.location,
+      services: data.services,
+      referenceSummary: data.referenceSummary,
+      desiredStructure: data.desiredStructure,
+    };
+    const baseSite = await generateWebsiteForRun(repo, context.userId, data.id, {
+      theme: data.theme,
+      extras,
+    });
     try {
       const run = await repo.getRun(context.userId, data.id);
       const dna = run ? await repo.getBrandDna(context.userId, run.projectId) : null;
@@ -658,7 +677,7 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
         const quota = await acquireAiQuota(context.userId, 'brand_launch');
         if (quota.ok) {
           try {
-            const enhanced = await enhanceWebsiteWithAi(baseSite, dna, context.userId);
+            const enhanced = await enhanceWebsiteWithAi(baseSite, dna, context.userId, extras);
             await settleAiQuota(quota.reservation, 2200);
             const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
             if (saved) return saved;
@@ -773,7 +792,17 @@ export const verifyCustomDomainDnsFn = createServerFn({ method: 'POST' })
 /** Enhances the website with agency-grade AI copywriting + optional Pexels/Unsplash editorial photo. */
 export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => idSchema.parse(input))
+  .inputValidator((input: unknown) =>
+    idSchema
+      .extend({
+        segment: z.string().max(80).optional(),
+        location: z.string().max(120).optional(),
+        services: z.array(z.string().max(100)).max(6).optional(),
+        referenceSummary: z.string().max(2400).optional(),
+        desiredStructure: z.array(z.string().max(100)).max(12).optional(),
+      })
+      .parse(input),
+  )
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
     const run = await repo.getRun(context.userId, data.id);
@@ -784,7 +813,13 @@ export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
     const quota = await acquireAiQuota(context.userId, 'brand_launch');
     if (!quota.ok) throw new Error(quota.message);
     try {
-      const enhanced = await enhanceWebsiteWithAi(site, dna, context.userId);
+      const enhanced = await enhanceWebsiteWithAi(site, dna, context.userId, {
+        segment: data.segment,
+        location: data.location,
+        services: data.services,
+        referenceSummary: data.referenceSummary,
+        desiredStructure: data.desiredStructure,
+      });
       const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
       await settleAiQuota(quota.reservation, 2200);
       await repo.audit(context.userId, 'brand.website.enhanced', run.projectId, { version: saved?.version });
@@ -897,8 +932,9 @@ export const deleteBrandProjectFn = createServerFn({ method: 'POST' })
 
 const logoProposalsSchema = z.object({
   projectId: z.string().min(4).max(80),
-  customBrief: z.string().max(600).optional(),
+  customBrief: z.string().max(1200).optional(),
   referenceImageDataUrl: z.string().max(6_500_000).optional(),
+  requestId: z.string().max(80).optional(),
 });
 
 /** Generates 3 distinct conceptual logo proposals via Nano Banana from full Brand DNA + optional reference image. */
@@ -913,49 +949,84 @@ export const generateLogoProposalsFn = createServerFn({ method: 'POST' })
     ]);
     if (!dna) throw new Error('Brand DNA não encontrado. Aprove um nome primeiro.');
 
+    const {
+      reserveBrandingGenerationServer,
+      commitBrandingGenerationServer,
+      rollbackBrandingGenerationServer,
+    } = await import('@/lib/branding/branding-entitlements.server');
+
+    const hasExistingLogo = Boolean(existingIdentity?.logoHistory?.length || existingIdentity?.aiLogoShowcaseUrl);
+    const reserve = await reserveBrandingGenerationServer({
+      userId: context.userId,
+      projectId: data.projectId,
+      assetKey: 'primary-logo',
+      cost: 1,
+      isVariation: hasExistingLogo,
+      requestId: data.requestId,
+    });
+    if (!reserve.ok) {
+      throw new Error(reserve.message);
+    }
+
     const { generateVisualIdentity } = await import('./visual-identity');
     const { generateNanoBananaLogoProposals } = await import('./nano-banana-assets.server');
 
-    const baseIdentity = existingIdentity ?? generateVisualIdentity(dna);
-    const existingHistory = baseIdentity.logoHistory ?? [];
-    const { proposals, errors } = await generateNanoBananaLogoProposals(dna, {
-      customBrief: data.customBrief,
-      referenceImageDataUrl: data.referenceImageDataUrl,
-      startingVersion: existingHistory.length + 1,
-      userId: context.userId,
-    });
+    try {
+      const baseIdentity = existingIdentity ?? generateVisualIdentity(dna);
+      const existingHistory = baseIdentity.logoHistory ?? [];
+      const { proposals, errors } = await generateNanoBananaLogoProposals(dna, {
+        customBrief: data.customBrief,
+        referenceImageDataUrl: data.referenceImageDataUrl,
+        startingVersion: existingHistory.length + 1,
+        userId: context.userId,
+      });
 
-    if (proposals.length === 0) {
-      throw new Error(
-        errors[0] ||
-          'Nano Banana não conseguiu gerar as propostas agora. Verifique a chave Google AI Studio em Admin → APIs.',
+      if (proposals.length === 0) {
+        await rollbackBrandingGenerationServer(
+          reserve.reservation,
+          'Falha técnica ao gerar propostas de logo — crédito preservado.',
+        );
+        throw new Error(
+          errors[0] ||
+            'Nano Banana não conseguiu gerar as propostas agora. Verifique a chave Google AI Studio em Admin → APIs.',
+        );
+      }
+
+      const active = proposals[0]!;
+      const mergedHistory = [...existingHistory, ...proposals].slice(-24);
+      const updatedIdentity = {
+        ...baseIdentity,
+        version: (baseIdentity.version ?? 1) + 1,
+        generatedAt: new Date().toISOString(),
+        aiLogoShowcaseUrl: active.imageUrl,
+        aiLogoEngine: active.engine,
+        aiLogoNotice:
+          errors.length > 0
+            ? `${proposals.length} propostas geradas (${errors.length} falharam: ${errors[0]})`
+            : undefined,
+        logoProposals: proposals,
+        activeLogoProposalId: active.id,
+        logoHistory: mergedHistory,
+      };
+
+      await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
+      const entitlement = await commitBrandingGenerationServer(
+        reserve.reservation,
+        `Geração de logo (${proposals.length} propostas)`,
       );
+      await repo.audit(context.userId, 'brand.logo.proposals_generated', data.projectId, {
+        count: proposals.length,
+        hasReference: Boolean(data.referenceImageDataUrl),
+      });
+
+      return { visualIdentity: updatedIdentity, proposals, errors, entitlement };
+    } catch (err) {
+      await rollbackBrandingGenerationServer(
+        reserve.reservation,
+        'Erro técnico na geração de logo — crédito preservado.',
+      );
+      throw err;
     }
-
-    const active = proposals[0]!;
-    const mergedHistory = [...existingHistory, ...proposals].slice(-24);
-    const updatedIdentity = {
-      ...baseIdentity,
-      version: (baseIdentity.version ?? 1) + 1,
-      generatedAt: new Date().toISOString(),
-      aiLogoShowcaseUrl: active.imageUrl,
-      aiLogoEngine: active.engine,
-      aiLogoNotice:
-        errors.length > 0
-          ? `${proposals.length} propostas geradas (${errors.length} falharam: ${errors[0]})`
-          : undefined,
-      logoProposals: proposals,
-      activeLogoProposalId: active.id,
-      logoHistory: mergedHistory,
-    };
-
-    await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
-    await repo.audit(context.userId, 'brand.logo.proposals_generated', data.projectId, {
-      count: proposals.length,
-      hasReference: Boolean(data.referenceImageDataUrl),
-    });
-
-    return { visualIdentity: updatedIdentity, proposals, errors };
   });
 
 const refineLogoSchema = z.object({
@@ -963,6 +1034,7 @@ const refineLogoSchema = z.object({
   instruction: z.string().trim().min(3).max(600),
   baseProposalId: z.string().max(80).optional(),
   referenceImageDataUrl: z.string().max(6_500_000).optional(),
+  requestId: z.string().max(80).optional(),
 });
 
 /** Iteratively refines the active logo via Nano Banana image-to-image while preserving brand identity. */
@@ -977,50 +1049,84 @@ export const refineLogoFn = createServerFn({ method: 'POST' })
     ]);
     if (!dna) throw new Error('Brand DNA não encontrado.');
 
+    const {
+      reserveBrandingGenerationServer,
+      commitBrandingGenerationServer,
+      rollbackBrandingGenerationServer,
+    } = await import('@/lib/branding/branding-entitlements.server');
+
+    const reserve = await reserveBrandingGenerationServer({
+      userId: context.userId,
+      projectId: data.projectId,
+      assetKey: data.baseProposalId ? `logo-${data.baseProposalId}` : 'primary-logo',
+      cost: 1,
+      isVariation: true,
+      requestId: data.requestId,
+    });
+    if (!reserve.ok) {
+      throw new Error(reserve.message);
+    }
+
     const { generateVisualIdentity } = await import('./visual-identity');
     const { refineNanoBananaLogo } = await import('./nano-banana-assets.server');
 
-    const baseIdentity = existingIdentity ?? generateVisualIdentity(dna);
-    const existingHistory = baseIdentity.logoHistory ?? [];
-    const baseProposal =
-      (data.baseProposalId ? existingHistory.find((p) => p.id === data.baseProposalId) : undefined) ??
-      existingHistory.find((p) => p.id === baseIdentity.activeLogoProposalId);
-    const currentLogoUrl = baseProposal?.imageUrl ?? baseIdentity.aiLogoShowcaseUrl;
+    try {
+      const baseIdentity = existingIdentity ?? generateVisualIdentity(dna);
+      const existingHistory = baseIdentity.logoHistory ?? [];
+      const baseProposal =
+        (data.baseProposalId ? existingHistory.find((p) => p.id === data.baseProposalId) : undefined) ??
+        existingHistory.find((p) => p.id === baseIdentity.activeLogoProposalId);
+      const currentLogoUrl = baseProposal?.imageUrl ?? baseIdentity.aiLogoShowcaseUrl;
 
-    const refined = await refineNanoBananaLogo(dna, {
-      instruction: data.instruction,
-      currentLogoUrl,
-      referenceImageDataUrl: data.referenceImageDataUrl,
-      parentVersionId: baseProposal?.id,
-      nextVersionNumber: existingHistory.length + 1,
-      userId: context.userId,
-    });
+      const refined = await refineNanoBananaLogo(dna, {
+        instruction: data.instruction,
+        currentLogoUrl,
+        referenceImageDataUrl: data.referenceImageDataUrl,
+        parentVersionId: baseProposal?.id,
+        nextVersionNumber: existingHistory.length + 1,
+        userId: context.userId,
+      });
 
-    if (!refined.ok) {
-      throw new Error(refined.error || 'Não foi possível refinar o logotipo agora.');
+      if (!refined.ok) {
+        await rollbackBrandingGenerationServer(
+          reserve.reservation,
+          'Falha técnica ao refinar logo — crédito e variação preservados.',
+        );
+        throw new Error(refined.error || 'Não foi possível refinar o logotipo agora.');
+      }
+
+      const nextHistory = [...existingHistory, refined.proposal].slice(-24);
+      const nextProposals = [...(baseIdentity.logoProposals ?? []), refined.proposal].slice(-12);
+      const updatedIdentity = {
+        ...baseIdentity,
+        version: (baseIdentity.version ?? 1) + 1,
+        generatedAt: new Date().toISOString(),
+        aiLogoShowcaseUrl: refined.proposal.imageUrl,
+        aiLogoEngine: refined.proposal.engine,
+        aiLogoNotice: undefined,
+        logoProposals: nextProposals,
+        activeLogoProposalId: refined.proposal.id,
+        logoHistory: nextHistory,
+      };
+
+      await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
+      const entitlement = await commitBrandingGenerationServer(
+        reserve.reservation,
+        `Refinamento de logo v${refined.proposal.versionNumber}`,
+      );
+      await repo.audit(context.userId, 'brand.logo.refined', data.projectId, {
+        version: refined.proposal.versionNumber,
+        instruction: data.instruction.slice(0, 120),
+      });
+
+      return { visualIdentity: updatedIdentity, proposal: refined.proposal, entitlement };
+    } catch (err) {
+      await rollbackBrandingGenerationServer(
+        reserve.reservation,
+        'Erro técnico ao refinar logo — crédito e variação preservados.',
+      );
+      throw err;
     }
-
-    const nextHistory = [...existingHistory, refined.proposal].slice(-24);
-    const nextProposals = [...(baseIdentity.logoProposals ?? []), refined.proposal].slice(-12);
-    const updatedIdentity = {
-      ...baseIdentity,
-      version: (baseIdentity.version ?? 1) + 1,
-      generatedAt: new Date().toISOString(),
-      aiLogoShowcaseUrl: refined.proposal.imageUrl,
-      aiLogoEngine: refined.proposal.engine,
-      aiLogoNotice: undefined,
-      logoProposals: nextProposals,
-      activeLogoProposalId: refined.proposal.id,
-      logoHistory: nextHistory,
-    };
-
-    await repo.saveVisualIdentity(context.userId, data.projectId, updatedIdentity);
-    await repo.audit(context.userId, 'brand.logo.refined', data.projectId, {
-      version: refined.proposal.versionNumber,
-      instruction: data.instruction.slice(0, 120),
-    });
-
-    return { visualIdentity: updatedIdentity, proposal: refined.proposal };
   });
 
 const selectLogoSchema = z.object({

@@ -12,6 +12,8 @@ import {
   runLogoExplorationPhaseAFn,
   runLogoRefinementPhaseBFn,
 } from '@/lib/branding/branding-studio.functions';
+import { TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE } from '@/lib/branding/branding-entitlements';
+import { authorizeBrandingDownloadFn } from '@/lib/branding/branding-entitlements.functions';
 import { GenerationCacheBadge } from './generation-cost-banner';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
@@ -39,6 +41,7 @@ export function LogoTwoPhasePanel({
 }) {
   const runPhaseA = useServerFn(runLogoExplorationPhaseAFn);
   const runPhaseB = useServerFn(runLogoRefinementPhaseBFn);
+  const authorizeDownload = useServerFn(authorizeBrandingDownloadFn);
 
   const [count, setCount] = useState(4);
   const [desiredRaw, setDesiredRaw] = useState('');
@@ -53,6 +56,22 @@ export function LogoTwoPhasePanel({
   const [costInfo, setCostInfo] = useState<{ spent: number; saved: number } | null>(null);
   const [busyPhase, setBusyPhase] = useState<'A' | 'B' | null>(null);
   const [error, setError] = useState('');
+
+  const handleAuthorizedDerivationDownload = async (svg: string, fileName: string, key: string) => {
+    setError('');
+    try {
+      const auth = await authorizeDownload({
+        data: { projectId, assetType: 'logo_svg', assetId: key, filename: fileName },
+      });
+      if (!auth.allowed) {
+        setError(auth.message || TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
+        return;
+      }
+      downloadSvg(svg, fileName);
+    } catch {
+      setError(TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
+    }
+  };
 
   const handlePhaseA = async () => {
     setBusyPhase('A');
@@ -264,13 +283,14 @@ export function LogoTwoPhasePanel({
                 <button
                   type="button"
                   className={btnGhost}
-                  onClick={() => downloadSvg(d.svg, `${slug}-${d.key}.svg`)}
+                  onClick={() => void handleAuthorizedDerivationDownload(d.svg, `${slug}-${d.key}.svg`, d.key)}
                 >
-                  <Download size={11} /> SVG
+                  <Download size={11} /> Baixar SVG
                 </button>
               </div>
               <div
-                className={`flex h-28 items-center justify-center overflow-hidden rounded-lg border border-white/10 p-2 ${
+                onContextMenu={(e) => e.preventDefault()}
+                className={`flex h-28 items-center justify-center overflow-hidden rounded-lg border border-white/10 p-2 select-none ${
                   d.recommendedBg === 'dark' ? 'bg-[#111114]' : 'bg-[#F6F3EC]'
                 }`}
                 dangerouslySetInnerHTML={{ __html: d.svg }}

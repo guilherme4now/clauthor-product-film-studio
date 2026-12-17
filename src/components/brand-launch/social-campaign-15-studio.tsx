@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
   Calendar,
   Check,
+  Columns2,
+  Copy,
   Download,
   FileJson,
   Loader2,
+  Pencil,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Wand2,
@@ -32,6 +36,19 @@ import {
   enhanceSocialPostCopyFn,
   generateSocialCampaignArtFn,
 } from '@/lib/branding/branding-studio.functions';
+import {
+  MAX_IMAGE_VARIATIONS,
+  VARIATION_LIMIT_REACHED_MESSAGE,
+  getBrandingVariationStatus,
+} from '@/lib/branding/branding-entitlements';
+import {
+  BRANDING_SEGMENT_IDS,
+  BRANDING_SEGMENT_PROFILES,
+  resolveBrandingSegmentProfile,
+  type BrandingSegmentId,
+} from '@/lib/branding/segment-intelligence';
+import { BrandingEntitlementBar, useBrandingEntitlement } from './branding-entitlement-bar';
+import { BrandCanvasEditor } from './brand-canvas-editor';
 import { GenerationCacheBadge } from './generation-cost-banner';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
@@ -39,6 +56,14 @@ const btnPrimary =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#E5484D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d13b40] disabled:opacity-50';
 const btnGhost =
   'inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-white/80 hover:bg-white/10 disabled:opacity-50';
+
+type CampaignChannelPreset = 'all' | 'feed' | 'story' | 'reels' | 'carrossel';
+
+type ArtVersionRecord = {
+  version: number;
+  imageUrl: string;
+  at: string;
+};
 
 function triggerDownload(content: string, mime: string, fileName: string) {
   const blob = new Blob([content], { type: mime });
@@ -48,6 +73,15 @@ function triggerDownload(content: string, mime: string, fileName: string) {
   a.download = fileName;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function readSavedReferenceSummary(projectId: string): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(`clauthor:branding:ref-summary:${projectId}`) || '';
+  } catch {
+    return '';
+  }
 }
 
 export function SocialCampaign15Studio({
@@ -60,7 +94,20 @@ export function SocialCampaign15Studio({
   const fetchCollections = useServerFn(listReferenceCollectionsFn);
   const runGenerateArt = useServerFn(generateSocialCampaignArtFn);
   const runEnhanceCopy = useServerFn(enhanceSocialPostCopyFn);
+  const { entitlement, setEntitlement, downloadLockError, requestAuthorizedDownload } =
+    useBrandingEntitlement();
 
+  const initialSegment = useMemo<BrandingSegmentId>(
+    () => resolveBrandingSegmentProfile(dna.segment || dna.category || dna.description).id,
+    [dna.segment, dna.category, dna.description],
+  );
+
+  const [segment, setSegment] = useState<BrandingSegmentId>(initialSegment);
+  const [campaignTheme, setCampaignTheme] = useState(
+    () => BRANDING_SEGMENT_PROFILES[initialSegment].socialCampaignThemes[0] || '',
+  );
+  const [channelPreset, setChannelPreset] = useState<CampaignChannelPreset>('all');
+  const [artQuantity, setArtQuantity] = useState<number>(15);
   const [toneOfVoice, setToneOfVoice] = useState<SocialToneOfVoice>('premium');
   const [includeHashtags, setIncludeHashtags] = useState(true);
   const [collections, setCollections] = useState<BrandReferenceCollection[]>([]);
@@ -68,6 +115,14 @@ export function SocialCampaign15Studio({
   const [businessFactsRaw, setBusinessFactsRaw] = useState('');
   const [consentForLibrary, setConsentForLibrary] = useState(false);
   const [viewMode, setViewMode] = useState<'matrix' | 'calendar'>('matrix');
+
+  const [variationCounts, setVariationCounts] = useState<Record<string, number>>({});
+  const [versionHistory, setVersionHistory] = useState<Record<string, ArtVersionRecord[]>>({});
+  const [comparingId, setComparingId] = useState<string | null>(null);
+  const [canvasArtId, setCanvasArtId] = useState<string | null>(null);
+  const inFlightIds = useRef<Set<string>>(new Set());
+
+  const segmentProfile = BRANDING_SEGMENT_PROFILES[segment];
 
   const selectedCollection = useMemo(
     () => collections.find((c) => c.id === selectedCollectionId) ?? null,
@@ -79,33 +134,80 @@ export function SocialCampaign15Studio({
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    void fetchCollections({ data: { segment: dna.segment || dna.category } })
+    void fetchCollections({ data: { segment: segmentProfile.label } })
       .then((res) => {
         setCollections(res.collections);
         if (res.collections[0]) setSelectedCollectionId(res.collections[0].id);
       })
       .catch(() => {});
-  }, [fetchCollections, dna.segment, dna.category]);
+  }, [fetchCollections, segmentProfile.label]);
+
+  const effectiveVisualDirection = useMemo(() => {
+    const savedRefs = readSavedReferenceSummary(projectId);
+    return [
+      `SEGMENTO: ${segmentProfile.label}`,
+      campaignTheme.trim() ? `TEMA DA CAMPANHA: ${campaignTheme.trim()}` : '',
+      `MOTIVOS VISUAIS DO SEGMENTO: ${segmentProfile.visualMotifs.join(', ')}`,
+      `PROIBIDO USAR ELEMENTOS FORA DO SEGMENTO: ${segmentProfile.forbiddenElements.join(', ')}`,
+      selectedCollection?.visualDirectionDoc || '',
+      savedRefs,
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 2350);
+  }, [projectId, segmentProfile, campaignTheme, selectedCollection?.visualDirectionDoc]);
 
   const rebuildMatrix = useCallback(
-    (nextTone = toneOfVoice, nextHashtags = includeHashtags, dirDoc = selectedCollection?.visualDirectionDoc) => {
+    (
+      nextTone = toneOfVoice,
+      nextHashtags = includeHashtags,
+      dirDoc = effectiveVisualDirection,
+      nextChannel: CampaignChannelPreset = channelPreset,
+    ) => {
       const facts = businessFactsRaw
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean);
+      const base = buildEditable15SocialMatrix({
+        dna: { ...dna, segment: segmentProfile.label, category: segmentProfile.label },
+        toneOfVoice: nextTone,
+        includeHashtags: nextHashtags,
+        visualDirectionDoc: dirDoc,
+        knownBusinessFacts: facts,
+      });
+      const formatOverride: SocialCampaignFormat | null =
+        nextChannel === 'feed'
+          ? 'feed-4-5'
+          : nextChannel === 'story'
+            ? 'story-9-16'
+            : nextChannel === 'reels'
+              ? 'reel-cover-9-16'
+              : nextChannel === 'carrossel'
+                ? 'feed-1-1'
+                : null;
       setItems(
-        buildEditable15SocialMatrix({
-          dna,
-          toneOfVoice: nextTone,
-          includeHashtags: nextHashtags,
-          visualDirectionDoc: dirDoc,
-          knownBusinessFacts: facts,
-        }),
+        base.map((it) => ({
+          ...it,
+          format: formatOverride ?? it.format,
+        })),
       );
     },
-    [dna, toneOfVoice, includeHashtags, selectedCollection?.visualDirectionDoc, businessFactsRaw],
+    [dna, segmentProfile.label, toneOfVoice, includeHashtags, effectiveVisualDirection, channelPreset, businessFactsRaw],
+  );
+
+  const visibleItems = useMemo(() => items.slice(0, Math.max(1, Math.min(15, artQuantity))), [items, artQuantity]);
+
+  const getItemVariationCount = useCallback(
+    (postId: string): number => {
+      const serverCount = entitlement
+        ? getBrandingVariationStatus(entitlement.variationCounts, projectId, `social-art-${postId}`).used
+        : 0;
+      return Math.min(MAX_IMAGE_VARIATIONS, Math.max(serverCount, variationCounts[postId] ?? 0));
+    },
+    [entitlement, projectId, variationCounts],
   );
 
   const updateItem = (id: string, patch: Partial<SocialCampaignPostItem>) => {
@@ -123,7 +225,7 @@ export function SocialCampaign15Studio({
           format: merged.format,
           artText: merged.artText,
           captionText: merged.caption,
-          visualDirectionUsed: selectedCollection?.visualDirectionDoc || dna.visualDirection,
+          visualDirectionUsed: effectiveVisualDirection || dna.visualDirection,
           knownBusinessFacts: businessFactsRaw
             .split('\n')
             .map((s) => s.trim())
@@ -138,20 +240,53 @@ export function SocialCampaign15Studio({
     );
   };
 
-  const handleGenerateOne = async (item: SocialCampaignPostItem, forceNew = false) => {
+  const handleDuplicateItem = (source: SocialCampaignPostItem) => {
+    if (items.length >= 15) {
+      setNotice('Você já possui 15 artes na campanha (limite máximo de 15 artes).');
+      return;
+    }
+    const copyId = `${source.id}-copy-${Date.now().toString(36)}`;
+    const copy: SocialCampaignPostItem = {
+      ...source,
+      id: copyId,
+      index: items.length + 1,
+      title: `${source.title} (Cópia)`,
+      approvalStatus: 'pending',
+    };
+    setItems((prev) => [...prev, copy]);
+    setArtQuantity((q) => Math.min(15, Math.max(q, items.length + 1)));
+    setNotice(`Arte #${source.index} duplicada como #${copy.index} (0 créditos).`);
+  };
+
+  const handleGenerateOne = async (
+    item: SocialCampaignPostItem,
+    isRegeneration = false,
+  ): Promise<string | null> => {
+    if (inFlightIds.current.has(item.id)) return null;
+
+    const currentVarCount = getItemVariationCount(item.id);
+    if (isRegeneration && currentVarCount >= MAX_IMAGE_VARIATIONS) {
+      setError(VARIATION_LIMIT_REACHED_MESSAGE);
+      return null;
+    }
+
+    inFlightIds.current.add(item.id);
     setBusyId(item.id);
     setError('');
+    setNotice('');
     try {
       const res = await runGenerateArt({
         data: {
           projectId,
-          visualDirectionDoc: selectedCollection?.visualDirectionDoc,
-          referenceIds: selectedCollection?.assetIds.slice(0, 4),
+          visualDirectionDoc: effectiveVisualDirection,
+          referenceIds: selectedCollection?.assetIds.slice(0, 10),
           knownBusinessFacts: businessFactsRaw
             .split('\n')
             .map((s) => s.trim())
             .filter(Boolean),
-          forceNewGeneration: forceNew,
+          forceNewGeneration: isRegeneration,
+          isVariation: isRegeneration,
+          requestId: `social-${item.id}-${Date.now().toString(36)}`,
           consentForPlatformLibrary: consentForLibrary,
           post: {
             index: item.index,
@@ -173,13 +308,32 @@ export function SocialCampaign15Studio({
             calendarStage: item.calendarStage,
             toneOfVoice: item.toneOfVoice,
             imageSuggestion: item.imageSuggestion,
-            visualPrompt: item.visualPrompt,
+            visualPrompt: `${item.visualPrompt}\n${effectiveVisualDirection}`.slice(0, 2390),
           },
         },
       });
-      if (!res.ok) {
-        setError(res.error || 'Falha ao gerar arte.');
+      if (res.entitlement) setEntitlement(res.entitlement);
+      if (!res.ok || !res.imageUrl) {
+        setError(res.error || 'Falha técnica ao gerar esta arte — seu crédito e limite de variações foram preservados.');
+        return null;
       }
+
+      // Preserve version history so user can compare before/after
+      setVersionHistory((prev) => {
+        const list = prev[item.id] ?? (item.imageUrl ? [{ version: 0, imageUrl: item.imageUrl, at: new Date().toISOString() }] : []);
+        return {
+          ...prev,
+          [item.id]: [...list, { version: list.length, imageUrl: res.imageUrl!, at: new Date().toISOString() }],
+        };
+      });
+
+      if (isRegeneration) {
+        setVariationCounts((prev) => ({
+          ...prev,
+          [item.id]: Math.min(MAX_IMAGE_VARIATIONS, (prev[item.id] ?? 0) + 1),
+        }));
+      }
+
       updateItem(item.id, {
         imageUrl: res.imageUrl,
         generationStatus: res.cacheState,
@@ -190,9 +344,13 @@ export function SocialCampaign15Studio({
         brandAdherenceScore: res.consistencyReport.score,
         consistencyReport: res.consistencyReport,
       });
+      setNotice(`Arte #${item.index} atualizada individualmente sem alterar as demais artes.`);
+      return res.imageUrl;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao gerar arte.');
+      return null;
     } finally {
+      inFlightIds.current.delete(item.id);
       setBusyId(null);
     }
   };
@@ -241,10 +399,10 @@ export function SocialCampaign15Studio({
     }
   };
 
-  const calendar = useMemo(() => buildEditorialCalendar15(items), [items]);
+  const calendar = useMemo(() => buildEditorialCalendar15(visibleItems), [visibleItems]);
   const totals = useMemo(
     () =>
-      items.reduce(
+      visibleItems.reduce(
         (acc, it) => ({
           spent: acc.spent + it.estimatedCostUsd,
           saved: acc.saved + it.savedCostUsd,
@@ -252,22 +410,30 @@ export function SocialCampaign15Studio({
         }),
         { spent: 0, saved: 0, approved: 0 },
       ),
-    [items],
+    [visibleItems],
   );
   const slug = (dna.brandName || dna.name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const activeCanvasItem = canvasArtId ? items.find((i) => i.id === canvasArtId) ?? null : null;
 
   return (
     <div className="space-y-4">
+      <BrandingEntitlementBar
+        entitlement={entitlement}
+        operationCost={1}
+        actionLabel="Gerar ou refazer 1 arte"
+        downloadLockError={downloadLockError}
+      />
+
       {/* Controls */}
       <div className={`${card} space-y-4 p-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">
-              Matriz Editável de 15 Artes + Legendas + Calendário Editorial
+              Campanha Social Consistente (até 15 Artes · Segmento: {segmentProfile.label})
             </h2>
             <p className="mt-0.5 text-xs text-white/60">
-              3 institucionais · 3 educativos · 3 produto/serviço · 2 provas sociais · 2 CTAs · 2 promocionais. Edite os
-              temas antes de gerar; o sistema consulta cache e o Brand Consistency Checker automaticamente.
+              Escolha segmento, tema, formato (Feed, Story, Reels, Carrossel), quantidade (1–15) e tom de voz.
+              Todas as artes seguem as referências enviadas e você pode editar ou refazer cada arte individualmente (máx. 2 variações por arte).
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -276,7 +442,7 @@ export function SocialCampaign15Studio({
               className={viewMode === 'matrix' ? btnPrimary : btnGhost}
               onClick={() => setViewMode('matrix')}
             >
-              Matriz (15)
+              Artes ({visibleItems.length})
             </button>
             <button
               type="button"
@@ -289,40 +455,118 @@ export function SocialCampaign15Studio({
               type="button"
               className={btnGhost}
               onClick={() =>
-                triggerDownload(
-                  exportCampaignCalendarCsv(items),
-                  'text/csv;charset=utf-8',
-                  `${slug}-calendario-15-posts.csv`,
-                )
+                void requestAuthorizedDownload({
+                  projectId,
+                  assetType: 'social_art',
+                  filename: `${slug}-calendario-posts.csv`,
+                  onAuthorized: () =>
+                    triggerDownload(
+                      exportCampaignCalendarCsv(visibleItems),
+                      'text/csv;charset=utf-8',
+                      `${slug}-calendario-posts.csv`,
+                    ),
+                })
               }
             >
-              <Download size={12} /> CSV
+              <Download size={12} /> Exportar CSV
             </button>
             <button
               type="button"
               className={btnGhost}
               onClick={() =>
-                triggerDownload(
-                  exportCampaignJson({
-                    brandName: dna.brandName || dna.name,
-                    brandDnaVersion: dna.version,
-                    toneOfVoice,
-                    visualDirectionDoc: selectedCollection?.visualDirectionDoc,
-                    items,
-                  }),
-                  'application/json;charset=utf-8',
-                  `${slug}-campanha-15-posts.json`,
-                )
+                void requestAuthorizedDownload({
+                  projectId,
+                  assetType: 'social_art',
+                  filename: `${slug}-campanha-posts.json`,
+                  onAuthorized: () =>
+                    triggerDownload(
+                      exportCampaignJson({
+                        brandName: dna.brandName || dna.name,
+                        brandDnaVersion: dna.version,
+                        toneOfVoice,
+                        visualDirectionDoc: effectiveVisualDirection,
+                        items: visibleItems,
+                      }),
+                      'application/json;charset=utf-8',
+                      `${slug}-campanha-posts.json`,
+                    ),
+                })
               }
             >
-              <FileJson size={12} /> JSON
+              <FileJson size={12} /> Exportar JSON
             </button>
           </div>
         </div>
 
+        {/* Segment, Campaign Theme, Channel Preset & Quantity */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="space-y-1 text-xs">
+            <span className="text-white/65">Segmento (regra principal)</span>
+            <select
+              value={segment}
+              onChange={(e) => {
+                const nextSeg = e.target.value as BrandingSegmentId;
+                setSegment(nextSeg);
+                setCampaignTheme(BRANDING_SEGMENT_PROFILES[nextSeg].socialCampaignThemes[0] || '');
+              }}
+              className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
+            >
+              {BRANDING_SEGMENT_IDS.map((id) => (
+                <option key={id} value={id} className="bg-[#121216]">
+                  {BRANDING_SEGMENT_PROFILES[id].label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="space-y-1 text-xs">
+            <span className="text-white/65">Tema da campanha</span>
+            <input
+              value={campaignTheme}
+              onChange={(e) => setCampaignTheme(e.target.value)}
+              placeholder="Ex.: Lançamento de cardápio"
+              className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
+            />
+          </label>
+
+          <label className="space-y-1 text-xs">
+            <span className="text-white/65">Formato principal</span>
+            <select
+              value={channelPreset}
+              onChange={(e) => {
+                const next = e.target.value as CampaignChannelPreset;
+                setChannelPreset(next);
+                rebuildMatrix(toneOfVoice, includeHashtags, effectiveVisualDirection, next);
+              }}
+              className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
+            >
+              <option value="all" className="bg-[#121216]">Misto (Feed, Story, Reels e Carrossel)</option>
+              <option value="feed" className="bg-[#121216]">Feed (4:5)</option>
+              <option value="story" className="bg-[#121216]">Story (9:16)</option>
+              <option value="reels" className="bg-[#121216]">Reels (9:16)</option>
+              <option value="carrossel" className="bg-[#121216]">Carrossel (1:1)</option>
+            </select>
+          </label>
+
+          <label className="space-y-1 text-xs">
+            <span className="text-white/65">Quantidade de artes ({artQuantity} de 15)</span>
+            <select
+              value={artQuantity}
+              onChange={(e) => setArtQuantity(Number(e.target.value))}
+              className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
+            >
+              {[3, 6, 9, 12, 15].map((q) => (
+                <option key={q} value={q} className="bg-[#121216]">
+                  {q} artes consistentes
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="space-y-1 text-xs">
-            <span className="text-white/65">Tom de voz das postagens</span>
+            <span className="text-white/65">Tom de comunicação</span>
             <select
               value={toneOfVoice}
               onChange={(e) => {
@@ -333,7 +577,7 @@ export function SocialCampaign15Studio({
               className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
             >
               {SOCIAL_TONES_OF_VOICE.map((t) => (
-                <option key={t} value={t}>
+                <option key={t} value={t} className="bg-[#121216]">
                   {SOCIAL_TONE_LABELS[t]}
                 </option>
               ))}
@@ -341,7 +585,7 @@ export function SocialCampaign15Studio({
           </label>
 
           <label className="space-y-1 text-xs">
-            <span className="text-white/65">Direção visual da biblioteca Clauthor</span>
+            <span className="text-white/65">Direção visual da biblioteca</span>
             <select
               value={selectedCollectionId}
               onChange={(e) => {
@@ -351,9 +595,9 @@ export function SocialCampaign15Studio({
               }}
               className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
             >
-              <option value="">Direção padrão do Brand DNA</option>
+              <option value="" className="bg-[#121216]">Direção do segmento + 10 referências</option>
               {collections.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={c.id} className="bg-[#121216]">
                   {c.title} ({c.segment})
                 </option>
               ))}
@@ -380,34 +624,45 @@ export function SocialCampaign15Studio({
                 onChange={(e) => setConsentForLibrary(e.target.checked)}
                 className="h-3.5 w-3.5 accent-[#E5484D]"
               />
-              Permitir que resultados sejam usados como referência geral do Clauthor
+              Permitir uso anônimo como referência geral
             </label>
           </div>
         </div>
 
         <label className="block space-y-1 text-xs">
           <span className="text-white/65">
-            Fatos reais do negócio (opcional — 1 por linha; nunca inventamos preços, descontos ou depoimentos)
+            Fatos reais do negócio (opcional — 1 por linha; nunca inventamos preços ou descontos)
           </span>
           <textarea
             rows={2}
             value={businessFactsRaw}
             onChange={(e) => setBusinessFactsRaw(e.target.value)}
-            placeholder="Ex.: Atendimento em São Paulo com hora marcada. Avaliação inicial personalizada."
+            placeholder={`Ex.: ${segmentProfile.defaultServices[0]?.title}. Atendimento com agendamento.`}
             className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-white"
           />
         </label>
 
         <div className="flex flex-wrap items-center gap-4 text-[11px] text-white/65">
-          <span>Aprovados: <strong className="text-emerald-300">{totals.approved}/15</strong></span>
-          <span>Custo estimado: <strong className="text-white">US$ {totals.spent.toFixed(3)}</strong></span>
-          <span>Economia pelo cache: <strong className="text-emerald-300">US$ {totals.saved.toFixed(3)}</strong></span>
+          <span>
+            Aprovadas: <strong className="text-emerald-300">{totals.approved}/{visibleItems.length}</strong>
+          </span>
+          <span>
+            Elementos do segmento: <strong className="text-white">{segmentProfile.visualMotifs.slice(0, 3).join(', ')}</strong>
+          </span>
+          <span>
+            Economia cache: <strong className="text-emerald-300">US$ {totals.saved.toFixed(3)}</strong>
+          </span>
         </div>
       </div>
 
       {error && (
         <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs text-red-200">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+          {notice}
         </p>
       )}
 
@@ -445,136 +700,268 @@ export function SocialCampaign15Studio({
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {items.map((item) => (
-            <div key={item.id} className={`${card} space-y-3 p-4 text-xs`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-bold">
-                    #{item.index}
-                  </span>
-                  <span className="rounded-full bg-[#E5484D]/20 px-2 py-0.5 text-[10px] text-red-200">
-                    {item.pillar}
-                  </span>
-                  <span className="text-[11px] text-white/50">{item.calendarDay}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {item.generationStatus !== 'idle' && (
-                    <GenerationCacheBadge state={item.generationStatus} />
-                  )}
-                  <span
-                    title={item.consistencyReport.plainLanguageSummary}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                      item.consistencyReport.passed
-                        ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
-                        : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
-                    }`}
-                  >
-                    <ShieldCheck size={11} /> Marca {item.brandAdherenceScore}/100
-                  </span>
-                </div>
-              </div>
+          {visibleItems.map((item) => {
+            const usedVariations = getItemVariationCount(item.id);
+            const limitReached = usedVariations >= MAX_IMAGE_VARIATIONS;
+            const history = versionHistory[item.id] ?? [];
+            const isComparing = comparingId === item.id && history.length >= 2;
+            const prevVersion = history.length >= 2 ? history[history.length - 2] : null;
 
-              <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  value={item.title}
-                  onChange={(e) => updateItem(item.id, { title: e.target.value })}
-                  placeholder="Título"
-                  className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white"
-                />
-                <select
-                  value={item.format}
-                  onChange={(e) =>
-                    updateItem(item.id, { format: e.target.value as SocialCampaignFormat })
-                  }
-                  className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white"
-                >
-                  {SOCIAL_CAMPAIGN_FORMATS.map((f) => (
-                    <option key={f} value={f}>
-                      {SOCIAL_FORMAT_LABELS[f]}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  value={item.artText}
-                  onChange={(e) => updateItem(item.id, { artText: e.target.value })}
-                  placeholder="Texto curto na arte"
-                  className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white sm:col-span-2"
-                />
-                <input
-                  value={item.cta}
-                  onChange={(e) => updateItem(item.id, { cta: e.target.value })}
-                  placeholder="CTA"
-                  className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white sm:col-span-2"
-                />
-              </div>
-
-              {item.imageUrl && (
-                <img
-                  src={item.imageUrl}
-                  alt={item.title}
-                  className="h-48 w-full rounded-xl border border-white/10 bg-black/40 object-contain"
-                />
-              )}
-
-              <div className="space-y-1.5 rounded-xl bg-black/25 p-2.5">
-                <p className="text-[11px] text-white/55">
-                  <strong className="text-white/80">Gancho:</strong> {item.hook}
-                </p>
-                <textarea
-                  rows={3}
-                  value={item.caption}
-                  onChange={(e) => updateItem(item.id, { caption: e.target.value })}
-                  className="w-full rounded-lg border border-white/10 bg-black/30 p-2 text-[11px] text-white/85"
-                />
-                <p className="text-[10.5px] text-white/55">
-                  <strong>Curta:</strong> {item.shortVariation} · <strong>Story:</strong> {item.storyVariation}
-                </p>
-              </div>
-
-              <p className="text-[11px] text-white/60">{item.consistencyReport.plainLanguageSummary}</p>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    className={btnPrimary}
-                    disabled={busyId === item.id}
-                    onClick={() => void handleGenerateOne(item, false)}
-                  >
-                    {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                    {item.imageUrl ? 'Regerar / Cache' : 'Gerar arte'}
-                  </button>
-                  <button
-                    type="button"
-                    className={btnGhost}
-                    disabled={busyId === `copy-${item.id}`}
-                    onClick={() => void handleEnhanceCopy(item)}
-                  >
-                    {busyId === `copy-${item.id}` ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
-                    Legenda IA
-                  </button>
+            return (
+              <div key={item.id} data-testid={`social-art-card-${item.id}`} className={`${card} space-y-3 p-4 text-xs`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                      #{item.index}
+                    </span>
+                    <span className="rounded-full bg-[#E5484D]/20 px-2 py-0.5 text-[10px] text-red-200">
+                      {item.pillar}
+                    </span>
+                    <span className="text-[11px] text-white/50">{item.calendarDay}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      data-testid={`variation-counter-${item.id}`}
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        limitReached
+                          ? 'border border-amber-400/35 bg-amber-500/15 text-amber-200'
+                          : 'border border-white/15 bg-white/5 text-white/75'
+                      }`}
+                    >
+                      Variações utilizadas: {usedVariations} de {MAX_IMAGE_VARIATIONS}
+                    </span>
+                    {item.generationStatus !== 'idle' && (
+                      <GenerationCacheBadge state={item.generationStatus} />
+                    )}
+                    <span
+                      title={item.consistencyReport.plainLanguageSummary}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                        item.consistencyReport.passed
+                          ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                          : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                      }`}
+                    >
+                      <ShieldCheck size={11} /> Marca {item.brandAdherenceScore}/100
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    className={btnGhost}
-                    onClick={() => updateItem(item.id, { approvalStatus: 'approved' })}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    value={item.title}
+                    onChange={(e) => updateItem(item.id, { title: e.target.value })}
+                    placeholder="Título"
+                    className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white"
+                  />
+                  <select
+                    value={item.format}
+                    onChange={(e) =>
+                      updateItem(item.id, { format: e.target.value as SocialCampaignFormat })
+                    }
+                    className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white"
                   >
-                    <Check size={11} className="text-emerald-300" /> Aprovar
-                  </button>
-                  <button
-                    type="button"
-                    className={btnGhost}
-                    onClick={() => updateItem(item.id, { approvalStatus: 'rejected' })}
-                  >
-                    <X size={11} className="text-red-300" /> Rejeitar
-                  </button>
+                    {SOCIAL_CAMPAIGN_FORMATS.map((f) => (
+                      <option key={f} value={f} className="bg-[#121216]">
+                        {SOCIAL_FORMAT_LABELS[f]}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={item.artText}
+                    onChange={(e) => updateItem(item.id, { artText: e.target.value })}
+                    placeholder="Texto curto na arte"
+                    className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white sm:col-span-2"
+                  />
+                  <input
+                    value={item.cta}
+                    onChange={(e) => updateItem(item.id, { cta: e.target.value })}
+                    placeholder="CTA da arte"
+                    className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white sm:col-span-2"
+                  />
+                </div>
+
+                {isComparing && prevVersion && item.imageUrl ? (
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/15 bg-black/40 p-2">
+                    <div className="space-y-1">
+                      <span className="block text-center text-[10px] text-white/60">Versão anterior</span>
+                      <img src={prevVersion.imageUrl} alt="Versão anterior" className="h-40 w-full rounded-lg object-contain" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateItem(item.id, { imageUrl: prevVersion.imageUrl });
+                          setComparingId(null);
+                        }}
+                        className="w-full rounded-lg border border-white/15 bg-white/10 py-1 text-[10.5px] font-semibold text-white hover:bg-white/20"
+                      >
+                        Usar versão anterior
+                      </button>
+                    </div>
+                    <div className="space-y-1">
+                      <span className="block text-center text-[10px] text-emerald-300">Nova versão</span>
+                      <img src={item.imageUrl} alt="Nova versão" className="h-40 w-full rounded-lg object-contain" />
+                      <button
+                        type="button"
+                        onClick={() => setComparingId(null)}
+                        className="w-full rounded-lg bg-emerald-500 py-1 text-[10.5px] font-semibold text-black hover:bg-emerald-400"
+                      >
+                        Manter nova versão
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  item.imageUrl && (
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="h-48 w-full rounded-xl border border-white/10 bg-black/40 object-contain"
+                    />
+                  )
+                )}
+
+                {limitReached && (
+                  <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-500/15 px-3 py-1.5 text-[11px] text-amber-100">
+                    {VARIATION_LIMIT_REACHED_MESSAGE}
+                  </p>
+                )}
+
+                <div className="space-y-1.5 rounded-xl bg-black/25 p-2.5">
+                  <p className="text-[11px] text-white/55">
+                    <strong className="text-white/80">Gancho:</strong> {item.hook}
+                  </p>
+                  <textarea
+                    rows={3}
+                    value={item.caption}
+                    onChange={(e) => updateItem(item.id, { caption: e.target.value })}
+                    className="w-full rounded-lg border border-white/10 bg-black/30 p-2 text-[11px] text-white/85"
+                  />
+                  <p className="text-[10.5px] text-white/55">
+                    <strong>Curta:</strong> {item.shortVariation} · <strong>Story:</strong> {item.storyVariation}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap gap-1.5">
+                    {!item.imageUrl ? (
+                      <button
+                        type="button"
+                        className={btnPrimary}
+                        disabled={busyId === item.id}
+                        onClick={() => void handleGenerateOne(item, false)}
+                      >
+                        {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                        Gerar arte (1 crédito)
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid={`btn-regenerate-art-${item.id}`}
+                        className={btnPrimary}
+                        disabled={busyId === item.id || limitReached}
+                        onClick={() => void handleGenerateOne(item, true)}
+                      >
+                        {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                        {limitReached ? 'Limite de 2 variações' : 'Refazer somente esta arte (1 crédito)'}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      data-testid={`btn-edit-canvas-${item.id}`}
+                      className={btnGhost}
+                      onClick={() => setCanvasArtId(item.id)}
+                    >
+                      <Pencil size={11} /> Editar no Canvas
+                    </button>
+
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      onClick={() => handleDuplicateItem(item)}
+                    >
+                      <Copy size={11} /> Duplicar
+                    </button>
+
+                    {history.length >= 2 && (
+                      <button
+                        type="button"
+                        className={btnGhost}
+                        onClick={() => setComparingId(isComparing ? null : item.id)}
+                      >
+                        <Columns2 size={11} /> {isComparing ? 'Fechar comparação' : `Comparar (${history.length})`}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      disabled={busyId === `copy-${item.id}`}
+                      onClick={() => void handleEnhanceCopy(item)}
+                    >
+                      {busyId === `copy-${item.id}` ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
+                      Legenda IA
+                    </button>
+                  </div>
+
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      className={`${btnGhost} ${item.approvalStatus === 'approved' ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100' : ''}`}
+                      onClick={() => updateItem(item.id, { approvalStatus: 'approved' })}
+                    >
+                      <Check size={11} className="text-emerald-300" /> Aprovar
+                    </button>
+                    <button
+                      type="button"
+                      className={`${btnGhost} ${item.approvalStatus === 'rejected' ? 'border-red-400/50 bg-red-500/20 text-red-100' : ''}`}
+                      onClick={() => updateItem(item.id, { approvalStatus: 'rejected' })}
+                    >
+                      <X size={11} className="text-red-300" /> Rejeitar
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
+      )}
+
+      {/* Per-Art Canvas Editor Modal (never regenerates the other 14 arts!) */}
+      {activeCanvasItem && (
+        <BrandCanvasEditor
+          open={Boolean(activeCanvasItem)}
+          onClose={() => setCanvasArtId(null)}
+          projectId={projectId}
+          mockupId={activeCanvasItem.id}
+          title={`Arte #${activeCanvasItem.index} · ${activeCanvasItem.title}`}
+          brandName={dna.brandName || dna.name}
+          brandSlogan={activeCanvasItem.artText}
+          initialCta={activeCanvasItem.cta}
+          brandPalette={dna.colorPalette.map((c) => c.hex)}
+          initialBackgroundUrl={activeCanvasItem.imageUrl ?? undefined}
+          previousImageUrl={
+            (versionHistory[activeCanvasItem.id]?.length ?? 0) >= 2
+              ? versionHistory[activeCanvasItem.id]?.[versionHistory[activeCanvasItem.id]!.length - 2]?.imageUrl
+              : undefined
+          }
+          aspectRatio={
+            activeCanvasItem.format === 'story-9-16' || activeCanvasItem.format === 'reel-cover-9-16'
+              ? '9:16'
+              : '1:1'
+          }
+          variationCount={getItemVariationCount(activeCanvasItem.id)}
+          approvalStatus={
+            activeCanvasItem.approvalStatus === 'needs_revision'
+              ? 'pending'
+              : activeCanvasItem.approvalStatus
+          }
+          onSaved={(newUrl) => {
+            updateItem(activeCanvasItem.id, { imageUrl: newUrl });
+            setNotice(`Arte #${activeCanvasItem.index} salva no projeto pelo Canvas.`);
+          }}
+          onDuplicateArt={() => handleDuplicateItem(activeCanvasItem)}
+          onRegenerateArt={() => handleGenerateOne(activeCanvasItem, true)}
+          onApprovalChange={(status) => updateItem(activeCanvasItem.id, { approvalStatus: status })}
+        />
       )}
     </div>
   );

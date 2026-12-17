@@ -1,42 +1,89 @@
 import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
 import type { BrandDNA } from './brand-dna';
 import { parseJson } from './name-generator.server';
-import { sanitizeSiteText, type WebsiteProject } from './website';
+import { sanitizeSiteText, type WebsiteGenerationExtras, type WebsiteProject } from './website';
 import { fetchEditorialPhoto } from './stock-photos.server';
 import { generateNanoBananaWebsiteAboutPhoto, generateNanoBananaWebsiteHero } from './nano-banana-assets.server';
+import { resolveBrandingSegmentProfile } from '@/lib/branding/segment-intelligence';
 
-const SYSTEM = `Você é diretor de criação e copywriter sênior de uma agência de branding e web design premium.
-Reescreva os textos de uma landing page profissional de alta conversão a partir do Brand DNA fornecido.
-Responda APENAS com JSON válido (sem markdown).
-Regras: textos naturais, elegantes, sem clichês genéricos e sem inventar prêmios, preços ou promessas falsas.`;
+export const WEBSITE_AI_SYSTEM_PROMPT = `Você é diretor de criação, arquiteto de UX e copywriter sênior especialista em sites de alta conversão adaptados ao segmento real de cada negócio.
+Regras obrigatórias:
+1. NUNCA escreva textos genéricos ("Linha Essencial", "Edição Signature", "soluções inovadoras para o seu dia a dia").
+2. Adapte 100% dos títulos, subtítulos, serviços, benefícios, diferenciais, FAQs e CTAs ao SEGMENTO exato, serviços, localização, público-alvo, identidade visual, paleta, tom de comunicação e referências informadas.
+3. Respeite o tom de voz e use exclusivamente elementos coerentes com o segmento (ex.: cafeteria -> grãos, xícaras, café, cardápio; barbearia -> máquina, navalha, barba, cadeira; restaurante -> pratos, ambiente, cardápio, reserva; academia -> treino, equipamentos, matrícula; clínica -> confiança, profissionais, serviços; imobiliária -> imóveis, localização, visita).
+4. NUNCA invente preços, percentuais de desconto, prêmios, endereços falsos ou depoimentos fictícios.
+5. Responda APENAS com JSON válido (sem markdown).`;
+
+export function buildWebsiteAiPrompt(
+  site: WebsiteProject,
+  dna: BrandDNA,
+  extras?: WebsiteGenerationExtras,
+): string {
+  const segmentProfile = resolveBrandingSegmentProfile(
+    extras?.segment || site.segment || dna.segment || dna.category || dna.description,
+  );
+  const servicesList =
+    extras?.services && extras.services.length > 0
+      ? extras.services
+      : segmentProfile.defaultServices.map((s) => s.title);
+  const structureList =
+    extras?.desiredStructure && extras.desiredStructure.length > 0
+      ? extras.desiredStructure
+      : segmentProfile.siteStructure;
+  const location = extras?.location || site.location || 'Brasil (informar cidade se fornecida)';
+  const palette = dna.colorPalette.map((c) => `${c.name} (${c.hex})`).join(', ') ||
+    `${site.primaryColor}, ${site.secondaryColor}, ${site.accentColor}`;
+  const availableImages = [
+    site.heroImageUrl,
+    site.aboutImageUrl,
+    ...(extras?.availableImages ?? []),
+  ].filter(Boolean);
+
+  return [
+    `EMPRESA: ${dna.name}`,
+    `SEGMENTO PRINCIPAL (REGRA MESTRA): ${segmentProfile.label} (${dna.category})`,
+    `PÚBLICO-ALVO: ${dna.audience || 'Clientes locais e digitais interessados neste segmento'}`,
+    `SERVIÇOS / PRODUTOS PRINCIPAIS: ${servicesList.join(' | ')}`,
+    `LOCALIZAÇÃO: ${location}`,
+    `IDENTIDADE VISUAL E CORES: Paleta ${palette} · Tipografia ${site.headingsFont} / ${site.bodyFont} · Direção: ${dna.visualDirection}`,
+    `TOM DE COMUNICAÇÃO: ${dna.toneOfVoice}`,
+    `SLOGAN E POSICIONAMENTO: ${dna.slogan} · ${dna.positioning}`,
+    `PROPOSTA DE VALOR: ${dna.valueProposition}`,
+    extras?.referenceSummary
+      ? `RESUMO DAS REFERÊNCIAS VISUAIS ENVIADAS:\n${extras.referenceSummary}`
+      : `MOTIVOS VISUAIS DO SEGMENTO: ${segmentProfile.visualMotifs.join(', ')}`,
+    `ELEMENTOS PROIBIDOS (NÃO MENCIONAR NEM SUGERIR): ${segmentProfile.forbiddenElements.join(', ')}`,
+    `IMAGENS DISPONÍVEIS NO PROJETO: ${availableImages.length > 0 ? availableImages.join(', ') : 'Usar fotografia curada do segmento'}`,
+    `ESTRUTURA DESEJADA DO SITE: ${structureList.join(' → ')}`,
+    dna.wordsToUse.length ? `PALAVRAS A USAR: ${dna.wordsToUse.join(', ')}` : '',
+    dna.wordsToAvoid.length ? `PALAVRAS A EVITAR: ${dna.wordsToAvoid.join(', ')}` : '',
+    '',
+    'Retorne EXCLUSIVAMENTE JSON válido no formato:',
+    '{"heroTitle":"...","heroSubtitle":"...","heroCta":"...","aboutTitle":"...","aboutBody":"...","benefits":[{"title":"...","description":"..."}],"products":[{"title":"...","description":"..."}],"differentials":[{"title":"...","description":"..."}],"faqs":[{"question":"...","answer":"..."}],"photoQuery":"short english query matching exact segment photography"}',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
 
 /**
- * Enhances a generated WebsiteProject with agency-grade AI copywriting (via global AI failover)
- * and bespoke editorial hero + about photography via Nano Banana (Google AI Studio) with stock photo fallback.
+ * Enhances a generated WebsiteProject with segment-adapted AI copywriting (via global AI failover)
+ * and bespoke editorial hero + about photography via Nano Banana with curated segment photo fallback.
  */
 export async function enhanceWebsiteWithAi(
   site: WebsiteProject,
   dna: BrandDNA,
   userId?: string,
+  extras?: WebsiteGenerationExtras,
 ): Promise<WebsiteProject> {
-  const prompt = [
-    `Marca: ${dna.name} (${dna.category})`,
-    `Slogan: ${dna.slogan}`,
-    `Posicionamento: ${dna.positioning}`,
-    `Proposta de valor: ${dna.valueProposition}`,
-    `Público: ${dna.audience}`,
-    `Tom de voz: ${dna.toneOfVoice}`,
-    `Palavras a usar: ${dna.wordsToUse.join(', ')}`,
-    `Palavras a evitar: ${dna.wordsToAvoid.join(', ')}`,
-    '',
-    'Retorne JSON:',
-    '{"heroTitle":"...","heroSubtitle":"...","heroCta":"...","aboutTitle":"...","aboutBody":"...","benefits":[{"title":"...","description":"..."}],"products":[{"title":"...","description":"..."}],"differentials":[{"title":"...","description":"..."}],"faqs":[{"question":"...","answer":"..."}],"photoQuery":"short english search query for editorial photography"}',
-  ].join('\n');
+  const segmentProfile = resolveBrandingSegmentProfile(
+    extras?.segment || site.segment || dna.segment || dna.category || dna.description,
+  );
+  const prompt = buildWebsiteAiPrompt(site, dna, extras);
 
   const [aiRes, nanoBananaHero, nanoBananaAbout] = await Promise.all([
     generateChatWithFailover({
       messages: [
-        { role: 'system', content: SYSTEM },
+        { role: 'system', content: WEBSITE_AI_SYSTEM_PROMPT },
         { role: 'user', content: prompt },
       ],
       jsonMode: true,
@@ -53,7 +100,7 @@ export async function enhanceWebsiteWithAi(
   const photoQuery =
     typeof parsed?.photoQuery === 'string' && parsed.photoQuery.trim()
       ? parsed.photoQuery.trim()
-      : `${dna.category} minimalist editorial`;
+      : `${segmentProfile.label} ${dna.category} editorial photography`;
   const stockPhoto = nanoBananaHero ? null : await fetchEditorialPhoto(photoQuery);
 
   const mapItems = (raw: unknown) =>
@@ -117,11 +164,21 @@ export async function enhanceWebsiteWithAi(
     return b;
   });
 
+  const resolvedHero =
+    nanoBananaHero ?? stockPhoto?.url ?? site.heroImageUrl ?? segmentProfile.curatedPhotoUrl;
+
   return {
     ...site,
-    heroImageUrl: nanoBananaHero ?? stockPhoto?.url ?? site.heroImageUrl,
-    heroImageCredit: nanoBananaHero ? 'Nano Banana · Google AI Studio' : (stockPhoto?.credit ?? site.heroImageCredit),
+    segment: segmentProfile.id,
+    segmentLabel: segmentProfile.label,
+    location: extras?.location?.trim() || site.location,
+    heroImageUrl: resolvedHero,
+    heroImageAlt: `${dna.name} — ${segmentProfile.curatedPhotoAlt}`,
+    heroImageCredit: nanoBananaHero
+      ? 'Nano Banana · Google AI Studio'
+      : (stockPhoto?.credit ?? site.heroImageCredit ?? `Curadoria ${segmentProfile.label} · CLauthor`),
     aboutImageUrl: nanoBananaAbout ?? site.aboutImageUrl,
+    aboutImageAlt: `Bastidores e atendimento da ${dna.name} (${segmentProfile.label})`,
     blocks,
     version: site.version + 1,
     updatedAt: new Date().toISOString(),

@@ -37,6 +37,7 @@ import { AdminDashboardCockpit } from "@/components/admin/admin-dashboard-cockpi
 import { AdminProductionPanel } from "@/components/admin/admin-production-panel";
 import { AdminClientsPanel } from "@/components/admin/admin-clients-panel";
 import { AdminAlbumsPanel } from "@/components/admin/admin-albums-panel";
+import { AdminBrandingStudioPanel } from "@/components/admin/admin-branding-studio-panel";
 import { AdminReferenceLibraryPanel } from "@/components/admin/admin-reference-library-panel";
 import { ConnectorHubPanel } from "@/components/connectors/connector-hub-panel";
 import { AdminPaymentsAlertsPanel } from "@/components/admin/admin-payments-alerts-panel";
@@ -157,6 +158,10 @@ const TAB_TITLES: Record<AdminTabKey, { title: string; subtitle: string }> = {
   albums: {
     title: "Álbuns & Estúdio",
     subtitle: "Crie álbuns (Pets, Natal e temas), suba imagens com prompts prontos e publique no site e no chat",
+  },
+  branding_studio: {
+    title: "Admin Branding Studio",
+    subtitle: "Suba artes visuais, referências, vídeos, logos, templates de sites e HTML organizados por segmento",
   },
   references: {
     title: "Biblioteca de Referências & Grades",
@@ -947,6 +952,15 @@ function AdminContent() {
         <div className="admin-pane">
           <div className="admin-scroll-area">
             <AdminAlbumsPanel />
+          </div>
+        </div>
+      )}
+
+      {/* ── 4b2. Admin Branding Studio (Artes Visuais, Referências, Vídeos, Logos, Sites & HTML) ── */}
+      {view === "branding_studio" && (
+        <div className="admin-pane">
+          <div className="admin-scroll-area">
+            <AdminBrandingStudioPanel />
           </div>
         </div>
       )}

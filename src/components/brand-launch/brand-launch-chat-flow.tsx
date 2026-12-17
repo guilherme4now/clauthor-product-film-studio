@@ -89,6 +89,8 @@ import {
 } from './inpi-status-modal';
 import { GraphicMaterials3DShowcase, LogoReferencesShowcase } from './graphic-materials-3d-showcase';
 import type { GraphicMaterialShowcaseItem } from '@/lib/brand-launch/graphic-materials-showcase';
+import { TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE } from '@/lib/branding/branding-entitlements';
+import { useBrandingEntitlement } from './branding-entitlement-bar';
 
 type RunData = {
   run: BrandRun;
@@ -184,6 +186,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const editSiteChat = useServerFn(editWebsiteChatFn);
   const publishSite = useServerFn(publishWebsiteFn);
   const analyzeConflicts = useServerFn(analyzeBrandConflictsFn);
+  const {
+    entitlement: brandingEntitlement,
+    setEntitlement: setBrandingEntitlement,
+    requestAuthorizedDownload: requestChatAuthorizedDownload,
+  } = useBrandingEntitlement();
 
   const [inpiModalTarget, setInpiModalTarget] = useState<{ nameId: string; name: string } | null>(null);
   const [inpiModalLoading, setInpiModalLoading] = useState(false);
@@ -1303,11 +1310,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       <button
                         type="button"
                         onClick={() =>
-                          downloadFile(
-                            data.visualIdentity!.logos.primary.svg,
-                            `${data.brandDna!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-logo.svg`,
-                            'image/svg+xml;charset=utf-8',
-                          )
+                          void requestChatAuthorizedDownload({
+                            projectId: data.run.projectId,
+                            assetType: 'logo_svg',
+                            assetId: 'primary',
+                            filename: `${data.brandDna!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-logo.svg`,
+                            onAuthorized: () =>
+                              downloadFile(
+                                data.visualIdentity!.logos.primary.svg,
+                                `${data.brandDna!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-logo.svg`,
+                                'image/svg+xml;charset=utf-8',
+                              ),
+                          }).then((res) => {
+                            if (!res.allowed) setNotice(res.message || TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
+                          })
                         }
                         className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-white ring-1 ring-white/[0.1] transition hover:bg-white/[0.12] active:scale-[0.98]"
                       >
@@ -1389,6 +1405,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       projectId={data.run.projectId}
                       brandDna={data.brandDna}
                       visualIdentity={data.visualIdentity}
+                      entitlement={brandingEntitlement}
+                      onEntitlementUpdated={setBrandingEntitlement}
+                      onRequestAuthorizedDownload={requestChatAuthorizedDownload}
                       onIdentityUpdated={(nextIdentity) =>
                         setData((prev) => (prev ? { ...prev, visualIdentity: nextIdentity } : prev))
                       }
@@ -1437,11 +1456,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             <button
                               type="button"
                               onClick={() =>
-                                downloadFile(
-                                  logo.svg,
-                                  `${data.brandDna!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${logo.key}.svg`,
-                                  'image/svg+xml;charset=utf-8',
-                                )
+                                void requestChatAuthorizedDownload({
+                                  projectId: data.run.projectId,
+                                  assetType: 'logo_svg',
+                                  assetId: logo.key,
+                                  filename: `${data.brandDna!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${logo.key}.svg`,
+                                  onAuthorized: () =>
+                                    downloadFile(
+                                      logo.svg,
+                                      `${data.brandDna!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${logo.key}.svg`,
+                                      'image/svg+xml;charset=utf-8',
+                                    ),
+                                }).then((res) => {
+                                  if (!res.allowed) setNotice(res.message || TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
+                                })
                               }
                               className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1 text-[10.5px] text-white/80 hover:bg-white/15"
                             >
@@ -2429,14 +2457,23 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         <button
                           type="button"
                           onClick={() => {
-                            downloadBrandKitZip({
-                              brandName: data.brandDna?.name || approved?.name || 'marca',
-                              brandDna: data.brandDna,
-                              visualIdentity: data.visualIdentity,
-                              mockups: data.mockups,
-                              website: data.website,
+                            void requestChatAuthorizedDownload({
+                              projectId: data.run.projectId,
+                              assetType: 'brand_kit_zip',
+                              filename: `${(data.brandDna?.name || approved?.name || 'marca').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-kit.zip`,
+                              onAuthorized: () => {
+                                downloadBrandKitZip({
+                                  brandName: data.brandDna?.name || approved?.name || 'marca',
+                                  brandDna: data.brandDna,
+                                  visualIdentity: data.visualIdentity,
+                                  mockups: data.mockups,
+                                  website: data.website,
+                                });
+                                setNotice('Kit Completo (.zip) baixado com logos SVG, mockups, manual e site HTML5.');
+                              },
+                            }).then((res) => {
+                              if (!res.allowed) setNotice(res.message || TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
                             });
-                            setNotice('Kit Completo (.zip) baixado com logos SVG, mockups, manual e site HTML5.');
                           }}
                           className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-white ring-1 ring-white/[0.1] transition hover:bg-white/[0.13] active:scale-[0.98]"
                         >
@@ -2448,11 +2485,19 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         <button
                           type="button"
                           onClick={() =>
-                            downloadFile(
-                              exportWebsiteHtml(data.website!, data.visualIdentity, data.mockups),
-                              `${data.website!.subdomain}.html`,
-                              'text/html;charset=utf-8',
-                            )
+                            void requestChatAuthorizedDownload({
+                              projectId: data.run.projectId,
+                              assetType: 'website_html',
+                              filename: `${data.website!.subdomain}.html`,
+                              onAuthorized: () =>
+                                downloadFile(
+                                  exportWebsiteHtml(data.website!, data.visualIdentity, data.mockups),
+                                  `${data.website!.subdomain}.html`,
+                                  'text/html;charset=utf-8',
+                                ),
+                            }).then((res) => {
+                              if (!res.allowed) setNotice(res.message || TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE);
+                            })
                           }
                           className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-white/75 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
                         >

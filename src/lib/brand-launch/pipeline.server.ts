@@ -453,7 +453,7 @@ export async function generateWebsiteForRun(
   repo: BrandRepository,
   userId: string,
   runId: string,
-  opts: { theme?: WebsiteTheme } = {},
+  opts: { theme?: WebsiteTheme; extras?: import('./website').WebsiteGenerationExtras } = {},
 ): Promise<WebsiteProject> {
   const run = await repo.getRun(userId, runId);
   if (!run) throw new Error('Projeto não encontrado.');
@@ -472,6 +472,14 @@ export async function generateWebsiteForRun(
       prevVersion: prev?.version ?? 0,
       subdomain: prev?.subdomain,
       customDomain: prev?.customDomain,
+      extras: {
+        segment: opts.extras?.segment || dna.segment || run.brief.segment || dna.category,
+        location: opts.extras?.location || run.brief.region,
+        services: opts.extras?.services,
+        referenceSummary: opts.extras?.referenceSummary,
+        desiredStructure: opts.extras?.desiredStructure,
+        availableImages: opts.extras?.availableImages,
+      },
     });
     const saved = await repo.saveWebsite(userId, run.projectId, site);
     if (!saved) throw new Error('Não foi possível salvar o site.');
