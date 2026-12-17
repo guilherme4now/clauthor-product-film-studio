@@ -768,7 +768,7 @@ export const verifyCustomDomainDnsFn = createServerFn({ method: 'POST' })
       const records = (json.Answer ?? [])
         .map((a) => String(a.data ?? '').replace(/\.$/, '').toLowerCase())
         .filter(Boolean);
-      const verified = records.some((r) => r === target || r.endsWith('.clauthor.site'));
+      const verified = records.some((r) => r === target);
       return {
         domain: clean,
         verified,
@@ -1297,7 +1297,7 @@ export const generateBrandDigitalArtFn = createServerFn({ method: 'POST' })
     const result = await generateBrandArtWithNanoBanana(dna, {
       format: data.format,
       instruction: data.instruction,
-      activeLogoUrl: identity?.aiLogoShowcaseUrl,
+      activeLogoUrl: identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl,
       userId: context.userId,
     });
     if (!result.url) {
@@ -1335,6 +1335,7 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
     const dna = await repo.getBrandDna(context.userId, data.projectId);
+    if (!dna) throw new Error('Projeto de marca não encontrado.');
     const { persistBrandAssetImage } = await import('./asset-storage.server');
     const cdnUrl = await persistBrandAssetImage(data.dataUrl, {
       brandName: dna?.name || 'marca',

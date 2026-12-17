@@ -225,6 +225,18 @@ export async function searchReferencesServer(
   return { items, totalAccessible };
 }
 
+/** Resolve explicit reference IDs using the same viewer permissions as search. */
+export async function resolveReferenceAssetsServer(viewer: ReferenceViewerContext, ids: string[]): Promise<BrandReferenceAsset[]> {
+  const store = await readStore();
+  const assets = mergeWithSeedReferences(store.assets);
+  return ids.flatMap((id) => {
+    const asset = assets.find((item) => item.id === id);
+    if (!asset || !canAccessReferenceAsset(asset, viewer) || asset.usageStatus !== 'active') return [];
+    if (asset.clientUserId === viewer.userId && asset.projectId && asset.projectId !== viewer.projectId) return [];
+    return [asset];
+  });
+}
+
 export async function upsertPlatformReferenceServer(
   adminUserId: string,
   input: {

@@ -25,7 +25,8 @@ import {
 import { recordGenerationServer } from './generation-history.server';
 import type { GenerationRecord } from './generation-history';
 import type { BrandReferenceAsset, ReferenceAssetType } from './reference-library';
-import { saveGeneratedResultAssetServer, searchReferencesServer } from './reference-library.server';
+import { saveGeneratedResultAssetServer, searchReferencesServer, resolveReferenceAssetsServer } from './reference-library.server';
+import { loadAdminArtReferences, loadCuratedArtReferences } from './brand-art-references.server';
 
 const CACHE_STORE_PATH = 'system/branding-cache/store.json';
 
@@ -148,16 +149,29 @@ export async function executeRetrievalFirstImageGenerationServer(
   const effectiveReferenceIds =
     input.referenceIds && input.referenceIds.length > 0 ? input.referenceIds : inputReferenceIds;
 
+  const isSocialArtwork = input.outputType === 'social_post';
+  const explicitAssets = isSocialArtwork && input.referenceIds?.length
+    ? await resolveReferenceAssetsServer({ userId: input.userId, isAdmin: false, projectId: input.projectId }, input.referenceIds)
+    : retrievedReferences.filter((asset) => inputReferenceIds.includes(asset.id));
+  const [curatedImages, adminImages] = isSocialArtwork
+    ? await Promise.all([loadCuratedArtReferences(explicitAssets.filter((asset) => asset.visibility === 'platform_reference' || (asset.clientUserId === input.userId && asset.projectId === input.projectId && asset.visibility === 'client_private'))), loadAdminArtReferences(input.segment)])
+    : [[], []];
+  const styleImages = [...adminImages, ...curatedImages].slice(0, 4);
+  const generationReferenceIds = isSocialArtwork ? styleImages.map((image) => image.id) : effectiveReferenceIds;
+  const generationPrompt = isSocialArtwork && styleImages.length
+    ? input.brief + '\nThe appended style references are for composition and lighting only. Never copy their brand, prices, text or colors; the customer Brand DNA and official logo take precedence.'
+    : input.brief;
+
   // 2. Build strict tenant-scoped deterministic cache key
   const dnaFingerprint = buildBrandDnaFingerprint(input.brandDna);
   const { cacheKey, normalizedBriefHash, paramsHash } = buildGenerationCacheKey({
     ownerScope: `client:${input.userId}`,
-    brief: input.brief,
+    brief: generationPrompt,
     brandDnaFingerprint: dnaFingerprint,
-    referenceIds: effectiveReferenceIds,
+    referenceIds: generationReferenceIds,
     provider: provider.id,
     model,
-    params: input.params,
+    params: isSocialArtwork ? { ...input.params, projectId: input.projectId, referencePipeline: 2 } : input.params,
     format: input.format,
     outputType: input.outputType,
   });
@@ -196,8 +210,8 @@ export async function executeRetrievalFirstImageGenerationServer(
         cacheState: 'cached',
         brandDnaVersion: dnaSnapshot.version,
         brandDnaSnapshot: dnaSnapshot,
-        referenceIds: effectiveReferenceIds,
-        finalPrompt: input.brief,
+        referenceIds: generationReferenceIds,
+        finalPrompt: generationPrompt,
         model: hit.model,
         provider: hit.provider,
         params: input.params,
@@ -229,7 +243,7 @@ export async function executeRetrievalFirstImageGenerationServer(
     }
 
     // 4. Compatible reusable prior result from the SAME client & project (never cross-client private!)
-    if (input.allowAssetReuse !== false) {
+    if (input.allowAssetReuse !== false && !isSocialArtwork) {
       const reusable = retrievedReferences.find(
         (asset) =>
           asset.clientUserId === input.userId &&
@@ -249,7 +263,7 @@ export async function executeRetrievalFirstImageGenerationServer(
           cacheState: 'reused',
           brandDnaVersion: dnaSnapshot.version,
           brandDnaSnapshot: dnaSnapshot,
-          referenceIds: effectiveReferenceIds,
+          referenceIds: generationReferenceIds,
           finalPrompt: input.brief,
           model: reusable.model ?? model,
           provider: reusable.provider ?? provider.id,
@@ -283,9 +297,9 @@ export async function executeRetrievalFirstImageGenerationServer(
 
   // 5. No cache/reusable hit -> invoke decoupled ImageProvider
   const genRes = await provider.generate({
-    prompt: input.brief,
+    prompt: generationPrompt,
     aspectRatio: input.format,
-    referenceImageDataUrls: input.referenceImageDataUrls,
+    referenceImageDataUrls: [...(input.referenceImageDataUrls ?? []), ...styleImages.map((image) => image.dataUrl)],
     model: input.modelOverride,
     outputKind:
       input.outputType === 'logo_exploration' || input.outputType === 'logo_refinement'
@@ -306,7 +320,7 @@ export async function executeRetrievalFirstImageGenerationServer(
       cacheState: 'failed',
       brandDnaVersion: dnaSnapshot.version,
       brandDnaSnapshot: dnaSnapshot,
-      referenceIds: effectiveReferenceIds,
+      referenceIds: generationReferenceIds,
       finalPrompt: input.brief,
       model,
       provider: provider.id,
@@ -343,7 +357,7 @@ export async function executeRetrievalFirstImageGenerationServer(
     segment: input.segment,
     style: input.style || 'editorial',
     format: input.format,
-    promptUsed: input.brief,
+    promptUsed: generationPrompt,
     provider: genRes.providerId,
     model: genRes.model,
     imageDataUrl: genRes.imageDataUrl,
@@ -367,7 +381,7 @@ export async function executeRetrievalFirstImageGenerationServer(
     model: genRes.model,
     normalizedBriefHash,
     brandDnaVersion: dnaSnapshot.version,
-    referenceIds: effectiveReferenceIds,
+    referenceIds: generationReferenceIds,
     paramsHash,
     resultAssetId: savedAsset.id,
     imageUrl: finalImageUrl,
@@ -392,7 +406,7 @@ export async function executeRetrievalFirstImageGenerationServer(
     cacheState: 'new_generation',
     brandDnaVersion: dnaSnapshot.version,
     brandDnaSnapshot: dnaSnapshot,
-    referenceIds: effectiveReferenceIds,
+    referenceIds: generationReferenceIds,
     finalPrompt: input.brief,
     model: genRes.model,
     provider: genRes.providerId,

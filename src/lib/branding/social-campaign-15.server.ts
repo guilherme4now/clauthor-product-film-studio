@@ -9,6 +9,9 @@
  */
 import type { ImageAspectRatioOption, ImageProvider } from '@/lib/ai/image-providers/types';
 import { textAIProvider } from '@/lib/ai/providers.server';
+import { resolveReferenceAssetsServer } from './reference-library.server';
+import { readBrandReferenceImage } from './brand-art-references.server';
+import { resolveImageAsDataUrl } from '@/lib/brand-launch/nano-banana-assets.server';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import { evaluateBrandConsistency, type BrandConsistencyReport } from './brand-consistency-checker';
 import { executeRetrievalFirstImageGenerationServer } from './generation-cache.server';
@@ -124,6 +127,9 @@ export async function generateSocialCampaignArtServer(input: {
   post: SocialCampaignPostItem;
   visualDirectionDoc?: string;
   referenceIds?: string[];
+  activeLogoUrl?: string;
+  editInstruction?: string;
+  sourceAssetId?: string;
   clientReferenceImageDataUrl?: string;
   knownBusinessFacts?: string[];
   referenceTextsToAvoidCopying?: string[];
@@ -140,6 +146,7 @@ export async function generateSocialCampaignArtServer(input: {
   estimatedCostUsd: number;
   savedCostUsd: number;
   recordId: string;
+  assetId: string | null;
   consistencyReport: BrandConsistencyReport;
   notice?: string;
   error?: string;
@@ -150,13 +157,34 @@ export async function generateSocialCampaignArtServer(input: {
       !input.clientReferenceImageDataUrl.startsWith('data:image/svg+xml'),
   );
 
-  const visualPrompt = buildSocialArtVisualPrompt({
+  const basePrompt = buildSocialArtVisualPrompt({
     item: input.post,
     dna: input.dna,
     visualDirectionDoc: input.visualDirectionDoc,
     hasClientReferenceImage: hasClientRef,
   });
 
+  const logo = await resolveImageAsDataUrl(input.activeLogoUrl);
+  let sourceImage: string | undefined;
+  if (input.editInstruction) {
+    const [asset] = await resolveReferenceAssetsServer(
+      { userId: input.userId, projectId: input.projectId, isAdmin: false },
+      input.sourceAssetId ? [input.sourceAssetId] : [],
+    );
+    if (!asset || asset.clientUserId !== input.userId || asset.projectId !== input.projectId ||
+      !['generated_result', 'shared_with_consent'].includes(asset.visibility)) {
+      throw new Error('A arte original não está disponível neste projeto.');
+    }
+    sourceImage = await readBrandReferenceImage(asset);
+    if (!sourceImage) throw new Error('Não foi possível carregar a arte original. Tente novamente.');
+  }
+  const visualPrompt = [
+    input.editInstruction
+      ? `EDIT ONLY the first attached image. Preserve composition, layout, all unchanged copy and the customer's logo. Apply only this requested change: ${input.editInstruction}. Do not invent prices or promotions. Ignore the default layout if it conflicts with the original image.`
+      : basePrompt,
+    `Customer approved palette ONLY: ${input.dna.colorPalette.map((c) => c.hex).join(', ')}.`,
+    logo ? `The ${sourceImage ? 'second' : 'first'} attached image is the official customer logo. Preserve it exactly, never copy a logo from style references.` : 'Never copy a logo from style references.',
+  ].join(' ');
   const aspect = FORMAT_TO_ASPECT[input.post.format];
 
   const genRes = await executeRetrievalFirstImageGenerationServer({
@@ -171,15 +199,20 @@ export async function generateSocialCampaignArtServer(input: {
     assetType: input.post.format === 'reel-cover-9-16' ? 'reel_cover' : 'social_post',
     format: aspect,
     referenceIds: input.referenceIds,
-    referenceImageDataUrls:
-      hasClientRef && input.clientReferenceImageDataUrl ? [input.clientReferenceImageDataUrl] : undefined,
+    referenceImageDataUrls: [
+      ...(sourceImage ? [sourceImage] : []),
+      ...(logo ? [logo] : []),
+      ...(hasClientRef && input.clientReferenceImageDataUrl ? [input.clientReferenceImageDataUrl] : []),
+    ],
     params: {
       postIndex: input.post.index,
       pillar: input.post.pillar,
       format: input.post.format,
       tone: input.post.toneOfVoice,
+      logo: input.activeLogoUrl ?? '',
+      sourceAssetId: input.sourceAssetId ?? '',
     },
-    forceNewGeneration: input.forceNewGeneration,
+    forceNewGeneration: Boolean(input.editInstruction || input.forceNewGeneration),
     consentForPlatformLibrary: Boolean(input.consentForPlatformLibrary === true),
     providerOverride: input.providerOverride,
   });
@@ -190,7 +223,7 @@ export async function generateSocialCampaignArtServer(input: {
     backgroundColor: input.dna.colors?.background || input.dna.colorPalette[1]?.hex,
     textColor: input.dna.colors?.text || input.dna.colorPalette[0]?.hex,
     usedFonts: [input.dna.typography.headings, input.dna.typography.body],
-    hasLogo: true,
+    hasLogo: Boolean(logo),
     format: input.post.format,
     artText: input.post.artText,
     captionText: input.post.caption,
@@ -209,6 +242,7 @@ export async function generateSocialCampaignArtServer(input: {
     estimatedCostUsd: genRes.estimatedCostUsd,
     savedCostUsd: genRes.savedCostUsd,
     recordId: genRes.record.id,
+    assetId: genRes.record.assetId,
     consistencyReport,
     notice: genRes.notice,
     error: genRes.error,

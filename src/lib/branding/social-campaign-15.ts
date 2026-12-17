@@ -92,6 +92,7 @@ export type SocialCampaignPostItem = {
   approvalStatus: AssetApprovalStatus;
   feedback?: string;
   imageUrl?: string | null;
+  generatedAssetId?: string | null;
   provider?: string | null;
   model?: string | null;
   estimatedCostUsd: number;

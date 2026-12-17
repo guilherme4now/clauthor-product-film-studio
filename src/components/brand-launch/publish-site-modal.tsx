@@ -221,7 +221,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
                   <input
                     id="pub-custom"
                     value={customDomain}
-                    onChange={(e) => setCustomDomain(e.target.value)}
+                    onChange={(e) => { setCustomDomain(e.target.value); setDnsStatus(null); }}
                     placeholder="www.suamarca.com.br"
                     className="min-w-0 flex-1 rounded-xl bg-black/40 px-3 py-2 font-mono text-xs text-white ring-1 ring-white/[0.1] placeholder:text-white/30 focus:outline-none"
                   />

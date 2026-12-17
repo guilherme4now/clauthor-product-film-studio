@@ -73,7 +73,7 @@ export type BrandCanvasEditorProps = {
   initialBackgroundUrl?: string;
   previousImageUrl?: string;
   initialBackgroundColor?: string;
-  aspectRatio?: '16:9' | '1:1' | '9:16' | '3:2';
+  aspectRatio?: '16:9' | '1:1' | '9:16' | '3:2' | '4:5';
   variationCount?: number;
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   onSaved?: (newUrl: string) => void;
@@ -86,6 +86,7 @@ const CANVAS_DIMENSIONS: Record<NonNullable<BrandCanvasEditorProps['aspectRatio'
   '16:9': { w: 1280, h: 720 },
   '3:2': { w: 1200, h: 800 },
   '1:1': { w: 1080, h: 1080 },
+  '4:5': { w: 1080, h: 1350 },
   '9:16': { w: 1080, h: 1920 },
 };
 
