@@ -720,7 +720,7 @@ function ProjectView({
       )}
       {tab === 'social15' &&
         (data.brandDna && data.project ? (
-          <SocialCampaign15Studio projectId={data.project.id} dna={data.brandDna} />
+          <SocialCampaign15Studio key={data.project.id} projectId={data.project.id} dna={data.brandDna} brandLogoUrl={data.visualIdentity?.logoProposals?.find((logo) => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl} />
         ) : (
           <div className={`${card} p-6 text-center text-sm text-white/65`}>
             Gere o <strong>DNA da marca</strong> primeiro para montar a matriz editável de 15 artes, legendas e

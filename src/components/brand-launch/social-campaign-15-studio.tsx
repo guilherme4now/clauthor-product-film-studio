@@ -62,6 +62,7 @@ type CampaignChannelPreset = 'all' | 'feed' | 'story' | 'reels' | 'carrossel';
 type ArtVersionRecord = {
   version: number;
   imageUrl: string;
+  assetId?: string | null;
   at: string;
 };
 
@@ -87,9 +88,11 @@ function readSavedReferenceSummary(projectId: string): string {
 export function SocialCampaign15Studio({
   projectId,
   dna,
+  brandLogoUrl,
 }: {
   projectId: string;
   dna: BrandDNA;
+  brandLogoUrl?: string;
 }) {
   const fetchCollections = useServerFn(listReferenceCollectionsFn);
   const runGenerateArt = useServerFn(generateSocialCampaignArtFn);
@@ -133,6 +136,7 @@ export function SocialCampaign15Studio({
     buildEditable15SocialMatrix({ dna, toneOfVoice: 'premium', includeHashtags: true }),
   );
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [editCommands, setEditCommands] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -221,7 +225,7 @@ export function SocialCampaign15Studio({
           backgroundColor: dna.colors?.background || dna.colorPalette[1]?.hex,
           textColor: dna.colors?.text || dna.colorPalette[0]?.hex,
           usedFonts: [dna.typography.headings, dna.typography.body],
-          hasLogo: true,
+          hasLogo: Boolean(brandLogoUrl),
           format: merged.format,
           artText: merged.artText,
           captionText: merged.caption,
@@ -261,8 +265,10 @@ export function SocialCampaign15Studio({
   const handleGenerateOne = async (
     item: SocialCampaignPostItem,
     isRegeneration = false,
+    editInstruction?: string,
   ): Promise<string | null> => {
-    if (inFlightIds.current.has(item.id)) return null;
+    if (inFlightIds.current.size > 0) return null;
+    if (editInstruction && !item.generatedAssetId) { setError('Esta versão não tem uma imagem original disponível para edição por IA. Use o Canvas.'); return null; }
 
     const currentVarCount = getItemVariationCount(item.id);
     if (isRegeneration && currentVarCount >= MAX_IMAGE_VARIATIONS) {
@@ -280,6 +286,8 @@ export function SocialCampaign15Studio({
           projectId,
           visualDirectionDoc: effectiveVisualDirection,
           referenceIds: selectedCollection?.assetIds.slice(0, 10),
+          editInstruction,
+          sourceAssetId: editInstruction ? item.generatedAssetId ?? undefined : undefined,
           knownBusinessFacts: businessFactsRaw
             .split('\n')
             .map((s) => s.trim())
@@ -320,10 +328,10 @@ export function SocialCampaign15Studio({
 
       // Preserve version history so user can compare before/after
       setVersionHistory((prev) => {
-        const list = prev[item.id] ?? (item.imageUrl ? [{ version: 0, imageUrl: item.imageUrl, at: new Date().toISOString() }] : []);
+        const list = prev[item.id] ?? (item.imageUrl ? [{ version: 0, imageUrl: item.imageUrl, assetId: item.generatedAssetId, at: new Date().toISOString() }] : []);
         return {
           ...prev,
-          [item.id]: [...list, { version: list.length, imageUrl: res.imageUrl!, at: new Date().toISOString() }],
+          [item.id]: [...list, { version: list.length, imageUrl: res.imageUrl!, assetId: res.assetId, at: new Date().toISOString() }],
         };
       });
 
@@ -336,6 +344,8 @@ export function SocialCampaign15Studio({
 
       updateItem(item.id, {
         imageUrl: res.imageUrl,
+        generatedAssetId: res.assetId,
+        approvalStatus: 'pending',
         generationStatus: res.cacheState,
         provider: res.providerId,
         model: res.model,
@@ -344,6 +354,7 @@ export function SocialCampaign15Studio({
         brandAdherenceScore: res.consistencyReport.score,
         consistencyReport: res.consistencyReport,
       });
+      if (editInstruction) setEditCommands((prev) => ({ ...prev, [item.id]: '' }));
       setNotice(`Arte #${item.index} atualizada individualmente sem alterar as demais artes.`);
       return res.imageUrl;
     } catch (e) {
@@ -788,7 +799,7 @@ export function SocialCampaign15Studio({
                       <button
                         type="button"
                         onClick={() => {
-                          updateItem(item.id, { imageUrl: prevVersion.imageUrl });
+                          updateItem(item.id, { imageUrl: prevVersion.imageUrl, generatedAssetId: prevVersion.assetId });
                           setComparingId(null);
                         }}
                         className="w-full rounded-lg border border-white/15 bg-white/10 py-1 text-[10.5px] font-semibold text-white hover:bg-white/20"
@@ -839,13 +850,32 @@ export function SocialCampaign15Studio({
                   </p>
                 </div>
 
+                {item.imageUrl && item.generatedAssetId && (
+                  <form className="space-y-2 rounded-xl border border-white/10 bg-black/25 p-2.5" onSubmit={(event) => {
+                    event.preventDefault();
+                    const command = (editCommands[item.id] || '').trim();
+                    if (command.length >= 3 && !limitReached && !busyId) void handleGenerateOne(item, true, command);
+                  }}>
+                    <label className="block text-xs font-semibold text-white" htmlFor={`art-edit-${item.id}`}>Editar esta arte com IA</label>
+                    <textarea id={`art-edit-${item.id}`} rows={2} maxLength={600}
+                      value={editCommands[item.id] || ''}
+                      onChange={(event) => setEditCommands((prev) => ({ ...prev, [item.id]: event.target.value }))}
+                      placeholder="Ex.: altere o preço para R$ 29,90 e mantenha o restante"
+                      className="w-full rounded-lg border border-white/10 bg-black/30 p-2 text-xs text-white" />
+                    <button type="submit" className={btnPrimary} disabled={Boolean(busyId) || limitReached || (editCommands[item.id] || '').trim().length < 3}>
+                      {busyId === item.id ? 'Processando esta arte…' : 'Aplicar alteração (1 crédito)'}
+                    </button>
+                    <p className="text-[10px] text-white/55">Para alterações de texto em camadas, use o Canvas sem gerar outra imagem.</p>
+                  </form>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex flex-wrap gap-1.5">
                     {!item.imageUrl ? (
                       <button
                         type="button"
                         className={btnPrimary}
-                        disabled={busyId === item.id}
+                        disabled={Boolean(busyId)}
                         onClick={() => void handleGenerateOne(item, false)}
                       >
                         {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
@@ -856,7 +886,7 @@ export function SocialCampaign15Studio({
                         type="button"
                         data-testid={`btn-regenerate-art-${item.id}`}
                         className={btnPrimary}
-                        disabled={busyId === item.id || limitReached}
+                        disabled={Boolean(busyId) || limitReached}
                         onClick={() => void handleGenerateOne(item, true)}
                       >
                         {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
@@ -937,6 +967,7 @@ export function SocialCampaign15Studio({
           brandSlogan={activeCanvasItem.artText}
           initialCta={activeCanvasItem.cta}
           brandPalette={dna.colorPalette.map((c) => c.hex)}
+          brandLogoUrl={brandLogoUrl}
           initialBackgroundUrl={activeCanvasItem.imageUrl ?? undefined}
           previousImageUrl={
             (versionHistory[activeCanvasItem.id]?.length ?? 0) >= 2
@@ -946,7 +977,7 @@ export function SocialCampaign15Studio({
           aspectRatio={
             activeCanvasItem.format === 'story-9-16' || activeCanvasItem.format === 'reel-cover-9-16'
               ? '9:16'
-              : '1:1'
+              : activeCanvasItem.format === 'feed-4-5' ? '4:5' : '1:1'
           }
           variationCount={getItemVariationCount(activeCanvasItem.id)}
           approvalStatus={
@@ -955,7 +986,7 @@ export function SocialCampaign15Studio({
               : activeCanvasItem.approvalStatus
           }
           onSaved={(newUrl) => {
-            updateItem(activeCanvasItem.id, { imageUrl: newUrl });
+            updateItem(activeCanvasItem.id, { imageUrl: newUrl, generatedAssetId: null });
             setNotice(`Arte #${activeCanvasItem.index} salva no projeto pelo Canvas.`);
           }}
           onDuplicateArt={() => handleDuplicateItem(activeCanvasItem)}

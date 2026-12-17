@@ -23,7 +23,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function resolveImageAsDataUrl(urlOrData: string | undefined): Promise<string | undefined> {
+export async function resolveImageAsDataUrl(urlOrData: string | undefined): Promise<string | undefined> {
   if (!urlOrData) return undefined;
   const trimmed = urlOrData.trim();
   if (trimmed.startsWith('data:image/svg+xml')) return undefined;
@@ -639,7 +639,11 @@ export async function generateBrandArtWithNanoBanana(
     userId?: string;
   },
 ): Promise<NanoBananaRenderResult> {
-  const logoRefData = await resolveImageAsDataUrl(opts.activeLogoUrl);
+  const { loadAdminArtReferences } = await import('@/lib/branding/brand-art-references.server');
+  const [logoRefData, styleReferences] = await Promise.all([
+    resolveImageAsDataUrl(opts.activeLogoUrl),
+    loadAdminArtReferences(dna.segment || dna.category),
+  ]);
   const aspect: ImageAspectRatio =
     opts.format === 'stories' ? '9:16' : opts.format === 'ad_banner' ? '16:9' : '1:1';
   const formatDesc =
@@ -652,7 +656,8 @@ export async function generateBrandArtWithNanoBanana(
   const prompt = [
     `Award-winning ${formatDesc} for the brand "${dna.name}" (${dna.category}).`,
     `Art direction request: "${opts.instruction.trim()}".`,
-    `Brand palette: ${paletteText(dna)}. Visual direction: ${dna.visualDirection || dna.category}.`,
+    `Use ONLY the approved brand palette: ${paletteText(dna)}. Visual direction: ${dna.visualDirection || dna.category}.`,
+    'Any style references are inspiration only; replace their logos, colors, prices and text with the customer brand and supplied facts. Never invent prices or promotions.',
     `Photography style: ${dna.photographyStyle || dna.category}.`,
     logoRefData
       ? `Incorporate the EXACT official logo of "${dna.name}" from the attached reference naturally and cleanly.`
@@ -665,12 +670,8 @@ export async function generateBrandArtWithNanoBanana(
     aspectRatio: aspect,
     feature: `Arte Digital (${opts.format}) · ${dna.name}`,
     userId: opts.userId,
-    ...(logoRefData
-      ? {
-          referenceImageDataUrls: [logoRefData],
-          referenceImageLabels: [`Official brand logo of "${dna.name}" to keep visual identity consistent`],
-        }
-      : {}),
+    referenceImageDataUrls: [...(logoRefData ? [logoRefData] : []), ...styleReferences.map((ref) => ref.dataUrl)],
+    referenceImageLabels: [...(logoRefData ? [`Official brand logo of "${dna.name}"`] : []), ...styleReferences.map(() => 'Admin style reference — composition only, never copy its palette or logo')],
   });
 
   if (!res.ok) {

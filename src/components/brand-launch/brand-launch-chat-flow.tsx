@@ -226,6 +226,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [artFormat, setArtFormat] = useState<'instagram_post' | 'stories' | 'ad_banner'>('instagram_post');
   const [artPrompt, setArtPrompt] = useState('');
   const [artBusy, setArtBusy] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [regenMockupId, setRegenMockupId] = useState<string | null>(null);
   const [applyingBoardId, setApplyingBoardId] = useState<BrandMockupBoardId | null>(null);
   const [boardBatchProgress, setBoardBatchProgress] = useState<{ done: number; total: number } | null>(null);
@@ -242,6 +243,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
   const [input, setInput] = useState('');
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
+  const generationActive = Boolean(busyLabel || artBusy);
+  useEffect(() => {
+    if (!generationActive) { setElapsedSeconds(0); return; }
+    const started = Date.now();
+    setElapsedSeconds(0);
+    const timer = window.setInterval(() => setElapsedSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [generationActive]);
   const [checkingDomainId, setCheckingDomainId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -308,12 +317,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const buildAllAssetsForRun = useCallback(
     async (targetRunId: string, nameLabel: string) => {
       const warnings: string[] = [];
-      setBusyLabel(`Criando Brand DNA de ${nameLabel}…`);
+      setBusyLabel(`Etapa 1/4 · Criando Brand DNA de ${nameLabel}…`);
       await genDna({ data: { id: targetRunId } });
       await refreshRun(targetRunId);
 
       try {
-        setBusyLabel(`Criando 3 propostas de logo + 6 vetores SVG para ${nameLabel}…`);
+        setBusyLabel(`Etapa 2/4 · Criando propostas de logo e vetores para ${nameLabel}…`);
         await genIdentity({ data: { id: targetRunId } });
         await refreshRun(targetRunId);
       } catch (e) {
@@ -321,7 +330,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       }
 
       try {
-        setBusyLabel(`Gerando 8 mockups fotorrealistas de ${nameLabel}…`);
+        setBusyLabel(`Etapa 3/4 · Gerando mockups de ${nameLabel}…`);
         await genMockups({ data: { id: targetRunId } });
         await refreshRun(targetRunId);
       } catch (e) {
@@ -329,7 +338,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       }
 
       try {
-        setBusyLabel(`Montando o site de agência de ${nameLabel}…`);
+        setBusyLabel(`Etapa 4/4 · Montando o site de ${nameLabel}…`);
         await genWebsite({ data: { id: targetRunId } });
         await refreshRun(targetRunId);
       } catch (e) {
@@ -465,6 +474,13 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         return;
       }
 
+      if (studioCategory === 'artes' && hasApprovedBrand) {
+        setArtPrompt(text.slice(0, 600));
+        setInput('');
+        setNotice('Pedido colocado no campo de geração da arte. Para alterar uma arte existente, use o Canvas ou a edição individual da campanha de 15 artes.');
+        return;
+      }
+
       // If the brand's website is already generated (and user is not asking for new names), chat edits the website live!
       if (data.website) {
         await handleSiteChatEdit(text);
@@ -499,7 +515,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         setBusyLabel(null);
       }
     },
-    [busyLabel, data, error, handleSiteChatEdit, refreshRun, regenNames, runId, startFromPrompt],
+    [busyLabel, data, error, handleSiteChatEdit, refreshRun, regenNames, runId, startFromPrompt, studioCategory],
   );
 
   useEffect(() => {
@@ -2010,7 +2026,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             key={`${art.createdAt}-${i}`}
                             className="overflow-hidden rounded-[18px] bg-black/35 ring-1 ring-white/[0.08]"
                           >
-                            <img src={art.url} alt={art.instruction} className="aspect-square w-full object-cover" />
+                            <img src={art.url} alt={art.instruction} className="aspect-square w-full bg-black/30 object-contain" />
                             <div className="space-y-2 p-3">
                               <span className="inline-block rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] text-white/75">
                                 {art.engine}
@@ -2028,6 +2044,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                                       brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
                                       brandLogoUrl: data.visualIdentity?.aiLogoShowcaseUrl,
                                       initialBackgroundUrl: art.url,
+                                       onSaved: (newUrl) => setDigitalArts((prev) => prev.map((entry) => entry.createdAt === art.createdAt ? { ...entry, url: newUrl } : entry)),
                                       aspectRatio: art.format === 'stories' ? '9:16' : art.format === 'ad_banner' ? '16:9' : '1:1',
                                     })
                                   }
@@ -2662,7 +2679,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold text-white">{floatingStatus}</p>
                 <p className="mt-0.5 text-[11px] text-white/60">
-                  Aguarde alguns instantes — atualizando automaticamente na tela…
+                  {generationActive ? `Tempo decorrido: ${Math.floor(elapsedSeconds / 60)}m ${elapsedSeconds % 60}s · a duração varia conforme a geração.` : 'Aguarde — atualizando automaticamente na tela…'}
                 </p>
               </div>
             </div>

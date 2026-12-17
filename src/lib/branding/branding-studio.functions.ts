@@ -27,6 +27,8 @@ export const runLogoExplorationPhaseAFn = createServerFn({ method: 'POST' })
         forbiddenElements: z.array(z.string().max(60)).max(10).optional(),
         referenceDirectionSummary: z.string().max(1200).optional(),
         referenceIds: z.array(z.string().max(80)).max(12).optional(),
+        editInstruction: z.string().trim().min(3).max(600).optional(),
+        sourceAssetId: z.string().max(80).optional(),
         forceNewGeneration: z.boolean().optional(),
         requestId: z.string().max(80).optional(),
       })
@@ -232,7 +234,9 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Gere o Brand DNA antes de gerar artes sociais.');
 
-    const isVariation = Boolean(data.isVariation ?? data.forceNewGeneration);
+    const identity = await repo.getVisualIdentity(context.userId, data.projectId);
+    const activeLogoUrl = identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl;
+    const isVariation = Boolean(data.editInstruction || (data.isVariation ?? data.forceNewGeneration));
     const reserve = await reserveBrandingGenerationServer({
       userId: context.userId,
       projectId: data.projectId,
@@ -271,6 +275,9 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
         post: fullPost,
         visualDirectionDoc: data.visualDirectionDoc,
         referenceIds: data.referenceIds,
+        activeLogoUrl,
+        editInstruction: data.editInstruction,
+        sourceAssetId: data.sourceAssetId,
         clientReferenceImageDataUrl: data.clientReferenceImageDataUrl,
         knownBusinessFacts: data.knownBusinessFacts,
         forceNewGeneration: data.forceNewGeneration,
