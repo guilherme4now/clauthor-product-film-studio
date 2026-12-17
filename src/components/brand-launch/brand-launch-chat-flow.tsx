@@ -776,10 +776,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
               <BrandMarkIcon size={22} />
             </span>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
-              Da ideia à primeira venda no Pix em 5 minutos.
+              Da ideia à sua marca pronta para lançar.
             </h1>
             <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
-              Naming inteligente, Brand DNA versionado, Logo em 2 Fases, 15 Artes + Verificador de Consistência, Mockups e Site — tudo conectado.
+              Conte sobre seu negócio, escolha a identidade, crie as artes, monte o site e receba sua marca.
             </p>
 
             {/* Apple iOS/macOS Segmented Control */}
@@ -1258,7 +1258,23 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                     </div>
                   </div>
 
-                  {/* 6 Organized Creation Center Categories */}
+                  <nav aria-label="Jornada da marca" className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                    {([
+                      { label: 'Negócio', action: () => openWorkspace('dna', 'list'), active: false },
+                      { label: 'Marca', action: () => setStudioCategory('marca'), active: studioCategory === 'marca' || studioCategory === 'identidade' },
+                      { label: 'Artes', action: () => setStudioCategory('artes'), active: ['artes', 'materiais', 'mockups'].includes(studioCategory) },
+                      { label: 'Site', action: () => setStudioCategory('website'), active: studioCategory === 'website' },
+                      { label: 'Entrega', action: () => openWorkspace('brandbook', 'list'), active: false },
+                    ]).map((step, index) => (
+                      <button key={step.label} type="button" aria-current={step.active ? 'step' : undefined} onClick={step.action}
+                        className={`flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs ring-1 transition ${step.active ? 'bg-white/15 text-white ring-white/30' : 'bg-white/[0.03] text-white/65 ring-white/10 hover:bg-white/10'}`}>
+                        <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/10 text-[10px] font-semibold">{index + 1}</span>
+                        {step.label}
+                      </button>
+                    ))}
+                  </nav>
+
+                  {/* Existing tools within each creation stage */}
                   <div className="flex flex-wrap gap-1.5">
                     {(
                       [
@@ -1269,6 +1285,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ['mockups', `Mockups (${BRAND_MOCKUP_BOARDS.length + data.mockups.filter((m) => !m.boardId).length})`],
                         ['website', 'Website & Templates'],
                       ] as const
+                    ).filter(([cat]) => studioCategory === 'website' ? cat === 'website' :
+                      ['marca', 'identidade'].includes(studioCategory) ? ['marca', 'identidade'].includes(cat) : ['materiais', 'artes', 'mockups'].includes(cat)
                     ).map(([cat, label]) => (
                       <button
                         key={cat}
@@ -1286,8 +1304,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   </div>
 
                   {/* Direct 1-click shortcuts to new Branding Platform modules for this active brand */}
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-white/40">Plataforma:</span>
+                  <details className="border-t border-white/[0.06] pt-2">
+                    <summary className="cursor-pointer text-xs text-white/60">Ferramentas avançadas</summary>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {(
                       [
                         ['dna', 'Brand DNA & Versões'],
@@ -1307,7 +1326,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         {label}
                       </button>
                     ))}
-                  </div>
+                    </div>
+                  </details>
                 </div>
 
                 {/* CATEGORY 1: MARCA & LOGOS (Nano Banana 3 proposals, refinement, versions & system sync) */}

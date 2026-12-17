@@ -103,6 +103,7 @@ import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
 import { Button } from '@/components/ui/button';
 import { PanelAlbumTour } from '@/components/studio/panel-album-tour';
 import { albumPrimaryAction, decidePostPaymentStudioAction } from '@/lib/studio/album-primary-action';
+import { initialAlbumSelection, visibleAlbumSelection } from '@/lib/studio/album-visible-selection';
 import {
   createAlbumSessionId,
   formatAlbumProductName,
@@ -1028,52 +1029,70 @@ export function SeasonalStudioPanel({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [refLightboxIdx, filteredScenes.length]);
 
-  const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
-  const userEditedSelectionRef = useRef(false);
+  const [rawSelectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
+  // 'Todos' is a browse view: a batch still uses a single compatible subject category.
+  const selectableScenes = useMemo(() => activeAlbum?.id === NATAL_ALBUM_ID && natalFilter === 'all'
+    ? filteredScenes.filter((scene) => areStudioCategoriesCompatible(subject, scene.subjectType))
+    : filteredScenes, [activeAlbum?.id, natalFilter, filteredScenes, subject]);
+  const visibleSceneIds = useMemo(() => selectableScenes.map((scene) => scene.id), [selectableScenes]);
+  const selectedSceneIds = useMemo(() => visibleAlbumSelection(rawSelectedSceneIds, visibleSceneIds), [rawSelectedSceneIds, visibleSceneIds]);
+  const selectionScope = `${activeAlbum?.id ?? ''}:${natalFilter}:${petFilter}`;
   const lastSelectionScopeRef = useRef<string>('');
   const prevResultsCountRef = useRef(0);
 
   useEffect(() => {
-    const scenesSig = filteredScenes.map((s) => s.id).join(',');
-    const scopeKey = `${activeAlbum?.id ?? ''}:${natalFilter}:${petFilter}:${scenesSig}`;
-    const albumChanged = !lastSelectionScopeRef.current.startsWith(`${activeAlbum?.id ?? ''}:`);
-    if (albumChanged) {
-      userEditedSelectionRef.current = false;
-    }
-    if (!userEditedSelectionRef.current && lastSelectionScopeRef.current !== scopeKey) {
-      lastSelectionScopeRef.current = scopeKey;
-      // Honor persistent shared selection from /estudio gallery or /space chat
-      const shared = loadSharedAlbumSelection();
-      const validIds = new Set(filteredScenes.map((s) => s.id));
-      const preselected = shared.selectedSceneIds
-        .filter((id) => validIds.has(id))
-        .slice(0, 15);
+    const scopeKey = `${selectionScope}:${visibleSceneIds.join(',')}`;
+    if (lastSelectionScopeRef.current === scopeKey) return;
+    lastSelectionScopeRef.current = scopeKey;
+    const shared = loadSharedAlbumSelection();
+    const sameAlbum = shared.albumId === activeAlbum?.id;
+    const explicitlyCleared = sameAlbum && shared.selectionCleared === true && shared.selectionScope === selectionScope;
+    setSelectedSceneIds(initialAlbumSelection({
+      savedIds: shared.selectedSceneIds,
+      visibleIds: visibleSceneIds,
+      defaultIds: selectUniqueBestScenes(selectableScenes, 15).map((scene) => scene.id),
+      explicitlyCleared,
+    }));
+  }, [activeAlbum?.id, selectionScope, visibleSceneIds, selectableScenes]);
 
-      if (preselected.length > 0) {
-        userEditedSelectionRef.current = true;
-      }
-
-      setSelectedSceneIds(
-        preselected.length > 0
-          ? preselected
-          : selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id),
-      );
-    }
-  }, [activeAlbum?.id, natalFilter, petFilter, filteredScenes]);
-
-  // Keep studio selection live-synced when modified from Chat or another tab
   useEffect(() => {
     return subscribeSharedAlbumSelection((state) => {
-      if (!activeAlbum) return;
-      if (state.selectedSceneIds.length === 0) return;
-      const validIds = new Set(albumScenes.map((s) => s.id));
-      const matching = state.selectedSceneIds.filter((id) => validIds.has(id)).slice(0, 15);
-      if (matching.length > 0) {
-        userEditedSelectionRef.current = true;
-        setSelectedSceneIds(matching);
+      if (!activeAlbum || state.albumId !== activeAlbum.id) return;
+      if (state.selectionCleared && state.selectionScope === selectionScope) {
+        setSelectedSceneIds([]);
+        return;
       }
+      const matching = visibleAlbumSelection(state.selectedSceneIds, visibleSceneIds);
+      if (matching.length > 0) setSelectedSceneIds(matching);
     });
-  }, [activeAlbum, albumScenes]);
+  }, [activeAlbum, visibleSceneIds, selectionScope]);
+
+  const updateSelectedScenes = (ids: string[]) => {
+    if (generatingScene || packProgress || validatingPhoto) return;
+    const nextIds = visibleAlbumSelection(ids, visibleSceneIds);
+    setSelectedSceneIds(nextIds);
+    setErrorMsg('');
+    saveSharedAlbumSelection({
+      albumId: activeAlbum?.id ?? null,
+      selectedSceneIds: nextIds,
+      selectedScenes: nextIds.flatMap((id) => {
+        const scene = filteredScenes.find((item) => item.id === id);
+        return scene ? [{ id: scene.id, albumId: scene.albumId, title: scene.title, src: scene.src, storagePath: scene.storagePath, subjectType: scene.subjectType }] : [];
+      }),
+      selectionCleared: nextIds.length === 0,
+      selectionScope,
+    });
+  };
+
+  const changeNatalFilter = (next: typeof natalFilter) => {
+    if (next === natalFilter) return;
+    if (next !== 'all') {
+      clearPhotoIfIncompatible(next);
+      setSubject(next);
+    }
+    setNatalFilter(next);
+    showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+  };
 
   // Smoothly scroll to generated results on mobile/desktop as soon as the first art arrives
   useEffect(() => {
@@ -1156,7 +1175,6 @@ export function SeasonalStudioPanel({
       if (babyAlbum) {
         setSelectedAlbumId(babyAlbum.id);
       }
-      userEditedSelectionRef.current = false;
       setNatalFilter('bebe');
       setSubject('bebe');
       if (/\b(menino|garoto|boy)\b/.test(text)) {
@@ -1183,7 +1201,6 @@ export function SeasonalStudioPanel({
       if (womanAlbum) {
         setSelectedAlbumId(womanAlbum.id);
       }
-      userEditedSelectionRef.current = false;
       setNatalFilter('mulher');
       setSubject('mulher');
       showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
@@ -1205,7 +1222,6 @@ export function SeasonalStudioPanel({
       if (manAlbum) {
         setSelectedAlbumId(manAlbum.id);
       }
-      userEditedSelectionRef.current = false;
       setNatalFilter('homem');
       setSubject('homem');
       showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
@@ -1227,7 +1243,6 @@ export function SeasonalStudioPanel({
       if (famAlbum) {
         setSelectedAlbumId(famAlbum.id);
       }
-      userEditedSelectionRef.current = false;
       setNatalFilter('familia');
       setSubject('familia');
       showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
@@ -1245,7 +1260,6 @@ export function SeasonalStudioPanel({
       const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
       if (natalAlbum) {
         setSelectedAlbumId(natalAlbum.id);
-        userEditedSelectionRef.current = false;
         setNatalFilter('produto');
         setSubject(natalAlbum.subjectType);
         showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
@@ -1286,11 +1300,9 @@ export function SeasonalStudioPanel({
       return;
     }
     if (/disparar|gerar tod|pacote completo/.test(text)) {
+      if (!selectedSceneIds.length) { onCommandReply?.('Escolha pelo menos um cenário no álbum antes de gerar.'); return; }
       if (uploadedBase64) {
-        void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
-        onCommandReply?.(
-          `Disparei os ${selectedSceneIds.length || albumScenes.length} prompts de "${activeAlbum?.title ?? 'Estúdio'}" em ${activeFormatSpec.label}!`,
-        );
+        handleTriggerFullPack();
       } else {
         pendingActionRef.current = { type: 'pack' };
         fileInputRef.current?.click();
@@ -1591,7 +1603,6 @@ export function SeasonalStudioPanel({
     setDeliverAllFormats(false);
     setBabyGender('auto');
     clearSharedAlbumSelection();
-    userEditedSelectionRef.current = false;
     lastSelectionScopeRef.current = '';
     setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
 
@@ -1972,6 +1983,7 @@ export function SeasonalStudioPanel({
 
   const runBatchPack = async (base64: string, mime: string, previewUrl: string, afterConfirmedPayment = false) => {
     if (batchInFlightRef.current) return;
+    if (!selectedSceneIds.length) { setErrorMsg('Escolha pelo menos um cenário antes de gerar o álbum.'); return; }
     const paidCreditsAvailable =
       Boolean(studioCredits?.isAdmin) ||
       (typeof studioCredits?.photosRemaining === 'number' && studioCredits.photosRemaining > 0);
@@ -1988,15 +2000,20 @@ export function SeasonalStudioPanel({
       onOpenAlbumOffer?.();
       return;
     }
-    const sceneById = new Map(albumScenes.map((s) => [s.id, s]));
+    const sceneById = new Map(filteredScenes.map((s) => [s.id, s]));
     const pickedScenes = selectedSceneIds
       .map((id) => sceneById.get(id))
       .filter((s): s is SceneCard => Boolean(s));
-    const finalQueue = selectUniqueBestScenes(
-      pickedScenes.length > 0 ? pickedScenes : filteredScenes,
-      15,
-    );
-    if (finalQueue.length === 0) return;
+    if (pickedScenes.some((scene) => !areStudioCategoriesCompatible(subject, scene.subjectType))) {
+      setErrorMsg('Escolha cenários da mesma categoria da sua foto antes de gerar.');
+      return;
+    }
+    const finalQueue = selectUniqueBestScenes(pickedScenes, 15);
+    if (finalQueue.length === 0) {
+      setErrorMsg('Escolha pelo menos um cenário antes de gerar o álbum.');
+      scenesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
 
     batchInFlightRef.current = true;
     const batchSessionId =
@@ -2151,9 +2168,13 @@ export function SeasonalStudioPanel({
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
       }
 
-      if (batchFailures.length > 0) {
-        setFailedScenes(batchFailures);
+      if (abortPackRef.current && !stoppedAtFreePreview) {
+        const attempted = new Set([...batchArtworks.map((art) => art.scene.id), ...batchFailures.map((failure) => failure.scene.id)]);
+        for (const scene of finalQueue) {
+          if (!attempted.has(scene.id)) batchFailures.push({ scene, error: 'Cena não iniciada. Continue individualmente quando quiser.' });
+        }
       }
+      if (batchFailures.length > 0) setFailedScenes(batchFailures);
 
       if (succeededCount > 0) {
         const finalStatus: UserAlbumStatus = stoppedAtFreePreview
@@ -2183,9 +2204,9 @@ export function SeasonalStudioPanel({
           );
         } else {
           onCommandReply?.(
-            `### Álbum pronto em ${batchSpec.label}\n${succeededCount} de ${finalQueue.length} fotos reveladas no palco acima e salvas em **Meus Álbuns**.\n1. Arraste o comparador **Antes / Depois** para conferir os detalhes.\n2. Clique em **Baixar todas (.ZIP)** para salvar todas juntas.\n3. Clique em **+ Novo Álbum** quando quiser criar outro produto.`,
+            `### ${finalStatus === 'partial' ? 'Álbum parcialmente concluído' : 'Álbum pronto'} em ${batchSpec.label}\n${succeededCount} de ${finalQueue.length} fotos reveladas no palco acima e salvas em **Meus Álbuns**.\n1. Arraste o comparador **Antes / Depois** para conferir os detalhes.\n2. Clique em **Baixar todas (.ZIP)** para salvar todas juntas.\n3. Clique em **+ Novo Álbum** quando quiser criar outro produto.`,
           );
-          if (typeof window !== 'undefined') {
+          if (finalStatus === 'completed' && typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('clauthor:album-ready-retention'));
           }
         }
@@ -2725,6 +2746,7 @@ export function SeasonalStudioPanel({
   };
 
   const handleTriggerFullPack = () => {
+    if (!selectedSceneIds.length) { setErrorMsg('Escolha pelo menos um cenário antes de continuar.'); return; }
     const action = albumPrimaryAction({
       hasPhoto: Boolean(uploadedBase64),
       hasPreview: generatedResults.some((art) => art.watermarked),
@@ -2866,7 +2888,7 @@ export function SeasonalStudioPanel({
   useEffect(() => {
     const state = expressAutoGenRef.current;
     if (!state.ready || state.fired) return;
-    if (!uploadedBase64 || filteredScenes.length === 0 || isBusy) return;
+    if (!uploadedBase64 || selectedSceneIds.length === 0 || isBusy) return;
     const targetAlbumExists = Boolean(
       state.targetAlbumId && albums.some((a) => a.id === state.targetAlbumId),
     );
@@ -2892,39 +2914,21 @@ export function SeasonalStudioPanel({
     window.setTimeout(() => {
       void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
     }, 180);
-  }, [uploadedBase64, uploadedMime, uploadedPreview, filteredScenes.length, natalFilter, activeAlbum?.id, albums, isBusy]);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, selectedSceneIds.length, natalFilter, activeAlbum?.id, albums, isBusy]);
 
   const toggleSceneInPack = (sceneId: string) => {
-    userEditedSelectionRef.current = true;
-    setSelectedSceneIds((prev) => {
-      let nextIds: string[];
-      if (prev.includes(sceneId)) {
-        nextIds = prev.filter((id) => id !== sceneId);
-      } else if (prev.length >= 15) {
-        setErrorMsg('Você já selecionou 15 criativos (máximo por lote). Desmarque um para trocar.');
-        return prev;
-      } else {
-        setErrorMsg('');
-        nextIds = [...prev, sceneId];
-      }
-      const nextScenes = nextIds
-        .map((id) => albumScenes.find((s) => s.id === id))
-        .filter((s): s is SceneCard => Boolean(s))
-        .map((s) => ({
-          id: s.id,
-          albumId: s.albumId,
-          title: s.title,
-          src: s.src,
-          storagePath: s.storagePath,
-          subjectType: s.subjectType,
-        }));
-      saveSharedAlbumSelection({
-        albumId: activeAlbum?.id ?? nextScenes[0]?.albumId ?? null,
-        selectedSceneIds: nextIds,
-        selectedScenes: nextScenes,
-      });
-      return nextIds;
-    });
+    if (isBusy || validatingPhoto) return;
+    if (!visibleSceneIds.includes(sceneId)) {
+      setErrorMsg('Para selecionar esta cena, escolha primeiro a categoria correspondente.');
+      return;
+    }
+    if (selectedSceneIds.includes(sceneId)) {
+      updateSelectedScenes(selectedSceneIds.filter((id) => id !== sceneId));
+    } else if (selectedSceneIds.length >= 15) {
+      setErrorMsg('Você já selecionou 15 criativos (máximo por lote). Desmarque um para trocar.');
+    } else {
+      updateSelectedScenes([...selectedSceneIds, sceneId]);
+    }
   };
 
   const hasWatermarkedResults = generatedResults.some((art) => art.watermarked);
@@ -3098,7 +3102,7 @@ export function SeasonalStudioPanel({
     }
   };
 
-  const selectedPackCount = selectedSceneIds.length || Math.min(filteredScenes.length, 15);
+  const selectedPackCount = selectedSceneIds.length;
   const isPetMode = subject === 'pet';
   const darkroomDoneCount = darkroomSlots.filter((s) => s.status === 'done').length;
   const darkroomTotal = darkroomSlots.length;
@@ -3133,7 +3137,14 @@ export function SeasonalStudioPanel({
           cta: 'Ir para envio da foto',
           action: () => guideTo('upload', true),
         }
-      : generatedResults.length === 0
+      : selectedPackCount === 0 && generatedResults.length === 0
+        ? {
+            step: 'Próximo passo · Escolher cenários',
+            text: 'Nenhum cenário selecionado. Marque suas fotos favoritas ou use Selecionar Top 15.',
+            cta: 'Escolher cenários',
+            action: () => scenesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+          }
+        : generatedResults.length === 0
         ? {
             step: 'Tudo pronto · Gerar álbum',
             text: `Foto carregada! Clique no botão destacado para revelar ${selectedPackCount} cenas em ${activeFormatSpec.label}.`,
@@ -3703,12 +3714,15 @@ export function SeasonalStudioPanel({
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  disabled={isBusy || validatingPhoto}
                   className={`seas-album-pill ${active ? 'is-active' : ''}`}
                   onClick={() => {
+                    if (active) return;
                     userSelectedAlbumRef.current = true;
                     clearPhotoIfIncompatible(album.subjectType);
                     setSelectedAlbumId(album.id);
                     setSubject(album.subjectType);
+                    if (album.id === NATAL_ALBUM_ID && album.subjectType !== 'pet') setNatalFilter(album.subjectType);
                     setPetFilter('all');
                     setSelectedSceneIds([]);
                   }}
@@ -3747,19 +3761,17 @@ export function SeasonalStudioPanel({
                     type="button"
                     className="seas-selection-chip"
                     onClick={() => {
-                      userEditedSelectionRef.current = true;
-                      setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
+                      updateSelectedScenes(selectUniqueBestScenes(selectableScenes, 15).map((s) => s.id));
                     }}
                   >
-                    Top {Math.min(15, filteredScenes.length)}
+                    Top {Math.min(15, selectableScenes.length)}
                   </button>
                   {selectedSceneIds.length > 0 && (
                     <button
                       type="button"
                       className="seas-selection-chip"
                       onClick={() => {
-                        userEditedSelectionRef.current = true;
-                        setSelectedSceneIds([]);
+                        updateSelectedScenes([]);
                       }}
                     >
                       Limpar
@@ -3789,16 +3801,10 @@ export function SeasonalStudioPanel({
                         type="button"
                         role="tab"
                         aria-selected={natalFilter === f.id}
+                        disabled={isBusy || validatingPhoto}
                         className={`seas-filter-chip ${natalFilter === f.id ? 'is-active' : ''}`}
                         onClick={() => {
-                          setNatalFilter(f.id);
-                          if (f.id !== 'all') {
-                            clearPhotoIfIncompatible(f.id);
-                            setSubject(f.id);
-                            userEditedSelectionRef.current = false;
-                            setSelectedSceneIds([]);
-                          }
-                          showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+                          changeNatalFilter(f.id);
                         }}
                       >
                         {f.label}
@@ -3880,6 +3886,7 @@ export function SeasonalStudioPanel({
                         type="button"
                         role="tab"
                         aria-selected={petFilter === f.id}
+                        disabled={isBusy || validatingPhoto}
                         className={`seas-filter-chip ${petFilter === f.id ? 'is-active' : ''}`}
                         onClick={() => {
                           setPetFilter(f.id);
@@ -3974,13 +3981,14 @@ export function SeasonalStudioPanel({
               <div className="seas-showcase-next-bar">
                 <span className="seas-showcase-next-hint">
                   <ArrowDown size={14} className="seas-bounce-arrow" aria-hidden="true" />
-                  {uploadedBase64
+                  {!selectedPackCount ? 'Escolha pelo menos um cenário para continuar.' : uploadedBase64
                     ? 'Sua foto já está carregada — pronto para gerar os cenários escolhidos!'
                     : 'Próximo passo: envie 1 foto do seu produto, pet ou rosto para transformar os cenários escolhidos.'}
                 </span>
                 <button
                   type="button"
                   className="ds-btn ds-btn-primary ds-btn-sm"
+                  disabled={isBusy || validatingPhoto || selectedPackCount === 0}
                   onClick={() => {
                     if (uploadedBase64) {
                       handleTriggerFullPack();
@@ -3989,7 +3997,7 @@ export function SeasonalStudioPanel({
                     }
                   }}
                 >
-                  {uploadedBase64
+                  {!selectedPackCount ? 'Escolha os cenários' : uploadedBase64
                     ? `Gerar ${selectedPackCount} fotos escolhidas`
                     : `Confirmar ${selectedPackCount} fotos e enviar minha foto`}
                   <ArrowDown size={13} />
@@ -4150,6 +4158,7 @@ export function SeasonalStudioPanel({
                       key={opt.id}
                       type="button"
                       className={`seas-subject-btn ${active ? 'is-active' : ''}`}
+                      disabled={isBusy || validatingPhoto}
                       onClick={() => {
                         clearPhotoIfIncompatible(opt.id);
                         setSubject(opt.id);
@@ -4356,19 +4365,19 @@ export function SeasonalStudioPanel({
                       abortPackRef.current = true;
                     }}
                   >
-                    <SquareStop size={13} /> Pausar lote
+                    <SquareStop size={13} /> Parar novas fotos
                   </button>
                 ) : (
                   <button
                     key="generate-pack-btn"
                     type="button"
                     className="ds-btn ds-btn-primary ds-btn-sm seas-pack-cta"
-                    disabled={isBusy || validatingPhoto || albumScenes.length === 0}
+                    disabled={isBusy || validatingPhoto || selectedPackCount === 0}
                     onClick={handleTriggerFullPack}
                     data-testid="generate-album-cta"
                   >
                     <IconFrame size={13} />
-                    {albumPrimaryAction({
+                    {!selectedPackCount ? 'Escolha os cenários' : albumPrimaryAction({
                       hasPhoto: Boolean(uploadedBase64),
                       hasPreview: hasWatermarkedResults,
                       photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
@@ -4422,7 +4431,7 @@ export function SeasonalStudioPanel({
                       abortPackRef.current = true;
                     }}
                   >
-                    <SquareStop size={13} /> Pausar
+                    <SquareStop size={13} /> Parar novas fotos
                   </button>
                 )}
               </div>
@@ -4512,10 +4521,10 @@ export function SeasonalStudioPanel({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
                 <div>
                   <strong style={{ fontSize: 13, display: 'block' }}>
-                    {failedScenes.length} imagem(ns) não puderam ser concluídas — créditos devolvidos automaticamente
+                    {failedScenes.length} cena(s) pendente(s) ou com falha
                   </strong>
                   <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
-                    Você pode tentar novamente cada imagem abaixo sem perder o restante do álbum.
+                    Você pode continuar ou tentar novamente cada cena abaixo sem perder as fotos já prontas.
                   </span>
                 </div>
               </div>
@@ -5964,6 +5973,7 @@ export function SeasonalStudioPanel({
                       type="button"
                       role="tab"
                       aria-selected={petFilter === f.id}
+                        disabled={isBusy || validatingPhoto}
                       className={`seas-filter-chip ${petFilter === f.id ? 'is-active' : ''}`}
                       onClick={() => setPetFilter(f.id)}
                     >
@@ -6008,13 +6018,10 @@ export function SeasonalStudioPanel({
                       type="button"
                       role="tab"
                       aria-selected={natalFilter === f.id}
+                        disabled={isBusy || validatingPhoto}
                       className={`seas-filter-chip ${natalFilter === f.id ? 'is-active' : ''}`}
                       onClick={() => {
-                        setNatalFilter(f.id);
-                        if (f.id !== 'all') {
-                          clearPhotoIfIncompatible(f.id);
-                          setSubject(f.id);
-                        }
+                        changeNatalFilter(f.id);
                       }}
                     >
                       {f.label}
@@ -6036,19 +6043,17 @@ export function SeasonalStudioPanel({
                   type="button"
                   className="seas-selection-chip"
                   onClick={() => {
-                    userEditedSelectionRef.current = true;
-                    setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id));
+                    updateSelectedScenes(selectUniqueBestScenes(selectableScenes, 15).map((s) => s.id));
                   }}
                 >
-                  Selecionar Top {Math.min(15, filteredScenes.length)}
+                  Selecionar Top {Math.min(15, selectableScenes.length)}
                 </button>
                 {selectedSceneIds.length > 0 && (
                   <button
                     type="button"
                     className="seas-selection-chip"
                     onClick={() => {
-                      userEditedSelectionRef.current = true;
-                      setSelectedSceneIds([]);
+                      updateSelectedScenes([]);
                     }}
                   >
                     Limpar seleção

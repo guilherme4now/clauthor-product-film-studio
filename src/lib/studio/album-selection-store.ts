@@ -18,6 +18,8 @@ export interface SharedAlbumSelectionState {
   albumId: string | null;
   selectedSceneIds: string[];
   selectedScenes: SelectedAlbumSceneRef[];
+  selectionCleared?: boolean;
+  selectionScope?: string;
   updatedAt: string;
 }
 
@@ -58,6 +60,8 @@ export function loadSharedAlbumSelection(): SharedAlbumSelectionState {
       albumId: typeof parsed.albumId === 'string' && parsed.albumId.trim() ? parsed.albumId : scenes[0]?.albumId ?? null,
       selectedSceneIds: ids,
       selectedScenes: scenes,
+      selectionCleared: parsed.selectionCleared === true && ids.length === 0,
+      selectionScope: typeof parsed.selectionScope === 'string' ? parsed.selectionScope : undefined,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
     };
   } catch {
@@ -94,6 +98,8 @@ export function saveSharedAlbumSelection(
     albumId: input.albumId || dedupScenes[0]?.albumId || null,
     selectedSceneIds: dedupIds,
     selectedScenes: dedupScenes,
+    selectionCleared: input.selectionCleared === true && dedupIds.length === 0,
+    selectionScope: input.selectionScope,
     updatedAt: new Date().toISOString(),
   };
 
@@ -116,7 +122,7 @@ export function saveSharedAlbumSelection(
         albumDraft: {
           ...current.albumDraft,
           albumId: next.albumId!,
-          imageCount: Math.max(1, next.selectedSceneIds.length || 15),
+          imageCount: next.selectionCleared ? 0 : Math.max(1, next.selectedSceneIds.length || 15),
           updatedAt: next.updatedAt,
         },
       }));

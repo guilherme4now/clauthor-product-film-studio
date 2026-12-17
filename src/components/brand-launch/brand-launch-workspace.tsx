@@ -540,6 +540,15 @@ type Data = {
   inpiStatus: InpiDatasetStatus;
 };
 
+// Group the existing tools by journey; no feature is removed and no generation is triggered by navigation.
+const journey: { label: string; tabs: [BrandWorkspaceTab, string][] }[] = [
+  { label: 'Conhecer o negócio', tabs: [['overview', 'Visão geral'], ['dna', 'DNA da marca']] },
+  { label: 'Criar a marca', tabs: [['names', 'Nomes'], ['identity', 'Identidade visual'], ['trademark', 'Análise INPI']] },
+  { label: 'Criar as artes', tabs: [['references', 'Referências'], ['social15', '15 Artes & Social'], ['mockups', 'Mockups']] },
+  { label: 'Criar o site', tabs: [['website', 'Website e domínio']] },
+  { label: 'Entregar a marca', tabs: [['brandbook', 'Manual da marca'], ['history', 'Histórico'], ['connectors', 'Conectores'], ['settings', 'Configurações']] },
+];
+
 function ProjectView({
   runId,
   initialTab = 'overview',
@@ -624,27 +633,25 @@ function ProjectView({
 
       {(active || data.run.status === 'failed') && <Timeline run={data.run} onRetry={() => void start()} retrying={executing.current} />}
 
-      <div role="tablist" aria-label="Seções da marca" className="mb-4 flex gap-1 overflow-x-auto pb-1">
-        {(
-          [
-            ['overview', 'Visão geral'],
-            ['names', 'Nomes'],
-            ['trademark', 'Análise INPI'],
-            ['dna', 'DNA da marca'],
-            ['references', 'Referências'],
-            ['identity', 'Identidade visual'],
-            ['social15', '15 Artes & Social'],
-            ['mockups', 'Mockups'],
-            ['website', 'Site'],
-            ['brandbook', 'Manual da marca'],
-            ['history', 'Histórico'],
-            ['connectors', 'Conectores'],
-            ['settings', 'Configurações'],
-          ] as const
-        ).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}
-            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-white/15 font-semibold' : 'text-white/65 hover:bg-white/10'}`}>
-            {l}
+      <nav aria-label="Jornada da marca" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {journey.map((step, index) => {
+          const current = step.tabs.some(([key]) => key === tab);
+          return (
+            <button key={step.label} type="button" aria-current={current ? 'step' : undefined}
+              onClick={() => setTab(step.tabs[0]![0])}
+              className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${current ? 'border-white/30 bg-white/15 text-white' : 'border-white/10 bg-white/[0.03] text-white/65 hover:bg-white/10'}`}>
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 font-semibold">{index + 1}</span>
+              <span className="font-medium">{step.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <div role="tablist" aria-label="Ferramentas desta etapa" className="mb-4 flex flex-wrap gap-1">
+        {(journey.find((step) => step.tabs.some(([key]) => key === tab))?.tabs ?? journey[0]!.tabs).map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} type="button" onClick={() => setTab(key)}
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === key ? 'bg-white/15 font-semibold' : 'text-white/65 hover:bg-white/10'}`}>
+            {label}
           </button>
         ))}
       </div>
