@@ -10,7 +10,7 @@ import {
 type ResolvedMedia = ReelsMediaRef & { url: string };
 type Drawable = HTMLImageElement | HTMLVideoElement;
 
-export type ReelsExportResult = { blob: Blob; coverBlob: Blob; mimeType: string; extension: string };
+export type ReelsExportResult = { blob: Blob; coverBlob: Blob; mimeType: string; extension: string; width: number; height: number };
 
 function exportDimensions(design: ReelsDesign): { width: number; height: number } {
   const ratio: ReelsAspectRatio = design.aspectRatio ?? '9:16';
@@ -403,7 +403,12 @@ export async function renderReelsExport(
     mediaStream?.getAudioTracks().forEach((track) => stream.addTrack(track));
   }
   const selectedMime = recorderMimeType();
-  const recorder = new MediaRecorder(stream, selectedMime.mimeType ? { mimeType: selectedMime.mimeType, videoBitsPerSecond: 5_000_000 } : undefined);
+  const videoBitsPerSecond = width * height >= 1_900_000 ? 9_000_000 : 5_000_000;
+  const recorder = new MediaRecorder(stream, {
+    ...(selectedMime.mimeType ? { mimeType: selectedMime.mimeType } : {}),
+    videoBitsPerSecond,
+    audioBitsPerSecond: 128_000,
+  });
   const chunks: Blob[] = [];
   recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
   const stopped = new Promise<void>((resolve, reject) => {
@@ -433,5 +438,5 @@ export async function renderReelsExport(
   stream.getTracks().forEach((track) => track.stop());
   onProgress(100);
   const mimeType = recorder.mimeType || selectedMime.mimeType || 'video/webm';
-  return { blob: new Blob(chunks, { type: mimeType }), coverBlob, mimeType, extension: mimeType.includes('mp4') ? 'mp4' : 'webm' };
+  return { blob: new Blob(chunks, { type: mimeType }), coverBlob, mimeType, extension: mimeType.includes('mp4') ? 'mp4' : 'webm', width, height };
 }
