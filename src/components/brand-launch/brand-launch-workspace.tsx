@@ -38,10 +38,12 @@ import {
   deleteBrandProjectFn,
   executeBrandRunFn,
   getBrandRunFn,
+  getBrandRunProgressFn,
   listBrandProjectsFn,
   regenerateNamesFn,
   updateNameOptionFn,
 } from '@/lib/brand-launch/brand-launch.functions';
+import { deriveBrandActivity, INITIAL_BRAND_ACTIVITY, type BrandActivity } from '@/lib/brand-launch/brand-activity';
 import type { BrandDNA, BrandDnaVersionRecord } from '@/lib/brand-launch/brand-dna';
 import type { BrandMockup } from '@/lib/brand-launch/mockups';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
@@ -93,12 +95,14 @@ export type BrandLaunchWorkspaceProps = {
   initialRunId?: string | null;
   initialTab?: BrandWorkspaceTab;
   initialScreen?: 'list' | 'new';
+  onActivityChange?: (activity: BrandActivity) => void;
 };
 
 export function BrandLaunchWorkspace({
   initialRunId = null,
   initialTab = 'overview',
   initialScreen = 'list',
+  onActivityChange,
 }: BrandLaunchWorkspaceProps = {}) {
   const [screen, setScreen] = useState<Screen>(() =>
     initialRunId ? { kind: 'project', runId: initialRunId } : { kind: initialScreen },
@@ -138,6 +142,7 @@ export function BrandLaunchWorkspace({
         <ProjectView
           runId={screen.runId}
           initialTab={pendingTab}
+          onActivityChange={onActivityChange}
           onBack={() => setScreen({ kind: 'list' })}
         />
       )}
@@ -543,18 +548,22 @@ type Data = {
 function ProjectView({
   runId,
   initialTab = 'overview',
+  onActivityChange,
   onBack,
 }: {
   runId: string;
   initialTab?: BrandWorkspaceTab;
+  onActivityChange?: (activity: BrandActivity) => void;
   onBack: () => void;
 }) {
   const get = useServerFn(getBrandRunFn);
+  const getProgress = useServerFn(getBrandRunProgressFn);
   const exec = useServerFn(executeBrandRunFn);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<BrandWorkspaceTab>(initialTab);
   const executing = useRef(false);
+  const [executingNow, setExecutingNow] = useState(false);
 
   useEffect(() => {
     setTab(initialTab);
@@ -571,6 +580,7 @@ function ProjectView({
   const start = useCallback(async () => {
     if (executing.current) return;
     executing.current = true;
+    setExecutingNow(true);
     setError('');
     try {
       await exec({ data: { id: runId } });
@@ -579,6 +589,7 @@ function ProjectView({
     } finally {
       executing.current = false;
       await refresh();
+      setExecutingNow(false);
     }
   }, [exec, refresh, runId]);
 
@@ -595,12 +606,33 @@ function ProjectView({
     }
   }, [status, hasPending, data?.run.steps, start]);
 
-  // Poll the real status while the run is active.
+  // Poll only persisted steps; refresh the full project once the run finishes.
   useEffect(() => {
-    if (status !== 'queued' && status !== 'running') return;
-    const t = setInterval(() => void refresh(), 1500);
-    return () => clearInterval(t);
-  }, [status, refresh]);
+    if (status !== 'queued' && status !== 'running' && !executingNow) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const progress = await getProgress({ data: { id: runId } });
+        if (disposed) return;
+        if (progress.status !== 'queued' && progress.status !== 'running') {
+          await refresh();
+          return;
+        }
+        setData(current => current && current.run.id === progress.id ? {
+          ...current, run: { ...current.run, status: progress.status,
+            steps: current.run.steps.map(step => ({ ...step, ...progress.steps.find(item => item.key === step.key) })) },
+        } : current);
+      } catch { /* status remains the last confirmed snapshot */ }
+      if (!disposed) timer = setTimeout(poll, 2500);
+    };
+    timer = setTimeout(poll, 2500);
+    return () => { disposed = true; clearTimeout(timer); };
+  }, [status, executingNow, runId, getProgress, refresh]);
+  useEffect(() => {
+    onActivityChange?.(deriveBrandActivity(data?.run ?? null, executingNow ? 'pipeline' : null, '', data?.run.brief.brief ?? ''));
+  }, [data?.run, executingNow, onActivityChange]);
+  useEffect(() => () => onActivityChange?.(INITIAL_BRAND_ACTIVITY), [onActivityChange]);
 
   if (!data) {
     return (

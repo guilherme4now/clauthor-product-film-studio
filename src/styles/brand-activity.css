@@ -1,0 +1,25 @@
+.brand-composer-status {
+  display:flex; align-items:center; gap:8px; min-width:0;
+  padding:6px 12px; color:var(--text-2); font-size:12px;
+}
+.brand-composer-status > svg { flex-shrink:0; color:#34d399; }
+.brand-composer-status > span { min-width:0; flex:1; overflow-wrap:anywhere; }
+.brand-composer-status > small { flex-shrink:0; font-variant-numeric:tabular-nums; color:var(--text-3); }
+.is-brand-workspace .aw-agent-state.is-failed { color:#f87171; }
+.is-brand-workspace .aw-agent-state.is-queued, .is-brand-workspace .aw-agent-state.is-skipped { color:var(--text-3); }
+.is-brand-workspace .aw-agent-status-pill.is-failed { color:#fca5a5; }
+@media (max-width:820px) {
+  .ms-home-workspace.is-brand-workspace.is-live-popover > .aw-agents,
+  .ms-home-workspace.is-brand-workspace.is-live-popover.is-sidebar-collapsed > .aw-agents {
+    width:min(320px, 85vw) !important;
+    background:var(--bg) !important;
+    padding:16px 12px max(16px, env(safe-area-inset-bottom)) !important;
+    overflow-y:auto;
+  }
+  .is-brand-workspace .aw-live-pillbar { flex-wrap:wrap; gap:6px !important; }
+  .is-brand-workspace .aw-header-left { flex-wrap:wrap; }
+  .is-brand-workspace .aw-header-right { flex-wrap:wrap; flex:1 1 auto; justify-content:flex-end; }
+  .is-brand-workspace .aw-header-actions { flex-wrap:wrap; }
+  .brand-composer-status { padding:4px 6px; font-size:11px; }
+  .brand-composer-status > small { font-size:10px; }
+}
