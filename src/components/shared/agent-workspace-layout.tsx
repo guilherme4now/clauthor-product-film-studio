@@ -1,7 +1,9 @@
 import '@/styles/workspace.css';
 import { useState, type ReactNode } from 'react';
 import {
+  AlertCircle,
   Check,
+  Minus,
   CheckCircle2,
   LoaderCircle,
   PanelLeftClose,
@@ -15,6 +17,7 @@ import { cn } from '@/lib/utils';
 import workspaceLiveImage from '@/assets/clauthor-agent-mascots.png.asset.json';
 
 export type AgentSceneState = 'idle' | 'working' | 'done';
+export type AgentSceneStatus = 'ready' | 'queued' | 'working' | 'done' | 'failed' | 'skipped';
 
 export type AgentSceneAgent = {
   id: string;
@@ -85,7 +88,9 @@ function MinimalistRoleIcon({ kind, active }: { kind: AnimatedAgentKind; active:
   return <AnimatedAgentGlyph kind={kind} active={active} size={16} />;
 }
 
-function AgentStatusIcon({ status }: { status: 'ready' | 'queued' | 'working' | 'done' }) {
+function AgentStatusIcon({ status }: { status: AgentSceneStatus }) {
+  if (status === 'failed') return <AlertCircle size={12} className="text-red-400" aria-hidden="true" />;
+  if (status === 'skipped') return <Minus size={12} aria-hidden="true" />;
   if (status === 'working') return <LoaderCircle size={12} className="aw-spin" aria-hidden="true" />;
   if (status === 'done') return <Check size={12} aria-hidden="true" />;
   return <span className="aw-status-dot" aria-hidden="true" />;
@@ -95,6 +100,8 @@ export function AgentWorkspaceLayout({
   children,
   state,
   activeStep = 0,
+  agentStatuses,
+  activitySummary,
   request,
   roster = DEFAULT_ROSTER,
   className,
@@ -108,6 +115,8 @@ export function AgentWorkspaceLayout({
   children: ReactNode;
   state: AgentSceneState;
   activeStep?: number;
+  agentStatuses?: Record<string, AgentSceneStatus>;
+  activitySummary?: string;
   request?: string;
   roster?: AgentSceneAgent[];
   className?: string;
@@ -130,7 +139,8 @@ export function AgentWorkspaceLayout({
   const currentAgent = roster[currentIndex] ?? roster[0];
   const stateLabel = state === 'working' ? 'AO VIVO' : state === 'done' ? 'CONCLUÍDO' : 'PRONTO';
 
-  const getStatus = (index: number): 'ready' | 'queued' | 'working' | 'done' => {
+  const getStatus = (index: number): AgentSceneStatus => {
+    if (agentStatuses) { const id = roster[index]?.id; return id ? agentStatuses[id] ?? 'ready' : 'ready'; }
     if (state === 'done') return 'done';
     if (state === 'idle') return 'ready';
     if (index < currentIndex) return 'done';
@@ -139,18 +149,20 @@ export function AgentWorkspaceLayout({
   };
 
   const statusLabel = (status: ReturnType<typeof getStatus>) => {
+    if (status === 'failed') return 'Atenção';
+    if (status === 'skipped') return 'Não solicitado';
     if (status === 'working') return 'Trabalhando';
     if (status === 'done') return 'Concluído';
     if (status === 'queued') return 'Na fila';
     return 'Pronto';
   };
 
-  const availabilityText =
+  const availabilityText = activitySummary ?? (
     state === 'working'
       ? `${currentAgent?.name ?? 'Especialista'} em execução`
       : state === 'done'
         ? `${roster.length} concluídos`
-        : `${roster.length} disponíveis`;
+        : `${roster.length} disponíveis`);
 
   const uniqueDisciplines = Array.from(
     new Set(roster.map((agent) => getAgentMeta(agent).badge)),
@@ -221,9 +233,9 @@ export function AgentWorkspaceLayout({
                 <div className="aw-agent-copy">
                   <div className="aw-agent-kicker-row">
                     <span className={cn('aw-agent-kicker', isLead && 'is-exec')}>{meta.badge}</span>
-                    {(status === 'working' || status === 'done') && (
+                    {(status === 'working' || status === 'done' || (agentStatuses && (status === 'failed' || status === 'queued' || status === 'skipped'))) && (
                       <span className={cn('aw-agent-status-pill', `is-${status}`)}>
-                        {status === 'working' ? 'Ativo' : 'Pronto'}
+                        {status === 'working' ? 'Ativo' : status === 'done' ? 'Concluído' : statusLabel(status)}
                       </span>
                     )}
                   </div>
@@ -303,7 +315,7 @@ export function AgentWorkspaceLayout({
         {liveContent ?? (
           <>
             <div className="aw-live-visual">
-              <img src={workspaceLiveImage.url} alt="Clauthor e seus quatro agentes em vermelho, preto e branco" />
+              <img src={workspaceLiveImage.url} alt="Equipe Clauthor" />
               <div className="aw-live-shade" />
               <div className="aw-live-request">
                 <span>{state === 'idle' ? 'SEU PRÓXIMO DESAFIO' : 'EM PRODUÇÃO'}</span>
@@ -315,8 +327,8 @@ export function AgentWorkspaceLayout({
               <div className="aw-live-current" aria-live="polite">
                 <AgentGlyph color={currentAgent.color ?? 'var(--signal)'} active={state === 'working'} size="sm" />
                 <div>
-                  <span>{state === 'done' ? 'Entrega revisada' : state === 'idle' ? 'Time pronto para começar' : currentAgent.activity}</span>
-                  <strong>{state === 'done' ? 'Tudo pronto para sua aprovação' : state === 'idle' ? 'Você revisa antes da entrega' : `${currentAgent.name} · ${currentAgent.role}`}</strong>
+                  <span>{activitySummary ?? (state === 'done' ? 'Entrega revisada' : state === 'idle' ? 'Time pronto para começar' : currentAgent.activity)}</span>
+                  <strong>{agentStatuses ? (getStatus(currentIndex) === 'working' ? `${currentAgent.name} · ${currentAgent.role}` : 'Status das etapas') : state === 'done' ? 'Tudo pronto para sua aprovação' : state === 'idle' ? 'Você revisa antes da entrega' : `${currentAgent.name} · ${currentAgent.role}`}</strong>
                 </div>
                 {state === 'done' ? <CheckCircle2 size={17} className="aw-live-check" /> : (
                   <span className={cn('aw-wave', state === 'working' && 'is-active')} aria-hidden="true"><i /><i /><i /><i /></span>

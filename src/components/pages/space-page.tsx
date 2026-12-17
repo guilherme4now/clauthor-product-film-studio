@@ -30,6 +30,8 @@ import {
   IconIdentityMark,
   IconPetMark,
 } from '@/components/studio/studio-icons';
+import { BRAND_AGENTS, INITIAL_BRAND_ACTIVITY, type BrandActivity } from '@/lib/brand-launch/brand-activity';
+import '@/styles/brand-activity.css';
 import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
 import { supabase } from '@/lib/supabase';
 import { useAuthGuard } from '@/lib/auth-guard';
@@ -383,6 +385,7 @@ function SpaceContent() {
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
+  const [brandActivity, setBrandActivity] = useState<BrandActivity>(INITIAL_BRAND_ACTIVITY);
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState({ id: 0, text: '' });
   const [crmErpPrompt, setCrmErpPrompt] = useState({ id: 0, text: '' });
   const [activeStudioAlbumId, setActiveStudioAlbumId] = useState<string | null>(
@@ -1565,7 +1568,9 @@ function SpaceContent() {
           ? studioActivity
           : view === 'influencer'
             ? influencerActivity
-            : { state: routing ? 'working' as const : 'idle' as const, activeStep: 0, request: '' };
+            : view === 'brand-launch'
+              ? brandActivity
+              : { state: routing ? 'working' as const : 'idle' as const, activeStep: 0, request: '' };
   const conversationRoster =
     view === 'ad-video'
       ? AD_STUDIO_AGENTS
@@ -1573,7 +1578,9 @@ function SpaceContent() {
         ? REELS_AGENTS.map((agent) => ({ ...agent, color: reelsTeam?.accent ?? '#e53950' }))
         : view === 'studio'
           ? SEASONAL_STUDIO_AGENTS
-          : conversationTeam?.agents.map((agent, index) => ({
+          : view === 'brand-launch'
+            ? BRAND_AGENTS.map(agent => ({ ...agent }))
+            : conversationTeam?.agents.map((agent, index) => ({
               id: `${conversationTeam.id}-${index}`,
               name: agent.name,
               role: agent.role,
@@ -1668,7 +1675,9 @@ function SpaceContent() {
               activeStep={conversationActivity.activeStep}
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
-              className="ms-home-workspace"
+              className={cn("ms-home-workspace", view === "brand-launch" && "is-brand-workspace")}
+              agentStatuses={view === "brand-launch" ? brandActivity.statuses : undefined}
+              activitySummary={view === "brand-launch" ? brandActivity.summary : undefined}
               liveMode="popover"
               teamName={
                 view === 'ad-video'
@@ -1681,7 +1690,7 @@ function SpaceContent() {
                         ? 'Estúdio Editorial IA'
                         : view === 'influencer'
                           ? 'Influencer IA'
-                          : 'ClauThor Geral'
+                          : view === 'brand-launch' ? 'Time de Branding' : 'ClauThor Geral'
               }
               headerLeft={
                 <div className="cts-header-group">
@@ -1980,6 +1989,7 @@ function SpaceContent() {
                         <BrandLaunchWorkspace
                           embedded
                           externalPrompt={brandLaunchPrompt}
+                          onActivityChange={setBrandActivity}
                           onClose={() => setView('home')}
                         />
                       </Suspense>
@@ -2008,6 +2018,13 @@ function SpaceContent() {
 
               {/* Clean, minimalist chat input */}
               <div className="ms-chat-hero" data-tour="composer">
+                {view === "brand-launch" && brandActivity.state === "working" && (
+                  <div className="brand-composer-status" role="status" aria-live="polite">
+                    <LoaderCircle size={14} className="ms-spinner" aria-hidden="true" />
+                    <span>{brandActivity.summary}</span>
+                    {brandActivity.total > 0 && <small>{brandActivity.completed}/{brandActivity.total} etapas</small>}
+                  </div>
+                )}
                 <div
                   className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
                   onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
@@ -2047,7 +2064,7 @@ function SpaceContent() {
                     rows={1}
                     disabled={routing}
                     autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!(view === 'brand-launch' && brandActivity.state === 'working')) routeFreeText(freeText); } }}
                   />
                   <div className="ms-chat-hero-bar">
                     <div className="ms-chat-hero-tools is-minimal">
@@ -2092,7 +2109,7 @@ function SpaceContent() {
                     <button
                       className="ms-chat-hero-send"
                       onClick={() => routeFreeText(freeText)}
-                      disabled={routing || homeUploading || !freeText.trim()}
+                      disabled={routing || homeUploading || !freeText.trim() || (view === 'brand-launch' && brandActivity.state === 'working')}
                       title="Enviar mensagem (Enter)"
                       aria-label="Enviar mensagem"
                     >

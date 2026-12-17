@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
 import {
   ArrowUp,
@@ -25,6 +24,7 @@ import {
   Sparkles,
   Wand2,
 } from 'lucide-react';
+import { BRAND_AGENTS, deriveBrandActivity, INITIAL_BRAND_ACTIVITY, type BrandActivity, type BrandTask, type BrandProgressRun } from '@/lib/brand-launch/brand-activity';
 import { BrandMarkIcon } from './brand-mark-icon';
 import {
   CREATIVE_AVAILABILITY_DISCLAIMER,
@@ -64,6 +64,7 @@ import {
   generateVisualIdentityFn,
   generateWebsiteFn,
   getBrandRunFn,
+  getBrandRunProgressFn,
   launchDirectBrandNameFn,
   listBrandProjectsFn,
   publishWebsiteFn,
@@ -159,6 +160,7 @@ type BrandLaunchChatFlowProps = {
   embedded?: boolean;
   externalPrompt?: { id: number; text: string };
   onClose?: () => void;
+  onActivityChange?: (activity: BrandActivity) => void;
 };
 
 /**
@@ -166,11 +168,12 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose, onActivityChange }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const launchDirect = useServerFn(launchDirectBrandNameFn);
   const execRun = useServerFn(executeBrandRunFn);
   const getRun = useServerFn(getBrandRunFn);
+  const getProgress = useServerFn(getBrandRunProgressFn);
   const listProjects = useServerFn(listBrandProjectsFn);
   const regenNames = useServerFn(regenerateNamesFn);
   const checkDomains = useServerFn(checkNameDomainsFn);
@@ -242,8 +245,28 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [data, setData] = useState<RunData | null>(null);
 
   const [input, setInput] = useState('');
-  const [busyLabel, setBusyLabel] = useState<string | null>(null);
-  const generationActive = Boolean(busyLabel || artBusy);
+  const [busyLabel, setBusyLabelValue] = useState<string | null>(null);
+  const [busyTask, setBusyTask] = useState<BrandTask | null>(null);
+  const [progressRun, setProgressRun] = useState<BrandProgressRun | null>(null);
+  const [pendingBrief, setPendingBrief] = useState('');
+  const setBusyLabel = useCallback((label: string | null, task: BrandTask | null = null) => {
+    setBusyLabelValue(label);
+    setBusyTask(label ? task : null);
+  }, []);
+  const [checkingDomainId, setCheckingDomainId] = useState<string | null>(null);
+  const secondaryTask: BrandTask | null = inpiModalLoading || checkingDomainId
+    ? 'brand-research'
+    : boardBatchProgress || generatingMaterial3DId || applyingBoardId || artBusy || regenMockupId
+      ? 'brand-materials' : siteEditBusy || applyingTemplateId ? 'brand-web' : null;
+  const secondaryLabel = inpiModalLoading ? 'Consultando informações de marca no INPI…'
+    : boardBatchProgress ? 'Aplicando sua marca nas pranchas 3D (' + boardBatchProgress.done + '/' + boardBatchProgress.total + ' concluídas)…'
+    : generatingMaterial3DId || applyingBoardId ? 'Criando material gráfico com sua marca…'
+    : artBusy ? 'Gerando arte digital com sua identidade…'
+    : regenMockupId ? 'Gerando nova versão do mockup…'
+    : siteEditBusy || applyingTemplateId ? 'Aplicando ajustes no site…' : 'Verificando domínios…';
+  const confirmedRun = progressRun && progressRun.id === runId ? progressRun : data && data.run.id === runId ? data.run : null;
+  const hasPersistedWork = Boolean(confirmedRun?.steps.some(step => step.status === 'processing'));
+  const generationActive = Boolean(busyLabel || secondaryTask || hasPersistedWork);
   useEffect(() => {
     if (!generationActive) { setElapsedSeconds(0); return; }
     const started = Date.now();
@@ -251,7 +274,26 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     const timer = window.setInterval(() => setElapsedSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
     return () => window.clearInterval(timer);
   }, [generationActive]);
-  const [checkingDomainId, setCheckingDomainId] = useState<string | null>(null);
+  const brandActivity = useMemo(() => deriveBrandActivity(
+    confirmedRun,
+    busyTask ?? secondaryTask, busyLabel ?? secondaryLabel, pendingBrief || data?.run.brief.brief || '',
+  ), [confirmedRun, data, busyTask, secondaryTask, busyLabel, secondaryLabel, pendingBrief]);
+  useEffect(() => { if (!advancedMode) onActivityChange?.(brandActivity); }, [advancedMode, brandActivity, onActivityChange]);
+  useEffect(() => () => onActivityChange?.(INITIAL_BRAND_ACTIVITY), [onActivityChange]);
+  useEffect(() => {
+    if (!runId || (busyTask !== 'pipeline' && !hasPersistedWork)) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const status = await getProgress({ data: { id: runId } });
+        if (!cancelled) setProgressRun(status);
+      } catch { /* do not report artificial progress on connection errors */ }
+      if (!cancelled) timer = setTimeout(poll, 2500);
+    };
+    void poll();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [busyTask, hasPersistedWork, runId, getProgress]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
@@ -296,6 +338,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     async (id: string) => {
       const res = (await getRun({ data: { id } })) as RunData;
       setData(res);
+      setProgressRun(res.run);
       return res;
     },
     [getRun],
@@ -317,12 +360,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const buildAllAssetsForRun = useCallback(
     async (targetRunId: string, nameLabel: string) => {
       const warnings: string[] = [];
-      setBusyLabel(`Etapa 1/4 · Criando Brand DNA de ${nameLabel}…`);
+      setBusyLabel(`Criando Brand DNA de ${nameLabel}…`, 'brand-dna');
       await genDna({ data: { id: targetRunId } });
       await refreshRun(targetRunId);
 
       try {
-        setBusyLabel(`Etapa 2/4 · Criando propostas de logo e vetores para ${nameLabel}…`);
+        setBusyLabel(`Criando propostas de logo e vetores para ${nameLabel}…`, 'brand-identity');
         await genIdentity({ data: { id: targetRunId } });
         await refreshRun(targetRunId);
       } catch (e) {
@@ -330,7 +373,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       }
 
       try {
-        setBusyLabel(`Etapa 3/4 · Gerando mockups de ${nameLabel}…`);
+        setBusyLabel(`Gerando mockups de ${nameLabel}…`, 'brand-materials');
         await genMockups({ data: { id: targetRunId } });
         await refreshRun(targetRunId);
       } catch (e) {
@@ -338,7 +381,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       }
 
       try {
-        setBusyLabel(`Etapa 4/4 · Montando o site de ${nameLabel}…`);
+        setBusyLabel(`Montando o site de ${nameLabel}…`, 'brand-web');
         await genWebsite({ data: { id: targetRunId } });
         await refreshRun(targetRunId);
       } catch (e) {
@@ -363,7 +406,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       }
       setError('');
       setNotice('');
-      setBusyLabel(`Consultando INPI e domínios para "${cleanName}"…`);
+      setRunId(null); setData(null); setProgressRun(null); setPendingBrief(cleanName);
+      setBusyLabel(`Consultando INPI e domínios para "${cleanName}"…`, 'brand-research');
       try {
         const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined } });
         setRunId(res.runId);
@@ -394,7 +438,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       setInput('');
       setCustomSegmentOpen(false);
       setCustomSegmentText('');
-      setBusyLabel('Entendendo sua ideia e gerando 10 nomes + domínios + INPI…');
+      setRunId(null); setData(null); setProgressRun(null); setPendingBrief(normalizedBrief);
+      setBusyLabel('Preparando a pesquisa e criação de nomes…', 'pipeline');
       try {
         const brief = brandBriefSchema.parse({ brief: normalizedBrief });
         const { runId: createdRunId } = await createRun({ data: brief });
@@ -402,7 +447,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         setHistoryOpen(false);
         await refreshRun(createdRunId);
         await execRun({ data: { id: createdRunId } });
-        await refreshRun(createdRunId);
+        const result = await refreshRun(createdRunId);
+        const failed = result.run.steps.find(step => step.status === 'failed');
+        if (failed) setError(failed.error || 'Uma etapa da criação falhou. Revise a marca antes de tentar novamente.');
         void loadHistory();
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
@@ -456,8 +503,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     async (rawText: string) => {
       const text = rawText.trim();
       if (!text) return;
-      if (busyLabel) {
-        setNotice(`Aguarde finalizar "${busyLabel}" antes de enviar um novo comando.`);
+      if (generationActive) {
+        setNotice('Aguarde a tarefa atual terminar antes de enviar outro comando.');
         return;
       }
 
@@ -503,7 +550,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 ? 'more'
                 : 'positioning';
 
-      setBusyLabel('Gerando novas opções de nomes com domínios liberados…');
+      setBusyLabel('Criando novas opções e verificando disponibilidade…', 'brand-naming');
       try {
         await regenNames({
           data: { id: runId, mode, positioning: mode === 'positioning' ? text : undefined },
@@ -515,7 +562,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         setBusyLabel(null);
       }
     },
-    [busyLabel, data, error, handleSiteChatEdit, refreshRun, regenNames, runId, startFromPrompt, studioCategory],
+    [generationActive, data, error, handleSiteChatEdit, refreshRun, regenNames, runId, startFromPrompt, studioCategory, setBusyLabel],
   );
 
   useEffect(() => {
@@ -548,6 +595,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           initialRunId={advancedScreen === 'new' ? null : runId}
           initialTab={advancedTab}
           initialScreen={advancedScreen}
+          onActivityChange={onActivityChange}
         />
       </div>
     );
@@ -565,7 +613,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     setError('');
     setNotice('');
     try {
-      setBusyLabel(`Aprovando "${nameLabel}"…`);
+      setBusyLabel(`Aprovando "${nameLabel}"…`, 'brand-naming');
       await approveName({ data: { runId, nameId } });
       await buildAllAssetsForRun(runId, nameLabel);
     } catch (err) {
@@ -645,7 +693,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
   const handlePublish = async (opts?: { subdomain?: string; customDomain?: string }) => {
     if (!runId || busyLabel) return;
-    setBusyLabel('Publicando site…');
+    setBusyLabel('Publicando site…', 'brand-web');
     try {
       const pub = await publishSite({
         data: { id: runId, subdomain: opts?.subdomain, customDomain: opts?.customDomain },
@@ -670,8 +718,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     <div
       className={
         embedded
-          ? 'flex w-full flex-col text-white antialiased'
-          : 'mx-auto flex h-[calc(100dvh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white antialiased'
+          ? 'flex w-full min-w-0 flex-col text-white antialiased'
+          : 'mx-auto flex h-[calc(100dvh-4.5rem)] w-full min-w-0 max-w-4xl flex-col px-3 py-3 text-white antialiased sm:px-4'
       }
     >
       {/* Apple-style frosted top bar */}
@@ -692,6 +740,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           {projects.length > 0 && (
             <button
               type="button"
+              disabled={generationActive}
               onClick={() => setHistoryOpen((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
                 historyOpen
@@ -706,9 +755,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           {runId && (
             <button
               type="button"
+              disabled={generationActive}
               onClick={() => {
                 setRunId(null);
                 setData(null);
+                setProgressRun(null);
+                setPendingBrief('');
                 setError('');
                 setNotice('');
               }}
@@ -720,7 +772,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           )}
           <button
             type="button"
-            onClick={() => openWorkspace(runId ? 'overview' : 'overview', 'list')}
+            disabled={generationActive}
+            onClick={() => openWorkspace('overview', 'list')}
             title="Abrir Estúdio Completo (Naming v2, Brand DNA versionado, Referências, Logo 2 Fases, 15 Artes + Consistência, Histórico/Custos e Conectores)"
             className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 ring-1 ring-white/[0.12] transition hover:bg-white/[0.12] hover:text-white active:scale-[0.98]"
           >
@@ -749,8 +802,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 <button
                   key={p.project.id}
                   type="button"
+                  disabled={generationActive}
                   onClick={async () => {
                     setRunId(p.run!.id);
+                    setPendingBrief('');
+                    setProgressRun(null);
                     setHistoryOpen(false);
                     await refreshRun(p.run!.id);
                   }}
@@ -770,7 +826,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
       {/* Main chat timeline */}
       <div className={embedded ? 'space-y-5' : 'flex-1 space-y-5 overflow-y-auto pr-1'}>
-        {!data && !busyLabel ? (
+        {!data && !generationActive && !pendingBrief ? (
           <div className="flex flex-col items-center justify-center py-4 text-center sm:py-6">
             <span className="mb-3.5 inline-flex h-12 w-12 items-center justify-center rounded-[16px] bg-gradient-to-b from-white/[0.12] to-white/[0.04] text-white ring-1 ring-white/[0.14] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)]">
               <BrandMarkIcon size={22} />
@@ -962,20 +1018,34 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         ) : (
           <>
             {/* User's prompt bubble — minimalist Apple message pill */}
-            {data && (
-              <div className="flex justify-end">
-                <div className="max-w-xl rounded-[20px] rounded-tr-md bg-white/[0.09] px-4 py-2.5 text-[13.5px] text-white ring-1 ring-white/[0.12]">
-                  {data.run.brief.brief}
+            {(data || pendingBrief) && (
+              <div className="flex min-w-0 justify-end">
+                <div className="max-w-[92%] break-words rounded-[20px] rounded-tr-md bg-white/[0.09] px-4 py-2.5 text-[13.5px] text-white ring-1 ring-white/[0.12] sm:max-w-xl">
+                  {data?.run.brief.brief || pendingBrief}
                 </div>
               </div>
             )}
 
             {/* Live progress pill */}
-            {busyLabel && (
-              <div className="inline-flex items-center gap-2.5 rounded-full bg-white/[0.05] px-4 py-2 text-xs font-medium text-white/85 ring-1 ring-white/[0.1]">
-                <Loader2 size={14} strokeWidth={1.8} className="animate-spin text-white/80" aria-hidden="true" />
-                <span>{busyLabel}</span>
-              </div>
+            {generationActive && (
+              <section role="status" aria-live="polite" className="w-full min-w-0 max-w-lg rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3 sm:px-4">
+                <div className="flex items-start gap-3">
+                  <Loader2 size={18} className="mt-0.5 shrink-0 animate-spin text-emerald-400" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-semibold">{brandActivity.summary}</p>
+                    <p className="mt-1 text-xs text-white/60">
+                      {BRAND_AGENTS.filter(agent => brandActivity.statuses[agent.id] === 'working').map(agent => agent.name + ' · ' + agent.role).join(' / ') || 'Confirmando status da execução'}
+                    </p>
+                  </div>
+                </div>
+                {brandActivity.total > 0 && <div className="mt-3">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Etapas confirmadas da marca" aria-valuemin={0} aria-valuemax={brandActivity.total} aria-valuenow={brandActivity.completed}>
+                    <div className="h-full rounded-full bg-emerald-400 transition-[width]" style={{ width: (brandActivity.completed / brandActivity.total * 100) + '%' }} />
+                  </div>
+                  <p className="mt-1 text-[11px] text-white/60">{brandActivity.completed} de {brandActivity.total} etapas confirmadas · geração em andamento</p>
+                </div>}
+                <p className="mt-2 text-[11px] text-white/50">Tempo decorrido: {Math.floor(elapsedSeconds / 60)}m {elapsedSeconds % 60}s. A duração depende da etapa e do provedor.</p>
+              </section>
             )}
 
             {/* Error / Notice banners */}
@@ -1160,7 +1230,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       onClick={async () => {
                         if (!runId) return;
                         setError('');
-                        setBusyLabel(`Gerando nomes (${label.toLowerCase()})…`);
+                        setBusyLabel(`Gerando nomes (${label.toLowerCase()})…`, 'brand-naming');
                         try {
                           await regenNames({ data: { id: runId, mode } });
                           await refreshRun(runId);
@@ -1802,7 +1872,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           onClick={async () => {
                             if (!runId) return;
                             setError('');
-                            setBusyLabel(`Gerando 8 mockups fotorrealistas de ${data.brandDna?.name || approved.name}…`);
+                            setBusyLabel(`Gerando mockups fotorrealistas de ${data.brandDna?.name || approved.name}…`, 'brand-materials');
                             try {
                               await genMockups({ data: { id: runId } });
                               await refreshRun(runId);
@@ -2087,7 +2157,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       onClick={async () => {
                         if (!runId) return;
                         setError('');
-                        setBusyLabel(`Montando o site de agência de ${data.brandDna?.name || approved.name}…`);
+                        setBusyLabel(`Montando o site de ${data.brandDna?.name || approved.name}…`, 'brand-web');
                         try {
                           await genWebsite({ data: { id: runId } });
                           await refreshRun(runId);
@@ -2603,7 +2673,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            disabled={busyLabel !== null || siteEditBusy}
+            disabled={generationActive}
             placeholder={
               !data
                 ? 'Descreva a marca que você quer criar…'
@@ -2615,7 +2685,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           />
           <button
             type="submit"
-            disabled={busyLabel !== null || siteEditBusy || input.trim().length < 2}
+            disabled={generationActive || input.trim().length < 2}
             aria-label="Enviar"
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.95] disabled:opacity-35"
           >
@@ -2648,45 +2718,6 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         onOpenFullTrademarkTab={() => openWorkspace('trademark', 'list')}
       />
 
-      {/* Always-visible floating progress HUD via body portal — never hidden above scroll */}
-      {(() => {
-        const floatingStatus =
-          busyLabel ??
-          (boardBatchProgress
-            ? `Aplicando sua marca nas pranchas 3D (${boardBatchProgress.done + 1}/${boardBatchProgress.total})…`
-            : generatingMaterial3DId
-              ? 'Gerando material gráfico 3D com a sua marca…'
-              : artBusy
-                ? 'Gerando arte digital com a identidade da sua marca…'
-                : siteEditBusy
-                  ? 'Aplicando ajustes no site ao vivo…'
-                  : applyingTemplateId
-                    ? 'Aplicando template na sua marca…'
-                    : regenMockupId
-                      ? 'Gerando nova versão fotorrealista do mockup…'
-                      : null);
-        if (!floatingStatus || typeof document === 'undefined') return null;
-        return createPortal(
-          <div
-            role="status"
-            aria-live="polite"
-            className="pointer-events-none fixed bottom-6 left-1/2 z-[125] w-[min(92vw,480px)] -translate-x-1/2"
-          >
-            <div className="flex items-center gap-3 rounded-2xl border border-emerald-400/35 bg-[#111218]/95 px-4 py-3 text-white shadow-[0_20px_50px_-12px_rgba(0,0,0,0.85)] backdrop-blur-xl">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-400/30">
-                <Loader2 size={18} strokeWidth={2.2} className="animate-spin text-emerald-300" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold text-white">{floatingStatus}</p>
-                <p className="mt-0.5 text-[11px] text-white/60">
-                  {generationActive ? `Tempo decorrido: ${Math.floor(elapsedSeconds / 60)}m ${elapsedSeconds % 60}s · a duração varia conforme a geração.` : 'Aguarde — atualizando automaticamente na tela…'}
-                </p>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        );
-      })()}
     </div>
   );
 }

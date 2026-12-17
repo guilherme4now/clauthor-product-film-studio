@@ -153,6 +153,16 @@ export const executeBrandRunFn = createServerFn({ method: 'POST' })
     return { ok: true as const };
   });
 
+/** Lightweight, owner-scoped progress polling: no model, external INPI lookup or asset downloads. */
+export const getBrandRunProgressFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => idSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const run = await getBrandRepository().getRun(context.userId, data.id);
+    if (!run) throw new Error('Projeto não encontrado.');
+    return { id: run.id, status: run.status, steps: run.steps.map(({ key, status }) => ({ key, status })) };
+  });
+
 export const getBrandRunFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
