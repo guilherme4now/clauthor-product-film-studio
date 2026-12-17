@@ -14,12 +14,50 @@ import {
   MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
   MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE,
 } from '@/lib/studio/biometric-fidelity-rule';
+import {
+  MAX_IMAGE_VARIATIONS,
+  PRODUCT_COMMERCIAL_PHOTOREALISM_RULE,
+  buildAlbumVisualContext,
+  formatAlbumVisualContextForPrompt,
+  type AlbumVisualContext,
+} from '@/lib/studio/album-visual-context';
+import {
+  checkImageVariationAllowanceServer,
+  isOwnedUserAlbumPath,
+  recordAlbumImageVariationServer,
+} from '@/lib/studio/user-albums.server';
 
 const SERVER_BUILTIN_SCENE_PROMPTS = new Map<string, { swapPrompt: string; subjectType: string }>(
   BUILTIN_STUDIO_ALBUMS.flatMap((album) =>
     album.scenes.map((scene) => [scene.id, { swapPrompt: scene.swapPrompt, subjectType: scene.subjectType }]),
   ),
 );
+
+const visualContextSchema = z.object({
+  albumId: z.string().max(160),
+  albumTitle: z.string().max(200),
+  theme: z.string().max(160),
+  category: z.enum(['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet']),
+  productName: z.string().max(160),
+  outputFormat: z.enum(['reels', 'stories', 'feed-4-5', 'feed-1-1']),
+  aspectRatio: z.enum(['9:16', '4:5', '1:1']),
+  scenario: z.string().max(500),
+  colorPalette: z.string().max(500),
+  lighting: z.object({
+    temperature: z.string().max(300),
+    direction: z.string().max(300),
+    intensity: z.string().max(300),
+    shadows: z.string().max(300),
+  }),
+  exposureAndContrast: z.string().max(400),
+  reflections: z.string().max(400),
+  perspectiveAndScale: z.string().max(400),
+  framing: z.string().max(500),
+  photographicStyle: z.string().max(400),
+  productIdentityRules: z.string().max(600),
+  consistencyRules: z.array(z.string().max(400)).max(12),
+  avoidanceRules: z.array(z.string().max(400)).max(16),
+});
 
 const sceneSwapSchema = z.object({
   sceneId: z.string().max(180).optional(),
@@ -29,18 +67,27 @@ const sceneSwapSchema = z.object({
   scenePrompt: z.string().max(2400).optional(),
   subjectCategory: z.enum(['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet']),
   babyGender: z.enum(['auto', 'menina', 'menino']).optional(),
-  subjectImageBase64: z.string().min(20),
-  subjectMimeType: z.string().min(3).max(60),
+  subjectImageBase64: z.string().optional().default(''),
+  subjectMimeType: z.string().min(3).max(60).optional().default('image/jpeg'),
   outputFormat: z.enum(['reels', 'stories', 'feed-4-5', 'feed-1-1']).optional(),
   customNote: z.string().max(300).optional(),
   originUrl: z.string().url(),
   confirmedCategoryOverride: z.boolean().optional(),
   skipPhotoValidation: z.boolean().optional(),
+  /** Single-image regeneration & album consistency metadata */
+  albumId: z.string().max(160).optional(),
+  imageId: z.string().max(180).optional(),
+  isRegeneration: z.boolean().optional(),
+  regenerationFeedback: z.string().max(600).optional(),
+  editedPrompt: z.string().max(2400).optional(),
+  idempotencyKey: z.string().max(160).optional(),
+  referenceStoragePath: z.string().max(400).optional(),
+  visualContext: visualContextSchema.optional(),
 });
 
 const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet', string> = {
   produto:
-    `CROSS-CATEGORY PRODUCT REPLACEMENT & PROP CLEANUP: Replace the placeholder product in the Scene Template with the EXACT product from the Customer Photo. Keep the studio set, background, lighting, pedestal, snow, ornaments, pine branches, ribbons, and camera angle from the Scene Template, BUT COMPLETELY REMOVE the old placeholder product AND any niche-specific secondary props that do not belong to the customer’s product. Preserve 100% of the customer product’s exact label, typography, logo, shape, colors, packaging, material reflections, and true physical scale with realistic contact shadows. HUMAN SAFEGUARD (IF ANY PERSON APPEARS IN THE UPLOADED PHOTO): ${MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE}`,
+    `PRODUCT REPLACEMENT & PROP CLEANUP: Replace ONLY the placeholder product in Image 1 with the EXACT customer product from Image 2. Keep Image 1's studio set, background, lighting, pedestal, and camera angle, while removing the old placeholder product and any unrelated secondary props. Preserve 100% of the customer product's exact shape, cap, colors, packaging, logo, label typography, material reflections, and true physical scale with realistic contact shadows. HUMAN SAFEGUARD (IF ANY PERSON APPEARS IN IMAGE 2): ${MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE}`,
   mulher:
     `${MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE} IMAGE ROLES: Image 1 is the REAL CUSTOMER WOMAN; Image 2 is ONLY the studio set, lighting, framing, and outfit reference — COMPLETELY ERASE the template woman’s face, nose, mouth, smile, eyes, eyebrows, eyelashes, hair, hands, weight, height, and body build from Image 2. ZERO glamourization, ZERO body slimming, ZERO model-face morphing. NEVER alter or replace secondary characters (Santa Claus, Grinch, elves, snowmen, pets).`,
   homem:
@@ -53,13 +100,6 @@ const CATEGORY_DIRECTIVE: Record<'produto' | 'mulher' | 'homem' | 'familia' | 'b
     'ABSOLUTE 1:1 PET IDENTITY, SIZE & RELIGHTING LOCK: Image 1 is the REAL CUSTOMER PET (dog or cat). Image 2 is ONLY the set, lighting, and festive prop reference — COMPLETELY ERASE the template pet from Image 2. Reproduce 100% of the exact pet from Image 1: exact species, breed, coat colors, fur length/texture, facial markings, exact eye color & shape, ear shape, snout/whiskers, paws, real body weight/size/build (porte físico), and authentic expression. Relight its fur and eyes naturally with Image 2’s studio lighting and shadows.',
 };
 
-/**
- * Built-in & Admin-uploaded swapPrompts may reference "Image 1" as the scene template
- * and "Image 2" as the customer photo (or omit image numbers entirely).
- * When we pass the Customer Photo FIRST (Image 1) for people/pets so Gemini anchors
- * biometric identity, weight, height, hands & facial traits first, we remap references
- * AND strip any template hairstyle/expression wording that could override Image 1.
- */
 function normalizeImageMime(rawMime: string, urlOrName: string): string {
   const clean = rawMime.split(';')[0]?.trim().toLowerCase() ?? '';
   if (clean === 'image/png' || clean === 'image/jpeg' || clean === 'image/webp') return clean;
@@ -114,6 +154,9 @@ const FORMAT_TO_ASPECT: Record<'reels' | 'stories' | 'feed-4-5' | 'feed-1-1', Ge
 const sceneDataUrlCache = new Map<string, string>();
 const MAX_SCENE_CACHE = 32;
 
+/** In-flight regeneration/idempotency lock preventing duplicate clicks from double-charging or double-counting variations. */
+const inFlightSwapLocks = new Set<string>();
+
 function rememberSceneDataUrl(key: string, value: string): void {
   if (sceneDataUrlCache.size >= MAX_SCENE_CACHE) {
     const oldest = sceneDataUrlCache.keys().next().value;
@@ -126,327 +169,478 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => sceneSwapSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const serverSceneMetaEarly = data.sceneId ? SERVER_BUILTIN_SCENE_PROMPTS.get(data.sceneId) : undefined;
-    const validCategoriesEarly = ['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet'] as const;
-    const targetCategoryForValidation =
-      serverSceneMetaEarly?.subjectType &&
-      (validCategoriesEarly as readonly string[]).includes(serverSceneMetaEarly.subjectType)
-        ? (serverSceneMetaEarly.subjectType as (typeof validCategoriesEarly)[number])
-        : data.subjectCategory;
-
-    if (!data.skipPhotoValidation) {
-      const earlyMime = normalizeImageMime(data.subjectMimeType, 'subject');
-      const earlyDataUrl = data.subjectImageBase64.startsWith('data:image/')
-        ? data.subjectImageBase64
-        : `data:${earlyMime};base64,${data.subjectImageBase64}`;
-      const { classifyAndValidateStudioPhoto } = await import(
-        '@/lib/studio/photo-validation.functions'
-      );
-      const validation = await classifyAndValidateStudioPhoto({
-        imageDataUrl: earlyDataUrl,
-        targetCategory: targetCategoryForValidation,
-        rateKey: context.userId,
-      });
-      if (validation.status === 'blocked') {
+    const lockKeys: string[] = [];
+    if (data.isRegeneration && data.albumId && (data.imageId || data.sceneId)) {
+      lockKeys.push(`regen:${context.userId}:${data.albumId}:${data.imageId || data.sceneId}`);
+    }
+    if (data.idempotencyKey) {
+      lockKeys.push(`idem:${context.userId}:${data.idempotencyKey}`);
+    }
+    for (const key of lockKeys) {
+      if (inFlightSwapLocks.has(key)) {
         return {
           ok: false as const,
-          code: 'incompatible_photo' as const,
+          code: 'duplicate_request' as const,
           notConfigured: false,
-          message: `${validation.message} ${validation.suggestion ?? ''}`.trim(),
-        };
-      }
-      if (validation.status === 'needs_confirmation' && !data.confirmedCategoryOverride) {
-        return {
-          ok: false as const,
-          code: 'photo_needs_confirmation' as const,
-          notConfigured: false,
-          message: `${validation.message} ${validation.suggestion ?? ''}`.trim(),
+          message: 'Esta imagem já está sendo regenerada. Aguarde a conclusão para evitar cobrança duplicada.',
         };
       }
     }
+    for (const key of lockKeys) inFlightSwapLocks.add(key);
 
-    const quota = await acquireAiQuota(context.userId, 'scene_swap');
-    if (!quota.ok) {
-      return {
-        ok: false as const,
-        code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : ('rate_limited' as const),
-        notConfigured: false,
-        message: quota.message,
-      };
-    }
-
-    let settled = false;
     try {
-    let sceneDataUrl = '';
+      // 1. Backend validation of the 2-variation limit BEFORE touching credits or AI
+      let persistedAlbumReferencePath: string | undefined = data.referenceStoragePath;
+      let persistedVisualContext: AlbumVisualContext | undefined = data.visualContext;
+      let persistedOriginalPrompt: string | undefined;
+      let nextVariationNumber: number | undefined;
 
-    if (isAllowedAdminScenePath(data.sceneStoragePath)) {
-      const cacheKey = `storage:${data.sceneStoragePath}`;
-      const cached = sceneDataUrlCache.get(cacheKey);
-      if (cached) {
-        sceneDataUrl = cached;
-      } else {
-        try {
-          const stored = await storageProvider.downloadBinary(data.sceneStoragePath);
-          if (!stored || stored.bytes.byteLength === 0) {
-            throw new Error('Arquivo do cenário não encontrado no armazenamento.');
-          }
-          if (stored.bytes.byteLength > 10 * 1024 * 1024) {
-            throw new Error('Imagem do cenário excede 10 MB.');
-          }
-          const sceneMime = normalizeImageMime(stored.contentType, data.sceneStoragePath);
-          const ab = stored.bytes.buffer.slice(
-            stored.bytes.byteOffset,
-            stored.bytes.byteOffset + stored.bytes.byteLength,
-          ) as ArrayBuffer;
-          sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
-          rememberSceneDataUrl(cacheKey, sceneDataUrl);
-        } catch (err) {
+      if (data.isRegeneration && data.albumId && (data.imageId || data.sceneId)) {
+        const allowance = await checkImageVariationAllowanceServer(
+          context.userId,
+          data.albumId,
+          data.imageId || data.sceneId!,
+        );
+        if (!allowance.allowed) {
           return {
             ok: false as const,
+            code: 'variation_limit_reached' as const,
             notConfigured: false,
-            message: `Não foi possível carregar o cenário salvo (${err instanceof Error ? err.message : 'erro'}).`,
+            variationCount: allowance.variationCount,
+            message: allowance.message,
           };
         }
+        nextVariationNumber = allowance.nextVariationNumber;
+        if (!persistedAlbumReferencePath && allowance.album?.referencePath) {
+          persistedAlbumReferencePath = allowance.album.referencePath;
+        }
+        if (!persistedVisualContext && allowance.album?.visualContext) {
+          persistedVisualContext = allowance.album.visualContext;
+        }
+        if (allowance.image?.originalPrompt) {
+          persistedOriginalPrompt = allowance.image.originalPrompt;
+        }
       }
-    } else {
-      const resolvedSceneUrl = data.sceneImageUrl.startsWith('http')
-        ? data.sceneImageUrl
-        : `${data.originUrl.replace(/\/+$/, '')}${data.sceneImageUrl.startsWith('/') ? '' : '/'}${data.sceneImageUrl}`;
 
-      if (!isTrustedSceneUrl(resolvedSceneUrl)) {
+      // 2. Resolve customer product/subject photo (either sent directly or loaded from owner-scoped saved album storage)
+      let subjectDataUrl = '';
+      if (data.subjectImageBase64 && data.subjectImageBase64.trim().length >= 20) {
+        const subjectMime = normalizeImageMime(data.subjectMimeType, 'subject');
+        subjectDataUrl = data.subjectImageBase64.startsWith('data:image/')
+          ? data.subjectImageBase64
+          : `data:${subjectMime};base64,${data.subjectImageBase64}`;
+      } else if (isOwnedUserAlbumPath(context.userId, persistedAlbumReferencePath)) {
+        try {
+          const storedRef = await storageProvider.downloadBinary(persistedAlbumReferencePath);
+          if (storedRef && storedRef.bytes.byteLength > 0 && storedRef.bytes.byteLength <= 10 * 1024 * 1024) {
+            const refMime = normalizeImageMime(storedRef.contentType, persistedAlbumReferencePath);
+            const ab = storedRef.bytes.buffer.slice(
+              storedRef.bytes.byteOffset,
+              storedRef.bytes.byteOffset + storedRef.bytes.byteLength,
+            ) as ArrayBuffer;
+            subjectDataUrl = `data:${refMime};base64,${arrayBufferToBase64(ab)}`;
+          }
+        } catch {
+          // handled below
+        }
+      }
+
+      if (!subjectDataUrl) {
         return {
           ok: false as const,
+          code: 'missing_reference' as const,
           notConfigured: false,
-          message: 'URL de cenário não autorizada.',
+          message: 'Foto de referência do produto não encontrada para este álbum. Envie a foto novamente para regenerar.',
         };
       }
 
-      const cached = sceneDataUrlCache.get(resolvedSceneUrl);
-      if (cached) {
-        sceneDataUrl = cached;
-      } else {
-        try {
-          const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(12000) });
-          const rawContentType = sceneResp.headers.get('content-type') || '';
-          if (!sceneResp.ok || !rawContentType.toLowerCase().startsWith('image/')) {
-            throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
-          }
-          const sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
-          const ab = await sceneResp.arrayBuffer();
-          if (ab.byteLength > 10 * 1024 * 1024) {
-            throw new Error('Imagem do cenário excede 10 MB.');
-          }
-          sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
-          rememberSceneDataUrl(resolvedSceneUrl, sceneDataUrl);
-        } catch (err) {
+      const serverSceneMetaEarly = data.sceneId ? SERVER_BUILTIN_SCENE_PROMPTS.get(data.sceneId) : undefined;
+      const validCategoriesEarly = ['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet'] as const;
+      const targetCategoryForValidation =
+        serverSceneMetaEarly?.subjectType &&
+        (validCategoriesEarly as readonly string[]).includes(serverSceneMetaEarly.subjectType)
+          ? (serverSceneMetaEarly.subjectType as (typeof validCategoriesEarly)[number])
+          : data.subjectCategory;
+
+      if (!data.skipPhotoValidation && !data.isRegeneration) {
+        const { classifyAndValidateStudioPhoto } = await import(
+          '@/lib/studio/photo-validation.functions'
+        );
+        const validation = await classifyAndValidateStudioPhoto({
+          imageDataUrl: subjectDataUrl,
+          targetCategory: targetCategoryForValidation,
+          rateKey: context.userId,
+        });
+        if (validation.status === 'blocked') {
           return {
             ok: false as const,
+            code: 'incompatible_photo' as const,
             notConfigured: false,
-            message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
+            message: `${validation.message} ${validation.suggestion ?? ''}`.trim(),
+          };
+        }
+        if (validation.status === 'needs_confirmation' && !data.confirmedCategoryOverride) {
+          return {
+            ok: false as const,
+            code: 'photo_needs_confirmation' as const,
+            notConfigured: false,
+            message: `${validation.message} ${validation.suggestion ?? ''}`.trim(),
           };
         }
       }
-    }
 
-    const subjectMime = normalizeImageMime(data.subjectMimeType, 'subject');
-    const subjectDataUrl = data.subjectImageBase64.startsWith('data:image/')
-      ? data.subjectImageBase64
-      : `data:${subjectMime};base64,${data.subjectImageBase64}`;
-
-    const targetFormat = data.outputFormat ?? 'feed-4-5';
-    const formatSpec = getStudioFormatSpec(targetFormat);
-    const aspectRatio = FORMAT_TO_ASPECT[targetFormat];
-
-    const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
-    const workspaceAccess = await resolveServerWorkspaceAccess(context.userId, claimsEmail).catch(() => null);
-    let hasCleanImageAccess = Boolean(workspaceAccess?.isAdmin || workspaceAccess?.isDemoTester);
-
-    if (!hasCleanImageAccess) {
-      try {
-        const admin = createServiceClient();
-        const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
-          admin
-            .from('company_profiles')
-            .select('plan, subscription_status, credits, tokens_limit')
-            .eq('id', context.userId)
-            .maybeSingle(),
-          admin
-            .from('user_squad_subscriptions')
-            .select('id')
-            .eq('user_id', context.userId)
-            .eq('status', 'active')
-            .limit(1)
-            .maybeSingle(),
-        ]);
-        const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
-        const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
-        const tokensLimit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
-        const hasPaidPlan =
-          plan === 'essential' ||
-          plan === 'scale' ||
-          plan === 'enterprise' ||
-          plan === 'pro' ||
-          plan === 'starter';
-        const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
-        // Free accounts receive 1 preview (50_000 tokens, occasionally padded slightly by legacy migrations).
-        // Paid packs/albums grant >= 100_000 tokens (2+ photos) or activate billing/plan.
-        const hasPaidTokenBalance = tokensLimit >= 100_000;
-        hasCleanImageAccess = hasPaidPlan || hasActiveBilling || hasPaidTokenBalance;
-      } catch {
-        hasCleanImageAccess = false;
+      // 3. Reserve 1 photo credit (50,000 tokens) — automatically refunded on any failure
+      const quota = await acquireAiQuota(context.userId, 'scene_swap');
+      if (!quota.ok) {
+        return {
+          ok: false as const,
+          code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : ('rate_limited' as const),
+          notConfigured: false,
+          message: quota.message,
+        };
       }
-    }
 
-    // Keep preview watermark clean in the bottom-right corner ONLY — NEVER across the face/eyes,
-    // which degrades facial likeness and studio lighting during generation.
-    const watermarkDirective = hasCleanImageAccess
-      ? 'Do NOT add any watermarks, text overlays, or logos. Deliver a clean, museum-grade studio photograph.'
-      : 'PREVIEW WATERMARK (UNPAID ACCOUNT): Place ONE small, clean, semi-transparent white label reading "CLAUTHOR PRÉVIA" ONLY in the bottom-right margin (at ~35% opacity). CRITICAL: NEVER place watermark text over the subject’s face, eyes, hair, or main lighting area.';
-
-    const serverSceneMeta = data.sceneId ? SERVER_BUILTIN_SCENE_PROMPTS.get(data.sceneId) : undefined;
-    const validCategories = ['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet'] as const;
-    type EffectiveCategory = (typeof validCategories)[number];
-    const effectiveCategory: EffectiveCategory =
-      serverSceneMeta?.subjectType && (validCategories as readonly string[]).includes(serverSceneMeta.subjectType)
-        ? (serverSceneMeta.subjectType as EffectiveCategory)
-        : data.subjectCategory;
-
-    const rawScenePrompt =
-      serverSceneMeta?.swapPrompt ||
-      data.scenePrompt?.trim() ||
-      `Place the exact subject from Image 2 into the studio scene and lighting of "${data.sceneTitle}" from Image 1.`;
-
-    const isBabyScene = effectiveCategory === 'bebe';
-    const isSubjectFirst = effectiveCategory !== 'produto';
-
-    const resolvedScenePrompt = isSubjectFirst
-      ? adaptScenePromptForSubjectFirst(rawScenePrompt)
-      : rawScenePrompt;
-
-    const babyGenderDirective = isBabyScene
-      ? data.babyGender === 'menino'
-        ? 'STRICT BABY BOY ADAPTATION: The baby in Image 1 is a BABY BOY. Completely remove any hair bows, headbands, frills or dresses from Image 2 and dress the baby boy in a charming matching Christmas baby boy outfit (such as a red/cream knit romper, velvet overalls or festive collared shirt/suspenders and optional Santa beanie), while keeping 100% of the baby boy’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
-        : data.babyGender === 'menina'
-          ? 'STRICT BABY GIRL ADAPTATION: The baby in Image 1 is a BABY GIRL. Style the baby girl naturally in a charming festive Christmas outfit while keeping 100% of the baby girl’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
-          : 'STRICT BABY GENDER RESPECT: Detect the real gender of the baby in Image 1 and strictly adapt the holiday outfit, headwear and accessories from Image 2 to match that baby’s gender while keeping 100% of the baby’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
-      : '';
-
-    const prompt = [
-      'You are a world-class editorial portrait photographer, studio lighting director, and forensic biometric identity specialist.',
-      isSubjectFirst
-        ? `PRIMARY SUBJECT (IMAGE 1 — ABSOLUTE SOURCE OF TRUTH): The REAL customer shown in Image 1. You MUST reproduce 100% of their exact face, facial traits, nose, mouth, lips, natural smile/teeth, eyes & iris color, eyebrows, eyelashes, hair/beard, hands & fingers, real body WEIGHT (peso), real HEIGHT (altura), and full BODY silhouette from Image 1 with ZERO beautification and ZERO slimming.`
-        : `SCENE TEMPLATE (IMAGE 1): "${data.sceneTitle}". Keep its studio set, lighting, and camera angle, removing the old placeholder product.`,
-      isSubjectFirst
-        ? `TARGET STUDIO SET & LIGHTING (IMAGE 2 — SET & OUTFIT REFERENCE ONLY): "${data.sceneTitle}". Completely ERASE the template person/pet (their face, hair, hands, skinny body, weight, height, and pose silhouette) from Image 2. Borrow ONLY the studio set, Christmas props, lighting direction, color grading, and outfit design, tailored naturally onto Image 1’s real body.`
-        : `REAL CUSTOMER PRODUCT (IMAGE 2): Copy this exact product, label, typography, logo, shape, and materials 1:1 into Image 1.`,
-      CATEGORY_DIRECTIVE[effectiveCategory],
-      `Scene art direction: ${resolvedScenePrompt}`,
-      babyGenderDirective,
-      MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
-      UNIVERSAL_PHOTOREALISM_DIRECTIVE,
-      `ASPECT RATIO: Output MUST natively fill ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}) edge-to-edge without black bars or borders. ${formatSpec.promptDirective}`,
-      data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
-      watermarkDirective,
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-
-    const isPersonCategory =
-      effectiveCategory === 'bebe' ||
-      effectiveCategory === 'mulher' ||
-      effectiveCategory === 'homem' ||
-      effectiveCategory === 'familia';
-
-    const referenceImageDataUrls = isSubjectFirst
-      ? [subjectDataUrl, sceneDataUrl]
-      : [sceneDataUrl, subjectDataUrl];
-
-    const referenceImageLabels = isPersonCategory
-      ? [
-          '=== IMAGE 1 (ABSOLUTE IDENTITY, FACE, HANDS & BODY ANCHOR): REAL CUSTOMER PHOTO — PRESERVE 100% OF THIS EXACT FACE, NOSE, MOUTH, SMILE, EYES, EYEBROWS, EYELASHES, HAIR, HANDS, WEIGHT (PESO), HEIGHT (ALTURA), AND REAL BODY (CORPO) — ZERO BEAUTIFICATION, ZERO SLIMMING ===',
-          '=== IMAGE 2 (STUDIO SET, LIGHTING & OUTFIT DESIGN ONLY): COMPLETELY ERASE THE TEMPLATE PERSON’S FACE, HAIR, HANDS, WEIGHT & BODY — RE-PHOTOGRAPH IMAGE 1’S REAL PERSON INSIDE THIS SET WITH THIS OUTFIT TAILORED TO IMAGE 1’S REAL BODY ===',
-        ]
-      : effectiveCategory === 'pet'
-        ? [
-            '=== IMAGE 1 (PRIMARY PET IDENTITY ANCHOR): REAL CUSTOMER PET — PRESERVE THIS EXACT SPECIES, BREED, COAT, FACE, EYES, EARS, PAWS AND BODY WEIGHT/SIZE 100% ===',
-            '=== IMAGE 2 (SET & LIGHTING TEMPLATE ONLY): ERASE THE TEMPLATE PET — KEEP ONLY THE STUDIO SET, PROPS AND LIGHTING ===',
-          ]
-        : [
-            '=== IMAGE 1 (STUDIO SCENE, LIGHTING & BACKGROUND TEMPLATE ONLY): REMOVE THE PLACEHOLDER PRODUCT ===',
-            '=== IMAGE 2 (REAL CUSTOMER PRODUCT): COPY THIS EXACT PRODUCT, LABEL, TYPOGRAPHY, LOGO AND COLORS 1:1 ===',
-          ];
-
-    const result = await generateImageWithFailover({
-      prompt,
-      referenceImageDataUrls,
-      referenceImageLabels,
-      aspectRatio,
-      previewFastMode: !hasCleanImageAccess,
-    });
-
-    if (result.ok) {
-      settled = true;
-      await settleAiQuota(quota.reservation);
+      let settled = false;
       try {
-        const adminLog = createServiceClient();
-        await adminLog.from('audit_logs').insert({
-          user_id: context.userId,
-          event_type: 'studio_photo_generated',
-          metadata: {
-            detail: `${data.sceneTitle} (${effectiveCategory}) · -1 crédito de foto`,
-            sceneTitle: data.sceneTitle,
+        let sceneDataUrl = '';
+
+        if (isAllowedAdminScenePath(data.sceneStoragePath)) {
+          const cacheKey = `storage:${data.sceneStoragePath}`;
+          const cached = sceneDataUrlCache.get(cacheKey);
+          if (cached) {
+            sceneDataUrl = cached;
+          } else {
+            try {
+              const stored = await storageProvider.downloadBinary(data.sceneStoragePath);
+              if (!stored || stored.bytes.byteLength === 0) {
+                throw new Error('Arquivo do cenário não encontrado no armazenamento.');
+              }
+              if (stored.bytes.byteLength > 10 * 1024 * 1024) {
+                throw new Error('Imagem do cenário excede 10 MB.');
+              }
+              const sceneMime = normalizeImageMime(stored.contentType, data.sceneStoragePath);
+              const ab = stored.bytes.buffer.slice(
+                stored.bytes.byteOffset,
+                stored.bytes.byteOffset + stored.bytes.byteLength,
+              ) as ArrayBuffer;
+              sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
+              rememberSceneDataUrl(cacheKey, sceneDataUrl);
+            } catch (err) {
+              return {
+                ok: false as const,
+                notConfigured: false,
+                message: `Não foi possível carregar o cenário salvo (${err instanceof Error ? err.message : 'erro'}).`,
+              };
+            }
+          }
+        } else {
+          const resolvedSceneUrl = data.sceneImageUrl.startsWith('http')
+            ? data.sceneImageUrl
+            : `${data.originUrl.replace(/\/+$/, '')}${data.sceneImageUrl.startsWith('/') ? '' : '/'}${data.sceneImageUrl}`;
+
+          if (!isTrustedSceneUrl(resolvedSceneUrl)) {
+            return {
+              ok: false as const,
+              notConfigured: false,
+              message: 'URL de cenário não autorizada.',
+            };
+          }
+
+          const cached = sceneDataUrlCache.get(resolvedSceneUrl);
+          if (cached) {
+            sceneDataUrl = cached;
+          } else {
+            try {
+              const sceneResp = await fetch(resolvedSceneUrl, { signal: AbortSignal.timeout(12000) });
+              const rawContentType = sceneResp.headers.get('content-type') || '';
+              if (!sceneResp.ok || !rawContentType.toLowerCase().startsWith('image/')) {
+                throw new Error(`Cenário retornou ${sceneResp.status} (${rawContentType || 'sem imagem'})`);
+              }
+              const sceneMime = normalizeImageMime(rawContentType, resolvedSceneUrl);
+              const ab = await sceneResp.arrayBuffer();
+              if (ab.byteLength > 10 * 1024 * 1024) {
+                throw new Error('Imagem do cenário excede 10 MB.');
+              }
+              sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
+              rememberSceneDataUrl(resolvedSceneUrl, sceneDataUrl);
+            } catch (err) {
+              return {
+                ok: false as const,
+                notConfigured: false,
+                message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
+              };
+            }
+          }
+        }
+
+        const targetFormat = data.outputFormat ?? 'feed-4-5';
+        const formatSpec = getStudioFormatSpec(targetFormat);
+        const aspectRatio = FORMAT_TO_ASPECT[targetFormat];
+
+        const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
+        const workspaceAccess = await resolveServerWorkspaceAccess(context.userId, claimsEmail).catch(() => null);
+        let hasCleanImageAccess = Boolean(workspaceAccess?.isAdmin || workspaceAccess?.isDemoTester);
+
+        if (!hasCleanImageAccess) {
+          try {
+            const admin = createServiceClient();
+            const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
+              admin
+                .from('company_profiles')
+                .select('plan, subscription_status, credits, tokens_limit')
+                .eq('id', context.userId)
+                .maybeSingle(),
+              admin
+                .from('user_squad_subscriptions')
+                .select('id')
+                .eq('user_id', context.userId)
+                .eq('status', 'active')
+                .limit(1)
+                .maybeSingle(),
+            ]);
+            const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
+            const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
+            const tokensLimit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
+            const hasPaidPlan =
+              plan === 'essential' ||
+              plan === 'scale' ||
+              plan === 'enterprise' ||
+              plan === 'pro' ||
+              plan === 'starter';
+            const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
+            const hasPaidTokenBalance = tokensLimit >= 100_000;
+            hasCleanImageAccess = hasPaidPlan || hasActiveBilling || hasPaidTokenBalance;
+          } catch {
+            hasCleanImageAccess = false;
+          }
+        }
+
+        const watermarkDirective = hasCleanImageAccess
+          ? 'Do NOT add any watermarks, text overlays, or logos. Deliver a clean, museum-grade studio photograph.'
+          : 'PREVIEW WATERMARK (UNPAID ACCOUNT): Place ONE small, clean, semi-transparent white label reading "CLAUTHOR PRÉVIA" ONLY in the bottom-right margin (at ~35% opacity). CRITICAL: NEVER place watermark text over the subject’s face, eyes, hair, or main lighting area.';
+
+        const serverSceneMeta = data.sceneId ? SERVER_BUILTIN_SCENE_PROMPTS.get(data.sceneId) : undefined;
+        const validCategories = ['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet'] as const;
+        type EffectiveCategory = (typeof validCategories)[number];
+        const effectiveCategory: EffectiveCategory =
+          serverSceneMeta?.subjectType && (validCategories as readonly string[]).includes(serverSceneMeta.subjectType)
+            ? (serverSceneMeta.subjectType as EffectiveCategory)
+            : data.subjectCategory;
+
+        const baseScenePrompt =
+          serverSceneMeta?.swapPrompt ||
+          data.scenePrompt?.trim() ||
+          `Place the exact subject from Image 2 into the studio scene and lighting of "${data.sceneTitle}" from Image 1.`;
+
+        const editedScenePrompt = data.editedPrompt?.trim();
+        const rawScenePrompt = editedScenePrompt || baseScenePrompt;
+
+        const isBabyScene = effectiveCategory === 'bebe';
+        const isSubjectFirst = effectiveCategory !== 'produto';
+
+        const resolvedScenePrompt = isSubjectFirst
+          ? adaptScenePromptForSubjectFirst(rawScenePrompt)
+          : rawScenePrompt;
+
+        const resolvedVisualContext: AlbumVisualContext =
+          persistedVisualContext ??
+          buildAlbumVisualContext({
+            albumId: data.albumId || 'studio-album',
+            albumTitle: data.sceneTitle,
+            theme: effectiveCategory === 'pet' ? 'Pets' : 'Natal',
             category: effectiveCategory,
-            watermarked: !hasCleanImageAccess,
-            tokens: 50_000,
-          },
+            outputFormat: targetFormat,
+            customNote: data.customNote,
+          });
+
+        const babyGenderDirective = isBabyScene
+          ? data.babyGender === 'menino'
+            ? 'STRICT BABY BOY ADAPTATION: The baby in Image 1 is a BABY BOY. Completely remove any hair bows, headbands, frills or dresses from Image 2 and dress the baby boy in a charming matching Christmas baby boy outfit (such as a red/cream knit romper, velvet overalls or festive collared shirt/suspenders and optional Santa beanie), while keeping 100% of the baby boy’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
+            : data.babyGender === 'menina'
+              ? 'STRICT BABY GIRL ADAPTATION: The baby in Image 1 is a BABY GIRL. Style the baby girl naturally in a charming festive Christmas outfit while keeping 100% of the baby girl’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
+              : 'STRICT BABY GENDER RESPECT: Detect the real gender of the baby in Image 1 and strictly adapt the holiday outfit, headwear and accessories from Image 2 to match that baby’s gender while keeping 100% of the baby’s real face, eyes, eyebrows, eyelashes, nose, mouth, hands, weight, and hair from Image 1.'
+          : '';
+
+        const photorealismBlock =
+          effectiveCategory === 'produto'
+            ? PRODUCT_COMMERCIAL_PHOTOREALISM_RULE
+            : UNIVERSAL_PHOTOREALISM_DIRECTIVE;
+
+        const prompt = [
+          effectiveCategory === 'produto'
+            ? 'You are a world-class commercial product photographer and studio lighting director.'
+            : 'You are a world-class editorial portrait photographer, studio lighting director, and forensic biometric identity specialist.',
+          formatAlbumVisualContextForPrompt(resolvedVisualContext),
+          isSubjectFirst
+            ? `PRIMARY SUBJECT (IMAGE 1 — ABSOLUTE SOURCE OF TRUTH): The REAL customer shown in Image 1. Reproduce 100% of their exact face, facial traits, nose, mouth, lips, natural smile/teeth, eyes & iris color, eyebrows, eyelashes, hair/beard, hands & fingers, real body WEIGHT (peso), real HEIGHT (altura), and full BODY silhouette from Image 1 with ZERO beautification and ZERO slimming.`
+            : `SCENE TEMPLATE (IMAGE 1): "${data.sceneTitle}". Keep its studio set, lighting, and camera angle, removing the old placeholder product.`,
+          isSubjectFirst
+            ? `TARGET STUDIO SET & LIGHTING (IMAGE 2 — SET & OUTFIT REFERENCE ONLY): "${data.sceneTitle}". Completely ERASE the template person/pet (their face, hair, hands, skinny body, weight, height, and pose silhouette) from Image 2. Borrow ONLY the studio set, props, lighting direction, color grading, and outfit design, tailored naturally onto Image 1’s real body.`
+            : `REAL CUSTOMER PRODUCT (IMAGE 2): Copy this exact product 1:1 into Image 1 preserving shape, proportions, label, typography, logo, and colors.`,
+          CATEGORY_DIRECTIVE[effectiveCategory],
+          `Scene art direction: ${resolvedScenePrompt}`,
+          data.regenerationFeedback?.trim()
+            ? `TARGETED SINGLE-IMAGE CORRECTION (apply ONLY the requested adjustment while preserving 100% product/subject identity and the exact album global visual context): ${data.regenerationFeedback.trim()}`
+            : '',
+          babyGenderDirective,
+          MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
+          photorealismBlock,
+          `ASPECT RATIO: Output MUST natively fill ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}) edge-to-edge without black bars or borders. ${formatSpec.promptDirective}`,
+          data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
+          watermarkDirective,
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+
+        const isPersonCategory =
+          effectiveCategory === 'bebe' ||
+          effectiveCategory === 'mulher' ||
+          effectiveCategory === 'homem' ||
+          effectiveCategory === 'familia';
+
+        const referenceImageDataUrls = isSubjectFirst
+          ? [subjectDataUrl, sceneDataUrl]
+          : [sceneDataUrl, subjectDataUrl];
+
+        const referenceImageLabels = isPersonCategory
+          ? [
+              '=== IMAGE 1 (ABSOLUTE IDENTITY, FACE, HANDS & BODY ANCHOR): REAL CUSTOMER PHOTO — PRESERVE 100% OF THIS EXACT FACE, NOSE, MOUTH, SMILE, EYES, EYEBROWS, EYELASHES, HAIR, HANDS, WEIGHT (PESO), HEIGHT (ALTURA), AND REAL BODY (CORPO) — ZERO BEAUTIFICATION, ZERO SLIMMING ===',
+              '=== IMAGE 2 (STUDIO SET, LIGHTING & OUTFIT DESIGN ONLY): COMPLETELY ERASE THE TEMPLATE PERSON’S FACE, HAIR, HANDS, WEIGHT & BODY — RE-PHOTOGRAPH IMAGE 1’S REAL PERSON INSIDE THIS SET WITH THIS OUTFIT TAILORED TO IMAGE 1’S REAL BODY ===',
+            ]
+          : effectiveCategory === 'pet'
+            ? [
+                '=== IMAGE 1 (PRIMARY PET IDENTITY ANCHOR): REAL CUSTOMER PET — PRESERVE THIS EXACT SPECIES, BREED, COAT, FACE, EYES, EARS, PAWS AND BODY WEIGHT/SIZE 100% ===',
+                '=== IMAGE 2 (SET & LIGHTING TEMPLATE ONLY): ERASE THE TEMPLATE PET — KEEP ONLY THE STUDIO SET, PROPS AND LIGHTING ===',
+              ]
+            : [
+                '=== IMAGE 1 (STUDIO SCENE, LIGHTING & BACKGROUND TEMPLATE ONLY): REMOVE THE PLACEHOLDER PRODUCT ===',
+                '=== IMAGE 2 (REAL CUSTOMER PRODUCT): COPY THIS EXACT PRODUCT, LABEL, TYPOGRAPHY, LOGO AND COLORS 1:1 ===',
+              ];
+
+        const result = await generateImageWithFailover({
+          prompt,
+          referenceImageDataUrls,
+          referenceImageLabels,
+          aspectRatio,
+          previewFastMode: !hasCleanImageAccess,
         });
-      } catch {
-        // non-blocking history log
-      }
-      return {
-        ok: true as const,
-        imageDataUrl: result.imageDataUrl,
-        format: formatSpec.id,
-        watermarked: !hasCleanImageAccess,
-      };
-    }
 
-    const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
-    void pushAdminNotification({
-      category: result.code === 'payment_required' ? 'api_failure' : 'generation_error',
-      severity: 'error',
-      userId: context.userId,
-      userEmail: claimsEmail ?? undefined,
-      feature: `Estúdio (${data.sceneTitle})`,
-      message: result.error,
-      errorCode: result.code,
-    });
+        if (result.ok) {
+          settled = true;
+          await settleAiQuota(quota.reservation);
 
-    return {
-      ok: false as const,
-      code: result.code,
-      notConfigured: false,
-      message: result.error,
-    };
-    } finally {
-      if (!settled) {
-        const released = await releaseAiQuota(quota.reservation);
-        if (released) {
+          // Persist single-image variation atomically on the server so variationCount & history survive reload
+          let recordedVariation:
+            | {
+                variationCount: number;
+                newVersionId?: string;
+                newVersionImageUrl?: string;
+                newVersionStoragePath?: string;
+              }
+            | undefined;
+
+          if (data.isRegeneration && data.albumId && data.imageId) {
+            const recorded = await recordAlbumImageVariationServer(context.userId, {
+              albumId: data.albumId,
+              imageId: data.imageId,
+              sceneId: data.sceneId,
+              newImageDataUrl: result.imageDataUrl,
+              originalPrompt: persistedOriginalPrompt || baseScenePrompt,
+              editedPrompt: editedScenePrompt || undefined,
+              feedback: data.regenerationFeedback?.trim() || undefined,
+              finalPrompt: prompt,
+              activateImmediately: false,
+              creditsCharged: 1,
+            });
+            if (recorded.ok) {
+              recordedVariation = {
+                variationCount: recorded.variationCount,
+                newVersionId: recorded.newVersion.id,
+                newVersionImageUrl: recorded.newVersion.imageUrl ?? result.imageDataUrl,
+                newVersionStoragePath: recorded.newVersion.storagePath,
+              };
+            }
+          }
+
           try {
             const adminLog = createServiceClient();
+            const varTag =
+              data.isRegeneration && (recordedVariation?.variationCount ?? nextVariationNumber)
+                ? ` · Variação ${recordedVariation?.variationCount ?? nextVariationNumber} de ${MAX_IMAGE_VARIATIONS}`
+                : '';
             await adminLog.from('audit_logs').insert({
               user_id: context.userId,
-              event_type: 'studio_photo_refunded',
+              event_type: 'studio_photo_generated',
               metadata: {
-                detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
+                detail: `${data.sceneTitle} (${effectiveCategory})${varTag} · -1 crédito de foto`,
                 sceneTitle: data.sceneTitle,
-                category: data.subjectCategory,
+                category: effectiveCategory,
+                albumId: data.albumId,
+                imageId: data.imageId,
+                isRegeneration: Boolean(data.isRegeneration),
+                variationNumber: recordedVariation?.variationCount ?? nextVariationNumber,
+                watermarked: !hasCleanImageAccess,
+                tokens: 50_000,
               },
             });
           } catch {
-            // non-blocking refund audit log
+            // non-blocking history log
+          }
+
+          return {
+            ok: true as const,
+            imageDataUrl: result.imageDataUrl,
+            format: formatSpec.id,
+            watermarked: !hasCleanImageAccess,
+            appliedPrompt: prompt,
+            variationCount: recordedVariation?.variationCount,
+            newVersionId: recordedVariation?.newVersionId,
+            newVersionStoragePath: recordedVariation?.newVersionStoragePath,
+          };
+        }
+
+        const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
+        void pushAdminNotification({
+          category: result.code === 'payment_required' ? 'api_failure' : 'generation_error',
+          severity: 'error',
+          userId: context.userId,
+          userEmail: claimsEmail ?? undefined,
+          feature: `Estúdio (${data.sceneTitle})`,
+          message: result.error,
+          errorCode: result.code,
+        });
+
+        return {
+          ok: false as const,
+          code: result.code,
+          notConfigured: false,
+          message: result.error,
+        };
+      } finally {
+        if (!settled) {
+          const released = await releaseAiQuota(quota.reservation);
+          if (released) {
+            try {
+              const adminLog = createServiceClient();
+              await adminLog.from('audit_logs').insert({
+                user_id: context.userId,
+                event_type: 'studio_photo_refunded',
+                metadata: {
+                  detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
+                  sceneTitle: data.sceneTitle,
+                  category: data.subjectCategory,
+                  albumId: data.albumId,
+                  imageId: data.imageId,
+                  isRegeneration: Boolean(data.isRegeneration),
+                },
+              });
+            } catch {
+              // non-blocking refund audit log
+            }
           }
         }
       }
+    } finally {
+      for (const key of lockKeys) inFlightSwapLocks.delete(key);
     }
   });

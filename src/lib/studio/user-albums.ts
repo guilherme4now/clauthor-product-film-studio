@@ -1,4 +1,8 @@
 import type { StudioOutputFormat } from '@/lib/studio/format-export';
+import {
+  MAX_IMAGE_VARIATIONS,
+  type AlbumVisualContext,
+} from '@/lib/studio/album-visual-context';
 
 export const ALBUM_RETENTION_DAYS = 30;
 export const ALBUM_RETENTION_MS = ALBUM_RETENTION_DAYS * 24 * 60 * 60 * 1000;
@@ -14,6 +18,22 @@ export type UserAlbumStatus =
   | 'failed'
   | 'cancelled';
 
+export interface AlbumImageVersion {
+  id: string;
+  /** 0 = original generated image, 1 = Variação 1 de 2, 2 = Variação 2 de 2 */
+  versionNumber: number;
+  label: string;
+  storagePath: string;
+  /** Hydrated signed URL or data URL at read time (never persisted as huge base64 in index.json). */
+  imageUrl?: string;
+  originalPrompt: string;
+  editedPrompt?: string;
+  feedback?: string;
+  finalPrompt: string;
+  createdAt: string;
+  creditsCharged: number;
+}
+
 export interface StoredUserAlbumImage {
   id: string;
   sceneId: string;
@@ -28,6 +48,16 @@ export interface StoredUserAlbumImage {
   storagePath: string;
   /** Signed or data URL hydrated at read time (never persisted as huge base64 in index.json). */
   imageUrl?: string;
+  /** Persisted count of successful variations generated for this image (0..2). Never decremented on version switch. */
+  variationCount?: number;
+  /** Currently accepted/displayed version id. */
+  activeVersionId?: string;
+  /** Full version history (Original + up to 2 successful variations). */
+  versions?: AlbumImageVersion[];
+  /** Original prompt used for this image. */
+  originalPrompt?: string;
+  /** Latest prompt associated with this image. */
+  currentPrompt?: string;
 }
 
 export interface UserAlbumRecord {
@@ -39,6 +69,10 @@ export interface UserAlbumRecord {
   category: 'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet';
   format: StudioOutputFormat;
   status: UserAlbumStatus;
+  /** Explicitly marks paid albums so reopening or editing prompts never asks for album repurchase. */
+  isPaid?: boolean;
+  /** Global visual bible shared across every image and regeneration in this album. */
+  visualContext?: AlbumVisualContext;
   imageCount: number;
   expectedCount: number;
   creditsUsed: number;
@@ -104,12 +138,42 @@ export function partitionExpiredAlbums(
   return { active, expired };
 }
 
+export function clampVariationCount(count: number | undefined): number {
+  if (typeof count !== 'number' || !Number.isFinite(count)) return 0;
+  return Math.max(0, Math.min(MAX_IMAGE_VARIATIONS, Math.floor(count)));
+}
+
+export function ensureImageVersions(img: StoredUserAlbumImage, fallbackCreatedAt?: string): AlbumImageVersion[] {
+  if (Array.isArray(img.versions) && img.versions.length > 0) {
+    return img.versions;
+  }
+  const basePrompt = img.originalPrompt || img.currentPrompt || img.sceneTitle;
+  return [
+    {
+      id: `${img.id}_v0`,
+      versionNumber: 0,
+      label: 'Original',
+      storagePath: img.storagePath,
+      imageUrl: img.imageUrl,
+      originalPrompt: basePrompt,
+      finalPrompt: basePrompt,
+      createdAt: fallbackCreatedAt || new Date().toISOString(),
+      creditsCharged: 1,
+    },
+  ];
+}
+
 export function collectAlbumStoragePaths(album: UserAlbumRecord): string[] {
   const paths: string[] = [];
   if (album.thumbnailPath) paths.push(album.thumbnailPath);
   if (album.referencePath) paths.push(album.referencePath);
   for (const img of album.images) {
     if (img.storagePath) paths.push(img.storagePath);
+    if (Array.isArray(img.versions)) {
+      for (const ver of img.versions) {
+        if (ver.storagePath) paths.push(ver.storagePath);
+      }
+    }
   }
   return Array.from(new Set(paths));
 }

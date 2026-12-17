@@ -153,6 +153,9 @@ export function MyAlbumsHistory({
                     className={`absolute left-2.5 top-2.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(album.status)}`}
                   >
                     {getAlbumStatusLabel(album.status)}
+                    {album.status !== 'preview' && (album.isPaid || album.images.every((i) => !i.watermarked))
+                      ? ' · Pago'
+                      : ''}
                   </span>
                   <span className="absolute right-2.5 top-2.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-medium text-white/90">
                     {album.imageCount} {album.imageCount === 1 ? 'foto' : 'fotos'}

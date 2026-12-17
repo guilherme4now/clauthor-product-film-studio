@@ -10,11 +10,12 @@ const FORMAT_TO_ASPECT: Record<'reels' | 'stories' | 'feed-4-5' | 'feed-1-1', '9
 
 export async function createAlbumImage(req: AlbumImageRequest): Promise<AlbumImageResult> {
   const aspectRatio = FORMAT_TO_ASPECT[req.outputFormat ?? 'feed-4-5'];
+  const prompt = buildAlbumScenePrompt(req);
   const res = await generateImageWithFailover({
-    prompt: buildAlbumScenePrompt(req),
+    prompt,
     referenceImageDataUrls: [req.productImage],
     aspectRatio,
   });
   if (!res.ok) return { ok: false, error: res.error };
-  return { ok: true, image: res.imageDataUrl };
+  return { ok: true, image: res.imageDataUrl, appliedPrompt: prompt };
 }

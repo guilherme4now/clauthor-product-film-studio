@@ -11,6 +11,7 @@ import {
   deleteUserAlbumServer,
   listUserAlbumsServer,
   saveUserAlbumServer,
+  selectAlbumImageVersionServer,
 } from '@/lib/studio/user-albums.server';
 import type { StorageProvider } from '@/lib/ai/providers.server';
 import type { StudioAlbum } from '@/lib/studio/albums-catalog';
@@ -130,6 +131,7 @@ vi.mock('@/lib/studio/photo-validation.functions', () => ({
 vi.mock('@/lib/studio/user-albums.functions', () => ({
   listMyStudioAlbums: Symbol('listMyStudioAlbums'),
   saveMyStudioAlbum: Symbol('saveMyStudioAlbum'),
+  selectMyStudioAlbumImageVersion: Symbol('selectMyStudioAlbumImageVersion'),
   deleteMyStudioAlbum: Symbol('deleteMyStudioAlbum'),
   duplicateMyStudioAlbum: Symbol('duplicateMyStudioAlbum'),
 }));
@@ -153,9 +155,12 @@ vi.mock('@tanstack/react-start', async () => {
   const { getAlbumVideoBalance } = await import('@/lib/studio/album-video.functions');
   const { getStudioCreditsSummary } = await import('@/lib/billing/studio-credits.functions');
   const { validateStudioPhoto } = await import('@/lib/studio/photo-validation.functions');
-  const { listMyStudioAlbums, saveMyStudioAlbum, deleteMyStudioAlbum } = await import(
-    '@/lib/studio/user-albums.functions'
-  );
+  const {
+    listMyStudioAlbums,
+    saveMyStudioAlbum,
+    selectMyStudioAlbumImageVersion,
+    deleteMyStudioAlbum,
+  } = await import('@/lib/studio/user-albums.functions');
 
   const cache = new Map<unknown, (...args: never[]) => unknown>();
   const getOrCreate = (key: unknown, factory: () => (...args: never[]) => unknown) => {
@@ -274,6 +279,14 @@ vi.mock('@tanstack/react-start', async () => {
           () => async ({ data }: { data: Parameters<typeof saveUserAlbumServer>[1] }) => {
             const album = await saveUserAlbumServer(USER_ID, data, { storage: mockStorage });
             return { ok: true, album };
+          },
+        );
+      }
+      if (fnSym === selectMyStudioAlbumImageVersion) {
+        return getOrCreate(
+          fnSym,
+          () => async ({ data }: { data: { albumId: string; imageId: string; versionId: string } }) => {
+            return selectAlbumImageVersionServer(USER_ID, data, { storage: mockStorage });
           },
         );
       }

@@ -729,6 +729,14 @@ function SpaceContent() {
       }
     }
     setProfile(resolvedProfile);
+    if (
+      resolvedProfile &&
+      (Number(resolvedProfile.tokens_limit ?? 0) >= 100_000 ||
+        (resolvedProfile.plan && resolvedProfile.plan !== 'free') ||
+        accessResult?.isAdmin)
+    ) {
+      setPostAlbumOfferOpen(false);
+    }
     setRuns(
       mergeHistoryRuns(
         (squadRunsResult.data as SquadRunRow[] | null) ?? [],
@@ -1892,13 +1900,19 @@ function SpaceContent() {
                                 .join(' · ') || 'Seu álbum e conversa foram restaurados com sucesso.'}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            className="cl-continuity-cta"
-                            onClick={() => setPostAlbumOfferOpen(true)}
-                          >
-                            Ver opções de liberação
-                          </button>
+                          {!(
+                            profile.tokens_limit >= 100_000 ||
+                            (profile.plan && profile.plan !== 'free') ||
+                            workspaceAccess?.isAdmin
+                          ) && (
+                            <button
+                              type="button"
+                              className="cl-continuity-cta"
+                              onClick={() => setPostAlbumOfferOpen(true)}
+                            >
+                              Ver opções de liberação
+                            </button>
+                          )}
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>

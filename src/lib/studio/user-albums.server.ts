@@ -1,11 +1,21 @@
 import { storageProvider, type StorageProvider } from '@/lib/ai/providers.server';
 import type { StudioOutputFormat } from '@/lib/studio/format-export';
 import {
+  MAX_IMAGE_VARIATIONS,
+  VARIATION_LIMIT_MESSAGE,
+  buildAlbumVisualContext,
+  isAlbumPaidRecord,
+  type AlbumVisualContext,
+} from '@/lib/studio/album-visual-context';
+import {
   MAX_USER_ALBUMS,
+  clampVariationCount,
   collectAlbumStoragePaths,
   computeAlbumExpiresAt,
   createAlbumSessionId,
+  ensureImageVersions,
   partitionExpiredAlbums,
+  type AlbumImageVersion,
   type StoredUserAlbumImage,
   type UserAlbumRecord,
   type UserAlbumStatus,
@@ -20,6 +30,11 @@ function sanitizeSegment(value: string): string {
 
 export function userAlbumsIndexPath(userId: string): string {
   return `users/${sanitizeSegment(userId)}/studio-albums/index.json`;
+}
+
+export function isOwnedUserAlbumPath(userId: string, path: string | undefined): path is string {
+  if (!path || path.includes('..')) return false;
+  return path.startsWith(`users/${sanitizeSegment(userId)}/studio-albums/`);
 }
 
 function userAlbumImagePath(userId: string, albumId: string, imageId: string, ext: string): string {
@@ -77,26 +92,73 @@ async function hydrateAlbumUrls(album: UserAlbumRecord, storage: StorageProvider
       : Promise.resolve(null),
     Promise.all(
       album.images.map(async (img) => {
-        const [signed, signedScene] = await Promise.all([
+        const [signed, signedScene, hydratedVersions] = await Promise.all([
           img.storagePath
             ? storage.createSignedUrl(img.storagePath, SIGNED_URL_TTL_SECONDS).catch(() => null)
             : Promise.resolve(null),
           img.sceneStoragePath
             ? storage.createSignedUrl(img.sceneStoragePath, SIGNED_URL_TTL_SECONDS).catch(() => null)
             : Promise.resolve(null),
+          Array.isArray(img.versions) && img.versions.length > 0
+            ? Promise.all(
+                img.versions.map(async (ver) => {
+                  const verSigned = ver.storagePath
+                    ? await storage.createSignedUrl(ver.storagePath, SIGNED_URL_TTL_SECONDS).catch(() => null)
+                    : null;
+                  return {
+                    ...ver,
+                    imageUrl: verSigned ?? ver.imageUrl,
+                  };
+                }),
+              )
+            : Promise.resolve(undefined),
         ]);
         const sceneSrc = signedScene ?? img.sceneSrc;
+        const resolvedActiveVersion =
+          hydratedVersions?.find((v) => v.id === img.activeVersionId) ??
+          hydratedVersions?.[hydratedVersions.length - 1];
+        const imageUrl = resolvedActiveVersion?.imageUrl ?? signed ?? img.imageUrl ?? sceneSrc;
+        const normalizedVersions: AlbumImageVersion[] =
+          hydratedVersions ??
+          ensureImageVersions(
+            {
+              ...img,
+              sceneSrc,
+              imageUrl,
+            },
+            album.createdAt,
+          );
+        const derivedVariationCount = Math.max(
+          clampVariationCount(img.variationCount),
+          clampVariationCount(normalizedVersions.filter((v) => v.versionNumber > 0).length),
+        );
         return {
           ...img,
           sceneSrc,
-          imageUrl: signed ?? img.imageUrl ?? sceneSrc,
+          imageUrl,
+          variationCount: derivedVariationCount,
+          activeVersionId: img.activeVersionId || resolvedActiveVersion?.id || normalizedVersions[0]?.id,
+          versions: normalizedVersions,
         };
       }),
     ),
   ]);
 
+  const visualContext =
+    album.visualContext ??
+    buildAlbumVisualContext({
+      albumId: album.id,
+      albumTitle: album.title,
+      theme: album.images[0]?.seasonTag || album.title,
+      category: album.category,
+      productName: album.productName,
+      outputFormat: album.format,
+    });
+
   return {
     ...album,
+    isPaid: isAlbumPaidRecord(album),
+    visualContext,
     thumbnailUrl: thumbnailUrl ?? hydratedImages[0]?.imageUrl ?? album.thumbnailUrl,
     referenceUrl: referenceUrl ?? album.referenceUrl,
     images: hydratedImages,
@@ -114,6 +176,20 @@ function filterUnreferencedStoragePaths(
   return candidatePaths.filter((path) => path && !stillReferenced.has(path));
 }
 
+export interface SaveUserAlbumImageVersionInput {
+  id: string;
+  versionNumber: number;
+  label: string;
+  storagePath?: string;
+  imageUrl?: string;
+  originalPrompt: string;
+  editedPrompt?: string;
+  feedback?: string;
+  finalPrompt: string;
+  createdAt: string;
+  creditsCharged: number;
+}
+
 export interface SaveUserAlbumInput {
   albumId?: string;
   title: string;
@@ -122,6 +198,8 @@ export interface SaveUserAlbumInput {
   category: 'produto' | 'mulher' | 'homem' | 'familia' | 'bebe' | 'pet';
   format: StudioOutputFormat;
   status: UserAlbumStatus;
+  isPaid?: boolean;
+  visualContext?: AlbumVisualContext;
   expectedCount: number;
   creditsUsed: number;
   referenceDataUrl?: string;
@@ -137,6 +215,11 @@ export interface SaveUserAlbumInput {
     watermarked: boolean;
     imageUrl: string;
     storagePath?: string;
+    variationCount?: number;
+    activeVersionId?: string;
+    originalPrompt?: string;
+    currentPrompt?: string;
+    versions?: SaveUserAlbumImageVersionInput[];
   }>;
 }
 
@@ -206,10 +289,10 @@ export async function saveUserAlbumServer(
     }
   }
 
-  // Upload any newly generated data URLs to Supabase Storage
+  // Upload any newly generated data URLs to Supabase Storage, preserving previous versions
   const storedImages: StoredUserAlbumImage[] = [];
   for (const img of input.images) {
-    const existingImg = existing?.images.find((e) => e.id === img.id);
+    const existingImg = existing?.images.find((e) => e.id === img.id || e.sceneId === img.sceneId);
     let storagePath = img.storagePath || existingImg?.storagePath || '';
     if (img.imageUrl.startsWith('data:image/')) {
       const parsed = parseDataUrl(img.imageUrl);
@@ -219,6 +302,77 @@ export async function saveUserAlbumServer(
         storagePath = path;
       }
     }
+
+    // Merge and upload version binaries cleanly without ever overwriting prior version files
+    const existingVersions = existingImg?.versions ?? [];
+    const incomingVersions = Array.isArray(img.versions) ? img.versions : [];
+    const mergedVersionMap = new Map<string, AlbumImageVersion>();
+    for (const ev of existingVersions) {
+      mergedVersionMap.set(ev.id, { ...ev, imageUrl: undefined });
+    }
+    for (const iv of incomingVersions) {
+      const prevVer = mergedVersionMap.get(iv.id);
+      let verPath = iv.storagePath || prevVer?.storagePath || '';
+      if (!verPath && iv.versionNumber === 0 && storagePath) {
+        verPath = storagePath;
+      }
+      if (iv.imageUrl?.startsWith('data:image/')) {
+        const parsedVer = parseDataUrl(iv.imageUrl);
+        if (parsedVer && parsedVer.bytes.byteLength <= 10 * 1024 * 1024) {
+          const targetPath =
+            verPath ||
+            userAlbumImagePath(userId, albumId, `${img.id}_${iv.id}`, parsedVer.ext);
+          await storage.uploadBinary(targetPath, parsedVer.bytes, parsedVer.mime);
+          verPath = targetPath;
+        }
+      }
+      mergedVersionMap.set(iv.id, {
+        id: iv.id,
+        versionNumber: iv.versionNumber,
+        label: iv.label,
+        storagePath: verPath,
+        originalPrompt: iv.originalPrompt,
+        editedPrompt: iv.editedPrompt,
+        feedback: iv.feedback,
+        finalPrompt: iv.finalPrompt,
+        createdAt: iv.createdAt || nowIso,
+        creditsCharged: Math.max(0, iv.creditsCharged),
+      });
+    }
+
+    if (mergedVersionMap.size === 0) {
+      const basePrompt = img.originalPrompt || img.currentPrompt || existingImg?.originalPrompt || img.sceneTitle;
+      mergedVersionMap.set(`${img.id}_v0`, {
+        id: `${img.id}_v0`,
+        versionNumber: 0,
+        label: 'Original',
+        storagePath,
+        originalPrompt: basePrompt,
+        finalPrompt: basePrompt,
+        createdAt: existing?.createdAt ?? nowIso,
+        creditsCharged: 1,
+      });
+    }
+
+    const versions = Array.from(mergedVersionMap.values()).sort(
+      (a, b) => a.versionNumber - b.versionNumber,
+    );
+    const activeVersionId =
+      img.activeVersionId ||
+      existingImg?.activeVersionId ||
+      versions[versions.length - 1]?.id;
+    const activeVer = versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1];
+    if (activeVer?.storagePath) {
+      storagePath = activeVer.storagePath;
+    }
+
+    // Variation count is strictly monotonic on the server so clients can never reset the 2-variation limit
+    const persistedVariationCount = Math.max(
+      clampVariationCount(existingImg?.variationCount),
+      clampVariationCount(img.variationCount),
+      clampVariationCount(versions.filter((v) => v.versionNumber > 0).length),
+    );
+
     storedImages.push({
       id: img.id,
       sceneId: img.sceneId,
@@ -230,10 +384,31 @@ export async function saveUserAlbumServer(
       format: img.format,
       watermarked: img.watermarked,
       storagePath,
+      variationCount: persistedVariationCount,
+      activeVersionId,
+      versions,
+      originalPrompt: img.originalPrompt || existingImg?.originalPrompt,
+      currentPrompt: img.currentPrompt || activeVer?.finalPrompt || existingImg?.currentPrompt,
     });
   }
 
   const createdAt = existing?.createdAt ?? nowIso;
+  const resolvedVisualContext =
+    input.visualContext ??
+    existing?.visualContext ??
+    buildAlbumVisualContext({
+      albumId,
+      albumTitle: input.title,
+      theme: storedImages[0]?.seasonTag || input.title,
+      category: input.category,
+      productName: input.productName,
+      outputFormat: input.format,
+    });
+  const isPaid =
+    input.isPaid === true ||
+    existing?.isPaid === true ||
+    (input.status !== 'preview' && storedImages.length > 0 && storedImages.every((i) => !i.watermarked));
+
   const record: UserAlbumRecord = {
     id: albumId,
     ownerUserId: userId,
@@ -243,9 +418,11 @@ export async function saveUserAlbumServer(
     category: input.category,
     format: input.format,
     status: input.status,
+    isPaid,
+    visualContext: resolvedVisualContext,
     imageCount: storedImages.length,
     expectedCount: Math.max(storedImages.length, input.expectedCount),
-    creditsUsed: Math.max(0, input.creditsUsed),
+    creditsUsed: Math.max(existing?.creditsUsed ?? 0, Math.max(0, input.creditsUsed)),
     thumbnailPath: storedImages[0]?.storagePath || existing?.thumbnailPath,
     referencePath,
     images: storedImages,
@@ -257,6 +434,278 @@ export async function saveUserAlbumServer(
   const nextAlbums = [record, ...active.filter((a) => a.id !== albumId)];
   await writeIndex(userId, nextAlbums, storage);
   return hydrateAlbumUrls(record, storage);
+}
+
+/**
+ * Checks on the backend whether an album image is still allowed to generate a new variation.
+ * Returns the persisted album, target image, current variation count, and referencePath.
+ */
+export async function checkImageVariationAllowanceServer(
+  userId: string,
+  albumId: string,
+  imageIdOrSceneId: string,
+  opts?: { storage?: StorageProvider },
+): Promise<
+  | {
+      allowed: true;
+      album: UserAlbumRecord | null;
+      image: StoredUserAlbumImage | null;
+      variationCount: number;
+      nextVariationNumber: number;
+    }
+  | {
+      allowed: false;
+      code: 'variation_limit_reached';
+      message: string;
+      variationCount: number;
+    }
+> {
+  const storage = opts?.storage ?? storageProvider;
+  const idx = await readIndex(userId, storage);
+  const album = idx.albums.find((a) => a.id === albumId && a.ownerUserId === userId) ?? null;
+  if (!album) {
+    return {
+      allowed: true,
+      album: null,
+      image: null,
+      variationCount: 0,
+      nextVariationNumber: 1,
+    };
+  }
+  const image =
+    album.images.find((img) => img.id === imageIdOrSceneId || img.sceneId === imageIdOrSceneId) ?? null;
+  if (!image) {
+    return {
+      allowed: true,
+      album,
+      image: null,
+      variationCount: 0,
+      nextVariationNumber: 1,
+    };
+  }
+  const existingVersionsCount = Array.isArray(image.versions)
+    ? image.versions.filter((v) => v.versionNumber > 0).length
+    : 0;
+  const variationCount = Math.max(
+    clampVariationCount(image.variationCount),
+    clampVariationCount(existingVersionsCount),
+  );
+  if (variationCount >= MAX_IMAGE_VARIATIONS) {
+    return {
+      allowed: false,
+      code: 'variation_limit_reached',
+      message: VARIATION_LIMIT_MESSAGE,
+      variationCount: MAX_IMAGE_VARIATIONS,
+    };
+  }
+  return {
+    allowed: true,
+    album,
+    image,
+    variationCount,
+    nextVariationNumber: variationCount + 1,
+  };
+}
+
+export interface RecordAlbumImageVariationInput {
+  albumId: string;
+  imageId: string;
+  sceneId?: string;
+  newImageDataUrl: string;
+  originalPrompt: string;
+  editedPrompt?: string;
+  feedback?: string;
+  finalPrompt: string;
+  /** If false, keeps the previous version active until the user clicks "Aceitar nova versão". */
+  activateImmediately?: boolean;
+  creditsCharged?: number;
+}
+
+/**
+ * Atomically records a single successful image variation on a saved album:
+ * - Validates owner scope and the strict max-2 variation limit on the backend.
+ * - Stores the new image under a brand-new versioned path so the previous image is preserved.
+ * - Never modifies any other image in the album.
+ * - Increments `variationCount` (+1) and `album.creditsUsed` (+1).
+ */
+export async function recordAlbumImageVariationServer(
+  userId: string,
+  input: RecordAlbumImageVariationInput,
+  opts?: { storage?: StorageProvider; nowMs?: number },
+): Promise<
+  | {
+      ok: true;
+      album: UserAlbumRecord;
+      image: StoredUserAlbumImage;
+      newVersion: AlbumImageVersion;
+      variationCount: number;
+    }
+  | {
+      ok: false;
+      code: 'album_not_found' | 'image_not_found' | 'variation_limit_reached' | 'invalid_image';
+      message: string;
+      variationCount?: number;
+    }
+> {
+  const storage = opts?.storage ?? storageProvider;
+  const nowMs = opts?.nowMs ?? Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  const idx = await readIndex(userId, storage);
+  const albumIdx = idx.albums.findIndex((a) => a.id === input.albumId && a.ownerUserId === userId);
+  if (albumIdx < 0) {
+    return { ok: false, code: 'album_not_found', message: 'Álbum não encontrado.' };
+  }
+  const album = idx.albums[albumIdx];
+  const imgIdx = album.images.findIndex(
+    (img) => img.id === input.imageId || (input.sceneId && img.sceneId === input.sceneId),
+  );
+  if (imgIdx < 0) {
+    return { ok: false, code: 'image_not_found', message: 'Imagem não encontrada neste álbum.' };
+  }
+
+  const target = album.images[imgIdx];
+  const existingVersions = ensureImageVersions(target, album.createdAt).map((v) => ({
+    ...v,
+    imageUrl: undefined,
+  }));
+  const currentVariationCount = Math.max(
+    clampVariationCount(target.variationCount),
+    clampVariationCount(existingVersions.filter((v) => v.versionNumber > 0).length),
+  );
+
+  if (currentVariationCount >= MAX_IMAGE_VARIATIONS) {
+    return {
+      ok: false,
+      code: 'variation_limit_reached',
+      message: VARIATION_LIMIT_MESSAGE,
+      variationCount: MAX_IMAGE_VARIATIONS,
+    };
+  }
+
+  const parsed = parseDataUrl(input.newImageDataUrl);
+  if (!parsed || parsed.bytes.byteLength > 10 * 1024 * 1024) {
+    return { ok: false, code: 'invalid_image', message: 'Imagem gerada inválida para salvamento.' };
+  }
+
+  const nextVariationNumber = currentVariationCount + 1;
+  const newVersionId = `${target.id}_v${nextVariationNumber}_${nowMs}`;
+  const versionStoragePath = userAlbumImagePath(userId, album.id, newVersionId, parsed.ext);
+  await storage.uploadBinary(versionStoragePath, parsed.bytes, parsed.mime);
+
+  const newVersion: AlbumImageVersion = {
+    id: newVersionId,
+    versionNumber: nextVariationNumber,
+    label: `Variação ${nextVariationNumber} de ${MAX_IMAGE_VARIATIONS}`,
+    storagePath: versionStoragePath,
+    originalPrompt: input.originalPrompt,
+    editedPrompt: input.editedPrompt,
+    feedback: input.feedback,
+    finalPrompt: input.finalPrompt,
+    createdAt: nowIso,
+    creditsCharged: input.creditsCharged ?? 1,
+  };
+
+  const nextVersions = [...existingVersions, newVersion];
+  const activate = Boolean(input.activateImmediately);
+  const nextActiveVersionId = activate
+    ? newVersion.id
+    : target.activeVersionId || existingVersions[0]?.id || newVersion.id;
+  const activeVersionObj = nextVersions.find((v) => v.id === nextActiveVersionId) ?? newVersion;
+
+  const updatedImage: StoredUserAlbumImage = {
+    ...target,
+    storagePath: activeVersionObj.storagePath || target.storagePath,
+    variationCount: nextVariationNumber,
+    activeVersionId: nextActiveVersionId,
+    versions: nextVersions,
+    originalPrompt: target.originalPrompt || input.originalPrompt,
+    currentPrompt: activate ? input.finalPrompt : target.currentPrompt || input.originalPrompt,
+  };
+
+  const nextImages = album.images.map((item, i) => (i === imgIdx ? updatedImage : item));
+  const updatedAlbum: UserAlbumRecord = {
+    ...album,
+    images: nextImages,
+    creditsUsed: Math.max(0, album.creditsUsed) + Math.max(0, input.creditsCharged ?? 1),
+    thumbnailPath: imgIdx === 0 && activate ? updatedImage.storagePath : album.thumbnailPath,
+    updatedAt: nowIso,
+  };
+
+  const nextAlbums = idx.albums.map((a, i) => (i === albumIdx ? updatedAlbum : a));
+  await writeIndex(userId, nextAlbums, storage);
+
+  const hydratedAlbum = await hydrateAlbumUrls(updatedAlbum, storage);
+  const hydratedImage = hydratedAlbum.images[imgIdx];
+  const hydratedNewVersion =
+    hydratedImage.versions?.find((v) => v.id === newVersion.id) ?? newVersion;
+
+  return {
+    ok: true,
+    album: hydratedAlbum,
+    image: hydratedImage,
+    newVersion: hydratedNewVersion,
+    variationCount: nextVariationNumber,
+  };
+}
+
+/**
+ * Selects which persisted version of an album image is active (accept new version / revert to previous).
+ * Strictly NEVER consumes credits and NEVER decrements `variationCount`.
+ */
+export async function selectAlbumImageVersionServer(
+  userId: string,
+  input: { albumId: string; imageId: string; versionId: string },
+  opts?: { storage?: StorageProvider; nowMs?: number },
+): Promise<
+  | { ok: true; album: UserAlbumRecord; image: StoredUserAlbumImage }
+  | { ok: false; code: 'album_not_found' | 'image_not_found' | 'version_not_found'; message: string }
+> {
+  const storage = opts?.storage ?? storageProvider;
+  const nowIso = new Date(opts?.nowMs ?? Date.now()).toISOString();
+
+  const idx = await readIndex(userId, storage);
+  const albumIdx = idx.albums.findIndex((a) => a.id === input.albumId && a.ownerUserId === userId);
+  if (albumIdx < 0) {
+    return { ok: false, code: 'album_not_found', message: 'Álbum não encontrado.' };
+  }
+  const album = idx.albums[albumIdx];
+  const imgIdx = album.images.findIndex((img) => img.id === input.imageId);
+  if (imgIdx < 0) {
+    return { ok: false, code: 'image_not_found', message: 'Imagem não encontrada neste álbum.' };
+  }
+
+  const target = album.images[imgIdx];
+  const versions = ensureImageVersions(target, album.createdAt);
+  const chosen = versions.find((v) => v.id === input.versionId);
+  if (!chosen) {
+    return { ok: false, code: 'version_not_found', message: 'Versão não encontrada no histórico.' };
+  }
+
+  const updatedImage: StoredUserAlbumImage = {
+    ...target,
+    storagePath: chosen.storagePath || target.storagePath,
+    activeVersionId: chosen.id,
+    currentPrompt: chosen.finalPrompt || target.currentPrompt,
+    versions: versions.map((v) => ({ ...v, imageUrl: undefined })),
+  };
+
+  const nextImages = album.images.map((item, i) => (i === imgIdx ? updatedImage : item));
+  const updatedAlbum: UserAlbumRecord = {
+    ...album,
+    images: nextImages,
+    thumbnailPath: imgIdx === 0 ? updatedImage.storagePath : album.thumbnailPath,
+    updatedAt: nowIso,
+  };
+
+  const nextAlbums = idx.albums.map((a, i) => (i === albumIdx ? updatedAlbum : a));
+  await writeIndex(userId, nextAlbums, storage);
+  const hydratedAlbum = await hydrateAlbumUrls(updatedAlbum, storage);
+  return {
+    ok: true,
+    album: hydratedAlbum,
+    image: hydratedAlbum.images[imgIdx],
+  };
 }
 
 /**
@@ -327,7 +776,10 @@ export async function duplicateUserAlbumServer(
     ownerUserId: userId,
     title: copyTitle,
     creditsUsed: 0,
-    images: source.images.map((img) => ({ ...img })),
+    images: source.images.map((img) => ({
+      ...img,
+      versions: img.versions?.map((v) => ({ ...v })),
+    })),
     createdAt: nowIso,
     updatedAt: nowIso,
     expiresAt: computeAlbumExpiresAt(nowIso),

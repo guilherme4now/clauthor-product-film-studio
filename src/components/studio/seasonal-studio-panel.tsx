@@ -18,6 +18,7 @@ import {
   Maximize2,
   Package,
   PawPrint,
+  Pencil,
   Plus,
   RefreshCw,
   Share2,
@@ -105,6 +106,7 @@ import { albumPrimaryAction, decidePostPaymentStudioAction } from '@/lib/studio/
 import {
   createAlbumSessionId,
   formatAlbumProductName,
+  type AlbumImageVersion,
   type UserAlbumRecord,
   type UserAlbumStatus,
 } from '@/lib/studio/user-albums';
@@ -112,9 +114,25 @@ import {
   deleteMyStudioAlbum,
   listMyStudioAlbums,
   saveMyStudioAlbum,
+  selectMyStudioAlbumImageVersion,
 } from '@/lib/studio/user-albums.functions';
 import { logUserPanelActivity } from '@/lib/space/user-panel.functions';
 import { MyAlbumsHistory } from '@/components/studio/my-albums-history';
+import {
+  AlbumImageEditorModal,
+  type EditableAlbumImageItem,
+  type RegenerateImageOutcome,
+  type RegenerateImageRequestPayload,
+} from '@/components/studio/album-image-editor-modal';
+import {
+  MAX_IMAGE_VARIATIONS,
+  VARIATION_LIMIT_MESSAGE,
+  buildAlbumVisualContext,
+  getImageVariationState,
+  isAlbumPaidRecord,
+  shouldShowPaymentPromptForAlbumView,
+  type AlbumVisualContext,
+} from '@/lib/studio/album-visual-context';
 
 /** Converts any generated album artwork into a clean JPEG data URL (<=1280px) guaranteed compatible with Veo image-to-video. */
 function ensureJpegForVeo(sourceUrl: string): Promise<string> {
@@ -463,6 +481,11 @@ type GeneratedArtwork = {
   format: StudioOutputFormat;
   watermarked?: boolean;
   storagePath?: string;
+  variationCount?: number;
+  activeVersionId?: string;
+  versions?: AlbumImageVersion[];
+  originalPrompt?: string;
+  currentPrompt?: string;
 };
 
 export function SeasonalStudioPanel({
@@ -495,6 +518,7 @@ export function SeasonalStudioPanel({
   const pollVideoAnim = useServerFn(pollAlbumPhotoVideo);
   const fetchMyAlbums = useServerFn(listMyStudioAlbums);
   const persistMyAlbum = useServerFn(saveMyStudioAlbum);
+  const selectSavedImageVersion = useServerFn(selectMyStudioAlbumImageVersion);
   const removeMyAlbum = useServerFn(deleteMyStudioAlbum);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const formatRef = useRef<HTMLDivElement | null>(null);
@@ -508,6 +532,7 @@ export function SeasonalStudioPanel({
   const abortPackRef = useRef(false);
   const batchInFlightRef = useRef(false);
   const singleInFlightRef = useRef(false);
+  const regenInFlightRef = useRef<Set<string>>(new Set());
   const stopVideoPollRef = useRef<(() => void) | null>(null);
   const lastCommandIdRef = useRef(0);
 
@@ -516,6 +541,13 @@ export function SeasonalStudioPanel({
   const [loadingSavedAlbums, setLoadingSavedAlbums] = useState(false);
   const [showMyAlbums, setShowMyAlbums] = useState(false);
   const [viewingSavedAlbumId, setViewingSavedAlbumId] = useState<string | null>(null);
+  const [activeAlbumReferencePath, setActiveAlbumReferencePath] = useState<string | undefined>(undefined);
+  const [activeAlbumVisualContext, setActiveAlbumVisualContext] = useState<AlbumVisualContext | null>(null);
+  const [editorModalState, setEditorModalState] = useState<{
+    open: boolean;
+    imageId: string | null;
+    mode: 'edit' | 'regenerate';
+  }>({ open: false, imageId: null, mode: 'edit' });
   const [downloadingSavedAlbumId, setDownloadingSavedAlbumId] = useState<string | null>(null);
   const [deletingSavedAlbumId, setDeletingSavedAlbumId] = useState<string | null>(null);
   const [savingAlbumToHistory, setSavingAlbumToHistory] = useState(false);
@@ -1276,6 +1308,29 @@ export function SeasonalStudioPanel({
     );
   }, [externalCommand]);
 
+  const resolvedAlbumVisualContext = useMemo<AlbumVisualContext>(() => {
+    if (activeAlbumVisualContext) return activeAlbumVisualContext;
+    const albumTitle = activeAlbum?.title ?? 'Estúdio de Álbuns';
+    return buildAlbumVisualContext({
+      albumId: currentAlbumSessionId,
+      albumTitle,
+      theme: activeAlbum?.theme || albumTitle,
+      category: subject,
+      productName: formatAlbumProductName(uploadedName, albumTitle),
+      outputFormat,
+      customNote,
+    });
+  }, [
+    activeAlbumVisualContext,
+    activeAlbum?.title,
+    activeAlbum?.theme,
+    currentAlbumSessionId,
+    subject,
+    uploadedName,
+    outputFormat,
+    customNote,
+  ]);
+
   const persistAlbumToHistory = async (params: {
     sessionId: string;
     artworks: GeneratedArtwork[];
@@ -1283,14 +1338,30 @@ export function SeasonalStudioPanel({
     status: UserAlbumStatus;
     referencePreview?: string;
     productFileName?: string;
+    creditsUsed?: number;
   }) => {
     if (params.artworks.length === 0) return;
     lastPersistParamsRef.current = params;
     setSavingAlbumToHistory(true);
     setAlbumSaveError('');
     try {
-      const albumTitle = activeAlbum?.title ?? 'Estúdio de Álbuns';
-      const productName = formatAlbumProductName(params.productFileName ?? uploadedName, albumTitle);
+      const existingSaved = savedAlbums.find((item) => item.id === params.sessionId);
+      const albumTitle = existingSaved?.title ?? activeAlbum?.title ?? 'Estúdio de Álbuns';
+      const productName = formatAlbumProductName(
+        params.productFileName ?? existingSaved?.productName ?? uploadedName,
+        albumTitle,
+      );
+      const visualContextToSave =
+        activeAlbumVisualContext ??
+        buildAlbumVisualContext({
+          albumId: params.sessionId,
+          albumTitle,
+          theme: activeAlbum?.theme || albumTitle,
+          category: subject,
+          productName,
+          outputFormat: params.artworks[0]?.format ?? outputFormat,
+          customNote,
+        });
       // 1 image per POST keeps every request lightweight on mobile & serverless runtimes
       const CHUNK_SIZE = 1;
       const working = params.artworks.map((art) => ({ ...art }));
@@ -1307,6 +1378,9 @@ export function SeasonalStudioPanel({
 
       const totalPasses = Math.max(1, Math.ceil(unsavedIndices.length / CHUNK_SIZE));
       let lastAlbum: UserAlbumRecord | null = null;
+      const totalVariationsUsed = working.reduce((sum, item) => sum + (item.variationCount ?? 0), 0);
+      const computedCreditsUsed = params.creditsUsed ?? working.length + totalVariationsUsed;
+      const isPaid = params.status !== 'preview' && working.every((item) => !item.watermarked);
 
       for (let pass = 0; pass < totalPasses; pass++) {
         const chunkIndices = new Set(
@@ -1331,6 +1405,23 @@ export function SeasonalStudioPanel({
               watermarked: Boolean(art.watermarked),
               imageUrl: existingPath && signedUrl ? signedUrl : art.imageUrl,
               storagePath: existingPath,
+              variationCount: art.variationCount ?? 0,
+              activeVersionId: art.activeVersionId,
+              originalPrompt: art.originalPrompt || art.scene.swapPrompt || art.scene.alt || art.scene.title,
+              currentPrompt: art.currentPrompt,
+              versions: art.versions?.map((v) => ({
+                id: v.id,
+                versionNumber: v.versionNumber,
+                label: v.label,
+                storagePath: v.storagePath,
+                imageUrl: v.imageUrl,
+                originalPrompt: v.originalPrompt,
+                editedPrompt: v.editedPrompt,
+                feedback: v.feedback,
+                finalPrompt: v.finalPrompt,
+                createdAt: v.createdAt,
+                creditsCharged: v.creditsCharged,
+              })),
             };
           });
 
@@ -1347,8 +1438,10 @@ export function SeasonalStudioPanel({
                 category: subject,
                 format: working[0]?.format ?? outputFormat,
                 status: isFinalPass ? params.status : 'processing',
+                isPaid,
+                visualContext: visualContextToSave,
                 expectedCount: params.expectedCount,
-                creditsUsed: working.length,
+                creditsUsed: computedCreditsUsed,
                 referenceDataUrl:
                   pass === 0 && params.referencePreview?.startsWith('data:image/')
                     ? params.referencePreview
@@ -1377,11 +1470,25 @@ export function SeasonalStudioPanel({
 
       if (lastAlbum) {
         const finalAlbum = lastAlbum;
+        if (finalAlbum.referencePath) {
+          setActiveAlbumReferencePath(finalAlbum.referencePath);
+        }
+        if (finalAlbum.visualContext) {
+          setActiveAlbumVisualContext(finalAlbum.visualContext);
+        }
         setSavedAlbums((prev) => [finalAlbum, ...prev.filter((item) => item.id !== finalAlbum.id)]);
+        const savedById = new Map(finalAlbum.images.map((s) => [s.id, s]));
         setGeneratedResults((prev) =>
           prev.map((item) => {
-            const path = storedPathById.get(item.id);
-            return path && item.storagePath !== path ? { ...item, storagePath: path } : item;
+            const saved = savedById.get(item.id);
+            const path = saved?.storagePath ?? storedPathById.get(item.id);
+            return {
+              ...item,
+              storagePath: path || item.storagePath,
+              variationCount: saved?.variationCount ?? item.variationCount ?? 0,
+              activeVersionId: saved?.activeVersionId ?? item.activeVersionId,
+              versions: saved?.versions && saved.versions.length > 0 ? saved.versions : item.versions,
+            };
           }),
         );
         setAlbumSaveError('');
@@ -1425,6 +1532,7 @@ export function SeasonalStudioPanel({
     abortPackRef.current = true;
     batchInFlightRef.current = false;
     singleInFlightRef.current = false;
+    regenInFlightRef.current.clear();
     stopVideoPollRef.current?.();
     stopVideoPollRef.current = null;
 
@@ -1446,6 +1554,9 @@ export function SeasonalStudioPanel({
     setExtraReplacementCount(0);
     setReplacingArtId(null);
     setGeneratingReplacement(false);
+    setEditorModalState({ open: false, imageId: null, mode: 'edit' });
+    setActiveAlbumReferencePath(undefined);
+    setActiveAlbumVisualContext(null);
     setAnimatedVideos({});
     setAnimatingArtId(null);
     setVideoError('');
@@ -1504,33 +1615,96 @@ export function SeasonalStudioPanel({
   };
 
   const handleViewSavedAlbum = (album: UserAlbumRecord) => {
-    const mapped: GeneratedArtwork[] = album.images.map((img) => ({
-      id: img.id,
-      scene: {
-        id: img.sceneId,
-        albumId: album.catalogAlbumId,
-        title: img.sceneTitle,
-        alt: img.sceneTitle,
-        src: img.sceneSrc,
-        subjectType: img.category,
-        categories: [img.category],
-        swapPrompt: '',
-        seasonTag: img.seasonTag || album.title,
-      },
-      imageUrl: img.imageUrl || img.sceneSrc,
-      beforePreview: album.referenceUrl || img.sceneSrc,
-      category: img.category,
-      format: img.format,
-      watermarked: img.watermarked,
-    }));
+    const catalogScenesMap = new Map(
+      albums.flatMap((a) => a.scenes.map((s) => [s.id, s])),
+    );
+    const nextRegenCounts: Record<string, number> = {};
+    const mapped: GeneratedArtwork[] = album.images.map((img) => {
+      const catalogScene = catalogScenesMap.get(img.sceneId);
+      const basePrompt =
+        img.originalPrompt || catalogScene?.swapPrompt || catalogScene?.alt || img.sceneTitle;
+      const versions: AlbumImageVersion[] =
+        Array.isArray(img.versions) && img.versions.length > 0
+          ? img.versions
+          : [
+              {
+                id: `${img.id}_v0`,
+                versionNumber: 0,
+                label: 'Original',
+                storagePath: img.storagePath,
+                imageUrl: img.imageUrl || img.sceneSrc,
+                originalPrompt: basePrompt,
+                finalPrompt: img.currentPrompt || basePrompt,
+                createdAt: album.createdAt,
+                creditsCharged: 1,
+              },
+            ];
+      const activeVersionId = img.activeVersionId || versions[versions.length - 1]?.id || `${img.id}_v0`;
+      const activeVer = versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1];
+      const persistedVariationCount = Math.max(
+        img.variationCount ?? 0,
+        versions.filter((v) => v.versionNumber > 0).length,
+      );
+      nextRegenCounts[img.sceneId] = persistedVariationCount;
+
+      return {
+        id: img.id,
+        scene: {
+          id: img.sceneId,
+          albumId: album.catalogAlbumId,
+          title: img.sceneTitle,
+          alt: catalogScene?.alt || img.sceneTitle,
+          src: img.sceneSrc,
+          storagePath: img.sceneStoragePath ?? catalogScene?.storagePath,
+          subjectType: img.category,
+          categories: catalogScene?.categories ?? [img.category],
+          swapPrompt: catalogScene?.swapPrompt || basePrompt,
+          seasonTag: img.seasonTag || album.title,
+          isBuiltIn: catalogScene?.isBuiltIn,
+        },
+        imageUrl: activeVer?.imageUrl || img.imageUrl || img.sceneSrc,
+        beforePreview: album.referenceUrl || img.sceneSrc,
+        category: img.category,
+        format: img.format,
+        watermarked: img.watermarked,
+        storagePath: activeVer?.storagePath || img.storagePath,
+        variationCount: persistedVariationCount,
+        activeVersionId,
+        versions,
+        originalPrompt: basePrompt,
+        currentPrompt: img.currentPrompt || activeVer?.finalPrompt || basePrompt,
+      };
+    });
+
+    // Keep the exact album session ID, reference path, and global visual context
+    // so single-image edits/regenerations update THIS album without forcing re-upload or repurchase.
+    setCurrentAlbumSessionId(album.id);
     setViewingSavedAlbumId(album.id);
+    setActiveAlbumReferencePath(album.referencePath);
+    setActiveAlbumVisualContext(
+      album.visualContext ??
+        buildAlbumVisualContext({
+          albumId: album.id,
+          albumTitle: album.title,
+          theme: album.images[0]?.seasonTag || album.title,
+          category: album.category,
+          productName: album.productName,
+          outputFormat: album.format,
+        }),
+    );
+    setSubject(album.category);
+    setOutputFormat(album.format);
+    setRegenCountByScene(nextRegenCounts);
+    generatedResultsRef.current = mapped;
     setGeneratedResults(mapped);
     setActiveResultIdx(0);
     setStagePreviewFormat(null);
     setShowBeforeAfter(false);
     setLightboxIdx(null);
+    setEditorModalState({ open: false, imageId: null, mode: 'edit' });
     setErrorMsg('');
-    setAlbumSavedNotice(`Visualizando álbum salvo: ${album.productName}`);
+    const paidLabel = isAlbumPaidRecord(album) ? ' · Álbum já pago' : '';
+    setAlbumSavedNotice(`Visualizando álbum salvo: ${album.productName}${paidLabel}`);
     guideTo('results', true);
   };
 
@@ -1589,6 +1763,9 @@ export function SeasonalStudioPanel({
         setSavedAlbums((prev) => prev.filter((item) => item.id !== album.id));
         if (viewingSavedAlbumId === album.id) {
           setViewingSavedAlbumId(null);
+          setActiveAlbumReferencePath(undefined);
+          setActiveAlbumVisualContext(null);
+          setEditorModalState({ open: false, imageId: null, mode: 'edit' });
           setGeneratedResults([]);
           setAlbumSavedNotice('');
         }
@@ -1664,6 +1841,8 @@ export function SeasonalStudioPanel({
               originUrl: window.location.origin,
               confirmedCategoryOverride: photoValidationConfirmed || undefined,
               skipPhotoValidation: alreadyValidatedForCategory || undefined,
+              albumId: currentAlbumSessionId,
+              visualContext: resolvedAlbumVisualContext,
             },
           });
           if (res.ok) break;
@@ -1712,14 +1891,38 @@ export function SeasonalStudioPanel({
         };
       }
       refreshStudioCredits(true);
+      const artId = `${scene.id}-${targetFormat}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const basePrompt = scene.swapPrompt || scene.alt || scene.title;
+      const appliedPrompt =
+        'appliedPrompt' in res && typeof res.appliedPrompt === 'string' && res.appliedPrompt
+          ? res.appliedPrompt
+          : basePrompt;
+      const initialVersionId = `${artId}_v0`;
       const created: GeneratedArtwork = {
-        id: `${scene.id}-${targetFormat}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: artId,
         scene,
         imageUrl: res.imageDataUrl,
         beforePreview: previewUrl || scene.src,
         category: resolvedCategory,
         format: targetFormat,
         watermarked: Boolean('watermarked' in res && res.watermarked),
+        variationCount: 0,
+        activeVersionId: initialVersionId,
+        originalPrompt: basePrompt,
+        currentPrompt: appliedPrompt,
+        versions: [
+          {
+            id: initialVersionId,
+            versionNumber: 0,
+            label: 'Original',
+            storagePath: '',
+            imageUrl: res.imageDataUrl,
+            originalPrompt: basePrompt,
+            finalPrompt: appliedPrompt,
+            createdAt: new Date().toISOString(),
+            creditsCharged: 1,
+          },
+        ],
       };
       const basePrev = viewingSavedAlbumId ? [] : generatedResultsRef.current;
       const existingIdx = basePrev.findIndex((item) => item.scene.id === scene.id);
@@ -2169,57 +2372,279 @@ export function SeasonalStudioPanel({
     });
   };
 
-  const getRemainingRegens = (sceneId: string): number => {
-    if (videoCredits.isAdmin) return MAX_REGENS_PER_PHOTO;
-    return Math.max(0, MAX_REGENS_PER_PHOTO - (regenCountByScene[sceneId] ?? 0));
+  const getArtworkVariationCount = (art: GeneratedArtwork): number => {
+    const versionDerived = Array.isArray(art.versions)
+      ? art.versions.filter((v) => v.versionNumber > 0).length
+      : 0;
+    return Math.min(
+      MAX_IMAGE_VARIATIONS,
+      Math.max(art.variationCount ?? 0, versionDerived, regenCountByScene[art.scene.id] ?? 0),
+    );
+  };
+
+  const getArtworkVersions = (art: GeneratedArtwork): AlbumImageVersion[] => {
+    if (Array.isArray(art.versions) && art.versions.length > 0) return art.versions;
+    const basePrompt = art.originalPrompt || art.scene.swapPrompt || art.scene.alt || art.scene.title;
+    return [
+      {
+        id: art.activeVersionId || `${art.id}_v0`,
+        versionNumber: 0,
+        label: 'Original',
+        storagePath: art.storagePath || '',
+        imageUrl: art.imageUrl,
+        originalPrompt: basePrompt,
+        finalPrompt: art.currentPrompt || basePrompt,
+        createdAt: new Date().toISOString(),
+        creditsCharged: 1,
+      },
+    ];
   };
 
   const remainingExtraReplacements = videoCredits.isAdmin
     ? MAX_EXTRA_REPLACEMENTS
     : Math.max(0, MAX_EXTRA_REPLACEMENTS - extraReplacementCount);
 
-  const handleRegenerateArtwork = async (art: GeneratedArtwork) => {
-    if (!uploadedBase64) {
-      pendingActionRef.current = { type: 'single', scene: art.scene };
-      guideTo('upload', true);
-      fileInputRef.current?.click();
-      return;
-    }
-    if (!videoCredits.isAdmin && getRemainingRegens(art.scene.id) <= 0) {
-      setErrorMsg('Esta foto já atingiu o limite de 2 refações (1 crédito cada). Você pode excluí-la e gerar outra cena nova.');
-      return;
-    }
-    setReplacingArtId(art.id);
+  const openImageEditorModal = (art: GeneratedArtwork, mode: 'edit' | 'regenerate') => {
     setErrorMsg('');
+    setEditorModalState({
+      open: true,
+      imageId: art.id,
+      mode,
+    });
+  };
+
+  /**
+   * Regenerates ONLY the selected image of the album after explicit user confirmation:
+   * - Validates 2-variation limit on frontend AND backend.
+   * - Guards against duplicate clicks via synchronous ref lock + backend idempotency key.
+   * - Reuses album reference photo (uploadedBase64 OR persisted storage referencePath) and global visual context.
+   * - Leaves all other album images 100% untouched.
+   * - Preserves previous version for comparison until the user explicitly accepts the new version.
+   * - Updates variation counter ONLY after successful generation.
+   */
+  const handleRegenerateSingleImage = async (
+    payload: RegenerateImageRequestPayload,
+  ): Promise<RegenerateImageOutcome> => {
+    const currentList = generatedResultsRef.current;
+    const target = currentList.find((item) => item.id === payload.imageId);
+    if (!target) {
+      return { ok: false, code: 'not_found', message: 'Imagem não encontrada no álbum atual.' };
+    }
+
+    if (regenInFlightRef.current.has(target.id)) {
+      return {
+        ok: false,
+        code: 'duplicate_request',
+        message: 'Esta imagem já está sendo regenerada. Aguarde a conclusão.',
+      };
+    }
+
+    const currentVarCount = getArtworkVariationCount(target);
+    if (currentVarCount >= MAX_IMAGE_VARIATIONS) {
+      return {
+        ok: false,
+        code: 'variation_limit_reached',
+        message: VARIATION_LIMIT_MESSAGE,
+      };
+    }
+
+    const isAdminUser = Boolean(studioCredits?.isAdmin);
+    if (!isAdminUser && studioCredits && studioCredits.photosRemaining < 1) {
+      return {
+        ok: false,
+        code: 'payment_required',
+        message: 'Sem créditos suficientes para refazer esta imagem (custo: 1 crédito).',
+      };
+    }
+
+    if (!uploadedBase64 && !activeAlbumReferencePath) {
+      return {
+        ok: false,
+        code: 'missing_reference',
+        message: 'A foto de referência original não está disponível nesta sessão. Reenvie a foto do produto para regenerar.',
+      };
+    }
+
+    regenInFlightRef.current.add(target.id);
+    setReplacingArtId(target.id);
+    setErrorMsg('');
+
     try {
-      const { artwork } = await executeSceneSwap(
-        art.scene,
-        uploadedBase64,
-        uploadedMime,
-        uploadedPreview,
-        art.format,
-        { silentBusy: true },
-      );
-      if (artwork) {
-        setRegenCountByScene((prev) => ({
-          ...prev,
-          [art.scene.id]: (prev[art.scene.id] ?? 0) + 1,
-        }));
-        const latestArtworks = generatedResultsRef.current;
-        if (latestArtworks.length > 0) {
-          void persistAlbumToHistory({
-            sessionId: currentAlbumSessionId,
-            artworks: latestArtworks,
-            expectedCount: latestArtworks.length,
-            status: latestArtworks.some((item) => item.watermarked) ? 'preview' : 'completed',
-            referencePreview: uploadedPreview,
-          });
-        }
-        onCommandReply?.(`Foto **${art.scene.title}** refeita com sucesso no mesmo lugar do álbum.`);
+      const resolvedCategory: SubjectCategory = target.scene.subjectType || target.category || subject;
+      const res = await runSceneSwap({
+        data: {
+          sceneId: target.scene.id,
+          sceneImageUrl: target.scene.src,
+          sceneStoragePath: target.scene.storagePath,
+          sceneTitle: target.scene.title,
+          scenePrompt: target.scene.isBuiltIn ? undefined : target.scene.swapPrompt || target.scene.alt,
+          subjectCategory: resolvedCategory,
+          babyGender: resolvedCategory === 'bebe' ? babyGender : undefined,
+          subjectImageBase64: uploadedBase64 || '',
+          subjectMimeType: uploadedMime || 'image/jpeg',
+          outputFormat: target.format,
+          customNote,
+          originUrl: window.location.origin,
+          confirmedCategoryOverride: true,
+          skipPhotoValidation: true,
+          albumId: currentAlbumSessionId,
+          imageId: target.id,
+          isRegeneration: true,
+          regenerationFeedback: payload.feedback || undefined,
+          editedPrompt: payload.editedPrompt || undefined,
+          idempotencyKey: payload.idempotencyKey,
+          referenceStoragePath: activeAlbumReferencePath,
+          visualContext: resolvedAlbumVisualContext,
+        },
+      });
+
+      if (!res || !res.ok) {
+        refreshStudioCredits(true);
+        return {
+          ok: false,
+          code: res && 'code' in res && typeof res.code === 'string' ? res.code : 'error',
+          message:
+            res?.message ||
+            'Falha técnica ao gerar a nova variação. Nenhum crédito ou variação foi consumido.',
+        };
       }
+
+      const existingVersions = getArtworkVersions(target);
+      const nextVariationNumber =
+        'variationCount' in res && typeof res.variationCount === 'number' && res.variationCount > currentVarCount
+          ? Math.min(MAX_IMAGE_VARIATIONS, res.variationCount)
+          : Math.min(MAX_IMAGE_VARIATIONS, currentVarCount + 1);
+
+      const newVersionId =
+        'newVersionId' in res && typeof res.newVersionId === 'string' && res.newVersionId
+          ? res.newVersionId
+          : `${target.id}_v${nextVariationNumber}_${Date.now()}`;
+      const newVersionStoragePath =
+        'newVersionStoragePath' in res && typeof res.newVersionStoragePath === 'string'
+          ? res.newVersionStoragePath
+          : '';
+      const appliedPrompt =
+        'appliedPrompt' in res && typeof res.appliedPrompt === 'string' && res.appliedPrompt
+          ? res.appliedPrompt
+          : payload.finalPrompt;
+
+      const newVersion: AlbumImageVersion = {
+        id: newVersionId,
+        versionNumber: nextVariationNumber,
+        label: `Variação ${nextVariationNumber} de ${MAX_IMAGE_VARIATIONS}`,
+        storagePath: newVersionStoragePath,
+        imageUrl: res.imageDataUrl,
+        originalPrompt: payload.originalPrompt,
+        editedPrompt: payload.editedPrompt,
+        feedback: payload.feedback || undefined,
+        finalPrompt: appliedPrompt,
+        createdAt: new Date().toISOString(),
+        creditsCharged: 1,
+      };
+
+      // Update ONLY the target image's version history & variationCount;
+      // keep previous version active until user clicks "Aceitar nova versão", and NEVER touch other album images!
+      const nextVersions = [...existingVersions, newVersion];
+      const nextResultsSnapshot = generatedResultsRef.current.map((item) => {
+        if (item.id !== target.id) return item;
+        return {
+          ...item,
+          variationCount: nextVariationNumber,
+          activeVersionId: item.activeVersionId || existingVersions[0]?.id,
+          originalPrompt: item.originalPrompt || payload.originalPrompt,
+          versions: nextVersions,
+        };
+      });
+
+      generatedResultsRef.current = nextResultsSnapshot;
+      setGeneratedResults(nextResultsSnapshot);
+      setRegenCountByScene((prev) => ({
+        ...prev,
+        [target.scene.id]: nextVariationNumber,
+      }));
+      refreshStudioCredits(true);
+
+      // Persist updated version history & variationCount to album storage
+      void persistAlbumToHistory({
+        sessionId: currentAlbumSessionId,
+        artworks: nextResultsSnapshot,
+        expectedCount: nextResultsSnapshot.length,
+        status: nextResultsSnapshot.some((item) => item.watermarked) ? 'preview' : 'completed',
+        referencePreview: uploadedPreview,
+      });
+
+      onCommandReply?.(
+        `Nova **${newVersion.label}** da foto **${target.scene.title}** pronta para comparação (somente esta imagem foi processada).`,
+      );
+
+      return {
+        ok: true,
+        newVersion,
+        variationCount: nextVariationNumber,
+      };
+    } catch {
+      refreshStudioCredits(true);
+      return {
+        ok: false,
+        code: 'network_error',
+        message: 'Erro técnico ao regenerar a imagem. Nenhum crédito foi cobrado e nenhuma variação foi consumida.',
+      };
     } finally {
+      regenInFlightRef.current.delete(target.id);
       setReplacingArtId(null);
     }
+  };
+
+  /**
+   * Accepts a generated version or reverts to a previous version (0 credits consumed,
+   * never modifies other images, never resets the 2-variation counter).
+   */
+  const handleSelectImageVersion = async (imageId: string, versionId: string) => {
+    const currentList = generatedResultsRef.current;
+    const target = currentList.find((item) => item.id === imageId);
+    if (!target) return;
+    const versions = getArtworkVersions(target);
+    const chosen = versions.find((v) => v.id === versionId);
+    if (!chosen) return;
+
+    const nextResultsSnapshot = currentList.map((item) => {
+      if (item.id !== imageId) return item;
+      return {
+        ...item,
+        imageUrl: chosen.imageUrl || item.imageUrl,
+        storagePath: chosen.storagePath || item.storagePath,
+        activeVersionId: chosen.id,
+        currentPrompt: chosen.finalPrompt || item.currentPrompt,
+        versions,
+      };
+    });
+
+    generatedResultsRef.current = nextResultsSnapshot;
+    setGeneratedResults(nextResultsSnapshot);
+
+    try {
+      const res = await selectSavedImageVersion({
+        data: {
+          albumId: currentAlbumSessionId,
+          imageId,
+          versionId,
+        },
+      });
+      if (res?.ok && res.album) {
+        setSavedAlbums((prev) => [res.album, ...prev.filter((a) => a.id !== res.album.id)]);
+        return;
+      }
+    } catch {
+      // Fallback to full album persist when album is not yet indexed under server selection
+    }
+
+    void persistAlbumToHistory({
+      sessionId: currentAlbumSessionId,
+      artworks: nextResultsSnapshot,
+      expectedCount: nextResultsSnapshot.length,
+      status: nextResultsSnapshot.some((item) => item.watermarked) ? 'preview' : 'completed',
+      referencePreview: uploadedPreview,
+    });
   };
 
   const handleDeleteArtwork = (art: GeneratedArtwork) => {
@@ -2725,12 +3150,79 @@ export function SeasonalStudioPanel({
             action: () => guideTo('results', true),
           };
 
+  const activeSavedAlbumRecord = viewingSavedAlbumId
+    ? savedAlbums.find((a) => a.id === viewingSavedAlbumId) ?? null
+    : null;
+  const isCurrentAlbumPaid = Boolean(
+    generatedResults.length > 0 &&
+      !hasWatermarkedResults &&
+      (!activeSavedAlbumRecord || isAlbumPaidRecord(activeSavedAlbumRecord)),
+  );
+  const showTopPaymentCta = Boolean(
+    onOpenAlbumOffer &&
+      !studioCredits?.isAdmin &&
+      !isCurrentAlbumPaid &&
+      (shouldShowPaymentPromptForAlbumView({
+        isViewingPaidAlbum: isCurrentAlbumPaid,
+        hasWatermarkedPreview: hasWatermarkedResults,
+        photosRemaining: studioCredits?.photosRemaining ?? null,
+        isAdmin: studioCredits?.isAdmin,
+      }) ||
+        (!isCurrentAlbumPaid && (studioCredits?.photosRemaining ?? 0) === 0)),
+  );
+
+  const editorTargetArtwork = editorModalState.imageId
+    ? generatedResults.find((item) => item.id === editorModalState.imageId) ?? null
+    : null;
+  const editorTargetItem: EditableAlbumImageItem | null = editorTargetArtwork
+    ? (() => {
+        const versions = getArtworkVersions(editorTargetArtwork);
+        const varCount = getArtworkVariationCount(editorTargetArtwork);
+        return {
+          id: editorTargetArtwork.id,
+          sceneId: editorTargetArtwork.scene.id,
+          sceneTitle: editorTargetArtwork.scene.title,
+          imageUrl: editorTargetArtwork.imageUrl,
+          formatLabel: getStudioFormatSpec(editorTargetArtwork.format).label,
+          watermarked: editorTargetArtwork.watermarked,
+          variationCount: varCount,
+          activeVersionId:
+            editorTargetArtwork.activeVersionId || versions[versions.length - 1]?.id || `${editorTargetArtwork.id}_v0`,
+          originalPrompt:
+            editorTargetArtwork.originalPrompt ||
+            editorTargetArtwork.scene.swapPrompt ||
+            editorTargetArtwork.scene.alt ||
+            editorTargetArtwork.scene.title,
+          currentPrompt: editorTargetArtwork.currentPrompt,
+          versions,
+        };
+      })()
+    : null;
+
   return (
     <div className={`seas-studio ${embedded ? 'is-embedded' : ''}`} data-tour="studio-pack">
       <PanelAlbumTour active={albumTourOpen} onClose={closeAlbumTour} />
+      <AlbumImageEditorModal
+        open={editorModalState.open && Boolean(editorTargetItem)}
+        initialMode={editorModalState.mode}
+        image={editorTargetItem}
+        albumTitle={activeAlbum?.title ?? 'Álbum do Estúdio'}
+        isPaidAlbum={isCurrentAlbumPaid}
+        visualContext={resolvedAlbumVisualContext}
+        availableCredits={studioCredits?.photosRemaining ?? 0}
+        isAdmin={Boolean(studioCredits?.isAdmin)}
+        onClose={() => setEditorModalState((prev) => ({ ...prev, open: false }))}
+        onRegenerate={handleRegenerateSingleImage}
+        onSelectVersion={handleSelectImageVersion}
+        onOpenAddCredits={onOpenAlbumOffer ?? onOpenVideoCredits}
+      />
       <div className="seas-album-actions" data-album-tour="continue">
         <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour do álbum</Button>
-        {onOpenAlbumOffer && !studioCredits?.isAdmin && <Button size="sm" onClick={onOpenAlbumOffer}>Liberar álbum</Button>}
+        {showTopPaymentCta && (
+          <Button size="sm" onClick={onOpenAlbumOffer} data-testid="top-unlock-album-btn">
+            Liberar álbum
+          </Button>
+        )}
       </div>
       <input
         ref={fileInputRef}
@@ -4083,12 +4575,24 @@ export function SeasonalStudioPanel({
               >
                 <div className="seas-results-head">
                   <div>
-                    <span className="seas-step-label">GALERIA PRONTA · {generatedResults.length} FOTO{generatedResults.length > 1 ? 'S' : ''}</span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                      <span className="seas-step-label" style={{ margin: 0 }}>
+                        GALERIA PRONTA · {generatedResults.length} FOTO{generatedResults.length > 1 ? 'S' : ''}
+                      </span>
+                      {isCurrentAlbumPaid && (
+                        <span
+                          data-testid="album-already-paid-badge"
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300"
+                        >
+                          <CheckCircle2 size={11} /> Álbum já pago
+                        </span>
+                      )}
+                    </div>
                     <h3>Seu álbum em alta resolução</h3>
                     <span>
                       {savingAlbumToHistory
                         ? 'Salvando álbum automaticamente em Meus Álbuns…'
-                        : albumSavedNotice || 'Compare Antes/Depois no palco interativo ou baixe todas as fotos juntas em um único arquivo .ZIP.'}
+                        : albumSavedNotice || 'Compare Antes/Depois no palco interativo, edite/refaça fotos individuais ou baixe todas juntas em .ZIP.'}
                     </span>
                   </div>
                   <div className="seas-results-toolbar">
@@ -4471,32 +4975,83 @@ export function SeasonalStudioPanel({
                               </button>
 
                               {(() => {
-                                const rem = getRemainingRegens(focusedArt.scene.id);
+                                const varState = getImageVariationState(getArtworkVariationCount(focusedArt));
                                 const isRegenHere = replacingArtId === focusedArt.id;
                                 return (
-                                  <button
-                                    type="button"
-                                    className="ds-btn ds-btn-secondary ds-btn-sm"
-                                    style={{ justifyContent: 'center' }}
-                                    disabled={isBusy || replacingArtId !== null || generatingReplacement || rem <= 0}
-                                    onClick={() => void handleRegenerateArtwork(focusedArt)}
-                                    title={
-                                      rem > 0
-                                        ? `Refazer esta mesma foto no mesmo lugar (${rem} de ${MAX_REGENS_PER_PHOTO} trocas restantes)`
-                                        : 'Limite de 2 trocas atingido nesta foto — exclua para gerar uma cena nova'
-                                    }
-                                  >
-                                    {isRegenHere ? (
-                                      <>
-                                        <LoaderCircle size={12} className="ms-spinner" /> Refazendo…
-                                      </>
-                                    ) : (
-                                      <>
-                                        <RefreshCw size={12} />{' '}
-                                        {rem > 0 ? `Refazer (${rem}/${MAX_REGENS_PER_PHOTO})` : 'Sem trocas'}
-                                      </>
-                                    )}
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      data-testid="cinema-edit-image-btn"
+                                      className="ds-btn ds-btn-secondary ds-btn-sm"
+                                      style={{ justifyContent: 'center' }}
+                                      disabled={isBusy || replacingArtId !== null}
+                                      onClick={() => openImageEditorModal(focusedArt, 'edit')}
+                                      title="Editar prompt, comparar versões e ver histórico desta imagem (0 créditos)"
+                                    >
+                                      <Pencil size={12} /> Editar imagem
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      data-testid="cinema-regen-image-btn"
+                                      className="ds-btn ds-btn-secondary ds-btn-sm"
+                                      style={{ justifyContent: 'center' }}
+                                      disabled={
+                                        isBusy ||
+                                        replacingArtId !== null ||
+                                        generatingReplacement ||
+                                        varState.limitReached
+                                      }
+                                      onClick={() => openImageEditorModal(focusedArt, 'regenerate')}
+                                      title={
+                                        varState.limitReached
+                                          ? VARIATION_LIMIT_MESSAGE
+                                          : `Refazer somente esta imagem (${varState.nextVariationLabel})`
+                                      }
+                                    >
+                                      {isRegenHere ? (
+                                        <>
+                                          <LoaderCircle size={12} className="ms-spinner" /> Refazendo…
+                                        </>
+                                      ) : (
+                                        <>
+                                          <RefreshCw size={12} /> Refazer imagem
+                                        </>
+                                      )}
+                                    </button>
+
+                                    <div
+                                      style={{
+                                        gridColumn: '1 / -1',
+                                        display: 'flex',
+                                        flexWrap: 'wrap',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: 6,
+                                        padding: '6px 10px',
+                                        borderRadius: 10,
+                                        border: varState.limitReached
+                                          ? '1px solid rgba(251, 191, 36, 0.35)'
+                                          : '1px solid rgba(255, 255, 255, 0.12)',
+                                        background: varState.limitReached
+                                          ? 'rgba(245, 158, 11, 0.12)'
+                                          : 'rgba(255, 255, 255, 0.03)',
+                                        fontSize: 11,
+                                      }}
+                                      data-testid="cinema-variation-status"
+                                    >
+                                      <span style={{ fontWeight: 600, color: varState.limitReached ? '#fde68a' : '#e4e4e7' }}>
+                                        {varState.currentCounterLabel} · {varState.statusLabel}
+                                      </span>
+                                      {varState.limitReached ? (
+                                        <span style={{ color: '#fef3c7' }}>{VARIATION_LIMIT_MESSAGE}</span>
+                                      ) : (
+                                        <span style={{ color: 'rgba(255,255,255,0.6)' }}>
+                                          Próxima: {varState.nextVariationLabel} (1 crédito)
+                                        </span>
+                                      )}
+                                    </div>
+                                  </>
                                 );
                               })()}
 
@@ -4853,10 +5408,10 @@ export function SeasonalStudioPanel({
                 ) : (
                   <div className="seas-results-grid">
                     {generatedResults.map((res, idx) => {
-                      const rem = getRemainingRegens(res.scene.id);
+                      const varState = getImageVariationState(getArtworkVariationCount(res));
                       const isRegenHere = replacingArtId === res.id;
                       return (
-                        <div key={res.id} className="seas-result-card">
+                        <div key={res.id} className="seas-result-card" data-testid={`grid-image-card-${res.id}`}>
                           <BeforeAfterSlider
                             beforeSrc={res.beforePreview || res.scene.src}
                             afterSrc={res.imageUrl}
@@ -4892,6 +5447,41 @@ export function SeasonalStudioPanel({
                                 <ZoomIn size={12} />
                               </button>
                             </div>
+                            <div
+                              data-testid={`grid-variation-badge-${res.id}`}
+                              style={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 4,
+                                fontSize: 10.5,
+                                padding: '4px 8px',
+                                borderRadius: 8,
+                                border: varState.limitReached
+                                  ? '1px solid rgba(251, 191, 36, 0.35)'
+                                  : '1px solid rgba(255, 255, 255, 0.1)',
+                                background: varState.limitReached
+                                  ? 'rgba(245, 158, 11, 0.12)'
+                                  : 'rgba(255, 255, 255, 0.03)',
+                                color: varState.limitReached ? '#fde68a' : 'rgba(255,255,255,0.75)',
+                                marginBottom: 6,
+                              }}
+                            >
+                              <span>{varState.currentCounterLabel}</span>
+                              <span>{varState.statusLabel}</span>
+                            </div>
+                            {varState.limitReached && (
+                              <p
+                                style={{
+                                  margin: '0 0 6px',
+                                  fontSize: 10.5,
+                                  color: '#fde68a',
+                                }}
+                              >
+                                {VARIATION_LIMIT_MESSAGE}
+                              </p>
+                            )}
                             <div className="seas-result-format-downloads">
                               {STUDIO_OUTPUT_FORMATS.map((fmt) => {
                                 const dlKey = `${res.id}-${fmt.id}`;
@@ -4949,16 +5539,38 @@ export function SeasonalStudioPanel({
                               </button>
                               <button
                                 type="button"
+                                data-testid={`grid-edit-btn-${res.id}`}
+                                className="ds-btn ds-btn-secondary ds-btn-sm"
+                                disabled={isBusy || replacingArtId !== null}
+                                onClick={() => {
+                                  setActiveResultIdx(idx);
+                                  openImageEditorModal(res, 'edit');
+                                }}
+                              >
+                                <Pencil size={12} /> Editar imagem
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`grid-regen-btn-${res.id}`}
                                 className="ds-btn ds-btn-ghost ds-btn-sm"
-                                disabled={isBusy || replacingArtId !== null || generatingReplacement || rem <= 0}
-                                onClick={() => void handleRegenerateArtwork(res)}
+                                disabled={
+                                  isBusy ||
+                                  replacingArtId !== null ||
+                                  generatingReplacement ||
+                                  varState.limitReached
+                                }
+                                title={varState.limitReached ? VARIATION_LIMIT_MESSAGE : `Refazer imagem (${varState.nextVariationLabel})`}
+                                onClick={() => {
+                                  setActiveResultIdx(idx);
+                                  openImageEditorModal(res, 'regenerate');
+                                }}
                               >
                                 {isRegenHere ? (
                                   <LoaderCircle size={12} className="ms-spinner" />
                                 ) : (
                                   <RefreshCw size={12} />
                                 )}
-                                {isRegenHere ? 'Refazendo…' : `Refazer (${rem})`}
+                                {isRegenHere ? 'Refazendo…' : 'Refazer imagem'}
                               </button>
                               <button
                                 type="button"
