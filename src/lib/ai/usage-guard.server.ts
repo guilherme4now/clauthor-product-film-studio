@@ -31,6 +31,7 @@ export interface QuotaReservation {
   userId: string;
   kind: AiQuotaKind;
   reservedTokens: number;
+  reservationId?: string;
   bypassed: boolean;
   settled?: boolean;
   released?: boolean;
@@ -76,61 +77,10 @@ export function clearRateLimitWindows(): void {
 /** Short-lived cache of admin role lookups so 15-image albums don't re-query user_roles 15 times. */
 const adminRoleCache = new Map<string, { isAdmin: boolean; expiresAt: number }>();
 
-/** Short-lived cache of non-delinquent subscription statuses (30s) to halve sequential DB queries during album batches. */
-const SUB_STATUS_CACHE_TTL_MS = 30_000;
-const subscriptionStatusCache = new Map<string, { status: string; expiresAt: number }>();
-
+// Subscription and balance are now checked inside the reservation transaction, not cached.
 export function invalidateSubscriptionStatusCache(userId?: string): void {
-  if (userId) {
-    subscriptionStatusCache.delete(userId);
-    adminRoleCache.delete(userId);
-    return;
-  }
-  subscriptionStatusCache.clear();
-  adminRoleCache.clear();
-}
-
-async function getCachedSubscriptionStatus(userId: string): Promise<string> {
-  const now = Date.now();
-  const cached = subscriptionStatusCache.get(userId);
-  if (cached && now < cached.expiresAt) {
-    return cached.status;
-  }
-
-  const admin = createServiceClient();
-  const { data: billingRow, error } = await admin
-    .from('company_profiles')
-    .select('subscription_status')
-    .eq('id', userId)
-    .maybeSingle();
-
-  // Fail closed on transient DB errors: never cache empty/failed reads as non-delinquent
-  if (error) {
-    subscriptionStatusCache.delete(userId);
-    throw new Error(`subscription_status lookup failed: ${error.message}`);
-  }
-
-  const subStatus = String(
-    (billingRow as { subscription_status?: string | null } | null)?.subscription_status ?? '',
-  ).toLowerCase();
-
-  // Only cache verified non-delinquent profile rows so delinquency & payment regularization stay accurate
-  if (
-    billingRow &&
-    subStatus !== 'past_due' &&
-    subStatus !== 'unpaid' &&
-    subStatus !== 'canceled'
-  ) {
-    if (subscriptionStatusCache.size >= MAX_TRACKED_KEYS && !subscriptionStatusCache.has(userId)) {
-      const firstKey = subscriptionStatusCache.keys().next().value;
-      if (firstKey) subscriptionStatusCache.delete(firstKey);
-    }
-    subscriptionStatusCache.set(userId, { status: subStatus, expiresAt: now + SUB_STATUS_CACHE_TTL_MS });
-  } else {
-    subscriptionStatusCache.delete(userId);
-  }
-
-  return subStatus;
+  if (userId) adminRoleCache.delete(userId);
+  else adminRoleCache.clear();
 }
 
 async function isAdminUser(userId: string): Promise<boolean> {
@@ -161,8 +111,8 @@ async function isAdminUser(userId: string): Promise<boolean> {
 /**
  * Guards every signed-in AI server function against burst abuse, delinquency, and drains:
  * 1. Sliding-window rate limit per user per minute.
- * 2. Delinquency lock: blocks `past_due`, `unpaid`, or `canceled` accounts.
- * 3. Atomic token reservation via Supabase RPC `reserve_agent_tokens`.
+ * 2. Checks subscription state and available purchased credits inside the DB transaction.
+ * 3. Atomic reservation via Supabase RPC `billing_reserve_ai`.
  */
 export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise<AcquireQuotaResult> {
   const cfg = AI_QUOTA_CONFIG[kind];
@@ -183,91 +133,41 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
     };
   }
 
+  const reservationId = crypto.randomUUID();
+  const admin = createServiceClient();
   try {
-    const subStatus = await getCachedSubscriptionStatus(userId);
-    if (subStatus === 'past_due' || subStatus === 'unpaid' || subStatus === 'canceled') {
-      return {
-        ok: false,
-        code: 'billing_blocked',
-        message:
-          'Sua assinatura está pendente ou cancelada. Regularize o pagamento em Minha Conta → Assinatura para continuar criando.',
-      };
-    }
-
-    const admin = createServiceClient();
-    let { error } = await admin.rpc('reserve_agent_tokens', {
-      p_user_id: userId,
-      p_tokens: cfg.reserveTokens,
-    });
-
-    // Self-heal brand-new accounts that have not generated their 1st free preview yet
-    // (e.g. Supabase trigger created company_profiles with tokens_limit = 0 or < TOKENS_PER_ALBUM_PHOTO)
-    if (error && (kind === 'scene_swap' || kind === 'album_image')) {
-      const { data: profileRow } = await admin
-        .from('company_profiles')
-        .select('tokens_used, tokens_limit, tokens_reserved, subscription_status')
-        .eq('id', userId)
-        .maybeSingle();
-      const used = Number((profileRow as { tokens_used?: number | null } | null)?.tokens_used ?? 0);
-      const limit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
-      if (profileRow && used < 10_000 && limit - used < TOKENS_PER_ALBUM_PHOTO && Number(profileRow.tokens_reserved ?? 0) === 0 && !['active', 'paid'].includes(String(profileRow.subscription_status ?? '').toLowerCase())) {
-        const nextLimit = used + TOKENS_PER_ALBUM_PHOTO;
-        await admin
-          .from('company_profiles')
-          .update({ tokens_limit: nextLimit })
-          .eq('id', userId)
-          .eq('tokens_limit', limit)
-          .eq('tokens_used', used)
-          .eq('tokens_reserved', 0);
-        const retry = await admin.rpc('reserve_agent_tokens', {
-          p_user_id: userId,
-          p_tokens: cfg.reserveTokens,
-        });
-        error = retry.error;
-      }
-    }
-
-    if (error) {
-      // Reservation errors are not proof of insufficient funds: verify the current balance first.
-      const { data: profile, error: readError } = await admin.from('company_profiles')
-        .select('tokens_limit, tokens_used, tokens_reserved').eq('id', userId).maybeSingle();
-      const remaining = profile ? Number(profile.tokens_limit ?? 0) - Number(profile.tokens_used ?? 0) - Number(profile.tokens_reserved ?? 0) : null;
-      if (readError || remaining === null || !Number.isFinite(remaining) || remaining >= cfg.reserveTokens || Number(profile?.tokens_reserved ?? 0) > 0) {
-        return { ok: false, code: 'quota_unavailable', message: 'Não foi possível reservar seus créditos agora. Seu saldo não foi confirmado como insuficiente. Atualize o saldo e tente novamente, sem pagar de novo.' };
-      }
-      const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
-      void pushAdminNotification({
-        category: 'quota_exceeded',
-        severity: 'warning',
-        userId,
-        feature: kind,
-        message: `Usuário atingiu o limite interno de tokens ao tentar executar "${kind}" (necessário: ${cfg.reserveTokens.toLocaleString('pt-BR')} tokens).`,
-        errorCode: 'quota_exceeded',
-      });
-      return {
-        ok: false,
-        code: 'quota_exceeded',
-        message:
-          'Seus tokens deste ciclo acabaram. Recarregue tokens ou libere seu álbum em Minha Conta → Tokens para continuar criando.',
-      };
-    }
-
-    return {
-      ok: true,
-      reservation: {
-        userId,
-        kind,
-        reservedTokens: cfg.reserveTokens,
-        bypassed: false,
-      },
-    };
+    // Repeat the same ID on network uncertainty; the DB must never reserve twice.
+    const request = () => admin.rpc('billing_reserve_ai', { p_user: userId, p_reservation: reservationId, p_kind: kind, p_tokens: cfg.reserveTokens });
+    let result = await request();
+    if (result.error) result = await request();
+    if (result.error) throw new Error(result.error.message);
+    const status = (result.data as { status?: string } | null)?.status;
+    if (status === 'billing_blocked') return {ok:false,code:'billing_blocked',message:'Assinatura pendente ou cancelada. Se você comprou créditos avulsos e não consegue usar, contate o suporte sem pagar novamente.'};
+    if (status === 'busy') return {ok:false,code:'quota_unavailable',message:'Há créditos reservados por outra criação. Aguarde a sincronização e tente novamente, sem pagar.'};
+    if (status === 'insufficient') return {ok:false,code:'quota_exceeded',message:'Saldo confirmado insuficiente. Selecione menos fotos ou recarregue apenas se desejar.'};
+    if (status !== 'reserved') throw new Error('unexpected_reservation_state');
+    return {ok:true,reservation:{userId,kind,reservedTokens:cfg.reserveTokens,reservationId,bypassed:false}};
   } catch (err) {
-    console.error('[usage-guard] reserve_agent_tokens failed', err);
-    return {
-      ok: false,
-      code: 'quota_unavailable',
-      message: 'Não foi possível validar sua cota de tokens agora. Tente novamente em instantes.',
-    };
+    console.error('[usage-guard] persistent reservation failed', reservationId, err);
+    return {ok:false,code:'quota_unavailable',message:'Não foi possível sincronizar seus créditos. Atualize o saldo e tente novamente, sem pagar.'};
+  }
+}
+
+async function finishPersistentReservation(reservation: QuotaReservation, action: 'settle'|'release', actualTokens: number): Promise<boolean> {
+  if (!reservation.reservationId) return false;
+  const admin = createServiceClient();
+  try {
+    const request = () => admin.rpc('billing_finish_ai', {p_user:reservation.userId,p_reservation:reservation.reservationId!,p_action:action,p_actual:actualTokens});
+    let result = await request();
+    if(result.error) result = await request();
+    if(result.error) throw new Error(result.error.message);
+    const status = (result.data as {status?:string}|null)?.status;
+    if(status !== (action==='settle'?'settled':'released')) throw new Error('unexpected_reservation_finish_state');
+    return true;
+  } catch (error) {
+    console.error('[usage-guard] reservation needs reconciliation',reservation.reservationId,error);
+    try { await admin.from('audit_logs').insert({user_id:reservation.userId,event_type:'billing_reservation_reconciliation',metadata:{reservationId:reservation.reservationId,action,actualTokens,kind:reservation.kind}}); } catch { /* durable reservation remains available for audit */ }
+    return false;
   }
 }
 
@@ -286,33 +186,12 @@ export async function settleAiQuota(
       typeof actualTokens === 'number' && actualTokens > 0 ? Math.round(actualTokens) : cfg.minBillTokens,
     ),
   );
-  try {
-    const admin = createServiceClient();
-    await admin.rpc('finalize_agent_tokens', {
-      p_user_id: reservation.userId,
-      p_reserved: reservation.reservedTokens,
-      p_actual: billable,
-    });
-  } catch (err) {
-    console.error('[usage-guard] finalize_agent_tokens failed', err);
-  }
+  await finishPersistentReservation(reservation,'settle',billable);
 }
 
-/** Releases 100% of reserved tokens if an AI request fails (idempotent per reservation). */
+/** Releases the precise reservation once; a failed sync is never reported as a refund. */
 export async function releaseAiQuota(reservation: QuotaReservation): Promise<boolean> {
-  if (reservation.bypassed || reservation.reservedTokens <= 0 || reservation.settled || reservation.released) {
-    return false;
-  }
+  if (reservation.bypassed || reservation.reservedTokens <= 0 || reservation.settled || reservation.released) return false;
   reservation.released = true;
-  try {
-    const admin = createServiceClient();
-    await admin.rpc('release_agent_tokens', {
-      p_user_id: reservation.userId,
-      p_reserved: reservation.reservedTokens,
-    });
-    return true;
-  } catch (err) {
-    console.error('[usage-guard] release_agent_tokens failed', err);
-    return false;
-  }
+  return finishPersistentReservation(reservation,'release',0);
 }
