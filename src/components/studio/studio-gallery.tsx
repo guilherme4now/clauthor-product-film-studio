@@ -621,7 +621,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
           <div className="mt-10 rounded-2xl border border-dashed border-[#D6D3CB] bg-[#FAF9F6] p-10 text-center">
             <p className="text-sm font-medium text-[#111111]">Ainda não temos referências neste álbum.</p>
             <p className="mt-1.5 text-xs text-[#52525B]">Novas referências podem ser publicadas pelo painel Admin.</p>
-            {scope === 'general' && <a href="?colecao=natal#galeria" className="mt-4 inline-block rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Coleção especial de Natal</a>}
+            {scope === 'general' && <a href="?colecao=todos#galeria" className="mt-4 inline-block rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Ver todos os álbuns publicados</a>}
           </div>
         )}
 
@@ -754,3 +754,4 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     </section>
   );
 }
+

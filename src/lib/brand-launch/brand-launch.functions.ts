@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { brandBriefSchema, nextRunnableStep, refineRequestSchema } from './domain';
 import {
@@ -49,7 +49,7 @@ const deps = () => ({
 
 /** Creates the project + run (all steps pending) and returns immediately; the client then calls executeBrandRunFn. */
 export const createBrandRunFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => brandBriefSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -63,7 +63,7 @@ export const createBrandRunFn = createServerFn({ method: 'POST' })
  * creates project + run, approves that exact name, and runs INPI + RDAP domain check immediately.
  */
 export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -136,7 +136,7 @@ export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
 
 /** Runs (or resumes) the pipeline. Idempotent: completed steps are not repeated. */
 export const executeBrandRunFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -157,7 +157,7 @@ export const executeBrandRunFn = createServerFn({ method: 'POST' })
   });
 
 export const getBrandRunFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -187,11 +187,11 @@ export const getBrandRunFn = createServerFn({ method: 'POST' })
   });
 
 export const listBrandProjectsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .handler(async ({ context }) => ({ items: await getBrandRepository().listProjects(context.userId) }));
 
 export const regenerateNamesFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.merge(refineRequestSchema).parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -224,7 +224,7 @@ export const regenerateNamesFn = createServerFn({ method: 'POST' })
   });
 
 export const updateNameOptionFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema.extend({ favorite: z.boolean().optional(), hidden: z.boolean().optional() }).parse(input),
   )
@@ -236,7 +236,7 @@ export const updateNameOptionFn = createServerFn({ method: 'POST' })
   });
 
 export const approveNameFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ runId: z.string().uuid(), nameId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -248,7 +248,7 @@ export const approveNameFn = createServerFn({ method: 'POST' })
 
 /** Imports an official INPI open-data CSV or RPI XML file into the Trademark Search Service. */
 export const importInpiDatasetFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -276,7 +276,7 @@ export const importInpiDatasetFn = createServerFn({ method: 'POST' })
 
 /** Re-runs preliminary INPI trademark search across all name options of a run. */
 export const runTrademarkSearchFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema
       .extend({
@@ -308,7 +308,7 @@ export const runTrademarkSearchFn = createServerFn({ method: 'POST' })
  * 4. AI conflict analysis strictly grounded on the real results returned by those sources.
  */
 export const analyzeBrandConflictsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z.object({ runId: z.string().uuid(), nameId: z.string().uuid() }).parse(input),
   )
@@ -376,7 +376,7 @@ export const analyzeBrandConflictsFn = createServerFn({ method: 'POST' })
 
 /** Instant 1-click brand lookup (INPI Brazil + WIPO International + .com.br/.com RDAP + AI) — zero file upload. */
 export const quickSearchBrandFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -432,7 +432,7 @@ export const quickSearchBrandFn = createServerFn({ method: 'POST' })
 
 /** Generates (or regenerates) Brand DNA for the project's approved name. */
 export const generateBrandDnaFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     const quota = await acquireAiQuota(context.userId, 'brand_launch');
@@ -449,7 +449,7 @@ export const generateBrandDnaFn = createServerFn({ method: 'POST' })
 
 /** Lists persisted version history for a project's Brand DNA. */
 export const listBrandDnaVersionsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -461,7 +461,7 @@ export const listBrandDnaVersionsFn = createServerFn({ method: 'POST' })
 
 /** Saves a manual/structured update to Brand DNA, creating a new version snapshot. */
 export const updateBrandDnaFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema
       .extend({
@@ -495,7 +495,7 @@ export const updateBrandDnaFn = createServerFn({ method: 'POST' })
 
 /** Restores a prior Brand DNA version into a new versioned snapshot. */
 export const restoreBrandDnaVersionFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema.extend({ version: z.number().int().min(1) }).parse(input),
   )
@@ -505,7 +505,7 @@ export const restoreBrandDnaVersionFn = createServerFn({ method: 'POST' })
 
 /** Generates (or regenerates) the deterministic vector SVG Visual Identity from Brand DNA. */
 export const generateVisualIdentityFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema
       .extend({
@@ -523,7 +523,7 @@ export const generateVisualIdentityFn = createServerFn({ method: 'POST' })
 
 /** Generates all 8 deterministic vector mockups from Brand DNA + Visual Identity. */
 export const generateMockupsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     return generateMockupsForRun(getBrandRepository(), context.userId, data.id);
@@ -531,7 +531,7 @@ export const generateMockupsFn = createServerFn({ method: 'POST' })
 
 /** Regenerates only one mockup, cycling its visual composition without altering the others. */
 export const regenerateMockupFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z.object({ runId: z.string().uuid(), mockupId: z.string().uuid() }).parse(input),
   )
@@ -541,7 +541,7 @@ export const regenerateMockupFn = createServerFn({ method: 'POST' })
 
 /** Adds or removes a mockup from the brand kit. */
 export const toggleMockupInKitFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z.object({ runId: z.string().uuid(), mockupId: z.string().uuid(), inKit: z.boolean() }).parse(input),
   )
@@ -571,7 +571,7 @@ const applyMockupBoardSchema = z.object({
  * persisting the generated 2K board into the project's mockups & Brand Kit.
  */
 export const applyBrandToMockupBoardFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => applyMockupBoardSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -637,7 +637,7 @@ export const applyBrandToMockupBoardFn = createServerFn({ method: 'POST' })
 
 /** Live RDAP domain check (.com.br, .com, etc.) when user clicks a brand name. */
 export const checkNameDomainsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z.object({ runId: z.string().uuid(), nameId: z.string().uuid() }).parse(input),
   )
@@ -647,7 +647,7 @@ export const checkNameDomainsFn = createServerFn({ method: 'POST' })
 
 /** Generates (or regenerates) the block-based website from Brand DNA + Visual Identity + Mockups (+ Nano Banana hero). */
 export const generateWebsiteFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema
       .extend({
@@ -697,7 +697,7 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
 
 /** Saves edited website blocks, theme, subdomain or custom domain. */
 export const updateWebsiteFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema
       .extend({
@@ -719,7 +719,7 @@ export const updateWebsiteFn = createServerFn({ method: 'POST' })
 
 /** Publishes the website on <subdomain>.clauthor.site (and prepares custom domain). */
 export const publishWebsiteFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema
       .extend({
@@ -737,7 +737,7 @@ export const publishWebsiteFn = createServerFn({ method: 'POST' })
 
 /** Verifies whether a customer's custom domain has a CNAME record pointing to sites.clauthor.site via public DoH. */
 export const verifyCustomDomainDnsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z.object({ domain: z.string().trim().min(4).max(120) }).parse(input),
   )
@@ -794,7 +794,7 @@ export const verifyCustomDomainDnsFn = createServerFn({ method: 'POST' })
 
 /** Enhances the website with agency-grade AI copywriting + optional Pexels/Unsplash editorial photo. */
 export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema
       .extend({
@@ -835,7 +835,7 @@ export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
 
 /** Edits an existing brand website live from a natural-language chat instruction. */
 export const editWebsiteChatFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     idSchema
       .extend({
@@ -868,7 +868,7 @@ export const editWebsiteChatFn = createServerFn({ method: 'POST' })
   });
 
 export const getBrandSettingsDataFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .handler(async ({ context }) => {
     const rawLogs = await getBrandRepository().listAuditLogs(context.userId);
     return {
@@ -880,7 +880,7 @@ export const getBrandSettingsDataFn = createServerFn({ method: 'POST' })
   });
 
 export const createBrandApiKeyFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z.object({ name: z.string().trim().min(2).max(60), rateLimitPerMin: z.number().int().min(5).max(300).optional() }).parse(input),
   )
@@ -891,7 +891,7 @@ export const createBrandApiKeyFn = createServerFn({ method: 'POST' })
   });
 
 export const revokeBrandApiKeyFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     const ok = brandApiKeyManager.revokeKey(context.userId, data.id);
@@ -901,7 +901,7 @@ export const revokeBrandApiKeyFn = createServerFn({ method: 'POST' })
   });
 
 export const createBrandWebhookFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z.object({ url: z.string().trim().url(), events: z.array(z.enum(WEBHOOK_EVENTS)).min(1) }).parse(input),
   )
@@ -912,7 +912,7 @@ export const createBrandWebhookFn = createServerFn({ method: 'POST' })
   });
 
 export const deleteBrandWebhookFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     const ok = brandWebhookManager.remove(context.userId, data.id);
@@ -921,7 +921,7 @@ export const deleteBrandWebhookFn = createServerFn({ method: 'POST' })
   });
 
 export const deleteBrandProjectFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -942,7 +942,7 @@ const logoProposalsSchema = z.object({
 
 /** Generates 3 distinct conceptual logo proposals via Nano Banana from full Brand DNA + optional reference image. */
 export const generateLogoProposalsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => logoProposalsSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -1042,7 +1042,7 @@ const refineLogoSchema = z.object({
 
 /** Iteratively refines the active logo via Nano Banana image-to-image while preserving brand identity. */
 export const refineLogoFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => refineLogoSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -1139,7 +1139,7 @@ const selectLogoSchema = z.object({
 
 /** Selects a saved logo proposal/version as the active brand logo across the project. */
 export const selectLogoProposalFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => selectLogoSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -1185,7 +1185,7 @@ const propagateBrandSystemSchema = z.object({
  * vector Mockups and Website in one atomic operation so the founder never starts over.
  */
 export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => propagateBrandSystemSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -1286,7 +1286,7 @@ const digitalArtSchema = z.object({
 
 /** Generates an on-demand digital art / campaign asset via unified Nano Banana anchored to the brand logo. */
 export const generateBrandDigitalArtFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => digitalArtSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -1333,7 +1333,7 @@ const saveCanvasSchema = z.object({
 
 /** Persists a rendered PNG from the interactive Brand Canvas Editor to Supabase CDN and updates the target mockup. */
 export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => saveCanvasSchema.parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
@@ -1364,5 +1364,6 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
 
     return { url: cdnUrl };
   });
+
 
 

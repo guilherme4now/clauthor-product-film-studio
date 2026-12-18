@@ -3,7 +3,7 @@
  */
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import {
   authorizeBrandingDownloadServer,
   getBrandingEntitlementStateServer,
@@ -11,7 +11,7 @@ import {
 
 /** Fetches the signed-in user's trial/subscription branding entitlements (consumes 0 credits). */
 export const getBrandingEntitlementFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .handler(async ({ context }) => {
     return getBrandingEntitlementStateServer(context.userId);
   });
@@ -21,7 +21,7 @@ export const getBrandingEntitlementFn = createServerFn({ method: 'POST' })
  * Unpaid trial users receive `{ allowed: false, status: 403, message: 'Você pode visualizar sua logo gratuitamente. Assine um plano para baixar o arquivo.' }`.
  */
 export const authorizeBrandingDownloadFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -48,3 +48,4 @@ export const authorizeBrandingDownloadFn = createServerFn({ method: 'POST' })
       filename: data.filename,
     });
   });
+

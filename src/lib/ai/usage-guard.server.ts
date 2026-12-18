@@ -1,4 +1,6 @@
 import { createServiceClient } from '@/lib/backend/clients.server';
+import { ALBUM_ONLY_MESSAGE, isAlbumOnlyQuotaKindAllowed } from '@/lib/billing/album-only-access';
+import { readAlbumOnlyAccess } from '@/lib/billing/album-only-access.server';
 import { TOKENS_PER_ALBUM_PHOTO } from '@/lib/billing/pricing-catalog';
 
 export type AiQuotaKind =
@@ -123,6 +125,14 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
       ok: true,
       reservation: { userId, kind, reservedTokens: 0, bypassed: true },
     };
+  }
+
+  if (!isAlbumOnlyQuotaKindAllowed(kind)) {
+    try {
+      if (await readAlbumOnlyAccess(userId)) return { ok: false, code: 'billing_blocked', message: ALBUM_ONLY_MESSAGE };
+    } catch {
+      return { ok: false, code: 'quota_unavailable', message: 'Não foi possível verificar seu acesso. Tente novamente.' };
+    }
   }
 
   const rate = checkSlidingRateLimit(`${userId}:${cfg.bucket}`, cfg.maxPerMinute);

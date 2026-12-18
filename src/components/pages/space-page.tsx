@@ -114,6 +114,7 @@ import { evaluateUserCreditStatus } from '@/lib/alerts/credit-alerts';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
+import { constrainAlbumOnlyView, ALBUM_ONLY_MESSAGE } from '@/lib/billing/album-only-access';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
 const SeasonalStudioPanel = lazy(() =>
@@ -287,7 +288,9 @@ function SpaceContent() {
   const [teamSettings, setTeamSettings] = useState<TeamSetting[]>([]);
   const [teamSubs, setTeamSubs] = useState<TeamSubscription[]>([]);
   const [customTeams, setCustomTeams] = useState<TeamTemplate[]>([]);
-  const [view, setViewState] = useState<View>(() => readView(searchParams.get('view')));
+  const [workspaceAccess, setWorkspaceAccess] = useState<WorkspaceCapabilities | null>(null);
+  const [requestedView, setViewState] = useState<View>(() => readView(searchParams.get('view')));
+  const view: View = constrainAlbumOnlyView(requestedView, Boolean(workspaceAccess?.albumOnly));
   const readArea = (raw: string | null): 'all' | 'videos' | 'criacao' | 'financas' => {
     if (raw === 'videos' || raw === 'criacao' || raw === 'financas') return raw;
     return 'all';
@@ -303,8 +306,9 @@ function SpaceContent() {
   });
 
   const setView = (v: View) => {
-    setViewState(v);
-    router.replace(`/space?view=${v}`);
+    const requested = constrainAlbumOnlyView(v, Boolean(workspaceAccess?.albumOnly));
+    setViewState(requested);
+    router.replace(`/space?view=${requested}`);
   };
   useEffect(() => {
     setViewState(readView(searchParams.get('view')));
@@ -430,13 +434,14 @@ function SpaceContent() {
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() =>
     filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
   );
+  const allPublishedStudioAlbums = useMemo(() => scopeStudioAlbums(publishedAlbums, 'all'), [publishedAlbums]);
   const generalStudioAlbums = useMemo(() => scopeStudioAlbums(publishedAlbums, 'general'), [publishedAlbums]);
   const [sharedSelection, setSharedSelection] = useState<SharedAlbumSelectionState>(() =>
     loadSharedAlbumSelection(),
   );
   const [albumPickerOpen, setAlbumPickerOpen] = useState(false);
   const [albumPickerTabId, setAlbumPickerTabId] = useState<string>('all');
-  const pickerTargetId = albumPickerTabId !== 'all' ? albumPickerTabId : (generalStudioAlbums.find(album => album.id === sharedSelection.albumId)?.id ?? generalStudioAlbums[0]?.id);
+  const pickerTargetId = albumPickerTabId !== 'all' ? albumPickerTabId : (allPublishedStudioAlbums.find(album => album.id === sharedSelection.albumId)?.id ?? allPublishedStudioAlbums[0]?.id);
 
   useEffect(() => {
     setSharedSelection(loadSharedAlbumSelection());
@@ -448,7 +453,6 @@ function SpaceContent() {
   const [adPreselect, setAdPreselect] = useState<{ productId: string | null; brandId: string | null }>({ productId: null, brandId: null });
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
   const askGeneralAssistant = useServerFn(runGeneralChatAssistant);
-  const [workspaceAccess, setWorkspaceAccess] = useState<WorkspaceCapabilities | null>(null);
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
     searchParams.get('team') === CHAT_TEAM_AD_ID || searchParams.get('view') === 'ad-video'
       ? CHAT_TEAM_AD_ID
@@ -1023,6 +1027,11 @@ function SpaceContent() {
     addConversationMessage('user', submittedText);
     setFreeText('');
 
+    if (workspaceAccess?.albumOnly) {
+      setView('studio');
+      setStudioCommand(current => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
     const intent = resolveLookupFollowUp(submittedText, pendingLookup);
     if (intent.kind === 'domain' || intent.kind === 'inpi') {
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -1734,7 +1743,7 @@ function SpaceContent() {
               }
               headerLeft={
                 <div className="cts-header-group">
-                  {(view !== 'home' || conversationMessages.length > 0 || activeChatTeamId !== CHAT_TEAM_GENERAL_ID) && (
+                  {!workspaceAccess?.albumOnly && (view !== 'home' || conversationMessages.length > 0 || activeChatTeamId !== CHAT_TEAM_GENERAL_ID) && (
                     <button
                       type="button"
                       className="cts-trigger is-compact"
@@ -1746,11 +1755,11 @@ function SpaceContent() {
                       <span className="cts-trigger-name">Outros times</span>
                     </button>
                   )}
-                  <ChatTeamSelector
+                  {workspaceAccess?.albumOnly ? <span className="cts-inline-tip">{ALBUM_ONLY_MESSAGE}</span> : <ChatTeamSelector
                     teams={chatTeamsCatalog}
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
-                  />
+                  />}
                   {workspaceAccess?.isDemoTester && (
                     <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo aos times e isolamento por usuário">
                       Modo Teste
@@ -1952,13 +1961,13 @@ function SpaceContent() {
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
-                        {(activeStudioAlbumId || generalStudioAlbums[0]?.id) ? <SeasonalStudioPanel
+                        {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id) ? <SeasonalStudioPanel
                           embedded
-                          initialAlbumId={activeStudioAlbumId ?? generalStudioAlbums[0]?.id}
+                          initialAlbumId={activeStudioAlbumId ?? allPublishedStudioAlbums[0]?.id}
                           onBackHome={() => setView('home')}
-                          onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
+                          onOpenReels={workspaceAccess?.albumOnly ? undefined : reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onOpenAlbumOffer={(context) => { setAlbumCheckoutContext(context); setPostAlbumOfferOpen(true); }}
-                          onOpenVideoCredits={() => {
+                          onOpenVideoCredits={workspaceAccess?.albumOnly ? undefined : () => {
                             setAccountInitialTab('tokens');
                             setView('account');
                           }}
@@ -2288,10 +2297,10 @@ function SpaceContent() {
                           </button>
                         ))}
                       </div>
-                      {albumPickerTabId === 'all' && generalStudioAlbums.length === 0 && <p style={{ padding: '12px 18px', fontSize: 13 }}>Nenhum álbum geral publicado ainda. Selecione uma coleção específica acima.</p>}
+                      {albumPickerTabId === 'all' && allPublishedStudioAlbums.length === 0 && <p style={{ padding: '12px 18px', fontSize: 13 }}>Nenhum álbum publicado ainda.</p>}
                       <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 12 }}>
                         {(albumPickerTabId === 'all'
-                          ? generalStudioAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
+                          ? allPublishedStudioAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
                           : (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId }))
                         ).slice(0, 60).map((scene) => {
                           const picked = sharedSelection.selectedSceneIds.includes(scene.id);
@@ -3449,4 +3458,3 @@ export default function SpacePage() {
     </AppShell>
   );
 }
-

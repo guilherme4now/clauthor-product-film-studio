@@ -9,6 +9,7 @@ import {
   getVideo,
   type VeoInlineMedia,
 } from '@lovable.dev/ai-gateway';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { applyBillingDelta } from '@/lib/billing/atomic-billing.server';
@@ -184,7 +185,7 @@ const startSchema = z.object({
 });
 
 export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => startSchema.parse(input))
   .handler(async ({ data, context }) => {
     pruneOldJobs();
@@ -543,4 +544,5 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
       return {ok:true as const,status:'processing' as const};
     }
   });
+
 

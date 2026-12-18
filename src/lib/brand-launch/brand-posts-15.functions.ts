@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
@@ -58,7 +58,7 @@ const FORMAT_TO_ASPECT: Record<'feed-4-5' | 'feed-1-1' | 'stories' | 'reels', '4
  * 2-variation enforcement per art, automatic settlement on success, and automatic refund on failure.
  */
 export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => generateBrandPostSchema.parse(input))
   .handler(async ({ data, context }) => {
     const userId = context.userId;
@@ -178,3 +178,4 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
       };
     }
   });
+
