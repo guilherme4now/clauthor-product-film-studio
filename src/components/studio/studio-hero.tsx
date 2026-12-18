@@ -46,6 +46,7 @@ import {
   type GuidedJourneyStepId,
 } from '@/components/studio/guided-stepper';
 import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
+import type { StudioCampaignSelection } from '@/lib/studio/studio-campaigns';
 import { ClayScrollTrack } from '@/components/landing/clay-motion';
 import { useI18n } from '@/lib/i18n/provider';
 import {
@@ -153,15 +154,16 @@ function uploadHintForSubject(subjectType: AlbumSubjectType): string {
 
 export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 
-export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }) {
-  const ribbon = scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
+export function StudioHero({ scope = 'general', campaign }: { scope?: StudioSurfaceScope; campaign?: StudioCampaignSelection }) {
+  const offer = campaign?.offer ?? SINGLE_ALBUM_OFFER;
+  const ribbon = campaign ? campaign.album.scenes.slice(0, 6).map(scene => ({ src: scene.src, label: scene.title })) : scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
   const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const runPhotoValidation = useServerFn(validateStudioPhoto);
-  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
+  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => campaign ? [campaign.album] : scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
   const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(() => {
     const draft = loadOnboardingSession().albumDraft;
-    return draft?.albumId || draft?.typeId || null;
+    return campaign?.album.id ?? draft?.albumId ?? draft?.typeId ?? null;
   });
   const [photoDataUrl, setPhotoDataUrl] = useState<string>(
     () => loadOnboardingSession().albumDraft?.uploadedImageDataUrl || '',
@@ -182,7 +184,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
   const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
     () => loadSharedAlbumSelection().selectedScenes,
   );
-  const pickedScenes = storedPicks.filter(pick => publishedAlbums.some(album => album.id === pick.albumId && album.scenes.some(scene => scene.id === pick.id)));
+  const pickedScenes = storedPicks.filter(pick => publishedAlbums.some(album => album.id === pick.albumId && (selectedId === album.id || selectedId === album.subjectType) && album.scenes.some(scene => scene.id === pick.id)));
   const [autoSelectNotice, setAutoSelectNotice] = useState<string>('');
   const [uploadError, setUploadError] = useState<string>('');
   const [preparing, setPreparing] = useState(false);
@@ -199,23 +201,23 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
     return subscribeSharedAlbumSelection((state) => setPickedScenes(state.selectedScenes));
   }, []);
 
-  const offerPrice = SINGLE_ALBUM_OFFER.priceBrl;
-  const offerPerPhoto = (SINGLE_ALBUM_OFFER.priceBrl / SINGLE_ALBUM_OFFER.postsCount)
+  const offerPrice = offer.priceBrl;
+  const offerPerPhoto = (offer.priceBrl / offer.postsCount)
     .toFixed(2)
     .replace('.', ',');
 
   const copy =
     locale === 'en'
       ? {
-          eyebrow: `Zero prompts · 1 phone photo → ${SINGLE_ALBUM_OFFER.postsCount} ready posts`,
-          title: `Zero prompts. 1 photo becomes ${SINGLE_ALBUM_OFFER.postsCount} posts ready to sell`,
+          eyebrow: `Zero prompts · 1 phone photo → ${offer.postsCount} ready posts`,
+          title: `Zero prompts. 1 photo becomes ${offer.postsCount} posts ready to sell`,
           subtitlePre: 'Forget complex AI commands and hours of editing. Upload 1 photo of your product, portrait, couple, baby, or pet — try your ',
           subtitleStrong1: '1st real preview free',
-          subtitleMid: ` in seconds and unlock all ${SINGLE_ALBUM_OFFER.postsCount} posts for `,
+          subtitleMid: ` in seconds and unlock all ${offer.postsCount} posts for `,
           subtitleStrong2: `R$ ${offerPrice} one-time`,
           subtitleEnd: ' — no subscription.',
           calloutEyebrow: 'Zero prompts · Ready result',
-          calloutTitle: `Create ${SINGLE_ALBUM_OFFER.postsCount} ready-to-post images in one click.`,
+          calloutTitle: `Create ${offer.postsCount} ready-to-post images in one click.`,
           calloutDesc: 'No prompts, no designer, no waiting. Pick your album below, upload 1 phone photo, and post today.',
           calloutCta: 'Browse ready albums',
           step1Title: 'Choose what you want to transform',
@@ -226,7 +228,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
           photoReady: 'Photo ready',
           previewLabel: '1st real preview free',
           unlockNotePre: 'Then unlock all ',
-          unlockNoteStrong: `${SINGLE_ALBUM_OFFER.postsCount} studio posts for R$ ${offerPrice} via Pix or up to 5x by card`,
+          unlockNoteStrong: `${offer.postsCount} studio posts for R$ ${offerPrice} via Pix or up to 5x by card`,
           unlockNoteEnd: ' (no subscription)',
           changePhoto: 'Change image',
           generateCta: 'See 1st free preview',
@@ -237,15 +239,15 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
         }
       : locale === 'es'
         ? {
-            eyebrow: `Sin prompts · 1 foto del móvil → ${SINGLE_ALBUM_OFFER.postsCount} publicaciones listas`,
-            title: `Sin prompts. 1 foto se convierte en ${SINGLE_ALBUM_OFFER.postsCount} publicaciones listas`,
+            eyebrow: `Sin prompts · 1 foto del móvil → ${offer.postsCount} publicaciones listas`,
+            title: `Sin prompts. 1 foto se convierte en ${offer.postsCount} publicaciones listas`,
             subtitlePre: 'Olvídate de comandos complicados y horas editando. Sube 1 foto de tu producto, retrato, pareja, bebé o mascota — prueba tu ',
             subtitleStrong1: '1ª vista previa gratis',
-            subtitleMid: ` en segundos y desbloquea las ${SINGLE_ALBUM_OFFER.postsCount} publicaciones por `,
+            subtitleMid: ` en segundos y desbloquea las ${offer.postsCount} publicaciones por `,
             subtitleStrong2: `R$ ${offerPrice} pago único`,
             subtitleEnd: ' — sin suscripción.',
             calloutEyebrow: 'Sin prompts · Resultado listo',
-            calloutTitle: `Con un solo clic, creas ${SINGLE_ALBUM_OFFER.postsCount} publicaciones.`,
+            calloutTitle: `Con un solo clic, creas ${offer.postsCount} publicaciones.`,
             calloutDesc: 'Sin prompts, sin diseñador, sin espera. Elige el álbum abajo, sube 1 foto y publica hoy mismo.',
             calloutCta: 'Ver álbumes listos',
             step1Title: 'Elige qué quieres transformar',
@@ -256,7 +258,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
             photoReady: 'Foto lista',
             previewLabel: '1ª vista previa gratis',
             unlockNotePre: 'Luego desbloquea las ',
-            unlockNoteStrong: `${SINGLE_ALBUM_OFFER.postsCount} publicaciones de estudio por R$ ${offerPrice} vía Pix o hasta 5x con tarjeta`,
+            unlockNoteStrong: `${offer.postsCount} publicaciones de estudio por R$ ${offerPrice} vía Pix o hasta 5x con tarjeta`,
             unlockNoteEnd: ' (sin suscripción)',
             changePhoto: 'Cambiar imagen',
             generateCta: 'Ver 1ª vista previa gratis',
@@ -266,15 +268,15 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
             exploreScenes: 'Explorar 24+ escenas listas ↓',
           }
         : {
-            eyebrow: `Sem prompt · 1 foto do celular → ${SINGLE_ALBUM_OFFER.postsCount} postagens prontas`,
-            title: `Sem prompt. 1 foto vira ${SINGLE_ALBUM_OFFER.postsCount} postagens prontas para vender`,
+            eyebrow: `Sem prompt · 1 foto do celular → ${offer.postsCount} postagens prontas`,
+            title: `Sem prompt. 1 foto vira ${offer.postsCount} postagens prontas para vender`,
             subtitlePre: 'Esqueça comandos complicados e horas editando. Envie 1 foto do seu produto, retrato, casal, bebê ou pet — teste sua ',
             subtitleStrong1: '1ª prévia grátis',
             subtitleMid: ' em segundos e libere o álbum completo por ',
             subtitleStrong2: `R$ ${offerPrice} no Pix ou até 5x no cartão`,
             subtitleEnd: ' — sem mensalidade.',
             calloutEyebrow: 'Sem prompt · Resultado na hora',
-            calloutTitle: `Com apenas um clique, você cria ${SINGLE_ALBUM_OFFER.postsCount} postagens.`,
+            calloutTitle: `Com apenas um clique, você cria ${offer.postsCount} postagens.`,
             calloutDesc: 'Sem prompt, sem designer, sem espera. Escolha o álbum abaixo, envie 1 foto e saia com sua campanha pronta para Instagram, WhatsApp e anúncios.',
             calloutCta: 'Escolher fotos do álbum',
             step1Title: 'Escolha o que você quer transformar',
@@ -285,7 +287,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
             photoReady: 'Foto pronta',
             previewLabel: '1ª prévia real grátis',
             unlockNotePre: 'Depois libere todas as ',
-            unlockNoteStrong: `${SINGLE_ALBUM_OFFER.postsCount} postagens de estúdio por R$ ${offerPrice} no Pix ou em até 5x no cartão`,
+            unlockNoteStrong: `${offer.postsCount} postagens de estúdio por R$ ${offerPrice} no Pix ou em até 5x no cartão`,
             unlockNoteEnd: ` (R$ ${offerPerPhoto}/foto à vista · sem mensalidade)`,
             changePhoto: 'Trocar imagem',
             generateCta: 'Ver 1ª prévia grátis',
@@ -296,6 +298,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
           };
 
   useEffect(() => {
+    if (campaign) { setPublishedAlbums([campaign.album]); return; }
     let active = true;
     void fetchPublished({ data: { surface: 'estudio' } })
       .then((res) => {
@@ -309,7 +312,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
     return () => {
       active = false;
     };
-  }, [fetchPublished, scope]);
+  }, [fetchPublished, scope, campaign]);
 
   const expressOptions = useMemo<ExpressOption[]>(() => {
     const localizedDefaults = DEFAULT_EXPRESS_OPTIONS.map((opt) => {
@@ -338,7 +341,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
       return opt;
     });
 
-    if (scope === 'general') return publishedAlbums.map((album) => ({
+    if (scope === 'general' || campaign) return publishedAlbums.map((album) => ({
       id: album.id, subjectType: album.subjectType, label: album.title,
       subtitle: album.subtitle?.slice(0, 60) || `${album.scenes.length} cenários`,
       uploadHint: uploadHintForSubject(album.subjectType), thumb: album.coverSrc || album.scenes[0].src,
@@ -376,13 +379,29 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
     }));
 
     return [...baseOptions, ...customOptions];
-  }, [publishedAlbums, locale, scope]);
+  }, [publishedAlbums, locale, scope, campaign]);
 
   const activeOption = expressOptions.find((o) => o.id === selectedId || o.albumId === selectedId) ?? null;
+  useEffect(() => {
+    const followGallery = (event: Event) => {
+      const id = (event as CustomEvent<{albumId: string}>).detail?.albumId;
+      const next = expressOptions.find(o => o.albumId === id);
+      if (!next || (campaign && next.albumId !== campaign.album.id)) return;
+      if (activeOption?.albumId !== next.albumId) {
+        setPhotoDataUrl(''); setPhotoName(''); setPhotoCategory(null); setPhotoValidation(null); setPhotoValidationConfirmed(false);
+        try { sessionStorage.removeItem(EXPRESS_UPLOAD_STORAGE_KEY); } catch { /* no storage */ }
+        saveStudioAlbumDraft({albumId: next.albumId, stage: 'config', typeId: next.subjectType, typeTitle: next.label, imageCount: loadSharedAlbumSelection().selectedSceneIds.length, uploadedImageDataUrl: undefined, uploadedImageName: undefined});
+      }
+      setSelectedId(next.id);
+      window.setTimeout(() => uploadStepRef.current?.scrollIntoView({behavior:'smooth',block:'center'}), 100);
+    };
+    window.addEventListener('clauthor:gallery-continue', followGallery);
+    return () => window.removeEventListener('clauthor:gallery-continue', followGallery);
+  }, [expressOptions, activeOption, campaign]);
 
   const handleSelectOption = (opt: ExpressOption) => {
     const keepPhoto =
-      Boolean(photoDataUrl) && areStudioCategoriesCompatible(photoCategory, opt.subjectType);
+      Boolean(photoDataUrl) && selectedId === opt.id && areStudioCategoriesCompatible(photoCategory, opt.subjectType);
     setSelectedId(opt.id);
     setUploadError('');
     setAutoSelectNotice('');
@@ -458,16 +477,10 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
     if (!activeOption) return;
     const catalog = publishedAlbums;
     const matchedAlbum =
-      catalog.find((a) => a.id === activeOption.albumId) ??
-      catalog.find((a) => a.subjectType === activeOption.subjectType) ??
-      null;
+      catalog.find((a) => a.id === activeOption.albumId) ?? null;
     const rawPool = matchedAlbum
-      ? matchedAlbum.scenes.map((s) => ({ ...s, albumId: matchedAlbum.id }))
-      : catalog.flatMap((a) =>
-          a.scenes
-            .filter((s) => s.subjectType === activeOption.subjectType)
-            .map((s) => ({ ...s, albumId: a.id })),
-        );
+      ? matchedAlbum.scenes.filter(s => s.subjectType === activeOption.subjectType).map((s) => ({ ...s, albumId: matchedAlbum.id }))
+      : [];
 
     const unique: SelectedAlbumSceneRef[] = [];
     const seen = new Set<string>();
@@ -593,12 +606,12 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
   const persistExpressDraftAndRedirect = () => {
     if (!activeOption || !photoDataUrl) return;
     persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', activeOption);
-    const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.subjectType)}&autogen=1${scope === 'christmas' ? '&colecao=natal' : ''}`;
+    const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.subjectType)}&autogen=1${scope === 'christmas' ? '&colecao=natal' : ''}${campaign?.config.species ? '&especie=' + campaign.config.species : ''}`;
     window.location.assign(targetUrl);
   };
 
   const handleGenerateClick = async () => {
-    if (!activeOption || !photoDataUrl) return;
+    if (!activeOption || !photoDataUrl || preparing || validatingPhoto) return;
     if (isPhotoBlocked) {
       setUploadError(photoValidation?.message || 'Envie uma foto compatível com o álbum escolhido.');
       return;
@@ -663,12 +676,12 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
           </span>
 
           <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.08] tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] lg:text-[3.25rem]">
-            {copy.title}
+            {campaign ? (scope === 'christmas' ? `Álbum de Natal · ${campaign.config.label}` : campaign.config.title) : copy.title}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
           <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-[#52525B] sm:text-[16.5px]">
-            {copy.subtitlePre}
+            {campaign ? campaign.config.description + ' ' : copy.subtitlePre}
             <strong className="font-medium text-[#111111]">{copy.subtitleStrong1}</strong>
             {copy.subtitleMid}
             <strong className="font-medium text-[#111111]">{copy.subtitleStrong2}</strong>
@@ -741,13 +754,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
         >
           {/* 6-Step Guided Progress Indicator */}
           {(() => {
-            const currentStep: GuidedJourneyStepId = !activeOption
-              ? 'album'
-              : !photoDataUrl
-                ? pickedScenes.length > 0
-                  ? 'photo'
-                  : 'images'
-                : 'login';
+            const currentStep: GuidedJourneyStepId = !activeOption ? 'album' : pickedScenes.length === 0 ? 'images' : !photoDataUrl ? 'photo' : 'login';
             const completedSteps: GuidedJourneyStepId[] = [];
             if (activeOption) completedSteps.push('album');
             if (pickedScenes.length > 0) completedSteps.push('images');
@@ -1154,7 +1161,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                         <span className="text-[11px] text-[#71717A]">Pix ou até 5x · sem mensalidade</span>
                       </div>
                       <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold tracking-[-0.03em] text-[#111111]">
-                        R$ {SINGLE_ALBUM_OFFER.priceBrl.toFixed(2).replace('.', ',')}
+                        R$ {offer.priceBrl.toFixed(2).replace('.', ',')}
                       </strong>
                     </div>
 
