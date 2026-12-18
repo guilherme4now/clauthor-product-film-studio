@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { checkSlidingRateLimit } from '@/lib/ai/usage-guard.server';
 import { checkBrandDomains, checkSingleDomain } from '@/lib/brand-launch/domain-check.server';
 import { isValidDomain } from '@/lib/brand-launch/domain-check';
@@ -11,7 +11,7 @@ const schema = z.object({ kind: z.enum(['domain', 'inpi']), target: z.string().t
 
 /** Lookup only, without project creation, model calls or image credit reservation. */
 export const runStandaloneBrandLookup = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => schema.parse(input))
   .handler(async ({ data, context }) => {
     if (!checkSlidingRateLimit('standalone-brand-lookup:' + context.userId, 4).allowed) {
@@ -30,3 +30,4 @@ export const runStandaloneBrandLookup = createServerFn({ method: 'POST' })
     const lines = report.matches.slice(0, 8).map(m => '- ' + m.mark + (m.processNumber ? ' · Processo ' + m.processNumber : '') + (m.status ? ' · ' + m.status : '') + (m.niceClasses.length ? ' · Classes ' + m.niceClasses.join(', ') : ''));
     return { reply: ['### Consulta preliminar INPI: ' + report.query, 'Fonte: ' + report.source + ' · ' + report.baseVersion, 'Classes pesquisadas: ' + (report.classesSearched.join(', ') || 'não especificadas'), ...(lines.length ? lines : ['Nenhum resultado semelhante encontrado na base consultada. Isso não significa que a marca esteja livre.']), TRADEMARK_DISCLAIMER].join('\n') };
   });
+

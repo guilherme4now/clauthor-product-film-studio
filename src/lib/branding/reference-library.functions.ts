@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import {
   ASSET_APPROVAL_STATUSES,
   LICENSE_STATUSES,
@@ -48,7 +48,7 @@ const cropAnalysisSchema = z.object({
 });
 
 export const searchBrandReferencesFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -80,7 +80,7 @@ export const searchBrandReferencesFn = createServerFn({ method: 'POST' })
   });
 
 export const listReferenceCollectionsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -99,7 +99,7 @@ export const listReferenceCollectionsFn = createServerFn({ method: 'POST' })
   });
 
 export const upsertPlatformReferenceFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -130,14 +130,14 @@ export const upsertPlatformReferenceFn = createServerFn({ method: 'POST' })
   });
 
 export const deletePlatformReferenceFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ assetId: z.string().min(1).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     return deletePlatformReferenceServer(context.userId, data.assetId);
   });
 
 export const analyzeReferenceCropFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -158,7 +158,7 @@ export const analyzeReferenceCropFn = createServerFn({ method: 'POST' })
   });
 
 export const publishReferenceCollectionFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -199,7 +199,7 @@ export const publishReferenceCollectionFn = createServerFn({ method: 'POST' })
   });
 
 export const uploadClientPrivateAssetFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -222,7 +222,7 @@ export const uploadClientPrivateAssetFn = createServerFn({ method: 'POST' })
   });
 
 export const updateAssetConsentFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -241,7 +241,7 @@ export const updateAssetConsentFn = createServerFn({ method: 'POST' })
   });
 
 export const updateAssetApprovalFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -259,3 +259,4 @@ export const updateAssetApprovalFn = createServerFn({ method: 'POST' })
     );
     return { asset };
   });
+

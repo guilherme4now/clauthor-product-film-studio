@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { getImageProvidersHealth } from '@/lib/ai/image-providers/registry.server';
 import { ASSET_APPROVAL_STATUSES } from './reference-library';
 import {
@@ -13,7 +13,7 @@ import {
 } from './generation-history.server';
 
 export const getProjectGenerationTimelineFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ projectId: z.string().min(1).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     const [records, telemetry] = await Promise.all([
@@ -24,7 +24,7 @@ export const getProjectGenerationTimelineFn = createServerFn({ method: 'POST' })
   });
 
 export const reviewGenerationRecordFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -43,7 +43,7 @@ export const reviewGenerationRecordFn = createServerFn({ method: 'POST' })
   });
 
 export const restoreGenerationVersionFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ recordId: z.string().min(1).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     const record = await restoreGenerationVersionServer(context.userId, data.recordId);
@@ -51,7 +51,7 @@ export const restoreGenerationVersionFn = createServerFn({ method: 'POST' })
   });
 
 export const toggleGenerationConsentFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -70,7 +70,7 @@ export const toggleGenerationConsentFn = createServerFn({ method: 'POST' })
   });
 
 export const getAdminCostAndProvidersSummaryFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .handler(async ({ context }) => {
     const [telemetry, providers] = await Promise.all([
       getAdminCostSummaryServer(context.userId),
@@ -78,3 +78,4 @@ export const getAdminCostAndProvidersSummaryFn = createServerFn({ method: 'POST'
     ]);
     return { telemetry, providers };
   });
+

@@ -1,12 +1,12 @@
 import { createServerFn } from '@tanstack/react-start';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { carouselCopyRequestSchema, editorialVisualRequestSchema } from './carousel-ai';
 import { createCarouselCopy, createEditorialVisual } from './carousel-ai.server';
 
 /** Signed-in only: generates real AI editorial carousel slides and visual prompts with token quota guard. */
 export const generateCarouselCopy = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => carouselCopyRequestSchema.parse(input))
   .handler(async ({ data, context }) => {
     const quota = await acquireAiQuota(context.userId, 'carousel_copy');
@@ -27,7 +27,7 @@ export const generateCarouselCopy = createServerFn({ method: 'POST' })
 
 /** Signed-in only: generates magazine-grade editorial photography for a slide or ad creative with token quota guard. */
 export const generateEditorialVisual = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => editorialVisualRequestSchema.parse(input))
   .handler(async ({ data, context }) => {
     const quota = await acquireAiQuota(context.userId, 'editorial_visual');
@@ -45,3 +45,4 @@ export const generateEditorialVisual = createServerFn({ method: 'POST' })
       throw err;
     }
   });
+

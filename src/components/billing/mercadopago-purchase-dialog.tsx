@@ -163,11 +163,7 @@ export function MercadoPagoPurchaseDialog({
               {busy === 'checkout' ? <LoaderCircle size={18} className="animate-spin" /> : <CreditCard size={18} />}
               <span><strong className="block">Cartão ou Pix no Mercado Pago</strong><span className="text-xs text-white/70">Página segura do Mercado Pago</span></span>
             </button>
-            {request?.onStripe && (
-              <button type="button" className="mt-1 text-xs text-white/60 underline" disabled={busy !== null} onClick={() => { const f = request.onStripe!; onClose(); f(); }}>
-                Pagar com cartão internacional (Stripe)
-              </button>
-            )}
+
           </div>
         )}
         {error && <p className="text-sm text-red-400">{error}</p>}
@@ -199,3 +195,4 @@ export function useMercadoPagoReturn(onResult: (r: { type: 'success' | 'error'; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
+

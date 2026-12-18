@@ -25,6 +25,7 @@ import {
   toggleSharedAlbumScene,
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
+import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { scopeStudioAlbums, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
 
@@ -89,9 +90,9 @@ function buildAllScenes(
 const DEFAULT_SCENES_BY_ALBUM = buildScenesByAlbum(DEFAULT_ESTUDIO_ALBUMS);
 const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES_BY_ALBUM);
 
-export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScope }) {
+export function StudioGallery({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
-  const [albums, setAlbums] = useState<StudioAlbum[]>(() => scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
+  const [albums, setAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
   const [, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
@@ -205,7 +206,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     void fetchPublished({ data: { surface: 'estudio' } })
       .then((res) => {
         if (active && res.ok) {
-          setAlbums(scopeStudioAlbums(res.albums, scope));
+          setAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
         }
       })
       .catch(() => {
@@ -214,7 +215,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     return () => {
       active = false;
     };
-  }, [fetchPublished, scope]);
+  }, [fetchPublished, scope, albumSlug]);
 
   const scenesByAlbumId = useMemo(
     () => (albums === DEFAULT_ESTUDIO_ALBUMS ? DEFAULT_SCENES_BY_ALBUM : buildScenesByAlbum(albums)),
@@ -621,7 +622,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
           <div className="mt-10 rounded-2xl border border-dashed border-[#D6D3CB] bg-[#FAF9F6] p-10 text-center">
             <p className="text-sm font-medium text-[#111111]">Ainda não temos referências neste álbum.</p>
             <p className="mt-1.5 text-xs text-[#52525B]">Novas referências podem ser publicadas pelo painel Admin.</p>
-            {scope === 'general' && <a href="?colecao=natal#galeria" className="mt-4 inline-block rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Coleção especial de Natal</a>}
+            {(albumSlug || scope === 'general') && <a href="/estudio?colecao=todos#galeria" className="mt-4 inline-block rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Ver todos os álbuns publicados</a>}
           </div>
         )}
 
@@ -666,7 +667,11 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleContinueToStudio(resolvedTargetAlbumId)}
+                  onClick={() => {
+                    // Explicit album links follow the public photo-first journey.
+                    if (albumSlug && document.getElementById('etapa-sua-foto')) handleGoToPhotoStep();
+                    else void handleContinueToStudio(resolvedTargetAlbumId);
+                  }}
                   className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
                 >
                   Continuar com {pickedIds.length} {pickedIds.length === 1 ? 'foto' : 'fotos'}
@@ -754,3 +759,5 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     </section>
   );
 }
+
+

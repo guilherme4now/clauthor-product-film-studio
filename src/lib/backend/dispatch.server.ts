@@ -1,5 +1,7 @@
 import type { BackendFunctionName } from "./function-names";
 import { PUBLIC_BACKEND_FUNCTIONS } from "./function-names";
+import { readAlbumOnlyAccess } from "@/lib/billing/album-only-access.server";
+import { ALBUM_ONLY_MESSAGE } from "@/lib/billing/album-only-access";
 import { createServiceClient } from "./clients.server";
 
 type Handler = (req: Request) => Promise<Response>;
@@ -36,11 +38,11 @@ async function loadHandler(name: BackendFunctionName): Promise<Handler> {
 /** `json` is the handler's JSON body as text, so the RPC result stays plainly serializable. */
 export type BackendFunctionResult = { status: number; json: string };
 
-async function hasValidSession(authorization: string | null): Promise<boolean> {
+async function validatedUserId(authorization: string | null): Promise<string | null> {
   const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : null;
-  if (!token || token.split(".").length !== 3) return false;
+  if (!token || token.split(".").length !== 3) return null;
   const { data, error } = await createServiceClient().auth.getUser(token);
-  return !error && !!data.user;
+  return !error && data.user ? data.user.id : null;
 }
 
 /** Runs a ported handler with a synthetic Request mirroring the original edge-function call. */
@@ -50,8 +52,16 @@ export async function dispatchBackendFunction(
   authorization: string | null,
 ): Promise<BackendFunctionResult> {
   // Source functions marked verify_jwt=true only accepted signed-in callers.
-  if (!PUBLIC_BACKEND_FUNCTIONS.includes(name) && !(await hasValidSession(authorization))) {
-    return { status: 401, json: JSON.stringify({ error: "Sessão expirada. Entre novamente." }) };
+  if (!PUBLIC_BACKEND_FUNCTIONS.includes(name)) {
+    const userId = await validatedUserId(authorization);
+    if (!userId) return { status: 401, json: JSON.stringify({ error: "Sessão expirada. Entre novamente." }) };
+    if (name !== "health-check") {
+      try {
+        if (await readAlbumOnlyAccess(userId)) return { status: 403, json: JSON.stringify({ error: ALBUM_ONLY_MESSAGE }) };
+      } catch {
+        return { status: 503, json: JSON.stringify({ error: "Não foi possível verificar seu acesso. Tente novamente." }) };
+      }
+    }
   }
 
   const headers = new Headers({ "content-type": "application/json" });

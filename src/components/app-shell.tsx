@@ -46,6 +46,8 @@ import {
   IconIdentityMark,
   IconOrchestStack,
 } from '@/components/studio/studio-icons';
+import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
+import { ALBUM_ONLY_MESSAGE } from '@/lib/billing/album-only-access';
 import { useServerFn } from '@tanstack/react-start';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
@@ -216,7 +218,26 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nav = variant === 'admin' ? adminNav : userNav;
+  const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
+  const [albumOnly, setAlbumOnly] = useState(false);
+  const nav: NavItem[] = variant === 'admin' ? adminNav : albumOnly
+    ? [{ label: 'Meus álbuns', href: '/space?view=studio', icon: Images }, { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark }]
+    : userNav;
+  useEffect(() => {
+    if (variant !== 'user') return;
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) return;
+        const access = await fetchWorkspaceAccess();
+        if (alive) setAlbumOnly(access.albumOnly);
+      } catch { /* keep last known restriction on temporary failures */ }
+    };
+    void refresh();
+    window.addEventListener('clauthor:credits-updated', refresh);
+    return () => { alive = false; window.removeEventListener('clauthor:credits-updated', refresh); };
+  }, [variant, fetchWorkspaceAccess]);
   const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
 
   useEffect(() => {
@@ -451,7 +472,7 @@ export function AppShell({
           )}
         </nav>
 
-        {variant === 'user' && (
+        {variant === 'user' && !albumOnly && (
           <div className="app-sidebar-news" aria-label="Destaques do estúdio">
             <Link href={SIDEBAR_NEWS[newsIndex].href} className="app-sidebar-news-card" onClick={closeMobile}>
               <div className="app-sidebar-news-media">
@@ -734,9 +755,12 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="app-content">{children}</main>
-        {variant === 'user' && <TokenLimitGate />}
+        <main className="app-content">{variant === 'user' && albumOnly && pathname !== '/space'
+          ? <div className="ds-empty"><p>{ALBUM_ONLY_MESSAGE}</p><Link className="ds-btn ds-btn-primary" href="/space?view=studio">Voltar aos meus álbuns</Link></div>
+          : children}</main>
+        {variant === 'user' && !albumOnly && searchParams.get('view') !== 'studio' && <TokenLimitGate />}
       </div>
     </div>
   );
 }
+

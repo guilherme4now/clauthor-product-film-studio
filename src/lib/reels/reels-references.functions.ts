@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { searchAudiovisualReferencesServer } from './reels-references.server';
 
 const searchSchema = z.object({
@@ -8,6 +8,7 @@ const searchSchema = z.object({
 });
 
 export const searchAudiovisualReferences = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => searchSchema.parse(input))
   .handler(async ({ data }) => searchAudiovisualReferencesServer(data.query));
+

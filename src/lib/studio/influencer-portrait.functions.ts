@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from "@/lib/ai/usage-guard.server";
 import { generateImageWithFailover } from "@/lib/ai/ai-failover.server";
 import { buildInfluencerPhotorealisticImagePrompt } from "@/lib/influencer-photorealism-prompt";
@@ -21,7 +21,7 @@ const influencerPortraitSchema = z.object({
  * using the strict reference preservation or automatic persona prompt via Lovable AI Gateway.
  */
 export const generateInfluencerPortrait = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => influencerPortraitSchema.parse(input))
   .handler(async ({ data, context }) => {
     const quota = await acquireAiQuota(context.userId, "editorial_visual");
@@ -60,3 +60,4 @@ export const generateInfluencerPortrait = createServerFn({ method: "POST" })
       throw err;
     }
   });
+
