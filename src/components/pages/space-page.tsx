@@ -96,7 +96,7 @@ import {
   filterPublishedAlbums,
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
-import { scopeStudioAlbums, isChristmasText, isChristmasScene, STUDIO_MARKETING_IMAGES } from '@/lib/studio/studio-surface';
+import { scopeStudioAlbums, isChristmasText, isChristmasScene, STUDIO_MARKETING_IMAGES, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   clearSharedAlbumSelection,
@@ -106,6 +106,8 @@ import {
   toggleSharedAlbumScene,
   type SharedAlbumSelectionState,
 } from '@/lib/studio/album-selection-store';
+import { resolveLookupFollowUp } from '@/lib/chat/universal-intent';
+import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
 import { suggestChatActions, type ChatActionTarget } from '@/lib/chat/chat-action-suggestions';
@@ -384,7 +386,9 @@ function SpaceContent() {
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
-  const [brandLaunchPrompt, setBrandLaunchPrompt] = useState({ id: 0, text: '' });
+  const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' }>({ id: 0, text: '' });
+  const [pendingLookup, setPendingLookup] = useState<'domain' | 'inpi' | null>(null);
+  const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const [crmErpPrompt, setCrmErpPrompt] = useState({ id: 0, text: '' });
   const [activeStudioAlbumId, setActiveStudioAlbumId] = useState<string | null>(
     () => searchParams.get('album') ?? restoredAlbumDraft?.albumId ?? null,
@@ -1032,8 +1036,56 @@ function SpaceContent() {
     addConversationMessage('user', submittedText);
     setFreeText('');
 
+    const intent = resolveLookupFollowUp(submittedText, pendingLookup);
+    if (intent.kind === 'domain' || intent.kind === 'inpi') {
+      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+      setView('home');
+      if (!intent.target) {
+        setPendingLookup(intent.kind);
+        addConversationMessage('assistant', intent.kind === 'domain' ? 'Qual domínio ou nome você deseja consultar?' : 'Qual nome de marca você deseja consultar no INPI?');
+        return;
+      }
+      setPendingLookup(null);
+      setRouting(true);
+      try {
+        const result = await lookupBrand({ data: { kind: intent.kind, target: intent.target } });
+        addConversationMessage('assistant', result.reply);
+      } catch {
+        addConversationMessage('assistant', 'Não consegui concluir a consulta agora. Tente novamente em instantes.');
+      } finally { setRouting(false); }
+      return;
+    }
+    setPendingLookup(null);
+    if (intent.kind === 'logo') {
+      setActiveChatTeamId('');
+      if (view !== 'brand-launch') setView('brand-launch');
+      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, mode: 'logo' }));
+      return;
+    }
+    if (intent.kind === 'album') {
+      const collection = intent.christmas ? 'christmas' : 'general';
+      const eligible = scopeStudioAlbums(publishedAlbums, collection);
+      const requestedAlbum = eligible.find(a => a.title.trim().length >= 4 && submittedText.toLocaleLowerCase('pt-BR').includes(a.title.toLocaleLowerCase('pt-BR')));
+      const target = requestedAlbum ?? (intent.subject ? pickScopedStudioAlbum(publishedAlbums, intent.subject, collection) : intent.christmas ? eligible.find(a => a.id === NATAL_ALBUM_ID) ?? eligible[0] : undefined);
+      setActiveChatTeamId('');
+      if (target) {
+        setActiveStudioAlbumId(target.id);
+        setView('studio');
+        setStudioCommand(current => ({ id: current.id + 1, text: intent.subject && target.subjectType !== intent.subject ? submittedText : '' }));
+        addConversationMessage('assistant', 'Álbum ' + target.title + ' aberto. Escolha as cenas e envie sua foto.');
+      } else {
+        setView('home');
+        setAlbumPickerTabId('all');
+        setAlbumPickerOpen(true);
+        addConversationMessage('assistant', eligible.length ? 'Escolha o álbum que deseja abrir.' : 'Ainda não há um álbum publicado nessa coleção. Você pode escolher outra coleção no seletor.');
+      }
+      return;
+    }
+    const explicitWeb = intent.kind === 'web';
+    if (explicitWeb) { setActiveChatTeamId(CHAT_TEAM_GENERAL_ID); setView('home'); }
+
     // Conversational video editing directly inside active Reels Studio
-    if (view === 'reels' && parseConversationalEdit(submittedText, null)) {
+    if (!explicitWeb && view === 'reels' && parseConversationalEdit(submittedText, null)) {
       setReelsCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
@@ -1052,7 +1104,7 @@ function SpaceContent() {
       /\b(abrir|ver|acessar|usar|ir\s+para)?\s*(meu\s+)?(crm|funil\s+de\s+vendas|erp|financeiro)\b/i.test(submittedText);
 
     // Conversational commands inside active Criar Marca (Brand Launch) — unless user explicitly asks for another module
-    if ((view === 'brand-launch' && !wantsOtherStudio) || wantsBrandOrNames) {
+    if (!explicitWeb && ((view === 'brand-launch' && !wantsOtherStudio) || wantsBrandOrNames)) {
       if (view !== 'brand-launch') {
         setActiveChatTeamId('');
         setView('brand-launch');
@@ -1062,13 +1114,13 @@ function SpaceContent() {
     }
 
     // Conversational commands inside active CRM & Financeiro (in-chat)
-    if (view === 'crm-erp') {
+    if (!explicitWeb && !wantsOtherStudio && view === 'crm-erp') {
       setCrmErpPrompt((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
     // Conversational commands inside active Time Publicitário (only when in ad-video or home with Ad Team selected)
-    if (view === 'ad-video' || (view === 'home' && activeChatTeamId === CHAT_TEAM_AD_ID)) {
+    if (!explicitWeb && !wantsOtherStudio && (view === 'ad-video' || (view === 'home' && activeChatTeamId === CHAT_TEAM_AD_ID))) {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       if (view !== 'ad-video') setView('ad-video');
@@ -1077,20 +1129,20 @@ function SpaceContent() {
     }
 
     // Conversational commands inside active Estúdio / Álbuns (Natal / Pets)
-    if (view === 'studio') {
+    if (!explicitWeb && !wantsOtherStudio && view === 'studio') {
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
     // Instant in-chat open for CRM / Funil / ERP / Financeiro
-    if (/\b(abrir|ver|acessar|usar|ir\s+para)?\s*(meu\s+)?(crm|funil\s+de\s+vendas|erp|financeiro)\b/i.test(submittedText)) {
+    if (!explicitWeb && /\b(abrir|ver|acessar|usar|ir\s+para)?\s*(meu\s+)?(crm|funil\s+de\s+vendas|erp|financeiro)\b/i.test(submittedText)) {
       setView('crm-erp');
       setCrmErpPrompt((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
 
     // 1. Instant in-chat open for Pet Album (gato ou cachorro)
-    if (detectPetAlbumIntent(submittedText)) {
+    if (!explicitWeb && detectPetAlbumIntent(submittedText)) {
       const target = isChristmasText(submittedText) ? publishedAlbums.find(a => a.id === PET_ALBUM_ID) : generalStudioAlbums.find(a => a.subjectType === 'pet');
       if (!target) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); addConversationMessage('assistant', 'Escolha um álbum publicado. Os ensaios natalinos estão na coleção especial.'); return; }
       setActiveChatTeamId(CHAT_TEAM_PET_ALBUM_ID);
@@ -1110,7 +1162,7 @@ function SpaceContent() {
     }
 
     // 2. Instant in-chat open for Influencer IA (foto ou vídeo de influencer)
-    if (detectInfluencerIntent(submittedText)) {
+    if (!explicitWeb && detectInfluencerIntent(submittedText)) {
       setActiveChatTeamId('squad-influencer-ia');
       addConversationMessage(
         'assistant',
@@ -1126,7 +1178,7 @@ function SpaceContent() {
     }
 
     // 3. Automatic intent detection for Time Publicitário inside Chat
-    if (detectAdvertisingIntent(submittedText)) {
+    if (!explicitWeb && detectAdvertisingIntent(submittedText)) {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       addConversationMessage(
@@ -1143,7 +1195,7 @@ function SpaceContent() {
     }
 
     // 4. Instant in-chat open for Reels 9:16
-    if (detectReelsStudioIntent(submittedText)) {
+    if (!explicitWeb && detectReelsStudioIntent(submittedText)) {
       setActiveChatTeamId('squad-reels-ia');
       setReelsRequest((current) => ({ id: current.id + 1, text: submittedText }));
       addConversationMessage(
@@ -1169,7 +1221,7 @@ function SpaceContent() {
         (album.theme.length >= 4 && lower.includes(`album`) && lower.includes(album.theme.toLowerCase()))
       );
     });
-    if (matchedCustomAlbum || detectStudioAlbumIntent(submittedText)) {
+    if (!explicitWeb && (matchedCustomAlbum || detectStudioAlbumIntent(submittedText))) {
       const targetAlbum = matchedCustomAlbum ?? (isChristmasText(submittedText) ? publishedAlbums.find((a) => a.id === NATAL_ALBUM_ID) : generalStudioAlbums.find(a => a.subjectType === 'produto'));
       if (!targetAlbum) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); addConversationMessage('assistant', 'Escolha a coleção desejada; o Natal fica separado dos álbuns gerais.'); return; }
       setActiveStudioAlbumId(targetAlbum.id);
@@ -1189,7 +1241,7 @@ function SpaceContent() {
 
     // If user manually picked a specific standard squad in the Chat selector, route straight to it
     const manualTeam = chatTeamsCatalog.find((t) => t.id === activeChatTeamId);
-    if (manualTeam && manualTeam.mode === 'squad' && manualTeam.squadId) {
+    if (!explicitWeb && manualTeam && manualTeam.mode === 'squad' && manualTeam.squadId) {
       const targetId = manualTeam.squadId;
       if (!subscribedTeamIds.has(targetId)) {
         const teamObj = allTeams.find((s) => s.id === targetId);
@@ -1224,6 +1276,7 @@ function SpaceContent() {
       const res = await askGeneralAssistant({
         data: {
           message: submittedText,
+          webSearch: explicitWeb && !/https?:\/\//i.test(submittedText) || undefined,
           history: historyPayload,
           brandContext: {
             brandName: brandKit.brandName || profile?.company_name || undefined,
