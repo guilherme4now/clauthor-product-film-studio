@@ -28,6 +28,9 @@ export function EstudioPage() {
     <main className="public-site is-clay min-h-screen scroll-smooth bg-[#FAF9F6] text-[#111111] antialiased">
       <ClayScrollProgress />
       <StudioNavbar />
+      {scope === 'general' && <nav aria-label="Álbuns por segmento" className="mx-auto flex max-w-7xl flex-wrap justify-center gap-2 px-4 pt-4 text-sm">
+        {([['pet','Pet'],['bebe','Bebê'],['produto','Produto'],['casal','Casal'],['familia','Família']] as const).map(([slug,label]) => <a key={slug} className="inline-flex min-h-11 items-center rounded-full border border-[#E7E5DF] bg-white px-4 font-medium hover:border-black focus-visible:outline-2" href={'/album/' + slug}>{label}</a>)}
+      </nav>}
       <StudioHero key={scope} scope={scope} />
       <StudioGallery key={scope} scope={scope} />
       <div className="rounded-t-[36px] bg-[#07070A] text-[#F5F5F7]">
