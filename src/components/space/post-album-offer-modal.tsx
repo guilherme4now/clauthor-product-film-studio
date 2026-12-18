@@ -155,6 +155,7 @@ export function PostAlbumOfferModal({
   const [fiscalMunicipal, setFiscalMunicipal] = useState("");
   const [fiscalAddress, setFiscalAddress] = useState("");
   const [pixLoading, setPixLoading] = useState(false);
+  const paymentInFlightRef = useRef(false);
   const [pixApproved, setPixApproved] = useState(false);
   const [pixFeedback, setPixFeedback] = useState<{
     type: "info" | "success" | "error";
@@ -185,12 +186,16 @@ export function PostAlbumOfferModal({
   const isPixQrReady =
     pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
 
-  // Reset stale payment state whenever modal reopens so repeat purchases always work cleanly
+  const isPaymentPending = Boolean(pixFeedback?.paymentId && pixFeedback.pixStatus === "pending");
+  const pendingAlbumRef = useRef<string | null>(null);
+  // Preserve an existing pending payment when reopening the same album; never request it twice.
   useEffect(() => {
     if (!open) return;
-    setPixApproved(false);
-    setPixFeedback(null);
-    setLocalQr(null);
+    if (!(pendingAlbumRef.current === albumId && isPaymentPending)) {
+      setPixApproved(false);
+      setPixFeedback(null);
+      setLocalQr(null);
+    }
     setCopiedPix(false);
     setQrImgFallback(false);
     setPixLoading(false);
@@ -217,7 +222,7 @@ export function PostAlbumOfferModal({
     return () => {
       active = false;
     };
-  }, [open, fetchInstallments, fetchMpPublicConfig]);
+  }, [open, albumId, fetchInstallments, fetchMpPublicConfig]);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -228,7 +233,7 @@ export function PostAlbumOfferModal({
   // NOTE: Do NOT include `pixApproved` or inline callback props in the dependency array or cleanup
   // will cancel the 1.6s auto-close timer whenever the parent re-renders!
   useEffect(() => {
-    if (!open || !isPixQrReady) return;
+    if (!open || !isPaymentPending || !pixFeedback?.paymentId) return;
     if (
       pixFeedback?.pixStatus === "approved" ||
       pixFeedback?.pixStatus === "expired" ||
@@ -239,7 +244,7 @@ export function PostAlbumOfferModal({
     }
     let active = true;
     let settled = false;
-    let closeTimer: number | null = null;
+
 
     const checkOnce = async () => {
       if (settled || !active) return;
@@ -276,13 +281,10 @@ export function PostAlbumOfferModal({
             updatedAt: new Date().toISOString(),
           },
         }));
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("clauthor:credits-updated"));
-        }
-        closeTimer = window.setTimeout(() => {
-          onCloseRef.current();
-          onPixApprovedRef.current?.();
-        }, 1200);
+        // Resume first: a credit event or parent re-render must not cancel continuation.
+        pendingAlbumRef.current = null;
+        onPixApprovedRef.current?.();
+        onCloseRef.current();
       } catch {
         // silent retry on next tick
       }
@@ -292,14 +294,14 @@ export function PostAlbumOfferModal({
       void checkOnce();
     }, 4000);
 
+    void checkOnce();
     return () => {
       active = false;
       window.clearInterval(intervalId);
-      if (closeTimer) window.clearTimeout(closeTimer);
     };
   }, [
     open,
-    isPixQrReady,
+    isPaymentPending,
     pixFeedback?.paymentId,
     pixFeedback?.expiresAt,
     albumId,
@@ -337,6 +339,8 @@ export function PostAlbumOfferModal({
   };
 
   const handleBuySingleAlbum = async () => {
+    if (paymentInFlightRef.current || isPaymentPending || pixApproved) return;
+    paymentInFlightRef.current = true;
     setPixLoading(true);
     setPixFeedback(null);
     setPixApproved(false);
@@ -447,20 +451,18 @@ export function PostAlbumOfferModal({
               updatedAt: new Date().toISOString(),
             },
           }));
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("clauthor:credits-updated"));
-          }
           setPixFeedback({
             type: "success",
             text: cardRes.message,
             paymentId: cardRes.paymentId,
           });
-          window.setTimeout(() => {
-            onCloseRef.current();
-            onPixApprovedRef.current?.();
-          }, 900);
+          pendingAlbumRef.current = null;
+          onPixApprovedRef.current?.();
+          onCloseRef.current();
         } else {
+          if (cardRes.ok && cardRes.paymentId) pendingAlbumRef.current = albumId;
           setPixFeedback({
+            pixStatus: cardRes.ok && cardRes.paymentId ? "pending" : undefined,
             type: cardRes.ok ? "info" : "error",
             text: cardRes.message,
             paymentId: cardRes.paymentId,
@@ -495,6 +497,7 @@ export function PostAlbumOfferModal({
             updatedAt: new Date().toISOString(),
           },
         }));
+        pendingAlbumRef.current = albumId;
         setPixFeedback({
           type: "success",
           text: res.message,
@@ -517,6 +520,7 @@ export function PostAlbumOfferModal({
         text: "Não conseguimos concluir o pagamento agora. Seu álbum continua salvo.",
       });
     } finally {
+      paymentInFlightRef.current = false;
       setPixLoading(false);
     }
   };
@@ -944,11 +948,11 @@ export function PostAlbumOfferModal({
                 {/* Primary Action Button */}
                 <button
                   type="button"
-                  disabled={pixLoading || pixApproved}
+                  disabled={pixLoading || pixApproved || isPaymentPending}
                   onClick={handleBuySingleAlbum}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-4 text-sm font-bold text-white shadow-sm transition-all hover:bg-black disabled:opacity-60"
                 >
-                  {pixLoading ? (
+                  {isPaymentPending ? "Aguardando confirmação do pagamento…" : pixLoading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
                       {isCardSelected ? "Processando cartão…" : "Gerando QR Code Pix…"}
