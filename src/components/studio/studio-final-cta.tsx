@@ -1,5 +1,4 @@
 import Image from '@/lib/next-compat/image';
-import Link from '@/lib/next-compat/link';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { useI18n } from '@/lib/i18n/provider';
 
@@ -54,13 +53,13 @@ export function StudioFinalCta() {
           {copy.desc}
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link
-            href="/space?view=studio&album=natal"
+          <a
+            href="#criar"
             className="group inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-medium text-[#070708] transition-all duration-200 hover:-translate-y-px hover:bg-zinc-200"
           >
             {copy.primary}
             <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-          </Link>
+          </a>
           <a
             href="#galeria"
             className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/14 bg-white/[0.02] px-6 py-3 text-sm font-medium text-zinc-200 transition-colors hover:border-white/30 hover:bg-white/[0.06] hover:text-white"
