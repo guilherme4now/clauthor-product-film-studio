@@ -20,10 +20,14 @@ function namedTarget(text: string): string | undefined {
 export function detectUniversalIntent(text: string): UniversalIntent {
   const clean = normalize(text);
   const asks = action.test(clean);
+  const short = clean.trim().replace(/[.!?]+$/, '');
+  if (/^(logo|logotipo|logomarca)$/.test(short)) return { kind: 'logo' };
+  if (/^dominios?$/.test(short)) return { kind: 'domain' };
+  if (short === 'inpi') return { kind: 'inpi' };
   const lookup = /\b(consult\w*|verific\w*|chec\w*|pesquis\w*|busc\w*|disponivel|liberado|registrad\w*)\b/.test(clean);
   const educational = /^\s*(como|o que|qual a diferenca|explique|por que)\b/.test(clean);
-  if (!educational && lookup && /\binpi\b/.test(clean)) return { kind: 'inpi', target: namedTarget(text) };
-  if (!educational && lookup && (/\bdominios?\b/.test(clean) || extractDomain(text)) && !/\b(concorrentes?|analise|analisar)\b/.test(clean)) return { kind: 'domain', target: extractDomain(text) ?? namedTarget(text) };
+  if (!educational && (lookup || /\bver\b/.test(clean)) && /\binpi\b/.test(clean)) return { kind: 'inpi', target: namedTarget(text) };
+  if (!educational && (lookup || /\bver\b/.test(clean)) && (/\bdominios?\b/.test(clean) || extractDomain(text)) && !/\b(concorrentes?|analise|analisar)\b/.test(clean)) return { kind: 'domain', target: extractDomain(text) ?? namedTarget(text) };
   if (!educational && asks && /\b(logos?|logotipo|logomarca)\b/.test(clean) && !/\b(edite|editar|altere|alterar|troque|mude|refinar|refine|site|website|post|arte|video|album|mockup)\b/.test(clean)) return { kind: 'logo' };
   const album = /\b(album|albuns|ensaio)\b/.test(clean);
   if (!educational && album && (asks || /^(album|ensaio)\b/.test(clean))) {
