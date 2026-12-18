@@ -1,6 +1,9 @@
 export type ChatActionTarget =
   | "studio-natal"
+  | "studio-albums"
+  | "brand-launch"
   | "studio-pets"
+  | "studio-pets-natal"
   | "influencer"
   | "creatives"
   | "reels"
@@ -34,11 +37,11 @@ const ACTION_RULES: Array<{
   },
   {
     pattern:
-      /\b(album|albuns|natal|foto de produto|cenario|cenarios|ensaio|substituir produto|trocar fundo|homem|mulher|familia)\b/,
+      /\b(natal|natalino|natalina)\b/,
     action: {
       target: "studio-natal",
-      label: "Abrir Estúdio de Álbuns",
-      hint: "Produtos, Mulher, Homem e Família em cenários prontos",
+      label: "Abrir Coleção de Natal",
+      hint: "Selecione cenas da coleção especial de Natal",
     },
   },
   {
@@ -48,6 +51,14 @@ const ACTION_RULES: Array<{
       label: "Abrir Álbum de Pets",
       hint: "Seu gato ou cachorro em 10 cenários exclusivos",
     },
+  },
+  {
+    pattern: /\b(album|albuns|foto de produto|cenario|cenarios|ensaio|bebe|casal|familia)\b/,
+    action: { target: "studio-albums", label: "Escolher álbum", hint: "Escolha uma coleção publicada e envie sua foto" },
+  },
+  {
+    pattern: /\b(logo|logotipo|logomarca|identidade visual)\b/,
+    action: { target: "brand-launch", label: "Abrir Brand Studio", hint: "Crie ou refine a identidade da sua marca" },
   },
   {
     pattern: /\b(influencer|influenciadora|ugc|apresentador|apresentadora|avatar|rosto realista)\b/,
@@ -99,7 +110,7 @@ const ACTION_RULES: Array<{
   },
   {
     pattern:
-      /\b(brand kit|logo|logotipo|identidade visual|paleta|credito|creditos|plano|pagamento|assinar|stripe)\b/,
+      /\b(brand kit|paleta|credito|creditos|plano|pagamento|assinar|stripe)\b/,
     action: {
       target: "account",
       label: "Abrir Conta & Brand Kit",
@@ -142,7 +153,8 @@ const ACTION_RULES: Array<{
 ];
 
 const VIEW_TO_TARGET: Record<string, ChatActionTarget | undefined> = {
-  studio: "studio-natal",
+  studio: "studio-albums",
+  "brand-launch": "brand-launch",
   influencer: "influencer",
   creatives: "creatives",
   reels: "reels",
@@ -164,17 +176,18 @@ export function suggestChatActions(
   assistantReply = "",
   currentView?: string,
 ): ChatGuidedAction[] {
-  const haystack = `${userMessage} ${assistantReply}`
+  const haystack = `${userMessage || assistantReply}`
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
   const currentTarget = currentView ? VIEW_TO_TARGET[currentView] : undefined;
+  if (currentView !== 'studio' && /\b(natal|natalino|natalina)\b/.test(haystack) && /\b(pet|pets|cachorro|gato|cao)\b/.test(haystack)) return [{ target: 'studio-pets-natal', label: 'Abrir Pet de Natal', hint: 'Escolha cenas de Natal para seu gato ou cachorro' }];
   const matched: ChatGuidedAction[] = [];
   const seen = new Set<ChatActionTarget>();
 
   for (const rule of ACTION_RULES) {
-    if (rule.action.target === currentTarget) continue;
+    if (rule.action.target === currentTarget || (currentView === 'studio' && rule.action.target.startsWith('studio-'))) continue;
     if (rule.pattern.test(haystack) && !seen.has(rule.action.target)) {
       seen.add(rule.action.target);
       matched.push(rule.action);
