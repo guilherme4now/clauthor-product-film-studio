@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
@@ -18,7 +18,7 @@ export interface GeneratedProposalPayload {
  * contract clauses using the Lovable AI Gateway with quota protection and audit logging.
  */
 export const generateProposalAndContractWithAI = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator(
     (input: {
       clientName: string;
@@ -127,3 +127,4 @@ export const generateProposalAndContractWithAI = createServerFn({ method: 'POST'
       return { ok: false, error: 'Não foi possível gerar a proposta com IA agora.' };
     }
   });
+

@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { getServerBrandRepository } from '@/lib/brand-launch/supabase-repository.server';
 import { runLogoPhaseAExplorationServer, runLogoPhaseBRefinementServer } from './logo-workflow.server';
 import {
@@ -17,7 +17,7 @@ import {
 import { generateSocialCampaignArtServer, generateSocialPostCopyServer } from './social-campaign-15.server';
 
 export const runLogoExplorationPhaseAFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -90,7 +90,7 @@ export const runLogoExplorationPhaseAFn = createServerFn({ method: 'POST' })
   });
 
 export const runLogoRefinementPhaseBFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -154,7 +154,7 @@ export const runLogoRefinementPhaseBFn = createServerFn({ method: 'POST' })
   });
 
 export const enhanceSocialPostCopyFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -191,7 +191,7 @@ export const enhanceSocialPostCopyFn = createServerFn({ method: 'POST' })
   });
 
 export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -307,3 +307,4 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
       throw err;
     }
   });
+

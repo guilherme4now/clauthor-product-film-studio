@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
@@ -35,7 +35,7 @@ export interface ExecuteSolutionAIResult {
  * human approval proposal. Never executes external actions (WhatsApp/posting/billing) automatically.
  */
 export const executeSolutionWithAI = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator(
     (input: {
       solutionId: SolutionId;
@@ -213,7 +213,7 @@ export const executeSolutionWithAI = createServerFn({ method: 'POST' })
  * rejection, pause, resume, cancel) into `audit_logs` for traceability.
  */
 export const recordGovernanceAuditEvent = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator(
     (input: {
       executionId: string;
@@ -239,3 +239,4 @@ export const recordGovernanceAuditEvent = createServerFn({ method: 'POST' })
       return { ok: false as const };
     }
   });
+

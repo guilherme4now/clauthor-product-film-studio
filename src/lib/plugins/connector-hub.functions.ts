@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import {
   configurePluginServer,
   disconnectAndPurgePluginServer,
@@ -11,13 +11,13 @@ import {
 } from './connector-hub.server';
 
 export const listConnectorPluginsFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .handler(async ({ context }) => {
     return listPluginsForUserServer(context.userId);
   });
 
 export const configureConnectorPluginFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -34,7 +34,7 @@ export const configureConnectorPluginFn = createServerFn({ method: 'POST' })
   });
 
 export const toggleConnectorPluginFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -49,7 +49,7 @@ export const toggleConnectorPluginFn = createServerFn({ method: 'POST' })
   });
 
 export const disconnectConnectorPluginFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ pluginId: z.string().min(1).max(60) }).parse(input))
   .handler(async ({ data, context }) => {
     const plugin = await disconnectAndPurgePluginServer(context.userId, data.pluginId);
@@ -57,14 +57,14 @@ export const disconnectConnectorPluginFn = createServerFn({ method: 'POST' })
   });
 
 export const testConnectorPluginFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ pluginId: z.string().min(1).max(60) }).parse(input))
   .handler(async ({ data, context }) => {
     return testPluginConnectionServer(context.userId, data.pluginId);
   });
 
 export const executeConnectorPluginActionFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -78,3 +78,4 @@ export const executeConnectorPluginActionFn = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     return executePluginActionServer(context.userId, data);
   });
+

@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { clauthorAdCreativeService } from './ad-creative-service.server';
 import type { AdBriefing } from './types';
@@ -19,13 +19,13 @@ const formatEnum = z.enum([
 const durationSchema = z.union([z.literal(6), z.literal(10), z.literal(15), z.literal(30)]);
 
 export const getAdStudioWorkspace = createServerFn({ method: 'GET' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .handler(async ({ context }) => {
     return clauthorAdCreativeService.getWorkspace(context.userId);
   });
 
 export const generateAdBriefing = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -74,7 +74,7 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
   });
 
 export const saveAdBriefingDraft = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -99,7 +99,7 @@ export const saveAdBriefingDraft = createServerFn({ method: 'POST' })
   });
 
 export const approveAndStartAdVideo = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -115,14 +115,14 @@ export const approveAndStartAdVideo = createServerFn({ method: 'POST' })
   });
 
 export const pollAdVideoStatus = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ projectId: z.string().min(1) }).parse(input))
   .handler(async ({ context, data }) => {
     return clauthorAdCreativeService.pollVideoJob(context.userId, data.projectId);
   });
 
 export const createCustomAdPreset = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -144,3 +144,4 @@ export const createCustomAdPreset = createServerFn({ method: 'POST' })
   .handler(async ({ context, data }) => {
     return clauthorAdCreativeService.saveCustomPreset(context.userId, data);
   });
+

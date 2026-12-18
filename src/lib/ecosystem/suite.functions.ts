@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import {
   CRM_STAGES,
   createCrmLead,
@@ -13,13 +13,13 @@ import {
 } from './suite.server';
 
 export const getBusinessSuiteFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .handler(async ({ context }) => {
     return await getBusinessSuiteSnapshot(context.userId);
   });
 
 export const createCrmLeadFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -37,7 +37,7 @@ export const createCrmLeadFn = createServerFn({ method: 'POST' })
   });
 
 export const updateCrmLeadFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -57,7 +57,7 @@ export const updateCrmLeadFn = createServerFn({ method: 'POST' })
   });
 
 export const deleteCrmLeadFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ leadId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     await deleteCrmLead(context.userId, data.leadId);
@@ -65,7 +65,7 @@ export const deleteCrmLeadFn = createServerFn({ method: 'POST' })
   });
 
 export const createErpTransactionFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -83,7 +83,7 @@ export const createErpTransactionFn = createServerFn({ method: 'POST' })
   });
 
 export const toggleErpStatusFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ txId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     await toggleErpTransactionStatus(context.userId, data.txId);
@@ -91,9 +91,10 @@ export const toggleErpStatusFn = createServerFn({ method: 'POST' })
   });
 
 export const deleteErpTransactionFn = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ txId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     await deleteErpTransaction(context.userId, data.txId);
     return await getBusinessSuiteSnapshot(context.userId);
   });
+

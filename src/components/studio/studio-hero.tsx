@@ -338,7 +338,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
       return opt;
     });
 
-    if (scope === 'general') return publishedAlbums.map((album) => ({
+    if (scope !== 'christmas') return publishedAlbums.map((album) => ({
       id: album.id, subjectType: album.subjectType, label: album.title,
       subtitle: album.subtitle?.slice(0, 60) || `${album.scenes.length} cenários`,
       uploadHint: uploadHintForSubject(album.subjectType), thumb: album.coverSrc || album.scenes[0].src,
@@ -777,13 +777,13 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
 
           {expressOptions.length === 0 && (
             <div className="rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-5 text-sm text-[#52525B]">
-              Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.
+              Nenhum álbum publicado nesta coleção no momento.
             </div>
           )}
-          {scope === 'general' ? (
+          {scope !== 'christmas' ? (
             <a href="?colecao=natal#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-[#D6D3CB] px-4 text-xs font-medium text-[#52525B]">Ver coleção especial de Natal <ArrowRight className="ml-1 h-3.5 w-3.5" /></a>
           ) : (
-            <a href="?colecao=geral#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-[#D6D3CB] px-4 text-xs font-medium text-[#52525B]">Voltar ao estúdio geral</a>
+            <a href="?colecao=todos#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-[#D6D3CB] px-4 text-xs font-medium text-[#52525B]">Ver todos os álbuns</a>
           )}
           <div
             data-tour="album-options"
@@ -1310,3 +1310,4 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
     </section>
   );
 }
+
