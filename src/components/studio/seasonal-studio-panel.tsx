@@ -59,6 +59,7 @@ import {
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
 import { isChristmasText, scopeStudioAlbums, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
+import { mergeStudioHandoffCatalog, getHandoffScenes, matchHandoffSelection } from '@/lib/studio/album-handoff';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
 import {
@@ -556,8 +557,9 @@ export function SeasonalStudioPanel({
   const [newAlbumReadyNotice, setNewAlbumReadyNotice] = useState<string>('');
 
   const [albums, setAlbums] = useState<StudioAlbum[]>(() =>
-    filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
+    initialAlbumId ? [] : filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
   );
+  const [handoffCatalogReady, setHandoffCatalogReady] = useState(false);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(
     initialAlbumId || PET_ALBUM_ID,
   );
@@ -945,19 +947,24 @@ export function SeasonalStudioPanel({
   // Sync albums dynamically with Admin-created & published albums
   useEffect(() => {
     let active = true;
-    void fetchPublishedAlbums({ data: { surface: 'chat' } })
-      .then((res) => {
-        if (!active || !res.ok) return;
-        setAlbums(res.albums);
-
-      })
-      .catch(() => {
-        // Keep built-in fallback albums
-      });
+    setHandoffCatalogReady(false);
+    void Promise.allSettled([
+      fetchPublishedAlbums({ data: { surface: 'chat' } }),
+      initialAlbumId
+        ? fetchPublishedAlbums({ data: { surface: 'estudio', albumSlug: initialAlbumId } })
+        : Promise.resolve(null),
+    ]).then(([chat, studio]) => {
+      if (!active) return;
+      const chatAlbums = chat.status === 'fulfilled' && chat.value.ok ? chat.value.albums : [];
+      const publicAlbums = studio.status === 'fulfilled' && studio.value?.ok ? studio.value.albums : [];
+      const resolved = mergeStudioHandoffCatalog(chatAlbums, publicAlbums, initialAlbumId);
+      if (chat.status === 'fulfilled' || publicAlbums.length > 0) setAlbums(resolved);
+      setHandoffCatalogReady(true);
+    });
     return () => {
       active = false;
     };
-  }, [fetchPublishedAlbums]);
+  }, [fetchPublishedAlbums, initialAlbumId]);
 
   // Honor external initialAlbumId changes without overwriting a user's manual album click
   useEffect(() => {
@@ -996,12 +1003,13 @@ export function SeasonalStudioPanel({
     const christmas = scopeStudioAlbums([activeAlbum], 'christmas')[0];
     const pickedChristmas = shared.albumId === activeAlbum.id && christmas?.scenes.some(scene => shared.selectedSceneIds.includes(scene.id));
     const current = (!general || pickedChristmas) ? christmas : general;
-    return (current?.scenes ?? []).map((scene) => ({
+    const handoffScenes = getHandoffScenes(activeAlbum, initialAlbumId, shared.albumId);
+    return (handoffScenes ?? current?.scenes ?? []).map((scene) => ({
       ...scene,
       albumId: activeAlbum.id,
       seasonTag: scene.subjectType === 'pet' ? 'Gato & Cachorro' : activeAlbum.theme,
     }));
-  }, [activeAlbum]);
+  }, [activeAlbum, initialAlbumId]);
 
   const filteredScenes = useMemo(() => {
     if (activeAlbum?.subjectType === 'pet') {
@@ -1038,6 +1046,7 @@ export function SeasonalStudioPanel({
   const prevResultsCountRef = useRef(0);
 
   useEffect(() => {
+    if (initialAlbumId && !handoffCatalogReady) return;
     const scenesSig = filteredScenes.map((s) => s.id).join(',');
     const scopeKey = `${activeAlbum?.id ?? ''}:${natalFilter}:${petFilter}:${scenesSig}`;
     const albumChanged = !lastSelectionScopeRef.current.startsWith(`${activeAlbum?.id ?? ''}:`);
@@ -1048,22 +1057,17 @@ export function SeasonalStudioPanel({
       lastSelectionScopeRef.current = scopeKey;
       // Honor persistent shared selection from /estudio gallery or /space chat
       const shared = loadSharedAlbumSelection();
-      const validIds = new Set(filteredScenes.map((s) => s.id));
-      const preselected = shared.selectedSceneIds
-        .filter((id) => validIds.has(id))
-        .slice(0, 15);
-
-      if (preselected.length > 0) {
-        userEditedSelectionRef.current = true;
+      const hasHandoffSelection = shared.albumId === activeAlbum?.id && shared.selectedSceneIds.length > 0;
+      const preselected = hasHandoffSelection ? matchHandoffSelection(shared.selectedSceneIds, filteredScenes) : [];
+      if (hasHandoffSelection) {
+        // Don't silently substitute different scenes for a customer's saved choices.
+        setSelectedSceneIds(preselected);
+        if (preselected.length < shared.selectedSceneIds.length) setErrorMsg('Algumas cenas escolhidas não estão disponíveis. Confira sua seleção antes de gerar; sua foto continua salva.');
+      } else {
+        setSelectedSceneIds(selectUniqueBestScenes(filteredScenes, 15).map((scene) => scene.id));
       }
-
-      setSelectedSceneIds(
-        preselected.length > 0
-          ? preselected
-          : selectUniqueBestScenes(filteredScenes, 15).map((s) => s.id),
-      );
     }
-  }, [activeAlbum?.id, natalFilter, petFilter, filteredScenes]);
+  }, [activeAlbum?.id, natalFilter, petFilter, filteredScenes, initialAlbumId, handoffCatalogReady]);
 
   // Keep studio selection live-synced when modified from Chat or another tab
   useEffect(() => {
@@ -1980,6 +1984,12 @@ export function SeasonalStudioPanel({
     const pickedScenes = selectedSceneIds
       .map((id) => sceneById.get(id))
       .filter((s): s is SceneCard => Boolean(s));
+    const shared = loadSharedAlbumSelection();
+    if (initialAlbumId && !handoffCatalogReady) return;
+    if (selectedSceneIds.length !== pickedScenes.length || (!pickedScenes.length && shared.albumId === activeAlbum?.id && shared.selectedSceneIds.length > 0)) {
+      setErrorMsg('Confira as cenas selecionadas antes de gerar. Sua foto continua salva.');
+      return;
+    }
     const finalQueue = selectUniqueBestScenes(
       pickedScenes.length > 0 ? pickedScenes : filteredScenes,
       15,
@@ -2859,13 +2869,11 @@ export function SeasonalStudioPanel({
   useEffect(() => {
     const state = expressAutoGenRef.current;
     if (!state.ready || state.fired) return;
-    if (!uploadedBase64 || filteredScenes.length === 0 || isBusy) return;
-    const targetAlbumExists = Boolean(
-      state.targetAlbumId && albums.some((a) => a.id === state.targetAlbumId),
-    );
-    if (targetAlbumExists && activeAlbum?.id !== state.targetAlbumId) {
-      return;
-    }
+    if (!handoffCatalogReady || !uploadedBase64 || filteredScenes.length === 0 || isBusy) return;
+    if (state.targetAlbumId && activeAlbum?.id !== state.targetAlbumId) return;
+    const shared = loadSharedAlbumSelection();
+    if (shared.albumId === activeAlbum?.id && shared.selectedSceneIds.length > 0 &&
+        (selectedSceneIds.length !== shared.selectedSceneIds.length || !shared.selectedSceneIds.every(id => selectedSceneIds.includes(id)))) return;
     // Only wait for natalFilter when using the multi-category Natal album
     if (
       activeAlbum?.id === NATAL_ALBUM_ID &&
@@ -2885,7 +2893,7 @@ export function SeasonalStudioPanel({
     window.setTimeout(() => {
       void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
     }, 180);
-  }, [uploadedBase64, uploadedMime, uploadedPreview, filteredScenes.length, natalFilter, activeAlbum?.id, albums, isBusy]);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, filteredScenes.length, natalFilter, activeAlbum?.id, albums, isBusy, handoffCatalogReady, selectedSceneIds]);
 
   const toggleSceneInPack = (sceneId: string) => {
     userEditedSelectionRef.current = true;
