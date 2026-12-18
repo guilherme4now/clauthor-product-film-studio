@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import { matchesAlbumPayment, validAlbumCheckoutId } from "./album-checkout-identity";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { createServiceClient } from "@/lib/backend/clients.server";
-import { SINGLE_ALBUM_OFFER, TOKENS_PER_ALBUM_PHOTO } from "@/lib/billing/pricing-catalog";
+import { SINGLE_ALBUM_OFFER } from "@/lib/billing/pricing-catalog";
 import {
   formatSingleAlbumOffer,
   readDynamicPricingCatalog,
@@ -155,7 +156,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       const albumId =
         typeof input?.albumId === "string" && input.albumId.trim()
           ? input.albumId.trim()
-          : "album-natal-produtos";
+          : "";
       const returnOrigin = typeof input?.returnOrigin === "string" ? input.returnOrigin.trim() : "";
       const payerCpf =
         typeof input?.payerCpf === "string" ? input.payerCpf.replace(/\D/g, "").slice(0, 11) : "";
@@ -183,6 +184,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       };
     }
 
+    if (!validAlbumCheckoutId(data.albumId)) return { ok: false, amountBrl: SINGLE_ALBUM_OFFER.priceBrl, postsCount: SINGLE_ALBUM_OFFER.postsCount, albumId: data.albumId, message: 'Escolha um álbum válido antes de pagar.' };
     const asaasKey = process.env.ASAAS_API_KEY?.trim();
     const mpToken = await resolveMercadoPagoToken();
 
@@ -558,22 +560,10 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
     const admin = createServiceClient();
     const mpToken = await resolveMercadoPagoToken();
 
+    if (!data.paymentId || !validAlbumCheckoutId(data.albumId)) return { ok: true as const, paid: false, status: 'pending' };
     if (data.paymentId) {
       const isDirectPaymentId = /^\d+$/.test(data.paymentId);
       if (isDirectPaymentId) {
-        const detailKey = `mp:${data.paymentId}`;
-        const { data: existingEvent } = await admin
-          .from("subscription_events")
-          .select("id")
-          .eq("profile_id", userId)
-          .eq("event", "mercadopago_pix_album_paid")
-          .eq("detail", detailKey)
-          .maybeSingle();
-
-        if (existingEvent) {
-          return { ok: true as const, paid: true, status: "approved" };
-        }
-
         if (mpToken) {
           try {
             const verifyRes = await fetch(
@@ -587,12 +577,10 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
               const payment = (await verifyRes.json().catch(() => ({}))) as {
                 status?: string;
                 transaction_amount?: number;
-                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string };
+                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string; offer_id?: string };
               };
-              if (
-                payment.status === "approved" &&
-                (!payment.metadata?.user_id || payment.metadata.user_id === userId)
-              ) {
+              if (!matchesAlbumPayment({ userId, albumId: data.albumId }, payment)) return { ok: true as const, paid: false, status: "pending" };
+              if (payment.status === "approved") {
                 await creditApprovedMercadoPagoPayment(
                   admin,
                   userId,
@@ -603,7 +591,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                     amountBrl: payment.transaction_amount,
                     totalPaidBrl: payment.transaction_amount,
                     methodLabel: "Pix",
-                    albumId: payment.metadata?.album_id || data.albumId,
+                    albumId: data.albumId,
                   },
                 );
                 return { ok: true as const, paid: true, status: "approved" };
@@ -640,11 +628,11 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                 id?: number | string;
                 status?: string;
                 transaction_amount?: number;
-                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string };
+                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string; offer_id?: string };
               }>;
             };
             const matched = searchJson.results?.[0];
-            if (matched?.id && matched.status === "approved") {
+            if (matched?.id && matched.status === "approved" && matchesAlbumPayment({ userId, albumId: data.albumId }, matched)) {
               await creditApprovedMercadoPagoPayment(
                 admin,
                 userId,
@@ -654,7 +642,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                 {
                   amountBrl: matched.transaction_amount,
                   totalPaidBrl: matched.transaction_amount,
-                  albumId: matched.metadata?.album_id || data.albumId,
+                  albumId: data.albumId,
                 },
               );
               return { ok: true as const, paid: true, status: "approved" };
@@ -667,20 +655,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
       }
     }
 
-    const { data: profileRow } = await admin
-      .from("company_profiles")
-      .select("subscription_status, tokens_limit, tokens_used")
-      .eq("id", userId)
-      .maybeSingle();
-
-    const remainingTokens = Math.max(
-      0,
-      Number(profileRow?.tokens_limit ?? 0) - Number(profileRow?.tokens_used ?? 0),
-    );
-    const paid =
-      String(profileRow?.subscription_status ?? "").toLowerCase() === "active" &&
-      remainingTokens >= TOKENS_PER_ALBUM_PHOTO;
-    return { ok: true as const, paid, status: paid ? "approved" : "pending" };
+    return { ok: true as const, paid: false, status: 'pending' };
   });
 
 async function resolveMercadoPagoPublicKey(): Promise<string> {
@@ -767,7 +742,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       const albumId =
         typeof input?.albumId === "string" && input.albumId.trim()
           ? input.albumId.trim()
-          : "album-natal-produtos";
+          : "";
       const token = typeof input?.token === "string" ? input.token.trim() : "";
       const paymentMethodId =
         typeof input?.paymentMethodId === "string" ? input.paymentMethodId.trim() : "";
@@ -805,6 +780,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       if (!user) {
         return { ok: false, paid: false, status: "unauthorized", message: "Faça login para concluir o pagamento." };
       }
+      if (!validAlbumCheckoutId(data.albumId)) return { ok: false, paid: false, status: 'invalid_album', message: 'Escolha um álbum válido antes de pagar.' };
       if (!data.token || !data.paymentMethodId) {
         return {
           ok: false,
