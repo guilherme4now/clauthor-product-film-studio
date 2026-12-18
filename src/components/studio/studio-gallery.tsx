@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { studioSelectionAtCapacity } from '@/lib/studio/studio-selection-rules';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowUpRight, Check, Maximize2, Plus, Sparkles, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -6,6 +8,7 @@ import { IconContactSheet, IconPetMark } from '@/components/studio/studio-icons'
 import {
   GuidedStepper,
   GUIDED_ALBUM_SELECT_EVENT,
+  requestGuidedAlbum,
   type GuidedAlbumSelectionDetail,
 } from '@/components/studio/guided-stepper';
 import {
@@ -26,12 +29,6 @@ import {
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
 import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
-
-const LazyQuickAccountModal = lazy(() =>
-  import('@/components/auth/quick-account-modal').then((m) => ({
-    default: m.QuickAccountModal,
-  })),
-);
 
 type DisplayScene = StudioAlbumScene & {
   albumId: string;
@@ -93,16 +90,15 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
   const [albums, setAlbums] = useState<StudioAlbum[]>(() => campaignAlbum ? [campaignAlbum] : DEFAULT_ESTUDIO_ALBUMS);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(campaignAlbum?.id ?? 'all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
-  const [pickedIds, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [pickedScenes, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
-    () => loadSharedAlbumSelection().selectedScenes,
+    [],
   );
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
   const [guidedSubjectFilter, setGuidedSubjectFilter] = useState<string | null>(campaignAlbum?.subjectType ?? null);
   const [guidedAlbumLabel, setGuidedAlbumLabel] = useState<string | null>(null);
   const [autoSelectNotice, setAutoSelectNotice] = useState<string | null>(null);
-  const [authModalTargetUrl, setAuthModalTargetUrl] = useState<string | null>(null);
-  const [authModalAlbumLabel, setAuthModalAlbumLabel] = useState<string>('Álbum de Estúdio · Clauthor');
+  const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () => {
@@ -126,24 +122,64 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
       setGuidedSubjectFilter(detail.subjectType || null);
       setGuidedAlbumLabel(detail.label || null);
       setAutoSelectNotice(null);
-      if (detail.albumId && albums.some((a) => a.id === detail.albumId)) {
-        setSelectedAlbumId(detail.albumId);
-      } else {
-        const matched = albums.find((a) => a.subjectType === detail.subjectType);
-        setSelectedAlbumId(matched ? matched.id : 'all');
-      }
+      setSelectionNotice(null);
+      // Preserve custom album IDs even before the published catalog finishes loading.
+      setSelectedAlbumId(detail.albumId);
       setVisibleCount(24);
     };
     window.addEventListener(GUIDED_ALBUM_SELECT_EVENT, onAlbumSelected);
     return () => window.removeEventListener(GUIDED_ALBUM_SELECT_EVENT, onAlbumSelected);
-  }, [albums, campaignAlbum]);
+  }, [campaignAlbum]);
+
+  // Restore the exact active category after hydration; do not reset to Todos on refresh.
+  useEffect(() => {
+    if (campaignAlbum) return;
+    const draft = loadOnboardingSession().albumDraft;
+    if (!draft || (draft.stage && draft.stage !== 'config') || !draft.typeId || !draft.albumId) return;
+    setSelectedAlbumId(draft.albumId);
+    setGuidedSubjectFilter(draft.typeId);
+    setGuidedAlbumLabel(draft.typeTitle ?? null);
+    setVisibleCount(24);
+    const saved = loadSharedAlbumSelection();
+    const matching = saved.selectedScenes.filter(scene => scene.albumId === draft.albumId && scene.subjectType === draft.typeId);
+    if (saved.selectedSceneIds.length !== matching.length || saved.albumId !== draft.albumId) {
+      saveSharedAlbumSelection({ albumId: draft.albumId, selectedSceneIds: matching.map(scene => scene.id), selectedScenes: matching });
+    }
+  }, [campaignAlbum]);
+
+  const selectAlbumScope = (album: StudioAlbum) => {
+    if (campaignAlbum) return album.id === campaignAlbum.id;
+    if (!requestGuidedAlbum(album.id)) {
+      setSelectionNotice('Não foi possível alterar o álbum agora. Aguarde o envio da foto ou escolha o álbum acima.');
+      return false;
+    }
+    setSelectedAlbumId(album.id);
+    setGuidedSubjectFilter(album.subjectType);
+    setGuidedAlbumLabel(album.title);
+    setSelectionNotice(null);
+    return true;
+  };
 
   const togglePick = (item: DisplayScene) => {
     setAutoSelectNotice(null);
-    const current = loadSharedAlbumSelection();
-    if (current.selectedScenes.some((scene) => scene.albumId !== item.albumId || scene.subjectType !== item.subjectType)) {
-      clearSharedAlbumSelection();
+    const album = albums.find(a => a.id === item.albumId);
+    if (!album || album.subjectType !== item.subjectType) {
+      setSelectionNotice('Este cenário não é compatível com o álbum escolhido. Selecione outro cenário.');
+      return;
     }
+    if (!selectAlbumScope(album)) return;
+    const current = loadSharedAlbumSelection();
+    const matching = current.selectedScenes.filter(scene => scene.albumId === item.albumId && scene.subjectType === item.subjectType);
+    if (matching.length !== current.selectedSceneIds.length || current.albumId !== item.albumId) {
+      saveSharedAlbumSelection({ albumId: item.albumId, selectedSceneIds: matching.map(scene => scene.id), selectedScenes: matching });
+    }
+    if (studioSelectionAtCapacity(matching, item)) {
+      const message = 'Você já escolheu 15 cenas. Remova uma para adicionar outra.';
+      setSelectionNotice(message);
+      toast.info(message);
+      return;
+    }
+    setSelectionNotice(null);
     const next = toggleSharedAlbumScene({
       id: item.id,
       albumId: item.albumId,
@@ -157,52 +193,25 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
   };
 
   const handleRemoveSinglePick = (sceneId: string) => {
+    setSelectionNotice(null);
     const next = removeSharedAlbumScene(sceneId);
     setPickedIds(next.selectedSceneIds);
     setPickedScenes(next.selectedScenes);
   };
 
   const handleClearPicks = () => {
+    setSelectionNotice(null);
     setAutoSelectNotice(null);
     const next = clearSharedAlbumSelection();
     setPickedIds(next.selectedSceneIds);
     setPickedScenes(next.selectedScenes);
   };
 
-  const handleContinueToStudio = async (targetAlbumId?: string, label?: string) => {
-    if (campaignAlbum || guidedSubjectFilter) {
-      handleGoToPhotoStep();
-      return;
-    }
-    const resolvedAlbumId =
-      targetAlbumId ||
-      pickedScenes[0]?.albumId ||
-      (selectedAlbumId !== 'all' ? selectedAlbumId : albums[0]?.id);
-    const current = loadSharedAlbumSelection();
-    const matching = current.selectedScenes.filter((scene) => scene.albumId === resolvedAlbumId);
-    if (resolvedAlbumId) saveSharedAlbumSelection({
-      albumId: resolvedAlbumId,
-      selectedSceneIds: matching.map((scene) => scene.id),
-      selectedScenes: matching,
-    });
-    const targetUrl = `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}`;
-    try {
-      const { supabase } = await import('@/lib/supabase');
-      const { data } = await supabase.auth.getSession();
-      if (data.session?.user) {
-        window.location.assign(targetUrl);
-        return;
-      }
-    } catch {
-      // fall through to auth modal
-    }
-    setAuthModalAlbumLabel(
-      label ||
-        (pickedIds.length > 0
-          ? `${pickedIds.length} ${pickedIds.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} · Álbum de Estúdio`
-          : 'Estúdio de Álbuns'),
-    );
-    setAuthModalTargetUrl(targetUrl);
+  const handleContinueToStudio = (targetAlbumId?: string) => {
+    const target = targetAlbumId ?? loadSharedAlbumSelection().albumId ?? selectedAlbumId;
+    const album = albums.find(a => a.id === target);
+    if (!album || !selectAlbumScope(album)) return;
+    window.requestAnimationFrame(() => handleGoToPhotoStep());
   };
 
   useEffect(() => {
@@ -237,7 +246,7 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
 
   const visibleItems = useMemo(() => {
     const base = selectedAlbumId === 'all' ? allScenes : (scenesByAlbumId.get(selectedAlbumId) ?? []);
-    if (guidedSubjectFilter) return base.filter((item) => item.subjectType === guidedSubjectFilter);
+    if (guidedSubjectFilter && selectedAlbumId !== 'all') return base.filter((item) => item.subjectType === guidedSubjectFilter);
     return base;
   }, [allScenes, scenesByAlbumId, selectedAlbumId, guidedSubjectFilter]);
 
@@ -253,8 +262,9 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
    * from the currently selected album/category. Never invents images when fewer than 15 exist.
    */
   const handleAutoSelect15 = () => {
-    const first = visibleItems[0];
-    const pool = first ? visibleItems.filter((scene) => scene.albumId === first.albumId && scene.subjectType === first.subjectType) : [];
+    const album = activeAlbum ?? albums.find(a => visibleItems.some(scene => scene.albumId === a.id && scene.subjectType === a.subjectType));
+    if (!album || !selectAlbumScope(album)) return;
+    const pool = visibleItems.filter(scene => scene.albumId === album.id && scene.subjectType === album.subjectType);
     const unique: DisplayScene[] = [];
     const seenKeys = new Set<string>();
     for (const scene of pool) {
@@ -268,7 +278,7 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
       setAutoSelectNotice('Nenhuma imagem disponível neste álbum no momento.');
       return;
     }
-    const targetAlbumId = activeAlbum?.id ?? unique[0]?.albumId ?? null;
+    const targetAlbumId = album.id;
     const next = saveSharedAlbumSelection({
       albumId: targetAlbumId,
       selectedSceneIds: unique.map((s) => s.id),
@@ -386,6 +396,8 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
           </div>
         )}
 
+        {selectionNotice && <p role="status" aria-live="polite" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">{selectionNotice}</p>}
+
         {/* Selected images preview strip — user can inspect, remove or replace any auto/manual pick */}
         {pickedScenes.length > 0 && (
           <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
@@ -400,7 +412,7 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
               </div>
               <button
                 type="button"
-                onClick={handleGoToPhotoStep}
+                onClick={() => handleContinueToStudio(pickedScenes[0]?.albumId ?? selectedAlbumId)}
                 className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
               >
                 {hasSavedPhoto ? 'Ir para o resumo do pedido' : 'Avançar para enviar minha foto'}
@@ -436,7 +448,7 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
         )}
 
         {/* Album filter tabs — synced live with Admin */}
-        {!campaignAlbum && !guidedSubjectFilter && <div
+        {!campaignAlbum && <div
           role="tablist"
           aria-label="Filtrar galeria por álbum"
           className="mt-8 flex flex-wrap items-center gap-2 border-b border-[#E7E5DF] pb-5"
@@ -468,8 +480,7 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
                 role="tab"
                 aria-selected={active}
                 onClick={() => {
-                  setSelectedAlbumId(album.id);
-                  setVisibleCount(INITIAL_VISIBLE_SCENES);
+                  if (selectAlbumScope(album)) setVisibleCount(INITIAL_VISIBLE_SCENES);
                 }}
                 className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
                   active
@@ -490,7 +501,7 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
         </div>}
 
         {/* Active album action bar */}
-        {activeAlbum && !campaignAlbum && !guidedSubjectFilter && (
+        {activeAlbum && !campaignAlbum && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] px-5 py-4">
             <div>
               <div className="flex items-center gap-2.5">
@@ -505,10 +516,10 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
             </div>
             <button
               type="button"
-              onClick={() => void handleContinueToStudio(activeAlbum.id, activeAlbum.title)}
+              onClick={() => void handleContinueToStudio(activeAlbum.id)}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-black"
             >
-              {activeAlbum.subjectType === 'pet' ? 'Usar com meu gato ou cachorro' : 'Usar este álbum no chat'}
+              {activeAlbum.subjectType === 'pet' ? 'Usar com meu gato ou cachorro' : 'Enviar minha foto'}
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
@@ -528,7 +539,7 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
                     aria-pressed={isPicked}
                     onClick={() => togglePick(item)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
                         togglePick(item);
                       }
@@ -671,7 +682,7 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
                   onClick={() => void handleContinueToStudio(resolvedTargetAlbumId)}
                   className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
                 >
-                  {campaignAlbum || guidedSubjectFilter ? (hasSavedPhoto ? 'Revisar meu álbum' : 'Enviar minha foto') : `Continuar com ${pickedIds.length} fotos`}
+                  {hasSavedPhoto ? 'Revisar meu álbum' : 'Enviar minha foto'}
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
@@ -718,12 +729,13 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
                     type="button"
                     onClick={() => {
                       if (!pickedIds.includes(selected.id)) togglePick(selected);
+                      if (!loadSharedAlbumSelection().selectedSceneIds.includes(selected.id)) return;
                       setSelected(null);
-                      void handleContinueToStudio(selected.albumId, selected.albumTitle);
+                      void handleContinueToStudio(selected.albumId);
                     }}
                     className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/[0.12]"
                   >
-                    {campaignAlbum || guidedSubjectFilter ? 'Continuar para minha foto' : 'Continuar no Estúdio'}
+                    Continuar para minha foto
                     <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
@@ -738,21 +750,6 @@ export function StudioGallery({ campaignAlbum }: { campaignAlbum?: StudioAlbum }
         </DialogContent>
       </Dialog>
 
-      {authModalTargetUrl && (
-        <Suspense fallback={null}>
-          <LazyQuickAccountModal
-            open
-            source="album"
-            albumLabel={authModalAlbumLabel}
-            onClose={() => setAuthModalTargetUrl(null)}
-            onSuccess={() => {
-              const dest = authModalTargetUrl;
-              setAuthModalTargetUrl(null);
-              window.location.assign(dest);
-            }}
-          />
-        </Suspense>
-      )}
     </section>
   );
 }
