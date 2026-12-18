@@ -528,7 +528,7 @@ async function creditApprovedMercadoPagoPayment(
   const { creditApprovedMercadoPagoPaymentOnce } = await import(
     "@/lib/billing/mercadopago-credit.server"
   );
-  await creditApprovedMercadoPagoPaymentOnce({
+  const result = await creditApprovedMercadoPagoPaymentOnce({
     admin,
     userId,
     paymentId,
@@ -540,6 +540,14 @@ async function creditApprovedMercadoPagoPayment(
     installments: extra?.installments,
     albumId: extra?.albumId,
   });
+  if (!result.credited) {
+    // A duplicate event may have been written before the credit update completed.
+    // Do not tell a customer to generate until the persisted grant can be verified.
+    const { data: grant, error } = await admin.from("audit_logs").select("id")
+      .eq("user_id", userId).eq("event_type", "mercadopago_pix_album_paid")
+      .contains("metadata", { paymentId }).limit(1).maybeSingle();
+    if (error || !grant) throw new Error("payment_credit_pending_reconciliation");
+  }
 }
 
 /**
@@ -561,19 +569,6 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
     if (data.paymentId) {
       const isDirectPaymentId = /^\d+$/.test(data.paymentId);
       if (isDirectPaymentId) {
-        const detailKey = `mp:${data.paymentId}`;
-        const { data: existingEvent } = await admin
-          .from("subscription_events")
-          .select("id")
-          .eq("profile_id", userId)
-          .eq("event", "mercadopago_pix_album_paid")
-          .eq("detail", detailKey)
-          .maybeSingle();
-
-        if (existingEvent) {
-          return { ok: true as const, paid: true, status: "approved" };
-        }
-
         if (mpToken) {
           try {
             const verifyRes = await fetch(
@@ -587,11 +582,11 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
               const payment = (await verifyRes.json().catch(() => ({}))) as {
                 status?: string;
                 transaction_amount?: number;
-                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string };
+                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string; offer_id?: string };
               };
               if (
                 payment.status === "approved" &&
-                (!payment.metadata?.user_id || payment.metadata.user_id === userId)
+                payment.metadata?.user_id === userId && data.albumId && payment.metadata.album_id === data.albumId && Boolean(payment.metadata.offer_id) && Number(payment.transaction_amount) > 0
               ) {
                 await creditApprovedMercadoPagoPayment(
                   admin,
@@ -644,7 +639,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
               }>;
             };
             const matched = searchJson.results?.[0];
-            if (matched?.id && matched.status === "approved") {
+            if (matched?.id && matched.status === "approved" && matched.metadata?.user_id === userId && matched.metadata.album_id === data.albumId && Boolean(matched.metadata.offer_id) && Number(matched.transaction_amount) > 0) {
               await creditApprovedMercadoPagoPayment(
                 admin,
                 userId,
@@ -667,20 +662,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
       }
     }
 
-    const { data: profileRow } = await admin
-      .from("company_profiles")
-      .select("subscription_status, tokens_limit, tokens_used")
-      .eq("id", userId)
-      .maybeSingle();
-
-    const remainingTokens = Math.max(
-      0,
-      Number(profileRow?.tokens_limit ?? 0) - Number(profileRow?.tokens_used ?? 0),
-    );
-    const paid =
-      String(profileRow?.subscription_status ?? "").toLowerCase() === "active" &&
-      remainingTokens >= TOKENS_PER_ALBUM_PHOTO;
-    return { ok: true as const, paid, status: paid ? "approved" : "pending" };
+    return { ok: true as const, paid: false, status: "pending" };
   });
 
 async function resolveMercadoPagoPublicKey(): Promise<string> {
@@ -921,6 +903,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
         }
 
         if (mpJson.status === "approved" && paymentId) {
+          try {
           await creditApprovedMercadoPagoPayment(
             admin,
             user.id,
@@ -935,6 +918,9 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
               albumId: data.albumId,
             },
           );
+          } catch {
+            return { ok: true, paid: false, status: "pending", paymentId, message: "Pagamento aprovado pelo Mercado Pago. Aguardando sincronização dos créditos; não pague novamente." };
+          }
           return {
             ok: true,
             paid: true,
