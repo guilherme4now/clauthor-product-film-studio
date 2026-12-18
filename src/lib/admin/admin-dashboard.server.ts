@@ -1,3 +1,6 @@
+import { listPaymentLedgerRecords } from '@/lib/billing/payments-ledger.server';
+import { confirmedRevenueByMonth } from '@/lib/billing/confirmed-revenue';
+import { applyBillingDelta } from '@/lib/billing/atomic-billing.server';
 import { createServiceClient } from "@/lib/backend/clients.server";
 import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
 import {
@@ -37,6 +40,7 @@ export type AdminTokenOverview = {
 export type AdminKpiSummary = {
   generatedAt: string;
   finance: {
+    confirmedRevenue: ReturnType<typeof confirmedRevenueByMonth> | null;
     planMrr: number;
     squadsMrr: number;
     totalMrr: number;
@@ -593,9 +597,11 @@ async function computeAdminKpiSummary(): Promise<
     reelsProjects.length +
     waMessages30d.length;
 
+  const confirmedRevenue = await listPaymentLedgerRecords().then(rows => confirmedRevenueByMonth(rows,now)).catch(() => null);
   const data: AdminKpiSummary = {
     generatedAt: now.toISOString(),
     finance: {
+      confirmedRevenue,
       planMrr: baseStats.mrr,
       squadsMrr,
       totalMrr,
@@ -879,37 +885,11 @@ export async function adjustAdminVideoCredits(
     return { ok: false, error: "Acesso restrito a administradores." };
   }
 
-  const admin = createServiceClient();
-  const { data: profile, error: lookupErr } = await admin
-    .from("company_profiles")
-    .select("credits")
-    .eq("id", targetUserId)
-    .single();
-
-  if (lookupErr || !profile) {
-    return { ok: false, error: "Conta não encontrada." };
-  }
-
-  const nextCredits = Math.max(0, toNum(profile.credits) + delta);
-  const { error: updErr } = await admin
-    .from("company_profiles")
-    .update({ credits: nextCredits })
-    .eq("id", targetUserId);
-
-  if (updErr) {
-    return { ok: false, error: "Não foi possível atualizar os créditos de vídeo." };
-  }
-
-  const sign = delta >= 0 ? `+${delta}` : String(delta);
-  await admin.from("subscription_events").insert({
-    profile_id: targetUserId,
-    actor_id: callerUserId,
-    event: "admin_video_credits_adjusted",
-    detail: `${sign} créditos de vídeo ajustados pelo admin (saldo: ${nextCredits})`,
-  });
-
-  invalidateAdminDashboardCache();
-  return { ok: true, newCredits: nextCredits };
+  try {
+    const result = await applyBillingDelta({userId:targetUserId,actorId:callerUserId,event:"admin_video_credits_adjusted",detail:`${delta} créditos · ${crypto.randomUUID()}`,credits:delta});
+    invalidateAdminDashboardCache();
+    return {ok:true,newCredits:result.credits};
+  } catch { return {ok:false,error:"Não foi possível atualizar os créditos de vídeo."}; }
 }
 
 export async function fetchAdminProductionFeed(
