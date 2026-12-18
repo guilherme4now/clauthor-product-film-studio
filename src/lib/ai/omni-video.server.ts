@@ -13,6 +13,8 @@ export interface OmniVideoSubmitParams {
   durationSeconds?: number;
   imageBase64?: string;
   imageMimeType?: string;
+  presenterReference?: { base64: string; mimeType: string };
+  strictDuration?: boolean;
   negativePrompt?: string;
   systemInstruction?: string;
   preferHighRes?: boolean;
@@ -51,9 +53,18 @@ function buildOmniInput(params: OmniVideoSubmitParams): OmniVideoInput {
         data: params.imageBase64,
         mime_type: params.imageMimeType || "image/jpeg",
       },
+      ...(params.presenterReference
+        ? [{
+            type: "image" as const,
+            data: params.presenterReference.base64,
+            mime_type: params.presenterReference.mimeType,
+          }]
+        : []),
       {
         type: "text",
-        text: cleanPrompt,
+        text: params.presenterReference
+          ? "The first image is the product; the second image is the presenter identity. Preserve both independently.\n\n" + cleanPrompt
+          : cleanPrompt,
       },
     ];
   }
@@ -69,6 +80,9 @@ function buildOmniInput(params: OmniVideoSubmitParams): OmniVideoInput {
 export async function submitOmniFirstVideo(
   params: OmniVideoSubmitParams,
 ): Promise<OmniVideoSubmitResult> {
+  if (params.presenterReference && !params.imageBase64) {
+    throw new Error("A referência do produto é obrigatória junto com a imagem da influencer.");
+  }
   const durationSec = Math.max(4, Math.min(10, Math.round(params.durationSeconds ?? 6)));
   const omniModel = getPrimaryOmniVideoModel();
   const omniInput = buildOmniInput(params);
@@ -104,6 +118,11 @@ export async function submitOmniFirstVideo(
     }
   }
 
+  // The single-image Veo path must never discard a supplied presenter reference.
+  if (params.presenterReference) {
+    throw lastError ?? new Error("Nenhum motor de vídeo com suporte às duas referências respondeu.");
+  }
+
   // 2. Fallback: Veo 3.1 -> Veo 3.1 Fast -> Veo 3.1 Lite
   const inlineImage: VeoInlineMedia | undefined = params.imageBase64
     ? { bytesBase64Encoded: params.imageBase64, mimeType: params.imageMimeType || "image/jpeg" }
@@ -127,6 +146,7 @@ export async function submitOmniFirstVideo(
         ];
 
   for (const attempt of veoAttempts) {
+    if (params.strictDuration && attempt.durationSeconds !== durationSec) continue;
     try {
       const parameters =
         attempt.resolution === "1080p"
