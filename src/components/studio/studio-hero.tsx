@@ -1,4 +1,5 @@
 import { StudioTour } from './studio-tour';
+import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { motion } from 'framer-motion';
@@ -59,7 +60,7 @@ const LazyQuickAccountModal = lazy(() =>
   })),
 );
 
-const HERO_GALLERY_RIBBON = [
+const CHRISTMAS_GALLERY_RIBBON = [
   { src: '/images/christmas/natal-produto-globo-cristal-neve.jpg', label: 'Produto · Editorial' },
   { src: '/images/pets/pet-bengalas-neve-cachorro.jpg', label: 'Pet · Estúdio' },
   { src: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', label: 'Retrato Feminino' },
@@ -152,14 +153,15 @@ function uploadHintForSubject(subjectType: AlbumSubjectType): string {
 
 export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 
-export function StudioHero() {
+export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }) {
+  const ribbon = scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
   const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const runPhotoValidation = useServerFn(validateStudioPhoto);
-  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>([]);
+  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
   const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(() => {
     const draft = loadOnboardingSession().albumDraft;
-    return draft?.typeId || null;
+    return draft?.albumId || draft?.typeId || null;
   });
   const [photoDataUrl, setPhotoDataUrl] = useState<string>(
     () => loadOnboardingSession().albumDraft?.uploadedImageDataUrl || '',
@@ -177,9 +179,10 @@ export function StudioHero() {
   const [photoValidation, setPhotoValidation] = useState<PhotoValidationResult | null>(null);
   const [validatingPhoto, setValidatingPhoto] = useState(false);
   const [photoValidationConfirmed, setPhotoValidationConfirmed] = useState(false);
-  const [pickedScenes, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
+  const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
     () => loadSharedAlbumSelection().selectedScenes,
   );
+  const pickedScenes = storedPicks.filter(pick => publishedAlbums.some(album => album.id === pick.albumId && album.scenes.some(scene => scene.id === pick.id)));
   const [autoSelectNotice, setAutoSelectNotice] = useState<string>('');
   const [uploadError, setUploadError] = useState<string>('');
   const [preparing, setPreparing] = useState(false);
@@ -296,8 +299,8 @@ export function StudioHero() {
     let active = true;
     void fetchPublished({ data: { surface: 'estudio' } })
       .then((res) => {
-        if (active && res.ok && res.albums.length > 0) {
-          setPublishedAlbums(res.albums);
+        if (active && res.ok) {
+          setPublishedAlbums(scopeStudioAlbums(res.albums, scope));
         }
       })
       .catch(() => {
@@ -306,7 +309,7 @@ export function StudioHero() {
     return () => {
       active = false;
     };
-  }, [fetchPublished]);
+  }, [fetchPublished, scope]);
 
   const expressOptions = useMemo<ExpressOption[]>(() => {
     const localizedDefaults = DEFAULT_EXPRESS_OPTIONS.map((opt) => {
@@ -335,18 +338,23 @@ export function StudioHero() {
       return opt;
     });
 
-    if (publishedAlbums.length === 0) return localizedDefaults;
+    if (scope === 'general') return publishedAlbums.map((album) => ({
+      id: album.id, subjectType: album.subjectType, label: album.title,
+      subtitle: album.subtitle?.slice(0, 60) || `${album.scenes.length} cenários`,
+      uploadHint: uploadHintForSubject(album.subjectType), thumb: album.coverSrc || album.scenes[0].src,
+      albumId: album.id, icon: iconForSubject(album.subjectType),
+    }));
     const byId = new Map(publishedAlbums.map((a) => [a.id, a]));
 
     const baseOptions = localizedDefaults.map((opt) => {
       const matched = byId.get(opt.albumId);
-      if (!matched) return opt;
+      if (!matched) return null;
       const customCover = matched.scenes.find((s) => s.isBuiltIn === false || Boolean(s.storagePath))?.src;
       return {
         ...opt,
         thumb: customCover || opt.thumb,
       };
-    });
+    }).filter((opt): opt is ExpressOption => opt !== null);
 
     const baseAlbumIds = new Set(DEFAULT_EXPRESS_OPTIONS.map((o) => o.albumId));
     const customAlbums = publishedAlbums.filter(
@@ -362,15 +370,15 @@ export function StudioHero() {
           ? album.subtitle
           : `${album.scenes.length} ${album.scenes.length === 1 ? 'cenário' : 'cenários'}`,
       uploadHint: uploadHintForSubject(album.subjectType),
-      thumb: album.coverSrc || album.scenes[0]?.src || '/images/christmas/natal-mulher-bola-gigante-casaco.jpg',
+      thumb: album.coverSrc || album.scenes[0].src,
       albumId: album.id,
       icon: iconForSubject(album.subjectType),
     }));
 
     return [...baseOptions, ...customOptions];
-  }, [publishedAlbums, locale]);
+  }, [publishedAlbums, locale, scope]);
 
-  const activeOption = expressOptions.find((o) => o.id === selectedId) ?? null;
+  const activeOption = expressOptions.find((o) => o.id === selectedId || o.albumId === selectedId) ?? null;
 
   const handleSelectOption = (opt: ExpressOption) => {
     const keepPhoto =
@@ -381,6 +389,10 @@ export function StudioHero() {
     setPhotoValidation(null);
     setPhotoValidationConfirmed(false);
 
+    if (storedPicks.some(scene => scene.albumId !== opt.albumId)) {
+      saveSharedAlbumSelection({ albumId: opt.albumId, selectedSceneIds: [], selectedScenes: [] });
+      setPickedScenes([]);
+    }
     if (!keepPhoto && photoDataUrl) {
       setPhotoDataUrl('');
       setPhotoName('');
@@ -444,7 +456,7 @@ export function StudioHero() {
 
   const handleAutoSelect15FromHero = () => {
     if (!activeOption) return;
-    const catalog = publishedAlbums.length > 0 ? publishedAlbums : BUILTIN_STUDIO_ALBUMS;
+    const catalog = publishedAlbums;
     const matchedAlbum =
       catalog.find((a) => a.id === activeOption.albumId) ??
       catalog.find((a) => a.subjectType === activeOption.subjectType) ??
@@ -581,7 +593,7 @@ export function StudioHero() {
   const persistExpressDraftAndRedirect = () => {
     if (!activeOption || !photoDataUrl) return;
     persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', activeOption);
-    const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.subjectType)}&autogen=1`;
+    const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.subjectType)}&autogen=1${scope === 'christmas' ? '&colecao=natal' : ''}`;
     window.location.assign(targetUrl);
   };
 
@@ -668,7 +680,7 @@ export function StudioHero() {
       {/* Continuous Scroll-Scrubbed 2K Museum Editorial Ribbon */}
       <div className="mt-10">
         <ClayScrollTrack direction="left" distance={190} className="flex w-max gap-4 px-5">
-          {[...HERO_GALLERY_RIBBON, ...HERO_GALLERY_RIBBON].map((item, idx) => (
+          {[...ribbon, ...ribbon].map((item, idx) => (
             <div
               key={`${item.label}-${idx}`}
               className="group relative w-[185px] shrink-0 overflow-hidden rounded-[22px] border border-[#E7E5DF] bg-white p-1.5 shadow-[0_20px_48px_-26px_rgba(17,17,17,0.2)] sm:w-[225px]"
@@ -763,6 +775,16 @@ export function StudioHero() {
             )}
           </div>
 
+          {expressOptions.length === 0 && (
+            <div className="rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-5 text-sm text-[#52525B]">
+              Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.
+            </div>
+          )}
+          {scope === 'general' ? (
+            <a href="?colecao=natal#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-[#D6D3CB] px-4 text-xs font-medium text-[#52525B]">Ver coleção especial de Natal <ArrowRight className="ml-1 h-3.5 w-3.5" /></a>
+          ) : (
+            <a href="?colecao=geral#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-[#D6D3CB] px-4 text-xs font-medium text-[#52525B]">Voltar ao estúdio geral</a>
+          )}
           <div
             data-tour="album-options"
             className={`grid grid-cols-2 gap-4 lg:gap-5 ${!activeOption ? 'guide-led rounded-[28px] p-2 sm:p-3' : ''} ${
@@ -775,7 +797,7 @@ export function StudioHero() {
           >
             {expressOptions.map((opt, idx) => {
               const Icon = opt.icon;
-              const isSelected = selectedId === opt.id;
+              const isSelected = activeOption?.id === opt.id;
               const isFullRowMobile =
                 expressOptions.length % 2 === 1 && idx === expressOptions.length - 1;
               return (
