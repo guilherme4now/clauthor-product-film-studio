@@ -50,6 +50,8 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const [showWatermark, setShowWatermark] = useState(false);
   const [failure, setFailure] = useState('');
   const [timing, setTiming] = useState<Timing | null>(null);
+  const [activeGenerationId, setActiveGenerationId] = useState<string | null>(null);
+  const [pollPaused, setPollPaused] = useState(false);
   const mountedRef = useRef(true);
   const autoStartedRef = useRef(false);
   const watermarkText = loadGlobalBrandKit().handle || 'clauthor';
@@ -143,6 +145,8 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   };
 
   const waitForVideo = async (generationId: string) => {
+    setActiveGenerationId(generationId);
+    setPollPaused(false);
     const deadline = Date.now() + POLL_TIMEOUT_MS;
     while (mountedRef.current && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
@@ -169,9 +173,8 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       }
     }
     if (mountedRef.current) {
-      setFailure('A geração está demorando mais que o esperado. Confira o histórico em alguns minutos.');
-      setPhase('failed');
-      stopTimer();
+      // A connection timeout is not a confirmed provider failure. Keep the same job.
+      setPollPaused(true);
     }
   };
 
@@ -180,6 +183,8 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
 
   async function runGeneration(selectedDuration: number) {
     setFailure('');
+    setActiveGenerationId(null);
+    setPollPaused(false);
     setTiming({ startedAt: Date.now(), endedAt: null });
     setPhase('generating');
     try {
@@ -225,9 +230,10 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     const preview = (
       <div className="infl-live-preview infl-chat-video-preview">
         <span className="infl-video-orbit"><Film size={28} /></span>
-        <strong>A IA está criando seu vídeo agora</strong>
-        <p>Estamos preservando a embalagem da foto e criando movimento, expressões e fala naturais. O player aparece aqui automaticamente.</p>
-        <span className="infl-real-status"><span /> Status real: processando · atualização a cada 5 segundos</span>
+        <strong>{pollPaused ? 'Ainda aguardamos a confirmação do vídeo' : activeGenerationId ? 'A IA está criando seu vídeo agora' : 'Enviando suas referências à IA'}</strong>
+        <p>{pollPaused ? 'Não foi possível confirmar a conclusão. Consulte a mesma geração, sem iniciar um novo vídeo ou gastar outros créditos.' : 'A geração pode levar alguns minutos, conforme a fila do motor de vídeo. O player aparece automaticamente quando estiver pronto.'}</p>
+        <span className="infl-real-status"><span /> {pollPaused ? 'Status em confirmação' : activeGenerationId ? 'Status real: processando · atualização a cada 5 segundos' : 'Preparando a solicitação'}</span>
+        {pollPaused && activeGenerationId && <button className="btn-primary" onClick={() => void waitForVideo(activeGenerationId)} style={{ background: accent }}>Consultar novamente</button>}
       </div>
     );
     return chatMode ? preview : (

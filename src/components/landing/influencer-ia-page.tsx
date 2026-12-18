@@ -8,7 +8,6 @@ import {
   Eye,
   Palette,
   Play,
-  Quote,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -77,26 +76,20 @@ const profileFields = [
 ];
 
 const creditPoints = [
-  'A assinatura do time começa em R$ 49,00 por mês.',
-  'A geração e a regeneração de vídeos consomem créditos Clauthor, comprados à parte da assinatura.',
+  'Consulte os planos e as condições de acesso atualizados na sua conta.',
+  'A geração e a regeneração de vídeos consomem créditos de vídeo Clauthor. Consulte o saldo incluído no seu plano e as opções de recarga.',
   'Você vê o custo em créditos e confirma antes de cada geração.',
   'Créditos são unidades internas do Clauthor — não são os tokens técnicos dos provedores de IA.',
 ];
 
 const faqItems = [
-  { q: 'O que está incluído na assinatura?', a: 'A assinatura de R$ 49,00/mês ativa o Time de Influencer IA e o assistente de criação. As gerações de vídeo consomem créditos Clauthor, vendidos à parte.' },
+  { q: 'O que está incluído na assinatura?', a: 'Consulte as condições de acesso e os créditos incluídos no plano escolhido. As gerações usam créditos de vídeo Clauthor, que também podem ser recarregados.' },
   { q: 'Como compro créditos?', a: 'Os créditos Clauthor são comprados dentro do Clauthor. Se a compra de créditos ainda não estiver configurada, a página avisa até que esteja disponível.' },
   { q: 'A geração de vídeo desconta créditos?', a: 'Sim. Cada geração ou regeneração de vídeo mostra o custo em créditos e pede sua confirmação antes de começar. Se a geração falhar, a reserva de créditos é devolvida.' },
   { q: 'Posso escolher a aparência e a personalidade da influencer?', a: 'Sim. Você descreve aparência, cabelo, olhos, tom de pele, estilo, personalidade e jeito de falar, ou envia uma imagem de referência. A personagem é fictícia e gerada por IA.' },
   { q: 'Posso usar minha própria imagem como referência?', a: 'Pode, desde que você tenha autorização para usar a imagem da pessoa. O fluxo pede essa confirmação. Não é permitido usar imagens de pessoas reais ou figuras públicas sem consentimento.' },
   { q: 'Em quais redes posso usar os vídeos?', a: 'Os vídeos são gerados no formato vertical 9:16, prontos para TikTok e Instagram Reels. A publicação nas redes fica sob seu controle e não é automática.' },
   { q: 'A publicação nas redes é automática?', a: 'Não. O Clauthor não publica automaticamente. Você pré-visualiza, baixa o vídeo e publica quando e onde quiser.' },
-];
-
-const testimonials = [
-  { quote: 'Criei uma influencer para minha marca de skincare em minutos. O roteiro veio pronto e o vídeo saiu no formato certo para o Reels.', author: 'Camila R.', role: 'Skincare · São Paulo/SP' },
-  { quote: 'Gostei de poder revisar tudo antes de gerar. Nada de preço inventado — só o que eu confirmei entrou no roteiro.', author: 'Bruno M.', role: 'E-commerce · Porto Alegre/RS' },
-  { quote: 'A prévia me ajudou a entender exatamente o que ia configurar. Ficou claro que a personagem é de IA desde o início.', author: 'Aline F.', role: 'Moda feminina · Belo Horizonte/MG' },
 ];
 
 const stats = [
@@ -169,12 +162,11 @@ export function InfluencerIaPage() {
           </div>
 
           <div className="infl-price-block">
-            <div className="infl-price"><small>R$</small><strong>49,00</strong><small>/mês</small></div>
-            <p className="infl-price-note">As gerações de vídeo consomem créditos Clauthor, comprados à parte. Você vê o custo em créditos antes de gerar.</p>
+            <p className="infl-price-note">Os vídeos usam créditos Clauthor. Confira o saldo e o custo antes de gerar.</p>
           </div>
           <div className="infl-actions">
+            <a className="btn-primary infl-subscribe" href="/space?view=influencer">Criar minha influencer <ArrowRight size={16} /></a>
             <button className="btn-primary infl-subscribe" onClick={() => scrollToId('demonstracao')}>Conhecer a demonstração <ArrowRight size={16} /></button>
-            <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>
           </div>
           <button className="infl-credits-link" onClick={() => scrollToId('creditos')}>Como funcionam os créditos →</button>
         </div>
@@ -314,7 +306,7 @@ export function InfluencerIaPage() {
       <section className="infl-section infl-credits-section" id="creditos">
         <div className="infl-section-heading">
           <span className="section-eyebrow">Como funcionam os créditos</span>
-          <h2>Assinatura e créditos são separados.</h2>
+          <h2>Você acompanha o custo antes de criar.</h2>
         </div>
         <div className="infl-credits-grid">
           {creditPoints.map((point, i) => (
@@ -325,26 +317,6 @@ export function InfluencerIaPage() {
           ))}
         </div>
         <p className="infl-credits-disclaimer">Os valores e limites reais de créditos seguem a configuração do Clauthor. Se ainda não houver regras configuradas, a página informa até que estejam disponíveis.</p>
-      </section>
-
-      {/* DEPOIMENTOS */}
-      <section className="infl-section infl-testimonials">
-        <div className="infl-section-heading">
-          <span className="section-eyebrow">Depoimentos</span>
-          <h2>Quem já criou com o Time de Influencer IA.</h2>
-        </div>
-        <div className="infl-testimonials-grid">
-          {testimonials.map((item) => (
-            <article className="infl-testimonial" key={item.author}>
-              <Quote size={22} />
-              <p>{item.quote}</p>
-              <div className="infl-testimonial-author">
-                <strong>{item.author}</strong>
-                <small>{item.role}</small>
-              </div>
-            </article>
-          ))}
-        </div>
       </section>
 
       {/* FAQ */}
@@ -375,10 +347,10 @@ export function InfluencerIaPage() {
         <div className="infl-final-content">
           <span className="section-eyebrow">Pronto para começar?</span>
           <h2>Crie sua influencer virtual e transforme seu produto em vídeos.</h2>
-          <p>A partir de R$ 49,00/mês. Créditos para geração de vídeo comprados à parte, com confirmação de custo antes de cada geração.</p>
+          <p>Confira os planos e o custo em créditos antes de iniciar sua geração.</p>
           <div className="infl-final-actions">
             <button className="btn-primary" onClick={() => scrollToId('demonstracao')}>Conhecer a demonstração <ArrowRight size={16} /></button>
-            <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>
+            <a className="btn-primary infl-subscribe" href="/space?view=influencer">Criar minha influencer <ArrowRight size={16} /></a>
           </div>
         </div>
         <div className="infl-final-mark"><Clapperboard size={34} /><span>Clauthor<br />Influencer IA</span></div>

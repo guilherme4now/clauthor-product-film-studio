@@ -140,17 +140,18 @@ export function buildInfluencerVideoPrompt(params: {
     `Create an exceptionally photorealistic, pure, clean, full-frame ${durationSeconds}-second ${brief?.["format"] === "horizontal" ? "horizontal 16:9" : "vertical 9:16"} raw camera video of an adult presenter speaking naturally to camera while presenting the exact product from the reference photo.`,
     "PURE CLEAN FRAME — ABSOLUTE RULE: Render ONLY raw, clean, full-bleed camera footage of the person and the physical product. NEVER add ANY text, subtitles, captions, banners, lower-thirds, floating icons, social media buttons, heart/like icons, badges, stickers, price tags, picture-in-picture frames, borders, split-screens, or graphic overlays. The ONLY readable text allowed is the original printed label on the physical product itself.",
     identityDirective,
+    "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: Naturally hold or bring into frame the exact physical product from the supplied reference image. Preserve its exact packaging shape, proportions, colors, label, and printed branding; never redesign, rename, replace, or morph it.",
+    "REFERENCE DIRECTION — PREMIUM AUTHENTIC UGC: Default to a steady eye-level medium close-up, a direct gaze into the lens, warm expressive delivery, natural pauses and small purposeful hand gestures. Favor one continuous take without artificial zooms, robotic gestures or abrupt transitions. Use soft flattering practical light, a believable lived-in professional setting and clean, intimate framing. Adapt the setting, lighting, wardrobe and identity to the approved brief and supplied images; do not copy the example presenter or force a Christmas setting.",
+    roteiro?.["gancho"] ? `Opening action: ${String(roteiro["gancho"])}` : "",
+    sceneText ? `APPROVED SCRIPT — speak the exact approved Brazilian Portuguese lines, in order, with realistic lip sync and without adding words: ${sceneText}` : "",
     "SKIN — NATURAL MICRODETAIL: Authentic human skin with fine, subtle pores, delicate skin grain, natural tonal variation, realistic under-eye texture, subtle subsurface scattering, and gentle highlight-to-shadow transitions. Keep skin hydrated and lifelike—never plastic, waxy, airbrushed, poreless, or oversharpened.",
     "EYES — HIGH-FIDELITY DETAIL: Anatomically natural eyes with sharply defined iris, delicate radial fibers, crisp pupil, realistic limbal ring, natural sclera, small physically plausible catchlights matching the scene lighting, natural blinking, and aligned symmetric gaze—never glassy, glowing, or oversized.",
-    "PHOTOGRAPHIC REALISM & CAMERA: Premium editorial/lifestyle full-frame camera look, natural 85mm/35mm portrait depth of field, soft physically plausible daylight, authentic focus on the eyes, believable hair strands, eyelashes, lips, fabric texture, realistic hand anatomy, natural lip-synced Brazilian Portuguese audio, realistic color grading without oversharpening.",
-    "PRODUCT FIDELITY IS THE HIGHEST PRIORITY: Naturally hold or bring into frame the exact physical product from the supplied reference image. Preserve its exact packaging shape, proportions, colors, label, and printed branding; never redesign, rename, replace, or morph it.",
+    "PHOTOGRAPHIC REALISM & CAMERA: Premium editorial/lifestyle full-frame camera look, natural 85mm/35mm portrait depth of field, soft physically plausible light matching the approved scene, authentic focus on the eyes, believable hair strands, eyelashes, lips, fabric texture, realistic hand anatomy, natural lip-synced Brazilian Portuguese audio, realistic color grading without oversharpening.",
     criadora
       ? `Presenter persona: ${criadora["nome"]}, ${criadora["aparencia"]}. Personality: ${criadora["personalidade"]}.`
       : "",
     brief?.["description"] ? `Scene direction: ${String(brief["description"])}.` : "",
     brief?.["style"] ? `Visual style: ${String(brief["style"])}.` : "",
-    roteiro?.["gancho"] ? `Opening action: ${String(roteiro["gancho"])}` : "",
-    sceneText,
   ]
     .filter(Boolean)
     .join(" ");
