@@ -9,7 +9,7 @@ export function albumPrimaryAction(input: {
   if (!input.hasPhoto) return 'upload';
   if (input.freePreviewAvailable && !input.hasPreview) return 'generate';
   if (input.photosRemaining === 0) return 'checkout';
-  if (input.hasPreview && (input.photosRemaining === null || input.photosRemaining <= 0)) return 'checkout';
+  // Unknown balance (or unlimited admin) is not evidence that a payment is needed.
   return 'generate';
 }
 
@@ -32,4 +32,11 @@ export function decidePostPaymentStudioAction(input: {
     return 'generate_current';
   }
   return 'reset_for_new_album';
+}
+
+export function decideAlbumCreditPreflight(input: { photosRemaining: number; isAdmin: boolean; freePreviewAvailable?: boolean }, selected: number, hasPreview: boolean): 'generate' | 'checkout' | 'reduce_selection' {
+  if (input.isAdmin || (input.freePreviewAvailable && !hasPreview)) return 'generate';
+  if (input.photosRemaining <= 0) return 'checkout';
+  if (input.photosRemaining < selected) return 'reduce_selection';
+  return 'generate';
 }

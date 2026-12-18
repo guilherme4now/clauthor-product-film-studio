@@ -1,3 +1,5 @@
+import { createServiceClient } from '@/lib/backend/clients.server';
+import type { Json } from '@/integrations/supabase/types';
 import { storageProvider } from '@/lib/ai/providers.server';
 
 export type PaymentProvider = 'mercadopago' | 'stripe';
@@ -43,6 +45,8 @@ export interface PaymentLedgerRecord {
   videoCredits?: number;
   amountBrl: number;
   totalPaidBrl?: number;
+  providerConfirmed?: boolean;
+  paidAt?: string;
   paymentMethod: string;
   installments: number;
   installmentAmountBrl?: number;
@@ -63,13 +67,13 @@ interface PaymentsLedgerStore {
 }
 
 const LEDGER_PATH = 'system/billing/payments-ledger.json';
-const MAX_RECORDS = 1000;
 
 const EMPTY_LEDGER: PaymentsLedgerStore = { version: 1, records: [] };
 
 export function normalizeMercadoPagoStatus(rawStatus?: string | null): NormalizedPaymentStatus {
   const clean = String(rawStatus ?? '').trim().toLowerCase();
-  if (clean === 'approved' || clean === 'authorized') return 'approved';
+  if (clean === 'approved') return 'approved';
+  if (clean === 'authorized') return 'pending';
   if (clean === 'in_process' || clean === 'in_mediation') return 'in_process';
   if (clean === 'rejected') return 'rejected';
   if (clean === 'cancelled' || clean === 'canceled') return 'cancelled';
@@ -77,74 +81,34 @@ export function normalizeMercadoPagoStatus(rawStatus?: string | null): Normalize
   return 'pending';
 }
 
+/** Legacy storage is read-only after deployment. New records are durable, isolated DB rows. */
 export async function listPaymentLedgerRecords(): Promise<PaymentLedgerRecord[]> {
-  try {
-    const store = await storageProvider.readJson<PaymentsLedgerStore>(LEDGER_PATH, EMPTY_LEDGER);
-    return Array.isArray(store.records) ? store.records : [];
-  } catch {
-    return [];
+  const rows: PaymentLedgerRecord[] = [];
+  const admin = createServiceClient();
+  for (let offset = 0;; offset += 500) {
+    const { data, error } = await admin.from('billing_payment_records').select('record').order('provider').order('external_id').range(offset, offset + 499);
+    if (error) throw new Error('Não foi possível consultar o histórico de pagamentos.');
+    for (const row of data ?? []) rows.push(row.record as unknown as PaymentLedgerRecord);
+    if ((data?.length ?? 0) < 500) break;
   }
+  const legacy = await storageProvider.readJson<PaymentsLedgerStore>(LEDGER_PATH, EMPTY_LEDGER).catch(() => EMPTY_LEDGER);
+  const byId = new Map((Array.isArray(legacy.records) ? legacy.records : []).map(r => [r.provider + ':' + r.externalId, r]));
+  for (const row of rows) byId.set(row.provider + ':' + row.externalId, row);
+  return [...byId.values()].sort((a,b) => b.createdAt.localeCompare(a.createdAt));
 }
-
 export async function upsertPaymentLedgerRecord(
-  input: Omit<PaymentLedgerRecord, 'id' | 'createdAt' | 'updatedAt' | 'history'> & {
-    historyDetail?: string;
-  },
+  input: Omit<PaymentLedgerRecord, 'id' | 'createdAt' | 'updatedAt' | 'history'> & { historyDetail?: string },
 ): Promise<PaymentLedgerRecord | null> {
-  try {
-    const store = await storageProvider.readJson<PaymentsLedgerStore>(LEDGER_PATH, EMPTY_LEDGER);
-    const records = Array.isArray(store.records) ? [...store.records] : [];
-    const now = new Date().toISOString();
-
-    const idx = records.findIndex(
-      (r) => r.provider === input.provider && r.externalId === input.externalId,
-    );
-
-    const historyNote = input.historyDetail || `Status atualizado para ${input.status}`;
-
-    if (idx >= 0) {
-      const existing = records[idx];
-      const lastEntry = existing.history[existing.history.length - 1];
-      const nextHistory =
-        lastEntry && lastEntry.status === input.status && lastEntry.detail === historyNote
-          ? existing.history
-          : [...existing.history, { status: input.status, detail: historyNote, at: now }].slice(-20);
-
-      const updated: PaymentLedgerRecord = {
-        ...existing,
-        ...input,
-        id: existing.id,
-        userName: input.userName || existing.userName,
-        userEmail: input.userEmail || existing.userEmail,
-        albumId: input.albumId || existing.albumId,
-        albumTitle: input.albumTitle || existing.albumTitle,
-        photoCount: input.photoCount ?? existing.photoCount,
-        videoCredits: input.videoCredits ?? existing.videoCredits,
-        fiscal: input.fiscal || existing.fiscal,
-        nfseStatus: input.nfseStatus || existing.nfseStatus,
-        createdAt: existing.createdAt,
-        updatedAt: now,
-        history: nextHistory,
-      };
-      records[idx] = updated;
-      await storageProvider.writeJson(LEDGER_PATH, { version: 1, records: records.slice(0, MAX_RECORDS) });
-      return updated;
-    }
-
-    const created: PaymentLedgerRecord = {
-      ...input,
-      id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      nfseStatus: input.fiscal ? 'pending_issuer_config' : input.nfseStatus ?? 'not_requested',
-      createdAt: now,
-      updatedAt: now,
-      history: [{ status: input.status, detail: historyNote, at: now }],
-    };
-
-    records.unshift(created);
-    await storageProvider.writeJson(LEDGER_PATH, { version: 1, records: records.slice(0, MAX_RECORDS) });
-    return created;
-  } catch (err) {
-    console.error('[payments-ledger] upsert failed', err);
-    return null;
-  }
+  const now = new Date().toISOString();
+  // Keep the same ID/fiscal metadata if this is a historical payment being updated.
+  const legacy = await storageProvider.readJson<PaymentsLedgerStore>(LEDGER_PATH, EMPTY_LEDGER);
+  const existing = (Array.isArray(legacy.records) ? legacy.records : []).find(r => r.provider === input.provider && r.externalId === input.externalId);
+  const record: PaymentLedgerRecord = {
+    ...existing, ...input, id: existing?.id ?? crypto.randomUUID(), createdAt: existing?.createdAt ?? now, updatedAt: now,
+    nfseStatus: input.nfseStatus ?? existing?.nfseStatus ?? (input.fiscal ? 'pending_issuer_config' : 'not_requested'),
+    history: [...(existing?.history ?? []), { status: input.status, detail: input.historyDetail || 'Atualização do provedor', at: now }],
+  };
+  const { data,error } = await createServiceClient().rpc('billing_upsert_payment', { p_provider:input.provider, p_external_id:input.externalId, p_record:record as unknown as Json });
+  if (error || !data) throw new Error('Não foi possível registrar o pagamento no histórico.');
+  return data as unknown as PaymentLedgerRecord;
 }

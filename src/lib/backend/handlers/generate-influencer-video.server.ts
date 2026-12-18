@@ -57,7 +57,7 @@ function videoGatewayError(error: unknown, fallback: string): Error {
   if (error instanceof RateLimitError) return new Error("Muitos vídeos sendo gerados ao mesmo tempo. Espere um pouco e tente de novo.");
   if (error instanceof PaymentRequiredError) {
     return new Error(
-      "O motor de vídeo atingiu o limite temporário de processamento. Seus créditos foram estornados automaticamente — tente novamente em instantes ou fale com o suporte.",
+      "O motor de vídeo atingiu o limite temporário de processamento. Consulte o saldo para confirmar qualquer estorno antes de tentar novamente.",
     );
   }
   if (error instanceof GatewayError) {
@@ -122,7 +122,9 @@ async function startVeoJob(prompt: string, durationSeconds: number, format: stri
     });
     return submitted.jobId;
   } catch (error) {
-    throw videoGatewayError(error, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
+    const wrapped=videoGatewayError(error, "A IA de vídeo não aceitou a solicitação. Tente novamente.");
+    wrapped.cause=error;
+    throw wrapped;
   }
 }
 
@@ -234,9 +236,15 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   });
   const format = String((campaign.brief as Record<string, unknown> | null)?.['format'] ?? "vertical");
 
+  let operation: string | null = null;
+  let uncertainSubmission = false;
+  const definiteRejection = (error:unknown) => {
+    const cause=error instanceof Error && error.cause ? error.cause : error;
+    return cause instanceof PaymentRequiredError || cause instanceof RateLimitError ||
+      (cause instanceof GatewayError && [400,401,403,404,422,429].includes(Number(cause.httpStatus)));
+  };
   try {
     const hfConfig = await loadHiggsfieldConfig(admin);
-    let operation: string | null = null;
     let primaryErr: unknown = null;
 
     if (hfConfig) {
@@ -251,6 +259,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
         );
       } catch (err) {
         console.warn("[influencer-video] Higgsfield primary failed, trying Veo failover:", err);
+        uncertainSubmission = !definiteRejection(err);
         primaryErr = err;
       }
     }
@@ -261,7 +270,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
     );
     const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
 
-    if (!operation && preferGoogleDirectVeo) {
+    if (!operation && !uncertainSubmission && preferGoogleDirectVeo) {
       try {
         const directOp = await startDirectGoogleVeoJob({
           prompt,
@@ -272,21 +281,23 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
         if (directOp) operation = directOp;
       } catch (err) {
         console.warn("[influencer-video] Google AI Studio Direct Veo primary failed, falling back:", err);
+        uncertainSubmission = !definiteRejection(err);
         primaryErr = err;
       }
     }
 
-    if (!operation) {
+    if (!operation && !uncertainSubmission) {
       try {
         operation = await startVeoJob(prompt, durationSeconds, format, productImage);
       } catch (err) {
         console.warn("[influencer-video] Lovable Veo failed, trying backup video providers:", err);
+        uncertainSubmission = !definiteRejection(err);
         primaryErr = err;
       }
     }
 
     // Failover #1: Higgsfield backup (even if default_model was veo-fallback)
-    if (!operation && !hfConfig) {
+    if (!operation && !uncertainSubmission && !hfConfig) {
       if (backupCreds.higgsfieldKey) {
         try {
           operation = await startHiggsfieldJob(
@@ -303,20 +314,22 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
             toHiggsfieldImage(influencerFaceImage),
           );
         } catch (err) {
+          uncertainSubmission = !definiteRejection(err);
           console.warn("[influencer-video] Higgsfield backup failed:", err);
         }
       }
     }
 
     // Failover #2: Direct Google Gemini Veo API (when not already tried as primary)
-    if (!operation && !preferGoogleDirectVeo) {
+    if (!operation && !uncertainSubmission && !preferGoogleDirectVeo) {
+      uncertainSubmission=true;
       const directOp = await startDirectGoogleVeoJob({
         prompt,
         aspectRatio,
         durationSeconds,
         productImage,
       });
-      if (directOp) operation = directOp;
+      if (directOp) {operation = directOp; uncertainSubmission=false;}
     }
 
     if (!operation) {
@@ -335,6 +348,11 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
     return json({ generationId: genRecord.id, status: "processing" });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Falha ao iniciar a geração do vídeo.";
+    if (operation || uncertainSubmission) {
+      console.error("[influencer-video] accepted operation requires reconciliation", genRecord.id, operation);
+      try { await admin.from("audit_logs").insert({user_id:userId,event_type:"billing_video_reconciliation",metadata:{generationId:genRecord.id,providerOperation:operation}}); } catch { /* generation record remains */ }
+      return json({generationId:genRecord.id,status:"processing",message:"A geração está em verificação. Não inicie outro vídeo até confirmar seu saldo."});
+    }
     await failGeneration(admin, genRecord as GenerationRow, message);
     return json({ generationId: genRecord.id, status: "failed", error: message }, 502);
   }
@@ -361,9 +379,8 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
   }
 
   const ageMs = Date.now() - new Date(gen.created_at).getTime();
-  if (ageMs > STALE_GENERATION_MS) {
-    await failGeneration(admin, gen as GenerationRow, "A geração demorou mais que o esperado. Seus créditos foram devolvidos.");
-    return json({ generationId, status: "failed", error: "A geração demorou mais que o esperado. Seus créditos foram devolvidos." });
+  if (ageMs > STALE_GENERATION_MS && !gen.provider_operation) {
+    return json({generationId,status:"processing",message:"Geração em conciliação. Não gere novamente até confirmar seu saldo."});
   }
   if (!gen.provider_operation) return json({ generationId, status: "processing" });
 
@@ -385,8 +402,7 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
       bytes = dl.bytes;
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Falha ao baixar vídeo do Google Veo.";
-      await failGeneration(admin, gen as GenerationRow, msg);
-      return json({ generationId, status: "failed", error: msg });
+      return json({ generationId, status: "processing", message: msg });
     }
   } else if (gen.provider_operation.startsWith("hf:")) {
     let hfConfig = await loadHiggsfieldConfig(admin);
@@ -403,8 +419,7 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
     }
     if (!hfConfig) {
       const msg = "Configuração Higgsfield AI ausente para concluir a geração.";
-      await failGeneration(admin, gen as GenerationRow, msg);
-      return json({ generationId, status: "failed", error: msg });
+      return json({ generationId, status: "processing", message: msg });
     }
     let hfStatus;
     try {
@@ -424,8 +439,7 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
       bytes = new Uint8Array(await videoResp.arrayBuffer());
     } catch (error) {
       const msg = error instanceof Error ? `Falha ao baixar vídeo do Higgsfield: ${error.message}` : "Falha ao baixar vídeo do Higgsfield.";
-      await failGeneration(admin, gen as GenerationRow, msg);
-      return json({ generationId, status: "failed", error: msg });
+      return json({ generationId, status: "processing", message: msg });
     }
   } else {
     let operation: GatewayVideoJob;
@@ -448,8 +462,7 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
       bytes = new Uint8Array(await (await download.blob()).arrayBuffer());
     } catch (error) {
       const message = videoGatewayError(error, "Não foi possível baixar o vídeo gerado.").message;
-      await failGeneration(admin, gen as GenerationRow, message);
-      return json({ generationId, status: "failed", error: message });
+      return json({ generationId, status: "processing", message });
     }
   }
   const path = `${userId}/${gen.id}.mp4`;
@@ -457,8 +470,7 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
     .from(VIDEO_BUCKET)
     .upload(path, bytes, { contentType: "video/mp4", upsert: true });
   if (uploadError) {
-    await failGeneration(admin, gen as GenerationRow, "Não foi possível salvar o vídeo gerado.");
-    return json({ generationId, status: "failed", error: "Não foi possível salvar o vídeo gerado." });
+    return json({ generationId, status: "processing", message: "Aguardando sincronização do vídeo gerado." });
   }
 
   const { data: completed } = await admin
@@ -509,3 +521,4 @@ export async function handler(req: Request): Promise<Response> {
     return json({ error: "Não foi possível gerar o vídeo. Tente novamente." }, 500);
   }
 }
+

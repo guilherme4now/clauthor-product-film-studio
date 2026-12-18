@@ -65,7 +65,7 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
     const admin = createServiceClient();
 
-    const [access, profileRes, logsRes] = await Promise.all([
+    const [access, profileRes, logsRes, operationsRes] = await Promise.all([
       resolveServerWorkspaceAccess(userId, claimsEmail).catch(() => null),
       admin
         .from('company_profiles')
@@ -79,10 +79,11 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
         .in('event_type', [...CREDIT_HISTORY_EVENTS])
         .order('created_at', { ascending: false })
         .limit(50),
+      admin.from('billing_credit_operations').select('event,detail,tokens_delta,created_at').eq('profile_id',userId).gt('tokens_delta',0).order('created_at',{ascending:false}).limit(50),
     ]);
 
     const isAdmin = Boolean(access?.isAdmin);
-    let tokensLimit = Math.max(0, Number(profileRes.data?.tokens_limit ?? 0));
+    const tokensLimit = Math.max(0, Number(profileRes.data?.tokens_limit ?? 0));
     const tokensUsed = Math.max(0, Number(profileRes.data?.tokens_used ?? 0));
     const tokensReserved = Math.max(0, Number(profileRes.data?.tokens_reserved ?? 0));
     const subscriptionStatus = String(profileRes.data?.subscription_status ?? '').toLowerCase();
@@ -91,27 +92,8 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
       subscriptionStatus === 'unpaid' ||
       subscriptionStatus === 'canceled';
 
-    // Self-heal brand-new accounts before their 1st free preview so the UI never shows 0 credits
-    // and never blocks the free preview with the checkout modal before the user sees 1 real photo.
-    if (
-      !isAdmin &&
-      !isDelinquent &&
-      tokensUsed < 10_000 &&
-      tokensLimit - tokensUsed < TOKENS_PER_ALBUM_PHOTO
-    ) {
-      const nextLimit = tokensUsed + TOKENS_PER_ALBUM_PHOTO;
-      try {
-        if (profileRes.data) {
-          await admin
-            .from('company_profiles')
-            .update({ tokens_limit: nextLimit })
-            .eq('id', userId);
-        }
-      } catch {
-        // non-blocking self-heal; acquireAiQuota also self-heals on generation
-      }
-      tokensLimit = nextLimit;
-    }
+    // Reading a balance must not overwrite a payment that arrived concurrently.
+    if (profileRes.error || !profileRes.data) throw new Error('Não foi possível sincronizar o saldo.');
 
     const remainingTokens = Math.max(0, tokensLimit - tokensUsed - tokensReserved);
     const photosRemaining = Math.floor(remainingTokens / TOKENS_PER_ALBUM_PHOTO);
@@ -120,6 +102,7 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
       !isDelinquent &&
       tokensUsed < 10_000 &&
       tokensLimit < 100_000 &&
+      tokensReserved === 0 &&
       subscriptionStatus !== 'active' &&
       subscriptionStatus !== 'paid';
 
@@ -143,7 +126,7 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
               ? Math.max(1, Math.round(tokensFromMeta / TOKENS_PER_ALBUM_PHOTO))
               : photosMatch
                 ? Number(photosMatch[1])
-                : 15)
+                : 0)
         : isRefund
           ? 1
           : -1;
@@ -162,6 +145,18 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
       };
     });
 
+    // Durable transaction journal is the canonical fallback when a secondary audit log was not written.
+    if (operationsRes.error) throw new Error('Não foi possível sincronizar o extrato de créditos.');
+    const references = new Set(rows.map(row => {
+      const meta = row.metadata as Record<string,unknown> | null;
+      return typeof meta?.referenceId === 'string' ? meta.referenceId : '';
+    }));
+    for (const op of operationsRes.data ?? []) {
+      if (references.has(op.detail)) continue;
+      const photos = Math.floor(Number(op.tokens_delta)/TOKENS_PER_ALBUM_PHOTO);
+      history.push({id:op.event+':'+op.detail,kind:'purchase',label:op.event==='admin_token_grant'?'Crédito administrativo confirmado':'Recarga confirmada',deltaPhotos:photos,createdAt:op.created_at});
+    }
+    history.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
     const totalAddedPhotos = Math.floor(tokensLimit / TOKENS_PER_ALBUM_PHOTO);
     const totalUsedPhotos = Math.floor(tokensUsed / TOKENS_PER_ALBUM_PHOTO);
 

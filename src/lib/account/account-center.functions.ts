@@ -825,8 +825,11 @@ export const createPlanUpgradeCheckoutSession = createServerFn({ method: 'POST' 
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => planCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const plan = SAAS_PLANS.find((p) => p.id === data.planId);
-    if (!plan) return { ok: false as const, message: 'Plano inválido.' };
+    const {readDynamicPricingCatalog}=await import('@/lib/billing/plans-store.server');
+    const catalog=await readDynamicPricingCatalog(true);
+    if(catalog.paymentConfig.officialGateway!=='stripe'&&!catalog.paymentConfig.stripeFallbackEnabled) return {ok:false as const,message:'Use Mercado Pago para contratar seu plano.'};
+    const plan=catalog.plans.find(p=>p.id===data.planId&&p.status==='active'&&p.billingType==='subscription');
+    if(!plan)return {ok:false as const,message:'Plano inválido.'};
 
     const secretKey = await loadStripeSecretKey();
     if (!secretKey) {
@@ -842,8 +845,8 @@ export const createPlanUpgradeCheckoutSession = createServerFn({ method: 'POST' 
       mode: 'subscription',
       'line_items[0][price_data][currency]': 'brl',
       'line_items[0][price_data][product_data][name]': `Clauthor · Plano ${plan.name} (${data.interval === 'year' ? 'Anual' : 'Mensal'})`,
-      'line_items[0][price_data][product_data][description]': plan.description,
-      'line_items[0][price_data][unit_amount]': String(unitAmount),
+      'line_items[0][price_data][product_data][description]': plan.tagline,
+      'line_items[0][price_data][unit_amount]': String(Math.round(unitAmount)),
       'line_items[0][price_data][recurring][interval]': data.interval,
       'line_items[0][quantity]': '1',
       success_url: `${origin}/space?view=account&checkout=plan_success&session_id={CHECKOUT_SESSION_ID}`,

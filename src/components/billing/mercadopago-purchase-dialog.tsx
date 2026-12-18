@@ -25,15 +25,21 @@ export function MercadoPagoPurchaseDialog({
   const [pix, setPix] = useState<{ paymentId: string; code?: string; image?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState(false);
-  const attempt = useRef(0);
+  const requestIds = useRef(new Map<string, string>());
+  const pendingPix = useRef(new Map<string, {paymentId:string;code?:string;image?:string}>());
+  const inFlight = useRef(false);
+  const paidIds = useRef(new Set<string>());
+  const itemKey = request ? JSON.stringify(request.item) : '';
 
   useEffect(() => {
     if (!request) {
       setPix(null);
       setError('');
       setPending(false);
+    } else {
+      setPix(pendingPix.current.get(itemKey) ?? null);
     }
-  }, [request]);
+  }, [itemKey]);
 
   useEffect(() => {
     if (!pix?.code || pix.image) return;
@@ -51,9 +57,20 @@ export function MercadoPagoPurchaseDialog({
     if (manual) setBusy('check');
     const res = await check({ data: { paymentId: pix.paymentId } }).catch(() => ({ status: 'error' as const, title: '' }));
     if (manual) setBusy(null);
-    if (res.status === 'paid') {
+    if (res.status === 'paid' && !paidIds.current.has(pix.paymentId)) {
+      paidIds.current.add(pix.paymentId);
+      pendingPix.current.delete(itemKey);
+      requestIds.current.delete(itemKey+':pix');
+      window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
       onPaid(request?.title ?? res.title);
       onClose();
+    } else if (res.status === 'failed') {
+      pendingPix.current.delete(itemKey);
+      requestIds.current.delete(itemKey+':pix');
+      setPix(null);
+      setError('Pagamento não aprovado. Você pode tentar novamente.');
+    } else if (res.status === 'review') {
+      setError('Pagamento necessita conciliação. Não pague novamente; fale com o suporte.');
     } else if (manual) setPending(true);
   };
 
@@ -65,15 +82,19 @@ export function MercadoPagoPurchaseDialog({
   }, [pix?.paymentId]);
 
   const go = async (method: Method) => {
-    if (!request) return;
+    if (!request || inFlight.current || pix) return;
+    inFlight.current = true;
+    const key = itemKey+':'+method;
+    const requestId = requestIds.current.get(key) ?? crypto.randomUUID();
+    requestIds.current.set(key,requestId);
     setBusy(method);
     setError('');
     const res = await start({
-      data: { item: request.item, method, returnOrigin: window.location.origin, attempt: attempt.current },
+      data: { item: request.item, method, returnOrigin: window.location.origin, requestId },
     }).catch(() => ({ ok: false as const, message: 'Não foi possível conectar ao Mercado Pago.' }));
     setBusy(null);
+    inFlight.current = false;
     if (!res.ok) {
-      attempt.current += 1;
       setError(res.message);
       return;
     }
@@ -81,11 +102,9 @@ export function MercadoPagoPurchaseDialog({
       window.location.href = res.url;
       return;
     }
-    setPix({
-      paymentId: res.paymentId,
-      code: res.pixCopyPaste,
-      image: res.qrCodeBase64 && !res.pixCopyPaste ? `data:image/png;base64,${res.qrCodeBase64}` : undefined,
-    });
+    const next = {paymentId:res.paymentId,code:res.pixCopyPaste,image:res.qrCodeBase64 && !res.pixCopyPaste ? `data:image/png;base64,${res.qrCodeBase64}` : undefined};
+    pendingPix.current.set(itemKey,next);
+    setPix(next);
   };
 
   const isPlan = request?.item.kind === 'plan';
@@ -173,10 +192,10 @@ export function useMercadoPagoReturn(onResult: (r: { type: 'success' | 'error'; 
     if (!paymentId && !preapprovalId) return clean();
     void check({ data: { paymentId: paymentId && /^\d+$/.test(paymentId) ? paymentId : undefined, preapprovalId } }).then((res) => {
       clean();
-      if (res.status === 'paid') onResult({ type: 'success', text: `Pagamento confirmado: ${res.title}. Já está liberado na sua conta.` });
+      if (res.status === 'paid') { window.dispatchEvent(new CustomEvent('clauthor:credits-updated')); onResult({ type: 'success', text: `Pagamento confirmado: ${res.title}. Já está liberado na sua conta.` }); }
       else if (res.status === 'pending') onResult({ type: 'success', text: 'Pagamento em análise no Mercado Pago. A liberação é automática quando for aprovado.' });
-      else onResult({ type: 'error', text: 'Não conseguimos confirmar o pagamento agora. Se você pagou, ele será liberado automaticamente.' });
-    });
+      else onResult({ type: 'error', text: 'Não conseguimos confirmar os créditos agora. Se você pagou, não faça outro pagamento; consulte seu saldo ou fale com o suporte.' });
+    }).catch(() => onResult({type:'error',text:'Falha ao sincronizar pagamento. Não pague novamente; atualize seu saldo.'}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
