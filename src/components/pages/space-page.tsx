@@ -48,13 +48,13 @@ import { WhatsAppConnectionPanel } from '@/components/space/whatsapp-connection-
 import { Button } from '@/components/ui/button';
 import { AgentWorkspaceLayout } from '@/components/shared/agent-workspace-layout';
 import { ClauthorGuideOrb } from '@/components/space/clauthor-guide-orb';
+import type { AlbumCheckoutContext } from '@/lib/billing/album-checkout-identity';
 import { PostAlbumOfferModal } from '@/components/space/post-album-offer-modal';
 import {
   buildCloudContinuityPayload,
   hydrateOnboardingFromCloud,
   loadOnboardingSession,
   shouldAutoStartGuidedTour,
-  shouldShowPostAlbumOffer,
   syncUnifiedConversation,
   type OnboardingEntrySource,
 } from '@/lib/onboarding/unified-session';
@@ -373,9 +373,8 @@ function SpaceContent() {
     searchParams.get('billing') === 'monthly' || searchParams.get('billing') === 'annual'
       ? searchParams.get('billing')
       : onboardingSession.selectedPlan?.billing ?? 'annual';
-  const [postAlbumOfferOpen, setPostAlbumOfferOpen] = useState<boolean>(() =>
-    shouldShowPostAlbumOffer(entrySource, onboardingSession),
-  );
+  const [postAlbumOfferOpen, setPostAlbumOfferOpen] = useState(false);
+  const [checkoutAlbum, setCheckoutAlbum] = useState<AlbumCheckoutContext | null>(null);
   const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>(
     () => onboardingSession.conversation,
   );
@@ -1817,6 +1816,8 @@ function SpaceContent() {
                         : [];
                     const runGuidedAction = (target: ChatActionTarget) => {
                       if (target === 'studio-natal') { openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos'); return; }
+                      if (target === 'studio-albums') { openStudioInChat(); return; }
+                      if (target === 'studio-pets-natal') { const pet = scopeStudioAlbums(publishedAlbums, 'christmas').find(a => a.subjectType === 'pet'); if (pet) openStudioAlbumInChat(pet.id, pet.title); else openStudioInChat(); return; }
                       if (target === 'studio-pets') { const pet = generalStudioAlbums.find(a => a.subjectType === 'pet'); if (pet) openStudioAlbumInChat(pet.id, pet.title); else openStudioInChat(); return; }
                       if (target === 'influencer') { openInfluencerInChat(); return; }
                       if (target === 'creatives') { openCreativesInChat(); return; }
@@ -1945,7 +1946,7 @@ function SpaceContent() {
 
                   {view === 'studio' && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio de Álbuns dentro do chat">
-                      {restoredAlbumDraft && (
+                      {restoredAlbumDraft && restoredAlbumDraft.albumId === activeStudioAlbumId && (
                         <div className="cl-continuity-banner" role="status">
                           {restoredAlbumDraft.uploadedImageDataUrl && (
                             <img
@@ -1962,28 +1963,17 @@ function SpaceContent() {
                                 .join(' · ') || 'Seu álbum e conversa foram restaurados com sucesso.'}
                             </span>
                           </div>
-                          {!(
-                            profile.tokens_limit >= 100_000 ||
-                            (profile.plan && profile.plan !== 'free') ||
-                            workspaceAccess?.isAdmin
-                          ) && (
-                            <button
-                              type="button"
-                              className="cl-continuity-cta"
-                              onClick={() => setPostAlbumOfferOpen(true)}
-                            >
-                              Ver opções de liberação
-                            </button>
-                          )}
+
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
                         {(activeStudioAlbumId || generalStudioAlbums[0]?.id) ? <SeasonalStudioPanel
+                          key={activeStudioAlbumId ?? generalStudioAlbums[0]?.id}
                           embedded
                           initialAlbumId={activeStudioAlbumId ?? generalStudioAlbums[0]?.id}
                           onBackHome={() => setView('home')}
                           onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
-                          onOpenAlbumOffer={() => setPostAlbumOfferOpen(true)}
+                          onOpenAlbumOffer={(context) => { setCheckoutAlbum(context); setPostAlbumOfferOpen(true); }}
                           onOpenVideoCredits={() => {
                             setAccountInitialTab('tokens');
                             setView('account');
@@ -3394,22 +3384,22 @@ function SpaceContent() {
         onOpenSegment={() => setSegmentModalOpen(true)}
       />
       <PostAlbumOfferModal
-        open={postAlbumOfferOpen && Boolean(activeStudioAlbumId ?? restoredAlbumDraft?.albumId ?? generalStudioAlbums[0]?.id)}
-        albumId={activeStudioAlbumId ?? restoredAlbumDraft?.albumId ?? generalStudioAlbums[0]?.id ?? ''}
-        albumTitle={restoredAlbumDraft?.themeName ? `o ${restoredAlbumDraft.themeName}` : 'o seu álbum'}
+        key={checkoutAlbum?.albumId + ':' + (checkoutAlbum?.sessionId ?? '')}
+        open={postAlbumOfferOpen && Boolean(checkoutAlbum)}
+        albumId={checkoutAlbum?.albumId ?? ''}
+        albumTitle={checkoutAlbum?.title ?? 'Seu álbum'}
         onClose={() => setPostAlbumOfferOpen(false)}
         onChoosePlan={() => {
           setPostAlbumOfferOpen(false);
           setAccountInitialTab('subscription');
           setView('account');
         }}
-        onPixApproved={() => {
+        onPixApproved={(paymentId) => {
           setPostAlbumOfferOpen(false);
-          setView('studio');
           void loadWorkspace();
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
-            window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved'));
+            if (checkoutAlbum) window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: { ...checkoutAlbum, paymentId } }));
             window.setTimeout(() => {
               window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
             }, 1500);
