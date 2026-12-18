@@ -80,7 +80,7 @@ export interface PostAlbumOfferModalProps {
   albumTitle?: string;
   onClose: () => void;
   onChoosePlan: (planId: GlobalPlanId) => void;
-  onPixApproved?: () => void;
+  onPixApproved?: (paymentId: string) => void;
 }
 
 function formatCpfInput(raw: string): string {
@@ -184,6 +184,7 @@ export function PostAlbumOfferModal({
 
   const isPixQrReady =
     pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
+  const isPaymentPending = Boolean(pixFeedback?.paymentId && (isPixQrReady || (singlePayMethod === 'card' && pixFeedback.type === 'info')));
 
   // Reset stale payment state whenever modal reopens so repeat purchases always work cleanly
   useEffect(() => {
@@ -228,7 +229,7 @@ export function PostAlbumOfferModal({
   // NOTE: Do NOT include `pixApproved` or inline callback props in the dependency array or cleanup
   // will cancel the 1.6s auto-close timer whenever the parent re-renders!
   useEffect(() => {
-    if (!open || !isPixQrReady) return;
+    if (!open || !isPaymentPending || !pixFeedback?.paymentId) return;
     if (
       pixFeedback?.pixStatus === "approved" ||
       pixFeedback?.pixStatus === "expired" ||
@@ -281,7 +282,7 @@ export function PostAlbumOfferModal({
         }
         closeTimer = window.setTimeout(() => {
           onCloseRef.current();
-          onPixApprovedRef.current?.();
+          onPixApprovedRef.current?.(pixFeedback!.paymentId!);
         }, 1200);
       } catch {
         // silent retry on next tick
@@ -299,7 +300,7 @@ export function PostAlbumOfferModal({
     };
   }, [
     open,
-    isPixQrReady,
+    isPaymentPending,
     pixFeedback?.paymentId,
     pixFeedback?.expiresAt,
     albumId,
@@ -457,7 +458,7 @@ export function PostAlbumOfferModal({
           });
           window.setTimeout(() => {
             onCloseRef.current();
-            onPixApprovedRef.current?.();
+            if (cardRes.paymentId) onPixApprovedRef.current?.(cardRes.paymentId);
           }, 900);
         } else {
           setPixFeedback({
