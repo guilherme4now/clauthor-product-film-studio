@@ -18,11 +18,11 @@ import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 const EASE_CLAY: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 const SCROLL_RIBBON_TOP = [
-  { tag: 'Estúdio', title: '15 fotos comerciais em 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: '/estudio' },
-  { tag: 'Propostas', title: 'Contrato + assinatura cursiva + Pix 0%', img: '/images/christmas/natal-produto-bengala-serum.jpg', href: '/propostas' },
-  { tag: 'Pet', title: 'Ensaio cinematográfico com 1 foto', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: '/estudio' },
-  { tag: 'Criativos', title: 'Embalagens & campanhas prontas', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: '/estudio' },
-  { tag: 'Conteúdo', title: '30 dias de Reels e legendas', img: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', href: '/solucoes' },
+  { tag: 'Estúdio', title: '15 fotos comerciais em 2 min', img: '/brand-references/bottle-thermal-3d.jpg', href: '/estudio' },
+  { tag: 'Propostas', title: 'Contrato + assinatura cursiva + Pix 0%', img: '/brand-references/business-card-3d.jpg', href: '/propostas' },
+  { tag: 'Brand', title: 'Identidade visual para sua marca', img: '/brand-references/mug-3d.jpg', href: '/space?view=brand-launch' },
+  { tag: 'Criativos', title: 'Embalagens & campanhas prontas', img: '/brand-references/packaging-box-3d.jpg', href: '/estudio' },
+  { tag: 'Conteúdo', title: '30 dias de Reels e legendas', img: '/images/influencer/influencer-destaque.png', href: '/solucoes' },
 ];
 
 const SCROLL_RIBBON_PILLS = [
@@ -252,11 +252,11 @@ export function OutcomeHero() {
             { label: 'Open my AI workspace now', href: '/space' },
           ],
           ribbonCards: [
-            { tag: 'Ready Posts', title: '15 commercial photos in 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: studioHref },
-            { tag: 'Proposals', title: 'Contract + signature + direct Pix', img: '/images/christmas/natal-produto-bengala-serum.jpg', href: '/propostas' },
-            { tag: 'Pet & Family', title: 'Studio shoot from 1 phone photo', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: studioHref },
-            { tag: 'Campaigns', title: 'Ready-to-launch creative packs', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: studioHref },
-            { tag: 'Content', title: '30 days of Reels & captions', img: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', href: '/solucoes' },
+            { tag: 'Ready Posts', title: '15 commercial photos in 2 min', img: '/brand-references/bottle-thermal-3d.jpg', href: studioHref },
+            { tag: 'Proposals', title: 'Contract + signature + direct Pix', img: '/brand-references/business-card-3d.jpg', href: '/propostas' },
+            { tag: 'Brand', title: 'Visual identity for your business', img: '/brand-references/mug-3d.jpg', href: '/space?view=brand-launch' },
+            { tag: 'Campaigns', title: 'Ready-to-launch creative packs', img: '/brand-references/packaging-box-3d.jpg', href: studioHref },
+            { tag: 'Content', title: '30 days of Reels & captions', img: '/images/influencer/influencer-destaque.png', href: '/solucoes' },
           ],
           pills: [
             'Zero prompts required',
@@ -291,11 +291,11 @@ export function OutcomeHero() {
               { label: 'Abrir mi equipo de IA ahora', href: '/space' },
             ],
             ribbonCards: [
-              { tag: 'Publicaciones', title: '15 fotos comerciales en 2 min', img: '/images/christmas/natal-produto-globo-cristal-neve.jpg', href: studioHref },
-              { tag: 'Propuestas', title: 'Contrato + firma + Pix directo', img: '/images/christmas/natal-produto-bengala-serum.jpg', href: '/propostas' },
-              { tag: 'Mascotas', title: 'Sesión de estudio con 1 foto', img: '/images/pets/pet-bengalas-neve-cachorro.jpg', href: studioHref },
-              { tag: 'Campañas', title: 'Creativos listos para anunciar', img: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', href: studioHref },
-              { tag: 'Contenido', title: '30 días de Reels y textos', img: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', href: '/solucoes' },
+              { tag: 'Publicaciones', title: '15 fotos comerciales en 2 min', img: '/brand-references/bottle-thermal-3d.jpg', href: studioHref },
+              { tag: 'Propuestas', title: 'Contrato + firma + Pix directo', img: '/brand-references/business-card-3d.jpg', href: '/propostas' },
+              { tag: 'Marca', title: 'Identidad visual para tu negocio', img: '/brand-references/mug-3d.jpg', href: '/space?view=brand-launch' },
+              { tag: 'Campañas', title: 'Creativos listos para anunciar', img: '/brand-references/packaging-box-3d.jpg', href: studioHref },
+              { tag: 'Contenido', title: '30 días de Reels y textos', img: '/images/influencer/influencer-destaque.png', href: '/solucoes' },
             ],
             pills: [
               'Cero prompts',
@@ -709,14 +709,14 @@ export function WhatToSolveSection() {
                 {activeTab.kind === 'studio' && (
                   <div className="grid grid-cols-3 gap-3 rounded-2xl border border-[#E7E5DF] bg-white p-3 shadow-sm">
                     {[
-                      '/images/christmas/natal-produto-globo-cristal-neve.jpg',
-                      '/images/pets/pet-bengalas-neve-cachorro.jpg',
-                      '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
+                      '/brand-references/bottle-thermal-3d.jpg',
+                      '/brand-references/mug-3d.jpg',
+                      '/brand-references/packaging-box-3d.jpg',
                     ].map((src) => (
                       <div key={src} className="aspect-[4/5] overflow-hidden rounded-xl bg-[#F3F1EC]">
                         <img
                           src={src}
-                          alt="Foto real gerada no Estúdio 2K CLauthor"
+                          alt="Referência visual do acervo CLauthor"
                           className="h-full w-full object-cover"
                           loading="lazy"
                         />
