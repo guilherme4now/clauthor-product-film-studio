@@ -837,6 +837,10 @@ export function ReelsStudio({
       const secondaryUrl = secondary ? mediaUrls[secondary.path] : null;
       const tertiary = saved.media.tertiary;
       const tertiaryUrl = tertiary ? mediaUrls[tertiary.path] : null;
+      if ((secondary && !secondaryUrl) || (tertiary && !tertiaryUrl)) {
+        setNotice({ type: 'error', text: 'Aguarde todas as mídias carregarem antes de exportar.' });
+        return;
+      }
       const cloud = await triggerCloudRender({
         data: {
           projectId: saved.id,
@@ -878,7 +882,7 @@ export function ReelsStudio({
         { user_id: userId, project_id: saved.id, kind: 'cover', path: coverPath, file_name: `${saved.title}-capa.png`, mime_type: 'image/png', size_bytes: result.coverBlob.size },
       ]);
       await persistProject({ ...saved, export_path: exportPath, cover_path: coverPath, export_mime_type: result.mimeType });
-      await logActivities([{ projectId: saved.id, member: 'Editor de Vídeo', task: 'Exportou o Reel em 9:16', result: `720 × 1280 · ${saved.duration_seconds}s · ${result.extension.toUpperCase()}` }]);
+      await logActivities([{ projectId: saved.id, member: 'Editor de Vídeo', task: `Exportou o Reel em ${saved.design.aspectRatio ?? '9:16'}`, result: `${result.width} × ${result.height} · ${saved.duration_seconds}s · ${result.extension.toUpperCase()}` }]);
       const delivery = await shareReelsVideoBlob(
         result.blob,
         `${safeFileName(saved.title)}.${result.extension}`,
@@ -910,6 +914,12 @@ export function ReelsStudio({
     try {
       const secondary = draft.media.secondary;
       const secondaryUrl = secondary ? mediaUrls[secondary.path] : null;
+      const tertiary = draft.media.tertiary;
+      const tertiaryUrl = tertiary ? mediaUrls[tertiary.path] : null;
+      if ((secondary && !secondaryUrl) || (tertiary && !tertiaryUrl) || gallery.some((item) => !mediaUrls[item.path])) {
+        setNotice({ type: 'error', text: 'Aguarde todas as mídias do lote carregarem antes de exportar.' });
+        return;
+      }
       for (let i = 0; i < gallery.length; i += 1) {
         const item = gallery[i];
         const itemUrl = mediaUrls[item.path];
@@ -930,6 +940,7 @@ export function ReelsStudio({
             setExportProgress(overall);
           },
           logoUrl ?? null,
+          tertiary && tertiaryUrl ? { ...tertiary, url: tertiaryUrl } : null,
         );
         downloadBlob(result.blob, `${safeFileName(itemProject.title)}.${result.extension}`);
         exportedCount += 1;
