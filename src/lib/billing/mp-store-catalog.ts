@@ -1,3 +1,4 @@
+import { hasExactPaidAmount, isAllowedMercadoPagoMethod, type MercadoPagoReceipt } from './payment-integrity';
 import { GLOBAL_PLANS } from './pricing-catalog';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
 
@@ -89,14 +90,10 @@ export function parseMpStoreReference(ref: unknown): { userId: string; item: MpS
 
 /** A payment unlocks only when approved, in BRL and for exactly the catalog price. */
 export function isMpPaymentValidFor(
-  payment: { status?: string; currency_id?: string; transaction_amount?: number },
+  payment: MercadoPagoReceipt,
   grant: MpStoreGrant,
 ): boolean {
-  return (
-    payment.status === 'approved' &&
-    (payment.currency_id ?? 'BRL') === 'BRL' &&
-    Math.abs(Number(payment.transaction_amount ?? 0) - grant.amountBrl) < 0.01
-  );
+  return hasExactPaidAmount(payment, grant.amountBrl) && isAllowedMercadoPagoMethod(payment);
 }
 
 /** Allowed hosts for Mercado Pago return pages (MP rejects preview hosts). */
@@ -110,3 +107,16 @@ export function pickMpReturnOrigin(raw: string | undefined): string {
   }
   return 'https://clauthor.com';
 }
+
+/** An authorized subscription charge may be scheduled, failed, or paid. Both provider objects must confirm the same capture. */
+export function isMpSubscriptionPaymentValid(
+  invoice: { preapproval_id?: string; payment?: {id?:number;status?:string} },
+  payment: MercadoPagoReceipt,
+  preapprovalId: string,
+  grant: MpStoreGrant,
+): boolean {
+  return invoice.preapproval_id===preapprovalId && Boolean(invoice.payment?.id) &&
+    String(invoice.payment?.id)===String(payment.id) && invoice.payment?.status==='approved' &&
+    payment.payment_type_id === 'credit_card' && isMpPaymentValidFor(payment,grant);
+}
+

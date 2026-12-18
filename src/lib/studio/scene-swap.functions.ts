@@ -294,7 +294,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       if (!quota.ok) {
         return {
           ok: false as const,
-          code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : ('rate_limited' as const),
+          code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : quota.code === 'rate_limited' ? ('rate_limited' as const) : ('quota_unavailable' as const),
           notConfigured: false,
           message: quota.message,
         };

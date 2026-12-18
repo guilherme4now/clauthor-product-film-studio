@@ -11,6 +11,7 @@ import {
 } from '@lovable.dev/ai-gateway';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
+import { applyBillingDelta } from '@/lib/billing/atomic-billing.server';
 import {
   downloadDirectGoogleVeoVideo,
   loadBackupAICredentials,
@@ -92,57 +93,30 @@ async function isAdminUser(userId: string): Promise<boolean> {
   return Boolean(data);
 }
 
-async function deductVideoCredits(
-  userId: string,
-  amount: number,
-): Promise<{ ok: true; remaining: number } | { ok: false; balance: number }> {
-  const admin = createServiceClient();
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const { data: profile, error } = await admin
-      .from('company_profiles')
-      .select('credits')
-      .eq('id', userId)
-      .single();
-    if (error || !profile) return { ok: false, balance: 0 };
-    const current = Number(profile.credits ?? 0);
-    if (current < amount) return { ok: false, balance: current };
-
-    const next = current - amount;
-    const { data: updated, error: updErr } = await admin
-      .from('company_profiles')
-      .update({ credits: next })
-      .eq('id', userId)
-      .eq('credits', current)
-      .select('credits')
-      .maybeSingle();
-
-    if (!updErr && updated) {
-      return { ok: true, remaining: Number(updated.credits ?? next) };
-    }
+async function deductVideoCredits(userId:string,amount:number,attemptId:string): Promise<{ok:true;remaining:number}|{ok:false;balance:number;unavailable?:boolean}> {
+  const apply = () => applyBillingDelta({userId,event:'album_video_credit_debit',detail:attemptId,credits:-amount});
+  try {
+    let result;
+    try { result=await apply(); } catch { result=await apply(); }
+    if(result.duplicate && !result.verified) return {ok:false,balance:0,unavailable:true};
+    return {ok:true,remaining:result.credits};
+  } catch(error) {
+    const knownInsufficient=String(error).includes('insufficient_video_credits');
+    const {data,error:readError}=await createServiceClient().from('company_profiles').select('credits').eq('id',userId).maybeSingle();
+    return {ok:false,balance:Number(data?.credits??0),unavailable:!knownInsufficient||Boolean(readError)||!data};
   }
-  const { data: latest } = await admin.from('company_profiles').select('credits').eq('id', userId).maybeSingle();
-  return { ok: false, balance: Number(latest?.credits ?? 0) };
 }
 
-async function refundVideoCredits(userId: string, amount: number, reason: string): Promise<void> {
-  if (amount <= 0) return;
+async function refundVideoStart(userId:string,amount:number,attemptId:string):Promise<boolean> {
+  if(amount<=0)return true;
+  const apply=()=>applyBillingDelta({userId,event:'album_video_start_refund',detail:attemptId,credits:amount});
   try {
-    const admin = createServiceClient();
-    const { data: profile } = await admin
-      .from('company_profiles')
-      .select('credits')
-      .eq('id', userId)
-      .maybeSingle();
-    const next = Number(profile?.credits ?? 0) + amount;
-    await admin.from('company_profiles').update({ credits: next }).eq('id', userId);
-    await admin.from('subscription_events').insert({
-      profile_id: userId,
-      actor_id: userId,
-      event: 'album_video_credit_refund',
-      detail: `+${amount} créditos estornados (${reason.slice(0, 120)})`,
-    });
-  } catch (err) {
-    console.error('[album-video] refund failed', err);
+    let result;
+    try { result=await apply(); } catch { result=await apply(); }
+    return Boolean(result.verified);
+  } catch(error) {
+    console.error('[album-video] start refund pending reconciliation',attemptId,error);
+    return false;
   }
 }
 
@@ -225,22 +199,38 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
     }
 
     const adminFlag = await isAdminUser(context.userId);
+    const debitId = crypto.randomUUID();
     let creditsCharged = 0;
     let creditsRemaining = 0;
 
     if (!adminFlag) {
-      const deducted = await deductVideoCredits(context.userId, ALBUM_VIDEO_CREDITS_COST);
+      const deducted = await deductVideoCredits(context.userId, ALBUM_VIDEO_CREDITS_COST, debitId);
       if (!deducted.ok) {
         return {
           ok: false as const,
-          code: 'insufficient_credits' as const,
+          code: deducted.unavailable ? ('provider_unavailable' as const) : ('insufficient_credits' as const),
           creditsBalance: deducted.balance,
           creditsRequired: ALBUM_VIDEO_CREDITS_COST,
-          message: `Você precisa de ${ALBUM_VIDEO_CREDITS_COST} créditos de vídeo para animar esta foto (saldo atual: ${deducted.balance}). Recarregue créditos avulsos sem mudar de plano.`,
+          message: deducted.unavailable ? 'Não foi possível sincronizar seus créditos de vídeo. Aguarde e tente novamente sem pagar.' : `Você precisa de ${ALBUM_VIDEO_CREDITS_COST} créditos de vídeo para animar esta foto (saldo atual: ${deducted.balance}).`,
         };
       }
       creditsCharged = ALBUM_VIDEO_CREDITS_COST;
       creditsRemaining = deducted.remaining;
+    }
+
+    const admin = createServiceClient();
+    // The generation row shares the exact atomic debit UUID. If persistence
+    // fails, the provider is never called and the start debit is reversed.
+    const persist = await admin.from('video_generations').insert({
+      id:debitId,user_id:context.userId,duration_seconds:6,credits_cost:creditsCharged,status:'processing',
+    }).select('id').maybeSingle();
+    if (persist.error || !persist.data) {
+      // A lost response may follow a successful insert: verify before reversing.
+      const existing = await admin.from('video_generations').select('id').eq('id',debitId).eq('user_id',context.userId).maybeSingle();
+      if (existing.error || !existing.data) {
+        const refunded = await refundVideoStart(context.userId,creditsCharged,debitId);
+        return {ok:false as const,code:'provider_unavailable' as const,message:refunded?(creditsCharged>0?'Não foi possível registrar a geração. Créditos estornados.':'Não foi possível registrar a geração.'):'Não foi possível sincronizar a geração. Estorno pendente; não compre novamente.'};
+      }
     }
 
     const prompt = buildAlbumVideoPrompt({
@@ -254,8 +244,14 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
     let jobId: string | null = null;
     let lastError = 'Não foi possível iniciar a animação de vídeo agora.';
     let sawPaymentOrRateLimit = false;
+    let uncertainSubmission = false;
 
-    const creds = await loadBackupAICredentials();
+    let creds: Awaited<ReturnType<typeof loadBackupAICredentials>>;
+    try { creds = await loadBackupAICredentials(); } catch {
+      await admin.from('video_generations').update({status:'failed',error_message:'Configuração de vídeo indisponível.'}).eq('id',debitId).eq('user_id',context.userId).is('provider_operation',null);
+      const refunded=await refundVideoStart(context.userId,creditsCharged,debitId);
+      return {ok:false as const,code:'provider_unavailable' as const,message:refunded?(creditsCharged>0?'Configuração de vídeo indisponível. Créditos estornados.':'Configuração de vídeo indisponível.'):'Configuração indisponível. Estorno pendente; não compre novamente.'};
+    }
     const preferGoogleDirect = Boolean(creds.googleGeminiKey && creds.googleGeminiPriority === 'primary');
 
     // When Google AI Studio is configured as primary, try Direct Google Veo first (falls back cleanly if key is free-tier).
@@ -272,11 +268,12 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
           },
         });
       } catch (err) {
+        uncertainSubmission = true;
         lastError = err instanceof Error ? err.message : lastError;
       }
     }
 
-    if (!jobId) {
+    if (!jobId && !uncertainSubmission) {
       try {
         const { submitOmniFirstVideo } = await import('@/lib/ai/omni-video.server');
         const submitted = await submitOmniFirstVideo({
@@ -297,15 +294,17 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
           sawPaymentOrRateLimit = true;
           lastError = 'Muitos vídeos sendo animados ao mesmo tempo. Tentando provedor reserva…';
         } else if (err instanceof GatewayError) {
+          uncertainSubmission = true;
           lastError = err.message || lastError;
-        } else if (err instanceof Error) {
-          lastError = err.message;
+        } else {
+          uncertainSubmission = true;
+          if (err instanceof Error) lastError = err.message;
         }
       }
     }
 
     // Failover to Google Direct Veo API when not already attempted first
-    if (!jobId && !preferGoogleDirect && creds.googleGeminiKey) {
+    if (!jobId && !uncertainSubmission && !preferGoogleDirect && creds.googleGeminiKey) {
       try {
         jobId = await startDirectGoogleVeoJob({
           prompt,
@@ -318,39 +317,33 @@ export const startAlbumPhotoVideo = createServerFn({ method: 'POST' })
           },
         });
       } catch (err) {
+        uncertainSubmission = true;
         lastError = err instanceof Error ? err.message : lastError;
       }
     }
 
+    if (!jobId && uncertainSubmission) {
+      console.error('[album-video] submission needs reconciliation',debitId,lastError);
+      try { await admin.from('audit_logs').insert({user_id:context.userId,event_type:'billing_video_reconciliation',metadata:{attemptId:debitId,error:lastError}}); } catch { /* persisted attempt remains available */ }
+      return {ok:false as const,code:'provider_unavailable' as const,message:'O envio do vídeo está em verificação. Não gere nem pague novamente até a confirmação dos créditos.'};
+    }
     if (!jobId) {
-      if (creditsCharged > 0) {
-        await refundVideoCredits(context.userId, creditsCharged, lastError);
-      }
+      await admin.from('video_generations').update({status:'failed',error_message:lastError}).eq('id',debitId).eq('user_id',context.userId).is('provider_operation',null);
+      const refunded = await refundVideoStart(context.userId, creditsCharged, debitId);
       return {
         ok: false as const,
         code: sawPaymentOrRateLimit ? ('provider_unavailable' as const) : ('failed' as const),
-        message: `${lastError}${creditsCharged > 0 ? ' Seus 2 créditos de vídeo foram estornados automaticamente.' : ''}`,
+        message: `${lastError}${creditsCharged > 0 ? (refunded ? ' Créditos de vídeo estornados.' : ' Estorno pendente de sincronização; não compre novamente.') : ''}`,
       };
     }
 
-    let dbRowId: string | null = null;
-    try {
-      const admin = createServiceClient();
-      const { data: inserted } = await admin
-        .from('video_generations')
-        .insert({
-          user_id: context.userId,
-          provider_operation: jobId,
-          duration_seconds: 6,
-          credits_cost: creditsCharged,
-          status: 'processing',
-        })
-        .select('id')
-        .maybeSingle();
-      dbRowId = inserted?.id ?? null;
-    } catch {
-      // non-blocking persistence fallback
+    const saved = await admin.from('video_generations').update({provider_operation:jobId,updated_at:new Date().toISOString()}).eq('id',debitId).eq('user_id',context.userId).eq('status','processing').select('id').maybeSingle();
+    if (saved.error || !saved.data) {
+      // The provider may already be generating. Never automatically refund or resubmit.
+      console.error('[album-video] accepted operation needs reconciliation',debitId,jobId,saved.error);
+      try { await admin.from('audit_logs').insert({user_id:context.userId,event_type:'billing_video_reconciliation',metadata:{attemptId:debitId,providerOperation:jobId}}); } catch { /* manual reconciliation */ }
     }
+    const dbRowId = debitId;
 
     activeJobs.set(jobId, {
       userId: context.userId,
@@ -372,28 +365,15 @@ const pollSchema = z.object({
   jobId: z.string().min(4).max(400),
 });
 
-async function markDbVideoFailedAndCheckRefund(
-  userId: string,
-  jobId: string,
-  errorMessage: string,
-): Promise<boolean> {
+async function markDbVideoFailedAndCheckRefund(userId:string,jobId:string,errorMessage:string):Promise<boolean> {
+  const admin=createServiceClient();
   try {
-    const admin = createServiceClient();
-    const { data: updated } = await admin
-      .from('video_generations')
-      .update({
-        status: 'failed',
-        error_message: errorMessage.slice(0, 400),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('provider_operation', jobId)
-      .eq('user_id', userId)
-      .eq('status', 'processing')
-      .select('id');
-    return Array.isArray(updated) && updated.length > 0;
-  } catch {
-    return true;
-  }
+    const request=()=>admin.rpc('billing_fail_album_video',{p_user:userId,p_job:jobId,p_error:errorMessage});
+    let result=await request();
+    if(result.error)result=await request();
+    if(result.error)throw new Error(result.error.message);
+    return (result.data as {status?:string}|null)?.status==='refunded';
+  } catch(error){console.error('[album-video] refund reconciliation pending',jobId,error);return false;}
 }
 
 export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
@@ -408,7 +388,7 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
         const { data: dbRow } = await admin
           .from('video_generations')
           .select('id, user_id, credits_cost, status, video_url, error_message, created_at')
-          .eq('provider_operation', data.jobId)
+          .eq('provider_operation', data.jobId).is('campaign_id',null)
           .eq('user_id', context.userId)
           .order('created_at', { ascending: false })
           .limit(1)
@@ -428,7 +408,7 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
               status: 'failed' as const,
               message:
                 dbRow.error_message ||
-                'A animação de vídeo falhou. Caso créditos tenham sido debitados, o estorno já foi processado.',
+                'A animação de vídeo falhou. Consulte o extrato para confirmar o estorno.',
             };
           }
           record = {
@@ -448,7 +428,7 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
       return {
         ok: false as const,
         status: 'failed' as const,
-        message: 'Sessão de vídeo expirada ou não encontrada. Tente animar novamente.',
+        message: 'Sessão de vídeo não localizada. Confira seu histórico e saldo antes de gerar novamente.',
       };
     }
 
@@ -488,15 +468,12 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
           data.jobId,
           errorMessage,
         );
-        if (record.creditsCharged > 0 && !record.refunded && canRefund) {
-          record.refunded = true;
-          await refundVideoCredits(record.userId, record.creditsCharged, errorMessage);
-        }
+        record.refunded = canRefund;
         activeJobs.delete(data.jobId);
         return {
           ok: false as const,
           status: 'failed' as const,
-          message: `${errorMessage}${record.creditsCharged > 0 ? ' Seus 2 créditos foram estornados automaticamente.' : ''}`,
+          message: `${errorMessage}${record.creditsCharged > 0 ? (canRefund ? ' Créditos estornados.' : ' Estorno pendente; consulte seu saldo antes de tentar novamente.') : ''}`,
         };
       }
 
@@ -537,8 +514,9 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
             video_url: finalVideoUrl ?? storagePath,
             updated_at: new Date().toISOString(),
           })
-          .eq('provider_operation', data.jobId)
-          .eq('user_id', context.userId);
+          .eq('provider_operation', data.jobId).is('campaign_id',null)
+          .eq('user_id', context.userId)
+          .eq('status','processing');
       } catch {
         // non-blocking KPI update
       }
@@ -559,21 +537,10 @@ export const pollAlbumPhotoVideo = createServerFn({ method: 'POST' })
         videoUrl: `data:video/mp4;base64,${b64}`,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao consultar animação de vídeo.';
-      const canRefund = await markDbVideoFailedAndCheckRefund(
-        record.userId,
-        data.jobId,
-        msg,
-      );
-      if (record.creditsCharged > 0 && !record.refunded && canRefund) {
-        record.refunded = true;
-        await refundVideoCredits(record.userId, record.creditsCharged, msg);
-      }
-      activeJobs.delete(data.jobId);
-      return {
-        ok: false as const,
-        status: 'failed' as const,
-        message: `${msg}${record.creditsCharged > 0 ? ' Seus 2 créditos foram estornados.' : ''}`,
-      };
+      // Network/download uncertainty does not prove that the provider failed.
+      // Keep the job pending so the next poll can recover it rather than refund or rebill.
+      console.error('[album-video] transient poll issue',data.jobId,err);
+      return {ok:true as const,status:'processing' as const};
     }
   });
+

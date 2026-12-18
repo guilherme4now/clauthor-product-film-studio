@@ -1,3 +1,4 @@
+import { verifiedAlbumPayment, isPaymentAfterCutover } from '@/lib/billing/payment-integrity';
 import { createServiceClient } from "../clients.server";
 import { SINGLE_ALBUM_OFFER, TOKENS_PER_ALBUM_PHOTO } from "@/lib/billing/pricing-catalog";
 import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
@@ -12,6 +13,9 @@ type MercadoPagoPayment = {
   status?: string;
   status_detail?: string;
   transaction_amount?: number;
+  transaction_amount_refunded?: number;
+  currency_id?: string;
+  date_approved?: string;
   installments?: number;
   payment_method_id?: string;
   payment_type_id?: string;
@@ -30,6 +34,7 @@ type MercadoPagoPayment = {
     album_id?: string;
     posts_count?: number | string;
     offer_id?: string;
+    amount_brl?: number;
   };
 };
 
@@ -89,7 +94,7 @@ export async function handler(req: Request): Promise<Response> {
     if (eventType === "subscription_authorized_payment" && /^\d+$/.test(paymentId)) {
       const { ok, status, json } = await store.mpFetch<{ preapproval_id?: string; status?: string }>(mpToken, `authorized_payments/${paymentId}`);
       if (!ok) return Response.json({ error: "retry" }, { status: status === 404 ? 500 : 502 });
-      if (json.preapproval_id && (!json.status || json.status === "processed" || json.status === "approved" || json.status === "authorized")) {
+      if (json.preapproval_id) {
         await store.syncMpStoreSubscription(json.preapproval_id, undefined, paymentId);
       }
       return Response.json({ received: true }, { status: 200 });
@@ -126,14 +131,14 @@ export async function handler(req: Request): Promise<Response> {
 
   const extParts = typeof payment.external_reference === "string" ? payment.external_reference.split(":") : [];
   const userId = payment.metadata?.user_id || extParts[0] || "";
-  const albumId = payment.metadata?.album_id || extParts[1] || "album-natal-produtos";
+  const albumId = payment.metadata?.album_id || extParts[1] || '';
   if (!userId) {
     return Response.json({ received: true, skipped: true }, { status: 200 });
   }
 
   const admin = createServiceClient();
   const normalizedStatus = normalizeMercadoPagoStatus(payment.status);
-  const amountBrl = Number(payment.transaction_amount ?? SINGLE_ALBUM_OFFER.priceBrl) || SINGLE_ALBUM_OFFER.priceBrl;
+  const amountBrl = Number(payment.transaction_amount ?? 0);
   const totalPaidBrl = Number(payment.transaction_details?.total_paid_amount ?? amountBrl) || amountBrl;
   const installments = Math.max(1, Number(payment.installments ?? 1) || 1);
   const installmentAmountBrl =
@@ -173,6 +178,8 @@ export async function handler(req: Request): Promise<Response> {
     photoCount,
     amountBrl,
     totalPaidBrl,
+    providerConfirmed: payment.status === 'approved' && payment.currency_id === 'BRL' && amountBrl > 0 && (payment.transaction_amount_refunded ?? 0) === 0,
+    paidAt: payment.date_approved,
     paymentMethod: methodLabel,
     installments,
     installmentAmountBrl,
@@ -197,6 +204,11 @@ export async function handler(req: Request): Promise<Response> {
     return Response.json({ received: true, status: normalizedStatus }, { status: 200 });
   }
 
+  // Only Clauthor album payments with server-generated metadata can unlock album credits.
+  if (!verifiedAlbumPayment(payment,{userId,albumId,paymentId}) ||
+      !isPaymentAfterCutover(payment.date_approved,process.env.BILLING_CREDIT_CUTOVER_AT)) {
+    return Response.json({received:true,status:"manual_review"},{status:200});
+  }
   const { creditApprovedMercadoPagoPaymentOnce } = await import(
     "@/lib/billing/mercadopago-credit.server"
   );
@@ -224,3 +236,4 @@ export async function handler(req: Request): Promise<Response> {
     { status: 200 },
   );
 }
+

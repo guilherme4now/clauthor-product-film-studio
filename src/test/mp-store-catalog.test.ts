@@ -17,9 +17,9 @@ describe('Mercado Pago store', () => {
   });
   it('unlocks only an approved payment of the exact price', () => {
     const g = resolveMpStoreItem({ kind: 'credit_pack', packId: 'credits-5' })!;
-    expect(isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', transaction_amount: 59 }, g)).toBe(true);
-    expect(isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', transaction_amount: 1 }, g)).toBe(false);
-    expect(isMpPaymentValidFor({ status: 'pending', currency_id: 'BRL', transaction_amount: 59 }, g)).toBe(false);
+    expect(isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', payment_method_id: 'pix', transaction_amount: 59 }, g)).toBe(true);
+    expect(isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', payment_method_id: 'pix', transaction_amount: 1 }, g)).toBe(false);
+    expect(isMpPaymentValidFor({ status: 'pending', currency_id: 'BRL', payment_method_id: 'pix', transaction_amount: 59 }, g)).toBe(false);
   });
   it('never returns to a preview host', () => {
     expect(pickMpReturnOrigin('https://id-preview--abc.lovable.app')).toBe('https://clauthor.com');
@@ -36,3 +36,4 @@ describe('Mercado Pago store', () => {
     });
   });
 });
+

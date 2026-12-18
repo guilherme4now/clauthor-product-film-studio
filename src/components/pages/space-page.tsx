@@ -54,7 +54,6 @@ import {
   hydrateOnboardingFromCloud,
   loadOnboardingSession,
   shouldAutoStartGuidedTour,
-  shouldShowPostAlbumOffer,
   syncUnifiedConversation,
   type OnboardingEntrySource,
 } from '@/lib/onboarding/unified-session';
@@ -373,9 +372,8 @@ function SpaceContent() {
     searchParams.get('billing') === 'monthly' || searchParams.get('billing') === 'annual'
       ? searchParams.get('billing')
       : onboardingSession.selectedPlan?.billing ?? 'annual';
-  const [postAlbumOfferOpen, setPostAlbumOfferOpen] = useState<boolean>(() =>
-    shouldShowPostAlbumOffer(entrySource, onboardingSession),
-  );
+  const [postAlbumOfferOpen, setPostAlbumOfferOpen] = useState(false);
+  const [albumCheckoutContext, setAlbumCheckoutContext] = useState<{ albumId: string; sessionId: string; title: string } | null>(null);
   const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>(
     () => onboardingSession.conversation,
   );
@@ -709,11 +707,7 @@ function SpaceContent() {
     ]);
     if (accessResult) setWorkspaceAccess(accessResult);
     let resolvedProfile = profileResult.data as Profile | null;
-    const needsInitialPreviewAllowance =
-      resolvedProfile !== null &&
-      Number(resolvedProfile.tokens_used ?? 0) < 10_000 &&
-      Number(resolvedProfile.tokens_limit ?? 0) - Number(resolvedProfile.tokens_used ?? 0) < 50_000;
-    if (!resolvedProfile || needsInitialPreviewAllowance) {
+    if (!resolvedProfile && !profileResult.error) {
       try {
         const ensured = await ensureUserProfile({ data: {} });
         resolvedProfile = ensured as Profile;
@@ -729,21 +723,13 @@ function SpaceContent() {
             role: 'member',
             plan: 'free',
             tokens_used: 0,
-            tokens_limit: 50_000,
+            tokens_limit: 0,
             credits: 0,
           };
         }
       }
     }
     setProfile(resolvedProfile);
-    if (
-      resolvedProfile &&
-      (Number(resolvedProfile.tokens_limit ?? 0) >= 100_000 ||
-        (resolvedProfile.plan && resolvedProfile.plan !== 'free') ||
-        accessResult?.isAdmin)
-    ) {
-      setPostAlbumOfferOpen(false);
-    }
     setRuns(
       mergeHistoryRuns(
         (squadRunsResult.data as SquadRunRow[] | null) ?? [],
@@ -783,7 +769,7 @@ function SpaceContent() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onCreditsUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ tokensLimit?: number; tokensUsed?: number } | undefined>).detail;
+      const detail = (event as CustomEvent<{ tokensLimit?: number; tokensUsed?: number; tokensReserved?: number } | undefined>).detail;
       if (detail && typeof detail.tokensLimit === 'number' && typeof detail.tokensUsed === 'number') {
         setProfile((prev) =>
           prev
@@ -791,6 +777,7 @@ function SpaceContent() {
                 ...prev,
                 tokens_limit: detail.tokensLimit!,
                 tokens_used: detail.tokensUsed!,
+                tokens_reserved: detail.tokensReserved ?? prev.tokens_reserved,
               }
             : prev,
         );
@@ -823,7 +810,7 @@ function SpaceContent() {
       checkoutHandledRef.current = 'mp-paid';
       setCheckoutFeedback({
         type: 'success',
-        text: 'Pagamento confirmado! Seus créditos foram liberados e o painel está atualizado.',
+        text: 'Retorno do pagamento recebido. Estamos sincronizando os créditos confirmados pelo Mercado Pago.',
       });
       void loadWorkspace();
       window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
@@ -1962,19 +1949,6 @@ function SpaceContent() {
                                 .join(' · ') || 'Seu álbum e conversa foram restaurados com sucesso.'}
                             </span>
                           </div>
-                          {!(
-                            profile.tokens_limit >= 100_000 ||
-                            (profile.plan && profile.plan !== 'free') ||
-                            workspaceAccess?.isAdmin
-                          ) && (
-                            <button
-                              type="button"
-                              className="cl-continuity-cta"
-                              onClick={() => setPostAlbumOfferOpen(true)}
-                            >
-                              Ver opções de liberação
-                            </button>
-                          )}
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
@@ -1983,7 +1957,7 @@ function SpaceContent() {
                           initialAlbumId={activeStudioAlbumId ?? generalStudioAlbums[0]?.id}
                           onBackHome={() => setView('home')}
                           onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
-                          onOpenAlbumOffer={() => setPostAlbumOfferOpen(true)}
+                          onOpenAlbumOffer={(context) => { setAlbumCheckoutContext(context); setPostAlbumOfferOpen(true); }}
                           onOpenVideoCredits={() => {
                             setAccountInitialTab('tokens');
                             setView('account');
@@ -3394,9 +3368,9 @@ function SpaceContent() {
         onOpenSegment={() => setSegmentModalOpen(true)}
       />
       <PostAlbumOfferModal
-        open={postAlbumOfferOpen && Boolean(activeStudioAlbumId ?? restoredAlbumDraft?.albumId ?? generalStudioAlbums[0]?.id)}
-        albumId={activeStudioAlbumId ?? restoredAlbumDraft?.albumId ?? generalStudioAlbums[0]?.id ?? ''}
-        albumTitle={restoredAlbumDraft?.themeName ? `o ${restoredAlbumDraft.themeName}` : 'o seu álbum'}
+        open={postAlbumOfferOpen && Boolean(albumCheckoutContext)}
+        albumId={albumCheckoutContext?.albumId ?? ''}
+        albumTitle={albumCheckoutContext?.title ?? 'o seu álbum'}
         onClose={() => setPostAlbumOfferOpen(false)}
         onChoosePlan={() => {
           setPostAlbumOfferOpen(false);
@@ -3409,7 +3383,7 @@ function SpaceContent() {
           void loadWorkspace();
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
-            window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved'));
+            window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: albumCheckoutContext }));
             window.setTimeout(() => {
               window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
             }, 1500);

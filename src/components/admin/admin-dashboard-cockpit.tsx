@@ -60,7 +60,8 @@ function NexusSparkline({
   color: string;
   reducedMotion: boolean | null;
 }) {
-  const safe = values.length >= 2 ? values : [1, 1.4, 1.2, 1.8, 1.6, 2.3];
+  if (values.length < 2) return null;
+  const safe = values;
   const min = Math.min(...safe);
   const max = Math.max(...safe);
   const range = Math.max(1, max - min);
@@ -133,9 +134,6 @@ export function AdminDashboardCockpit({
   const [chartView, setChartView] = useState<"dual" | "tokens">("dual");
 
   const totalMrr = kpiSummary?.finance.totalMrr ?? fallbackStats.mrr;
-  const planMrr = kpiSummary?.finance.planMrr ?? fallbackStats.mrr;
-  const squadsMrr = kpiSummary?.finance.squadsMrr ?? 0;
-  const totalArr = kpiSummary?.finance.arr ?? fallbackStats.arr;
   const displayArpu = kpiSummary?.finance.arpu ?? fallbackStats.arpu;
   const activeSubs = kpiSummary?.finance.payingAccounts ?? fallbackStats.activeSubs;
   const conversionRate = kpiSummary?.finance.conversionRate ?? 0;
@@ -187,25 +185,22 @@ export function AdminDashboardCockpit({
       : 0;
 
   // Dual-wave dataset: scale users nicely so both waves read harmoniously
-  const maxMrr = Math.max(100, ...revenueTrend.map((r) => r.mrr));
+  const confirmed = kpiSummary?.finance.confirmedRevenue;
+  const actual = confirmed?.months ?? [];
+  const maxMrr = Math.max(100, ...actual.map((r) => r.received));
   const maxUsers = Math.max(1, ...revenueTrend.map((r) => r.users));
-  const dualSeriesData = revenueTrend.map((r) => ({
-    month: r.month,
-    mrr: r.mrr,
-    users: r.users,
-    usersScaled: Math.round((r.users / maxUsers) * maxMrr * 0.78),
-  }));
+  const dualSeriesData = actual.map((r,i) => ({month:r.month,mrr:r.received,users:revenueTrend[i]?.users??0,usersScaled:Math.round(((revenueTrend[i]?.users??0)/maxUsers)*maxMrr*0.78)}));
 
-  const mrrSpark = revenueTrend.map((r) => r.mrr);
+  const mrrSpark = actual.map(r=>r.received);
   const usersSpark = revenueTrend.map((r) => r.users);
 
   const kpis = [
     {
       id: "mrr",
-      label: "Receita Recorrente (MRR)",
-      value: `R$ ${totalMrr.toLocaleString("pt-BR")}`,
-      delta: `ARR R$ ${totalArr.toLocaleString("pt-BR")}`,
-      sub: `Times R$ ${squadsMrr.toLocaleString("pt-BR")}`,
+      label: "Receita bruta confirmada (mês)",
+      value: confirmed ? `R$ ${(actual.at(-1)?.received??0).toLocaleString("pt-BR",{minimumFractionDigits:2})}` : "Indisponível",
+      delta: `MRR estimado R$ ${totalMrr.toLocaleString("pt-BR")}`,
+      sub: confirmed ? `${confirmed.excluded} registros históricos sem confirmação` : "Histórico não carregado",
       positive: true,
       color: NEXUS_COLORS.emerald,
       icon: DollarSign,
@@ -233,19 +228,19 @@ export function AdminDashboardCockpit({
       positive: unresolvedErrors === 0,
       color: NEXUS_COLORS.crimson,
       icon: ShieldCheck,
-      spark: [3.2, 2.8, 2.1, 1.9, 1.5, Number.parseFloat(String(churnRate)) || 1.2],
+      spark: [Number.parseFloat(String(churnRate)) || 0],
       onClick: () => onNavigateTab(unresolvedErrors > 0 ? "monitoring" : "accounts"),
     },
     {
       id: "arpu",
-      label: "Ticket Médio (ARPU)",
+      label: "Ticket Médio estimado (ARPU)",
       value: `R$ ${displayArpu.toLocaleString("pt-BR")}`,
       delta: `Conv. ${conversionRate}%`,
       sub: `${(prod?.totalAiOperations ?? 0).toLocaleString("pt-BR")} ops IA`,
       positive: true,
       color: NEXUS_COLORS.amber,
       icon: CreditCard,
-      spark: [Math.max(50, displayArpu - 40), Math.max(60, displayArpu - 20), displayArpu - 10, displayArpu],
+      spark: [displayArpu],
       onClick: () => onNavigateTab("production"),
     },
   ];
@@ -320,11 +315,11 @@ export function AdminDashboardCockpit({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-[family-name:var(--font-sora)] text-[15px] font-semibold tracking-[-0.02em] text-white">
-                {chartView === "dual" ? "Receita vs. Volume de Clientes" : "Consumo Diário de Tokens (30d)"}
+                {chartView === "dual" ? "Receita bruta confirmada vs. Clientes" : "Consumo Diário de Tokens (30d)"}
               </h2>
               <p className="mt-0.5 text-xs text-zinc-500">
                 {chartView === "dual"
-                  ? `Planos R$ ${planMrr.toLocaleString("pt-BR")}/mês · Linha pontilhada representa crescimento de contas`
+                  ? confirmed ? "Valores brutos de pedidos pagos; não representam repasse líquido. Histórico antigo não confirmado é excluído." : "Histórico de pagamentos indisponível"
                   : `${tokensLast30d.toLocaleString("pt-BR")} tokens processados nos últimos 30 dias`}
               </p>
             </div>
@@ -402,7 +397,7 @@ export function AdminDashboardCockpit({
                         contentStyle={TOOLTIP_STYLE}
                         formatter={(value, name, item) => {
                           if (name === "mrr") {
-                            return [`R$ ${Number(value).toLocaleString("pt-BR")}`, "MRR Planos"];
+                            return [`R$ ${Number(value).toLocaleString("pt-BR")}`, "Receita bruta confirmada"];
                           }
                           const realUsers = (item?.payload as { users?: number } | undefined)?.users ?? 0;
                           return [`${realUsers.toLocaleString("pt-BR")} contas`, "Clientes"];

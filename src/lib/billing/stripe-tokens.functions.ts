@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { productSquads } from '@/lib/product-squads-data';
+import { readDynamicPricingCatalog } from './plans-store.server';
+import { applyBillingDelta } from './atomic-billing.server';
+import { invalidateSubscriptionStatusCache } from '@/lib/ai/usage-guard.server';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
 
 function sanitizeReturnOrigin(rawOrigin: string): string {
@@ -56,6 +59,8 @@ export const createTokenCheckoutSession = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => checkoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { paymentConfig } = await readDynamicPricingCatalog(true);
+    if (paymentConfig.officialGateway !== 'stripe' && !paymentConfig.stripeFallbackEnabled) return {ok:false as const,notConfigured:true,message:'O Clauthor utiliza Mercado Pago. Escolha Pix ou cartão.'};
     const pack = TOKEN_PACKS.find((p) => p.id === data.packId);
     if (!pack) {
       return { ok: false as const, notConfigured: false, message: 'Pacote inválido.' };
@@ -158,42 +163,11 @@ export const verifyStripeCheckoutAndCredit = createServerFn({ method: 'POST' })
       return { ok: false as const, message: 'Quantidade de tokens inválida.' };
     }
 
-    const admin = createServiceClient();
-    const { data: existingEvent } = await admin
-      .from('subscription_events')
-      .select('id')
-      .eq('event', 'stripe_token_purchase')
-      .eq('detail', session.id)
-      .maybeSingle();
-
-    if (existingEvent) {
-      return { ok: true as const, alreadyCredited: true, tokensAdded: 0 };
-    }
-
-    const { data: profile } = await admin
-      .from('company_profiles')
-      .select('tokens_limit')
-      .eq('id', user.id)
-      .single();
-
-    const nextLimit = Number(profile?.tokens_limit ?? 0) + tokensToAdd;
-    const { error: updateErr } = await admin
-      .from('company_profiles')
-      .update({ tokens_limit: nextLimit })
-      .eq('id', user.id);
-
-    if (updateErr) {
-      return { ok: false as const, message: 'Pagamento confirmado, mas falha ao creditar tokens. Contate o suporte.' };
-    }
-
-    await admin.from('subscription_events').insert({
-      profile_id: user.id,
-      actor_id: user.id,
-      event: 'stripe_token_purchase',
-      detail: session.id,
-    });
-
-    return { ok: true as const, alreadyCredited: false, tokensAdded: tokensToAdd, newLimit: nextLimit };
+    try {
+      const result = await applyBillingDelta({userId:user.id,event:'stripe_token_purchase',detail:session.id,tokens:tokensToAdd,activate:true});
+      invalidateSubscriptionStatusCache(user.id);
+      return { ok:true as const, alreadyCredited:result.duplicate,tokensAdded:result.duplicate?0:tokensToAdd,newLimit:result.tokensLimit };
+    } catch { return { ok:false as const,message:'Pagamento confirmado. Não foi possível atualizar o saldo; tente novamente.' }; }
   });
 
 const videoCreditsCheckoutSchema = z.object({
@@ -205,6 +179,8 @@ export const createVideoCreditsCheckoutSession = createServerFn({ method: 'POST'
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => videoCreditsCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { paymentConfig } = await readDynamicPricingCatalog(true);
+    if (paymentConfig.officialGateway !== 'stripe' && !paymentConfig.stripeFallbackEnabled) return {ok:false as const,notConfigured:true,message:'O Clauthor utiliza Mercado Pago. Escolha Pix ou cartão.'};
     const pack = VIDEO_CREDIT_PACKS.find((p) => p.id === data.packId);
     if (!pack) {
       return { ok: false as const, notConfigured: false, message: 'Pacote de créditos inválido.' };
@@ -304,42 +280,11 @@ export const verifyVideoCreditsCheckoutAndCredit = createServerFn({ method: 'POS
       return { ok: false as const, message: 'Quantidade de créditos inválida.' };
     }
 
-    const admin = createServiceClient();
-    const { data: existingEvent } = await admin
-      .from('subscription_events')
-      .select('id')
-      .eq('event', 'stripe_video_credits_purchase')
-      .eq('detail', session.id)
-      .maybeSingle();
-
-    if (existingEvent) {
-      return { ok: true as const, alreadyCredited: true, creditsAdded: 0 };
-    }
-
-    const { data: profile } = await admin
-      .from('company_profiles')
-      .select('credits')
-      .eq('id', user.id)
-      .single();
-
-    const nextCredits = Number(profile?.credits ?? 0) + creditsToAdd;
-    const { error: updateErr } = await admin
-      .from('company_profiles')
-      .update({ credits: nextCredits })
-      .eq('id', user.id);
-
-    if (updateErr) {
-      return { ok: false as const, message: 'Pagamento confirmado, mas falha ao creditar vídeos. Contate o suporte.' };
-    }
-
-    await admin.from('subscription_events').insert({
-      profile_id: user.id,
-      actor_id: user.id,
-      event: 'stripe_video_credits_purchase',
-      detail: session.id,
-    });
-
-    return { ok: true as const, alreadyCredited: false, creditsAdded: creditsToAdd, newCredits: nextCredits };
+    try {
+      const result = await applyBillingDelta({userId:user.id,event:'stripe_video_credits_purchase',detail:session.id,credits:creditsToAdd,activate:true});
+      invalidateSubscriptionStatusCache(user.id);
+      return {ok:true as const,alreadyCredited:result.duplicate,creditsAdded:result.duplicate?0:creditsToAdd,newCredits:result.credits};
+    } catch { return {ok:false as const,message:'Pagamento confirmado. Não foi possível atualizar o saldo; tente novamente.'}; }
   });
 
 const grantSchema = z.object({
@@ -364,34 +309,10 @@ export const grantUserTokens = createServerFn({ method: 'POST' })
       throw new Error('Not authorized');
     }
 
-    const { data: target, error: targetErr } = await admin
-      .from('company_profiles')
-      .select('tokens_limit')
-      .eq('id', data.targetUserId)
-      .single();
-
-    if (targetErr || !target) {
-      return { ok: false as const, message: 'Conta não encontrada.' };
-    }
-
-    const nextLimit = Number(target.tokens_limit ?? 0) + data.tokensAmount;
-    const { error: updateErr } = await admin
-      .from('company_profiles')
-      .update({ tokens_limit: nextLimit })
-      .eq('id', data.targetUserId);
-
-    if (updateErr) {
-      return { ok: false as const, message: 'Não foi possível distribuir os tokens.' };
-    }
-
-    await admin.from('subscription_events').insert({
-      profile_id: data.targetUserId,
-      actor_id: callerUser.id,
-      event: 'admin_token_grant',
-      detail: `+${data.tokensAmount.toLocaleString('pt-BR')} tokens distribuídos pelo admin`,
-    });
-
-    return { ok: true as const, newLimit: nextLimit };
+    try {
+      const result = await applyBillingDelta({ userId:data.targetUserId,actorId:callerUser.id,event:'admin_token_grant',detail:`+${data.tokensAmount} tokens · ${crypto.randomUUID()}`,tokens:data.tokensAmount });
+      return {ok:true as const,newLimit:result.tokensLimit};
+    } catch { return {ok:false as const,message:'Não foi possível distribuir os tokens.'}; }
   });
 
 const teamCheckoutSchema = z.object({
@@ -405,6 +326,8 @@ export const createTeamUpgradeCheckoutSession = createServerFn({ method: 'POST' 
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => teamCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { paymentConfig } = await readDynamicPricingCatalog(true);
+    if (paymentConfig.officialGateway !== 'stripe' && !paymentConfig.stripeFallbackEnabled) return {ok:false as const,notConfigured:true,message:'O Clauthor utiliza Mercado Pago. Escolha Pix ou cartão.'};
     // Authoritative server-side price lookup — never trust client-supplied prices
     const team = productSquads.find((t) => t.id === data.squadId);
     if (!team || team.comingSoon || !team.price || team.price <= 0) {
