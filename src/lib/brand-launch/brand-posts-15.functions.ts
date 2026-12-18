@@ -10,6 +10,7 @@ import {
   rollbackBrandingGenerationServer,
 } from '@/lib/branding/branding-entitlements.server';
 import { buildBrandPostNanoBananaPrompt } from './brand-posts-15';
+import { loadAdminArtReferences } from '@/lib/branding/brand-art-references.server';
 
 const generateBrandPostSchema = z.object({
   projectId: z.string().max(120).optional(),
@@ -111,9 +112,14 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
     );
 
     try {
+      const styleRefs = await loadAdminArtReferences(data.category, 1);
+      const customerRef = hasRef && data.referenceImageDataUrl ? [data.referenceImageDataUrl] : [];
+      const refs = [...customerRef, ...styleRefs.map(ref => ref.dataUrl)];
+      const artDirection = styleRefs.length ? '\nADMIN STYLE REFERENCE: composition, lighting and framing only. Do not copy its logo, text, products, colors or prices. Customer identity and approved brand colors always win.' : '';
       const result = await generateImageWithFailover({
-        prompt,
-        referenceImageDataUrls: hasRef && data.referenceImageDataUrl ? [data.referenceImageDataUrl] : undefined,
+        prompt: prompt + artDirection,
+        referenceImageDataUrls: refs.length ? refs : undefined,
+        referenceImageLabels: [...customerRef.map(()=>'Customer reference: preserve exact identity'), ...styleRefs.map(()=>'Admin composition inspiration only; never copy its colors or logo')],
         aspectRatio: FORMAT_TO_ASPECT[data.format],
         strictGoogleNanoBanana: true,
       });
@@ -145,6 +151,7 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
             sceneTitle: `Post ${data.post.index}/15 · ${data.post.title}`,
             tokensUsed: quota.reservation.reservedTokens,
             provider: result.provider,
+            adminReferenceIds: styleRefs.map(ref=>ref.id),
           },
         });
       } catch {
