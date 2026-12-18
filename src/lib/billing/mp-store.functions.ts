@@ -25,15 +25,16 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => startSchema.parse(input))
   .handler(async ({ data, context }): Promise<MpStoreStartResult> => {
-    const { buildMpStoreReference, pickMpReturnOrigin } = await import('./mp-store-catalog');
+    const { pickMpReturnOrigin } = await import('./mp-store-catalog');
     const { resolveDynamicMpStoreItem, readDynamicPricingCatalog } = await import('./plans-store.server');
     const { resolveMpAccessToken, mpFetch } = await import('./mp-store.server');
-    const [grant, catalog] = await Promise.all([
-      resolveDynamicMpStoreItem(data.item),
-      readDynamicPricingCatalog(),
+    const [requestedGrant, catalog] = await Promise.all([
+      resolveDynamicMpStoreItem(data.item,true),
+      readDynamicPricingCatalog(true),
     ]);
-    if (!grant) return { ok: false, message: 'Item inválido ou pausado no painel Admin.' };
-    if (data.method === 'subscription' && grant.kind !== 'plan') {
+    if (catalog.paymentConfig.officialGateway !== 'mercado_pago') return {ok:false,message:'Mercado Pago não está definido como gateway oficial no Admin.'};
+    if (!requestedGrant) return { ok: false, message: 'Item inválido ou pausado no painel Admin.' };
+    if (data.method === 'subscription' && requestedGrant.kind !== 'plan') {
       return { ok: false, message: 'Assinatura só vale para planos.' };
     }
     const payCfg = catalog.paymentConfig;
@@ -53,11 +54,14 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
     const userId = context.userId;
     const rawEmail = typeof context.claims?.email === 'string' ? context.claims.email : '';
     const email = rawEmail && !rawEmail.endsWith('@whatsapp.clauthor.app') ? rawEmail : `cliente-${userId.slice(0, 8)}@clauthor.com`;
-    const reference = buildMpStoreReference(userId, grant);
+    const { createMpCheckoutIntent } = await import('./mp-checkout-intent.server');
+    const key = `${userId}:${requestedGrant.kind}:${requestedGrant.ref}:${data.method}:${data.attempt}:${new Date().toISOString().slice(0,13)}`;
+    const intent = await createMpCheckoutIntent(userId,key,requestedGrant,data.method);
+    const {grant,reference}=intent;
     const origin = pickMpReturnOrigin(data.returnOrigin);
     const notificationUrl = `${origin}/api/public/mercadopago/webhook`;
     const backUrl = `${origin}/space?view=account&mp=return`;
-    const idem = `${grant.kind}-${userId}-${grant.ref}-${data.method}-${data.attempt}-${new Date().toISOString().slice(0, 13)}`;
+    const idem = intent.id;
     const statementDescriptor = payCfg.statementDescriptor || 'CLAUTHOR';
 
     if (data.method === 'subscription') {
@@ -154,7 +158,7 @@ export const checkMercadoPagoPurchase = createServerFn({ method: 'POST' })
       if (!res.handled || res.status === 'forbidden' || res.status === 'invalid') {
         return { status: 'unknown' as const, title: '' };
       }
-      const paid = res.status === 'approved' || res.status === 'authorized';
+      const paid = res.status === 'approved';
       return { status: paid ? ('paid' as const) : ('pending' as const), title: res.grant?.title ?? '' };
     } catch {
       return { status: 'error' as const, title: '' };

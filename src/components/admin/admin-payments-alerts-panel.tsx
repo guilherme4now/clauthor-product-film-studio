@@ -218,8 +218,8 @@ export function AdminPaymentsAlertsPanel({
 
   // Payments Ledger mode
   const approvedTotal = payments
-    .filter((p) => p.status === 'approved')
-    .reduce((acc, p) => acc + (p.totalPaidBrl ?? p.amountBrl), 0);
+    .filter((p) => p.status === 'approved' && p.providerConfirmed && p.paidAt)
+    .reduce((acc, p) => acc + p.amountBrl, 0);
 
   return (
     <div className="ds-card" style={{ padding: 18, marginBottom: 16 }}>
@@ -230,7 +230,7 @@ export function AdminPaymentsAlertsPanel({
             <strong style={{ fontSize: 14 }}>Pagamentos &amp; Compras (Mercado Pago + Stripe)</strong>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-3)' }}>
-            Total aprovado registrado: <strong>{formatBrl(approvedTotal)}</strong> · {payments.length} transação(ões)
+            Valor bruto aprovado confirmado: <strong>{formatBrl(approvedTotal)}</strong> · {payments.length} transação(ões)
             {nfseStatus && (
               <>
                 {' '}· NFS-e Simples Nacional:{' '}

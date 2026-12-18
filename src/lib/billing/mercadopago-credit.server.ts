@@ -1,3 +1,4 @@
+import { applyBillingDelta } from './atomic-billing.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { SINGLE_ALBUM_OFFER, TOKENS_PER_ALBUM_PHOTO } from '@/lib/billing/pricing-catalog';
 import { invalidateSubscriptionStatusCache } from '@/lib/ai/usage-guard.server';
@@ -32,8 +33,8 @@ export interface CreditMercadoPagoResult {
 /**
  * Idempotently credits a verified Mercado Pago approved payment to a single user's account.
  * Guarantees:
- * - Same paymentId can never be credited twice (in-flight lock + subscription_events guard).
- * - Rolls back the idempotency row if updating company_profiles fails, so paid credits are never lost.
+ * - Same paymentId is credited once in a locked database transaction.
+ * - Event and balance changes share the same database transaction.
  * - Individual per-user balance only (company_profiles.id = userId).
  * - Never produces negative balance.
  */
@@ -57,71 +58,9 @@ export async function creditApprovedMercadoPagoPaymentOnce(
         : SINGLE_ALBUM_OFFER.postsCount;
     const tokensToCredit = postsCount * TOKENS_PER_ALBUM_PHOTO;
 
-    // Strict idempotency check in DB
-    const { data: dup } = await admin
-      .from('subscription_events')
-      .select('id')
-      .eq('event', 'mercadopago_pix_album_paid')
-      .eq('detail', detailKey)
-      .maybeSingle();
-
-    if (dup) {
-      return { credited: false, duplicate: true, postsCount, tokensCredited: 0 };
-    }
-
-    // Record idempotency event first to minimize any cross-instance race window
-    const { error: eventInsertErr } = await admin.from('subscription_events').insert({
-      profile_id: params.userId,
-      actor_id: params.userId,
-      event: 'mercadopago_pix_album_paid',
-      detail: detailKey,
-    });
-
-    if (eventInsertErr) {
-      // Unique constraint / duplicate race
-      return { credited: false, duplicate: true, postsCount, tokensCredited: 0 };
-    }
-
-    const { data: profile, error: profileErr } = await admin
-      .from('company_profiles')
-      .select('full_name, tokens_limit, tokens_used, tokens_reserved')
-      .eq('id', params.userId)
-      .maybeSingle();
-
-    if (profileErr) {
-      await admin
-        .from('subscription_events')
-        .delete()
-        .eq('event', 'mercadopago_pix_album_paid')
-        .eq('detail', detailKey);
-      throw new Error(`profile_lookup_failed: ${profileErr.message}`);
-    }
-
-    const currentLimit = Math.max(0, Number(profile?.tokens_limit ?? 0));
-    const currentUsed = Math.max(0, Number(profile?.tokens_used ?? 0));
-    const currentReserved = Math.max(0, Number((profile as { tokens_reserved?: number | null } | null)?.tokens_reserved ?? 0));
-    const baseTokens = Math.max(currentLimit, currentUsed + currentReserved);
-    const nextLimit = baseTokens + tokensToCredit;
-
-    const { error: updateErr } = await admin
-      .from('company_profiles')
-      .update({
-        tokens_limit: nextLimit,
-        subscription_status: 'active',
-        payment_provider: 'mercadopago',
-      })
-      .eq('id', params.userId);
-
-    if (updateErr) {
-      // Roll back idempotency guard so retries/webhooks can credit the user safely
-      await admin
-        .from('subscription_events')
-        .delete()
-        .eq('event', 'mercadopago_pix_album_paid')
-        .eq('detail', detailKey);
-      throw new Error(`credit_update_failed: ${updateErr.message}`);
-    }
-
+    const result = await applyBillingDelta({userId:params.userId,event:'mercadopago_pix_album_paid',detail:detailKey,tokens:tokensToCredit,activate:true});
+    if(result.duplicate) return {credited:false,duplicate:true,postsCount,tokensCredited:0,nextTokensLimit:result.tokensLimit};
+    const nextLimit=result.tokensLimit;
     invalidateSubscriptionStatusCache(params.userId);
 
     const methodLabel = params.methodLabel || 'Mercado Pago';
@@ -134,7 +73,7 @@ export async function creditApprovedMercadoPagoPaymentOnce(
         provider: 'mercadopago',
         externalId: cleanPaymentId,
         userId: params.userId,
-        userName: params.userName || (profile as { full_name?: string | null } | null)?.full_name || undefined,
+        userName: params.userName,
         userEmail: params.userEmail,
         albumId: params.albumId,
         photoCount: postsCount,
