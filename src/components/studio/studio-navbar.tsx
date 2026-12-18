@@ -116,12 +116,12 @@ export function StudioNavbar() {
           <div className="hidden sm:block">
             <LanguageSwitcher />
           </div>
-          <Link
-            href="/space?view=studio&album=natal"
+          <a
+            href="#criar"
             className="hidden items-center justify-center rounded-full bg-[#111111] px-4 py-2 text-[13px] font-semibold text-white transition-all duration-200 hover:-translate-y-px hover:bg-black sm:inline-flex"
           >
             {copy.cta}
-          </Link>
+          </a>
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
@@ -163,13 +163,13 @@ export function StudioNavbar() {
           <div className="mt-3 pt-2">
             <LanguageSwitcher variant="inline" />
           </div>
-          <Link
-            href="/space?view=studio&album=natal"
+          <a
+            href="#criar"
             onClick={() => setOpen(false)}
             className="mt-4 flex w-full items-center justify-center rounded-full bg-[#111111] px-5 py-3 text-sm font-semibold text-white"
           >
             {copy.cta}
-          </Link>
+          </a>
         </div>
       ) : null}
     </header>
