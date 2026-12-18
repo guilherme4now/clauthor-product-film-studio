@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 
 export interface SendProposalEmailInput {
   toEmail: string;
@@ -27,7 +27,7 @@ function escapeHtml(raw: string): string {
  * directly to the signatory's email via Resend API when RESEND_API_KEY is configured.
  */
 export const sendProposalInviteEmail = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: SendProposalEmailInput) => ({
     toEmail: String(input.toEmail || '').trim().slice(0, 180),
     clientName: String(input.clientName || 'Cliente').trim().slice(0, 120),
@@ -203,3 +203,4 @@ export const notifyProposalClientFeedback = createServerFn({ method: 'POST' })
       return { ok: false, error: 'Erro de conexão ao notificar por e-mail.' };
     }
   });
+

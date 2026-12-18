@@ -1,3 +1,4 @@
+import { readAlbumOnlyAccess } from '@/lib/billing/album-only-access.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
 
 export type WorkspaceAccessRole = 'admin' | 'demo_tester' | 'member';
@@ -5,6 +6,7 @@ export type WorkspaceAccessRole = 'admin' | 'demo_tester' | 'member';
 export type WorkspaceCapabilities = {
   role: WorkspaceAccessRole;
   isAdmin: boolean;
+  albumOnly: boolean;
   isDemoTester: boolean;
   canAccessChat: boolean;
   canAccessAllTeams: boolean;
@@ -49,6 +51,7 @@ export function buildWorkspaceCapabilities(params: {
   return {
     role,
     isAdmin: params.isAdmin,
+    albumOnly: false,
     isDemoTester,
     canAccessChat: true,
     canAccessAllTeams: params.isAdmin || isDemoTester,
@@ -88,6 +91,17 @@ export async function resolveServerWorkspaceAccess(
 
   const isAdmin = Array.isArray(roleRows) && roleRows.length > 0;
   const capabilities = buildWorkspaceCapabilities({ email, isAdmin });
+
+  if (!capabilities.isAdmin && !capabilities.isDemoTester) {
+    capabilities.albumOnly = await readAlbumOnlyAccess(userId);
+    if (capabilities.albumOnly) {
+      capabilities.canAccessChat = false;
+      capabilities.canSearchTeams = false;
+      capabilities.canUseAdTeam = false;
+      capabilities.canAccessLibrary = false;
+      capabilities.canManageLibrary = false;
+    }
+  }
 
   if (capabilities.isDemoTester) {
     // Auditable server-side record (throttled to avoid noisy duplicate logs within 12h)

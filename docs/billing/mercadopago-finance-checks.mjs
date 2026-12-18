@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {isConfirmedPayment,isStripeCustomer,subscriptionSummary,reconcileMpPayments} from '../../src/lib/billing/mercadopago-finance.ts';
+const row={provider:'mercadopago',externalId:'123',status:'approved',providerConfirmed:true,paidAt:'2026-12-01T00:00:00Z',createdAt:'2026-12-01T00:00:00Z',amountBrl:50};
+const payment={id:123,status:'approved',currency_id:'BRL',transaction_amount:50,transaction_amount_refunded:0,transaction_details:{net_received_amount:47.5},fee_details:[{amount:2.5}]};
+const audit=(rows,local=[row],complete=true)=>reconcileMpPayments(rows,local,complete,'2026-11-18T00:00:00Z','2026-12-18T00:00:00Z');
+test('approved without provider proof is not revenue',()=>assert.equal(isConfirmedPayment({...row,providerConfirmed:false}),false));
+test('valid confirmed payment is revenue',()=>assert.equal(isConfirmedPayment(row,Date.parse('2026-12-18')),true));
+test('invalid date or amount is excluded',()=>{for(const r of [{...row,paidAt:'bad'},{...row,amountBrl:NaN},{...row,amountBrl:0}]) assert.equal(isConfirmedPayment(r),false)});
+test('Mercado Pago profiles cannot access Stripe portal',()=>{assert.equal(isStripeCustomer('mercadopago_subscription','mp-sub:123'),false);assert.equal(isStripeCustomer('mercadopago','cus_abc'),false);assert.equal(isStripeCustomer('stripe','cus_abc'),true)});
+test('annual subscription reads provider date and amount',()=>{const r=subscriptionSummary({status:'authorized',next_payment_date:'2027-12-01',auto_recurring:{frequency:12,frequency_type:'months',currency_id:'BRL',transaction_amount:588}});assert.equal(r.interval,'year');assert.equal(r.amountCents,58800);assert.ok(r.date)});
+test('cancelled and pending subscriptions do not promise renewal',()=>{for(const status of ['cancelled','pending','paused']){const r=subscriptionSummary({status,next_payment_date:'2027-01-01',auto_recurring:{frequency:1,frequency_type:'months',currency_id:'BRL',transaction_amount:49}});assert.equal(r.date,null);assert.equal(r.amountCents,null)}});
+test('unmatched transactions are not attributed to Clauthor',()=>{const r=audit([payment,{...payment,id:999,transaction_amount:2000}]);assert.equal(r.grossCents,5000);assert.equal(r.unmatched,1);assert.equal(r.netCents,4750);assert.equal(r.feeCents,250)});
+test('duplicate provider rows counted once',()=>assert.equal(audit([payment,payment]).approved,1));
+test('partial refund, currency and amount mismatches flagged',()=>{assert.equal(audit([{...payment,transaction_amount_refunded:10}]).grossCents,0);assert.equal(audit([{...payment,transaction_amount_refunded:10}]).refundCents,1000);assert.equal(audit([{...payment,currency_id:'USD'}]).details[0].difference,true);assert.equal(audit([{...payment,transaction_amount:49}]).details[0].difference,true)});
+test('missing provider fees, net and release not inferred',()=>{const r=audit([{...payment,fee_details:undefined,transaction_details:undefined}]);assert.equal(r.feeMissing,1);assert.equal(r.netMissing,1);assert.equal(r.details[0].releaseStatus,null)});
+test('pagination incomplete and missing local IDs remain explicit',()=>{const r=audit([], [row],false);assert.equal(r.complete,false);assert.deepEqual(r.missing,['123'])});
+test('legacy approval flagged even if gateway shows paid',()=>assert.equal(audit([payment],[{...row,providerConfirmed:false}]).details[0].difference,true));
