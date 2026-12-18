@@ -38,7 +38,7 @@ export interface QuotaReservation {
 
 export type AcquireQuotaResult =
   | { ok: true; reservation: QuotaReservation }
-  | { ok: false; code: 'rate_limited' | 'quota_exceeded'; message: string };
+  | { ok: false; code: 'rate_limited' | 'quota_exceeded' | 'quota_unavailable' | 'billing_blocked'; message: string };
 
 /** In-memory per-user sliding-window timestamps (60s window) to stop bursts before touching AI APIs. */
 const rateWindows = new Map<string, number[]>();
@@ -188,7 +188,7 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
     if (subStatus === 'past_due' || subStatus === 'unpaid' || subStatus === 'canceled') {
       return {
         ok: false,
-        code: 'quota_exceeded',
+        code: 'billing_blocked',
         message:
           'Sua assinatura está pendente ou cancelada. Regularize o pagamento em Minha Conta → Assinatura para continuar criando.',
       };
@@ -205,17 +205,20 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
     if (error && (kind === 'scene_swap' || kind === 'album_image')) {
       const { data: profileRow } = await admin
         .from('company_profiles')
-        .select('tokens_used, tokens_limit')
+        .select('tokens_used, tokens_limit, tokens_reserved, subscription_status')
         .eq('id', userId)
         .maybeSingle();
       const used = Number((profileRow as { tokens_used?: number | null } | null)?.tokens_used ?? 0);
       const limit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
-      if (used < 10_000 && limit - used < TOKENS_PER_ALBUM_PHOTO) {
+      if (profileRow && used < 10_000 && limit - used < TOKENS_PER_ALBUM_PHOTO && Number(profileRow.tokens_reserved ?? 0) === 0 && !['active', 'paid'].includes(String(profileRow.subscription_status ?? '').toLowerCase())) {
         const nextLimit = used + TOKENS_PER_ALBUM_PHOTO;
         await admin
           .from('company_profiles')
           .update({ tokens_limit: nextLimit })
-          .eq('id', userId);
+          .eq('id', userId)
+          .eq('tokens_limit', limit)
+          .eq('tokens_used', used)
+          .eq('tokens_reserved', 0);
         const retry = await admin.rpc('reserve_agent_tokens', {
           p_user_id: userId,
           p_tokens: cfg.reserveTokens,
@@ -225,6 +228,13 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
     }
 
     if (error) {
+      // Reservation errors are not proof of insufficient funds: verify the current balance first.
+      const { data: profile, error: readError } = await admin.from('company_profiles')
+        .select('tokens_limit, tokens_used, tokens_reserved').eq('id', userId).maybeSingle();
+      const remaining = profile ? Number(profile.tokens_limit ?? 0) - Number(profile.tokens_used ?? 0) - Number(profile.tokens_reserved ?? 0) : null;
+      if (readError || remaining === null || !Number.isFinite(remaining) || remaining >= cfg.reserveTokens || Number(profile?.tokens_reserved ?? 0) > 0) {
+        return { ok: false, code: 'quota_unavailable', message: 'Não foi possível reservar seus créditos agora. Seu saldo não foi confirmado como insuficiente. Atualize o saldo e tente novamente, sem pagar de novo.' };
+      }
       const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
       void pushAdminNotification({
         category: 'quota_exceeded',
@@ -255,7 +265,7 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
     console.error('[usage-guard] reserve_agent_tokens failed', err);
     return {
       ok: false,
-      code: 'quota_exceeded',
+      code: 'quota_unavailable',
       message: 'Não foi possível validar sua cota de tokens agora. Tente novamente em instantes.',
     };
   }
