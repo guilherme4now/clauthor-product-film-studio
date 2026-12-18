@@ -19,6 +19,7 @@ import {
   build15BrandPostsPlan,
   type BrandPostBriefItem,
 } from '@/lib/brand-launch/brand-posts-15';
+import { buildMonthlyBrandCampaign, currentBrandCampaignMonth } from '@/lib/brand-launch/monthly-campaign';
 import { composeAgencyBrandPost } from '@/lib/brand-launch/brand-post-composer';
 import { generateBrandPostNanoBanana } from '@/lib/brand-launch/brand-posts-15.functions';
 import { getStudioCreditsSummary, type StudioCreditsSummary } from '@/lib/billing/studio-credits.functions';
@@ -29,6 +30,9 @@ import type { StudioOutputFormat } from '@/lib/studio/format-export';
 import { dataUrlToUint8Array, downloadZipArchive, type ZipEntry } from '@/lib/studio/zip-export';
 
 export interface BrandPosts15PanelProps {
+  projectId?: string;
+  brandLogoUrl?: string;
+  monthly?: boolean;
   brandName: string;
   category: string;
   slogan?: string;
@@ -56,6 +60,9 @@ const FORMAT_OPTIONS: Array<{ id: StudioOutputFormat; label: string }> = [
 const PACK_CONCURRENCY = 3;
 
 export function BrandPosts15Panel({
+  projectId,
+  brandLogoUrl,
+  monthly = false,
   brandName,
   category,
   slogan,
@@ -75,9 +82,10 @@ export function BrandPosts15Panel({
   const [referenceName, setReferenceName] = useState<string>('');
   const [credits, setCredits] = useState<StudioCreditsSummary | null>(null);
 
-  const plan = useMemo(
-    () =>
-      build15BrandPostsPlan({
+  const [month, setMonth] = useState(() => currentBrandCampaignMonth());
+  const [edits, setEdits] = useState<Record<string, Partial<Pick<BrandPostBriefItem, 'headline' | 'caption'>>>>({});
+  const plan = useMemo(() => {
+      const input = {
         brandName,
         category,
         slogan,
@@ -85,9 +93,10 @@ export function BrandPosts15Panel({
         primaryColor,
         accentColor,
         customNote,
-      }),
-    [brandName, category, slogan, positioning, primaryColor, accentColor, customNote],
-  );
+      };
+      const base = monthly ? buildMonthlyBrandCampaign(input, month) : build15BrandPostsPlan(input);
+      return base.map(post => ({ ...post, ...edits[post.id] }));
+    }, [brandName, category, slogan, positioning, primaryColor, accentColor, customNote, monthly, month, edits]);
 
   const [slots, setSlots] = useState<PostSlotState[]>(() =>
     plan.map((post) => ({ post, status: 'idle' })),
@@ -152,15 +161,17 @@ export function BrandPosts15Panel({
   const progressPct = Math.round((doneSlots.length / 15) * 100);
 
   const availableCredits = credits?.isAdmin ? 999 : (credits?.photosRemaining ?? 0);
+  const packStarted = slots.some(slot => slot.status !== 'idle');
 
   const generateOneWithRetry = async (
     post: BrandPostBriefItem,
     targetFormat: StudioOutputFormat,
-  ): Promise<{ ok: true; imageUrl: string } | { ok: false; message: string; fatal?: boolean }> => {
+  ): Promise<{ ok: true; imageUrl: string; rawImageUrl: string } | { ok: false; message: string; fatal?: boolean }> => {
     for (let attempt = 0; attempt <= 2; attempt++) {
       try {
         const res = await runGeneratePost({
           data: {
+            projectId,
             brandName,
             category,
             slogan,
@@ -179,13 +190,14 @@ export function BrandPosts15Panel({
                 imageUrl: res.imageDataUrl,
                 post,
                 brandName,
+                brandLogoUrl,
                 slogan,
                 primaryColor,
                 accentColor,
                 format: targetFormat,
               })
             : res.imageDataUrl;
-          return { ok: true, imageUrl: finalUrl };
+          return { ok: true, imageUrl: finalUrl, rawImageUrl: res.imageDataUrl };
         }
         const isTransient = res.code === 'rate_limited' || res.code === 'provider_error';
         if (!isTransient || attempt === 2 || abortRef.current) {
@@ -197,13 +209,7 @@ export function BrandPosts15Panel({
         }
         await new Promise((r) => window.setTimeout(r, 1500 * (attempt + 1)));
       } catch {
-        if (attempt === 2 || abortRef.current) {
-          return {
-            ok: false,
-            message: 'Falha temporária na conexão. Crédito devolvido automaticamente.',
-          };
-        }
-        await new Promise((r) => window.setTimeout(r, 1500 * (attempt + 1)));
+        return { ok: false, message: 'Conexão interrompida. Confira os créditos e o álbum antes de tentar novamente.' };
       }
     }
     return { ok: false, message: 'Não foi possível gerar este post agora.' };
@@ -220,7 +226,7 @@ export function BrandPosts15Panel({
       await persistAlbum({
         data: {
           albumId: targetSessionId,
-          title: `15 Posts · ${brandName}`,
+          title: monthly ? `15 Posts · ${brandName} · ${month}` : `15 Posts · ${brandName}`,
           productName: brandName,
           catalogAlbumId: 'brand-posts-15',
           category: 'produto',
@@ -250,6 +256,7 @@ export function BrandPosts15Panel({
 
   const handleGenerateAll15 = async () => {
     if (inFlightRef.current) return;
+    if (plan.some(post => !post.headline.trim() || !post.caption.trim())) { setErrorMsg('Preencha o título e a legenda das artes antes de gerar.'); return; }
     if (credits && !credits.isAdmin && credits.photosRemaining <= 0) {
       setErrorMsg('Você está sem créditos de foto disponíveis. Adicione créditos para gerar as 15 postagens.');
       return;
@@ -262,13 +269,13 @@ export function BrandPosts15Panel({
     setSavedNotice('');
     setStartedAt(Date.now());
 
-    const activeSessionId = doneSlots.length > 0 ? createAlbumSessionId() : sessionId;
+    const activeSessionId = sessionId;
     setSessionId(activeSessionId);
 
-    const workingSlots: PostSlotState[] = plan.map((post) => ({
-      post,
-      status: 'queued',
-    }));
+    const workingSlots: PostSlotState[] = plan.map((post) => {
+      const existing = slots.find(slot => slot.post.id === post.id);
+      return existing?.status === 'done' ? existing : { post: existing && existing.status !== 'idle' ? existing.post : post, status: 'queued' };
+    });
     setSlots(workingSlots);
 
     let nextIdx = 0;
@@ -276,6 +283,7 @@ export function BrandPosts15Panel({
       while (!abortRef.current) {
         const idx = nextIdx++;
         if (idx >= workingSlots.length) break;
+        if (workingSlots[idx].status === 'done') continue;
         const post = workingSlots[idx].post;
 
         workingSlots[idx] = { ...workingSlots[idx], status: 'generating', error: undefined };
@@ -283,7 +291,7 @@ export function BrandPosts15Panel({
 
         const res = await generateOneWithRetry(post, format);
         if (res.ok) {
-          workingSlots[idx] = { post, status: 'done', imageUrl: res.imageUrl };
+          workingSlots[idx] = { post, status: 'done', imageUrl: res.imageUrl, rawImageUrl: res.rawImageUrl };
         } else {
           workingSlots[idx] = { post, status: 'error', error: res.message };
           if (res.fatal) {
@@ -316,7 +324,8 @@ export function BrandPosts15Panel({
   };
 
   const handleRetrySinglePost = async (slot: PostSlotState) => {
-    if (running || retryingId) return;
+    if (inFlightRef.current || running || retryingId) return;
+    inFlightRef.current = true;
     setRetryingId(slot.post.id);
     setErrorMsg('');
     setSlots((prev) =>
@@ -325,30 +334,46 @@ export function BrandPosts15Panel({
 
     try {
       const res = await generateOneWithRetry(slot.post, format);
-      let updatedSnapshot: PostSlotState[] = [];
-      setSlots((prev) => {
-        updatedSnapshot = prev.map((s) =>
+      const updatedSnapshot = slots.map((s) =>
           s.post.id === slot.post.id
             ? res.ok
-              ? { post: s.post, status: 'done', imageUrl: res.imageUrl }
+              ? { post: s.post, status: 'done', imageUrl: res.imageUrl, rawImageUrl: res.rawImageUrl }
               : { post: s.post, status: 'error', error: res.message }
             : s,
         );
-        return updatedSnapshot;
-      });
+      setSlots(updatedSnapshot);
       if (res.ok) {
         await persistGeneratedPack(sessionId, updatedSnapshot, format);
       } else {
         setErrorMsg(res.message);
       }
     } finally {
+      inFlightRef.current = false;
       setRetryingId(null);
       void refreshCredits();
     }
   };
 
+  const applyTextEdit = async (slot: PostSlotState) => {
+    if (inFlightRef.current || !slot.rawImageUrl) return;
+    const post = { ...slot.post, ...edits[slot.post.id] };
+    if (!post.headline.trim() || !post.caption.trim()) { setErrorMsg('Preencha o título e a legenda.'); return; }
+    inFlightRef.current = true;
+    setRetryingId(slot.post.id);
+    try {
+      const imageUrl = await composeAgencyBrandPost({ imageUrl: slot.rawImageUrl, post, brandName, brandLogoUrl, slogan, primaryColor, accentColor, format });
+      const snapshot = slots.map(s => s.post.id === post.id ? { ...s, post, imageUrl } : s);
+      setSlots(snapshot);
+      await persistGeneratedPack(sessionId, snapshot, format);
+    } finally {
+      inFlightRef.current = false;
+      setRetryingId(null);
+    }
+  };
+
   const handleResetPack = () => {
-    if (running) return;
+    if (running || retryingId) return;
+    setEdits({});
     setSessionId(createAlbumSessionId());
     setSlots(plan.map((post) => ({ post, status: 'idle' })));
     setErrorMsg('');
@@ -427,10 +452,10 @@ export function BrandPosts15Panel({
             <span>Pacote Completo · Nano Banana 2K</span>
           </div>
           <h3 className="mt-1 text-base font-semibold text-white">
-            Gerar 15 Postagens Profissionais para {brandName}
+            {monthly ? 'Campanha mensal de 15 posts' : 'Gerar 15 Postagens Profissionais'} · {brandName}
           </h3>
           <p className="mt-0.5 text-xs text-white/60">
-            15 artes exclusivas (Lançamento, Desejo, Autoridade, Benefícios, Bastidores, Prova Social, Educativo e Ofertas) com legendas prontas e salvamento automático em Meus Álbuns.
+            {monthly ? 'Revise 15 ideias do mês sem gastar créditos. Gere quando estiver pronto; as artes usam os créditos disponíveis e ficam em Meus Álbuns.' : '15 artes com legendas prontas e salvamento automático em Meus Álbuns.'}
           </p>
         </div>
 
@@ -453,6 +478,16 @@ export function BrandPosts15Panel({
         </div>
       </div>
 
+      {monthly && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <label htmlFor="brand-campaign-month" className="text-xs text-white/70">Mês da campanha</label>
+          <input id="brand-campaign-month" type="month" value={month}
+            disabled={running || Boolean(retryingId) || slots.some(slot => slot.status !== 'idle')}
+            onChange={e => { if (/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)) { setEdits({}); setMonth(e.target.value); } }}
+            className="rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-sm text-white [color-scheme:dark]" />
+          {brandLogoUrl && <span className="text-xs text-emerald-200">Logo da marca selecionado</span>}
+        </div>
+      )}
       {/* Controls */}
       <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
         <div className="space-y-2">
@@ -462,7 +497,7 @@ export function BrandPosts15Panel({
               <button
                 key={opt.id}
                 type="button"
-                disabled={running}
+                disabled={running || Boolean(retryingId) || packStarted}
                 onClick={() => setFormat(opt.id)}
                 className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
                   format === opt.id
@@ -478,7 +513,7 @@ export function BrandPosts15Panel({
             <input
               type="checkbox"
               checked={applyAgencyDesign}
-              disabled={running}
+              disabled={running || Boolean(retryingId) || packStarted}
               onChange={(e) => setApplyAgencyDesign(e.target.checked)}
               className="accent-[#E5484D]"
             />
@@ -500,7 +535,7 @@ export function BrandPosts15Panel({
             />
             <button
               type="button"
-              disabled={running}
+              disabled={running || Boolean(retryingId) || packStarted}
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-[11.5px] font-medium text-white hover:bg-white/10"
             >
@@ -510,7 +545,7 @@ export function BrandPosts15Panel({
             {referenceDataUrl && (
               <button
                 type="button"
-                disabled={running}
+                disabled={running || Boolean(retryingId) || packStarted}
                 onClick={() => {
                   setReferenceDataUrl('');
                   setReferenceName('');
@@ -529,10 +564,10 @@ export function BrandPosts15Panel({
         <input
           type="text"
           value={customNote}
-          disabled={running}
+          disabled={running || Boolean(retryingId) || packStarted}
           onChange={(e) => setCustomNote(e.target.value)}
           placeholder='Instrução opcional (ex.: "tom luxuoso minimalista, foco em promoção de lançamento")'
-          className="min-w-[220px] flex-1 rounded-full border border-white/12 bg-black/40 px-4 py-2 text-xs text-white placeholder:text-white/40 focus:border-white/35 focus:outline-none"
+          className="min-w-0 w-full sm:w-auto flex-1 rounded-full border border-white/12 bg-black/40 px-4 py-2 text-xs text-white placeholder:text-white/40 focus:border-white/35 focus:outline-none"
         />
 
         {running ? (
@@ -550,13 +585,15 @@ export function BrandPosts15Panel({
             type="button"
             data-testid="btn-generate-15-posts"
             onClick={() => void handleGenerateAll15()}
+            disabled={Boolean(retryingId) || doneSlots.length === 15}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#dc3b40]"
           >
             <Sparkles size={13} />
-            Gerar 15 Postagens no Nano Banana
+            {doneSlots.length ? 'Gerar pendentes' : 'Gerar 15 postagens'}
           </button>
         )}
 
+        {packStarted && !running && doneSlots.length === 0 && <button type="button" disabled={Boolean(retryingId)} onClick={handleResetPack} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white">Novo pacote</button>}
         {doneSlots.length > 0 && !running && (
           <>
             <button
@@ -671,7 +708,18 @@ export function BrandPosts15Panel({
 
             <div className="flex flex-1 flex-col gap-2 p-3">
               <strong className="text-xs text-white">{slot.post.title}</strong>
-              <p className="line-clamp-3 text-[11px] leading-relaxed text-white/60">{slot.post.caption}</p>
+              {monthly && ((slot.status === 'idle' && !packStarted) || (slot.status === 'done' && slot.rawImageUrl && applyAgencyDesign)) ? (
+                <details className="text-xs text-white/75">
+                  <summary className="cursor-pointer py-1">Editar texto e legenda</summary>
+                  <label className="mt-2 block">Título
+                    <input value={edits[slot.post.id]?.headline ?? slot.post.headline} disabled={running || Boolean(retryingId)} maxLength={200} onChange={e => setEdits(prev => ({ ...prev, [slot.post.id]: { ...prev[slot.post.id], headline: e.target.value } }))} className="mt-1 w-full rounded-md bg-white/10 p-2 text-white" />
+                  </label>
+                  <label className="mt-2 block">Legenda
+                    <textarea value={edits[slot.post.id]?.caption ?? slot.post.caption} disabled={running || Boolean(retryingId)} maxLength={1000} onChange={e => setEdits(prev => ({ ...prev, [slot.post.id]: { ...prev[slot.post.id], caption: e.target.value } }))} className="mt-1 w-full rounded-md bg-white/10 p-2 text-white" />
+                  </label>
+                  {slot.status === 'done' && <button type="button" disabled={running || Boolean(retryingId)} onClick={() => void applyTextEdit(slot)} className="mt-2 rounded-lg bg-white px-3 py-2 font-semibold text-black">Aplicar texto sem gerar nova foto</button>}
+                </details>
+              ) : <p className="line-clamp-3 text-[11px] leading-relaxed text-white/60">{slot.post.caption}</p>}
 
               <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
                 <button

@@ -1,4 +1,5 @@
 import { storageProvider } from '@/lib/ai/providers.server';
+import { BRAND_MONTHLY_PLAN_ID, buildPendingBrandMonthlyPlan, mergePendingBrandMonthlyPlan, normalizePendingBrandMonthlyPlan } from './brand-monthly-plan';
 import {
   GLOBAL_PLANS,
   SINGLE_ALBUM_OFFER,
@@ -182,7 +183,7 @@ export function buildDefaultPricingCatalog(): DynamicPricingCatalog {
       description: SINGLE_ALBUM_OFFER.description,
       ctaLabel: SINGLE_ALBUM_OFFER.ctaLabel,
     },
-    plans: GLOBAL_PLANS.map(toDynamicPlan),
+    plans: [...GLOBAL_PLANS.map(toDynamicPlan), buildPendingBrandMonthlyPlan()],
     ecosystemAddons: buildDefaultEcosystemAddons(),
   };
 }
@@ -264,7 +265,7 @@ export async function readDynamicPricingCatalog(): Promise<DynamicPricingCatalog
         ...defaults.singleAlbumOffer,
         ...(parsed.singleAlbumOffer ?? {}),
       },
-      plans: [...parsed.plans]
+      plans: mergePendingBrandMonthlyPlan(parsed.plans)
         .map((p) => ({
           ...p,
           paymentGateway: p.paymentGateway ?? 'mercado_pago',
@@ -320,6 +321,9 @@ export async function upsertDynamicPlan(plan: DynamicPlanSpec): Promise<DynamicP
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
   if (!normalizedId) throw new Error('ID do plano inválido.');
+  if (normalizedId === BRAND_MONTHLY_PLAN_ID && plan.status === 'active') {
+    throw new Error('Brand Mensal: a contratação depende da validação da cobrança e da quota mensal dedicada de 15 posts.');
+  }
 
   const idx = catalog.plans.findIndex((p) => p.id === normalizedId);
   const sanitized: DynamicPlanSpec = {
@@ -344,9 +348,9 @@ export async function upsertDynamicPlan(plan: DynamicPlanSpec): Promise<DynamicP
   };
 
   if (idx >= 0) {
-    catalog.plans[idx] = sanitized;
+    catalog.plans[idx] = normalizedId === BRAND_MONTHLY_PLAN_ID ? normalizePendingBrandMonthlyPlan(sanitized) : sanitized;
   } else {
-    catalog.plans.push(sanitized);
+    catalog.plans.push(normalizedId === BRAND_MONTHLY_PLAN_ID ? normalizePendingBrandMonthlyPlan(sanitized) : sanitized);
   }
 
   return writeDynamicPricingCatalog(catalog);
@@ -484,6 +488,8 @@ export async function updateDynamicPaymentConfig(
  * falling back cleanly to the static catalog. Prices are ALWAYS resolved server-side.
  */
 export async function resolveDynamicMpStoreItem(item: MpStoreItem): Promise<MpStoreGrant | null> {
+  // Brand has no dedicated transactional monthly entitlement yet. Fail closed even if old Admin JSON marks it active.
+  if (item.kind === 'plan' && item.planId === BRAND_MONTHLY_PLAN_ID) return null;
   const catalog = await readDynamicPricingCatalog();
 
   if (item.kind === 'ecosystem_addon') {

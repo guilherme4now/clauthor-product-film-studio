@@ -1980,6 +1980,7 @@ function SpaceContent() {
                         <BrandLaunchWorkspace
                           embedded
                           externalPrompt={brandLaunchPrompt}
+                          onOpenGrowthService={(service) => service === 'influencer' ? openInfluencerInChat() : openCreativesInChat()}
                           onClose={() => setView('home')}
                         />
                       </Suspense>

@@ -7,6 +7,7 @@ export interface ComposeBrandPostInput {
   imageUrl: string;
   post: BrandPostBriefItem;
   brandName: string;
+  brandLogoUrl?: string;
   slogan?: string;
   primaryColor?: string;
   accentColor?: string;
@@ -163,8 +164,24 @@ export async function composeAgencyBrandPost(input: ComposeBrandPostInput): Prom
     ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
     ctx.font = '700 26px Inter, system-ui, -apple-system, sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.fillText(input.brandName.toUpperCase().slice(0, 28), pad + 26, headerY + 12);
+    let logoApplied = false;
+    if (input.brandLogoUrl) {
+      try {
+        const logo = await loadImage(input.brandLogoUrl);
+        const scale = Math.min(150 / logo.width, 54 / logo.height);
+        const logoW = logo.width * scale;
+        const logoH = logo.height * scale;
+        if (logoW > 0 && logoH > 0) {
+          ctx.fillStyle = '#FFFFFF';
+          drawRoundedRect(ctx, pad, headerY - 13, 166, 64, 10);
+          ctx.fill();
+          ctx.drawImage(logo, pad + (166 - logoW) / 2, headerY - 13 + (64 - logoH) / 2, logoW, logoH);
+          logoApplied = true;
+        }
+      } catch { /* Keep the readable brand signature if the logo cannot load. */ }
+    }
 
+    if (!logoApplied) { ctx.fillStyle = '#FFFFFF'; ctx.fillText(input.brandName.toUpperCase().slice(0, 28), pad + 26, headerY + 12, contentW * 0.55); }
     const pillText = input.post.pillar.toUpperCase();
     ctx.font = '700 20px Inter, system-ui, -apple-system, sans-serif';
     const pillW = ctx.measureText(pillText).width + 36;

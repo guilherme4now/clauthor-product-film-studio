@@ -79,6 +79,7 @@ import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 import { LogoStudioPanel } from './logo-studio-panel';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 import { BrandPosts15Panel } from './brand-posts-15-panel';
+import { getBrandGrowthServices, type BrandGrowthService } from '@/lib/brand-launch/monthly-campaign';
 import { PublishSiteModal } from './publish-site-modal';
 import {
   InpiRiskHelpButton,
@@ -159,6 +160,7 @@ type BrandLaunchChatFlowProps = {
   embedded?: boolean;
   externalPrompt?: { id: number; text: string };
   onClose?: () => void;
+  onOpenGrowthService?: (service: BrandGrowthService) => void;
 };
 
 /**
@@ -166,7 +168,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose, onOpenGrowthService }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const launchDirect = useServerFn(launchDirectBrandNameFn);
   const execRun = useServerFn(executeBrandRunFn);
@@ -1265,7 +1267,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ['marca', 'Marca & Logos'],
                         ['identidade', 'Identidade Visual'],
                         ['materiais', 'Materiais Gráficos'],
-                        ['artes', 'Artes & 15 Posts'],
+                        ['artes', 'Campanhas & artes'],
                         ['mockups', `Mockups (${BRAND_MOCKUP_BOARDS.length + data.mockups.filter((m) => !m.boardId).length})`],
                         ['website', 'Website & Templates'],
                       ] as const
@@ -1310,6 +1312,32 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   </div>
                 </div>
 
+                {studioCategory === 'marca' && data.brandDna && data.visualIdentity && !busyLabel && (
+                  <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-base font-semibold text-white">Sua marca está pronta para crescer</h3>
+                        <p className="mt-1 text-xs text-white/65">Planeje 15 postagens do mês com a identidade de {data.brandDna.name}.</p>
+                      </div>
+                      <button type="button" onClick={() => setStudioCategory('artes')} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-black hover:bg-white/90">
+                        Criar campanha <ChevronRight size={16} />
+                      </button>
+                    </div>
+                    {onOpenGrowthService && (
+                      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                        {getBrandGrowthServices(data.brandDna.category).map(service => (
+                          <button type="button" key={service} onClick={() => onOpenGrowthService(service)}
+                            className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 p-3 text-left text-white hover:bg-white/10">
+                            <span><strong className="block text-sm">{service === 'influencer' ? 'Influencer IA' : 'Estúdio Editorial'}</strong>
+                              <span className="text-xs text-white/60">{service === 'influencer' ? 'Apresente seus produtos em foto ou vídeo' : 'Crie carrosséis para seus produtos e serviços'}</span></span>
+                            <ChevronRight size={16} className="shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {onOpenGrowthService && <p className="mt-2 text-[11px] text-white/45">Serviços adicionais seguem o fluxo e os créditos de cada estúdio.</p>}
+                  </section>
+                )}
                 {/* CATEGORY 1: MARCA & LOGOS (Nano Banana 3 proposals, refinement, versions & system sync) */}
                 {studioCategory === 'marca' && data.visualIdentity && data.brandDna && (
                   <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
@@ -1933,6 +1961,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 {studioCategory === 'artes' && data.brandDna && (
                   <div className="space-y-4">
                     <BrandPosts15Panel
+                      key={data.run.projectId}
+                      projectId={data.run.projectId}
+                      monthly
+                      brandLogoUrl={data.visualIdentity ? svgUri(data.visualIdentity.logos.primary.svg) : undefined}
                       brandName={data.brandDna.name}
                       category={data.brandDna.category || directSegment || 'Negócios'}
                       slogan={data.brandDna.slogan}
