@@ -30,8 +30,8 @@ export function Navbar() {
 
   const links = [
     { label: navCopy.studio, href: studioHref, isRoute: true, highlight: true },
+    { label: locale === 'en' ? 'AI Influencer' : 'Influencer IA', href: '/time-de-influencer-ia', isRoute: true, highlight: false },
     { label: navCopy.proposals, href: '/propostas', isRoute: true, highlight: false },
-    { label: navCopy.solutions, href: '/solucoes', isRoute: true, highlight: false },
     { label: navCopy.plans, href: `${home}#planos`, isRoute: false, highlight: false },
   ];
 
@@ -60,12 +60,12 @@ export function Navbar() {
             <ArrowUpRight size={13} className="nav-cta-arrow" aria-hidden="true" />
           </Link>
         </div>
-        <button className="nav-burger" onClick={() => setOpen(!open)} aria-label={t('nav.menu')} aria-expanded={open}>
+        <button className="nav-burger min-h-11 min-w-11" onClick={() => setOpen(!open)} aria-label={t('nav.menu')} aria-expanded={open} aria-controls="public-mobile-navigation">
           {open ? <X size={18} /> : <Menu size={18} />}
         </button>
       </div>
       {open && (
-        <div className="nav-mobile">
+        <div className="nav-mobile" id="public-mobile-navigation">
           {links.map((l) =>
             l.isRoute ? (
               <Link key={l.href} href={l.href} onClick={() => setOpen(false)}>{l.label}</Link>
