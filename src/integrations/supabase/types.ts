@@ -559,6 +559,18 @@ export type Database = {
         }
         Relationships: []
       }
+      billing_checkout_intents: {
+        Row: { id:string; request_key:string; profile_id:string; grant_data:Json; created_at:string };
+        Insert: { id:string; request_key:string; profile_id:string; grant_data:Json; created_at?:string };
+        Update: { id?:string; request_key?:string; profile_id?:string; grant_data?:Json; created_at?:string };
+        Relationships: [];
+      }
+      billing_payment_records: {
+        Row: { provider:string; external_id:string; record:Json };
+        Insert: { provider:string; external_id:string; record:Json };
+        Update: { provider?:string; external_id?:string; record?:Json };
+        Relationships: [];
+      }
       company_profiles: {
         Row: {
           company_name: string
@@ -2115,6 +2127,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      billing_apply_delta: { Args: { p_user:string; p_actor:string; p_event:string; p_detail:string; p_tokens?:number; p_credits?:number; p_plan?:string; p_provider?:string; p_customer?:string; p_activate?:boolean; p_subscription?:string; p_event_at?:number; p_status?:string }; Returns: Json }
+      billing_upsert_payment: { Args: { p_provider:string; p_external_id:string; p_record:Json }; Returns: Json }
       admin_get_daily_token_usage: { Args: { p_days?: number }; Returns: Json }
       admin_get_token_overview: {
         Args: Record<PropertyKey, never>

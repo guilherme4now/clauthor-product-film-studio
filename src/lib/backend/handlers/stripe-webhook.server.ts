@@ -1,3 +1,5 @@
+import { applyBillingDelta } from '@/lib/billing/atomic-billing.server';
+import { readDynamicPricingCatalog } from '@/lib/billing/plans-store.server';
 import { createServiceClient } from "../clients.server";
 import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
 import { upsertPaymentLedgerRecord } from "@/lib/billing/payments-ledger.server";
@@ -157,27 +159,7 @@ export async function handler(req: Request): Promise<Response> {
     if (kind === "video_credits") {
       const creditsToAdd = Number(session.metadata.credits ?? 0);
       if (Number.isFinite(creditsToAdd) && creditsToAdd > 0) {
-        const { data: existing } = await admin
-          .from("subscription_events")
-          .select("id")
-          .eq("event", "stripe_video_credits_purchase")
-          .eq("detail", session.id)
-          .maybeSingle();
-        if (!existing) {
-          const { data: profile } = await admin
-            .from("company_profiles")
-            .select("credits")
-            .eq("id", userId)
-            .single();
-          const nextCredits = Number(profile?.credits ?? 0) + creditsToAdd;
-          await admin.from("company_profiles").update({ credits: nextCredits }).eq("id", userId);
-          await admin.from("subscription_events").insert({
-            profile_id: userId,
-            actor_id: userId,
-            event: "stripe_video_credits_purchase",
-            detail: session.id,
-          });
-        }
+        await applyBillingDelta({userId,event:'stripe_video_credits_purchase',detail:session.id,credits:creditsToAdd});
       }
       return Response.json({ received: true }, { status: 200 });
     }
@@ -216,82 +198,18 @@ export async function handler(req: Request): Promise<Response> {
     // 2.5. SaaS Plan Upgrade Subscription (idempotent + credits included + preserves extra purchased tokens)
     if (kind === "plan_upgrade" && session.metadata.plan_id) {
       const planId = session.metadata.plan_id;
-      const planLimits: Record<string, { tokens: number; credits: number }> = {
-        essential: { tokens: 1_000_000, credits: 3 },
-        scale: { tokens: 3_000_000, credits: 9 },
-        enterprise: { tokens: 10_000_000, credits: 25 },
-      };
-      const planSpec = planLimits[planId] ?? { tokens: 1_000_000, credits: 3 };
-      const { data: existing } = await admin
-        .from("subscription_events")
-        .select("id")
-        .eq("event", "stripe_plan_upgrade")
-        .eq("detail", session.id)
-        .maybeSingle();
-      if (!existing) {
-        const { data: profile } = await admin
-          .from("company_profiles")
-          .select("tokens_limit, tokens_used, credits")
-          .eq("id", userId)
-          .single();
-        const baseTokens = Math.max(Number(profile?.tokens_limit ?? 0), Number(profile?.tokens_used ?? 0));
-        const nextLimit = baseTokens + planSpec.tokens;
-        const nextCredits = Number(profile?.credits ?? 0) + planSpec.credits;
-        await admin
-          .from("company_profiles")
-          .update({
-            plan: planId,
-            tokens_limit: nextLimit,
-            credits: nextCredits,
-            subscription_status: "active",
-            payment_provider: "stripe",
-            cycle_started_at: new Date().toISOString(),
-            ...(session.customer ? { payment_customer_id: session.customer } : {}),
-          })
-          .eq("id", userId);
-        invalidateSubscriptionStatusCache(userId);
-        await admin.from("subscription_events").insert({
-          profile_id: userId,
-          actor_id: userId,
-          event: "stripe_plan_upgrade",
-          detail: session.id,
-        });
-        await admin.from("subscription_events").insert({
-          profile_id: userId,
-          actor_id: userId,
-          event: "plan_changed",
-          detail: `Plano atualizado para ${planId} via Stripe (+${planSpec.credits} créditos de vídeo · ${session.id}).`,
-        });
-      }
+      const spec=(await readDynamicPricingCatalog(true)).plans.find(p=>p.id===planId);
+      if(!spec) return Response.json({error:'Unknown legacy Stripe plan'},{status:503});
+      await applyBillingDelta({userId,event:'stripe_plan_upgrade',detail:session.id,tokens:spec.tokensLimit,credits:spec.creditsIncluded,plan:planId,provider:'stripe',customer:session.customer,activate:true});
+      invalidateSubscriptionStatusCache(userId);
       return Response.json({ received: true }, { status: 200 });
     }
 
     // 3. Token Pack Purchase
     const tokensToAdd = Number(session.metadata.tokens ?? 0);
     if (Number.isFinite(tokensToAdd) && tokensToAdd > 0) {
-      const { data: existing } = await admin
-        .from("subscription_events")
-        .select("id")
-        .eq("event", "stripe_token_purchase")
-        .eq("detail", session.id)
-        .maybeSingle();
-      if (!existing) {
-        const { data: profile } = await admin
-          .from("company_profiles")
-          .select("tokens_limit, tokens_used")
-          .eq("id", userId)
-          .single();
-        const baseTokens = Math.max(Number(profile?.tokens_limit ?? 0), Number(profile?.tokens_used ?? 0));
-        const nextLimit = baseTokens + tokensToAdd;
-        await admin.from("company_profiles").update({ tokens_limit: nextLimit, subscription_status: "active" }).eq("id", userId);
-        invalidateSubscriptionStatusCache(userId);
-        await admin.from("subscription_events").insert({
-          profile_id: userId,
-          actor_id: userId,
-          event: "stripe_token_purchase",
-          detail: session.id,
-        });
-      }
+      await applyBillingDelta({userId,event:'stripe_token_purchase',detail:session.id,tokens:tokensToAdd,activate:true});
+      invalidateSubscriptionStatusCache(userId);
     }
 
     return Response.json({ received: true }, { status: 200 });
@@ -315,14 +233,11 @@ export async function handler(req: Request): Promise<Response> {
         .from("company_profiles")
         .update({ subscription_status: nextStatus })
         .eq("payment_customer_id", customerId)
+        .eq("payment_provider","stripe")
         .select("id, plan, tokens_limit, tokens_used, credits");
 
       if (Array.isArray(updatedProfiles) && updatedProfiles.length > 0) {
-        const planLimits: Record<string, { tokens: number; credits: number }> = {
-          essential: { tokens: 1_000_000, credits: 3 },
-          scale: { tokens: 3_000_000, credits: 9 },
-          enterprise: { tokens: 10_000_000, credits: 25 },
-        };
+        const catalog=await readDynamicPricingCatalog(true);
         const isRecurringRenewal =
           event.type === "invoice.paid" &&
           obj.billing_reason === "subscription_cycle" &&
@@ -339,26 +254,9 @@ export async function handler(req: Request): Promise<Response> {
           if (!row.id) continue;
           if (isRecurringRenewal) {
             const invoiceId = String(obj.id);
-            const planSpec = planLimits[String(row.plan ?? "").toLowerCase()];
-            if (planSpec) {
-              const { error: evErr } = await admin.from("subscription_events").insert({
-                profile_id: row.id,
-                actor_id: row.id,
-                event: "stripe_plan_renewal",
-                detail: invoiceId,
-              });
-              if (!evErr) {
-                const baseTokens = Math.max(Number(row.tokens_limit ?? 0), Number(row.tokens_used ?? 0));
-                await admin
-                  .from("company_profiles")
-                  .update({
-                    tokens_limit: baseTokens + planSpec.tokens,
-                    credits: Number(row.credits ?? 0) + planSpec.credits,
-                    cycle_started_at: new Date().toISOString(),
-                  })
-                  .eq("id", row.id);
-              }
-            }
+            const spec=catalog.plans.find(p=>p.id===row.plan);
+            if(!spec) return Response.json({error:'Unknown legacy Stripe plan'},{status:503});
+            await applyBillingDelta({userId:row.id,event:'stripe_plan_renewal',detail:invoiceId,tokens:spec.tokensLimit,credits:spec.creditsIncluded,plan:spec.id,activate:true});
           }
           invalidateSubscriptionStatusCache(row.id);
         }

@@ -587,11 +587,12 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
               const payment = (await verifyRes.json().catch(() => ({}))) as {
                 status?: string;
                 transaction_amount?: number;
+                currency_id?: string;
                 metadata?: { user_id?: string; posts_count?: number | string; album_id?: string };
               };
               if (
                 payment.status === "approved" &&
-                (!payment.metadata?.user_id || payment.metadata.user_id === userId)
+                payment.metadata?.user_id === userId && Boolean(payment.metadata.album_id) && Number(payment.metadata.posts_count)>0 && payment.currency_id==="BRL" && Number(payment.transaction_amount)>0
               ) {
                 await creditApprovedMercadoPagoPayment(
                   admin,
@@ -640,11 +641,12 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                 id?: number | string;
                 status?: string;
                 transaction_amount?: number;
+                currency_id?: string;
                 metadata?: { user_id?: string; posts_count?: number | string; album_id?: string };
               }>;
             };
             const matched = searchJson.results?.[0];
-            if (matched?.id && matched.status === "approved") {
+            if (matched?.id && matched.status === "approved" && matched.metadata?.user_id === userId && matched.metadata.album_id === data.albumId && Number(matched.metadata.posts_count)>0 && matched.currency_id==="BRL" && Number(matched.transaction_amount)>0) {
               await creditApprovedMercadoPagoPayment(
                 admin,
                 userId,

@@ -94,8 +94,8 @@ export function isMpPaymentValidFor(
 ): boolean {
   return (
     payment.status === 'approved' &&
-    (payment.currency_id ?? 'BRL') === 'BRL' &&
-    Math.abs(Number(payment.transaction_amount ?? 0) - grant.amountBrl) < 0.01
+    payment.currency_id === 'BRL' &&
+    Math.round(Number(payment.transaction_amount ?? 0)*100) === Math.round(grant.amountBrl*100) && Number(payment.transaction_amount ?? 0)>0
   );
 }
 
@@ -109,4 +109,16 @@ export function pickMpReturnOrigin(raw: string | undefined): string {
     // fall through
   }
   return 'https://clauthor.com';
+}
+
+/** An authorized subscription charge may be scheduled, failed, or paid. Both provider objects must confirm the same capture. */
+export function isMpSubscriptionPaymentValid(
+  invoice: { preapproval_id?: string; payment?: {id?:number;status?:string} },
+  payment: { id?:string|number; status?:string; currency_id?:string; transaction_amount?:number },
+  preapprovalId: string,
+  grant: MpStoreGrant,
+): boolean {
+  return invoice.preapproval_id===preapprovalId && Boolean(invoice.payment?.id) &&
+    String(invoice.payment?.id)===String(payment.id) && invoice.payment?.status==='approved' &&
+    isMpPaymentValidFor(payment,grant);
 }

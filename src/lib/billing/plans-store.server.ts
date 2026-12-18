@@ -1,3 +1,4 @@
+import { createServiceClient } from '@/lib/backend/clients.server';
 import { storageProvider } from '@/lib/ai/providers.server';
 import {
   GLOBAL_PLANS,
@@ -230,17 +231,25 @@ export function invalidateDynamicPricingCache(): void {
   pricingCatalogCache = null;
 }
 
-export async function readDynamicPricingCatalog(): Promise<DynamicPricingCatalog> {
-  if (pricingCatalogCache && Date.now() < pricingCatalogCache.expiresAt) {
+export async function readDynamicPricingCatalog(strict = false): Promise<DynamicPricingCatalog> {
+  if (!strict && pricingCatalogCache && Date.now() < pricingCatalogCache.expiresAt) {
     return pricingCatalogCache.catalog;
   }
   const defaults = buildDefaultPricingCatalog();
   try {
-    const parsed = await storageProvider.readJson<Partial<DynamicPricingCatalog>>(
-      CATALOG_PATH,
-      defaults,
-    );
+    let parsed: Partial<DynamicPricingCatalog>;
+    if (strict) {
+      const {data,error}=await createServiceClient().storage.from('squad-attachments').download(CATALOG_PATH);
+      if(error){
+        const code=String((error as {statusCode?:string|number;status?:number}).statusCode??(error as {status?:number}).status??'');
+        if(code==='404'||/^object not found$/i.test(error.message)) return defaults;
+        throw new Error('Catálogo indisponível. Tente novamente.');
+      }
+      if(!data) throw new Error('Catálogo indisponível.');
+      parsed=JSON.parse(await data.text());
+    } else parsed=await storageProvider.readJson<Partial<DynamicPricingCatalog>>(CATALOG_PATH,defaults);
     if (!parsed || !Array.isArray(parsed.plans) || parsed.plans.length === 0) {
+      if(strict) throw new Error('Catálogo inválido.');
       return defaults;
     }
 
@@ -275,7 +284,8 @@ export async function readDynamicPricingCatalog(): Promise<DynamicPricingCatalog
     };
     pricingCatalogCache = { catalog: resolved, expiresAt: Date.now() + PRICING_CACHE_TTL_MS };
     return resolved;
-  } catch {
+  } catch (error) {
+    if(strict) throw error;
     return defaults;
   }
 }
@@ -483,8 +493,8 @@ export async function updateDynamicPaymentConfig(
  * Resolves a Mercado Pago Store item using live Admin prices/grants from DynamicPricingCatalog,
  * falling back cleanly to the static catalog. Prices are ALWAYS resolved server-side.
  */
-export async function resolveDynamicMpStoreItem(item: MpStoreItem): Promise<MpStoreGrant | null> {
-  const catalog = await readDynamicPricingCatalog();
+export async function resolveDynamicMpStoreItem(item: MpStoreItem, strict=false, forNewCheckout=strict): Promise<MpStoreGrant | null> {
+  const catalog = await readDynamicPricingCatalog(strict);
 
   if (item.kind === 'ecosystem_addon') {
     const dyn = catalog.ecosystemAddons.find((a) => a.id === item.packId);
@@ -499,11 +509,12 @@ export async function resolveDynamicMpStoreItem(item: MpStoreItem): Promise<MpSt
         credits: dyn.credits,
       };
     }
-    return resolveMpStoreItem(item);
+    return strict ? null : resolveMpStoreItem(item);
   }
 
   if (item.kind === 'plan') {
     const dynPlan = catalog.plans.find((p) => p.id === item.planId);
+    if (forNewCheckout && (!dynPlan || dynPlan.status !== 'active' || dynPlan.billingType !== 'subscription')) return null;
     if (dynPlan && (item.interval === 'month' || item.interval === 'year')) {
       const amountBrl =
         item.interval === 'year' ? dynPlan.annualPriceBrl * 12 : dynPlan.monthlyPriceBrl;
