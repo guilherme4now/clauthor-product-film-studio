@@ -25,6 +25,7 @@ import {
   toggleSharedAlbumScene,
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
+import { scopeStudioAlbums, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
 
 const LazyQuickAccountModal = lazy(() =>
@@ -40,7 +41,7 @@ type DisplayScene = StudioAlbumScene & {
 };
 
 const INITIAL_VISIBLE_SCENES = 12;
-const DEFAULT_ESTUDIO_ALBUMS = filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio');
+const DEFAULT_ESTUDIO_ALBUMS = scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), 'general');
 
 function buildScenesByAlbum(albums: StudioAlbum[]): Map<string, DisplayScene[]> {
   const map = new Map<string, DisplayScene[]>();
@@ -88,15 +89,17 @@ function buildAllScenes(
 const DEFAULT_SCENES_BY_ALBUM = buildScenesByAlbum(DEFAULT_ESTUDIO_ALBUMS);
 const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES_BY_ALBUM);
 
-export function StudioGallery() {
+export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScope }) {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
-  const [albums, setAlbums] = useState<StudioAlbum[]>(DEFAULT_ESTUDIO_ALBUMS);
+  const [albums, setAlbums] = useState<StudioAlbum[]>(() => scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
-  const [pickedIds, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
-  const [pickedScenes, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
+  const [, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
+  const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
     () => loadSharedAlbumSelection().selectedScenes,
   );
+  const pickedScenes = storedPicks.filter(pick => albums.some(album => album.id === pick.albumId && album.scenes.some(scene => scene.id === pick.id)));
+  const pickedIds = pickedScenes.map(scene => scene.id);
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
   const [guidedSubjectFilter, setGuidedSubjectFilter] = useState<string | null>(null);
   const [guidedAlbumLabel, setGuidedAlbumLabel] = useState<string | null>(null);
@@ -140,6 +143,7 @@ export function StudioGallery() {
 
   const togglePick = (item: DisplayScene) => {
     setAutoSelectNotice(null);
+    if (storedPicks.some(scene => scene.albumId !== item.albumId || scene.subjectType !== item.subjectType)) clearSharedAlbumSelection();
     const next = toggleSharedAlbumScene({
       id: item.id,
       albumId: item.albumId,
@@ -170,14 +174,13 @@ export function StudioGallery() {
       targetAlbumId ||
       pickedScenes[0]?.albumId ||
       (selectedAlbumId !== 'all' ? selectedAlbumId : albums[0]?.id);
-    if (pickedIds.length > 0 && resolvedAlbumId) {
-      saveSharedAlbumSelection({
-        albumId: resolvedAlbumId,
-        selectedSceneIds: pickedIds,
-        selectedScenes: pickedScenes,
-      });
+    const matchingPicks = pickedScenes.filter(scene => scene.albumId === resolvedAlbumId);
+    if (matchingPicks.length > 0 && resolvedAlbumId) {
+      saveSharedAlbumSelection({ albumId: resolvedAlbumId, selectedSceneIds: matchingPicks.map(scene => scene.id), selectedScenes: matchingPicks });
+    } else if (pickedIds.length > 0) {
+      clearSharedAlbumSelection();
     }
-    const targetUrl = `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}`;
+    const targetUrl = `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}${scope === 'christmas' ? '&colecao=natal' : ''}`;
     try {
       const { supabase } = await import('@/lib/supabase');
       const { data } = await supabase.auth.getSession();
@@ -201,8 +204,8 @@ export function StudioGallery() {
     let active = true;
     void fetchPublished({ data: { surface: 'estudio' } })
       .then((res) => {
-        if (active && res.ok && res.albums.length > 0) {
-          setAlbums(res.albums);
+        if (active && res.ok) {
+          setAlbums(scopeStudioAlbums(res.albums, scope));
         }
       })
       .catch(() => {
@@ -211,7 +214,7 @@ export function StudioGallery() {
     return () => {
       active = false;
     };
-  }, [fetchPublished]);
+  }, [fetchPublished, scope]);
 
   const scenesByAlbumId = useMemo(
     () => (albums === DEFAULT_ESTUDIO_ALBUMS ? DEFAULT_SCENES_BY_ALBUM : buildScenesByAlbum(albums)),
@@ -230,7 +233,7 @@ export function StudioGallery() {
     const base = selectedAlbumId === 'all' ? allScenes : (scenesByAlbumId.get(selectedAlbumId) ?? []);
     if (guidedSubjectFilter && selectedAlbumId === 'all') {
       const matched = base.filter((item) => item.subjectType === guidedSubjectFilter);
-      if (matched.length > 0) return matched;
+      return matched;
     }
     return base;
   }, [allScenes, scenesByAlbumId, selectedAlbumId, guidedSubjectFilter]);
@@ -247,7 +250,8 @@ export function StudioGallery() {
    * from the currently selected album/category. Never invents images when fewer than 15 exist.
    */
   const handleAutoSelect15 = () => {
-    const pool = visibleItems.length > 0 ? visibleItems : allScenes;
+    const target = visibleItems[0];
+    const pool = target ? visibleItems.filter(scene => scene.albumId === target.albumId && scene.subjectType === target.subjectType) : [];
     const unique: DisplayScene[] = [];
     const seenKeys = new Set<string>();
     for (const scene of pool) {
@@ -343,7 +347,7 @@ export function StudioGallery() {
         </div>
 
         {/* 1-Click Automatic Selection Bar (hidden once 15/15 scenes are already selected) */}
-        {pickedIds.length < MAX_SELECTED_ALBUM_SCENES && (
+        {visibleItems.length > 0 && pickedIds.length < MAX_SELECTED_ALBUM_SCENES && (
           <div className="mt-6 flex flex-col justify-between gap-4 rounded-[20px] border border-[#E7E5DF] bg-[#FAF9F6] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
             <div className="flex items-start gap-3.5">
               <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#111111] text-white">
@@ -617,6 +621,7 @@ export function StudioGallery() {
           <div className="mt-10 rounded-2xl border border-dashed border-[#D6D3CB] bg-[#FAF9F6] p-10 text-center">
             <p className="text-sm font-medium text-[#111111]">Ainda não temos referências neste álbum.</p>
             <p className="mt-1.5 text-xs text-[#52525B]">Novas referências podem ser publicadas pelo painel Admin.</p>
+            {scope === 'general' && <a href="?colecao=natal#galeria" className="mt-4 inline-block rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Coleção especial de Natal</a>}
           </div>
         )}
 
