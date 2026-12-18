@@ -40,6 +40,7 @@ import {
 } from '@/lib/studio/album-selection-store';
 import {
   emitGuidedAlbumSelection,
+  GUIDED_ALBUM_REQUEST_EVENT,
   getAlbumConfirmationMessage,
   GuidedStepper,
   type GuidedJourneyStepId,
@@ -49,10 +50,10 @@ import { selectionMatchesAlbum, type StudioCampaignSelection } from '@/lib/studi
 import { ClayScrollTrack } from '@/components/landing/clay-motion';
 import { useI18n } from '@/lib/i18n/provider';
 import {
-  areStudioCategoriesCompatible,
   type PhotoValidationResult,
 } from '@/lib/studio/photo-validation';
 import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
+import { normalizeStudioPhoto, STUDIO_PHOTO_ACCEPT, studioPhotoDecodeError } from '@/lib/studio/studio-photo-format';
 
 const LazyQuickAccountModal = lazy(() =>
   import('@/components/auth/quick-account-modal').then((m) => ({
@@ -355,7 +356,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
 
     const baseAlbumIds = new Set(DEFAULT_EXPRESS_OPTIONS.map((o) => o.albumId));
     const customAlbums = publishedAlbums.filter(
-      (a) => !a.isBuiltIn && !baseAlbumIds.has(a.id) && a.scenes.length > 0,
+      (a) => !baseAlbumIds.has(a.id) && a.scenes.length > 0,
     );
 
     const customOptions: ExpressOption[] = customAlbums.map((album) => ({
@@ -377,14 +378,35 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
 
   const activeOption = expressOptions.find((o) => o.id === selectedId) ?? null;
 
-  const handleSelectOption = (opt: ExpressOption) => {
+  // Restore client-side draft once after SSR hydration, including admin-created albums.
+  useEffect(() => {
+    if (campaign) return;
+    const draft = loadOnboardingSession().albumDraft;
+    if (!draft || (draft.stage && draft.stage !== 'config')) return;
+    const defaultOption = DEFAULT_EXPRESS_OPTIONS.find(o => o.albumId === draft.albumId);
+    setSelectedId(defaultOption?.id ?? draft.albumId);
+    if (draft.uploadedImageDataUrl) {
+      setPhotoDataUrl(draft.uploadedImageDataUrl);
+      setPhotoName(draft.uploadedImageName ?? '');
+      const mime = /^data:([^;]+);base64,/.exec(draft.uploadedImageDataUrl)?.[1];
+      if (mime) setPhotoMime(mime);
+      const type = draft.typeId;
+      if (type === 'pet' || type === 'bebe' || type === 'homem' || type === 'mulher' || type === 'produto' || type === 'familia') setPhotoCategory(type);
+    }
+  }, [campaign]);
+
+  const handleSelectOption = (opt: ExpressOption, scroll = true, correctedPhoto = false) => {
+    if (preparing || validatingPhoto) return false;
+    if (activeOption?.id === opt.id && !correctedPhoto) return true;
     const keepPhoto =
-      Boolean(photoDataUrl) && areStudioCategoriesCompatible(photoCategory, opt.subjectType);
+      Boolean(photoDataUrl) && (correctedPhoto || photoCategory === opt.subjectType);
     setSelectedId(opt.id);
     setUploadError('');
     setAutoSelectNotice('');
-    setPhotoValidation(null);
-    setPhotoValidationConfirmed(false);
+    if (!keepPhoto || correctedPhoto) {
+      setPhotoValidation(null);
+      setPhotoValidationConfirmed(false);
+    }
 
     const selection = loadSharedAlbumSelection();
     const retained = selection.selectedScenes.filter(scene => selectionMatchesAlbum(scene, opt.albumId, opt.subjectType));
@@ -395,6 +417,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
     if (activeOption?.albumId !== opt.albumId || !keepPhoto) {
       try { window.sessionStorage.removeItem(EXPRESS_UPLOAD_STORAGE_KEY); } catch { /* storage unavailable */ }
     }
+    if (correctedPhoto) setPhotoCategory(opt.subjectType);
     if (!keepPhoto && photoDataUrl) {
       setPhotoDataUrl('');
       setPhotoName('');
@@ -416,10 +439,23 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
       uploadedImageDataUrl: keepPhoto ? photoDataUrl : undefined,
       uploadedImageName: keepPhoto ? photoName : undefined,
     });
-    window.setTimeout(() => {
+    if (correctedPhoto && keepPhoto) persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', opt);
+    if (scroll) window.setTimeout(() => {
       uploadStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 90);
+    return true;
   };
+
+  useEffect(() => {
+    if (campaign) return;
+    const onRequest = (event: Event) => {
+      const detail = (event as CustomEvent<{albumId: string; accepted: boolean}>).detail;
+      const option = expressOptions.find(opt => opt.albumId === detail?.albumId);
+      if (option) detail.accepted = handleSelectOption(option, false);
+    };
+    window.addEventListener(GUIDED_ALBUM_REQUEST_EVENT, onRequest);
+    return () => window.removeEventListener(GUIDED_ALBUM_REQUEST_EVENT, onRequest);
+  });
 
   const persistPhotoDraft = (dataUrl: string, mime: string, name: string, opt: ExpressOption | null) => {
     if (!opt || !dataUrl) return;
@@ -455,16 +491,10 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
     if (!activeOption) return;
     const catalog = campaign ? [campaign.album] : publishedAlbums.length > 0 ? publishedAlbums : BUILTIN_STUDIO_ALBUMS;
     const matchedAlbum =
-      catalog.find((a) => a.id === activeOption.albumId) ??
-      catalog.find((a) => a.subjectType === activeOption.subjectType) ??
-      null;
+      catalog.find((a) => a.id === activeOption.albumId) ?? null;
     const rawPool = matchedAlbum
       ? matchedAlbum.scenes.map((s) => ({ ...s, albumId: matchedAlbum.id }))
-      : catalog.flatMap((a) =>
-          a.scenes
-            .filter((s) => s.subjectType === activeOption.subjectType)
-            .map((s) => ({ ...s, albumId: a.id })),
-        );
+      : [];
 
     const unique: SelectedAlbumSceneRef[] = [];
     const seen = new Set<string>();
@@ -502,22 +532,25 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
   };
 
   const handleFileChange = async (file: File | null | undefined) => {
-    if (!file) return;
+    if (!file || preparing || validatingPhoto) return;
     setUploadError('');
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Envie um arquivo de imagem (JPG, PNG ou WebP).');
-      return;
-    }
     if (file.size > 15 * 1024 * 1024) {
       setUploadError('A imagem deve ter no máximo 15 MB.');
       return;
     }
 
     setPreparing(true);
+    let photoMimeType = file.type;
     try {
+      const normalizedFile = await normalizeStudioPhoto(file);
+      if (!normalizedFile) {
+        setUploadError('Envie uma foto JPG, PNG, WebP ou HEIC/HEIF válida.');
+        return;
+      }
+      photoMimeType = normalizedFile.type;
       // Validate real minimum image resolution so tiny/blurry images are caught honestly
       const dimensions = await new Promise<{ w: number; h: number }>((resolve, reject) => {
-        const objectUrl = URL.createObjectURL(file);
+        const objectUrl = URL.createObjectURL(normalizedFile);
         const img = new Image();
         img.onload = () => {
           URL.revokeObjectURL(objectUrl);
@@ -537,14 +570,14 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
         return;
       }
 
-      const compactUrl = await createCompactPreviewDataUrl(file, 960);
+      const compactUrl = await createCompactPreviewDataUrl(normalizedFile, 960);
       if (!compactUrl) {
-        setUploadError('Não foi possível ler essa imagem. Tente outra foto da galeria.');
+        setUploadError(studioPhotoDecodeError(photoMimeType));
         return;
       }
       const mimeMatch = /^data:([^;]+);base64,/.exec(compactUrl);
-      const resolvedMime = mimeMatch?.[1] || file.type || 'image/jpeg';
-      const resolvedName = file.name || 'foto-cliente.jpg';
+      const resolvedMime = mimeMatch?.[1] || normalizedFile.type || 'image/jpeg';
+      const resolvedName = normalizedFile.name || 'foto-cliente.jpg';
       setPhotoDataUrl(compactUrl);
       setPhotoMime(resolvedMime);
       setPhotoName(resolvedName);
@@ -577,7 +610,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
         generateStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 120);
     } catch {
-      setUploadError('Não foi possível ler essa imagem. Tente outra foto da galeria.');
+      setUploadError(studioPhotoDecodeError(photoMimeType));
     } finally {
       setPreparing(false);
     }
@@ -604,14 +637,18 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
       setUploadError('Confirme se a foto combina com o álbum ou envie outra imagem antes de gerar.');
       return;
     }
-    // Campaigns select only real compatible scenes from the published album before login.
-    if (campaign) {
-      const eligible = new Set(campaign.album.scenes.map(scene => scene.id));
-      const matching = loadSharedAlbumSelection().selectedScenes.filter(scene => selectionMatchesAlbum(scene, activeOption.albumId, activeOption.subjectType) && eligible.has(scene.id));
+    // Only references from the selected album/subject can reach login or generation.
+    {
+      const album = campaign?.album ?? (publishedAlbums.length > 0 ? publishedAlbums : BUILTIN_STUDIO_ALBUMS).find(a => a.id === activeOption.albumId);
+      const eligible = album ? new Set(album.scenes.map(scene => scene.id)) : null;
+      const matching = loadSharedAlbumSelection().selectedScenes.filter(scene => selectionMatchesAlbum(scene, activeOption.albumId, activeOption.subjectType) && (!eligible || eligible.has(scene.id)));
       saveSharedAlbumSelection({ albumId: activeOption.albumId, selectedSceneIds: matching.map(scene => scene.id), selectedScenes: matching });
       if (matching.length === 0) handleAutoSelect15FromHero();
     }
-    if (campaign && loadSharedAlbumSelection().selectedScenes.length === 0) return;
+    if (loadSharedAlbumSelection().selectedScenes.length === 0) {
+      setUploadError('Não encontramos cenários compatíveis para este álbum. Escolha outro álbum ou tente novamente.');
+      return;
+    }
     // Always persist the full order (album + photo + selected scenes) BEFORE checking/opening login
     persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', activeOption);
     setPreparing(true);
@@ -895,14 +932,14 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept={STUDIO_PHOTO_ACCEPT}
                 className="hidden"
                 onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void handleFileChange(file); }}
               />
               <input
                 ref={cameraInputRef}
                 type="file"
-                accept="image/*"
+                accept={STUDIO_PHOTO_ACCEPT}
                 capture={campaign && ["pet", "produto", "bebe", "familia"].includes(campaign.config.subject) ? "environment" : "user"}
                 className="hidden"
                 onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void handleFileChange(file); }}
@@ -922,7 +959,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
                         <p className="text-xs text-[#52525B] sm:text-sm">{activeOption.uploadHint}</p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs text-[#71717A]">JPG · PNG · WebP</span>
+                    <span className="font-mono text-xs text-[#71717A]">JPG · PNG · WebP · HEIC (compatível)</span>
                   </div>
 
                   <div className={`${pickedScenes.length > 0 ? 'guide-led' : ''} rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-10 text-center`}>
@@ -1205,16 +1242,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setPhotoCategory(suggestedOpt.subjectType);
-                                    setSelectedId(suggestedOpt.id);
-                                    setPhotoValidation(null);
-                                    setUploadError('');
-                                    persistPhotoDraft(
-                                      photoDataUrl,
-                                      photoMime,
-                                      photoName || 'foto-cliente.jpg',
-                                      suggestedOpt,
-                                    );
+                                    handleSelectOption(suggestedOpt, false, true);
                                   }}
                                   className="rounded-full border border-[#111111]/25 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#111111] hover:bg-[#FAF9F6]"
                                 >
