@@ -58,6 +58,7 @@ import {
   type StudioAlbum,
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
+import { isChristmasText, scopeStudioAlbums, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
 import {
@@ -954,11 +955,9 @@ export function SeasonalStudioPanel({
     let active = true;
     void fetchPublishedAlbums({ data: { surface: 'chat' } })
       .then((res) => {
-        if (!active || !res.ok || res.albums.length === 0) return;
+        if (!active || !res.ok) return;
         setAlbums(res.albums);
-        setSelectedAlbumId((prev) =>
-          res.albums.some((a) => a.id === prev) ? prev : res.albums[0].id,
-        );
+
       })
       .catch(() => {
         // Keep built-in fallback albums
@@ -986,13 +985,18 @@ export function SeasonalStudioPanel({
   }, [initialAlbumId, albums]);
 
   const activeAlbum = useMemo(
-    () => albums.find((a) => a.id === selectedAlbumId) ?? albums[0] ?? null,
+    () => albums.find((a) => a.id === selectedAlbumId || a.slug === selectedAlbumId) ?? null,
     [albums, selectedAlbumId],
   );
 
   const albumScenes: SceneCard[] = useMemo(() => {
     if (!activeAlbum) return [];
-    return activeAlbum.scenes.map((scene) => ({
+    const shared = loadSharedAlbumSelection();
+    const general = scopeStudioAlbums([activeAlbum], 'general')[0];
+    const christmas = scopeStudioAlbums([activeAlbum], 'christmas')[0];
+    const pickedChristmas = shared.albumId === activeAlbum.id && christmas?.scenes.some(scene => shared.selectedSceneIds.includes(scene.id));
+    const current = (!general || pickedChristmas) ? christmas : general;
+    return (current?.scenes ?? []).map((scene) => ({
       ...scene,
       albumId: activeAlbum.id,
       seasonTag: scene.subjectType === 'pet' ? 'Gato & Cachorro' : activeAlbum.theme,
@@ -1135,9 +1139,12 @@ export function SeasonalStudioPanel({
     if (!externalCommand?.id || !externalCommand.text || lastCommandIdRef.current === externalCommand.id) return;
     lastCommandIdRef.current = externalCommand.id;
     const text = externalCommand.text.toLowerCase();
+    const commandScope = isChristmasText(text) || (activeAlbum && scopeStudioAlbums([activeAlbum], 'general').length === 0) ? 'christmas' : 'general';
+    const findSubject = (subject: SubjectCategory) => pickScopedStudioAlbum(albums, subject, commandScope);
+    const noAlbum = () => onCommandReply?.('Ainda não há um álbum publicado para esse segmento nesta coleção. Escolha outro álbum no seletor.');
 
     if (/\b(pet|pets|cachorro|gato|dog|cat)\b/.test(text)) {
-      const petAlbum = albums.find((a) => a.id === PET_ALBUM_ID || a.subjectType === 'pet');
+      const petAlbum = findSubject('pet');
       if (petAlbum) {
         setSelectedAlbumId(petAlbum.id);
         setSubject('pet');
@@ -1146,13 +1153,13 @@ export function SeasonalStudioPanel({
         );
         return;
       }
+      noAlbum(); return;
     }
 
     // Baby / Bebê (menina ou menino) — prefer dedicated Bebê album (includes Admin uploads)
     if (/\b(bebe|bebê|bebes|bebês|baby|newborn|rec[eé]m[- ]?nascido|nen[eé]m|crian[cç]a)\b/.test(text)) {
-      const babyAlbum =
-        albums.find((a) => a.id === 'album-natal-bebe' || (a.subjectType === 'bebe' && a.scenes.length > 0)) ??
-        albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      const babyAlbum = findSubject('bebe');
+      if (!babyAlbum) { noAlbum(); return; }
       if (babyAlbum) {
         setSelectedAlbumId(babyAlbum.id);
       }
@@ -1177,9 +1184,8 @@ export function SeasonalStudioPanel({
 
     // Mulher / Feminino — prefer dedicated Mulher album
     if (/\b(mulher|mulheres|feminino|feminina|ensaio feminino)\b/.test(text)) {
-      const womanAlbum =
-        albums.find((a) => a.id === 'album-natal-mulher' || (a.subjectType === 'mulher' && a.scenes.length > 0)) ??
-        albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      const womanAlbum = findSubject('mulher');
+      if (!womanAlbum) { noAlbum(); return; }
       if (womanAlbum) {
         setSelectedAlbumId(womanAlbum.id);
       }
@@ -1199,9 +1205,8 @@ export function SeasonalStudioPanel({
 
     // Homem / Masculino — prefer dedicated Homem album
     if (/\b(homem|homens|masculino|masculina|ensaio masculino)\b/.test(text)) {
-      const manAlbum =
-        albums.find((a) => a.id === 'album-natal-homem' || (a.subjectType === 'homem' && a.scenes.length > 0)) ??
-        albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      const manAlbum = findSubject('homem');
+      if (!manAlbum) { noAlbum(); return; }
       if (manAlbum) {
         setSelectedAlbumId(manAlbum.id);
       }
@@ -1221,9 +1226,8 @@ export function SeasonalStudioPanel({
 
     // Família / Casal — prefer dedicated Casal / Família album created in Admin
     if (/\b(familia|família|casal|pais|filhos)\b/.test(text)) {
-      const famAlbum =
-        albums.find((a) => a.subjectType === 'familia' && a.scenes.length > 0) ??
-        albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      const famAlbum = findSubject('familia');
+      if (!famAlbum) { noAlbum(); return; }
       if (famAlbum) {
         setSelectedAlbumId(famAlbum.id);
       }
@@ -1242,7 +1246,7 @@ export function SeasonalStudioPanel({
     }
 
     if (/\b(natal|produto|produtos)\b/.test(text) && !/\b(pet|pets|cachorro|gato)\b/.test(text)) {
-      const natalAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
+      const natalAlbum = findSubject('produto');
       if (natalAlbum) {
         setSelectedAlbumId(natalAlbum.id);
         userEditedSelectionRef.current = false;
@@ -1254,6 +1258,7 @@ export function SeasonalStudioPanel({
         );
         return;
       }
+      noAlbum(); return;
     }
 
     if (/storie/.test(text)) {
@@ -4150,41 +4155,15 @@ export function SeasonalStudioPanel({
                       key={opt.id}
                       type="button"
                       className={`seas-subject-btn ${active ? 'is-active' : ''}`}
+                      disabled={!pickScopedStudioAlbum(albums, opt.id, activeAlbum && scopeStudioAlbums([activeAlbum], 'general').length === 0 ? 'christmas' : 'general')}
                       onClick={() => {
+                        const currentScope = activeAlbum && scopeStudioAlbums([activeAlbum], 'general').length === 0 ? 'christmas' : 'general';
+                        const targetAlbum = pickScopedStudioAlbum(albums, opt.id, currentScope);
+                        if (!targetAlbum) return;
                         clearPhotoIfIncompatible(opt.id);
                         setSubject(opt.id);
-                        if (opt.id === 'pet') {
-                          const petAlbum = albums.find((a) => a.id === PET_ALBUM_ID || a.subjectType === 'pet');
-                          if (petAlbum) setSelectedAlbumId(petAlbum.id);
-                        } else if (opt.id === 'produto') {
-                          const prodAlbum = albums.find((a) => a.id === NATAL_ALBUM_ID || a.subjectType === 'produto');
-                          if (prodAlbum) setSelectedAlbumId(prodAlbum.id);
-                          setNatalFilter('produto');
-                        } else if (opt.id === 'mulher') {
-                          const womanAlbum =
-                            albums.find((a) => a.id === 'album-natal-mulher' || (a.subjectType === 'mulher' && a.scenes.length > 0)) ??
-                            albums.find((a) => a.id === NATAL_ALBUM_ID);
-                          if (womanAlbum) setSelectedAlbumId(womanAlbum.id);
-                          setNatalFilter('mulher');
-                        } else if (opt.id === 'homem') {
-                          const manAlbum =
-                            albums.find((a) => a.id === 'album-natal-homem' || (a.subjectType === 'homem' && a.scenes.length > 0)) ??
-                            albums.find((a) => a.id === NATAL_ALBUM_ID);
-                          if (manAlbum) setSelectedAlbumId(manAlbum.id);
-                          setNatalFilter('homem');
-                        } else if (opt.id === 'bebe') {
-                          const babyAlbum =
-                            albums.find((a) => a.id === 'album-natal-bebe' || (a.subjectType === 'bebe' && a.scenes.length > 0)) ??
-                            albums.find((a) => a.id === NATAL_ALBUM_ID);
-                          if (babyAlbum) setSelectedAlbumId(babyAlbum.id);
-                          setNatalFilter('bebe');
-                        } else {
-                          const famAlbum =
-                            albums.find((a) => a.subjectType === 'familia' && a.scenes.length > 0) ??
-                            albums.find((a) => a.id === NATAL_ALBUM_ID);
-                          if (famAlbum) setSelectedAlbumId(famAlbum.id);
-                          setNatalFilter('familia');
-                        }
+                        setSelectedAlbumId(targetAlbum.id);
+                        if (opt.id !== 'pet') setNatalFilter(opt.id);
                         if (!uploadedBase64) guideTo('upload', true);
                       }}
                     >
