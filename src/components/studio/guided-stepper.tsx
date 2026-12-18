@@ -143,3 +143,12 @@ export function emitGuidedAlbumSelection(detail: GuidedAlbumSelectionDetail): vo
     // ignore event dispatch errors
   }
 }
+
+/** Gallery requests the same album selection used by the main upload form. */
+export const GUIDED_ALBUM_REQUEST_EVENT = 'clauthor:guided-album-request';
+export function requestGuidedAlbum(albumId: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const detail = { albumId, accepted: false };
+  window.dispatchEvent(new CustomEvent(GUIDED_ALBUM_REQUEST_EVENT, { detail }));
+  return detail.accepted;
+}
