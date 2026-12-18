@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Film, Lock, ShieldCheck, Sparkles, Zap } from "lucide-react";
-import { CURRENCY_GUIDE, GLOBAL_PLANS, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
+import { Check, Film, Lock, Zap } from "lucide-react";
+import { CURRENCY_GUIDE } from "@/lib/billing/pricing-catalog";
+import { getPublicPlanPresentation } from "@/lib/billing/public-pricing-display";
 import { getPublicPricingCatalog } from "@/lib/billing/plans-store.functions";
-import type { DynamicPlanSpec } from "@/lib/billing/plans-store.server";
+import type { DynamicPaymentConfig, DynamicPlanSpec } from "@/lib/billing/plans-store.server";
 import { useI18n } from "@/lib/i18n/provider";
 import { useRouter } from "@/lib/next-compat/navigation";
 import { saveSitePlanSelection, type SelectedPlanDraft } from "@/lib/onboarding/unified-session";
@@ -14,59 +15,45 @@ const LazyQuickAccountModal = lazy(() =>
   })),
 );
 
-const FALLBACK_PLANS: DynamicPlanSpec[] = GLOBAL_PLANS.map((plan, idx) => ({
-  ...plan,
-  billingType: "subscription",
-  status: "active",
-  badge: plan.highlighted ? "Mais escolhido" : undefined,
-  isBuiltIn: true,
-  sortOrder: (idx + 1) * 10,
-}));
-
-type PlanCopy = {
-  name: string;
-  desc: string;
-  tokens: string;
-  videoCredits?: string;
-  features: string[];
-};
-
 export function Pricing() {
-  const { locale, t, raw } = useI18n();
+  const { locale, t } = useI18n();
   const router = useRouter();
   const fetchPublicCatalog = useServerFn(getPublicPricingCatalog);
-  const [livePlans, setLivePlans] = useState<DynamicPlanSpec[]>(FALLBACK_PLANS);
-  const [billing, setBilling] = useState<"monthly" | "annual">("annual");
+  const [livePlans, setLivePlans] = useState<DynamicPlanSpec[]>([]);
+  const [paymentConfig, setPaymentConfig] = useState<DynamicPaymentConfig | null>(null);
+  const [catalogStatus, setCatalogStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [retry, setRetry] = useState(0);
+  const [billing, setBilling] = useState<"monthly" | "annual">("monthly");
   const [quickPlan, setQuickPlan] = useState<SelectedPlanDraft | null>(null);
-  const copy = raw<Record<string, PlanCopy>>("pricing.plans");
   const guide = CURRENCY_GUIDE[locale === "en" ? "en" : locale === "es" ? "es" : "pt-BR"];
 
   useEffect(() => {
     let mounted = true;
     void fetchPublicCatalog()
       .then((res) => {
-        if (mounted && res.ok && res.plans.length > 0) {
+        if (mounted && res.ok) {
           setLivePlans(res.plans);
+          setPaymentConfig(res.paymentConfig);
+          setCatalogStatus("ready");
         }
       })
       .catch(() => {
-        // Fallback to built-in plans offline
+        if (mounted) setCatalogStatus("error");
       });
     return () => {
       mounted = false;
     };
-  }, [fetchPublicCatalog]);
+  }, [fetchPublicCatalog, retry]);
 
   const handleSelectPlan = async (plan: DynamicPlanSpec, displayName: string) => {
-    if (plan.status === "coming_soon") return;
+    if (!getPublicPlanPresentation(plan, billing, paymentConfig).selectable) return;
     if (plan.ctaUrl && /^https?:\/\//i.test(plan.ctaUrl)) {
       window.open(plan.ctaUrl, "_blank", "noopener,noreferrer");
       return;
     }
-    const safePlanId: GlobalPlanId =
-      plan.id === "essential" || plan.id === "scale" || plan.id === "enterprise"
-        ? plan.id
-        : "enterprise";
+    if (plan.id !== "essential" && plan.id !== "scale" && plan.id !== "enterprise") return;
+    if (plan.billingType !== "subscription" || plan.customPriceLabel?.trim() || !paymentConfig?.subscriptionEnabled || paymentConfig.officialGateway !== "mercado_pago") return;
+    const safePlanId = plan.id;
     const selection: SelectedPlanDraft = { planId: safePlanId, billing, planName: displayName };
     saveSitePlanSelection(selection);
     try {
@@ -87,122 +74,98 @@ export function Pricing() {
   const isAnnual = billing === "annual";
   const monthlyLabel = locale === "en" ? "Monthly" : locale === "es" ? "Mensual" : "Mensal";
   const annualLabel = locale === "en" ? "Annual" : locale === "es" ? "Anual" : "Anual";
-  const saveBadge = locale === "en" ? "Save 20%" : locale === "es" ? "Ahorra 20%" : "Economize 20%";
-  const billedYearlyNote =
-    locale === "en"
-      ? "Billed annually · 20% off"
-      : locale === "es"
-        ? "Facturación anual · 20% de ahorro"
-        : "Cobrança anual · 20% de desconto";
-  const trustItems =
-    locale === "en"
-      ? ["No lock-in contract", "1-click cancellation", "PCI-DSS encrypted Stripe checkout"]
-      : locale === "es"
-        ? ["Sin permanencia", "Cancelación en 1 clic", "Pago protegido Stripe PCI-DSS"]
-        : ["Sem fidelidade", "Cancelamento em 1 clique", "Checkout protegido Stripe PCI-DSS"];
+  const words = locale === "en"
+    ? { title: "Choose your plan", sub: "See the photos and video credits included before you subscribe.", cycle: "Billing cycle", annual: "Total billed every 12 months", monthly: "Billed monthly", upTo: "Up to", photos: "album photos", credits: "video credits", or: "or", animated: "animated videos", influencer: "AI influencer videos", details: "Plan details", loading: "Loading current plans…", error: "We couldn't load the current plans.", retry: "Try again", empty: "No plans available at the moment.", soon: "Coming soon", unavailable: "Currently unavailable", payment: "Payments via Mercado Pago", single: "/one-time" }
+    : locale === "es"
+      ? { title: "Elige tu plan", sub: "Consulta las fotos y créditos de video incluidos antes de suscribirte.", cycle: "Ciclo de cobro", annual: "Total cobrado cada 12 meses", monthly: "Cobro mensual", upTo: "Hasta", photos: "fotos de álbum", credits: "créditos de video", or: "o", animated: "videos animados", influencer: "videos de Influencer IA", details: "Detalles del plan", loading: "Cargando planes actuales…", error: "No pudimos cargar los planes actuales.", retry: "Reintentar", empty: "No hay planes disponibles ahora.", soon: "Próximamente", unavailable: "No disponible", payment: "Pagos vía Mercado Pago", single: "/único" }
+      : { title: "Escolha seu plano", sub: "Veja quantas fotos e créditos de vídeo estão incluídos antes de assinar.", cycle: "Ciclo de cobrança", annual: "Total cobrado a cada 12 meses", monthly: "Cobrança mensal", upTo: "Até", photos: "fotos de álbum", credits: "créditos de vídeo", or: "ou", animated: "vídeos animados", influencer: "vídeos de Influencer IA", details: "Detalhes do plano", loading: "Carregando os planos atuais…", error: "Não conseguimos carregar os planos atuais.", retry: "Tentar novamente", empty: "Nenhum plano disponível no momento.", soon: "Em breve", unavailable: "Indisponível no momento", payment: "Pagamento via Mercado Pago", single: "/único" };
+  const formatMoney = (price: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }).format(price);
 
   return (
     <section className="section public-dark-section" id="planos">
       <div className="section-inner">
         <p className="section-eyebrow">{t("pricing.eyebrow")}</p>
-        <h2 className="section-title">{t("pricing.title")}</h2>
-        <p className="section-sub">{t("pricing.sub")}</p>
+        <h2 className="section-title">{words.title}</h2>
+        <p className="section-sub">{words.sub}</p>
 
         {/* Segmented Billing Cycle Toggle */}
         <div className="pricing-toggle-wrap">
-          <div className="pricing-toggle" role="tablist" aria-label="Ciclo de cobrança">
+          <div className="pricing-toggle" role="group" aria-label={words.cycle}>
             <button
               type="button"
-              role="tab"
-              aria-selected={!isAnnual}
-              className={`pricing-toggle-btn ${!isAnnual ? "is-active" : ""}`}
+              aria-pressed={!isAnnual}
+              className={`pricing-toggle-btn min-h-11 ${!isAnnual ? "is-active" : ""}`}
               onClick={() => setBilling("monthly")}
             >
               {monthlyLabel}
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={isAnnual}
+              aria-pressed={isAnnual}
               className={`pricing-toggle-btn ${isAnnual ? "is-active" : ""}`}
               onClick={() => setBilling("annual")}
             >
               <span>{annualLabel}</span>
-              <span className="pricing-save-pill">{saveBadge}</span>
             </button>
           </div>
         </div>
 
+        {catalogStatus === "loading" && <p role="status" className="py-8 text-center text-white/80">{words.loading}</p>}
+        {catalogStatus === "error" && <div role="alert" className="py-8 text-center text-white/80"><p>{words.error}</p><button type="button" className="mt-3 min-h-11 rounded-full border border-white/30 px-5 font-semibold text-white" onClick={() => { setCatalogStatus("loading"); setRetry((n) => n + 1); }}>{words.retry}</button></div>}
+        {catalogStatus === "ready" && livePlans.length === 0 && <p role="status" className="py-8 text-center text-white/80">{words.empty}</p>}
         <div className="pricing-grid">
           {livePlans.map((plan) => {
-            const planCopy = locale !== "pt-BR" ? copy[plan.id] : undefined;
-            const displayName = planCopy?.name || plan.name;
-            const displayDesc = planCopy?.desc || plan.tagline;
-            const displayFeatures =
-              planCopy?.features && plan.isBuiltIn ? planCopy.features : plan.features;
-            const activePrice = isAnnual ? plan.annualPriceBrl : plan.monthlyPriceBrl;
-            const hasCustomPrice = Boolean(plan.customPriceLabel?.trim());
+            const displayName = plan.name;
+            const { features: displayFeatures, annual, activePrice, annualTotal, hasCustomPrice, selectable, photos, animated, influencer } = getPublicPlanPresentation(plan, billing, paymentConfig);
             const comingSoon = plan.status === "coming_soon";
             return (
               <div key={plan.id} className={`plan-card ${plan.highlighted ? "featured" : ""}`}>
                 {(plan.highlighted || plan.badge || comingSoon) && (
                   <span className="plan-badge">
-                    {comingSoon ? "Em breve" : plan.badge || t("pricing.badge")}
+                    {comingSoon ? words.soon : plan.badge === "Mais escolhido" || !plan.badge ? (locale === "en" ? "Recommended" : locale === "es" ? "Recomendado" : "Recomendado") : plan.badge}
                   </span>
                 )}
                 <h3>{displayName}</h3>
-                <p className="desc">{displayDesc}</p>
+                <p className="desc">{plan.tagline}</p>
                 <div className="plan-price">
                   {hasCustomPrice ? (
                     <strong>{plan.customPriceLabel}</strong>
                   ) : (
                     <>
                       <small>R$</small>
-                      <strong>{activePrice}</strong>
+                      <strong>{new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(activePrice)}</strong>
                       <small>
-                        {plan.billingType === "one_time" ? "/único" : t("pricing.perMonth")}
+                        {plan.billingType === "one_time" ? words.single : plan.billingType === "subscription" ? t("pricing.perMonth") : ""}
                       </small>
-                      {isAnnual && plan.monthlyPriceBrl > plan.annualPriceBrl && (
-                        <span className="plan-strike">R$ {plan.monthlyPriceBrl}</span>
+                      {annual && plan.monthlyPriceBrl > plan.annualPriceBrl && (
+                        <span className="plan-strike">{formatMoney(plan.monthlyPriceBrl)}</span>
                       )}
                     </>
                   )}
                 </div>
-                {isAnnual && !hasCustomPrice && plan.billingType === "subscription" && (
-                  <p className="plan-annual-hint">{billedYearlyNote}</p>
+                {!hasCustomPrice && plan.billingType === "subscription" && (
+                  <p className="plan-annual-hint">{annual ? `${words.annual}: ${formatMoney(annualTotal ?? activePrice)}` : words.monthly}</p>
                 )}
-                <p className="plan-tokens">
-                  <Zap
-                    size={12}
-                    style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }}
-                  />
-                  {planCopy?.tokens ??
-                    `${plan.approxPhotos} fotos (${(plan.tokensLimit / 1_000_000).toFixed(1)}M tokens)`}
-                  {plan.creditsIncluded > 0 ? (
-                    <>
-                      <br />
-                      <Film
-                        size={12}
-                        style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }}
-                      />
-                      {planCopy?.videoCredits ?? `${plan.creditsIncluded} créditos de vídeo`}
-                    </>
-                  ) : null}
-                </p>
-                <ul>
-                  {displayFeatures.map((f) => (
-                    <li key={f}>
-                      <Check size={14} /> {f}
-                    </li>
-                  ))}
-                </ul>
+                <div className="space-y-2 border-y border-white/10 py-4 text-sm text-white">
+                  <p className="flex items-center gap-2"><Zap size={16} aria-hidden="true" className="shrink-0" /> {words.upTo} <strong>{photos} {words.photos}</strong></p>
+                  {plan.creditsIncluded > 0 && <>
+                    <p className="flex items-center gap-2"><Film size={16} aria-hidden="true" className="shrink-0" /> <strong>{plan.creditsIncluded} {words.credits}</strong></p>
+                    <p className="text-xs leading-relaxed text-white/70">{words.upTo} {animated} {words.animated} {words.or} {influencer} {words.influencer}.</p>
+                  </>}
+                </div>
+                {displayFeatures.length > 0 && <details className="py-3">
+                  <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-white focus-visible:outline-white">{words.details}</summary>
+                  <ul>
+                    {displayFeatures.map((f) => <li key={f}><Check size={14} /> {f}</li>)}
+                  </ul>
+                </details>}
                 <button
                   type="button"
                   className="plan-cta"
-                  disabled={comingSoon}
+                  disabled={!selectable}
                   onClick={() => void handleSelectPlan(plan, displayName)}
                 >
-                  {comingSoon ? "Em breve" : plan.ctaLabel || t("pricing.cta")}
+                  {comingSoon ? words.soon : !selectable ? words.unavailable : plan.ctaLabel || t("pricing.cta")}
                 </button>
               </div>
             );
@@ -229,7 +192,7 @@ export function Pricing() {
         )}
 
         {/* Localized Tokens vs Video Credits clarity box */}
-        <div
+        <details
           style={{
             marginTop: 28,
             borderRadius: 20,
@@ -238,25 +201,11 @@ export function Pricing() {
             padding: "22px 24px",
           }}
         >
-          <p
-            style={{
-              fontSize: 10,
-              fontWeight: 700,
-              letterSpacing: "0.18em",
-              textTransform: "uppercase",
-              opacity: 0.65,
-              margin: 0,
-            }}
-          >
-            {guide.eyebrow}
-          </p>
-          <h3 style={{ fontSize: 17, fontWeight: 600, margin: "6px 0 14px", color: "#fff" }}>
-            {guide.title}
-          </h3>
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-white">{guide.title}</summary>
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
               gap: 14,
             }}
           >
@@ -313,23 +262,11 @@ export function Pricing() {
               </span>
             </div>
           </div>
-          <p style={{ fontSize: 12, opacity: 0.72, margin: "12px 0 0" }}>{guide.topUpNote}</p>
-        </div>
+        </details>
 
-        <div className="pricing-trust-strip" aria-label="Garantias de pagamento">
-          <span>
-            <ShieldCheck size={14} /> {trustItems[0]}
-          </span>
-          <span>
-            <Sparkles size={14} /> {trustItems[1]}
-          </span>
-          <span>
-            <Lock size={14} /> {trustItems[2]}
-          </span>
-        </div>
-        <p className="pricing-note">
-          <Sparkles size={13} /> {t("pricing.note")}
-        </p>
+        {paymentConfig?.officialGateway === "mercado_pago" && <div className="pricing-trust-strip">
+          <span><Lock size={14} aria-hidden="true" /> {words.payment}</span>
+        </div>}
       </div>
     </section>
   );
