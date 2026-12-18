@@ -204,6 +204,8 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
         isVariation: z.boolean().optional(),
         requestId: z.string().max(80).optional(),
         consentForPlatformLibrary: z.boolean().optional(),
+        editInstruction: z.string().trim().min(3).max(600).optional(),
+        sourceAssetId: z.string().max(80).optional(),
         post: z.object({
           index: z.number().int().min(1).max(15),
           id: z.string().min(1).max(80),
