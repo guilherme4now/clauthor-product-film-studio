@@ -65,7 +65,7 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
     const admin = createServiceClient();
 
-    const [access, profileRes, logsRes] = await Promise.all([
+    const [access, profileRes, logsRes, operationsRes] = await Promise.all([
       resolveServerWorkspaceAccess(userId, claimsEmail).catch(() => null),
       admin
         .from('company_profiles')
@@ -79,6 +79,7 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
         .in('event_type', [...CREDIT_HISTORY_EVENTS])
         .order('created_at', { ascending: false })
         .limit(50),
+      admin.from('billing_credit_operations').select('event,detail,tokens_delta,created_at').eq('profile_id',userId).gt('tokens_delta',0).order('created_at',{ascending:false}).limit(50),
     ]);
 
     const isAdmin = Boolean(access?.isAdmin);
@@ -144,6 +145,18 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
       };
     });
 
+    // Durable transaction journal is the canonical fallback when a secondary audit log was not written.
+    if (operationsRes.error) throw new Error('Não foi possível sincronizar o extrato de créditos.');
+    const references = new Set(rows.map(row => {
+      const meta = row.metadata as Record<string,unknown> | null;
+      return typeof meta?.referenceId === 'string' ? meta.referenceId : '';
+    }));
+    for (const op of operationsRes.data ?? []) {
+      if (references.has(op.detail)) continue;
+      const photos = Math.floor(Number(op.tokens_delta)/TOKENS_PER_ALBUM_PHOTO);
+      history.push({id:op.event+':'+op.detail,kind:'purchase',label:op.event==='admin_token_grant'?'Crédito administrativo confirmado':'Recarga confirmada',deltaPhotos:photos,createdAt:op.created_at});
+    }
+    history.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
     const totalAddedPhotos = Math.floor(tokensLimit / TOKENS_PER_ALBUM_PHOTO);
     const totalUsedPhotos = Math.floor(tokensUsed / TOKENS_PER_ALBUM_PHOTO);
 
