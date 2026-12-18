@@ -7,6 +7,9 @@ describe('universal chat actions', () => {
     expect(detectUniversalIntent('Edite o logo no meu site')).toEqual({ kind: 'other' });
   });
   it('routes domain and INPI separately and asks when missing target', () => {
+    expect(detectUniversalIntent('Logo')).toEqual({ kind: 'logo' });
+    expect(detectUniversalIntent('Domínio')).toEqual({ kind: 'domain' });
+    expect(detectUniversalIntent('INPI')).toEqual({ kind: 'inpi' });
     expect(detectUniversalIntent('Verifique se o domínio minhaempresa.com.br está disponível')).toEqual({ kind: 'domain', target: 'minhaempresa.com.br' });
     expect(detectUniversalIntent('Consultar INPI da marca Aurora')).toEqual({ kind: 'inpi', target: 'Aurora' });
     expect(detectUniversalIntent('Consultar INPI')).toEqual({ kind: 'inpi', target: undefined });
