@@ -158,6 +158,8 @@ export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [catalogRetry, setCatalogRetry] = useState(0);
   const runPhotoValidation = useServerFn(validateStudioPhoto);
   // Deep links wait for the published catalog instead of showing unrelated built-in albums.
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
@@ -305,19 +307,19 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
   useEffect(() => {
     let active = true;
-    void fetchPublished({ data: { surface: 'estudio' } })
+    setCatalogStatus('loading');
+    void fetchPublished({ data: { surface: 'estudio', albumSlug } })
       .then((res) => {
         if (active && res.ok) {
           setPublishedAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
+          setCatalogStatus('ready');
         }
       })
-      .catch(() => {
-        // Keep built-in fallback options if server call fails offline
-      });
+      .catch(() => { if (active) setCatalogStatus('error'); });
     return () => {
       active = false;
     };
-  }, [fetchPublished, scope, albumSlug]);
+  }, [fetchPublished, scope, albumSlug, catalogRetry]);
 
   const expressOptions = useMemo<ExpressOption[]>(() => {
     const localizedDefaults = DEFAULT_EXPRESS_OPTIONS.map((opt) => {
@@ -793,7 +795,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
           {expressOptions.length === 0 && (
             <div className="rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-5 text-sm text-[#52525B]">
-              {albumSlug ? 'Este álbum está indisponível ou ainda carregando. Confira os álbuns publicados no estúdio.' : 'Nenhum álbum publicado nesta coleção no momento.'}
+              <p role="status">{catalogStatus === 'loading' ? 'Carregando os cenários do álbum…' : catalogStatus === 'error' ? 'Não foi possível carregar o álbum agora.' : 'Nenhum álbum publicado nesta coleção no momento.'}</p>
+              {catalogStatus === 'error' && <button type="button" onClick={() => setCatalogRetry(n => n + 1)} className="mt-3 rounded-full border border-[#D6D3CB] px-4 py-2 font-medium">Tentar novamente</button>}
             </div>
           )}
           {albumSlug ? (

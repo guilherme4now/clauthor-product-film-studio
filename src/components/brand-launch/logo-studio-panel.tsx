@@ -1,3 +1,4 @@
+import { customerImageMessage } from '@/lib/ai/customer-image-message';
 import { useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -174,9 +175,9 @@ export function LogoStudioPanel({
       });
       onIdentityUpdated(res.visualIdentity);
       if (res.entitlement) onEntitlementUpdated?.(res.entitlement);
-      setNotice(`${res.proposals.length} propostas originais criadas com Nano Banana.`);
+      setNotice(`${res.proposals.length} propostas originais criadas.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao gerar propostas no Nano Banana.');
+      setError(e instanceof Error ? customerImageMessage(e.message) : 'Erro ao gerar propostas.');
     } finally {
       inFlightRef.current = false;
       setBusyMode(null);
@@ -214,7 +215,7 @@ export function LogoStudioPanel({
       setInstruction('');
       setNotice(`Versão v${res.proposal.versionNumber} criada preservando a identidade da ${brandDna.name}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao refinar logotipo.');
+      setError(e instanceof Error ? customerImageMessage(e.message) : 'Erro ao refinar logotipo.');
     } finally {
       inFlightRef.current = false;
       setBusyMode(null);
@@ -271,7 +272,7 @@ export function LogoStudioPanel({
       onIdentityUpdated(res.visualIdentity);
       setNotice('Versão selecionada como logotipo principal da marca.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao selecionar versão.');
+      setError(e instanceof Error ? customerImageMessage(e.message) : 'Erro ao selecionar versão.');
     } finally {
       setBusyMode(null);
     }
@@ -296,7 +297,7 @@ export function LogoStudioPanel({
       onBrandSystemPropagated?.(res);
       setNotice('Identidade, mockups e website atualizados automaticamente com as novas cores e fontes!');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao propagar sistema de marca.');
+      setError(e instanceof Error ? customerImageMessage(e.message) : 'Erro ao propagar sistema de marca.');
     } finally {
       setBusyMode(null);
     }
@@ -314,7 +315,7 @@ export function LogoStudioPanel({
           </span>
           <div>
             <strong className="block text-[13.5px] font-semibold tracking-[-0.015em]">
-              Estúdio de Logotipos · Nano Banana IA
+              Estúdio de Logotipos
             </strong>
             <span className="text-[11px] text-white/50">
               3 propostas autorais, refinamento iterativo por texto, referência visual e versões salvas
@@ -542,7 +543,7 @@ export function LogoStudioPanel({
               className="h-10 w-10 rounded-lg object-cover"
             />
             <span className="flex-1 text-[11px] text-white/70">
-              Imagem de referência anexada — o Nano Banana usará esta estética preservando a identidade da {brandDna.name}.
+              Imagem de referência anexada — a geração usará esta estética preservando a identidade da {brandDna.name}.
             </span>
             <button
               type="button"

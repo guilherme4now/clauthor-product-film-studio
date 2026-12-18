@@ -92,6 +92,8 @@ const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES
 
 export function StudioGallery({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [catalogRetry, setCatalogRetry] = useState(0);
   const [albums, setAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
@@ -203,19 +205,19 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
 
   useEffect(() => {
     let active = true;
-    void fetchPublished({ data: { surface: 'estudio' } })
+    setCatalogStatus('loading');
+    void fetchPublished({ data: { surface: 'estudio', albumSlug } })
       .then((res) => {
         if (active && res.ok) {
           setAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
+          setCatalogStatus('ready');
         }
       })
-      .catch(() => {
-        // Keep built-in fallback albums if server call fails offline
-      });
+      .catch(() => { if (active) setCatalogStatus('error'); });
     return () => {
       active = false;
     };
-  }, [fetchPublished, scope, albumSlug]);
+  }, [fetchPublished, scope, albumSlug, catalogRetry]);
 
   const scenesByAlbumId = useMemo(
     () => (albums === DEFAULT_ESTUDIO_ALBUMS ? DEFAULT_SCENES_BY_ALBUM : buildScenesByAlbum(albums)),
@@ -620,8 +622,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
           </>
         ) : (
           <div className="mt-10 rounded-2xl border border-dashed border-[#D6D3CB] bg-[#FAF9F6] p-10 text-center">
-            <p className="text-sm font-medium text-[#111111]">Ainda não temos referências neste álbum.</p>
-            <p className="mt-1.5 text-xs text-[#52525B]">Novas referências podem ser publicadas pelo painel Admin.</p>
+            <p role="status" className="text-sm font-medium text-[#111111]">{catalogStatus === 'loading' ? 'Carregando as imagens do álbum…' : catalogStatus === 'error' ? 'Não foi possível carregar as imagens agora.' : 'Ainda não temos referências neste álbum.'}</p>
+            {catalogStatus === 'error' && <button type="button" onClick={() => setCatalogRetry(n => n + 1)} className="mt-3 rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Tentar novamente</button>}
             {(albumSlug || scope === 'general') && <a href="/estudio?colecao=todos#galeria" className="mt-4 inline-block rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Ver todos os álbuns publicados</a>}
           </div>
         )}

@@ -991,7 +991,7 @@ export const generateLogoProposalsFn = createServerFn({ method: 'POST' })
         );
         throw new Error(
           errors[0] ||
-            'Nano Banana não conseguiu gerar as propostas agora. Verifique a chave Google AI Studio em Admin → APIs.',
+            'Não foi possível gerar as propostas agora. Tente novamente em instantes.',
         );
       }
 
@@ -1304,7 +1304,7 @@ export const generateBrandDigitalArtFn = createServerFn({ method: 'POST' })
       userId: context.userId,
     });
     if (!result.url) {
-      throw new Error(result.error || 'Não foi possível gerar a arte digital no Nano Banana.');
+      throw new Error(result.error || 'Não foi possível gerar a arte digital.');
     }
 
     await repo.audit(context.userId, 'brand.digital_art.generated', data.projectId, {

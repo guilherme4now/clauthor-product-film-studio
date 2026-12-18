@@ -109,7 +109,9 @@ export function invalidateBackupAICredentialsCache(): void {
 /** Resolves image provider cascade order based on configured Google AI Studio priority. */
 export function resolveImageProviderOrder(
   creds: Pick<BackupAICredentials, 'googleGeminiKey' | 'googleGeminiPriority'>,
+  strictGoogle = false,
 ): ImageProviderSlot[] {
+  if (strictGoogle) return creds.googleGeminiKey ? ['google_gemini_direct', 'lovable', 'openrouter'] : ['lovable', 'openrouter'];
   if (creds.googleGeminiKey && creds.googleGeminiPriority === 'primary') {
     return ['google_gemini_direct', 'lovable', 'openrouter', 'openai'];
   }
@@ -411,7 +413,7 @@ export async function generateImageWithFailover(input: {
   referenceImageDataUrls?: string[];
   referenceImageLabels?: string[];
   aspectRatio?: ImageAspectRatio;
-  /** When true and Google AI Studio key is configured in Admin, uses strictly Google AI Studio (no silent downgrade to OpenAI/OpenRouter). */
+  /** When true, restricts generation to Gemini image models, including the existing Lovable Gateway fallback; never silently switches to OpenAI. */
   strictGoogleNanoBanana?: boolean;
   /** When true (e.g., unpaid watermarked preview), prefers fast 1K image generation to reduce free-tier COGS while keeping paid photos at 2K Pro. */
   previewFastMode?: boolean;
@@ -826,13 +828,11 @@ async function generateImagePassOnce(input: {
   const refLabels = input.referenceImageLabels;
   const creds = await loadBackupAICredentials();
   const hasAnyBackup = Boolean(creds.googleGeminiKey || creds.openrouterKey || creds.openaiKey);
-  const strictGoogle = Boolean(input.strictGoogleNanoBanana && creds.googleGeminiKey);
+  const strictGoogle = Boolean(input.strictGoogleNanoBanana);
   // Keep Nano Banana strictly on Google Gemini image models (Direct -> Lovable Gateway -> OpenRouter),
   // so billing/quota/429 errors on Google AI Studio Direct automatically fail over to Lovable's Gemini models
   // instead of crashing all logo, mockup, and website hero generation.
-  const order: ImageProviderSlot[] = strictGoogle
-    ? ['google_gemini_direct', 'lovable', 'openrouter']
-    : resolveImageProviderOrder(creds);
+  const order: ImageProviderSlot[] = resolveImageProviderOrder(creds, strictGoogle);
   const state: ProviderAttemptState = {
     sawPaymentRequired: false,
     sawRateLimit: false,

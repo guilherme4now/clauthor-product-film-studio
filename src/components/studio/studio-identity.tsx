@@ -17,7 +17,7 @@ export function StudioIdentity({ albumSlug }: { albumSlug?: string } = {}) {
   useEffect(() => {
     if (!albumSlug) return;
     let active = true;
-    void fetchPublished({ data: { surface: 'estudio' } }).then(res => {
+    void fetchPublished({ data: { surface: 'estudio', albumSlug } }).then(res => {
       if (active && res.ok) setReferences(getAlbumPresentationScenes(selectPublicAlbumRoute(res.albums, albumSlug)));
     }).catch(() => { /* no unrelated fallback on album routes */ });
     return () => { active = false; };

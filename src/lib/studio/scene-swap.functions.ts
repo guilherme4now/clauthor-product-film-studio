@@ -522,6 +522,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           referenceImageDataUrls,
           referenceImageLabels,
           aspectRatio,
+          strictGoogleNanoBanana: true,
           previewFastMode: !hasCleanImageAccess,
         });
 

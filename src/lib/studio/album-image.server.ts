@@ -15,6 +15,7 @@ export async function createAlbumImage(req: AlbumImageRequest): Promise<AlbumIma
     prompt,
     referenceImageDataUrls: [req.productImage],
     aspectRatio,
+    strictGoogleNanoBanana: true,
   });
   if (!res.ok) return { ok: false, error: res.error };
   return { ok: true, image: res.imageDataUrl, appliedPrompt: prompt };
