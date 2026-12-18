@@ -1,12 +1,28 @@
+import { useEffect, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
+import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
+import { getAlbumPresentationScenes } from '@/lib/studio/album-presentation';
+import type { StudioAlbumScene } from '@/lib/studio/albums-catalog';
 import { ArrowRight, Check } from 'lucide-react';
 import { IconDirectorMark, IconIdentityMark } from '@/components/studio/studio-icons';
 import { IDENTITY_POINTS, AGENT_ROSTER } from '@/lib/studio-content';
 import { STUDIO_MARKETING_IMAGES } from '@/lib/studio/studio-surface';
 import { useI18n } from '@/lib/i18n/provider';
 
-export function StudioIdentity() {
+export function StudioIdentity({ albumSlug }: { albumSlug?: string } = {}) {
   const { locale } = useI18n();
-  const [primary, ...rest] = STUDIO_MARKETING_IMAGES;
+  const fetchPublished = useServerFn(getPublishedStudioAlbums);
+  const [references, setReferences] = useState<StudioAlbumScene[]>([]);
+  useEffect(() => {
+    if (!albumSlug) return;
+    let active = true;
+    void fetchPublished({ data: { surface: 'estudio' } }).then(res => {
+      if (active && res.ok) setReferences(getAlbumPresentationScenes(selectPublicAlbumRoute(res.albums, albumSlug)));
+    }).catch(() => { /* no unrelated fallback on album routes */ });
+    return () => { active = false; };
+  }, [albumSlug, fetchPublished]);
+  const [primary, ...rest] = albumSlug ? references : STUDIO_MARKETING_IMAGES;
 
   const copy =
     locale === 'en'
@@ -29,6 +45,8 @@ export function StudioIdentity() {
             titleMuted: 'Sua identidade permanece intacta.',
             desc: 'Cada entrega usa a fotografia original como referência obrigatória de forma, cor, rótulo, rosto ou pelagem — com luz natural de estúdio e zero aspecto artificial.',
           };
+
+  if (!primary) return null;
 
   return (
     <section className="relative border-t border-white/[0.06] px-5 py-20 sm:px-8 lg:py-24">

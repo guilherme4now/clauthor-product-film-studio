@@ -1,3 +1,4 @@
+import { getAlbumPresentationScenes } from '@/lib/studio/album-presentation';
 import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { StudioTour } from './studio-tour';
 import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
@@ -155,7 +156,6 @@ function uploadHintForSubject(subjectType: AlbumSubjectType): string {
 export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 
 export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
-  const ribbon = scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
   const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const runPhotoValidation = useServerFn(validateStudioPhoto);
@@ -387,6 +387,14 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   }, [publishedAlbums, locale, scope, albumSlug]);
 
   const activeOption = expressOptions.find((o) => o.id === selectedId || o.albumId === selectedId) ?? (albumSlug && expressOptions.length === 1 ? expressOptions[0] : null);
+  // On an explicit album route (or after an album is selected), feature the same
+  // published references as its gallery. Never fall back to generic products.
+  const displayAlbums = activeOption
+    ? publishedAlbums.filter(album => album.id === activeOption.albumId)
+    : publishedAlbums;
+  const ribbon = albumSlug || activeOption
+    ? getAlbumPresentationScenes(displayAlbums).slice(0, 24).map(scene => ({ src: scene.src, label: scene.title }))
+    : scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
 
   const handleSelectOption = (opt: ExpressOption) => {
     const keepPhoto =
@@ -686,7 +694,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       </div>
 
       {/* Continuous Scroll-Scrubbed 2K Museum Editorial Ribbon */}
-      <div className="mt-10">
+      {ribbon.length > 0 && <div className="mt-10">
         <ClayScrollTrack direction="left" distance={190} className="flex w-max gap-4 px-5">
           {[...ribbon, ...ribbon].map((item, idx) => (
             <div
@@ -709,7 +717,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
             </div>
           ))}
         </ClayScrollTrack>
-      </div>
+      </div>}
 
       <div id="criar" className="relative mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
         {/* Notion-style warm paper callout strip so the white Studio Dock remains the primary focal surface */}

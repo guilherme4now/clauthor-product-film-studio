@@ -32,7 +32,7 @@ export function EstudioPage({ albumSlug }: { albumSlug?: string } = {}) {
       <StudioGallery key={albumSlug ?? scope} scope={scope} albumSlug={albumSlug} />
       <div className="rounded-t-[36px] bg-[#07070A] text-[#F5F5F7]">
         <ClayReveal y={32}>
-          <StudioIdentity />
+          <StudioIdentity key={albumSlug ?? scope} albumSlug={albumSlug} />
         </ClayReveal>
         <ClayReveal y={32}>
           <StudioHowItWorks />
