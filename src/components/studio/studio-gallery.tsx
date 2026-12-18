@@ -89,10 +89,10 @@ function buildAllScenes(
 const DEFAULT_SCENES_BY_ALBUM = buildScenesByAlbum(DEFAULT_ESTUDIO_ALBUMS);
 const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES_BY_ALBUM);
 
-export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScope }) {
+export function StudioGallery({ scope = 'general', campaignAlbum }: { scope?: StudioSurfaceScope; campaignAlbum?: StudioAlbum }) {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
-  const [albums, setAlbums] = useState<StudioAlbum[]>(() => scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
-  const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
+  const [albums, setAlbums] = useState<StudioAlbum[]>(() => campaignAlbum ? [campaignAlbum] : scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string>(campaignAlbum?.id ?? 'all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
   const [, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
   const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
@@ -122,7 +122,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
 
   // Sync gallery filter automatically when user picks a category/album in Etapa 1 (StudioHero)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || campaignAlbum) return;
     const onAlbumSelected = (event: Event) => {
       const detail = (event as CustomEvent<GuidedAlbumSelectionDetail>).detail;
       if (!detail) return;
@@ -139,7 +139,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     };
     window.addEventListener(GUIDED_ALBUM_SELECT_EVENT, onAlbumSelected);
     return () => window.removeEventListener(GUIDED_ALBUM_SELECT_EVENT, onAlbumSelected);
-  }, [albums]);
+  }, [albums, campaignAlbum]);
 
   const togglePick = (item: DisplayScene) => {
     setAutoSelectNotice(null);
@@ -180,27 +180,13 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     } else if (pickedIds.length > 0) {
       clearSharedAlbumSelection();
     }
-    const targetUrl = `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}${scope === 'christmas' ? '&colecao=natal' : ''}`;
-    try {
-      const { supabase } = await import('@/lib/supabase');
-      const { data } = await supabase.auth.getSession();
-      if (data.session?.user) {
-        window.location.assign(targetUrl);
-        return;
-      }
-    } catch {
-      // fall through to auth modal
-    }
-    setAuthModalAlbumLabel(
-      label ||
-        (pickedIds.length > 0
-          ? `${pickedIds.length} ${pickedIds.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} · Álbum de Estúdio`
-          : 'Estúdio de Álbuns'),
-    );
-    setAuthModalTargetUrl(targetUrl);
+    if (!resolvedAlbumId || !albums.some(album => album.id === resolvedAlbumId)) return;
+    window.dispatchEvent(new CustomEvent('clauthor:gallery-continue', {detail: {albumId: resolvedAlbumId}}));
+    document.getElementById('criar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   useEffect(() => {
+    if (campaignAlbum) { setAlbums([campaignAlbum]); return; }
     let active = true;
     void fetchPublished({ data: { surface: 'estudio' } })
       .then((res) => {
@@ -214,7 +200,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     return () => {
       active = false;
     };
-  }, [fetchPublished, scope]);
+  }, [fetchPublished, scope, campaignAlbum]);
 
   const scenesByAlbumId = useMemo(
     () => (albums === DEFAULT_ESTUDIO_ALBUMS ? DEFAULT_SCENES_BY_ALBUM : buildScenesByAlbum(albums)),

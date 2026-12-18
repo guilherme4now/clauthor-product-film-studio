@@ -16,6 +16,7 @@ import { Route as AgentesRouteImport } from './routes/agentes'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as ContextoRouteImport } from './routes/contexto'
 import { Route as CrmRouteImport } from './routes/crm'
+import { Route as AlbumCampanhaRouteImport } from './routes/album.$campanha'
 import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as IntegracoesRouteImport } from './routes/integracoes'
 import { Route as LoginRouteImport } from './routes/login'
@@ -84,6 +85,11 @@ const ContextoRoute = ContextoRouteImport.update({
 const CrmRoute = CrmRouteImport.update({
   id: '/crm',
   path: '/crm',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AlbumCampanhaRoute = AlbumCampanhaRouteImport.update({
+  id: '/album/$campanha',
+  path: '/album/$campanha',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EstudioRoute = EstudioRouteImport.update({
@@ -271,6 +277,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
   '/crm': typeof CrmRoute
+  '/album/$campanha': typeof AlbumCampanhaRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
@@ -313,6 +320,7 @@ export interface FileRoutesByTo {
   '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
   '/crm': typeof CrmRoute
+  '/album/$campanha': typeof AlbumCampanhaRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
@@ -357,6 +365,7 @@ export interface FileRoutesById {
   '/app': typeof AppRoute
   '/contexto': typeof ContextoRoute
   '/crm': typeof CrmRoute
+  '/album/$campanha': typeof AlbumCampanhaRoute
   '/estudio': typeof EstudioRoute
   '/integracoes': typeof IntegracoesRoute
   '/login': typeof LoginRoute
@@ -402,6 +411,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/contexto'
     | '/crm'
+    | '/album/$campanha'
     | '/estudio'
     | '/integracoes'
     | '/login'
@@ -444,6 +454,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/contexto'
     | '/crm'
+    | '/album/$campanha'
     | '/estudio'
     | '/integracoes'
     | '/login'
@@ -487,6 +498,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/contexto'
     | '/crm'
+    | '/album/$campanha'
     | '/estudio'
     | '/integracoes'
     | '/login'
@@ -531,6 +543,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRoute
   ContextoRoute: typeof ContextoRoute
   CrmRoute: typeof CrmRoute
+  AlbumCampanhaRoute: typeof AlbumCampanhaRoute
   EstudioRoute: typeof EstudioRoute
   IntegracoesRoute: typeof IntegracoesRoute
   LoginRoute: typeof LoginRoute
@@ -607,6 +620,13 @@ declare module '@tanstack/react-router' {
       path: '/crm'
       fullPath: '/crm'
       preLoaderRoute: typeof CrmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/album/$campanha': {
+      id: '/album/$campanha'
+      path: '/album/$campanha'
+      fullPath: '/album/$campanha'
+      preLoaderRoute: typeof AlbumCampanhaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/estudio': {
@@ -910,6 +930,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRoute,
   ContextoRoute: ContextoRoute,
   CrmRoute: CrmRoute,
+  AlbumCampanhaRoute: AlbumCampanhaRoute,
   EstudioRoute: EstudioRoute,
   IntegracoesRoute: IntegracoesRoute,
   LoginRoute: LoginRoute,

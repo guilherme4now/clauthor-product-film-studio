@@ -17,7 +17,7 @@ export const GUIDED_JOURNEY_STEPS: Array<{
   { id: 'images', label: 'Imagens', shortLabel: 'Imagens' },
   { id: 'photo', label: 'Sua foto', shortLabel: 'Foto' },
   { id: 'login', label: 'Login', shortLabel: 'Login' },
-  { id: 'payment', label: 'Pagamento', shortLabel: 'Pix' },
+  { id: 'payment', label: 'Liberar', shortLabel: 'Liberar' },
   { id: 'generation', label: 'Geração', shortLabel: 'Pronto' },
 ];
 
@@ -34,7 +34,6 @@ export function GuidedStepper({
   variant = 'light',
   compact = false,
 }: GuidedStepperProps) {
-  const currentIdx = GUIDED_JOURNEY_STEPS.findIndex((s) => s.id === currentStep);
   const completedSet = new Set(completedSteps);
   const isDark = variant === 'dark';
 
@@ -43,16 +42,16 @@ export function GuidedStepper({
       aria-label="Progresso da criação do álbum"
       className={`w-full overflow-x-auto ${compact ? 'py-1' : 'py-2'}`}
     >
-      <ol className="flex min-w-max items-center justify-between gap-1.5 sm:gap-2">
+      <ol className="grid grid-cols-3 items-center gap-1.5 sm:grid-cols-6 sm:gap-2">
         {GUIDED_JOURNEY_STEPS.map((step, idx) => {
           const isCurrent = step.id === currentStep;
-          const isDone = completedSet.has(step.id) || idx < currentIdx;
+          const isDone = completedSet.has(step.id);
 
           return (
-            <li key={step.id} className="flex items-center gap-1.5 sm:gap-2">
+            <li key={step.id} className="min-w-0 flex items-center gap-1.5 sm:gap-2">
               <div
                 aria-current={isCurrent ? 'step' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all sm:px-3 sm:py-1.5 sm:text-xs ${
+                className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold transition-all sm:px-3 sm:py-1.5 sm:text-xs ${
                   isCurrent
                     ? 'border-[#E5484D] bg-[#E5484D] text-white shadow-sm'
                     : isDone
@@ -85,7 +84,7 @@ export function GuidedStepper({
               {idx < GUIDED_JOURNEY_STEPS.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className={`text-[10px] font-semibold ${
+                  className={`hidden text-[10px] font-semibold ${
                     isDone
                       ? 'text-emerald-500'
                       : isDark
