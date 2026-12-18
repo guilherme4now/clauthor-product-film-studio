@@ -25,6 +25,7 @@ import {
   toggleSharedAlbumScene,
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
+import { balancePetReferences, petCompatibilityLabel } from '@/lib/studio/album-presentation';
 import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { scopeStudioAlbums, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
@@ -236,9 +237,9 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
     const base = selectedAlbumId === 'all' ? allScenes : (scenesByAlbumId.get(selectedAlbumId) ?? []);
     if (guidedSubjectFilter && selectedAlbumId === 'all') {
       const matched = base.filter((item) => item.subjectType === guidedSubjectFilter);
-      return matched;
+      return balancePetReferences(matched);
     }
-    return base;
+    return balancePetReferences(base);
   }, [allScenes, scenesByAlbumId, selectedAlbumId, guidedSubjectFilter]);
 
   const displayedItems = useMemo(
@@ -583,6 +584,9 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                       <span className="line-clamp-1 text-sm font-semibold text-white sm:text-[13px]">
                         {item.title}
                       </span>
+                      {item.subjectType === 'pet' && (
+                        <span className="text-[11px] font-medium leading-snug text-white/95">{petCompatibilityLabel(item)}</span>
+                      )}
                       <div
                         className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all sm:text-[13px] ${
                           isPicked
@@ -696,7 +700,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                   </DialogTitle>
                   <p className="mt-1 text-xs text-zinc-400">
                     {selected.albumTitle}
-                    {selected.subjectType === 'pet' ? ' · Prompt pronto para substituir por gato ou cachorro' : ''}
+                    {selected.subjectType === 'pet' ? ` · ${petCompatibilityLabel(selected)}` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getAlbumPresentationScenes } from '../lib/studio/album-presentation';
+import { balancePetReferences, getAlbumPresentationScenes, petCompatibilityLabel } from '../lib/studio/album-presentation';
 import type { StudioAlbum, StudioAlbumScene } from '../lib/studio/albums-catalog';
 
 const scene = (id: string, fields: Partial<StudioAlbumScene> = {}): StudioAlbumScene => ({
@@ -13,6 +13,17 @@ const album = (scenes: StudioAlbumScene[], fields: Partial<StudioAlbum> = {}): S
 });
 
 describe('album presentation', () => {
+  it('puts a known dog and cat first while keeping other uploaded references', () => {
+    const generic = scene('uploaded');
+    const dog = scene('dog', { referenceSpecies: 'dog', petSpecies: 'both' });
+    const cat = scene('cat', { referenceSpecies: 'cat', petSpecies: 'both' });
+    expect(balancePetReferences([generic, cat, dog])).toEqual([dog, cat, generic]);
+    expect(petCompatibilityLabel(dog)).toBe('Serve tanto para cachorro como para gato');
+    expect(petCompatibilityLabel(cat)).toBe('Serve tanto para cachorro como para gato');
+    expect(petCompatibilityLabel(scene('dog-only', { petSpecies: 'dog' }))).toBe('Serve para cachorro');
+    expect(petCompatibilityLabel(scene('cat-only', { petSpecies: 'cat' }))).toBe('Serve para gato');
+    expect(petCompatibilityLabel(scene('product', { subjectType: 'produto' }))).toBeNull();
+  });
   it('features uploaded gallery references and alternates existing cats with other pets', () => {
     const dog = scene('076 christmas pet', { storagePath: 'dog' });
     const cat = scene('cat', { referenceSpecies: 'cat' });

@@ -1,4 +1,4 @@
-import { getAlbumPresentationScenes } from '@/lib/studio/album-presentation';
+import { getAlbumPresentationScenes, petCompatibilityLabel } from '@/lib/studio/album-presentation';
 import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { StudioTour } from './studio-tour';
 import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
@@ -395,8 +395,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     ? publishedAlbums.filter(album => album.id === activeOption.albumId)
     : publishedAlbums;
   const ribbon = albumSlug || activeOption
-    ? getAlbumPresentationScenes(displayAlbums).slice(0, 24).map(scene => ({ src: scene.src, label: scene.title }))
-    : scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
+    ? getAlbumPresentationScenes(displayAlbums).slice(0, 24).map(scene => ({ src: scene.src, label: scene.title, compatibility: petCompatibilityLabel(scene, locale) }))
+    : (scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES).map(item => ({ ...item, compatibility: null }));
 
   const handleSelectOption = (opt: ExpressOption) => {
     const keepPhoto =
@@ -714,6 +714,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                   <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/90">
                     {item.label}
                   </span>
+                  {item.compatibility && <span className="mt-1 block text-[11px] font-medium leading-snug text-white">{item.compatibility}</span>}
                 </div>
               </div>
             </div>

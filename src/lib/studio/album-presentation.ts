@@ -1,10 +1,34 @@
 import type { StudioAlbum, StudioAlbumScene } from './albums-catalog';
 
-function isCatReference(scene: StudioAlbumScene): boolean {
-  if (scene.subjectType !== 'pet') return false;
-  if (scene.referenceSpecies) return scene.referenceSpecies === 'cat';
-  const label = [scene.id, scene.title, scene.alt, scene.src].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  return /\b(cat|cats|gato|gatos|gata|gatas|felino|felinos|kitten|kittens)\b/.test(label);
+export function getPetReferenceSpecies(scene: StudioAlbumScene): 'cat' | 'dog' | undefined {
+  if (scene.subjectType !== 'pet') return undefined;
+  if (scene.referenceSpecies) return scene.referenceSpecies;
+  const label = [scene.id, scene.title, scene.alt, scene.src].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/_/g, ' ');
+  if (/\b(cat|cats|gato|gatos|gata|gatas|felino|felinos|kitten|kittens)\b/.test(label)) return 'cat';
+  if (/\b(dog|dogs|cachorro|cachorros|cadela|cao|caes|puppy|puppies)\b/.test(label)) return 'dog';
+  return undefined;
+}
+
+export function petCompatibilityLabel(scene: Pick<StudioAlbumScene, 'subjectType' | 'petSpecies'>, locale = 'pt-BR'): string | null {
+  if (scene.subjectType !== 'pet') return null;
+  if (locale === 'en') return scene.petSpecies === 'dog' ? 'For dogs' : scene.petSpecies === 'cat' ? 'For cats' : 'Works for dogs and cats';
+  if (locale === 'es') return scene.petSpecies === 'dog' ? 'Para perros' : scene.petSpecies === 'cat' ? 'Para gatos' : 'Sirve para perros y gatos';
+  return scene.petSpecies === 'dog' ? 'Serve para cachorro' : scene.petSpecies === 'cat' ? 'Serve para gato' : 'Serve tanto para cachorro como para gato';
+}
+
+/** Metadata describes the pictured animal, not the supported uploaded pet. */
+export function balancePetReferences<T extends StudioAlbumScene>(gallery: readonly T[]): T[] {
+  if (!gallery.length || !gallery.every(scene => scene.subjectType === 'pet')) return [...gallery];
+  const dogs = gallery.filter(scene => getPetReferenceSpecies(scene) === 'dog');
+  const cats = gallery.filter(scene => getPetReferenceSpecies(scene) === 'cat');
+  const other = gallery.filter(scene => !getPetReferenceSpecies(scene));
+  const balanced: T[] = [];
+  // Ensure both known species appear immediately, retaining unlabelled uploads too.
+  const groups = dogs.length && cats.length ? [dogs, cats, other] : cats.length ? [other, cats, dogs] : [other, dogs];
+  for (let i = 0; i < Math.max(...groups.map(group => group.length)); i++) {
+    for (const group of groups) if (group[i]) balanced.push(group[i]);
+  }
+  return balanced;
 }
 
 /** Use existing gallery images, with admin-uploaded scenes first, just like StudioGallery.
@@ -24,14 +48,5 @@ export function getAlbumPresentationScenes(albums: readonly StudioAlbum[]): Stud
       (scene.isBuiltIn === false || scene.storagePath ? custom : builtIn).push(scene);
     }
   }
-  const gallery = [...custom, ...builtIn];
-  if (!gallery.length || !gallery.every(scene => scene.subjectType === 'pet')) return gallery;
-  const cats = gallery.filter(isCatReference);
-  const others = gallery.filter(scene => !isCatReference(scene));
-  const balanced: StudioAlbumScene[] = [];
-  for (let i = 0; i < Math.max(cats.length, others.length); i++) {
-    if (others[i]) balanced.push(others[i]);
-    if (cats[i]) balanced.push(cats[i]);
-  }
-  return balanced;
+  return balancePetReferences([...custom, ...builtIn]);
 }

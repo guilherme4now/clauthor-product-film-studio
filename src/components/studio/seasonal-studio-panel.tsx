@@ -59,6 +59,7 @@ import {
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
 import { isChristmasText, scopeStudioAlbums, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
+import { balancePetReferences, petCompatibilityLabel } from '@/lib/studio/album-presentation';
 import { mergeStudioHandoffCatalog, getHandoffScenes, matchHandoffSelection } from '@/lib/studio/album-handoff';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
@@ -1013,7 +1014,7 @@ export function SeasonalStudioPanel({
 
   const filteredScenes = useMemo(() => {
     if (activeAlbum?.subjectType === 'pet') {
-      if (petFilter === 'all') return albumScenes;
+      if (petFilter === 'all') return balancePetReferences(albumScenes);
       return albumScenes.filter((scene) => !scene.referenceSpecies || scene.referenceSpecies === petFilter);
     }
     if (activeAlbum?.id === NATAL_ALBUM_ID) {
@@ -3956,7 +3957,7 @@ export function SeasonalStudioPanel({
                         </div>
                         <div className="seas-showcase-caption">
                           <strong>{scene.title}</strong>
-                          <span>{scene.seasonTag}</span>
+                          <span>{petCompatibilityLabel(scene) ?? scene.seasonTag}</span>
                         </div>
                       </article>
                     );
@@ -6079,6 +6080,7 @@ export function SeasonalStudioPanel({
                     <div className="seas-scene-body">
                       <strong>{scene.title}</strong>
                       <p>{scene.alt}</p>
+                      {scene.subjectType === 'pet' && <p className="font-medium">{petCompatibilityLabel(scene)}</p>}
                       <button
                         type="button"
                         className="ds-btn ds-btn-secondary ds-btn-sm"
