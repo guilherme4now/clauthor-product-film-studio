@@ -22,6 +22,7 @@ import {
   type AdminBrandingFormat,
 } from './admin-branding-catalog';
 import type { BrandingSegmentId } from './segment-intelligence';
+import { detectBrandRasterMime, isAssetInCollectionScope, MAX_BRAND_REFERENCE_BYTES, uploadScopeError } from './admin-branding-upload-rules';
 
 const CATALOG_PATH = 'system/branding-studio/catalog.json';
 const MEDIA_PREFIX = 'system/branding-studio/media/';
@@ -51,20 +52,16 @@ const defaultAdapter: AdminBrandingStorageAdapter = {
     }
   },
   async readStore() {
-    try {
-      const raw = await storageProvider.readJson<AdminBrandingCatalogStore>(
-        CATALOG_PATH,
-        EMPTY_ADMIN_BRANDING_STORE,
-      );
-      return {
-        version: 1,
-        collections: Array.isArray(raw.collections) ? raw.collections : [],
-        deletedCollectionIds: Array.isArray(raw.deletedCollectionIds) ? raw.deletedCollectionIds : [],
-        deletedAssetIds: Array.isArray(raw.deletedAssetIds) ? raw.deletedAssetIds : [],
-      };
-    } catch {
-      return EMPTY_ADMIN_BRANDING_STORE;
+    // Unlike the generic storage fallback, never treat a failed/corrupt read as an empty catalog.
+    const { data, error } = await createServiceClient().storage.from('squad-attachments').download(CATALOG_PATH);
+    if (error || !data) {
+      const status = String((error as { statusCode?: string; status?: number } | null)?.statusCode ?? (error as { status?: number } | null)?.status ?? '');
+      if ((status === '404' || /object not found/i.test(error?.message || '')) && /not found|does not exist/i.test(error?.message || '')) return structuredClone(EMPTY_ADMIN_BRANDING_STORE);
+      throw new Error('Não foi possível ler o acervo de Branding. Nenhum arquivo foi alterado.');
     }
+    const raw = JSON.parse(await data.text()) as AdminBrandingCatalogStore;
+    if (!raw || !Array.isArray(raw.collections) || !Array.isArray(raw.deletedCollectionIds) || !Array.isArray(raw.deletedAssetIds)) throw new Error('Acervo de Branding inválido. Nenhum arquivo foi alterado.');
+    return { ...raw, version: 1 };
   },
   async writeStore(store) {
     await storageProvider.writeJson(CATALOG_PATH, store);
@@ -201,18 +198,12 @@ export async function listPublishedBrandingCatalogServer(filters?: {
     if (filters?.surface === 'website' && !c.showInWebsite) return false;
     return true;
   });
-  const hydrated = await hydrateCollections(merged);
-  return hydrated
-    .map((c) => ({
-      ...c,
-      items: c.items.filter((it) => {
-        if (!it.isPublished) return false;
-        if (filters?.segment && it.segment !== filters.segment) return false;
-        if (filters?.kind && it.kind !== filters.kind) return false;
-        return true;
-      }),
-    }))
-    .filter((c) => c.items.length > 0);
+  const scoped = merged.map(c => {
+    const items = c.items.filter(it => it.isPublished && isAssetInCollectionScope(c,it) &&
+      (!filters?.segment || it.segment === filters.segment) && (!filters?.kind || it.kind === filters.kind));
+    return { ...c, segment: filters?.segment ?? c.segment, items, coverSrc: items.find(it=>it.kind!=='video')?.src || items[0]?.src || '' };
+  }).filter(c => c.items.length > 0);
+  return hydrateCollections(scoped);
 }
 
 export type UpsertBrandingCollectionInput = {
@@ -228,7 +219,7 @@ export type UpsertBrandingCollectionInput = {
   isPublished: boolean;
 };
 
-export async function upsertBrandingCollectionServer(
+async function upsertBrandingCollectionServerUnlocked(
   callerUserId: string,
   input: UpsertBrandingCollectionInput,
 ): Promise<
@@ -242,6 +233,7 @@ export async function upsertBrandingCollectionServer(
   const store = await activeAdapter.readStore();
   const merged = mergeAdminBrandingCatalog(store, BUILTIN_BRANDING_COLLECTIONS);
   const existing = input.id ? merged.find((c) => c.id === input.id) : undefined;
+  if (existing?.items.length && (existing.segment !== input.segment || existing.category !== input.category)) return { ok: false, error: 'Crie outra coleção para mudar o segmento ou categoria de itens existentes.' };
   const id = existing?.id ?? `bcol-${slugifyBrandingTitle(input.title)}-${Date.now().toString(36)}`;
   const now = new Date().toISOString();
 
@@ -283,7 +275,7 @@ export async function upsertBrandingCollectionServer(
   };
 }
 
-export async function deleteBrandingCollectionServer(
+async function deleteBrandingCollectionServerUnlocked(
   callerUserId: string,
   collectionId: string,
 ): Promise<{ ok: true; collections: AdminBrandingCollection[] } | { ok: false; error: string }> {
@@ -326,7 +318,7 @@ export type UploadBrandingAssetInput = {
   isPublished?: boolean;
 };
 
-export async function uploadBrandingAssetServer(
+async function uploadBrandingAssetServerUnlocked(
   callerUserId: string,
   input: UploadBrandingAssetInput,
 ): Promise<
@@ -344,6 +336,9 @@ export async function uploadBrandingAssetServer(
     return { ok: false, error: 'Coleção de Branding não encontrada.' };
   }
 
+  const scopeError = uploadScopeError(target, input.segment, input.kind);
+  if (scopeError) return { ok: false, error: scopeError };
+  if (!input.fileDataUrl?.startsWith('data:') && !input.htmlCode?.trim()) return { ok: false, error: 'Selecione um arquivo válido antes de enviar.' };
   const assetId = `basset-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const now = new Date().toISOString();
   let storagePath: string | undefined;
@@ -351,14 +346,26 @@ export async function uploadBrandingAssetServer(
   let src = input.sourceUrl?.trim() || '';
 
   if (input.fileDataUrl && input.fileDataUrl.startsWith('data:')) {
+    if (input.kind === 'site_template' || input.kind === 'html_snippet') return { ok:false,error:'Envie o código HTML diretamente.' };
     const match = /^data:([^;]+);base64,/.exec(input.fileDataUrl);
     if (match?.[1]) mimeType = match[1];
+    let bytes: Uint8Array;
+    try { bytes = decodeBase64ToBytes(input.fileDataUrl); } catch { return { ok: false, error: 'Arquivo inválido. Selecione novamente.' }; }
+    if (input.kind === 'visual_art' || input.kind === 'reference' || input.kind === 'logo') {
+      const realMime = detectBrandRasterMime(bytes);
+      const svgLogo = input.kind === 'logo' && mimeType === 'image/svg+xml' && /<svg(?:\s|>)/i.test(new TextDecoder().decode(bytes.slice(0,2048)));
+      if (!realMime && !svgLogo) return { ok: false, error: 'Use JPG, PNG ou WebP válido (SVG apenas para logos).' };
+      if (bytes.length > MAX_BRAND_REFERENCE_BYTES) return { ok: false, error: 'A imagem deve ter até 4 MB para estar pronta para o gerador.' };
+      if (realMime) mimeType = realMime;
+    } else if (input.kind === 'video' && (!/^video\/(mp4|webm|quicktime)$/i.test(mimeType) || bytes.length > 18_000_000)) {
+      return { ok: false, error: 'Use vídeo MP4, WebM ou MOV de até 18 MB.' };
+    }
     const ext = extensionForMime(mimeType, input.kind);
     storagePath = `${MEDIA_PREFIX}${target.slug}/${assetId}.${ext}`;
-    const bytes = decodeBase64ToBytes(input.fileDataUrl);
     await activeAdapter.uploadBinary(storagePath, bytes, mimeType);
     src = `storage:${storagePath}`;
   } else if (input.htmlCode?.trim()) {
+    if (input.kind !== 'site_template' && input.kind !== 'html_snippet') return { ok: false, error: 'HTML só pode ser enviado para coleções de sites.' };
     const encoder = new TextEncoder();
     storagePath = `${MEDIA_PREFIX}${target.slug}/${assetId}.html`;
     await activeAdapter.uploadBinary(storagePath, encoder.encode(input.htmlCode), 'text/html;charset=utf-8');
@@ -425,7 +432,7 @@ export async function uploadBrandingAssetServer(
   return { ok: true, asset: hydratedAsset, collections: hydrated };
 }
 
-export async function updateBrandingAssetServer(
+async function updateBrandingAssetServerUnlocked(
   callerUserId: string,
   input: {
     collectionId: string;
@@ -451,6 +458,9 @@ export async function updateBrandingAssetServer(
   const target = merged.find((c) => c.id === input.collectionId);
   if (!target) return { ok: false, error: 'Coleção não encontrada.' };
 
+  const existingAsset = target.items.find(it => it.id === input.assetId);
+  if (!existingAsset) return { ok: false, error: 'Item não encontrado nesta coleção.' };
+  if (input.segment && input.segment !== existingAsset.segment && input.segment !== target.segment) return { ok: false, error: 'O item precisa pertencer ao segmento da coleção.' };
   const updatedCol: AdminBrandingCollection = {
     ...target,
     items: target.items.map((it) =>
@@ -485,7 +495,7 @@ export async function updateBrandingAssetServer(
   return { ok: true, collections: hydrated };
 }
 
-export async function deleteBrandingAssetServer(
+async function deleteBrandingAssetServerUnlocked(
   callerUserId: string,
   collectionId: string,
   assetId: string,
@@ -498,6 +508,7 @@ export async function deleteBrandingAssetServer(
   const target = merged.find((c) => c.id === collectionId);
   if (!target) return { ok: false, error: 'Coleção não encontrada.' };
 
+  if (!target.items.some(it => it.id === assetId)) return { ok: false, error: 'Item não encontrado nesta coleção.' };
   const updatedCol: AdminBrandingCollection = {
     ...target,
     items: target.items.filter((i) => i.id !== assetId),
@@ -514,4 +525,27 @@ export async function deleteBrandingAssetServer(
     mergeAdminBrandingCatalog(nextStore, BUILTIN_BRANDING_COLLECTIONS),
   );
   return { ok: true, collections: hydrated };
+}
+
+// Serialize catalog writes in this server process so simultaneous uploads do not overwrite each other.
+let catalogWriteTail: Promise<unknown> = Promise.resolve();
+function serializedCatalogWrite<T>(work: () => Promise<T>): Promise<T> {
+  const next = catalogWriteTail.then(work, work);
+  catalogWriteTail = next.catch(() => undefined);
+  return next;
+}
+export function upsertBrandingCollectionServer(...args: Parameters<typeof upsertBrandingCollectionServerUnlocked>): ReturnType<typeof upsertBrandingCollectionServerUnlocked> {
+  return serializedCatalogWrite(() => upsertBrandingCollectionServerUnlocked(...args));
+}
+export function deleteBrandingCollectionServer(...args: Parameters<typeof deleteBrandingCollectionServerUnlocked>): ReturnType<typeof deleteBrandingCollectionServerUnlocked> {
+  return serializedCatalogWrite(() => deleteBrandingCollectionServerUnlocked(...args));
+}
+export function uploadBrandingAssetServer(...args: Parameters<typeof uploadBrandingAssetServerUnlocked>): ReturnType<typeof uploadBrandingAssetServerUnlocked> {
+  return serializedCatalogWrite(() => uploadBrandingAssetServerUnlocked(...args));
+}
+export function updateBrandingAssetServer(...args: Parameters<typeof updateBrandingAssetServerUnlocked>): ReturnType<typeof updateBrandingAssetServerUnlocked> {
+  return serializedCatalogWrite(() => updateBrandingAssetServerUnlocked(...args));
+}
+export function deleteBrandingAssetServer(...args: Parameters<typeof deleteBrandingAssetServerUnlocked>): ReturnType<typeof deleteBrandingAssetServerUnlocked> {
+  return serializedCatalogWrite(() => deleteBrandingAssetServerUnlocked(...args));
 }
