@@ -12,8 +12,10 @@ import {
 } from 'lucide-react';
 import {
   getAdminPaymentsAndAlerts,
+  getAdminMpReconciliation,
   setAdminNotificationStatus,
 } from '@/lib/admin/admin-ops.functions';
+import { isConfirmedPayment, type reconcileMpPayments } from '@/lib/billing/mercadopago-finance';
 import type {
   NormalizedPaymentStatus,
   PaymentLedgerRecord,
@@ -54,6 +56,16 @@ export function AdminPaymentsAlertsPanel({
   onOpenUser?: (userId: string) => void;
 }) {
   const fetchOps = useServerFn(getAdminPaymentsAndAlerts);
+  const fetchReconciliation = useServerFn(getAdminMpReconciliation);
+  const [report, setReport] = useState<ReturnType<typeof reconcileMpPayments> | null>(null);
+  const [reportError, setReportError] = useState('');
+  const [reportLoading, setReportLoading] = useState(false);
+  const loadReport = async () => {
+    setReport(null); setReportError(''); setReportLoading(true);
+    try { const result = await fetchReconciliation(); if (result.ok) setReport(result.report); else setReportError(result.error); }
+    catch { setReportError('Consulta ao Mercado Pago indisponível.'); }
+    finally { setReportLoading(false); }
+  };
   const updateNotif = useServerFn(setAdminNotificationStatus);
 
   const [payments, setPayments] = useState<PaymentLedgerRecord[]>([]);
@@ -218,7 +230,7 @@ export function AdminPaymentsAlertsPanel({
 
   // Payments Ledger mode
   const approvedTotal = payments
-    .filter((p) => p.status === 'approved' && p.providerConfirmed && p.paidAt)
+    .filter((p) => isConfirmedPayment(p))
     .reduce((acc, p) => acc + p.amountBrl, 0);
 
   return (
@@ -227,10 +239,10 @@ export function AdminPaymentsAlertsPanel({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <CreditCard size={16} />
-            <strong style={{ fontSize: 14 }}>Pagamentos &amp; Compras (Mercado Pago + Stripe)</strong>
+            <strong style={{ fontSize: 14 }}>Pagamentos &amp; Compras (Mercado Pago · Stripe legado)</strong>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-3)' }}>
-            Valor bruto aprovado confirmado: <strong>{formatBrl(approvedTotal)}</strong> · {payments.length} transação(ões)
+            Valor bruto aprovado confirmado: <strong>{formatBrl(approvedTotal)}</strong> · {payments.filter(p => isConfirmedPayment(p)).length} confirmações · {payments.filter(p => p.status === 'approved' && !isConfirmedPayment(p)).length} a conferir
             {nfseStatus && (
               <>
                 {' '}· NFS-e Simples Nacional:{' '}
@@ -260,6 +272,23 @@ export function AdminPaymentsAlertsPanel({
 
       {error && <p style={{ color: '#ef4444', fontSize: 12, marginTop: 10 }}>{error}</p>}
 
+      <section style={{ marginTop: 16, padding: 12, border: '1px solid var(--border-1)', borderRadius: 12 }}>
+        <strong>Conciliação Mercado Pago · últimos 30 dias</strong>
+        <p style={{ fontSize: 12 }}>Consulta somente leitura, por data de criação, até 250 pagamentos da conta. Só valores vinculados por ID ao histórico Clauthor entram nos totais. Não representa saldo bancário disponível.</p>
+        <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={reportLoading} onClick={() => void loadReport()}>{reportLoading ? 'Consultando…' : 'Conferir no Mercado Pago'}</button>
+        {reportError && <p style={{ color: '#ef4444' }}>{reportError}</p>}
+        {report && <div style={{ fontSize: 12 }}>
+          <p>{report.complete ? 'Consulta concluída' : 'Consulta parcial — revise o período no Mercado Pago'} · {new Date(report.end).toLocaleString('pt-BR')}</p>
+          <p>Bruto aprovado: {formatBrl(report.grossCents / 100)} ({report.approved} pagamentos) · Líquido informado: {formatBrl(report.netCents / 100)} ({report.netMissing} sem informação) · Tarifas informadas: {formatBrl(report.feeCents / 100)} ({report.feeMissing} sem informação)</p>
+          <p>Estornos informados: {formatBrl(report.refundCents / 100)} ({report.refundMissing} sem informação) · {report.unmatched} pagamentos sem vínculo identificado · {report.details.filter(p => p.difference).length} divergências · {report.missing.length} IDs locais não encontrados na consulta.</p>
+          {report.missing.length > 0 && <p>IDs locais não encontrados: {report.missing.join(', ')}</p>}
+          <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', fontSize: 12 }}>
+            <thead><tr><th>ID Mercado Pago</th><th>Status</th><th>Líquido</th><th>Tarifas</th><th>Estorno</th><th>Liberação informada</th><th>Conferência</th></tr></thead>
+            <tbody>{report.details.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.status}</td><td>{p.netCents === null ? '—' : formatBrl(p.netCents / 100)}</td><td>{p.feeCents === null ? '—' : formatBrl(p.feeCents / 100)}</td><td>{p.refundCents === null ? '—' : formatBrl(p.refundCents / 100)}</td><td>{p.releaseDate ? new Date(p.releaseDate).toLocaleDateString('pt-BR') : '—'} · {p.releaseStatus === 'released' ? 'Liberado' : p.releaseStatus === 'pending' ? 'Pendente' : 'Não informado'}</td><td>{p.difference ? 'A conferir' : 'Correspondente'}</td></tr>)}</tbody>
+          </table></div>
+        </div>}
+      </section>
+
       {filteredPayments.length === 0 ? (
         <p style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 12 }}>
           {loading ? 'Carregando pagamentos…' : 'Nenhum pagamento encontrado para este filtro.'}
@@ -280,7 +309,7 @@ export function AdminPaymentsAlertsPanel({
             </thead>
             <tbody>
               {filteredPayments.map((p) => {
-                const st = STATUS_LABELS[p.status] ?? { label: p.status, color: '#71717a' };
+                const st = p.status === 'approved' && !isConfirmedPayment(p) ? { label: 'A conferir', color: '#b45309' } : STATUS_LABELS[p.status] ?? { label: p.status, color: '#71717a' };
                 return (
                   <tr key={p.id} style={{ borderBottom: '1px solid var(--border-1)' }}>
                     <td style={{ padding: '8px 6px' }}>
@@ -350,3 +379,4 @@ export function AdminPaymentsAlertsPanel({
     </div>
   );
 }
+
