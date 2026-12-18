@@ -61,6 +61,7 @@ import {
   generateBrandDigitalArtFn,
   generateBrandDnaFn,
   generateMockupsFn,
+  generateLogoProposalsFn,
   generateVisualIdentityFn,
   generateWebsiteFn,
   getBrandRunFn,
@@ -157,7 +158,7 @@ function downloadFile(content: string, filename: string, mime: string) {
 
 type BrandLaunchChatFlowProps = {
   embedded?: boolean;
-  externalPrompt?: { id: number; text: string };
+  externalPrompt?: { id: number; text: string; mode?: 'logo' };
   onClose?: () => void;
 };
 
@@ -177,6 +178,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const approveName = useServerFn(approveNameFn);
   const genDna = useServerFn(generateBrandDnaFn);
   const genIdentity = useServerFn(generateVisualIdentityFn);
+  const genLogo = useServerFn(generateLogoProposalsFn);
   const genMockups = useServerFn(generateMockupsFn);
   const regenMockup = useServerFn(regenerateMockupFn);
   const applyMockupBoard = useServerFn(applyBrandToMockupBoardFn);
@@ -209,6 +211,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     setAdvancedScreen(screen);
     setAdvancedMode(true);
   }, []);
+  const [logoOnly, setLogoOnly] = useState(false);
   const [startMode, setStartMode] = useState<'segment' | 'direct_name'>('segment');
   const [directName, setDirectName] = useState('');
   const [directSegment, setDirectSegment] = useState('');
@@ -353,9 +356,23 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     [genDna, genIdentity, genMockups, genWebsite, loadHistory, refreshRun],
   );
 
+  const generateLogoOnly = useCallback(async (targetRunId: string, projectId: string, hasDna: boolean, instruction?: string) => {
+    if (!hasDna) {
+      setBusyLabel('Etapa 1/2 · Preparando a direção da marca…');
+      await genDna({ data: { id: targetRunId } });
+      await refreshRun(targetRunId);
+    }
+    setBusyLabel('Etapa 2/2 · Criando propostas de logo…');
+    const result = await genLogo({ data: { projectId, customBrief: instruction?.slice(0, 1200), requestId: crypto.randomUUID() } });
+    if (result.entitlement) setBrandingEntitlement(result.entitlement);
+    await refreshRun(targetRunId);
+    setStudioCategory('marca');
+    void loadHistory();
+  }, [genDna, genLogo, refreshRun, setBrandingEntitlement, loadHistory]);
+
   /** 1-click launch when user already has their own brand name. */
   const startFromDirectName = useCallback(
-    async (rawName: string, rawSegment?: string) => {
+    async (rawName: string, rawSegment?: string, onlyLogo = false) => {
       const cleanName = rawName.trim();
       if (cleanName.length < 2) {
         setError('Informe o nome da sua marca (pelo menos 2 letras).');
@@ -363,20 +380,21 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       }
       setError('');
       setNotice('');
-      setBusyLabel(`Consultando INPI e domínios para "${cleanName}"…`);
+      setBusyLabel(onlyLogo ? `Preparando a identidade de ${cleanName}…` : `Consultando INPI e domínios para "${cleanName}"…`);
       try {
-        const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined } });
+        const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined, logoOnly: onlyLogo } });
         setRunId(res.runId);
         setHistoryOpen(false);
         await refreshRun(res.runId);
-        await buildAllAssetsForRun(res.runId, res.brandName);
+        if (onlyLogo) await generateLogoOnly(res.runId, res.projectId, false, rawSegment);
+        else await buildAllAssetsForRun(res.runId, res.brandName);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
       } finally {
         setBusyLabel(null);
       }
     },
-    [buildAllAssetsForRun, launchDirect, refreshRun],
+    [buildAllAssetsForRun, generateLogoOnly, launchDirect, refreshRun],
   );
 
   /** Starts a brand-new 1-click run from a single chat prompt (works with any segment or short idea). */
@@ -522,8 +540,23 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     if (!externalPrompt || externalPrompt.id <= lastExternalPromptId.current) return;
     if (!externalPrompt.text.trim()) return;
     lastExternalPromptId.current = externalPrompt.id;
+    if (externalPrompt.mode === 'logo') {
+      setAdvancedMode(false);
+      setStudioCategory('marca');
+      setLogoOnly(true);
+      if (data?.names.some(n => n.approved)) {
+        setNotice('Abra a seção Marca & Logos para criar, revisar ou refinar somente o logo.');
+      } else {
+        setStartMode('direct_name');
+        setDirectSegment(externalPrompt.text.slice(0, 400));
+        setNotice('Informe o nome da marca e confirme para criar somente o logo.');
+        if (data) { setRunId(null); setData(null); }
+      }
+      return;
+    }
+    setLogoOnly(false);
     void submitPromptText(externalPrompt.text);
-  }, [externalPrompt, submitPromptText]);
+  }, [externalPrompt, submitPromptText, data]);
 
   if (advancedMode) {
     return (
@@ -770,16 +803,26 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
       {/* Main chat timeline */}
       <div className={embedded ? 'space-y-5' : 'flex-1 space-y-5 overflow-y-auto pr-1'}>
+        {logoOnly && data?.names.some(n => n.approved) && !data.visualIdentity && !busyLabel && (
+          <div className="rounded-2xl bg-white/[0.05] p-4">
+            <p className="text-sm text-white">Crie propostas de logo para esta marca, sem gerar os demais materiais.</p>
+            <button type="button" className="mt-3 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black" onClick={() => {
+              setError('');
+              void generateLogoOnly(data.run.id, data.run.projectId, Boolean(data.brandDna), directSegment).catch(err => setError(err instanceof Error ? err.message : 'Não foi possível gerar o logo.')).finally(() => setBusyLabel(null));
+            }}>Gerar somente logo</button>
+          </div>
+        )}
+
         {!data && !busyLabel ? (
           <div className="flex flex-col items-center justify-center py-4 text-center sm:py-6">
             <span className="mb-3.5 inline-flex h-12 w-12 items-center justify-center rounded-[16px] bg-gradient-to-b from-white/[0.12] to-white/[0.04] text-white ring-1 ring-white/[0.14] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)]">
               <BrandMarkIcon size={22} />
             </span>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
-              Da ideia à primeira venda no Pix em 5 minutos.
+              {logoOnly ? 'Crie seu logo' : 'Da ideia à primeira venda no Pix em 5 minutos.'}
             </h1>
             <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
-              Naming inteligente, Brand DNA versionado, Logo em 2 Fases, 15 Artes + Verificador de Consistência, Mockups e Site — tudo conectado.
+              {logoOnly ? 'Informe o nome e o estilo. Gere apenas a identidade e o logo, sem mockups ou site.' : 'Naming inteligente, Brand DNA versionado, Logo em 2 Fases, 15 Artes + Verificador de Consistência, Mockups e Site — tudo conectado.'}
             </p>
 
             {/* Apple iOS/macOS Segmented Control */}
@@ -788,6 +831,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                 type="button"
                 onClick={() => {
                   setStartMode('segment');
+                  setLogoOnly(false);
                   setError('');
                 }}
                 className={`rounded-full px-4 py-1.5 font-medium transition ${
@@ -825,7 +869,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void startFromDirectName(directName, directSegment);
+                  void startFromDirectName(directName, directSegment, logoOnly);
                 }}
                 className="mt-5 w-full max-w-md space-y-3 rounded-[24px] bg-white/[0.03] p-5 text-left ring-1 ring-white/[0.08]"
               >
@@ -859,7 +903,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   disabled={directName.trim().length < 2}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-35"
                 >
-                  Criar marca completa
+                  {logoOnly ? 'Criar logo' : 'Criar marca completa'}
                   <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
                 </button>
               </form>

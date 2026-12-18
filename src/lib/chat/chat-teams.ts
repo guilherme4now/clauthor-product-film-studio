@@ -72,9 +72,9 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
   },
   {
     id: CHAT_TEAM_PET_ALBUM_ID,
-    name: 'Álbum de Pets',
-    specialty: 'Gato e cachorro em cenários exclusivos',
-    shortDescription: 'Envie 1 foto do seu gato ou cachorro e substitua em 9 cenários exclusivos.',
+    name: 'Pets · Coleção de Natal',
+    specialty: 'Ensaios natalinos para gato e cachorro',
+    shortDescription: 'Coleção temática especial para pets.',
     category: 'Álbuns & Estúdio',
     badge: 'Novo',
     popularityScore: 97,
@@ -171,8 +171,8 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
   },
   {
     id: 'squad-seasonal-studio',
-    name: 'Estúdio Sazonal & Álbum',
-    specialty: 'Álbuns de Natal, produtos e temas',
+    name: 'Estúdio de Álbuns',
+    specialty: 'Coleções de produto, retratos e temas especiais',
     shortDescription: 'Transforma 1 foto do produto em artes prontas para Reels, Feed e Stories.',
     category: 'Álbuns & Estúdio',
     badge: 'Novo',
@@ -181,7 +181,6 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
     keywords: ['álbum', 'natal', 'sazonal', 'fotos', 'produto', 'stories', 'feed', 'redes sociais'],
     mode: 'studio',
     squadId: 'squad-seasonal-studio',
-    albumId: NATAL_ALBUM_ID,
   },
   {
     id: 'squad-cfo-lucro',

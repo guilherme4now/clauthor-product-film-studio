@@ -1,11 +1,12 @@
 import { ArrowRight, Check } from 'lucide-react';
 import { IconDirectorMark, IconIdentityMark } from '@/components/studio/studio-icons';
-import { GALLERY_ITEMS, IDENTITY_POINTS, AGENT_ROSTER } from '@/lib/studio-content';
+import { IDENTITY_POINTS, AGENT_ROSTER } from '@/lib/studio-content';
+import { STUDIO_MARKETING_IMAGES } from '@/lib/studio/studio-surface';
 import { useI18n } from '@/lib/i18n/provider';
 
 export function StudioIdentity() {
   const { locale } = useI18n();
-  const [primary, ...rest] = GALLERY_ITEMS;
+  const [primary, ...rest] = STUDIO_MARKETING_IMAGES;
 
   const copy =
     locale === 'en'
@@ -73,7 +74,7 @@ export function StudioIdentity() {
             <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-white/12 bg-[#111]">
               <img src={primary.src} alt={primary.alt} loading="lazy" className="h-full w-full object-cover" />
               <span className="absolute bottom-3 left-3 rounded-full border border-white/15 bg-[#070708]/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-md">
-                Álbum final
+                Referência de estilo
               </span>
             </div>
           </div>

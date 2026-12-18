@@ -1,3 +1,4 @@
+import { testWebResearchProvider } from "@/lib/ai/web-search.server";
 import { createServiceClient, createUserClient, env, type AnyClient } from "../clients.server";
 import { serviceFetch, userResponseFor, backendConfigured } from "./shared/supabase-http.server";
 import { invalidateBackupAICredentialsCache, resetProviderCooldowns } from "@/lib/ai/ai-failover.server";
@@ -86,6 +87,15 @@ export async function handler(req: Request): Promise<Response> {
     }
 
     if (action === "test") {
+      if (integrationId === "tavily" || integrationId === "firecrawl" || integrationId === "serper") {
+        const result = await testWebResearchProvider(integrationId);
+        if (result.success) await markIntegrationConfigured(integrationId);
+        await userClient.rpc("update_integration_test_result", {
+          p_id: integrationId, p_status: result.success ? "success" : "failed", p_message: result.message,
+        });
+        return new Response(JSON.stringify(result), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+
       if (integrationId === "signa_trademarks") {
         const { data: savedConfig } = await adminClient
           .from("api_keys_config")
