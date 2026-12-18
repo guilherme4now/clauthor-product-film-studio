@@ -156,6 +156,7 @@ export function PostAlbumOfferModal({
   const [fiscalAddress, setFiscalAddress] = useState("");
   const [pixLoading, setPixLoading] = useState(false);
   const paymentInFlightRef = useRef(false);
+  const requestIdsRef = useRef(new Map<string,string>());
   const [pixApproved, setPixApproved] = useState(false);
   const [pixFeedback, setPixFeedback] = useState<{
     type: "info" | "success" | "error";
@@ -258,6 +259,8 @@ export function PostAlbumOfferModal({
         if (!active || settled || !res) return;
         if (res.status === "cancelled" || res.status === "expired" || res.status === "rejected") {
           settled = true;
+          requestIdsRef.current.delete(albumId+':pix');
+          requestIdsRef.current.delete(albumId+':card');
           setPixFeedback((prev) =>
             prev
               ? {
@@ -283,6 +286,8 @@ export function PostAlbumOfferModal({
         }));
         // Resume first: a credit event or parent re-render must not cancel continuation.
         pendingAlbumRef.current = null;
+        requestIdsRef.current.delete(albumId+':pix');
+        requestIdsRef.current.delete(albumId+':card');
         onPixApprovedRef.current?.();
         onCloseRef.current();
       } catch {
@@ -341,6 +346,9 @@ export function PostAlbumOfferModal({
   const handleBuySingleAlbum = async () => {
     if (paymentInFlightRef.current || isPaymentPending || pixApproved) return;
     paymentInFlightRef.current = true;
+    const requestKey = albumId+':'+singlePayMethod;
+    const requestId = requestIdsRef.current.get(requestKey) ?? crypto.randomUUID();
+    requestIdsRef.current.set(requestKey,requestId);
     setPixLoading(true);
     setPixFeedback(null);
     setPixApproved(false);
@@ -430,6 +438,7 @@ export function PostAlbumOfferModal({
         const cardRes = await chargeCardInPopup({
           data: {
             albumId,
+            requestId,
             token: tokenRes.id,
             paymentMethodId,
             issuerId,
@@ -457,10 +466,12 @@ export function PostAlbumOfferModal({
             paymentId: cardRes.paymentId,
           });
           pendingAlbumRef.current = null;
+          requestIdsRef.current.delete(requestKey);
           onPixApprovedRef.current?.();
           onCloseRef.current();
         } else {
           if (cardRes.ok && cardRes.paymentId) pendingAlbumRef.current = albumId;
+          if (['rejected','cancelled','invalid_token','invalid_cpf'].includes(cardRes.status)) requestIdsRef.current.delete(requestKey);
           setPixFeedback({
             pixStatus: cardRes.ok && cardRes.paymentId ? "pending" : undefined,
             type: cardRes.ok ? "info" : "error",
@@ -474,6 +485,7 @@ export function PostAlbumOfferModal({
       const res = await requestPixCheckout({
         data: {
           albumId,
+          requestId,
           returnOrigin: typeof window !== "undefined" ? window.location.origin : "",
           payerCpf: payerCpf.replace(/\D/g, ""),
           paymentMethod: "pix",
