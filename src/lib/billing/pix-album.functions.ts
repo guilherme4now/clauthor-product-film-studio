@@ -48,6 +48,11 @@ export type SingleAlbumPixResult =
       message: string;
     };
 
+async function stableAlbumIdempotencyKey(userId:string,albumId:string,requestId:string,method:string):Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([userId,albumId,requestId,method])));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+
 async function resolveMercadoPagoToken(): Promise<string> {
   let mpToken =
     process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim() ||
@@ -150,12 +155,13 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       returnOrigin?: string;
       payerCpf?: string;
       paymentMethod?: "pix" | "card";
+      requestId?: string;
       fiscal?: Partial<FiscalCustomerData>;
     }) => {
       const albumId =
         typeof input?.albumId === "string" && input.albumId.trim()
           ? input.albumId.trim()
-          : "album-natal-produtos";
+          : "";
       const returnOrigin = typeof input?.returnOrigin === "string" ? input.returnOrigin.trim() : "";
       const payerCpf =
         typeof input?.payerCpf === "string" ? input.payerCpf.replace(/\D/g, "").slice(0, 11) : "";
@@ -163,6 +169,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       const fiscalCheck = input?.fiscal ? validateFiscalCustomerData(input.fiscal) : { valid: false };
       return {
         albumId,
+        requestId: typeof input?.requestId === 'string' && /^[0-9a-f-]{36}$/i.test(input.requestId) ? input.requestId : '',
         returnOrigin,
         payerCpf,
         paymentMethod,
@@ -183,6 +190,8 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       };
     }
 
+    if (!data.albumId) return {ok:false,amountBrl:SINGLE_ALBUM_OFFER.priceBrl,postsCount:SINGLE_ALBUM_OFFER.postsCount,albumId:'',message:'Escolha um álbum antes de pagar.'};
+    const requestId = data.requestId || crypto.randomUUID();
     const asaasKey = process.env.ASAAS_API_KEY?.trim();
     const mpToken = await resolveMercadoPagoToken();
 
@@ -232,7 +241,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           ];
 
           const liveOffer = formatSingleAlbumOffer((await readDynamicPricingCatalog()).singleAlbumOffer);
-          const uniqueExtRef = `${user.id}:${data.albumId}:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+          const uniqueExtRef = `${user.id}:${data.albumId}:${requestId}`;
           const prefBody: Record<string, unknown> = {
             items: [
               {
@@ -255,6 +264,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
               album_id: data.albumId,
               posts_count: liveOffer.postsCount,
               offer_id: liveOffer.id,
+              amount_brl: liveOffer.priceBrl,
               payment_method: preferCard ? "credit_card" : "pix",
             },
             external_reference: uniqueExtRef,
@@ -364,12 +374,14 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             transaction_amount: Number(livePixOffer.priceBrl.toFixed(2)),
             description: `Clauthor — Álbum (${livePixOffer.postsCount} postagens)`,
             payment_method_id: "pix",
+            external_reference: `${user.id}:${data.albumId}:${requestId}`,
             payer: payerObj,
             metadata: {
               user_id: user.id,
               album_id: data.albumId,
               posts_count: livePixOffer.postsCount,
               offer_id: livePixOffer.id,
+              amount_brl: livePixOffer.priceBrl,
             },
           };
           if (includeExpiration) {
@@ -384,7 +396,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             headers: {
               Authorization: `Bearer ${mpToken}`,
               "Content-Type": "application/json",
-              "X-Idempotency-Key": `album-${user.id}-${data.albumId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              "X-Idempotency-Key": await stableAlbumIdempotencyKey(user.id,data.albumId,requestId,includeExpiration?'pix-expiry':payerEmail===primaryEmail?'pix-no-expiry':'pix-fallback'),
             },
             body: JSON.stringify(bodyPayload),
             signal: AbortSignal.timeout(15_000),
@@ -409,14 +421,14 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
 
         // Retry 1: if Mercado Pago rejects date_of_expiration format on this account, retry without it
         let firstCause = payload.cause?.[0]?.description || payload.message || "";
-        if (!res.ok && /expiration|date_of_expiration/i.test(firstCause)) {
+        if (!res.ok && !payload.id && res.status === 400 && /expiration|date_of_expiration/i.test(firstCause)) {
           ({ res, payload } = await requestMpPix(primaryEmail, false));
           firstCause = payload.cause?.[0]?.description || payload.message || "";
         }
 
         // Retry 2: if the account owner is testing with their own Mercado Pago email, auto-retry with neutral payer email
         if (
-          !res.ok &&
+          !res.ok && !payload.id && res.status === 400 &&
           primaryEmail !== fallbackPayerEmail &&
           /collector|same user|payer|email/i.test(firstCause)
         ) {
@@ -523,7 +535,7 @@ async function creditApprovedMercadoPagoPayment(
   paymentId: string,
   postsCountRaw?: number | string,
   source: "active_check" | "popup_card" = "active_check",
-  extra?: { amountBrl?: number; totalPaidBrl?: number; methodLabel?: string; installments?: number; albumId?: string },
+  extra?: { amountBrl?: number; totalPaidBrl?: number; methodLabel?: string; installments?: number; albumId?: string; paidAt?: string },
 ): Promise<void> {
   const { creditApprovedMercadoPagoPaymentOnce } = await import(
     "@/lib/billing/mercadopago-credit.server"
@@ -539,15 +551,9 @@ async function creditApprovedMercadoPagoPayment(
     methodLabel: extra?.methodLabel,
     installments: extra?.installments,
     albumId: extra?.albumId,
+    paidAt: extra?.paidAt,
   });
-  if (!result.credited) {
-    // A duplicate event may have been written before the credit update completed.
-    // Do not tell a customer to generate until the persisted grant can be verified.
-    const { data: grant, error } = await admin.from("audit_logs").select("id")
-      .eq("user_id", userId).eq("event_type", "mercadopago_pix_album_paid")
-      .contains("metadata", { paymentId }).limit(1).maybeSingle();
-    if (error || !grant) throw new Error("payment_credit_pending_reconciliation");
-  }
+  if (!result.credited && !result.duplicate) throw new Error('payment_credit_pending_reconciliation');
 }
 
 /**
@@ -580,13 +586,16 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
             );
             if (verifyRes.ok) {
               const payment = (await verifyRes.json().catch(() => ({}))) as {
+                id?:string|number;
+                date_approved?:string;
                 status?: string;
                 transaction_amount?: number;
-                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string; offer_id?: string };
+                currency_id?: string;
+                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string; offer_id?: string; amount_brl?: number };
               };
               if (
-                payment.status === "approved" &&
-                payment.metadata?.user_id === userId && data.albumId && payment.metadata.album_id === data.albumId && Boolean(payment.metadata.offer_id) && Number(payment.transaction_amount) > 0
+                payment.status === "approved" && String(payment.id ?? "") === data.paymentId &&
+                payment.metadata?.user_id === userId && data.albumId && payment.metadata.album_id === data.albumId && Boolean(payment.metadata.offer_id) && payment.currency_id === 'BRL' && Number.isSafeInteger(Number(payment.metadata.posts_count)) && Number(payment.metadata.posts_count) > 0 && Number(payment.transaction_amount) > 0 && (payment.metadata.amount_brl == null || Math.round(Number(payment.metadata.amount_brl)*100) === Math.round(Number(payment.transaction_amount)*100))
               ) {
                 await creditApprovedMercadoPagoPayment(
                   admin,
@@ -596,6 +605,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                   "active_check",
                   {
                     amountBrl: payment.transaction_amount,
+                    paidAt:payment.date_approved,
                     totalPaidBrl: payment.transaction_amount,
                     methodLabel: "Pix",
                     albumId: payment.metadata?.album_id || data.albumId,
@@ -633,13 +643,15 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
             const searchJson = (await searchRes.json().catch(() => ({}))) as {
               results?: Array<{
                 id?: number | string;
+                date_approved?:string;
                 status?: string;
                 transaction_amount?: number;
-                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string };
+                currency_id?: string;
+                metadata?: { user_id?: string; posts_count?: number | string; album_id?: string; offer_id?: string; amount_brl?: number };
               }>;
             };
             const matched = searchJson.results?.[0];
-            if (matched?.id && matched.status === "approved" && matched.metadata?.user_id === userId && matched.metadata.album_id === data.albumId && Boolean(matched.metadata.offer_id) && Number(matched.transaction_amount) > 0) {
+            if (matched?.id && matched.status === "approved" && matched.metadata?.user_id === userId && matched.metadata.album_id === data.albumId && Boolean(matched.metadata.offer_id) && matched.currency_id === 'BRL' && Number.isSafeInteger(Number(matched.metadata.posts_count)) && Number(matched.metadata.posts_count) > 0 && Number(matched.transaction_amount) > 0 && (matched.metadata.amount_brl == null || Math.round(Number(matched.metadata.amount_brl)*100) === Math.round(Number(matched.transaction_amount)*100))) {
               await creditApprovedMercadoPagoPayment(
                 admin,
                 userId,
@@ -648,6 +660,7 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
                 "active_check",
                 {
                   amountBrl: matched.transaction_amount,
+                  paidAt:matched.date_approved,
                   totalPaidBrl: matched.transaction_amount,
                   albumId: matched.metadata?.album_id || data.albumId,
                 },
@@ -740,6 +753,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       albumId: string;
       token: string;
       paymentMethodId: string;
+      requestId?: string;
       issuerId?: string;
       installments: number;
       payerCpf: string;
@@ -749,7 +763,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       const albumId =
         typeof input?.albumId === "string" && input.albumId.trim()
           ? input.albumId.trim()
-          : "album-natal-produtos";
+          : "";
       const token = typeof input?.token === "string" ? input.token.trim() : "";
       const paymentMethodId =
         typeof input?.paymentMethodId === "string" ? input.paymentMethodId.trim() : "";
@@ -761,6 +775,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       const fiscalCheck = input?.fiscal ? validateFiscalCustomerData(input.fiscal) : { valid: false };
       return {
         albumId,
+        requestId: typeof input?.requestId === 'string' && /^[0-9a-f-]{36}$/i.test(input.requestId) ? input.requestId : '',
         token,
         paymentMethodId,
         issuerId,
@@ -787,6 +802,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       if (!user) {
         return { ok: false, paid: false, status: "unauthorized", message: "Faça login para concluir o pagamento." };
       }
+      if (!data.albumId) return {ok:false,paid:false,status:'invalid_album',message:'Escolha um álbum antes de pagar.'};
       if (!data.token || !data.paymentMethodId) {
         return {
           ok: false,
@@ -822,7 +838,9 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
           : user.email || "cliente@clauthor.com";
 
       const admin = createServiceClient();
-      const idempotencyKey = `clauthor-card-${user.id.slice(0, 8)}-${data.token.slice(0, 16)}`;
+      const requestId = data.requestId || data.token;
+      const idempotencyKey = await stableAlbumIdempotencyKey(user.id,data.albumId,requestId,'card');
+      const externalReference = `${user.id}:${data.albumId}:${data.requestId || idempotencyKey}`;
 
       const payload: Record<string, unknown> = {
         transaction_amount: Number(liveOffer.priceBrl.toFixed(2)),
@@ -842,9 +860,10 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
           album_id: data.albumId,
           posts_count: liveOffer.postsCount,
           offer_id: liveOffer.id,
+          amount_brl: liveOffer.priceBrl,
           payment_method: "credit_card",
         },
-        external_reference: `${user.id}:${data.albumId}`,
+        external_reference: externalReference,
       };
       if (data.issuerId && /^\d+$/.test(data.issuerId)) {
         payload.issuer_id = Number(data.issuerId);
@@ -866,6 +885,9 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
           id?: number | string;
           status?: string;
           status_detail?: string;
+          currency_id?:string;
+          transaction_amount?:number;
+          date_approved?:string;
           message?: string;
           transaction_details?: {
             total_paid_amount?: number;
@@ -875,6 +897,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
 
         const paymentId = mpJson.id ? String(mpJson.id) : undefined;
         const normalizedStatus = normalizeMercadoPagoStatus(mpJson.status);
+        const verifiedApproved = res.ok && mpJson.status==='approved' && mpJson.currency_id==='BRL' && Math.round(Number(mpJson.transaction_amount)*100)===Math.round(liveOffer.priceBrl*100);
         const totalPaid = Number(mpJson.transaction_details?.total_paid_amount ?? liveOffer.priceBrl);
         const installmentVal = Number(
           mpJson.transaction_details?.installment_amount ?? totalPaid / safeInstallments,
@@ -890,7 +913,9 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
             albumTitle: `Álbum (${liveOffer.postsCount} fotos)`,
             photoCount: liveOffer.postsCount,
             amountBrl: liveOffer.priceBrl,
-            totalPaidBrl: totalPaid,
+            totalPaidBrl: verifiedApproved ? totalPaid : undefined,
+            providerConfirmed: verifiedApproved,
+            paidAt:mpJson.date_approved,
             paymentMethod: `credit_card (${data.paymentMethodId})`,
             installments: safeInstallments,
             installmentAmountBrl: Number(installmentVal.toFixed(2)),
@@ -902,7 +927,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
           });
         }
 
-        if (mpJson.status === "approved" && paymentId) {
+        if (verifiedApproved && paymentId) {
           try {
           await creditApprovedMercadoPagoPayment(
             admin,
@@ -930,7 +955,7 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
           };
         }
 
-        if (mpJson.status === "in_process" || mpJson.status === "pending") {
+        if (mpJson.status === "approved" || mpJson.status === "in_process" || mpJson.status === "pending") {
           return {
             ok: true,
             paid: false,
@@ -954,10 +979,11 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
         };
       } catch {
         return {
-          ok: false,
+          ok: true,
           paid: false,
-          status: "network_error",
-          message: "Erro de comunicação com o Mercado Pago. Tente novamente em instantes.",
+          status: "pending",
+          paymentId: externalReference,
+          message: "Confirmação pendente após falha de comunicação. Não pague novamente enquanto verificamos."
         };
       }
     },
