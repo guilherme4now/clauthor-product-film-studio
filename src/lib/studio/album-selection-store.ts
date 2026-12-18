@@ -1,9 +1,10 @@
 import { patchOnboardingSession } from '@/lib/onboarding/unified-session';
+import { sanitizeStudioSceneRefs, scopeStudioScenes, STUDIO_SELECTION_LIMIT } from '@/lib/studio/studio-selection-rules';
 import type { AlbumSubjectType } from '@/lib/studio/albums-catalog';
 
 export const SHARED_ALBUM_SELECTION_KEY = 'clauthor_shared_album_selection_v1';
 export const SHARED_ALBUM_SELECTION_EVENT = 'clauthor:album-selection-changed';
-export const MAX_SELECTED_ALBUM_SCENES = 15;
+export const MAX_SELECTED_ALBUM_SCENES = STUDIO_SELECTION_LIMIT;
 
 export interface SelectedAlbumSceneRef {
   id: string;
@@ -36,16 +37,17 @@ export function loadSharedAlbumSelection(): SharedAlbumSelectionState {
     const raw = window.localStorage.getItem(SHARED_ALBUM_SELECTION_KEY);
     if (!raw) return emptySelection();
     const parsed = JSON.parse(raw) as Partial<SharedAlbumSelectionState>;
-    const scenes = Array.isArray(parsed.selectedScenes)
+    const rawScenes = Array.isArray(parsed.selectedScenes)
       ? parsed.selectedScenes
           .filter(
             (item): item is SelectedAlbumSceneRef =>
               Boolean(item && typeof item.id === 'string' && typeof item.albumId === 'string'),
           )
-          .slice(0, MAX_SELECTED_ALBUM_SCENES)
       : [];
+    const albumId = typeof parsed.albumId === 'string' && parsed.albumId.trim() ? parsed.albumId : rawScenes[0]?.albumId ?? null;
+    const scenes = sanitizeStudioSceneRefs(rawScenes, albumId);
     const idsFromScenes = scenes.map((s) => s.id);
-    const ids = Array.isArray(parsed.selectedSceneIds)
+    const ids = rawScenes.length > 0 ? idsFromScenes : Array.isArray(parsed.selectedSceneIds)
       ? Array.from(
           new Set([
             ...parsed.selectedSceneIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
@@ -55,7 +57,7 @@ export function loadSharedAlbumSelection(): SharedAlbumSelectionState {
       : idsFromScenes;
 
     return {
-      albumId: typeof parsed.albumId === 'string' && parsed.albumId.trim() ? parsed.albumId : scenes[0]?.albumId ?? null,
+      albumId,
       selectedSceneIds: ids,
       selectedScenes: scenes,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
@@ -77,21 +79,15 @@ function emitSelectionChange(next: SharedAlbumSelectionState): void {
 export function saveSharedAlbumSelection(
   input: Omit<SharedAlbumSelectionState, 'updatedAt'>,
 ): SharedAlbumSelectionState {
-  const dedupScenes: SelectedAlbumSceneRef[] = [];
-  const seen = new Set<string>();
-  for (const scene of input.selectedScenes) {
-    if (!scene?.id || seen.has(scene.id)) continue;
-    seen.add(scene.id);
-    dedupScenes.push(scene);
-    if (dedupScenes.length >= MAX_SELECTED_ALBUM_SCENES) break;
-  }
-
-  const dedupIds = Array.from(
-    new Set([...input.selectedSceneIds.filter(Boolean), ...dedupScenes.map((s) => s.id)]),
-  ).slice(0, MAX_SELECTED_ALBUM_SCENES);
+  const albumId = input.albumId || input.selectedScenes[0]?.albumId || null;
+  const dedupScenes = sanitizeStudioSceneRefs(input.selectedScenes, albumId);
+  // Legacy callers can supply IDs without references; once references are present,
+  // only IDs from the verified album/subject may survive.
+  const dedupIds = input.selectedScenes.length > 0 ? dedupScenes.map(scene => scene.id) :
+    Array.from(new Set(input.selectedSceneIds.filter(Boolean))).slice(0, MAX_SELECTED_ALBUM_SCENES);
 
   const next: SharedAlbumSelectionState = {
-    albumId: input.albumId || dedupScenes[0]?.albumId || null,
+    albumId,
     selectedSceneIds: dedupIds,
     selectedScenes: dedupScenes,
     updatedAt: new Date().toISOString(),
@@ -128,7 +124,9 @@ export function saveSharedAlbumSelection(
 }
 
 export function toggleSharedAlbumScene(scene: SelectedAlbumSceneRef): SharedAlbumSelectionState {
-  const current = loadSharedAlbumSelection();
+  const saved = loadSharedAlbumSelection();
+  const scoped = scopeStudioScenes(saved.selectedScenes, scene);
+  const current = { ...saved, selectedScenes: scoped, selectedSceneIds: saved.selectedScenes.length > 0 ? scoped.map(s => s.id) : saved.albumId === scene.albumId ? saved.selectedSceneIds : [] };
   const exists = current.selectedSceneIds.includes(scene.id);
   if (exists) {
     const nextIds = current.selectedSceneIds.filter((id) => id !== scene.id);
