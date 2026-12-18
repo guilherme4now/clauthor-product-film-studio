@@ -96,6 +96,7 @@ import {
   filterPublishedAlbums,
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
+import { scopeStudioAlbums, isChristmasText, isChristmasScene, STUDIO_MARKETING_IMAGES } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   clearSharedAlbumSelection,
@@ -427,11 +428,13 @@ function SpaceContent() {
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() =>
     filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
   );
+  const generalStudioAlbums = useMemo(() => scopeStudioAlbums(publishedAlbums, 'general'), [publishedAlbums]);
   const [sharedSelection, setSharedSelection] = useState<SharedAlbumSelectionState>(() =>
     loadSharedAlbumSelection(),
   );
   const [albumPickerOpen, setAlbumPickerOpen] = useState(false);
   const [albumPickerTabId, setAlbumPickerTabId] = useState<string>('all');
+  const pickerTargetId = albumPickerTabId !== 'all' ? albumPickerTabId : (generalStudioAlbums.find(album => album.id === sharedSelection.albumId)?.id ?? generalStudioAlbums[0]?.id);
 
   useEffect(() => {
     setSharedSelection(loadSharedAlbumSelection());
@@ -1004,7 +1007,8 @@ function SpaceContent() {
       return;
     }
     if (team.mode === 'studio') {
-      setActiveStudioAlbumId(team.albumId ?? NATAL_ALBUM_ID);
+      if (!team.albumId) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); return; }
+      setActiveStudioAlbumId(team.albumId);
       addConversationMessage('assistant', arrival);
       setView('studio');
       return;
@@ -1087,15 +1091,17 @@ function SpaceContent() {
 
     // 1. Instant in-chat open for Pet Album (gato ou cachorro)
     if (detectPetAlbumIntent(submittedText)) {
+      const target = isChristmasText(submittedText) ? publishedAlbums.find(a => a.id === PET_ALBUM_ID) : generalStudioAlbums.find(a => a.subjectType === 'pet');
+      if (!target) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); addConversationMessage('assistant', 'Escolha um álbum publicado. Os ensaios natalinos estão na coleção especial.'); return; }
       setActiveChatTeamId(CHAT_TEAM_PET_ALBUM_ID);
-      setActiveStudioAlbumId(PET_ALBUM_ID);
+      setActiveStudioAlbumId(target.id);
       addConversationMessage(
         'assistant',
         buildTeamArrivalMessage({
-          name: 'Álbum de Pets',
+          name: target.title,
           specialty: 'Gato e cachorro em cenários de estúdio prontos',
           mode: 'studio',
-          albumId: PET_ALBUM_ID,
+          albumId: target.id,
         }),
       );
       setView('studio');
@@ -1153,7 +1159,8 @@ function SpaceContent() {
     }
 
     // 5. Instant in-chat open for Seasonal / Natal / Custom Admin Albums
-    const matchedCustomAlbum = publishedAlbums.find((album) => {
+    const albumSearchScope = isChristmasText(submittedText) ? publishedAlbums : generalStudioAlbums;
+    const matchedCustomAlbum = albumSearchScope.find((album) => {
       if (album.id === PET_ALBUM_ID || album.id === NATAL_ALBUM_ID) return false;
       const lower = submittedText.toLowerCase();
       return (
@@ -1163,15 +1170,16 @@ function SpaceContent() {
       );
     });
     if (matchedCustomAlbum || detectStudioAlbumIntent(submittedText)) {
-      const targetAlbum = matchedCustomAlbum ?? publishedAlbums.find((a) => a.id === NATAL_ALBUM_ID);
-      setActiveStudioAlbumId(targetAlbum?.id ?? NATAL_ALBUM_ID);
+      const targetAlbum = matchedCustomAlbum ?? (isChristmasText(submittedText) ? publishedAlbums.find((a) => a.id === NATAL_ALBUM_ID) : generalStudioAlbums.find(a => a.subjectType === 'produto'));
+      if (!targetAlbum) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); addConversationMessage('assistant', 'Escolha a coleção desejada; o Natal fica separado dos álbuns gerais.'); return; }
+      setActiveStudioAlbumId(targetAlbum.id);
       addConversationMessage(
         'assistant',
         buildTeamArrivalMessage({
-          name: targetAlbum?.title ?? 'Estúdio Sazonal & Álbum',
+          name: targetAlbum.title,
           specialty: targetAlbum?.theme ?? 'Álbuns prontos',
           mode: 'studio',
-          albumId: targetAlbum?.id ?? NATAL_ALBUM_ID,
+          albumId: targetAlbum.id,
         }),
       );
       setView('studio');
@@ -1364,9 +1372,10 @@ function SpaceContent() {
     if (team.id === 'squad-seasonal-studio') {
       addConversationMessage(
         'assistant',
-        'O Pacote de Natal & Álbum de Produto está aberto aqui na conversa. Escolha Reels, Stories ou Feed, envie a foto do produto e dispare todos os prompts de uma vez.',
+        'Escolha o álbum e envie uma foto para começar seu ensaio.',
       );
-      setView('studio');
+      setAlbumPickerTabId('all');
+      setAlbumPickerOpen(true);
       return;
     }
     if (team.id === 'squad-carrossel-viral') {
@@ -1497,7 +1506,7 @@ function SpaceContent() {
     );
     setView('studio');
   };
-  const openStudioInChat = () => openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos');
+  const openStudioInChat = () => { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); };
   const openCreativesInChat = () => {
     setAdTeamActivatedNotice(false);
     addConversationMessage('user', 'Quero criar um carrossel visual com fotografia IA.');
@@ -1755,7 +1764,7 @@ function SpaceContent() {
                         : [];
                     const runGuidedAction = (target: ChatActionTarget) => {
                       if (target === 'studio-natal') { openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos'); return; }
-                      if (target === 'studio-pets') { openStudioAlbumInChat(PET_ALBUM_ID, 'Álbum de Pets'); return; }
+                      if (target === 'studio-pets') { const pet = generalStudioAlbums.find(a => a.subjectType === 'pet'); if (pet) openStudioAlbumInChat(pet.id, pet.title); else openStudioInChat(); return; }
                       if (target === 'influencer') { openInfluencerInChat(); return; }
                       if (target === 'creatives') { openCreativesInChat(); return; }
                       if (target === 'reels') { openReelsInChat(); return; }
@@ -1916,9 +1925,9 @@ function SpaceContent() {
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
-                        <SeasonalStudioPanel
+                        {(activeStudioAlbumId || generalStudioAlbums[0]?.id) ? <SeasonalStudioPanel
                           embedded
-                          initialAlbumId={activeStudioAlbumId}
+                          initialAlbumId={activeStudioAlbumId ?? generalStudioAlbums[0]?.id}
                           onBackHome={() => setView('home')}
                           onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onOpenAlbumOffer={() => setPostAlbumOfferOpen(true)}
@@ -1929,7 +1938,7 @@ function SpaceContent() {
                           onActivityChange={setStudioActivity}
                           externalCommand={studioCommand}
                           onCommandReply={(reply) => addConversationMessage('assistant', reply)}
-                        />
+                        /> : <div className="ds-empty"><Images size={24} /><p>Escolha um álbum publicado para começar.</p><button type="button" className="ds-btn ds-btn-primary" onClick={openStudioInChat}>Escolher álbum</button></div>}
                       </Suspense>
                     </section>
                   )}
@@ -2042,7 +2051,7 @@ function SpaceContent() {
                             ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
                             : view === 'studio'
                               ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
-                              : 'Descreva sua ideia, peça um álbum de Natal ou arraste uma foto do produto…'
+                              : 'Descreva sua ideia, escolha um álbum ou arraste uma foto do produto…'
                     }
                     rows={1}
                     disabled={routing}
@@ -2133,9 +2142,9 @@ function SpaceContent() {
                           type="button"
                           className="ds-btn ds-btn-primary ds-btn-sm"
                           onClick={() => {
-                            const targetAlbumId = sharedSelection.albumId || sharedSelection.selectedScenes[0]?.albumId || NATAL_ALBUM_ID;
+                            const targetAlbumId = sharedSelection.albumId || sharedSelection.selectedScenes[0]?.albumId;
                             const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
-                            openStudioAlbumInChat(targetAlbumId, targetAlbum?.title || 'Álbum 2K');
+                            if (targetAlbumId && targetAlbum) openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
                           }}
                         >
                           Criar com estas fotos <ArrowRight size={12} />
@@ -2239,7 +2248,7 @@ function SpaceContent() {
                           className={`ds-btn ds-btn-sm ${albumPickerTabId === 'all' ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
                           onClick={() => setAlbumPickerTabId('all')}
                         >
-                          Todos
+                          Álbuns gerais
                         </button>
                         {publishedAlbums.map((alb) => (
                           <button
@@ -2248,13 +2257,14 @@ function SpaceContent() {
                             className={`ds-btn ds-btn-sm ${albumPickerTabId === alb.id ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
                             onClick={() => setAlbumPickerTabId(alb.id)}
                           >
-                            {alb.title} ({alb.scenes.length})
+                            {alb.scenes.every(isChristmasScene) && !isChristmasText(alb.title) ? `${alb.title} · Natal` : alb.title} ({alb.scenes.length})
                           </button>
                         ))}
                       </div>
+                      {albumPickerTabId === 'all' && generalStudioAlbums.length === 0 && <p style={{ padding: '12px 18px', fontSize: 13 }}>Nenhum álbum geral publicado ainda. Selecione uma coleção específica acima.</p>}
                       <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 12 }}>
                         {(albumPickerTabId === 'all'
-                          ? publishedAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
+                          ? generalStudioAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
                           : (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId }))
                         ).slice(0, 60).map((scene) => {
                           const picked = sharedSelection.selectedSceneIds.includes(scene.id);
@@ -2262,7 +2272,8 @@ function SpaceContent() {
                             <button
                               key={`${scene.albumId}-${scene.id}`}
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                if (sharedSelection.selectedScenes.some(s => s.albumId !== scene.albumId || s.subjectType !== scene.subjectType)) clearSharedAlbumSelection();
                                 toggleSharedAlbumScene({
                                   id: scene.id,
                                   albumId: scene.albumId,
@@ -2270,8 +2281,8 @@ function SpaceContent() {
                                   src: scene.src,
                                   storagePath: scene.storagePath,
                                   subjectType: scene.subjectType,
-                                })
-                              }
+                                });
+                              }}
                               style={{
                                 position: 'relative',
                                 aspectRatio: '4/5',
@@ -2304,14 +2315,16 @@ function SpaceContent() {
                         <button
                           type="button"
                           className="ds-btn ds-btn-primary ds-btn-sm"
+                          disabled={!pickerTargetId}
                           onClick={() => {
-                            setAlbumPickerOpen(false);
-                            const targetAlbumId = sharedSelection.albumId || (albumPickerTabId !== 'all' ? albumPickerTabId : NATAL_ALBUM_ID);
+                            const targetAlbumId = pickerTargetId;
                             const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
-                            openStudioAlbumInChat(targetAlbumId, targetAlbum?.title || 'Álbum 2K');
+                            if (!targetAlbumId || !targetAlbum) return;
+                            setAlbumPickerOpen(false);
+                            openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
                           }}
                         >
-                          Usar {sharedSelection.selectedSceneIds.length || 15} fotos no Estúdio <ArrowRight size={13} />
+                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Usar ${sharedSelection.selectedSceneIds.length} fotos` : 'Abrir álbum'} no Estúdio <ArrowRight size={13} />
                         </button>
                       </div>
                     </div>
@@ -2327,9 +2340,7 @@ function SpaceContent() {
                   setFreeText(promptText);
                   window.setTimeout(() => composerInputRef.current?.focus(), 20);
                 };
-                const extraAdminAlbums = publishedAlbums.filter(
-                  (a) => a.id !== PET_ALBUM_ID && a.id !== NATAL_ALBUM_ID && a.scenes.length > 0,
-                );
+                const extraAdminAlbums = generalStudioAlbums.filter(a => a.scenes.length > 0);
                 const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
                   { id: 'all', label: 'Essenciais' },
                   { id: 'videos', label: 'Vídeos' },
@@ -2372,18 +2383,18 @@ function SpaceContent() {
                         type="button"
                         className="ms-visual-studio-card"
                         onClick={openStudioInChat}
-                        title="Suba 1 foto e gere cenários de Natal, Pets e Bebê em 2K"
+                        title="Escolha um álbum e envie sua foto para criar em 2K"
                       >
                         <div className="ms-photo-fan" aria-hidden="true">
                           <img
-                            src="/images/gallery/Embalagem_Funko_Casal_Natalino.webp"
+                            src={STUDIO_MARKETING_IMAGES[1].src}
                             alt=""
                             className="ms-photo-fan-back"
                             loading="lazy"
                             decoding="async"
                           />
                           <img
-                            src="/images/christmas/Papai_Noel_Espiando_o_Saco_de_Presentes.webp"
+                            src={STUDIO_MARKETING_IMAGES[0].src}
                             alt=""
                             className="ms-photo-fan-front"
                             loading="lazy"
@@ -2392,7 +2403,7 @@ function SpaceContent() {
                         </div>
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">ÁLBUNS 2K</span>
-                          <strong>Álbum de Natal &amp; Pets</strong>
+                          <strong>Estúdio de Álbuns</strong>
                           <span>1 foto → ensaio completo</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
@@ -2509,7 +2520,7 @@ function SpaceContent() {
                           <button type="button" className="ms-mission-card" onClick={openStudioInChat}>
                             <span className="ms-mission-icon"><Images size={15} strokeWidth={1.65} /></span>
                             <div>
-                              <strong>Estúdio Sazonal &amp; Álbum</strong>
+                              <strong>Estúdio de Álbuns</strong>
                               <span>Artes de produto em Reels, Stories e Feed</span>
                             </div>
                           </button>
@@ -2570,8 +2581,8 @@ function SpaceContent() {
                           <button type="button" className="ms-mission-card" onClick={openStudioInChat}>
                             <span className="ms-mission-icon"><Images size={16} /></span>
                             <div>
-                              <em className="ms-mission-tag">NATAL · NO CHAT</em>
-                              <strong>Pacote de Natal &amp; Álbum de Produto</strong>
+                              <em className="ms-mission-tag">ÁLBUNS · NO CHAT</em>
+                              <strong>Fotos de produto e ensaios</strong>
                               <span>1 foto dispara todos os cenários em Reels, Stories e Feed</span>
                             </div>
                           </button>
@@ -3330,8 +3341,8 @@ function SpaceContent() {
         onOpenSegment={() => setSegmentModalOpen(true)}
       />
       <PostAlbumOfferModal
-        open={postAlbumOfferOpen}
-        albumId={activeStudioAlbumId ?? restoredAlbumDraft?.albumId ?? 'album-natal-produtos'}
+        open={postAlbumOfferOpen && Boolean(activeStudioAlbumId ?? restoredAlbumDraft?.albumId ?? generalStudioAlbums[0]?.id)}
+        albumId={activeStudioAlbumId ?? restoredAlbumDraft?.albumId ?? generalStudioAlbums[0]?.id ?? ''}
         albumTitle={restoredAlbumDraft?.themeName ? `o ${restoredAlbumDraft.themeName}` : 'o seu álbum'}
         onClose={() => setPostAlbumOfferOpen(false)}
         onChoosePlan={() => {
