@@ -958,9 +958,9 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
                   </div>
                 </>
               ) : (
-                <div ref={generateStepRef} data-tour="generate" className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+                <div ref={generateStepRef} data-tour="generate" className={campaign ? "mx-auto max-w-xl" : "grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8"}>
                   {/* LEFT COLUMN — Clean Scene Selection Mode */}
-                  <div className="space-y-4 lg:col-span-7">
+                  {!campaign && <div className="space-y-4 lg:col-span-7">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#71717A]">
@@ -1095,7 +1095,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
                         Pode clicar direto em <strong className="font-medium text-[#111111]">{copy.generateCta}</strong> se preferir — selecionamos automaticamente as 15 melhores cenas do álbum {activeOption.label}.
                       </p>
                     )}
-                  </div>
+                  </div>}
 
                   {/* RIGHT COLUMN — Clean Single-Surface Editorial Order Summary */}
                   <div className="rounded-[24px] border border-[#E7E5DF] bg-[#FAF9F6] p-5 sm:p-6 lg:col-span-5">
@@ -1150,7 +1150,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
                         <dd className="font-semibold text-[#111111]">
                           {pickedScenes.length > 0
                             ? `${pickedScenes.length} selecionadas`
-                            : '15 cenas (seleção automática)'}
+                            : campaign ? `Até ${Math.min(MAX_SELECTED_ALBUM_SCENES, campaign.album.scenes.length)} cenas (seleção automática)` : '15 cenas (seleção automática)'}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between gap-2">
@@ -1158,6 +1158,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
                         <dd className="font-semibold text-emerald-700">Grátis</dd>
                       </div>
                     </dl>
+                    {campaign && <a href="#galeria" className="mt-3 inline-flex min-h-11 items-center text-xs font-semibold underline underline-offset-4">Personalizar cenários (opcional)</a>}
 
                     <div className="mt-4 flex items-baseline justify-between border-t border-[#E7E5DF] pt-4">
                       <div>
@@ -1309,7 +1310,7 @@ export function StudioHero({ campaign }: { campaign?: StudioCampaignSelection } 
           <LazyQuickAccountModal
             open
             source="album"
-            albumLabel={activeOption ? `Álbum de Estúdio · ${activeOption.label} (15 postagens)` : 'Álbum de Estúdio (15 postagens)'}
+            albumLabel={activeOption ? `Álbum de Estúdio · ${activeOption.label}` : 'Álbum de Estúdio'}
             onClose={() => setShowAuthModal(false)}
             onSuccess={() => {
               setShowAuthModal(false);
