@@ -33,7 +33,6 @@ import {
   ADMIN_BRANDING_CATEGORIES,
   ADMIN_BRANDING_CATEGORY_LABELS,
   ADMIN_BRANDING_FORMATS,
-  buildDefaultBrandingPrompt,
   type AdminBrandingAsset,
   type AdminBrandingAssetKind,
   type AdminBrandingCategory,
@@ -51,9 +50,10 @@ import {
 import {
   BRANDING_SEGMENT_IDS,
   BRANDING_SEGMENT_PROFILES,
-  detectSegmentFromFilenameOrText,
   type BrandingSegmentId,
 } from '@/lib/branding/segment-intelligence';
+
+import { BRANDING_KIND_BY_CATEGORY, collectionMatchesSegment, isMixedBuiltinCollection, isAssetInCollectionScope, detectBrandRasterMime, resolveStrictReferenceSegment, MAX_BRAND_IMAGE_INPUT_BYTES, MAX_BRAND_REFERENCE_BYTES } from '@/lib/branding/admin-branding-upload-rules';
 
 type UploadMode = 'batch_images' | 'video' | 'site_html';
 
@@ -64,6 +64,43 @@ function readFileAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Falha ao ler arquivo.'));
     reader.readAsDataURL(file);
   });
+}
+
+async function prepareBrandingImage(file: File, kind: AdminBrandingAssetKind): Promise<{dataUrl:string; mime:string}> {
+  if (file.size > MAX_BRAND_IMAGE_INPUT_BYTES) throw new Error('Arquivo acima de 15 MB.');
+  const detected = detectBrandRasterMime(new Uint8Array(await file.slice(0,16).arrayBuffer()));
+  if (!detected) {
+    if (kind === 'logo' && (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) && file.size <= MAX_BRAND_REFERENCE_BYTES) {
+      return {dataUrl: await readFileAsDataUrl(new File([file],file.name,{type:'image/svg+xml'})), mime:'image/svg+xml'};
+    }
+    throw new Error('Use JPG, PNG ou WebP válido.');
+  }
+  const normalized = new File([file],file.name,{type:detected});
+  if (file.size <= MAX_BRAND_REFERENCE_BYTES) return {dataUrl:await readFileAsDataUrl(normalized),mime:detected};
+  const source = URL.createObjectURL(normalized);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve,reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('Não foi possível abrir esta imagem.'));
+      element.src = source;
+    });
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Não foi possível otimizar esta imagem.');
+    for (const max of [2048,1600,1200,960]) {
+      const ratio = Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+      canvas.width = Math.max(1,Math.round(img.naturalWidth*ratio));
+      canvas.height = Math.max(1,Math.round(img.naturalHeight*ratio));
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      const preferred = kind === 'logo' ? 'image/png' : 'image/webp';
+      const blob = await new Promise<Blob|null>(resolve => canvas.toBlob(resolve,preferred,0.85));
+      if (blob && blob.size <= MAX_BRAND_REFERENCE_BYTES) {
+        return {dataUrl: await readFileAsDataUrl(new File([blob],file.name,{type:blob.type})),mime:blob.type};
+      }
+    }
+    throw new Error('Não foi possível reduzir a imagem a 4 MB. Exporte uma versão menor.');
+  } finally { URL.revokeObjectURL(source); }
 }
 
 function readFileAsText(file: File): Promise<string> {
@@ -85,11 +122,15 @@ export function AdminBrandingStudioPanel() {
 
   const [collections, setCollections] = useState<AdminBrandingCollection[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
+  const [segmentFilter, setSegmentFilter] = useState<BrandingSegmentId | 'all'>('all');
   const [categoryFilter, setCategoryFilter] = useState<AdminBrandingCategory | 'all'>('all');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [batchProgress, setBatchProgress] = useState<{done:number;total:number;file:string} | null>(null);
+  const uploadLock = useRef(false);
 
   // Create collection modal/inline drawer
   const [showNewForm, setShowNewForm] = useState(false);
@@ -98,11 +139,11 @@ export function AdminBrandingStudioPanel() {
   const [newSegment, setNewSegment] = useState<BrandingSegmentId>('cafeteria');
   const [newCategory, setNewCategory] = useState<AdminBrandingCategory>('artes_visuais');
   const [newBadge, setNewBadge] = useState('');
+  useEffect(() => { if (showNewForm) document.getElementById('new-brand-collection')?.scrollIntoView({block:'nearest',behavior:'smooth'}); }, [showNewForm]);
 
   // Upload tabs
   const [uploadMode, setUploadMode] = useState<UploadMode>('batch_images');
   const [uploadKind, setUploadKind] = useState<AdminBrandingAssetKind>('visual_art');
-  const [uploadSegment, setUploadSegment] = useState<BrandingSegmentId>('cafeteria');
   const [uploadFormat, setUploadFormat] = useState<AdminBrandingFormat>('feed');
   const [uploadStyle, setUploadStyle] = useState('Editorial');
   const [uploadCampaign, setUploadCampaign] = useState('Campanha Principal');
@@ -159,24 +200,26 @@ export function AdminBrandingStudioPanel() {
     void load();
   }, [load]);
 
-  const filteredCollections = useMemo(
-    () =>
-      categoryFilter === 'all'
-        ? collections
-        : collections.filter((c) => c.category === categoryFilter),
-    [collections, categoryFilter],
-  );
+  const filteredCollections = useMemo(() => collections.filter(c =>
+    (categoryFilter === 'all' || c.category === categoryFilter) &&
+    (segmentFilter === 'all' || collectionMatchesSegment(c,segmentFilter))), [collections,categoryFilter,segmentFilter]);
 
   const selected = useMemo(
-    () => collections.find((c) => c.id === selectedId) ?? filteredCollections[0] ?? null,
-    [collections, selectedId, filteredCollections],
+    () => filteredCollections.find(c => c.id === selectedId) ?? filteredCollections[0] ?? null,
+    [selectedId, filteredCollections],
   );
 
+  const visibleAssets = selected?.items.filter(item => segmentFilter === 'all' || item.segment === segmentFilter) ?? [];
+  const mixedBuiltin = Boolean(selected && isMixedBuiltinCollection(selected));
+  const uploadScopeVisible = Boolean(selected && !mixedBuiltin && (segmentFilter === 'all' || segmentFilter === selected.segment));
   useEffect(() => {
+    setPendingFiles([]); setVideoPreviewUrl(''); setHtmlCode(''); setVideoTitle(''); setVideoPrompt(''); setHtmlTitle(''); setHtmlDescription('');
     if (selected) {
-      setUploadSegment(selected.segment);
+      setUploadKind(BRANDING_KIND_BY_CATEGORY[selected.category][0]);
+      setUploadMode(selected.category === 'videos' ? 'video' : selected.category === 'sites_html' ? 'site_html' : 'batch_images');
+      setUploadFormat(selected.category === 'logos' ? 'logo' : 'feed');
     }
-  }, [selected?.id]);
+  }, [selected?.id, selected?.category, selected?.segment]);
 
   const handleCreateCollection = async () => {
     if (newTitle.trim().length < 2) {
@@ -206,6 +249,9 @@ export function AdminBrandingStudioPanel() {
       }
       setCollections(res.collections);
       setSelectedId(res.collection.id);
+      setCategoryFilter(res.collection.category);
+      setSegmentFilter(res.collection.segment);
+      setPendingFiles([]);
       setNewTitle('');
       setNewSubtitle('');
       setNewBadge('');
@@ -271,59 +317,46 @@ export function AdminBrandingStudioPanel() {
     }
   };
 
-  const handleBatchImageUpload = async (files: FileList | null) => {
-    if (!files || files.length === 0 || !selected) return;
-    setBusy(true);
-    setError('');
-    setNotice('');
+  const queueImages = (files: FileList | File[] | null) => {
+    if (!files || busy || !uploadScopeVisible) return;
+    setError(''); setNotice('');
+    setPendingFiles(Array.from(files));
+    if (batchImgRef.current) batchImgRef.current.value = '';
+  };
+  const handleBatchImageUpload = async () => {
+    if (!selected || !uploadScopeVisible || !pendingFiles.length || uploadLock.current) return;
+    uploadLock.current = true;
+    const target = selected;
+    const kind = BRANDING_KIND_BY_CATEGORY[target.category][0];
+    const files = [...pendingFiles];
+    setBusy(true); setError(''); setNotice('');
     let uploaded = 0;
+    const failures: Array<{file:File;message:string}> = [];
     try {
-      let latestCols = collections;
-      for (const file of Array.from(files)) {
-        if (!file.type.startsWith('image/')) continue;
-        const dataUrl = await readFileAsDataUrl(file);
-        const title = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Arte Branding';
-        const detectedSeg = detectSegmentFromFilenameOrText(file.name) ?? uploadSegment;
-        const res = await uploadAsset({
-          data: {
-            collectionId: selected.id,
-            title,
-            kind: uploadKind,
-            segment: detectedSeg,
-            format: uploadFormat,
-            style: uploadStyle,
-            campaign: uploadCampaign,
-            prompt: buildDefaultBrandingPrompt({
-              title,
-              kind: uploadKind,
-              segment: detectedSeg,
-              format: uploadFormat,
-              style: uploadStyle,
-            }),
-            fileDataUrl: dataUrl,
-            mimeType: file.type,
-            license: uploadLicense,
-            sourceName: uploadSource,
-            observation: uploadObs,
-            isPublished: true,
-          },
-        });
-        if (res.ok) {
-          latestCols = res.collections;
+      for (let n=0;n<files.length;n++) {
+        const file = files[n];
+        setBatchProgress({done:n,total:files.length,file:file.name});
+        try {
+          const prepared = await prepareBrandingImage(file,kind);
+          const title = (file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Arte Branding').slice(0,140).padEnd(2,' ');
+          const res = await uploadAsset({data:{
+            collectionId:target.id, title:title.trim().length>=2 ? title : 'Arte ' + title.trim(),
+            kind, segment:target.segment, format:target.category==='logos'?'logo':uploadFormat,
+            style:uploadStyle, campaign:uploadCampaign,
+            fileDataUrl:prepared.dataUrl, mimeType:prepared.mime, license:uploadLicense,
+            sourceName:uploadSource, observation:uploadObs, isPublished:true,
+          }});
+          if (!res.ok) throw new Error(res.error);
+          setCollections(res.collections);
           uploaded++;
-        } else {
-          setError(res.error);
-        }
+        } catch(e) { failures.push({file,message:e instanceof Error ? e.message : 'Falha ao enviar.'}); }
+        setBatchProgress({done:n+1,total:files.length,file:file.name});
       }
-      setCollections(latestCols);
-      if (uploaded > 0) {
-        setNotice(`${uploaded} arquivo(s) enviado(s) com sucesso para "${selected.title}".`);
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro no upload em lote.');
+      setPendingFiles(failures.map(f=>f.file));
+      if (uploaded) setNotice(uploaded + ' de ' + files.length + ' arquivo(s) enviados para ' + target.title + '.');
+      if (failures.length) setError(failures.map(f=>f.file.name+': '+f.message).join('\n'));
     } finally {
-      setBusy(false);
-      if (batchImgRef.current) batchImgRef.current.value = '';
+      setBusy(false); setBatchProgress(null); uploadLock.current=false;
     }
   };
 
@@ -346,7 +379,7 @@ export function AdminBrandingStudioPanel() {
   };
 
   const handleUploadVideo = async () => {
-    if (!selected || !videoPreviewUrl || videoTitle.trim().length < 2) {
+    if (!selected || selected.category !== 'videos' || !uploadScopeVisible || !videoPreviewUrl || videoTitle.trim().length < 2) {
       setError('Selecione um vídeo e informe um título antes de enviar.');
       return;
     }
@@ -358,7 +391,7 @@ export function AdminBrandingStudioPanel() {
           collectionId: selected.id,
           title: videoTitle.trim(),
           kind: 'video',
-          segment: uploadSegment,
+          segment: selected.segment,
           format: 'video',
           style: uploadStyle,
           campaign: uploadCampaign,
@@ -398,7 +431,7 @@ export function AdminBrandingStudioPanel() {
   };
 
   const handleSaveHtmlTemplate = async () => {
-    if (!selected || htmlTitle.trim().length < 2 || htmlCode.trim().length < 15) {
+    if (!selected || selected.category !== 'sites_html' || !uploadScopeVisible || htmlTitle.trim().length < 2 || htmlCode.trim().length < 15) {
       setError('Informe um título e cole ou envie um arquivo HTML válido.');
       return;
     }
@@ -411,7 +444,7 @@ export function AdminBrandingStudioPanel() {
           title: htmlTitle.trim(),
           description: htmlDescription.trim() || undefined,
           kind: uploadKind === 'html_snippet' ? 'html_snippet' : 'site_template',
-          segment: uploadSegment,
+          segment: selected.segment,
           format: uploadKind === 'html_snippet' ? 'html' : 'site',
           style: uploadStyle,
           campaign: uploadCampaign,
@@ -502,24 +535,23 @@ export function AdminBrandingStudioPanel() {
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold">
             <Palette size={17} />
-            Admin Branding Studio — Artes Visuais, Referências, Vídeos, Logos, Sites & HTML
+            Acervo de Branding
           </h2>
           <p className="mt-0.5 text-xs opacity-70">
-            Mesmo fluxo do Admin de Álbuns, dedicado exclusivamente ao Branding: organize coleções por segmento,
-            suba artes em lote, vídeos MP4/WebM, logos e templates HTML com prévia ao vivo.
+            Organize referências por segmento e envie os arquivos que orientarão as criações da marca.
           </p>
         </div>
         <button
           type="button"
           className="ds-btn ds-btn-primary ds-btn-sm"
-          onClick={() => setShowNewForm((v) => !v)}
+          disabled={busy} onClick={() => { if(segmentFilter!=='all') setNewSegment(segmentFilter); if(categoryFilter!=='all') setNewCategory(categoryFilter); setShowNewForm(v=>!v); }}
         >
           <Plus size={14} /> Nova coleção de Branding
         </button>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-xl border border-red-400/35 bg-red-500/10 px-4 py-2.5 text-xs text-red-300">
+        <div role="alert" className="whitespace-pre-wrap rounded-xl border border-red-400/35 bg-red-500/10 px-4 py-2.5 text-xs text-red-300">
           {error}
         </div>
       )}
@@ -531,7 +563,7 @@ export function AdminBrandingStudioPanel() {
 
       {/* New Collection Form */}
       {showNewForm && (
-        <div className="ds-card space-y-3 p-4">
+        <div id="new-brand-collection" className="ds-card scroll-mt-24 space-y-3 p-4">
           <h3 className="text-sm font-semibold">Criar nova coleção de Branding</h3>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <input
@@ -600,10 +632,15 @@ export function AdminBrandingStudioPanel() {
       <div className="grid gap-4 lg:grid-cols-[290px_1fr]">
         {/* Left Sidebar */}
         <div className="ds-card flex flex-col gap-3 p-3">
+          <label className="text-xs font-semibold" htmlFor="brand-segment-filter">Segmento da coleção</label>
+          <select id="brand-segment-filter" className="ds-input" disabled={busy} value={segmentFilter} onChange={e => setSegmentFilter(e.target.value as BrandingSegmentId | 'all')}>
+            <option value="all">Todos os segmentos</option>
+            {BRANDING_SEGMENT_IDS.map(id=><option key={id} value={id}>{BRANDING_SEGMENT_PROFILES[id].label}</option>)}
+          </select>
           <div className="flex flex-wrap gap-1">
             <button
               type="button"
-              onClick={() => setCategoryFilter('all')}
+              disabled={busy} onClick={() => setCategoryFilter('all')}
               className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
                 categoryFilter === 'all' ? 'bg-[#E5484D] text-white' : 'bg-white/5 opacity-75 hover:opacity-100'
               }`}
@@ -614,7 +651,7 @@ export function AdminBrandingStudioPanel() {
               <button
                 key={c}
                 type="button"
-                onClick={() => setCategoryFilter(c)}
+                disabled={busy} onClick={() => setCategoryFilter(c)}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
                   categoryFilter === c ? 'bg-[#E5484D] text-white' : 'bg-white/5 opacity-75 hover:opacity-100'
                 }`}
@@ -634,15 +671,15 @@ export function AdminBrandingStudioPanel() {
                   <button
                     key={col.id}
                     type="button"
-                    onClick={() => setSelectedId(col.id)}
+                    disabled={busy} onClick={() => setSelectedId(col.id)}
                     className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition ${
                       isSel
                         ? 'border-[#E5484D] bg-[#E5484D]/15'
                         : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.06]'
                     }`}
                   >
-                    {col.coverSrc ? (
-                      <img src={col.coverSrc} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                    {(segmentFilter==='all'?col.coverSrc:col.items.find(item=>item.segment===segmentFilter && item.kind!=='video')?.src) ? (
+                      <img src={segmentFilter==='all'?col.coverSrc:col.items.find(item=>item.segment===segmentFilter && item.kind!=='video')?.src} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
                     ) : (
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/10">
                         <Images size={16} />
@@ -651,10 +688,10 @@ export function AdminBrandingStudioPanel() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-semibold">{col.title}</p>
                       <p className="truncate text-[10.5px] opacity-65">
-                        {ADMIN_BRANDING_CATEGORY_LABELS[col.category]} · {col.items.length} item(ns)
+                        {ADMIN_BRANDING_CATEGORY_LABELS[col.category]} · {segmentFilter==='all' ? col.items.length : col.items.filter(item=>item.segment===segmentFilter).length} item(ns)
                       </p>
                       <span className="text-[10px] opacity-55">
-                        {col.isPublished ? 'Publicado' : 'Rascunho'}
+                        {isMixedBuiltinCollection(col) ? 'Acervo multissegmento' : BRANDING_SEGMENT_PROFILES[col.segment].label} · {col.isPublished ? 'Publicado' : 'Rascunho'}
                       </span>
                     </div>
                   </button>
@@ -673,7 +710,7 @@ export function AdminBrandingStudioPanel() {
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-bold">{selected.title}</h3>
                   <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10.5px]">
-                    {BRANDING_SEGMENT_PROFILES[selected.segment].label}
+                    {mixedBuiltin ? 'Acervo por segmentos' : BRANDING_SEGMENT_PROFILES[selected.segment].label}
                   </span>
                   <span className="rounded-full bg-[#E5484D]/20 px-2 py-0.5 text-[10.5px] text-red-200">
                     {ADMIN_BRANDING_CATEGORY_LABELS[selected.category]}
@@ -719,7 +756,7 @@ export function AdminBrandingStudioPanel() {
                   type="button"
                   disabled={busy}
                   className="ds-btn ds-btn-secondary ds-btn-sm"
-                  onClick={() => void handleDeleteCollection(selected)}
+                  onClick={() => { if(window.confirm('Remover esta coleção do acervo?')) void handleDeleteCollection(selected); }}
                   title="Excluir coleção"
                 >
                   <Trash2 size={13} />
@@ -728,63 +765,29 @@ export function AdminBrandingStudioPanel() {
             </div>
 
             {/* Complete Upload Hub: Batch Images/Arts/Logos/Refs | Videos | Site & HTML */}
-            <div className="ds-card space-y-3 p-4">
+            {!uploadScopeVisible ? <div className="ds-card space-y-2 p-4"><p className="text-sm font-semibold">Envie arquivos em uma coleção do segmento certo</p><p className="text-xs opacity-70">Este acervo contém referências históricas. Crie uma coleção específica para não misturar segmentos.</p><button type="button" disabled={busy} className="ds-btn ds-btn-primary ds-btn-sm" onClick={()=>{const targetSegment=segmentFilter==='all'?selected.segment:segmentFilter;setNewSegment(targetSegment);setNewCategory(selected.category);setNewTitle(BRANDING_SEGMENT_PROFILES[targetSegment].label+' · '+ADMIN_BRANDING_CATEGORY_LABELS[selected.category]);setShowNewForm(true);}}>Nova coleção deste segmento</button></div> : <fieldset disabled={busy} className="ds-card min-w-0 space-y-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setUploadMode('batch_images')}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                      uploadMode === 'batch_images' ? 'bg-[#E5484D] text-white' : 'bg-white/5 opacity-80'
-                    }`}
-                  >
-                    <ImagePlus size={13} /> Subir Artes, Referências & Logos
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUploadMode('video')}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                      uploadMode === 'video' ? 'bg-[#E5484D] text-white' : 'bg-white/5 opacity-80'
-                    }`}
-                  >
-                    <Film size={13} /> Subir Vídeo (MP4/WebM)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUploadMode('site_html')}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                      uploadMode === 'site_html' ? 'bg-[#E5484D] text-white' : 'bg-white/5 opacity-80'
-                    }`}
-                  >
-                    <FileCode2 size={13} /> Subir Site / Template HTML
-                  </button>
+                <div>
+                  <h4 className="text-sm font-semibold">Enviar {ADMIN_BRANDING_CATEGORY_LABELS[selected.category]}</h4>
+                  <p className="text-xs opacity-65">Destino: {selected.title} · {BRANDING_SEGMENT_PROFILES[selected.segment].label}</p>
                 </div>
               </div>
 
               {/* Shared Metadata Row */}
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-[11px] opacity-70">Segmento</label>
-                  <select
-                    className="ds-input"
-                    value={uploadSegment}
-                    onChange={(e) => setUploadSegment(e.target.value as BrandingSegmentId)}
-                  >
-                    {BRANDING_SEGMENT_IDS.map((s) => (
-                      <option key={s} value={s}>
-                        {BRANDING_SEGMENT_PROFILES[s].label}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="mb-1 block text-[11px] opacity-70">Segmento vinculado</label>
+                  <div className="ds-input text-xs">{BRANDING_SEGMENT_PROFILES[selected.segment].label}</div>
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] opacity-70">Formato</label>
                   <select
                     className="ds-input"
-                    value={uploadFormat}
+                    value={selected.category==='logos'?'logo':selected.category==='videos'?'video':selected.category==='sites_html'?'site':uploadFormat}
+                    disabled={busy || ['logos','videos','sites_html'].includes(selected.category)}
                     onChange={(e) => setUploadFormat(e.target.value as AdminBrandingFormat)}
                   >
-                    {ADMIN_BRANDING_FORMATS.map((f) => (
+                    {ADMIN_BRANDING_FORMATS.filter(f=>['feed','story','reels','carrossel'].includes(f)||f===(selected.category==='logos'?'logo':selected.category==='videos'?'video':selected.category==='sites_html'?'site':'')).map((f) => (
                       <option key={f} value={f}>
                         {f.toUpperCase()}
                       </option>
@@ -812,56 +815,20 @@ export function AdminBrandingStudioPanel() {
               </div>
 
               {uploadMode === 'batch_images' && (
-                <div className="space-y-3 rounded-xl border border-dashed border-white/20 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium">Tipo de arquivo:</span>
-                      {(['visual_art', 'reference', 'logo'] as const).map((k) => (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => setUploadKind(k)}
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                            uploadKind === k ? 'bg-white text-black' : 'bg-white/10 opacity-80'
-                          }`}
-                        >
-                          {ADMIN_BRANDING_ASSET_KIND_LABELS[k]}
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      ref={batchImgRef}
-                      data-testid="admin-branding-batch-image-input"
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => void handleBatchImageUpload(e.target.files)}
-                    />
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="ds-btn ds-btn-primary ds-btn-sm"
-                      onClick={() => batchImgRef.current?.click()}
-                    >
-                      {busy ? <LoaderCircle size={13} className="ds-spinner" /> : <Upload size={13} />}
-                      Selecionar várias imagens (lote)
-                    </button>
+                <div className="space-y-3 rounded-xl border border-dashed border-white/20 p-4" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();queueImages(event.dataTransfer.files);}}>
+                  <div className="flex flex-col items-center gap-2 py-3 text-center">
+                    <ImagePlus size={30} aria-hidden="true"/>
+                    <strong className="text-sm">Arraste suas imagens ou selecione do computador</strong>
+                    <span className="text-xs opacity-65">JPG, PNG, WebP {selected.category==='logos'?'ou SVG · ': '· '}até 15 MB por arquivo. Imagens grandes serão otimizadas para até 4 MB.</span>
+                    <input ref={batchImgRef} data-testid="admin-branding-batch-image-input" type="file" accept={selected.category==='logos'?'image/jpeg,image/png,image/webp,image/svg+xml,.jpg,.jpeg,.png,.webp,.svg':'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'} multiple className="hidden" onChange={e=>queueImages(e.target.files)}/>
+                    <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={busy} onClick={()=>batchImgRef.current?.click()}><Plus size={14}/> Selecionar imagens</button>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <input
-                      className="ds-input"
-                      value={uploadCampaign}
-                      onChange={(e) => setUploadCampaign(e.target.value)}
-                      placeholder="Campanha / tema (ex.: Lançamento, Cardápio)"
-                    />
-                    <input
-                      className="ds-input"
-                      value={uploadObs}
-                      onChange={(e) => setUploadObs(e.target.value)}
-                      placeholder="Observação / fonte (opcional)"
-                    />
-                  </div>
+                  {pendingFiles.length>0 && <div className="space-y-2">
+                    <div className="flex items-center justify-between"><strong className="text-xs">{pendingFiles.length} arquivo(s) para enviar</strong><button type="button" className="text-xs underline" disabled={busy} onClick={()=>setPendingFiles([])}>Limpar seleção</button></div>
+                    <ul className="max-h-44 overflow-auto space-y-1">{pendingFiles.map((file,index)=><li key={index} className="flex items-center gap-2 rounded-lg bg-white/5 p-2 text-xs"><span className="min-w-0 flex-1 break-words">{file.name}{(()=>{const suggested=resolveStrictReferenceSegment(file.name.replace(/\.[^.]+$/,''));return suggested && suggested!==selected.segment ? <small className="block text-amber-300">Nome sugere {BRANDING_SEGMENT_PROFILES[suggested].label}. Confira o destino.</small> : null;})()}</span><span className="opacity-60">{(file.size/1_000_000).toFixed(1)} MB</span><button type="button" aria-label={'Remover '+file.name} disabled={busy} onClick={()=>setPendingFiles(files=>files.filter((_,i)=>i!==index))}><X size={14}/></button></li>)}</ul>
+                    {batchProgress && <div role="status" aria-live="polite" className="space-y-1 text-xs"><progress max={batchProgress.total} value={batchProgress.done} className="w-full"/><p>{batchProgress.done}/{batchProgress.total} processados · {batchProgress.file}</p></div>}
+                    <button type="button" disabled={busy} className="ds-btn ds-btn-primary w-full" onClick={()=>void handleBatchImageUpload()}>{busy?<LoaderCircle size={15} className="ds-spinner"/>:<Upload size={15}/>} Enviar {pendingFiles.length} arquivo(s)</button>
+                  </div>}
                 </div>
               )}
 
@@ -997,11 +964,11 @@ export function AdminBrandingStudioPanel() {
                   </div>
                 </div>
               )}
-            </div>
+            </fieldset>}
 
             {/* Assets Grid */}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {selected.items.map((asset) => (
+              {visibleAssets.map((asset) => (
                 <div key={asset.id} className="ds-card flex flex-col overflow-hidden">
                   <div className="relative h-44 bg-black/40">
                     {asset.kind === 'video' ? (
@@ -1029,6 +996,7 @@ export function AdminBrandingStudioPanel() {
                     </div>
                     <p className="line-clamp-2 text-[11px] opacity-70">{asset.prompt || asset.description}</p>
                     <p className="text-[10px] opacity-55">Licença: {asset.license}</p>
+                    {!isAssetInCollectionScope(selected,asset) && <p className="rounded bg-amber-500/15 p-1.5 text-[11px] text-amber-200">Segmento ou tipo divergente — excluído das referências de geração.</p>}
                     <div className="mt-auto flex flex-wrap gap-1.5 pt-2">
                       <button
                         type="button"
@@ -1040,7 +1008,7 @@ export function AdminBrandingStudioPanel() {
                       <button
                         type="button"
                         className="ds-btn ds-btn-secondary ds-btn-sm"
-                        onClick={() => openEditModal(asset)}
+                        disabled={busy} onClick={() => openEditModal(asset)}
                       >
                         <Pencil size={11} /> Editar
                       </button>
@@ -1059,7 +1027,7 @@ export function AdminBrandingStudioPanel() {
                       <button
                         type="button"
                         className="ds-btn ds-btn-secondary ds-btn-sm"
-                        onClick={() => void handleDeleteAsset(asset)}
+                        disabled={busy} onClick={() => { if(window.confirm('Remover este item do acervo?')) void handleDeleteAsset(asset); }}
                         aria-label={`Remover ${asset.title}`}
                       >
                         <Trash2 size={11} />
@@ -1068,7 +1036,7 @@ export function AdminBrandingStudioPanel() {
                   </div>
                 </div>
               ))}
-              {selected.items.length === 0 && (
+              {visibleAssets.length === 0 && (
                 <div className="ds-card col-span-full p-8 text-center text-xs opacity-65">
                   Nenhum item nesta coleção ainda. Use o painel acima para subir artes visuais, referências,
                   vídeos, logos ou templates HTML.
