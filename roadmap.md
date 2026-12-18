@@ -1,5 +1,9 @@
 # Roadmap
 
+- [ ] Integrar PR #16 (`guilherme4now/clauthor-product-film-studio`, head `05454567ede5566305e97ce177f4d7e0e80ae426`) sem substituir atualizações da main — acesso confirmado; aguarda ambiente isolado de teste.
+- [x] Executar testes puros do PR em cópia temporária: 22 testes passaram (billing-confirmation: 3, natal-credit-sync: 6, mp-store-catalog: 6, album-primary-action: 7). Não comprova concorrência SQL, reservas ou estornos reais.
+- [ ] Validar e aplicar `docs/billing/atomic-billing.deploy.sql` primeiro em teste; executar concorrência, pagamentos, reservas e estornos; somente depois integrar e publicar. Não alterar saldos existentes nem reprocessar pagamentos históricos. SQL inspecionado, não aplicado; inclui BEGIN/COMMIT, incompatíveis com o contrato da ferramenta de migração sem ajuste explícito do arquivo de origem.
+
 - [x] Painel: mensagens, atalhos e campo de escrita em uma única área central contínua, sem moldura duplicada nem overflow; Agentes à esquerda e Live Action à direita (envio real verificado no desktop/mobile)
 
 - [x] Site: fundo preto apenas em volta da imagem do time na home (painel permanece como está) — desktop/mobile verificados, seta contida no cartão
