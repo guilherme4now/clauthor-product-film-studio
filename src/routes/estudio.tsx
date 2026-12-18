@@ -10,6 +10,8 @@ import { StudioFaq } from "@/components/studio/studio-faq";
 import { StudioFinalCta } from "@/components/studio/studio-final-cta";
 import { StudioFooter } from "@/components/studio/studio-footer";
 import { buildSimpleHead } from "@/lib/i18n/seo";
+import { useSearchParams } from "@/lib/next-compat/navigation";
+import { readStudioSurfaceScope } from "@/lib/studio/studio-surface";
 
 export const Route = createFileRoute("/estudio")({
   head: () =>
@@ -21,12 +23,13 @@ export const Route = createFileRoute("/estudio")({
 });
 
 export function EstudioPage() {
+  const scope = readStudioSurfaceScope(useSearchParams());
   return (
     <main className="public-site is-clay min-h-screen scroll-smooth bg-[#FAF9F6] text-[#111111] antialiased">
       <ClayScrollProgress />
       <StudioNavbar />
-      <StudioHero />
-      <StudioGallery />
+      <StudioHero key={scope} scope={scope} />
+      <StudioGallery key={scope} scope={scope} />
       <div className="rounded-t-[36px] bg-[#07070A] text-[#F5F5F7]">
         <ClayReveal y={32}>
           <StudioIdentity />
