@@ -215,6 +215,7 @@ export function AppShell({
   const [userEmail, setUserEmail] = useState('');
   const [userName, setUserName] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const [newsIndex, setNewsIndex] = useState(0);
   const profileLoaded = useRef(false);
@@ -256,20 +257,39 @@ export function AppShell({
   }, [mobileOpen]);
 
   useEffect(() => {
-    if (profileLoaded.current) return;
-    profileLoaded.current = true;
-    supabase.auth.getSession().then(async ({ data }) => {
+    let active = true;
+    const syncHeaderUser = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!active) return;
       if (data.session?.user) {
+        setIsSignedIn(true);
         setUserEmail(data.session.user.email || '');
         const { data: profile } = await supabase
           .from('company_profiles')
           .select('role, full_name')
           .eq('id', data.session.user.id)
           .maybeSingle();
+        if (!active) return;
         setUserName(profile?.full_name || data.session.user.email?.split('@')[0] || '');
         setIsAdmin(profile?.role === 'admin');
+      } else {
+        setIsSignedIn(false);
+        setUserEmail('');
+        setUserName('');
+        setIsAdmin(false);
       }
+    };
+    if (!profileLoaded.current) {
+      profileLoaded.current = true;
+      void syncHeaderUser();
+    }
+    const { data: listener } = supabase.auth.onAuthStateChange(() => {
+      void syncHeaderUser();
     });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   const fetchPersistentNotifs = useServerFn(listUserNotifications);
@@ -555,6 +575,39 @@ export function AppShell({
 
           <div className="app-header-right">
             <ThemeToggle />
+            {variant === 'user' && !isSignedIn && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    const ev = new CustomEvent('clauthor:open-quick-auth', { cancelable: true });
+                    window.dispatchEvent(ev);
+                    if (!ev.defaultPrevented && !isWorkspacePath(pathname)) {
+                      router.push('/login');
+                    }
+                  }
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 34,
+                  padding: '0 14px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  background: '#ffffff',
+                  color: '#09090b',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Entrar
+              </button>
+            )}
+            {!(variant === 'user' && !isSignedIn) && (
+              <>
             <div style={{ position: 'relative' }}>
               <button className="app-header-icon-btn" onClick={handleNotifClick} aria-label="Notificações">
                 <Bell size={18} />
@@ -717,6 +770,25 @@ export function AppShell({
                       <User size={15} />
                       Minha conta
                     </Link>
+                    {isAdmin && variant === 'user' && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setProfileOpen(false)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '9px 12px',
+                          borderRadius: 8,
+                          fontSize: 13,
+                          color: 'hsl(var(--scheme-muted-foreground))',
+                        }}
+                        className="hover:bg-accent"
+                      >
+                        <ShieldCheck size={15} />
+                        Painel Admin
+                      </Link>
+                    )}
                     <button
                       onClick={handleLogout}
                       style={{
@@ -738,11 +810,13 @@ export function AppShell({
                 </>
               )}
             </div>
+              </>
+            )}
           </div>
         </header>
 
         <main className="app-content">{children}</main>
-        {variant === 'user' && <TokenLimitGate />}
+        {variant === 'user' && isSignedIn && <TokenLimitGate />}
       </div>
     </div>
   );

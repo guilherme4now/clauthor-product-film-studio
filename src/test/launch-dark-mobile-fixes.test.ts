@@ -20,17 +20,22 @@ describe('Launch fixes: dark theme, direct chat root, chat buttons, and mobile l
     expect(landingCss).not.toContain('#faf9f6');
   });
 
-  it('routes root (/) and /app through DirectAppEntry for immediate chat access', () => {
+  it('routes root (/) and /app straight into the user panel without login wall or forced admin redirect', () => {
     const indexRoute = read('src/routes/index.tsx');
     const appRoute = read('src/routes/app.tsx');
     const directEntry = read('src/components/pages/direct-app-entry.tsx');
+    const authGuard = read('src/lib/auth-guard.ts');
+    const authPanel = read('src/components/auth/auth-panel.tsx');
 
     expect(indexRoute).toContain('DirectAppEntry');
     expect(indexRoute).toContain('ssr: false');
     expect(appRoute).toContain('DirectAppEntry');
     expect(directEntry).toContain("params.get('landing') === '1'");
-    expect(directEntry).toContain('AuthPanel');
-    expect(directEntry).toContain('SpacePage');
+    expect(directEntry).toContain('LazySpacePage');
+    expect(directEntry).not.toContain('AuthPanel');
+    expect(authGuard).toContain("requiredRole !== 'optional'");
+    expect(authGuard).not.toContain("if (requiredRole === 'user' && result.role === 'admin')");
+    expect(authPanel).not.toContain("router.replace('/admin')");
   });
 
   it('fixes mobile sidebar breakpoint, 4-column bottom dock, opaque agent drawer, and team popover', () => {

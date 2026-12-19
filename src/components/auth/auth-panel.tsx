@@ -117,15 +117,10 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
         return;
       }
       const id = sessionData.session.user.id;
-      const { data: profile } = await supabase.from('company_profiles').select('id, onboarding_completed, role').eq('id', id).maybeSingle();
       if (!mounted) return;
       setUserId(id);
       if (onAuthenticated) {
         onAuthenticated();
-        return;
-      }
-      if (profile?.role === 'admin') {
-        router.replace('/admin');
         return;
       }
       router.replace(redirectTo);
@@ -162,28 +157,14 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
       // ignore storage errors
     }
     setUserId(id);
+    try {
+      await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
+    } catch {
+      // non-blocking
+    }
     if (onAuthenticated) {
-      try {
-        await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
-      } catch {
-        // non-blocking
-      }
       onAuthenticated();
       return;
-    }
-    try {
-      const ensured = await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
-      if (ensured?.role === 'admin') {
-        router.replace('/admin');
-        return;
-      }
-    } catch {
-      // fallback to profile query
-      const { data: profile } = await supabase.from('company_profiles').select('id, role').eq('id', id).maybeSingle();
-      if (profile?.role === 'admin') {
-        router.replace('/admin');
-        return;
-      }
     }
     router.replace(redirectTo);
   };
@@ -358,8 +339,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
       return;
     }
     await supabase.from('company_onboarding_drafts').upsert({ user_id: userId, full_name: form.fullName, company_name: form.companyName, company_segment: form.companySegment, company_size: form.companySize, goals: form.goals, tools: form.tools, priority_problem: form.priorityProblem, step: 3, completed: true });
-    const { data: updatedProfile } = await supabase.from('company_profiles').select('role').eq('id', userId).maybeSingle();
-    router.replace(updatedProfile?.role === 'admin' ? '/admin' : '/space');
+    router.replace('/space');
   };
 
   if (loading) {

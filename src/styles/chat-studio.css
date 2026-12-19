@@ -291,6 +291,7 @@
 }
 
 .ms-home-workspace.is-live-popover .aw-live-pillbar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -299,9 +300,8 @@
   min-width: 0;
   max-width: 100%;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-  background: color-mix(in srgb, var(--bg) 92%, var(--surface));
-  backdrop-filter: blur(8px);
-  z-index: 4;
+  background: var(--bg);
+  z-index: 30;
 }
 
 .aw-header-left {

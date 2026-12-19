@@ -40,6 +40,7 @@ import { integrations, recentActivity, paymentIntegrations, type Integration } f
 import { cn } from '@/lib/utils';
 import { formatTokensCompact, tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { AppShell } from '@/components/app-shell';
+import { QuickAccountModal } from '@/components/auth/quick-account-modal';
 import { BriefingWorkspace } from '@/components/space/briefing-workspace';
 import { ChatWorkspace } from '@/components/space/chat-workspace';
 import { PreviewWorkspace } from '@/components/space/preview-workspace';
@@ -279,7 +280,8 @@ function composeMessage(need: NeedConfig, values: Record<string, string>, routed
 function SpaceContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const auth = useAuthGuard('user');
+  const auth = useAuthGuard('optional');
+  const [quickAuthOpen, setQuickAuthOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
@@ -302,7 +304,21 @@ function SpaceContent() {
     }
   });
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOpenQuickAuth = (ev: Event) => {
+      ev.preventDefault();
+      setQuickAuthOpen(true);
+    };
+    window.addEventListener('clauthor:open-quick-auth', onOpenQuickAuth);
+    return () => window.removeEventListener('clauthor:open-quick-auth', onOpenQuickAuth);
+  }, []);
+
   const setView = (v: View) => {
+    if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history')) {
+      setQuickAuthOpen(true);
+      return;
+    }
     setViewState(v);
     router.replace(`/space?view=${v}`);
   };
@@ -599,7 +615,10 @@ function SpaceContent() {
     setHomeUploading(true); setHomeUploadError('');
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData.session) throw new Error('Faça login para anexar arquivos.');
+      if (!sessionData.session) {
+        setQuickAuthOpen(true);
+        return;
+      }
       const userId = sessionData.session.user.id;
       const ext = (file.name.split('.').pop() || 'file').toLowerCase().replace(/[^a-z0-9]/g, '') || 'file';
       const path = `${userId}/home/${Date.now()}-${crypto.randomUUID()}.${ext}`;
@@ -694,7 +713,21 @@ function SpaceContent() {
 
   const loadWorkspace = useCallback(async () => {
     const { data: sessionData } = await supabase.auth.getSession();
-    if (!sessionData.session) { navigate('/login'); return; }
+    if (!sessionData.session) {
+      setProfile({
+        full_name: 'Visitante',
+        company_name: 'Meu Espaço Clauthor',
+        company_segment: 'Outro',
+        company_size: 'Só eu',
+        role: 'member',
+        plan: 'free',
+        tokens_used: 0,
+        tokens_limit: 0,
+        credits: 0,
+      });
+      setLoading(false);
+      return;
+    }
     const userId = sessionData.session.user.id;
     const [profileResult, squadRunsResult, agentRunsResult, teamSettingsResult, subsResult, whatsappResult, accessResult] = await Promise.all([
       supabase.from('company_profiles').select('full_name, company_name, company_segment, company_size, role, plan, tokens_used, tokens_limit, tokens_reserved, credits').eq('id', userId).maybeSingle(),
@@ -762,9 +795,13 @@ function SpaceContent() {
       setIntegrationState((prev) => ({ ...prev, whatsapp: whatsappConnection.status === 'connected' ? 'connected' : 'disconnected' }));
     }
     setLoading(false);
-  }, [navigate, fetchWorkspaceAccess]);
+  }, [fetchWorkspaceAccess]);
 
-  useEffect(() => { if (auth.state === 'authenticated') loadWorkspace(); }, [loadWorkspace, auth.state]);
+  useEffect(() => {
+    if (auth.state === 'authenticated' || auth.state === 'unauthenticated') {
+      void loadWorkspace();
+    }
+  }, [loadWorkspace, auth.state]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1020,6 +1057,10 @@ function SpaceContent() {
   const routeFreeText = async (text: string) => {
     const rawTrimmed = text.trim();
     if ((!rawTrimmed && homeAttachments.length === 0) || routing) return;
+    if (auth.state !== 'authenticated') {
+      setQuickAuthOpen(true);
+      return;
+    }
     const submittedText =
       rawTrimmed ||
       `Analise os arquivos anexados (${homeAttachments.map((a) => a.name).join(', ')}) e me diga como posso usar ou melhorar este material.`;
@@ -2040,7 +2081,7 @@ function SpaceContent() {
 
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
-                  <h2>Olá, {firstName}. O que vamos criar hoje?</h2>
+                  <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
                   <p>Escolha um estúdio visual abaixo ou arraste uma foto direto na caixa de mensagem.</p>
                 </div>
               )}
@@ -3318,7 +3359,7 @@ function SpaceContent() {
           tokenPercent,
           credits: profile.credits,
         });
-        if (softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account') {
+        if (auth.state !== 'authenticated' || softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account') {
           return null;
         }
         return (
@@ -3438,6 +3479,16 @@ function SpaceContent() {
           <span>Conta</span>
         </button>
       </nav>
+
+      <QuickAccountModal
+        open={quickAuthOpen}
+        source="site"
+        onClose={() => setQuickAuthOpen(false)}
+        onSuccess={() => {
+          setQuickAuthOpen(false);
+          void loadWorkspace();
+        }}
+      />
     </div>
   );
 }

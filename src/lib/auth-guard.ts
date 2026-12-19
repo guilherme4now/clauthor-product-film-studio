@@ -66,39 +66,43 @@ export async function resolveAuth(): Promise<AuthResult> {
 
 /**
  * Determines the correct destination for an authenticated user.
- * Centralizes the routing logic so every entry point uses the same rules.
+ * Every user (including admins) enters the user panel directly; admins can open /admin from the menu.
  */
 export function resolveDestination(auth: AuthResult): string | null {
   if (auth.state !== 'authenticated') return null;
-  if (auth.role === 'admin') return '/admin';
   if (auth.onboardingCompleted === false) return '/login';
   return '/space';
 }
 
 /**
- * Hook for pages that require authentication.
+ * Hook for pages that use or require authentication.
  * Returns auth state immediately from short-lived memory cache when valid and revalidates in background.
- * @param requiredRole 'admin' | 'user' | null (null = any authenticated user)
+ * @param requiredRole 'admin' | 'user' | 'optional' | null
+ *   - 'admin': requires admin role, redirects non-admins to /space and guests to /login
+ *   - 'user' / null: requires authenticated session (admins allowed in user panel), redirects guests to /login
+ *   - 'optional': resolves session without redirecting guests (allows direct entry into the user panel)
  */
-export function useAuthGuard(requiredRole: 'admin' | 'user' | null = null) {
+export function useAuthGuard(requiredRole: 'admin' | 'user' | 'optional' | null = null) {
   const router = useRouter();
   const [auth, setAuth] = useState<AuthResult>(() => {
     const cached = getFreshCachedAuth();
     if (!cached || cached.state !== 'authenticated') return EMPTY_AUTH;
     if (requiredRole === 'admin' && cached.role !== 'admin') return EMPTY_AUTH;
-    if (requiredRole === 'user' && cached.role === 'admin') return EMPTY_AUTH;
     return cached;
   });
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+
+    const syncAuth = async () => {
       const result = await resolveAuth();
       if (cancelled) return;
 
       if (result.state === 'unauthenticated') {
         setAuth(result);
-        router.replace('/login');
+        if (requiredRole !== 'optional') {
+          router.replace('/login');
+        }
         return;
       }
 
@@ -107,14 +111,23 @@ export function useAuthGuard(requiredRole: 'admin' | 'user' | null = null) {
         return;
       }
 
-      if (requiredRole === 'user' && result.role === 'admin') {
-        router.replace('/admin');
-        return;
-      }
-
       setAuth(result);
-    })();
-    return () => { cancelled = true; };
+    };
+
+    void syncAuth();
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (cancelled) return;
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        cachedAuth = null;
+        void syncAuth();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
   }, [router, requiredRole]);
 
   return auth;
