@@ -54,7 +54,6 @@ import {
   buildCloudContinuityPayload,
   hydrateOnboardingFromCloud,
   loadOnboardingSession,
-  shouldAutoStartGuidedTour,
   syncUnifiedConversation,
   type OnboardingEntrySource,
 } from '@/lib/onboarding/unified-session';
@@ -2073,7 +2072,7 @@ function SpaceContent() {
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
                   <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
-                  <p>Escolha um estúdio visual abaixo ou arraste uma foto direto na caixa de mensagem.</p>
+                  <p>Escolha seu álbum, envie uma foto e experimente a primeira prévia grátis.</p>
                 </div>
               )}
 
@@ -2328,7 +2327,7 @@ function SpaceContent() {
                         ))}
                       </div>
                       {albumPickerTabId === 'all' && generalStudioAlbums.length === 0 && <p style={{ padding: '12px 18px', fontSize: 13 }}>Nenhum álbum geral publicado ainda. Selecione uma coleção específica acima.</p>}
-                      <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: 12 }}>
+                      <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(155px, 100%), 1fr))', gap: 12 }}>
                         {(albumPickerTabId === 'all'
                           ? generalStudioAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
                           : (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId }))
@@ -2415,8 +2414,12 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
+                    <div className="ms-album-start-guide">
+                      <span>Comece escolhendo um álbum ↓</span>
+                      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('clauthor:open-tour'))}>Tour guiado</button>
+                    </div>
                     {/* Minimalist 2×2 Manus-style grid: Brand · Álbuns · Influencer · Propostas */}
-                    <div className="ms-visual-studio-grid" role="group" aria-label="Soluções principais">
+                    <div className="ms-visual-studio-grid ms-album-first-grid" role="group" aria-label="Soluções principais">
                       <button
                         type="button"
                         className="ms-visual-studio-card"
@@ -2441,20 +2444,21 @@ function SpaceContent() {
 
                       <button
                         type="button"
-                        className="ms-visual-studio-card"
+                        className="ms-visual-studio-card ms-album-feature-card"
+                        data-tour="featured-albums"
                         onClick={openStudioInChat}
                         title="Escolha um álbum e envie sua foto para criar em 2K"
                       >
                         <div className="ms-photo-fan" aria-hidden="true">
                           <img
-                            src={STUDIO_MARKETING_IMAGES[1].src}
+                            src="/images/pets/pet-bengalas-neve-cachorro.jpg"
                             alt=""
                             className="ms-photo-fan-back"
                             loading="lazy"
                             decoding="async"
                           />
                           <img
-                            src={STUDIO_MARKETING_IMAGES[0].src}
+                            src="/images/pets/pet-rena-neve-gato.jpg"
                             alt=""
                             className="ms-photo-fan-front"
                             loading="lazy"
@@ -2462,9 +2466,9 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">ÁLBUNS 2K</span>
-                          <strong>Estúdio de Álbuns</strong>
-                          <span>1 foto → ensaio completo</span>
+                          <strong>Álbuns de Natal</strong>
+                          <span>Pet, Bebê, Casal e Produtos</span>
+                          <span>Escolher álbum · 1ª prévia grátis</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
@@ -3365,7 +3369,7 @@ function SpaceContent() {
         hasNiche={Boolean(activeNiche)}
         hasSentMessage={conversationMessages.some((m) => m.role === 'user')}
         suppressAutoInvite={entrySource === 'album'}
-        autoStartTour={shouldAutoStartGuidedTour(entrySource)}
+        autoStartTour={false}
         onSelectView={(next) => setView(next)}
         onTrySamplePrompt={(prompt) => {
           setActiveChatTeamId(CHAT_TEAM_AD_ID);

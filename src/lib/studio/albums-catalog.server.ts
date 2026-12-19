@@ -1,3 +1,4 @@
+import { selectPublicAlbumRoute } from './public-album-route';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { storageProvider, visionAIProvider } from '@/lib/ai/providers.server';
 import {
@@ -166,8 +167,9 @@ async function hydrateAlbums(albums: StudioAlbum[]): Promise<StudioAlbum[]> {
 
 export async function listPublishedAlbumsServer(
   surface?: 'estudio' | 'chat',
+  albumSlug?: string,
 ): Promise<StudioAlbum[]> {
-  const cacheKey = surface ?? 'all';
+  const cacheKey = `${surface ?? 'all'}:${albumSlug?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim() ?? ''}`;
   const cached = publishedAlbumsCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
     return cached.albums;
@@ -178,10 +180,16 @@ export async function listPublishedAlbumsServer(
   const filtered = surface
     ? filterPublishedAlbums(merged, surface)
     : merged.filter((a) => a.isPublished && a.scenes.length > 0);
-  const hydrated = await hydrateAlbums(filtered);
+  // Resolve the requested public route before signing images; do not hydrate every album for one deep link.
+  const selected = albumSlug && surface === 'estudio' ? selectPublicAlbumRoute(filtered, albumSlug) : filtered;
+  const hydrated = await hydrateAlbums(selected);
 
   // Never cache degraded fallback results when storage read failed transiently
-  if (ok) {
+  if (ok && (!albumSlug || hydrated.length > 0)) {
+    if (publishedAlbumsCache.size >= 100 && !publishedAlbumsCache.has(cacheKey)) {
+      const oldest = publishedAlbumsCache.keys().next().value;
+      if (oldest) publishedAlbumsCache.delete(oldest);
+    }
     publishedAlbumsCache.set(cacheKey, {
       albums: hydrated,
       expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,

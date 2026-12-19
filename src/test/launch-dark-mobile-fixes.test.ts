@@ -17,7 +17,8 @@ describe('Launch fixes: dark theme, direct chat root, chat buttons, and mobile l
 
     expect(landingCss).toContain('.public-site.is-clay');
     expect(landingCss).toContain('--bg: #07070a;');
-    expect(landingCss).not.toContain('#faf9f6');
+    expect(landingCss).toMatch(/\.public-site\.is-clay\.album-public-surface\s*\{[^}]*--bg: #faf9f6;/);
+    expect(landingCss.match(/\.public-site\.is-clay\s*\{[^}]*\}/)?.[0]).not.toContain('#faf9f6');
   });
 
   it('routes root (/) and /app straight into the user panel without login wall or forced admin redirect', () => {

@@ -1,6 +1,6 @@
 import type { StudioAlbum, StudioAlbumScene, AlbumSubjectType } from './albums-catalog';
 
-export type StudioSurfaceScope = 'general' | 'christmas';
+export type StudioSurfaceScope = 'general' | 'christmas' | 'all';
 export const CHRISTMAS_STUDIO_HREF = '/estudio?colecao=natal';
 export const STUDIO_MARKETING_IMAGES = [
   { id: 'produto', src: '/brand-references/bottle-thermal-3d.jpg', label: 'Produto · Estúdio', alt: 'Garrafa térmica em composição de estúdio' },
@@ -28,7 +28,7 @@ export function scopeStudioAlbums(albums: readonly StudioAlbum[], scope: StudioS
   const result: StudioAlbum[] = [];
   for (const album of albums) {
     const seasonal = isChristmasAlbum(album);
-    const scenes = album.scenes.filter(scene => (seasonal || isChristmasScene(scene)) === (scope === 'christmas'));
+    const scenes = album.scenes.filter(scene => scope === 'all' || (seasonal || isChristmasScene(scene)) === (scope === 'christmas'));
     if (!album.isPublished || !scenes.length) continue;
     const cover = scenes.some(scene => scene.src === album.coverSrc) ? album.coverSrc : scenes[0].src;
     result.push({ ...album, scenes, coverSrc: cover });
@@ -38,6 +38,14 @@ export function scopeStudioAlbums(albums: readonly StudioAlbum[], scope: StudioS
 
 export function readStudioSurfaceScope(search: URLSearchParams): StudioSurfaceScope {
   return search.get('colecao') === 'natal' || search.get('album') === 'natal' ? 'christmas' : 'general';
+}
+
+// Public launch entry shows every published collection. Explicit thematic filters
+// and generic chat matching retain their previous isolated behavior.
+export function readPublicStudioSurfaceScope(search: URLSearchParams): StudioSurfaceScope {
+  if (search.get('colecao') === 'natal' || search.get('album') === 'natal') return 'christmas';
+  if (search.get('colecao') === 'geral') return 'general';
+  return 'all';
 }
 
 /** A generic subject request must not cross into an unrelated seasonal collection. */

@@ -123,7 +123,7 @@ export function QuickAccountModal({
   const isAlbumFlow = source === "album";
   const heading =
     mode === "login"
-      ? "Que bom ter você de volta"
+      ? "Entrar na sua conta"
       : isAlbumFlow
         ? "Crie sua conta rápida para ver sua 1ª prévia grátis"
         : "Crie sua conta em segundos";
@@ -132,10 +132,10 @@ export function QuickAccountModal({
     mode === "login"
       ? isAlbumFlow
         ? "Entre para abrir o painel exatamente com as fotos que você selecionou."
-        : "Entre na sua conta para continuar com o plano escolhido."
+        : "Entre na sua conta para continuar de onde parou."
       : isAlbumFlow
         ? "Informe seu e-mail e crie uma senha. Suas fotos selecionadas ficam salvas."
-        : "Cadastro rápido para seguir direto para a ativação do seu plano.";
+        : "Crie uma conta para salvar seus projetos e continuar.";
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -20,12 +20,13 @@ export const getPublishedStudioAlbums = createServerFn({ method: 'GET' })
     z
       .object({
         surface: z.enum(['estudio', 'chat']).optional(),
+        albumSlug: z.string().trim().min(1).max(120).optional(),
       })
       .optional()
       .parse(input),
   )
   .handler(async ({ data }) => {
-    const albums = await listPublishedAlbumsServer(data?.surface);
+    const albums = await listPublishedAlbumsServer(data?.surface, data?.surface === 'estudio' ? data.albumSlug : undefined);
     return { ok: true as const, albums };
   });
 
