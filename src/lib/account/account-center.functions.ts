@@ -791,6 +791,8 @@ export const createPlanUpgradeCheckoutSession = createServerFn({ method: 'POST' 
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => planCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { readAlbumOnlyAccess } = await import('@/lib/billing/album-only-access.server');
+    if (await readAlbumOnlyAccess(context.userId)) return {ok:false as const,message:'Use Mercado Pago para contratar seu plano.'};
     const {readDynamicPricingCatalog}=await import('@/lib/billing/plans-store.server');
     const catalog=await readDynamicPricingCatalog(true);
     if(catalog.paymentConfig.officialGateway!=='stripe'&&!catalog.paymentConfig.stripeFallbackEnabled) return {ok:false as const,message:'Use Mercado Pago para contratar seu plano.'};

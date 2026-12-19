@@ -17,7 +17,7 @@ export async function readAlbumOnlyAccess(userId: string): Promise<boolean> {
   const [other, legacyOther, profile, teams, roles] = await Promise.all([
     db.from('billing_credit_operations').select('event').eq('profile_id', userId).in('event', OTHER_PAID_EVENTS)
       .or('tokens_delta.gt.0,video_delta.gt.0').limit(1),
-    db.from('subscription_events').select('event').eq('profile_id', userId).in('event', OTHER_PAID_EVENTS).limit(1),
+    db.from('subscription_events').select('event').eq('profile_id', userId).in('event', OTHER_PAID_EVENTS.filter(event => event !== 'mp_plan_subscription')).limit(1),
     db.from('company_profiles').select('payment_provider,subscription_status').eq('id', userId).maybeSingle(),
     db.from('user_squad_subscriptions').select('id').eq('user_id', userId).in('status', ['active','trialing']).limit(1),
     db.from('user_roles').select('role').eq('user_id', userId).eq('role', 'admin').limit(1),
@@ -28,7 +28,7 @@ export async function readAlbumOnlyAccess(userId: string): Promise<boolean> {
   return isAlbumOnlyAccount({
     hasAlbumPurchase: true,
     hasSeparateGrant: Boolean(other.data?.length || legacyOther.data?.length),
-    hasActiveRecurringPlan: ['stripe', 'mercadopago_subscription'].includes(profile.data.payment_provider ?? '') &&
+    hasActiveRecurringPlan: profile.data.payment_provider === 'stripe' &&
       ['active','paid','trialing'].includes(profile.data.subscription_status ?? ''),
     hasActiveTeam: Boolean(teams.data?.length),
     isPrivileged: Boolean(roles.data?.length),

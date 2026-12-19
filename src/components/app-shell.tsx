@@ -219,9 +219,16 @@ export function AppShell({
   const router = useRouter();
   const searchParams = useSearchParams();
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
-  const [albumOnly, setAlbumOnly] = useState(false);
+  const [albumOnly, setAlbumOnly] = useState(variant === 'user');
   const nav: NavItem[] = variant === 'admin' ? adminNav : albumOnly
-    ? [{ label: 'Meus álbuns', href: '/space?view=studio', icon: Images }, { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark }]
+    ? [
+      { label: 'Meus álbuns', href: '/space?view=studio', icon: Images },
+      ...userNav.filter(item => item.label !== 'Conta').map(item => ({...item, href: '/space?view=account&tab=subscription', comingSoon: false, badge: 'Upgrade'})),
+      { label: 'Branding', href: '/space?view=account&tab=subscription', icon: Sparkles, badge: 'Upgrade' },
+      { label: 'Influencer e Reels', href: '/space?view=account&tab=subscription', icon: Clapperboard, badge: 'Upgrade' },
+      { label: 'CRM e propostas', href: '/space?view=account&tab=subscription', icon: TrendingUp, badge: 'Upgrade' },
+      { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
+    ]
     : userNav;
   useEffect(() => {
     if (variant !== 'user') return;
@@ -430,7 +437,7 @@ export function AppShell({
           <div className="app-sidebar-section-label">{variant === 'admin' ? 'Administração' : 'Espaço de trabalho'}</div>
           {nav.map((item) => {
             const Icon = item.icon;
-            const active = isActive(item.href);
+            const active = item.badge !== 'Upgrade' && isActive(item.href);
             if (item.comingSoon) return (
               <div key={item.label} className="app-sidebar-item is-coming-soon" aria-disabled="true" title={`${item.label} · Em breve`}>
                 <Icon size={18} strokeWidth={1.5} />
@@ -440,8 +447,9 @@ export function AppShell({
             );
             return (
               <Link
-                key={item.href}
+                key={item.label}
                 href={item.href}
+                title={item.badge === 'Upgrade' ? `${item.label} · exige upgrade` : undefined}
                 className={`app-sidebar-item ${active ? 'is-active' : ''}`}
                 onClick={() => {
                   closeMobile();

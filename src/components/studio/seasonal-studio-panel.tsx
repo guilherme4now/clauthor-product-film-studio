@@ -493,6 +493,7 @@ type GeneratedArtwork = {
 
 export function SeasonalStudioPanel({
   embedded = false,
+  albumOnly = false,
   initialAlbumId,
   onBackHome,
   onOpenReels,
@@ -503,6 +504,7 @@ export function SeasonalStudioPanel({
   onCommandReply,
 }: {
   embedded?: boolean;
+  albumOnly?: boolean;
   initialAlbumId?: string | null;
   onBackHome?: () => void;
   onOpenReels?: () => void;
@@ -558,7 +560,7 @@ export function SeasonalStudioPanel({
   const [newAlbumReadyNotice, setNewAlbumReadyNotice] = useState<string>('');
 
   const [albums, setAlbums] = useState<StudioAlbum[]>(() =>
-    initialAlbumId ? [] : filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
+    initialAlbumId || albumOnly ? [] : filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
   );
   const [handoffCatalogReady, setHandoffCatalogReady] = useState(false);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(
@@ -950,7 +952,7 @@ export function SeasonalStudioPanel({
     let active = true;
     setHandoffCatalogReady(false);
     void Promise.allSettled([
-      fetchPublishedAlbums({ data: { surface: 'chat' } }),
+      fetchPublishedAlbums({ data: { surface: albumOnly ? 'estudio' : 'chat' } }),
       initialAlbumId
         ? fetchPublishedAlbums({ data: { surface: 'estudio', albumSlug: initialAlbumId } })
         : Promise.resolve(null),
@@ -965,7 +967,7 @@ export function SeasonalStudioPanel({
     return () => {
       active = false;
     };
-  }, [fetchPublishedAlbums, initialAlbumId]);
+  }, [fetchPublishedAlbums, initialAlbumId, albumOnly]);
 
   // Honor external initialAlbumId changes without overwriting a user's manual album click
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { constrainAlbumOnlyView, isAlbumOnlyAccount, isAlbumOnlyQuotaKindAllowed } from '@/lib/billing/album-only-access';
+import { canStartAlbumOnlyPurchase, constrainAlbumOnlyView, isAlbumOnlyAccount, isAlbumOnlyQuotaKindAllowed } from '@/lib/billing/album-only-access';
 const albumOnly = {hasAlbumPurchase:true,hasSeparateGrant:false,hasActiveRecurringPlan:false,hasActiveTeam:false};
 describe('verified album-only access', () => {
   it('restricts a customer whose only verified purchase is the album, even after they use the balance', () => {
@@ -11,6 +11,13 @@ describe('verified album-only access', () => {
   it('preserves independently purchased products and administrator access', () => {
     for (const privilege of ['hasSeparateGrant','hasActiveRecurringPlan','hasActiveTeam','isPrivileged'] as const) {
       expect(isAlbumOnlyAccount({...albumOnly,[privilege]:true})).toBe(false);
+    }
+  });
+  it('allows album repurchases and plan upgrades, not other store products', () => {
+    for (const kind of ['album','plan']) expect(canStartAlbumOnlyPurchase(true, kind)).toBe(true);
+    for (const kind of ['token_pack','credit_pack','ecosystem_addon','unknown']) {
+      expect(canStartAlbumOnlyPurchase(true, kind)).toBe(false);
+      expect(canStartAlbumOnlyPurchase(false, kind)).toBe(true);
     }
   });
   it('allows only the photo quota kinds', () => {

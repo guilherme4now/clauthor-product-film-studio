@@ -49,7 +49,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS, type TokenPack, type VideoCreditPack } from '@/lib/billing/token-packs';
-import { CURRENCY_GUIDE } from '@/lib/billing/pricing-catalog';
+import { CURRENCY_GUIDE, SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 import { formatTokensFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { ThemeToggle } from '@/components/theme-toggle';
 import {
@@ -172,6 +172,8 @@ function relationshipDuration(createdAt: string): string {
 
 export function AccountCenter({
   initialTab,
+  albumOnly = false,
+  onOpenAlbums,
   checkoutFeedback,
   buyingPackId,
   buyingCreditPackId,
@@ -183,6 +185,8 @@ export function AccountCenter({
   onProfileRefresh,
 }: {
   initialTab?: AccountTab;
+  albumOnly?: boolean;
+  onOpenAlbums?: () => void;
   checkoutFeedback: { type: 'success' | 'error'; text: string } | null;
   buyingPackId: string | null;
   buyingCreditPackId: string | null;
@@ -621,7 +625,7 @@ export function AccountCenter({
   }
 
   const subStatus = SUB_STATUS_LABEL[data.profile.subscription_status] ?? SUB_STATUS_LABEL.inactive;
-  const isPaidPlan = data.financial.isMpSubscription || data.financial.hasStripeCustomer && data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan);
+  const isPaidPlan = !albumOnly && (data.financial.isMpSubscription || data.financial.hasStripeCustomer && data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan));
   const mpSub = data.financial.mpSubscription;
   const mpStatus = mpSub ? ({ authorized: 'Autorizada no Mercado Pago', pending: 'Pendente', paused: 'Pausada', cancelled: 'Cancelada', unknown: 'A conferir' }[mpSub.status] ?? 'A conferir') : 'Consulta indisponível';
   const currentPlan = SAAS_PLANS.find((p) => p.id === data.profile.plan) ?? SAAS_PLANS[0];
@@ -713,9 +717,9 @@ export function AccountCenter({
         </nav>
 
         <div className="ac-nav-footer">
-          <button type="button" className="ac-nav-item" onClick={onOpenIntegrations}>
+          <button type="button" className="ac-nav-item" onClick={albumOnly ? () => setTab('subscription') : onOpenIntegrations}>
             <Link2 size={15} />
-            <span>Integrações &amp; WhatsApp</span>
+            <span>Integrações &amp; WhatsApp{albumOnly ? ' · Upgrade' : ''}</span>
           </button>
           {data.profile.role === 'admin' && (
             <button type="button" className="ac-nav-item" onClick={onOpenAdmin}>
@@ -773,11 +777,11 @@ export function AccountCenter({
                 </div>
               </div>
               <div className="ac-hero-actions">
-                <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => setTab('tokens')}>
-                  <Zap size={13} /> Comprar tokens
+                <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={albumOnly ? onOpenAlbums : () => setTab('tokens')}>
+                  <Zap size={13} /> {albumOnly ? 'Comprar outro álbum' : 'Comprar tokens'}
                 </button>
                 <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setTab('subscription')}>
-                  <Crown size={13} /> Gerenciar plano
+                  <Crown size={13} /> {albumOnly ? 'Fazer upgrade' : 'Gerenciar plano'}
                 </button>
               </div>
             </div>
@@ -823,7 +827,7 @@ export function AccountCenter({
             </div>
 
             {/* Highlighted Token Store right on Overview for instant conversion */}
-            <section className="ms-account-section ms-account-tokens-hero">
+            {!albumOnly && <section className="ms-account-section ms-account-tokens-hero">
               <div className="ms-account-tokens-header">
                 <div>
                   <span className="ms-account-tokens-kicker"><Zap size={12} /> RECARGA INSTANTÂNEA · PIX OU CARTÃO</span>
@@ -859,12 +863,18 @@ export function AccountCenter({
                   );
                 })}
               </div>
-            </section>
+            </section>}
           </div>
         )}
 
         {/* ── 2. TOKENS & CRÉDITOS ── */}
-        {tab === 'tokens' && (() => {
+        {tab === 'tokens' && albumOnly && <section className="ms-account-section">
+          <h3>Créditos dos seus álbuns</h3>
+          <p>Escolha outro álbum publicado e libere mais {SINGLE_ALBUM_OFFER.postsCount} fotos por R$ {SINGLE_ALBUM_OFFER.priceBrl}. Os créditos disponíveis continuam na sua conta.</p>
+          <button type="button" className="ds-btn ds-btn-primary" onClick={onOpenAlbums}>Escolher álbum</button>
+          <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab('subscription')}>Conhecer planos e upgrade</button>
+        </section>}
+        {tab === 'tokens' && !albumOnly && (() => {
           const guide = CURRENCY_GUIDE['pt-BR'];
           return (
           <div className="ac-stack">
@@ -1162,7 +1172,7 @@ export function AccountCenter({
               </div>
               <div className="ac-plans-grid">
                 {SAAS_PLANS.map((plan) => {
-                  const isCurrent = plan.id === data.profile.plan;
+                  const isCurrent = !albumOnly && plan.id === data.profile.plan;
                   const price = planInterval === 'year' ? plan.annualPriceBrl : plan.monthlyPriceBrl;
                   return (
                     <div key={plan.id} className={cn('ac-plan-card', plan.highlighted && 'is-featured', isCurrent && 'is-current')}>
@@ -1183,7 +1193,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isCurrent ? 'ds-btn-secondary' : 'ds-btn-primary')}
                         disabled={isCurrent || upgradingPlanId !== null}
-                        onClick={() => setMpRequest({ item: { kind: 'plan', planId: plan.id, interval: planInterval }, title: `Plano ${plan.name} (${planInterval === 'year' ? 'Anual' : 'Mensal'})`, amountBrl: planInterval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl, onStripe: () => void handlePlanCheckout(plan.id) })}
+                        onClick={() => setMpRequest({ item: { kind: 'plan', planId: plan.id, interval: planInterval }, title: `Plano ${plan.name} (${planInterval === 'year' ? 'Anual' : 'Mensal'})`, amountBrl: planInterval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl, onStripe: albumOnly ? undefined : () => void handlePlanCheckout(plan.id) })}
                       >
                         {isCurrent ? 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo pagamento…' : `Assinar ${plan.name}`}
                       </button>

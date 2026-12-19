@@ -20,4 +20,8 @@ export function constrainAlbumOnlyView<T extends string>(view: T, albumOnly: boo
   return albumOnly && view !== 'studio' && view !== 'account' ? 'studio' : view;
 }
 
-export const ALBUM_ONLY_MESSAGE = 'Sua compra avulsa dá acesso apenas ao Estúdio de Álbuns. Para outros recursos, contrate separadamente.';
+export function canStartAlbumOnlyPurchase(albumOnly: boolean, kind: string): boolean {
+  return !albumOnly || kind === 'plan' || kind === 'album';
+}
+
+export const ALBUM_ONLY_MESSAGE = 'Sua compra avulsa dá acesso apenas ao Estúdio de Álbuns. Para acessar outros recursos, faça upgrade para um plano. Você pode comprar novos álbuns avulsos quando quiser.';

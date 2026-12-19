@@ -478,13 +478,13 @@ function SpaceContent() {
 
   useEffect(() => {
     let active = true;
-    void fetchPublishedAlbums({ data: { surface: 'chat' } })
+    void fetchPublishedAlbums({ data: { surface: workspaceAccess?.albumOnly ? 'estudio' : 'chat' } })
       .then((res) => {
-        if (active && res.ok && res.albums.length > 0) setPublishedAlbums(res.albums);
+        if (active && res.ok && (workspaceAccess?.albumOnly || res.albums.length > 0)) setPublishedAlbums(res.albums);
       })
       .catch(() => {});
     return () => { active = false; };
-  }, [fetchPublishedAlbums]);
+  }, [fetchPublishedAlbums, workspaceAccess?.albumOnly]);
 
   useEffect(() => {
     const thread = threadEl;
@@ -709,7 +709,7 @@ function SpaceContent() {
       supabase.from('whatsapp_connections').select('status').eq('user_id', userId).maybeSingle(),
       fetchWorkspaceAccess().catch(() => null),
     ]);
-    if (accessResult) setWorkspaceAccess(accessResult);
+    setWorkspaceAccess(accessResult);
     let resolvedProfile = profileResult.data as Profile | null;
     if (!resolvedProfile && !profileResult.error) {
       try {
@@ -785,13 +785,14 @@ function SpaceContent() {
               }
             : prev,
         );
+        if (auth.state === 'authenticated') void fetchWorkspaceAccess().then(setWorkspaceAccess).catch(() => setWorkspaceAccess(null));
       } else if (auth.state === 'authenticated') {
         void loadWorkspace();
       }
     };
     window.addEventListener('clauthor:credits-updated', onCreditsUpdated);
     return () => window.removeEventListener('clauthor:credits-updated', onCreditsUpdated);
-  }, [auth.state, loadWorkspace]);
+  }, [auth.state, loadWorkspace, fetchWorkspaceAccess]);
 
   const checkoutHandledRef = useRef('');
   useEffect(() => {
@@ -1539,6 +1540,8 @@ function SpaceContent() {
   if (error && !profile) return <div className="ds-empty"><p>{error}</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Voltar</button></div>;
   if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
 
+  if (!workspaceAccess) return <div className="ds-empty"><p>Não foi possível verificar seu acesso. Tente novamente.</p><button type="button" className="ds-btn ds-btn-primary" onClick={() => void loadWorkspace()}>Tentar novamente</button></div>;
+
   const openStudioAlbumInChat = (albumId: string, label: string) => {
     setActiveStudioAlbumId(albumId);
     setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
@@ -1684,7 +1687,7 @@ function SpaceContent() {
         <Coins size={12} strokeWidth={1.7} />
         <span>FOTOS: {studioPhotoCreditsRemaining}</span>
       </button>
-      <button
+      {workspaceAccess?.albumOnly ? <button type="button" className="ms-credit-chip" onClick={() => { setAccountInitialTab('subscription'); setView('account'); }}><Lock size={12} /> Upgrade</button> : <button
         type="button"
         className="ms-credit-chip"
         style={{ cursor: 'pointer' }}
@@ -1696,7 +1699,7 @@ function SpaceContent() {
       >
         <Film size={12} strokeWidth={1.7} />
         <span>VÍDEOS: {profile.credits} cr.</span>
-      </button>
+      </button>}
       <div className={cn('ms-token-chip', tokenPercent >= 80 && 'is-warning', tokenPercent >= 95 && 'is-critical')} title={TOKEN_TOOLTIP}>
         <Zap size={11} />
         <span className="ms-token-chip-label">{formatTokensCompact(profile.tokens_used)}<i>/</i>{formatTokensCompact(profile.tokens_limit)} tokens</span>
@@ -1963,8 +1966,9 @@ function SpaceContent() {
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
                         {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id) ? <SeasonalStudioPanel
                           embedded
+                          albumOnly={Boolean(workspaceAccess?.albumOnly)}
                           initialAlbumId={activeStudioAlbumId ?? allPublishedStudioAlbums[0]?.id}
-                          onBackHome={() => setView('home')}
+                          onBackHome={workspaceAccess?.albumOnly ? openStudioInChat : () => setView('home')}
                           onOpenReels={workspaceAccess?.albumOnly ? undefined : reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onOpenAlbumOffer={(context) => { setAlbumCheckoutContext(context); setPostAlbumOfferOpen(true); }}
                           onOpenVideoCredits={workspaceAccess?.albumOnly ? undefined : () => {
@@ -3195,6 +3199,8 @@ function SpaceContent() {
               })()}
               <AccountCenter
                 initialTab={accountInitialTab}
+                albumOnly={Boolean(workspaceAccess?.albumOnly)}
+                onOpenAlbums={() => { setView('studio'); openStudioInChat(); }}
                 checkoutFeedback={checkoutFeedback}
                 buyingPackId={buyingPackId}
                 buyingCreditPackId={buyingCreditPackId}
@@ -3411,27 +3417,27 @@ function SpaceContent() {
       <nav className="cl-mobile-app-dock" aria-label="Navegação rápida mobile">
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`}
-          onClick={() => setView('home')}
+          className={`cl-mobile-dock-item${view === (workspaceAccess?.albumOnly ? 'studio' : 'home') ? ' is-active' : ''}`}
+          onClick={() => setView(workspaceAccess?.albumOnly ? 'studio' : 'home')}
         >
-          <Home size={19} />
-          <span>Chat</span>
+          {workspaceAccess?.albumOnly ? <Images size={19} /> : <Home size={19} />}
+          <span>{workspaceAccess?.albumOnly ? 'Álbuns' : 'Chat'}</span>
         </button>
         <button
           type="button"
           className={`cl-mobile-dock-item${view === 'library' ? ' is-active' : ''}`}
-          onClick={() => setView('library')}
+          onClick={() => { if (workspaceAccess?.albumOnly) { setView('studio'); openStudioInChat(); } else setView('library'); }}
         >
-          <BookOpen size={19} />
-          <span>Biblioteca</span>
+          {workspaceAccess?.albumOnly ? <Plus size={19} /> : <BookOpen size={19} />}
+          <span>{workspaceAccess?.albumOnly ? 'Novo álbum' : 'Biblioteca'}</span>
         </button>
         <button
           type="button"
           className={`cl-mobile-dock-item${view === 'agents' ? ' is-active' : ''}`}
-          onClick={() => setView('agents')}
+          onClick={() => { if (workspaceAccess?.albumOnly) { setAccountInitialTab('subscription'); setView('account'); } else setView('agents'); }}
         >
-          <Compass size={19} />
-          <span>Times</span>
+          {workspaceAccess?.albumOnly ? <Lock size={19} /> : <Compass size={19} />}
+          <span>{workspaceAccess?.albumOnly ? 'Upgrade' : 'Times'}</span>
         </button>
         <button
           type="button"

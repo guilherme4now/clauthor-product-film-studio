@@ -28,6 +28,11 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => startSchema.parse(input))
   .handler(async ({ data, context }): Promise<MpStoreStartResult> => {
     if (!isBillingCutoverConfigured(process.env.BILLING_CREDIT_CUTOVER_AT)) return {ok:false,message:'Compras temporariamente indisponíveis para sincronização. Não faça novo pagamento.'};
+    const { readAlbumOnlyAccess } = await import('./album-only-access.server');
+    const { canStartAlbumOnlyPurchase, ALBUM_ONLY_MESSAGE } = await import('./album-only-access');
+    if (!canStartAlbumOnlyPurchase(await readAlbumOnlyAccess(context.userId), data.item.kind)) {
+      return { ok: false, message: ALBUM_ONLY_MESSAGE };
+    }
     const { pickMpReturnOrigin } = await import('./mp-store-catalog');
     const { resolveDynamicMpStoreItem, readDynamicPricingCatalog } = await import('./plans-store.server');
     const { resolveMpAccessToken, mpFetch } = await import('./mp-store.server');
