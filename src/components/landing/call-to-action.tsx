@@ -1,3 +1,4 @@
+import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 
 import { ArrowRight } from 'lucide-react';
 import Link from '@/lib/next-compat/link';
@@ -11,7 +12,7 @@ export function CallToAction() {
       <ClayReveal className="cta-inner">
         <h2>{t('cta.title')}</h2>
         <p>{t('cta.text')}</p>
-        <Link href="/space" className="btn-primary">{t('cta.button')} <ArrowRight size={16} /></Link>
+        <Link href={ALBUM_LAUNCH_ONLY ? '/estudio?colecao=todos#galeria' : '/space'} className="btn-primary">{ALBUM_LAUNCH_ONLY ? 'Criar meu álbum' : t('cta.button')} <ArrowRight size={16} /></Link>
       </ClayReveal>
     </section>
   );

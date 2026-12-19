@@ -61,7 +61,7 @@ export function Pricing() {
   }, [fetchPublicCatalog]);
 
   const handleSelectPlan = async (plan: DynamicPlanSpec, displayName: string) => {
-    if (plan.status === "coming_soon") return;
+    if (ALBUM_LAUNCH_ONLY || plan.status === "coming_soon") return;
     if (plan.ctaUrl && /^https?:\/\//i.test(plan.ctaUrl)) {
       window.open(plan.ctaUrl, "_blank", "noopener,noreferrer");
       return;
@@ -99,12 +99,12 @@ export function Pricing() {
         : "Cobrança anual · 20% de desconto";
   const trustItems =
     locale === "en"
-      ? ["No lock-in contract", "1-click cancellation", "PCI-DSS encrypted Stripe checkout"]
+      ? ["No lock-in contract", "1-click cancellation", "Secure Mercado Pago checkout"]
       : locale === "es"
-        ? ["Sin permanencia", "Cancelación en 1 clic", "Pago protegido Stripe PCI-DSS"]
-        : ["Sem fidelidade", "Cancelamento em 1 clique", "Checkout protegido Stripe PCI-DSS"];
+        ? ["Sin permanencia", "Cancelación en 1 clic", "Pago seguro Mercado Pago"]
+        : ["Sem fidelidade", "Cancelamento em 1 clique", "Pagamento seguro Mercado Pago"];
 
-  if (ALBUM_LAUNCH_ONLY) return <section id="planos" className="px-5 py-16 text-center"><div className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-8 text-zinc-900"><h2 className="text-2xl font-semibold">Álbuns de fotos</h2><p className="mt-3 text-3xl font-bold">R$ {albumOffer.priceBrl} · {albumOffer.postsCount} fotos</p><p className="mt-3">Primeira prévia grátis. Sem mensalidade.</p><a href="/estudio?colecao=todos#galeria" className="mt-6 inline-flex rounded-full bg-black px-6 py-3 font-semibold text-white">Escolher álbum</a><p className="mt-5 text-sm text-zinc-600">Planos, Branding, CRM, Influencer IA e Reels: em breve.</p></div></section>;
+
 
   return (
     <section className="section public-dark-section" id="planos">
@@ -112,6 +112,13 @@ export function Pricing() {
         <p className="section-eyebrow">{t("pricing.eyebrow")}</p>
         <h2 className="section-title">{t("pricing.title")}</h2>
         <p className="section-sub">{t("pricing.sub")}</p>
+        {ALBUM_LAUNCH_ONLY && <div className="mx-auto my-8 max-w-xl rounded-3xl border border-zinc-200 bg-white p-8 text-center text-zinc-900">
+          <h3 className="text-2xl font-semibold">Álbum avulso · Disponível agora</h3>
+          <p className="mt-3 text-3xl font-bold">R$ {albumOffer.priceBrl} · {albumOffer.postsCount} fotos</p>
+          <p className="mt-2">Primeira prévia grátis. Pix ou cartão pelo Mercado Pago. Sem mensalidade.</p>
+          <a href="/estudio?colecao=todos#galeria" className="mt-5 inline-flex rounded-full bg-black px-6 py-3 font-semibold text-white">Escolher álbum</a>
+          <p className="mt-5 text-sm text-zinc-600">Os planos abaixo são uma apresentação dos próximos recursos · Em breve.</p>
+        </div>}
 
         {/* Segmented Billing Cycle Toggle */}
         <div className="pricing-toggle-wrap">
@@ -147,7 +154,7 @@ export function Pricing() {
               planCopy?.features && plan.isBuiltIn ? planCopy.features : plan.features;
             const activePrice = isAnnual ? plan.annualPriceBrl : plan.monthlyPriceBrl;
             const hasCustomPrice = Boolean(plan.customPriceLabel?.trim());
-            const comingSoon = plan.status === "coming_soon";
+            const comingSoon = ALBUM_LAUNCH_ONLY || plan.status === "coming_soon";
             return (
               <div key={plan.id} className={`plan-card ${plan.highlighted ? "featured" : ""}`}>
                 {(plan.highlighted || plan.badge || comingSoon) && (

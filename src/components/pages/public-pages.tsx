@@ -1,4 +1,3 @@
-import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import { lazy, Suspense } from 'react';
 import { Navbar } from '@/components/landing/navbar';
 import {
@@ -25,14 +24,13 @@ export function HomePage() {
     <div className="public-site is-clay">
       <ClayScrollProgress />
       <Navbar />
-      {ALBUM_LAUNCH_ONLY && <section className="mx-auto max-w-5xl px-5 pt-28 pb-8 text-center"><h1 className="text-4xl font-semibold tracking-tight">Seu álbum de estúdio está disponível</h1><p className="mt-4">Natal, Pet, Bebê, Casal, Produtos e outros álbuns publicados. Experimente a primeira prévia grátis.</p><a href="/estudio?colecao=todos#galeria" className="mt-6 inline-flex rounded-full bg-black px-6 py-3 font-semibold text-white">Escolher álbum</a><p className="mt-5 text-sm">Branding, CRM, Influencer IA, Reels e planos: em breve.</p></section>}
-      {!ALBUM_LAUNCH_ONLY && <OutcomeHero />}
-      {!ALBUM_LAUNCH_ONLY && <WhatToSolveSection />}
-      {!ALBUM_LAUNCH_ONLY && <RealExecutionDemoSection />}
+      <OutcomeHero />
+      <WhatToSolveSection />
+      <RealExecutionDemoSection />
       <GovernanceTrustSection />
       <FAQ />
       <Pricing />
-      {!ALBUM_LAUNCH_ONLY && <CallToAction />}
+      <CallToAction />
       <Footer />
     </div>
   );

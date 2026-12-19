@@ -1,3 +1,4 @@
+import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import { useEffect, useRef, useState } from 'react';
 import {
   AnimatePresence,
@@ -15,6 +16,7 @@ import { useI18n } from '@/lib/i18n/provider';
 import { ClayParallaxFrame, ClayReveal, ClayScrollTrack } from './clay-motion';
 import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 
+const soonLabel = (locale: string) => locale === 'en' ? 'Coming soon' : locale === 'es' ? 'Próximamente' : 'Em breve';
 const EASE_CLAY: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 const SCROLL_RIBBON_TOP = [
@@ -336,6 +338,10 @@ export function OutcomeHero() {
   const handlePromptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const q = promptInput.trim().toLowerCase();
+    if (ALBUM_LAUNCH_ONLY && !/foto|álbum|album|estúdio|studio|photo/.test(q)) {
+      document.getElementById('solucoes-hoje')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
     if (q.includes('proposta') || q.includes('contrato') || q.includes('proposal')) {
       router.push('/propostas');
     } else if (
@@ -382,6 +388,7 @@ export function OutcomeHero() {
             {copy.subtitleEnd}
           </p>
 
+          {ALBUM_LAUNCH_ONLY && <p className="mx-auto mt-5 max-w-xl rounded-xl border border-[#E7E5DF] bg-white px-4 py-3 text-sm text-[#52525B]"><strong className="text-[#111111]">{locale === 'en' ? 'Available now: photo albums.' : locale === 'es' ? 'Disponible ahora: álbumes de fotos.' : 'Disponível agora: álbuns de fotos.'}</strong>{' '}{locale === 'en' ? 'Proposals, Branding, CRM, Influencer AI, Reels and subscriptions: coming soon.' : locale === 'es' ? 'Propuestas, Branding, CRM, Influencer IA, Reels y planes: próximamente.' : 'Propostas e Contratos, Branding, CRM, Influencer IA, Reels e planos: em breve.'}</p>}
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
             <Link
               href={studioHref}
@@ -392,7 +399,7 @@ export function OutcomeHero() {
               <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
             <Link
-              href="/space"
+              href={ALBUM_LAUNCH_ONLY ? '#solucoes-hoje' : '/space'}
               className="group inline-flex items-center gap-2 rounded-full border border-[#DFDDD6] bg-white px-6 py-3 text-[13.5px] font-medium text-[#111111] transition-all duration-200 hover:-translate-y-px hover:border-[#111111]/40"
             >
               {copy.primaryCta}
@@ -455,10 +462,10 @@ export function OutcomeHero() {
             {copy.presets.map((preset) => (
               <Link
                 key={preset.label}
-                href={preset.href}
+                href={ALBUM_LAUNCH_ONLY && preset.href !== studioHref ? '#solucoes-hoje' : preset.href}
                 className="rounded-full border border-[#E7E5DF] bg-white px-3.5 py-1.5 text-xs font-medium text-[#52525B] transition-colors hover:border-[#111111] hover:text-[#111111]"
               >
-                {preset.label}
+                {preset.label}{ALBUM_LAUNCH_ONLY && preset.href !== studioHref ? ` · ${soonLabel(locale)}` : ''}
               </Link>
             ))}
           </div>
@@ -471,7 +478,7 @@ export function OutcomeHero() {
           {[...copy.ribbonCards, ...copy.ribbonCards].map((card, i) => (
             <Link
               key={`${card.title}-${i}`}
-              href={card.href}
+              href={ALBUM_LAUNCH_ONLY && card.href !== studioHref ? '#solucoes-hoje' : card.href}
               className="group flex w-[280px] shrink-0 items-center gap-3.5 rounded-2xl border border-[#E7E5DF] bg-white p-2.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#111111] sm:w-[320px]"
             >
               <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F3F1EC]">
@@ -484,7 +491,7 @@ export function OutcomeHero() {
               </div>
               <div className="min-w-0 pr-2">
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5484D]">
-                  {card.tag}
+                  {card.tag}{ALBUM_LAUNCH_ONLY && card.href !== studioHref ? ` · ${soonLabel(locale)}` : ''}
                 </span>
                 <strong className="mt-0.5 block truncate text-xs font-semibold text-[#111111] sm:text-[13px]">
                   {card.title}
@@ -660,7 +667,7 @@ export function WhatToSolveSection() {
                       className="absolute inset-0 rounded-xl bg-[#111111]"
                     />
                   )}
-                  <span className="relative z-10">{tab.label}</span>
+                  <span className="relative z-10">{tab.label}{ALBUM_LAUNCH_ONLY && tab.kind !== 'studio' ? ` · ${soonLabel(locale)}` : ''}</span>
                 </button>
               );
             })}
@@ -696,13 +703,13 @@ export function WhatToSolveSection() {
                     </li>
                   ))}
                 </ul>
-                <Link
+                {ALBUM_LAUNCH_ONLY && activeTab.kind !== 'studio' ? <span className="mt-7 inline-flex rounded-full border border-[#D6D3CB] bg-white px-6 py-3 text-xs font-semibold text-[#71717A]">{soonLabel(locale)}</span> : <Link
                   href={activeTab.href}
                   className="mt-7 inline-flex items-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 hover:bg-black"
                 >
                   {activeTab.cta}
                   <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                </Link>}
               </div>
 
               <div className="lg:col-span-7">
@@ -847,7 +854,7 @@ export function WhatToSolveSection() {
                     <span className="transition-colors group-hover:text-[#E5484D]">
                       {String(idx + 1).padStart(2, '0')}
                     </span>
-                    <span>{sol.estimatedTime}</span>
+                    <span>{ALBUM_LAUNCH_ONLY ? soonLabel(locale) : sol.estimatedTime}</span>
                   </div>
                   <div className="mt-2.5 flex items-center justify-between gap-4">
                     <h3 className="font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl">
@@ -933,7 +940,7 @@ export function RealExecutionDemoSection() {
       <div className="mx-auto max-w-6xl">
         <ClayReveal className="max-w-2xl">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
-            {demoCopy.eyebrow}
+            {demoCopy.eyebrow}{ALBUM_LAUNCH_ONLY ? ` · ${soonLabel(locale)}` : ''}
           </span>
           <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-[2.35rem] sm:leading-[1.1]">
             {demoCopy.heading}
@@ -1012,15 +1019,15 @@ export function RealExecutionDemoSection() {
 
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E7E5DF] bg-[#FAF9F6] px-6 py-4 sm:px-8">
                 <span className="text-xs text-[#71717A]">
-                  {demoCopy.footerNote}
+                  {ALBUM_LAUNCH_ONLY ? (locale === 'en' ? 'Feature preview only' : locale === 'es' ? 'Solo demostración' : 'Demonstração dos próximos recursos') : demoCopy.footerNote}
                 </span>
-                <Link
+                {ALBUM_LAUNCH_ONLY ? <span className="text-xs font-semibold text-[#71717A]">{soonLabel(locale)}</span> : <Link
                   href="/execucoes/demo-conteudo-30-dias"
                   className="group inline-flex items-center gap-2 text-xs font-semibold text-[#111111] hover:text-[#E5484D]"
                 >
                   {demoCopy.footerCta}
                   <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                </Link>
+                </Link>}
               </div>
             </div>
           </div>
