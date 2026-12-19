@@ -315,7 +315,7 @@ function SpaceContent() {
   }, []);
 
   const setView = (v: View) => {
-    if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history')) {
+    if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history' || v === 'propostas')) {
       setQuickAuthOpen(true);
       return;
     }
@@ -323,9 +323,15 @@ function SpaceContent() {
     router.replace(`/space?view=${v}`);
   };
   useEffect(() => {
-    setViewState(readView(searchParams.get('view')));
+    const requestedView = readView(searchParams.get('view'));
+    if (auth.state === 'unauthenticated' && (requestedView === 'account' || requestedView === 'activity' || requestedView === 'history' || requestedView === 'propostas')) {
+      setQuickAuthOpen(true);
+      setViewState('home');
+      return;
+    }
+    setViewState(requestedView);
     setTemplateArea(readArea(searchParams.get('area')));
-  }, [searchParams]);
+  }, [searchParams, auth.state]);
   const [selectedNeed, setSelectedNeed] = useState<NeedConfig | null>(null);
   const [briefingValues, setBriefingValues] = useState<Record<string, string>>({});
   const [routedText, setRoutedText] = useState('');
@@ -1415,29 +1421,14 @@ function SpaceContent() {
     setHiringTeam(null); setHiringError(''); await loadWorkspace();
   };
 
-  /** 1-click direct checkout for locked teams; falls back to modal only if Stripe is not configured yet. */
+  /** Opens trial or Mercado Pago plan upgrade modal for locked teams (prompts quick auth for guests). */
   const handleInstantTeamUpgrade = async (team: TeamTemplate) => {
-    if (upgradingTeam) return;
-    setUpgradingTeam(true);
-    setHiringError('');
-    try {
-      const res = await startTeamCheckout({
-        data: {
-          squadId: team.id,
-          returnOrigin: typeof window !== 'undefined' ? window.location.origin : 'https://clauthor.com',
-        },
-      });
-      if (res.ok && res.checkoutUrl) {
-        window.location.assign(res.checkoutUrl);
-        return;
-      }
-      setHiringError(res.message || 'Configure o Stripe no Admin para finalizar o checkout.');
-      setHiringTeam(team);
-    } catch {
-      setHiringTeam(team);
-    } finally {
-      setUpgradingTeam(false);
+    if (auth.state !== 'authenticated') {
+      setQuickAuthOpen(true);
+      return;
     }
+    setHiringError('');
+    setHiringTeam(team);
   };
 
   const openExplore = () => {
@@ -3284,44 +3275,26 @@ function SpaceContent() {
               <div className="ms-hire-row"><span>Palavras inclusas</span><strong>{hiringTeam.tokenBudget ? (hiringTeam.tokenBudget >= 1_000_000 ? `${hiringTeam.tokenBudget / 1_000_000}M` : hiringTeam.tokenBudget) : 'Conforme plano'}</strong></div>
               <div className="ms-hire-row"><span>Assinatura</span><strong>{hiringTeam.price ? `R$ ${hiringTeam.price}/mês` : 'Incluso no plano'}</strong></div>
             </div>
-            <div className="ms-hire-trial"><Check size={12} /> 7 dias de trial gratuito ou upgrade imediato via Stripe</div>
+            <div className="ms-hire-trial"><Check size={12} /> 7 dias de teste grátis ou liberação imediata via Mercado Pago (Pix ou Cartão)</div>
             {hiringTeam.price && (
               <button
+                type="button"
                 className="ms-hire-btn"
-                disabled={upgradingTeam || hiring}
+                disabled={hiring}
                 style={{ background: hiringTeam.accent, marginBottom: 8 }}
-                onClick={async () => {
-                  if (!hiringTeam.price) return;
-                  setUpgradingTeam(true);
+                onClick={() => {
+                  setHiringTeam(null);
                   setHiringError('');
-                  try {
-                    const res = await startTeamCheckout({
-                      data: {
-                        squadId: hiringTeam.id,
-                        squadName: hiringTeam.name,
-                        priceBrl: hiringTeam.price,
-                        returnOrigin: window.location.origin,
-                      },
-                    });
-                    if (res.ok) {
-                      window.location.href = res.checkoutUrl;
-                      return;
-                    }
-                    setHiringError(res.message);
-                  } catch {
-                    setHiringError('Não foi possível abrir o checkout Stripe para este time.');
-                  } finally {
-                    setUpgradingTeam(false);
-                  }
+                  router.push('/space?view=account&tab=plans');
                 }}
               >
-                {upgradingTeam ? <LoaderCircle size={15} className="ms-spinner" /> : <>Fazer upgrade com Stripe (R$ {hiringTeam.price}/mês) <ArrowUp size={14} /></>}
+                Assinar plano no Mercado Pago <ArrowUp size={14} />
               </button>
             )}
-            <button className="ms-hire-btn" onClick={handleHireTeam} disabled={hiring || upgradingTeam} style={{ background: hiringTeam.price ? 'var(--surface-2)' : hiringTeam.accent, color: hiringTeam.price ? 'var(--text)' : undefined, border: hiringTeam.price ? '1px solid var(--border)' : undefined }}>
+            <button type="button" className="ms-hire-btn" onClick={handleHireTeam} disabled={hiring} style={{ background: hiringTeam.price ? 'var(--surface-2)' : hiringTeam.accent, color: hiringTeam.price ? 'var(--text)' : undefined, border: hiringTeam.price ? '1px solid var(--border)' : undefined }}>
               {hiring ? <LoaderCircle size={15} className="ms-spinner" /> : <>Ativar 7 dias grátis <ArrowUp size={14} /></>}
             </button>
-            <p className="ms-hire-note">Pagamento processado pelo Stripe configurado pelo admin.</p>
+            <p className="ms-hire-note">Pagamento seguro via Mercado Pago (Pix e Cartão) com liberação automática.</p>
             {hiringError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {hiringError}</div>}
           </div>
         </div>

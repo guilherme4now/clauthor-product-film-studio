@@ -82,7 +82,7 @@ export function TokenLimitGate() {
         </p>
         <div style={{ marginTop: 28, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <Link href="/space?view=account" onClick={close} className="ds-btn ds-btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Comprar tokens</Link>
-          <Link href="/#planos" onClick={close} className="ds-btn ds-btn-secondary" style={{ flex: 1, justifyContent: 'center' }}>Ver planos</Link>
+          <Link href="/space?view=account&tab=plans" onClick={close} className="ds-btn ds-btn-secondary" style={{ flex: 1, justifyContent: 'center' }}>Ver planos</Link>
         </div>
       </div>
     </div>

@@ -23,7 +23,6 @@ import { localizedPath, type Locale } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
 import Link from '@/lib/next-compat/link';
 import { AgentWorkspaceLayout, type AgentSceneAgent } from '@/components/shared/agent-workspace-layout';
-import solutionsTeamImage from '@/assets/clauthor-solutions-team.png.asset.json';
 
 type Solution = {
   id: string;

@@ -850,7 +850,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
                         disabled={buyingPackId !== null}
-                        onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl, onStripe: () => void onBuyTokenPack(pack.id) })}
+                        onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
                         {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar agora</>}
                       </button>
@@ -924,7 +924,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
                         disabled={buyingCreditPackId !== null || buyingPackId !== null}
-                        onClick={() => setMpRequest({ item: { kind: 'credit_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl, onStripe: () => void onBuyVideoCreditPack(pack.id) })}
+                        onClick={() => setMpRequest({ item: { kind: 'credit_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
                         {buyingCreditPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><Video size={13} /> Comprar créditos</>}
                       </button>
@@ -962,7 +962,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isFeatured ? 'ds-btn-primary' : 'ds-btn-secondary')}
                         disabled={buyingPackId !== null || buyingCreditPackId !== null}
-                        onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl, onStripe: () => void onBuyTokenPack(pack.id) })}
+                        onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
                         {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar tokens</>}
                       </button>
@@ -1182,7 +1182,7 @@ export function AccountCenter({
                         type="button"
                         className={cn('ds-btn ds-btn-sm', isCurrent ? 'ds-btn-secondary' : 'ds-btn-primary')}
                         disabled={isCurrent || upgradingPlanId !== null}
-                        onClick={() => setMpRequest({ item: { kind: 'plan', planId: plan.id, interval: planInterval }, title: `Plano ${plan.name} (${planInterval === 'year' ? 'Anual' : 'Mensal'})`, amountBrl: planInterval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl, onStripe: () => void handlePlanCheckout(plan.id) })}
+                        onClick={() => setMpRequest({ item: { kind: 'plan', planId: plan.id, interval: planInterval }, title: `Plano ${plan.name} (${planInterval === 'year' ? 'Anual' : 'Mensal'})`, amountBrl: planInterval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl })}
                       >
                         {isCurrent ? 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo Stripe…' : `Assinar ${plan.name}`}
                       </button>
