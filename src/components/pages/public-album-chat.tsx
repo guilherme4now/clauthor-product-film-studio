@@ -76,7 +76,7 @@ export function PublicAlbumChat() {
     let active = true;
     void import('@/lib/supabase').then(async ({ supabase }) => {
       const { data } = await supabase.auth.getSession();
-      if (active && data.session) router.replace('/space?view=studio');
+      if (active && data.session) router.replace('/space?view=home');
     }).catch(() => { /* keep the safe public workspace available */ });
     return () => { active = false; };
   }, [router]);
@@ -105,7 +105,7 @@ export function PublicAlbumChat() {
 
   const visibleAlbums = useMemo(() => {
     if (intent === 'natal') return albums.filter(album => isChristmasAlbum(album) || album.scenes.some(isChristmasScene));
-    if (intent === 'all') return albums;
+    if (intent === 'all') return [...albums].sort((a, b) => Number(b.id === 'album-natal-produtos') - Number(a.id === 'album-natal-produtos'));
     return albums.filter(album => album.subjectType === intent || album.scenes.some(scene => scene.subjectType === intent));
   }, [albums, intent]);
 
@@ -188,6 +188,14 @@ export function PublicAlbumChat() {
       <main ref={mainScroll} className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-y-auto px-4 pb-8 pt-8 sm:px-8 sm:pt-14">
         <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{copy.greeting}</h1>
         <p className="mt-3 max-w-xl text-base leading-relaxed text-[#555]">{copy.intro}</p>
+        <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={sidebar.workspace}>
+          <button type="button" onClick={() => send(copy.cats[0], 'natal')} className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[#eb404b]/50 bg-white p-3 text-left text-sm font-semibold hover:border-[#eb404b]">
+            <Images size={20} className="text-[#eb404b]" /><span>{copy.cats[0]} · {locale === 'pt-BR' ? 'Álbuns' : locale === 'es' ? 'Álbumes' : 'Albums'}</span>
+          </button>
+          {[{ label: sidebar.branding, icon: Sparkles }, { label: sidebar.influencer, icon: Clapperboard }, { label: sidebar.proposals, icon: FileSignature }].map(({ label, icon: Icon }) => <div key={label} aria-disabled="true" className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[#e4e1db] bg-[#f2f0ec] p-3 text-sm text-[#78736e]">
+            <Icon size={20} /><span className="font-semibold">{label}</span><span className="text-xs">{sidebar.soon}</span>
+          </div>)}
+        </div>
         <div className="mt-6 flex flex-wrap gap-2">
           {choices.map((choice, i) => <button type="button" key={choice} onClick={() => send(copy.cats[i], choice)} aria-pressed={intent === choice} className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${intent === choice ? 'border-[#171717] bg-[#171717] text-white' : 'border-[#d9d6d0] bg-white hover:border-[#eb404b]'}`}>{copy.cats[i]}</button>)}
         </div>
