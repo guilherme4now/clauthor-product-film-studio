@@ -95,7 +95,7 @@ import {
   filterPublishedAlbums,
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
-import { scopeStudioAlbums, isChristmasText, isChristmasScene, STUDIO_MARKETING_IMAGES, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
+import { scopeStudioAlbums, isChristmasText, isChristmasScene, isChristmasAlbum, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   clearSharedAlbumSelection,
@@ -114,6 +114,7 @@ import { evaluateUserCreditStatus } from '@/lib/alerts/credit-alerts';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
+import { classifyPublicAlbumRequest } from '@/lib/studio/public-album-chat';
 import { constrainAlbumOnlyView, ALBUM_LAUNCH_MESSAGE } from '@/lib/billing/album-only-access';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
@@ -289,8 +290,10 @@ function SpaceContent() {
   const [teamSubs, setTeamSubs] = useState<TeamSubscription[]>([]);
   const [customTeams, setCustomTeams] = useState<TeamTemplate[]>([]);
   const [workspaceAccess, setWorkspaceAccess] = useState<WorkspaceCapabilities | null>(null);
+  // Fail closed while permissions load or cannot be verified; the home is always safe to display.
+  const albumRestricted = workspaceAccess?.albumOnly !== false;
   const [requestedView, setViewState] = useState<View>(() => readView(searchParams.get('view')));
-  const view: View = constrainAlbumOnlyView(requestedView, Boolean(workspaceAccess?.albumOnly));
+  const view: View = constrainAlbumOnlyView(requestedView, albumRestricted);
   const readArea = (raw: string | null): 'all' | 'videos' | 'criacao' | 'financas' => {
     if (raw === 'videos' || raw === 'criacao' || raw === 'financas') return raw;
     return 'all';
@@ -306,7 +309,7 @@ function SpaceContent() {
   });
 
   const setView = (v: View) => {
-    const requested = constrainAlbumOnlyView(v, Boolean(workspaceAccess?.albumOnly));
+    const requested = constrainAlbumOnlyView(v, albumRestricted);
     setViewState(requested);
     router.replace(`/space?view=${requested}`);
   };
@@ -478,13 +481,13 @@ function SpaceContent() {
 
   useEffect(() => {
     let active = true;
-    void fetchPublishedAlbums({ data: { surface: workspaceAccess?.albumOnly ? 'estudio' : 'chat' } })
+    void fetchPublishedAlbums({ data: { surface: albumRestricted ? 'estudio' : 'chat' } })
       .then((res) => {
-        if (active && res.ok && (workspaceAccess?.albumOnly || res.albums.length > 0)) setPublishedAlbums(res.albums);
+        if (active && res.ok && (albumRestricted || res.albums.length > 0)) setPublishedAlbums(res.albums);
       })
       .catch(() => {});
     return () => { active = false; };
-  }, [fetchPublishedAlbums, workspaceAccess?.albumOnly]);
+  }, [fetchPublishedAlbums, albumRestricted]);
 
   useEffect(() => {
     const thread = threadEl;
@@ -578,6 +581,11 @@ function SpaceContent() {
 
   const handleHomeFileUpload = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
+    if (albumRestricted) {
+      setHomeUploadError('Escolha um álbum e envie a foto diretamente no estúdio.');
+      setAlbumPickerTabId('all'); setAlbumPickerOpen(true);
+      return;
+    }
     const allFiles = Array.from(files);
     if (view === 'ad-video') {
       const imageFiles = allFiles.filter((file) => file.type.startsWith('image/'));
@@ -1028,7 +1036,12 @@ function SpaceContent() {
     addConversationMessage('user', submittedText);
     setFreeText('');
 
-    if (workspaceAccess?.albumOnly) {
+    if (albumRestricted) {
+      const albumIntent = classifyPublicAlbumRequest(submittedText);
+      if (albumIntent === 'coming-soon') {
+        addConversationMessage('assistant', ALBUM_LAUNCH_MESSAGE);
+        return;
+      }
       setView('studio');
       setStudioCommand(current => ({ id: current.id + 1, text: submittedText }));
       return;
@@ -1583,6 +1596,7 @@ function SpaceContent() {
     setView('ad-video');
   };
   const openInfluencerInChat = () => {
+    if (albumRestricted) return;
     setActiveChatTeamId('squad-influencer-ia');
     setAdTeamActivatedNotice(false);
     addConversationMessage('user', 'Quero criar foto ou vídeo com Influencer IA.');
@@ -1687,7 +1701,7 @@ function SpaceContent() {
         <Coins size={12} strokeWidth={1.7} />
         <span>FOTOS: {studioPhotoCreditsRemaining}</span>
       </button>
-      {workspaceAccess?.albumOnly ? <button type="button" className="ms-credit-chip" onClick={() => { setAccountInitialTab('subscription'); setView('account'); }}><Lock size={12} /> Em breve</button> : <button
+      {albumRestricted ? <button type="button" className="ms-credit-chip" onClick={() => { setAccountInitialTab('subscription'); setView('account'); }}><Lock size={12} /> Em breve</button> : <button
         type="button"
         className="ms-credit-chip"
         style={{ cursor: 'pointer' }}
@@ -1746,7 +1760,7 @@ function SpaceContent() {
               }
               headerLeft={
                 <div className="cts-header-group">
-                  {!workspaceAccess?.albumOnly && (view !== 'home' || conversationMessages.length > 0 || activeChatTeamId !== CHAT_TEAM_GENERAL_ID) && (
+                  {!albumRestricted && (view !== 'home' || conversationMessages.length > 0 || activeChatTeamId !== CHAT_TEAM_GENERAL_ID) && (
                     <button
                       type="button"
                       className="cts-trigger is-compact"
@@ -1758,7 +1772,7 @@ function SpaceContent() {
                       <span className="cts-trigger-name">Outros times</span>
                     </button>
                   )}
-                  {workspaceAccess?.albumOnly ? <span className="cts-inline-tip">{ALBUM_LAUNCH_MESSAGE}</span> : <ChatTeamSelector
+                  {albumRestricted ? <span className="cts-inline-tip">{ALBUM_LAUNCH_MESSAGE}</span> : <ChatTeamSelector
                     teams={chatTeamsCatalog}
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
@@ -1768,7 +1782,7 @@ function SpaceContent() {
                       Modo Teste
                     </span>
                   )}
-                  {!teamTipDismissed && conversationMessages.length === 0 && view === 'home' && (
+                  {!albumRestricted && !teamTipDismissed && conversationMessages.length === 0 && view === 'home' && (
                     <span className="cts-inline-tip" role="note">
                       Troque de time ou deixe no automático
                       <button
@@ -1966,12 +1980,12 @@ function SpaceContent() {
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
                         {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id) ? <SeasonalStudioPanel
                           embedded
-                          albumOnly={Boolean(workspaceAccess?.albumOnly)}
+                          albumOnly={albumRestricted}
                           initialAlbumId={activeStudioAlbumId ?? allPublishedStudioAlbums[0]?.id}
-                          onBackHome={workspaceAccess?.albumOnly ? openStudioInChat : () => setView('home')}
-                          onOpenReels={workspaceAccess?.albumOnly ? undefined : reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
+                          onBackHome={() => setView('home')}
+                          onOpenReels={albumRestricted ? undefined : reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onOpenAlbumOffer={(context) => { setAlbumCheckoutContext(context); setPostAlbumOfferOpen(true); }}
-                          onOpenVideoCredits={workspaceAccess?.albumOnly ? undefined : () => {
+                          onOpenVideoCredits={albumRestricted ? undefined : () => {
                             setAccountInitialTab('tokens');
                             setView('account');
                           }}
@@ -2051,7 +2065,7 @@ function SpaceContent() {
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
                   <h2>Olá, {firstName}. O que vamos criar hoje?</h2>
-                  <p>Escolha um estúdio visual abaixo ou arraste uma foto direto na caixa de mensagem.</p>
+                  <p>{albumRestricted ? 'Crie seus álbuns de Natal, Pets, Bebê, Casal e Produtos. As outras soluções chegam em breve.' : 'Escolha um estúdio visual abaixo ou arraste uma foto direto na caixa de mensagem.'}</p>
                 </div>
               )}
 
@@ -2103,11 +2117,12 @@ function SpaceContent() {
                       <label
                         className="ms-chat-icon-btn"
                         data-tour="attach-btn"
+                        onClick={albumRestricted ? (event) => { event.preventDefault(); openStudioInChat(); } : undefined}
                         title="Enviar produtos, documentos, imagens, vídeos e referências"
                         aria-label="Anexar arquivo"
                       >
                         {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
-                        <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
+                        <input type="file" disabled={albumRestricted} hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
                       </label>
                       <button
                         type="button"
@@ -2122,8 +2137,9 @@ function SpaceContent() {
                         type="button"
                         className="ms-chat-icon-btn"
                         data-tour="library-btn"
-                        title="Abrir Biblioteca de Conhecimento"
+                        title={albumRestricted ? 'Biblioteca · Em breve' : 'Abrir Biblioteca de Conhecimento'}
                         aria-label="Abrir Biblioteca"
+                        disabled={albumRestricted}
                         onClick={() => setView('library')}
                       >
                         <BookOpen size={15} strokeWidth={1.65} />
@@ -2133,6 +2149,7 @@ function SpaceContent() {
                         className="ms-chat-icon-btn"
                         title={activeNiche ? `Segmento: ${activeNiche} (clique para alterar)` : 'Definir segmento da empresa'}
                         aria-label="Configurar segmento da empresa"
+                        disabled={albumRestricted}
                         onClick={() => setSegmentModalOpen(true)}
                       >
                         <Compass size={15} strokeWidth={1.65} />
@@ -2395,7 +2412,10 @@ function SpaceContent() {
                         type="button"
                         className="ms-visual-studio-card"
                         onClick={() => setView('brand-launch')}
-                        title="Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique"
+                        disabled={albumRestricted}
+                        aria-disabled={albumRestricted}
+                        style={albumRestricted ? { opacity: 0.62, cursor: 'not-allowed' } : undefined}
+                        title={albumRestricted ? 'Branding · Em breve' : 'Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique'}
                       >
                         <div
                           className="ms-photo-portrait"
@@ -2412,7 +2432,7 @@ function SpaceContent() {
                           <BrandMarkIcon size={21} />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">NOVIDADE</span>
+                          <span className="ms-visual-studio-kicker">{albumRestricted ? 'EM BREVE' : 'NOVIDADE'}</span>
                           <strong>Criar Marca</strong>
                           <span>Nomes, INPI, logo SVG e site</span>
                         </div>
@@ -2422,19 +2442,23 @@ function SpaceContent() {
                       <button
                         type="button"
                         className="ms-visual-studio-card"
-                        onClick={openStudioInChat}
-                        title="Escolha um álbum e envie sua foto para criar em 2K"
+                        onClick={() => {
+                          const christmas = allPublishedStudioAlbums.find(album => album.id === NATAL_ALBUM_ID) ?? allPublishedStudioAlbums.find(isChristmasAlbum);
+                          setAlbumPickerTabId(christmas?.id ?? 'all'); setAlbumPickerOpen(true);
+                        }}
+                        style={{ order: -1 }}
+                        title="Álbuns de Natal e outros cenários publicados"
                       >
                         <div className="ms-photo-fan" aria-hidden="true">
                           <img
-                            src={STUDIO_MARKETING_IMAGES[1].src}
+                            src="/images/pets/pet-rena-neve-gato.jpg"
                             alt=""
                             className="ms-photo-fan-back"
                             loading="lazy"
                             decoding="async"
                           />
                           <img
-                            src={STUDIO_MARKETING_IMAGES[0].src}
+                            src="/images/christmas/natal-produto-globo-cristal-neve.jpg"
                             alt=""
                             className="ms-photo-fan-front"
                             loading="lazy"
@@ -2442,18 +2466,21 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">ÁLBUNS 2K</span>
-                          <strong>Estúdio de Álbuns</strong>
-                          <span>1 foto → ensaio completo</span>
+                          <span className="ms-visual-studio-kicker">DESTAQUE · NATAL</span>
+                          <strong>Álbum de Natal</strong>
+                          <span>Pet, Bebê, Casal e Produtos</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
 
-                      <div
+                      <button
+                        type="button"
                         className="ms-visual-studio-card"
-                        aria-disabled="true"
-                        style={{ opacity: 0.62, cursor: 'not-allowed' }}
-                        title="Influencer de IA · Em breve"
+                        disabled={!workspaceAccess?.canTestDevelopmentFeatures}
+                        aria-disabled={!workspaceAccess?.canTestDevelopmentFeatures}
+                        style={!workspaceAccess?.canTestDevelopmentFeatures ? { opacity: 0.62, cursor: 'not-allowed' } : undefined}
+                        title={workspaceAccess?.canTestDevelopmentFeatures ? 'Influencer de IA · Teste interno' : 'Influencer de IA · Em breve'}
+                        onClick={openInfluencerInChat}
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
@@ -2464,12 +2491,12 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">EM BREVE</span>
+                          <span className="ms-visual-studio-kicker">{workspaceAccess?.canTestDevelopmentFeatures ? 'TESTE INTERNO' : 'EM BREVE'}</span>
                           <strong>Influencer IA</strong>
                           <span>Apresentador virtual da marca</span>
                         </div>
-                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </div>
+                        {workspaceAccess?.canTestDevelopmentFeatures ? <ArrowRight size={15} className="ms-visual-studio-arrow" /> : <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />}
+                      </button>
 
                       <div
                         className="ms-visual-studio-card"
@@ -2505,16 +2532,16 @@ function SpaceContent() {
                       <button
                         type="button"
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
-                        onClick={() => setShowMoreSuggestions((prev) => !prev)}
-                        aria-expanded={showMoreSuggestions}
+                        onClick={albumRestricted ? openStudioInChat : () => setShowMoreSuggestions((prev) => !prev)}
+                        aria-expanded={albumRestricted ? undefined : showMoreSuggestions}
                         title="Ver outros álbuns e modelos"
                       >
                         <Plus size={13} strokeWidth={1.65} aria-hidden="true" />
-                        <span>{showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
+                        <span>{albumRestricted ? 'Ver todos os álbuns' : showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
                       </button>
                     </div>
 
-                    {showMoreSuggestions && (
+                    {!albumRestricted && showMoreSuggestions && (
                       <>
                     <div className="ms-template-tabs" role="tablist" aria-label="Categorias de sugestões">
                       {areaTabs.map((tab) => (
@@ -3199,7 +3226,7 @@ function SpaceContent() {
               })()}
               <AccountCenter
                 initialTab={accountInitialTab}
-                albumOnly={Boolean(workspaceAccess?.albumOnly)}
+                albumOnly={albumRestricted}
                 onOpenAlbums={() => { setView('studio'); openStudioInChat(); }}
                 checkoutFeedback={checkoutFeedback}
                 buyingPackId={buyingPackId}
@@ -3386,7 +3413,7 @@ function SpaceContent() {
         open={postAlbumOfferOpen && Boolean(albumCheckoutContext)}
         albumId={albumCheckoutContext?.albumId ?? ''}
         albumTitle={albumCheckoutContext?.title ?? 'o seu álbum'}
-        launchRestricted={Boolean(workspaceAccess?.albumOnly)}
+        launchRestricted={albumRestricted}
         onClose={() => setPostAlbumOfferOpen(false)}
         onChoosePlan={() => {
           setPostAlbumOfferOpen(false);
@@ -3408,7 +3435,7 @@ function SpaceContent() {
       />
       <QuickBrandOnboarding
         userId={auth.userId ?? undefined}
-        externalOpen={!workspaceAccess?.albumOnly && segmentModalOpen}
+        externalOpen={!albumRestricted && segmentModalOpen}
         onExternalClose={() => setSegmentModalOpen(false)}
         onSaved={(savedNiche) => setActiveNiche(savedNiche)}
         onNavigateFeature={(target) => setView(target)}
@@ -3418,27 +3445,27 @@ function SpaceContent() {
       <nav className="cl-mobile-app-dock" aria-label="Navegação rápida mobile">
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === (workspaceAccess?.albumOnly ? 'studio' : 'home') ? ' is-active' : ''}`}
-          onClick={() => setView(workspaceAccess?.albumOnly ? 'studio' : 'home')}
+          className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`}
+          onClick={() => setView('home')}
         >
-          {workspaceAccess?.albumOnly ? <Images size={19} /> : <Home size={19} />}
-          <span>{workspaceAccess?.albumOnly ? 'Álbuns' : 'Chat'}</span>
+          <Home size={19} />
+          <span>Chat</span>
         </button>
         <button
           type="button"
           className={`cl-mobile-dock-item${view === 'library' ? ' is-active' : ''}`}
-          onClick={() => { if (workspaceAccess?.albumOnly) { setView('studio'); openStudioInChat(); } else setView('library'); }}
+          onClick={() => { if (albumRestricted) { setView('studio'); openStudioInChat(); } else setView('library'); }}
         >
-          {workspaceAccess?.albumOnly ? <Plus size={19} /> : <BookOpen size={19} />}
-          <span>{workspaceAccess?.albumOnly ? 'Novo álbum' : 'Biblioteca'}</span>
+          {albumRestricted ? <Plus size={19} /> : <BookOpen size={19} />}
+          <span>{albumRestricted ? 'Novo álbum' : 'Biblioteca'}</span>
         </button>
         <button
           type="button"
           className={`cl-mobile-dock-item${view === 'agents' ? ' is-active' : ''}`}
-          onClick={() => { if (workspaceAccess?.albumOnly) { setAccountInitialTab('subscription'); setView('account'); } else setView('agents'); }}
+          onClick={() => { if (albumRestricted) { setAccountInitialTab('subscription'); setView('account'); } else setView('agents'); }}
         >
-          {workspaceAccess?.albumOnly ? <Lock size={19} /> : <Compass size={19} />}
-          <span>{workspaceAccess?.albumOnly ? 'Em breve' : 'Times'}</span>
+          {albumRestricted ? <Lock size={19} /> : <Compass size={19} />}
+          <span>{albumRestricted ? 'Em breve' : 'Times'}</span>
         </button>
         <button
           type="button"

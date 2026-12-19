@@ -17,7 +17,8 @@ export function isAlbumOnlyQuotaKindAllowed(kind: string): boolean {
 }
 
 export function constrainAlbumOnlyView<T extends string>(view: T, albumOnly: boolean): T | 'studio' {
-  return albumOnly && view !== 'studio' && view !== 'account' ? 'studio' : view;
+  // The normal workspace home is a navigation surface, not permission to execute general AI.
+  return albumOnly && view !== 'home' && view !== 'studio' && view !== 'account' ? 'studio' : view;
 }
 
 export function canStartAlbumOnlyPurchase(albumOnly: boolean, kind: string): boolean {

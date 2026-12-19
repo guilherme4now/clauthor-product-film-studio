@@ -24,11 +24,12 @@ describe('verified album-only access', () => {
     for (const kind of ['scene_swap','album_image']) expect(isAlbumOnlyQuotaKindAllowed(kind)).toBe(true);
     for (const kind of ['editorial_visual','carousel_copy','general_chat','album_concept','reels_ai','influencer_plan','brand_launch','unknown']) expect(isAlbumOnlyQuotaKindAllowed(kind)).toBe(false);
   });
-  it('blocks deep links to other workspace views but preserves account and album history inside the studio', () => {
-    for (const view of ['home','library','integrations','reels','ad-video','crm-erp','brand-launch','creatives','influencer','propostas']) {
+  it('blocks private feature deep links but preserves normal home, account and studio', () => {
+    for (const view of ['library','integrations','reels','ad-video','crm-erp','brand-launch','creatives','influencer','propostas']) {
       expect(constrainAlbumOnlyView(view,true)).toBe('studio');
       expect(constrainAlbumOnlyView(view,false)).toBe(view);
     }
+    expect(constrainAlbumOnlyView('home',true)).toBe('home');
     expect(constrainAlbumOnlyView('studio',true)).toBe('studio');
     expect(constrainAlbumOnlyView('account',true)).toBe('account');
   });

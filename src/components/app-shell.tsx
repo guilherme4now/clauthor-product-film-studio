@@ -222,8 +222,9 @@ export function AppShell({
   const [albumOnly, setAlbumOnly] = useState(variant === 'user');
   const nav: NavItem[] = variant === 'admin' ? adminNav : albumOnly
     ? [
+      { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
       { label: 'Meus álbuns', href: '/space?view=studio', icon: Images },
-      ...userNav.filter(item => item.label !== 'Conta').map(item => ({...item, href: '/space?view=account&tab=subscription', comingSoon: true, badge: 'Em breve'})),
+      ...userNav.filter(item => item.label !== 'Conta' && item.label !== 'Chat').map(item => ({...item, href: '/space?view=account&tab=subscription', comingSoon: true, badge: 'Em breve'})),
       { label: 'Branding', href: '/space?view=account&tab=subscription', icon: Sparkles, comingSoon: true, badge: 'Em breve' },
       { label: 'Influencer IA', href: '/space?view=account&tab=subscription', icon: Clapperboard, comingSoon: true, badge: 'Em breve' },
       { label: 'Reels', href: '/space?view=account&tab=subscription', icon: Clapperboard, comingSoon: true, badge: 'Em breve' },
