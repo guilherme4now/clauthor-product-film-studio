@@ -1,4 +1,4 @@
-import { getAlbumPresentationScenes, petCompatibilityLabel } from '@/lib/studio/album-presentation';
+import { getAlbumPresentationScenes, getPetCoverExamples, petCompatibilityLabel } from '@/lib/studio/album-presentation';
 import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { StudioTour } from './studio-tour';
 import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
@@ -208,6 +208,12 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     sync();
     return subscribeSharedAlbumSelection((state) => setPickedScenes(state.selectedScenes));
   }, []);
+
+  const petCopy = locale === 'en'
+    ? { cat: 'Cat', dog: 'Dog', title: 'Works for both cats and dogs', description: 'These photos are scene examples. Upload one photo of your own pet. The result follows its real species and appearance.', upload: 'Upload one clear photo of your cat or dog.' }
+    : locale === 'es'
+      ? { cat: 'Gato', dog: 'Perro', title: 'Sirve tanto para gatos como para perros', description: 'Estas fotos son ejemplos de escenarios. Sube una foto de tu mascota; el resultado respeta su especie y apariencia real.', upload: 'Sube una foto nítida de tu gato o perro.' }
+      : { cat: 'Gato', dog: 'Cachorro', title: 'Serve tanto para gato como para cachorro', description: 'Estas fotos são apenas referências de cenário. Envie uma foto do seu pet: o resultado respeita a espécie e as características reais dele.', upload: 'Envie uma foto nítida do seu gato ou cachorro, de frente e com boa iluminação.' };
 
   const offerPrice = SINGLE_ALBUM_OFFER.priceBrl;
   const offerPerPhoto = (SINGLE_ALBUM_OFFER.priceBrl / SINGLE_ALBUM_OFFER.postsCount)
@@ -810,7 +816,9 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           <div
             data-tour="album-options"
             className={`grid grid-cols-2 gap-4 lg:gap-5 ${!activeOption ? 'guide-led rounded-[28px] p-2 sm:p-3' : ''} ${
-              expressOptions.length <= 5
+              expressOptions.length === 1 && expressOptions[0].subjectType === 'pet'
+                ? '!grid-cols-1 max-w-xl mx-auto'
+                : expressOptions.length <= 5
                 ? 'md:grid-cols-5'
                 : expressOptions.length === 6
                   ? 'md:grid-cols-3 lg:grid-cols-6'
@@ -819,9 +827,11 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           >
             {expressOptions.map((opt, idx) => {
               const Icon = opt.icon;
+              const isPet = opt.subjectType === 'pet';
+              const petExamples = isPet ? getPetCoverExamples(publishedAlbums.find(album => album.id === opt.albumId)) : null;
               const isSelected = activeOption?.id === opt.id;
               const isFullRowMobile =
-                expressOptions.length % 2 === 1 && idx === expressOptions.length - 1;
+                expressOptions.length > 1 && expressOptions.length % 2 === 1 && idx === expressOptions.length - 1;
               return (
                 <motion.button
                   key={opt.id}
@@ -839,14 +849,22 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       : 'border-[#E7E5DF] bg-[#FAF9F6] hover:border-[#111111]/40 hover:bg-white'
                   }`}
                 >
-                  <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#F3F1EC]">
-                    <img
-                      src={opt.thumb}
-                      alt={opt.label}
-                      loading="eager"
-                      className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+                  <div className={`relative w-full overflow-hidden bg-[#F3F1EC] ${petExamples && expressOptions.length === 1 ? 'aspect-[8/5]' : 'aspect-[4/5]'}`}>
+                    {petExamples ? (
+                      <div className="grid h-full w-full grid-cols-2 gap-0.5">
+                        {([{ src: petExamples.cat, label: petCopy.cat }, { src: petExamples.dog, label: petCopy.dog }]).map(example => (
+                          <div key={example.label} className="relative min-w-0 overflow-hidden">
+                            <img src={example.src} alt={example.label} loading="eager" className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105" />
+                            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2 pb-2 pt-6 text-center text-xs font-semibold text-white sm:text-sm">{example.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <>
+                        <img src={opt.thumb} alt={opt.label} loading="eager" className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+                      </>
+                    )}
                     {isSelected && (
                       <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#E5484D] text-white shadow-md">
                         <Check className="h-4 w-4" strokeWidth={2.5} />
@@ -860,7 +878,12 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                         {opt.label}
                       </strong>
                     </div>
-                    <span className="mt-1 text-xs text-[#71717A] sm:text-[13px]">{opt.subtitle}</span>
+                    {isPet ? (
+                      <>
+                        <span className="mt-2 text-sm font-semibold text-[#111111]">{petCopy.title}</span>
+                        <span className="mt-1 text-xs leading-relaxed text-[#71717A] sm:text-[13px]">{petCopy.description}</span>
+                      </>
+                    ) : <span className="mt-1 text-xs text-[#71717A] sm:text-[13px]">{opt.subtitle}</span>}
                   </div>
                 </motion.button>
               );
@@ -928,9 +951,9 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       </span>
                       <div>
                         <p className="text-base font-semibold text-[#111111] sm:text-lg">
-                          Agora envie uma foto sua para criarmos suas novas imagens!
+                          {activeOption.subjectType === 'pet' ? petCopy.upload : 'Agora envie uma foto sua para criarmos suas novas imagens!'}
                         </p>
-                        <p className="text-xs text-[#52525B] sm:text-sm">{activeOption.uploadHint}</p>
+                        <p className="text-xs text-[#52525B] sm:text-sm">{activeOption.subjectType === 'pet' ? petCopy.description : activeOption.uploadHint}</p>
                       </div>
                     </div>
                     <span className="font-mono text-xs text-[#71717A]">JPG · PNG · WebP</span>
