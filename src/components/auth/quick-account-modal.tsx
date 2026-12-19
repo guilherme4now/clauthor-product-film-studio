@@ -37,6 +37,7 @@ export interface QuickAccountSuccessPayload {
 
 export interface QuickAccountModalProps {
   open: boolean;
+  initialMode?: AuthMode;
   source: OnboardingEntrySource;
   selectedPlan?: SelectedPlanDraft | null;
   albumLabel?: string;
@@ -83,6 +84,7 @@ function formatBrPhoneInput(raw: string): string {
 
 export function QuickAccountModal({
   open,
+  initialMode = "signup",
   source,
   selectedPlan,
   albumLabel,
@@ -90,7 +92,7 @@ export function QuickAccountModal({
   onSuccess,
 }: QuickAccountModalProps) {
   const callEnsureProfile = useServerFn(ensureUserProfile);
-  const [mode, setMode] = useState<AuthMode>("signup");
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [contactMethod, setContactMethod] = useState<ContactMethod>("email");
   const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -104,10 +106,12 @@ export function QuickAccountModal({
 
   useEffect(() => {
     if (!open) return;
+    setMode(initialMode);
+    setShowPassword(false);
     setError("");
     setInfoMessage("");
     setSubmitting(false);
-  }, [open]);
+  }, [open, initialMode]);
 
   useEffect(() => {
     if (!open) return;
