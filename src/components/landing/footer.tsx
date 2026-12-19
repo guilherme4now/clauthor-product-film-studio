@@ -28,11 +28,11 @@ export function Footer() {
           <a href="/propostas">Propostas &amp; Contratos <ArrowUpRight size={12} /></a>
           <a href="/solucoes">Soluções de IA <ArrowUpRight size={12} /></a>
           <a href="/templates">Catálogo de Templates <ArrowUpRight size={12} /></a>
-          <a href={`${home}#planos`}>{t('nav.plans')} <ArrowUpRight size={12} /></a>
+          <a href={`${home}?pagina=institucional#planos`}>{t('nav.plans')} <ArrowUpRight size={12} /></a>
         </div>
         <div className="footer-col">
           <h4>{t('footer.resources')}</h4>
-          <a href={`${home}#faq`}>{t('footer.faq')} <ArrowUpRight size={12} /></a>
+          <a href={`${home}?pagina=institucional#faq`}>{t('footer.faq')} <ArrowUpRight size={12} /></a>
           <a href={localizedPath(locale, '/login')}>{t('footer.contactAction')} <ArrowUpRight size={12} /></a>
           <a href={localizedPath(locale, '/politica-privacidade')}>{t('footer.privacy')} <ArrowUpRight size={12} /></a>
           <a href={localizedPath(locale, '/termos-uso')}>{t('footer.terms')} <ArrowUpRight size={12} /></a>

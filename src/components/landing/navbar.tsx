@@ -34,7 +34,7 @@ export function Navbar() {
     { label: navCopy.studio, href: studioHref, isRoute: true, highlight: true },
     { label: ALBUM_LAUNCH_ONLY ? `${navCopy.proposals} · ${soon}` : navCopy.proposals, href: '/propostas', isRoute: true, highlight: false },
     { label: ALBUM_LAUNCH_ONLY ? `${navCopy.solutions} · ${soon}` : navCopy.solutions, href: '/solucoes', isRoute: true, highlight: false },
-    { label: navCopy.plans, href: `${home}#planos`, isRoute: false, highlight: false },
+    { label: navCopy.plans, href: `${home}?pagina=institucional#planos`, isRoute: false, highlight: false },
   ];
 
   return (
