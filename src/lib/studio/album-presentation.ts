@@ -52,10 +52,13 @@ export function getAlbumPresentationScenes(albums: readonly StudioAlbum[]): Stud
 }
 
 /** Cover examples only. A pictured species is not an album option or an uploaded photo. */
-export function getPetCoverExamples(album: Pick<StudioAlbum, 'scenes'> | undefined): { cat: string; dog: string } {
+export function getPetCoverExamples(album: Pick<StudioAlbum, 'id' | 'scenes'> | undefined): { cat: string; dog: string } {
   const scenes = album?.scenes ?? [];
   return {
-    cat: scenes.find(scene => scene.src && getPetReferenceSpecies(scene) === 'cat')?.src ?? '/images/pets/pet-rena-neve-gato.jpg',
+    // Keep the approved reindeer-cat cover fixed for the original Pets album.
+    cat: !album || album.id === 'album-pets'
+      ? '/images/pets/pet-rena-neve-gato.jpg'
+      : scenes.find(scene => scene.src && getPetReferenceSpecies(scene) === 'cat')?.src ?? '/images/pets/pet-rena-neve-gato.jpg',
     dog: scenes.find(scene => scene.src && getPetReferenceSpecies(scene) === 'dog')?.src ?? '/images/pets/pet-bengalas-neve-cachorro.jpg',
   };
 }
