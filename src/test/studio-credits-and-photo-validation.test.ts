@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   areStudioCategoriesCompatible,
   evaluatePhotoCategoryCompatibility,
@@ -6,6 +6,10 @@ import {
 import { creditApprovedMercadoPagoPaymentOnce } from '@/lib/billing/mercadopago-credit.server';
 import { TOKENS_PER_ALBUM_PHOTO } from '@/lib/billing/pricing-catalog';
 
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock('@/lib/backend/clients.server', () => ({
+  createServiceClient: () => ({ rpc }),
+}));
 vi.mock('@/lib/billing/payments-ledger.server', () => ({
   upsertPaymentLedgerRecord: vi.fn().mockResolvedValue(null),
   normalizeMercadoPagoStatus: vi.fn().mockReturnValue('approved'),
@@ -93,144 +97,58 @@ describe('Visual Photo-Category Validation Rules', () => {
   });
 });
 
-describe('Idempotent Mercado Pago Pix Crediting', () => {
-  it('credits 15 photos once and rejects duplicate processing of the same paymentId', async () => {
-    const events = new Set<string>();
-    let tokensLimit = 50_000;
-    const tokensUsed = 50_000;
+describe('Idempotent Mercado Pago Pix Crediting — atomic RPC contract', () => {
+  const admin = { from: vi.fn(() => ({ insert: vi.fn().mockResolvedValue({ error: null }) })) };
+  const payment = {
+    admin: admin as never,
+    userId: 'user-1',
+    albumId: 'album-natal-pet',
+    paymentId: '99887766',
+    amountBrl: 50,
+    postsCountRaw: 15,
+    paidAt: '2026-12-18T15:00:00Z',
+    source: 'webhook' as const,
+  };
+  beforeEach(() => {
+    vi.stubEnv('BILLING_CREDIT_CUTOVER_AT', '2026-12-18T14:00:00Z');
+    rpc.mockReset();
+  });
+  afterEach(() => vi.unstubAllEnvs());
 
-    const fakeAdmin = {
-      from: (table: string) => {
-        if (table === 'subscription_events') {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: (_col: string, val: string) => ({
-                  maybeSingle: async () => ({ data: events.has(val) ? { id: 'evt-1' } : null }),
-                }),
-              }),
-            }),
-            insert: async (row: { detail: string }) => {
-              if (events.has(row.detail)) {
-                return { error: { message: 'duplicate' } };
-              }
-              events.add(row.detail);
-              return { error: null };
-            },
-          };
-        }
-        if (table === 'company_profiles') {
-          return {
-            select: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: { full_name: 'Cliente Teste', tokens_limit: tokensLimit, tokens_used: tokensUsed },
-                }),
-              }),
-            }),
-            update: (patch: { tokens_limit: number }) => ({
-              eq: async () => {
-                tokensLimit = patch.tokens_limit;
-                return { error: null };
-              },
-            }),
-          };
-        }
-        return {
-          insert: async () => ({ error: null }),
-        };
-      },
-    };
-
-    const first = await creditApprovedMercadoPagoPaymentOnce({
-      admin: fakeAdmin as never,
-      userId: 'user-1',
-      paymentId: '99887766',
-      postsCountRaw: 15,
-      source: 'webhook',
-    });
-
-    expect(first.credited).toBe(true);
-    expect(first.duplicate).toBe(false);
-    expect(first.postsCount).toBe(15);
-    expect(tokensLimit).toBe(50_000 + 15 * TOKENS_PER_ALBUM_PHOTO);
-
-    // Second call with exact same paymentId must be ignored as duplicate
-    const second = await creditApprovedMercadoPagoPaymentOnce({
-      admin: fakeAdmin as never,
-      userId: 'user-1',
-      paymentId: '99887766',
-      postsCountRaw: 15,
-      source: 'active_check',
-    });
-
-    expect(second.credited).toBe(false);
-    expect(second.duplicate).toBe(true);
-    expect(tokensLimit).toBe(50_000 + 15 * TOKENS_PER_ALBUM_PHOTO);
+  it('delegates exactly 15 photo credits to the atomic RPC and recognizes a verified duplicate', async () => {
+    const limit = 50_000 + 15 * TOKENS_PER_ALBUM_PHOTO;
+    rpc.mockResolvedValueOnce({ data: { duplicate: false, verified: true, tokensLimit: limit, credits: 0 }, error: null });
+    rpc.mockResolvedValueOnce({ data: { duplicate: true, verified: true, tokensLimit: limit, credits: 0 }, error: null });
+    const first = await creditApprovedMercadoPagoPaymentOnce(payment);
+    expect(first).toMatchObject({ credited: true, duplicate: false, postsCount: 15, tokensCredited: 15 * TOKENS_PER_ALBUM_PHOTO, nextTokensLimit: limit });
+    expect(rpc).toHaveBeenCalledWith('billing_apply_delta', expect.objectContaining({
+      p_user: payment.userId, p_event: 'mercadopago_pix_album_paid', p_detail: 'mp:99887766', p_tokens: 15 * TOKENS_PER_ALBUM_PHOTO,
+    }));
+    const second = await creditApprovedMercadoPagoPaymentOnce({ ...payment, source: 'active_check' });
+    expect(second).toMatchObject({ credited: false, duplicate: true, tokensCredited: 0, nextTokensLimit: limit });
   });
 
-  it('preserves 100% of newly paid photos even if stale tokens_reserved remained from an interrupted generation', async () => {
-    const insertedEvents = new Set<string>();
-    let tokensLimit = 50_000;
-    const tokensUsed = 50_000;
-    const tokensReserved = 50_000; // stale reservation from a crashed tab
+  it('does not clear or compensate unverified reserved credits during a purchase', async () => {
+    // SQL integration tests cover row locks and precise reservations; this test
+    // verifies the caller sends a grant only, not a stale balance adjustment.
+    rpc.mockResolvedValue({ data: { duplicate: false, verified: true, tokensLimit: 800_000, credits: 0 }, error: null });
+    await creditApprovedMercadoPagoPaymentOnce(payment);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    const args = rpc.mock.calls[0][1];
+    expect(args.p_tokens).toBe(15 * TOKENS_PER_ALBUM_PHOTO);
+    expect(args).not.toHaveProperty('tokens_reserved');
+    expect(admin.from).not.toHaveBeenCalledWith('company_profiles');
+  });
 
-    const fakeAdmin = {
-      from: (table: string) => {
-        if (table === 'subscription_events') {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: (_col: string, val: string) => ({
-                  maybeSingle: async () => ({ data: insertedEvents.has(val) ? { id: 'ev-1' } : null }),
-                }),
-              }),
-            }),
-            insert: async (row: { detail: string }) => {
-              if (insertedEvents.has(row.detail)) return { error: { message: 'duplicate' } };
-              insertedEvents.add(row.detail);
-              return { error: null };
-            },
-            delete: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
-          };
-        }
-        if (table === 'company_profiles') {
-          return {
-            select: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: {
-                    full_name: 'Cliente Pago',
-                    tokens_limit: tokensLimit,
-                    tokens_used: tokensUsed,
-                    tokens_reserved: tokensReserved,
-                  },
-                }),
-              }),
-            }),
-            update: (patch: { tokens_limit: number }) => ({
-              eq: async () => {
-                tokensLimit = patch.tokens_limit;
-                return { error: null };
-              },
-            }),
-          };
-        }
-        return { insert: async () => ({ error: null }) };
-      },
-    };
+  it('fails closed for pre-cutover or unverified legacy grants', async () => {
+    await expect(creditApprovedMercadoPagoPaymentOnce({ ...payment, paidAt: '2026-12-18T13:00:00Z' })).rejects.toThrow('payment_requires_manual_reconciliation');
+    expect(rpc).not.toHaveBeenCalled();
+    rpc.mockResolvedValue({ data: { duplicate: true, verified: false, tokensLimit: 50_000, credits: 0 }, error: null });
+    await expect(creditApprovedMercadoPagoPaymentOnce(payment)).rejects.toThrow('legacy_credit_requires_reconciliation');
+  });
 
-    const res = await creditApprovedMercadoPagoPaymentOnce({
-      admin: fakeAdmin as never,
-      userId: 'user-stuck-reserve',
-      paymentId: '77665544',
-      postsCountRaw: 15,
-      source: 'webhook',
-    });
-
-    expect(res.credited).toBe(true);
-    // Available balance = tokensLimit - tokensUsed - tokensReserved MUST equal all 15 paid photos
-    const availableTokens = tokensLimit - tokensUsed - tokensReserved;
-    expect(Math.floor(availableTokens / TOKENS_PER_ALBUM_PHOTO)).toBe(15);
+  it('does not acknowledge an atomic RPC failure as a confirmed purchase', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'transaction failed' } });
+    await expect(creditApprovedMercadoPagoPaymentOnce(payment)).rejects.toThrow('Atomic billing operation failed');
   });
 });

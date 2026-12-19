@@ -296,11 +296,36 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           ok: false as const,
           code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : quota.code === 'rate_limited' ? ('rate_limited' as const) : ('quota_unavailable' as const),
           notConfigured: false,
+          retrySafe: quota.code === 'rate_limited',
           message: quota.message,
         };
       }
 
       let settled = false;
+      let releaseAttempted = false;
+      const releaseSceneReservation = async (): Promise<boolean> => {
+        releaseAttempted = true;
+        const released = await releaseAiQuota(quota.reservation);
+        if (released) {
+          try {
+            await createServiceClient().from('audit_logs').insert({
+              user_id: context.userId,
+              event_type: 'studio_photo_refunded',
+              metadata: {
+                detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
+                sceneTitle: data.sceneTitle,
+                category: data.subjectCategory,
+                albumId: data.albumId,
+                imageId: data.imageId,
+                isRegeneration: Boolean(data.isRegeneration),
+              },
+            });
+          } catch {
+            // non-blocking refund audit log
+          }
+        }
+        return released;
+      };
       try {
         let sceneDataUrl = '';
 
@@ -611,35 +636,20 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           errorCode: result.code,
         });
 
+        const refundConfirmed = await releaseSceneReservation();
+        const retrySafe = refundConfirmed || quota.reservation.bypassed;
         return {
           ok: false as const,
           code: result.code,
           notConfigured: false,
-          message: result.error,
+          refundConfirmed,
+          retrySafe,
+          message: retrySafe
+            ? result.error
+            : 'Não foi possível confirmar a devolução do crédito. Atualize o saldo antes de tentar novamente.',
         };
       } finally {
-        if (!settled) {
-          const released = await releaseAiQuota(quota.reservation);
-          if (released) {
-            try {
-              const adminLog = createServiceClient();
-              await adminLog.from('audit_logs').insert({
-                user_id: context.userId,
-                event_type: 'studio_photo_refunded',
-                metadata: {
-                  detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
-                  sceneTitle: data.sceneTitle,
-                  category: data.subjectCategory,
-                  albumId: data.albumId,
-                  imageId: data.imageId,
-                  isRegeneration: Boolean(data.isRegeneration),
-                },
-              });
-            } catch {
-              // non-blocking refund audit log
-            }
-          }
-        }
+        if (!settled && !releaseAttempted) await releaseSceneReservation();
       }
     } finally {
       for (const key of lockKeys) inFlightSwapLocks.delete(key);

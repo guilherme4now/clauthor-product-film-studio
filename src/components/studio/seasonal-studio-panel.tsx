@@ -1860,18 +1860,16 @@ export function SeasonalStudioPanel({
           if (res.ok) break;
           const errCode: string | undefined = 'code' in res && typeof res.code === 'string' ? res.code : undefined;
           const isTransient =
-            errCode === 'rate_limited' || errCode === 'provider_error' || errCode === 'error';
+            ('retrySafe' in res) && res.retrySafe === true && (errCode === 'rate_limited' || errCode === 'provider_error' || errCode === 'error');
           if (!isTransient || attempt === MAX_CLIENT_RETRIES || abortPackRef.current) break;
           await new Promise((resolve) => window.setTimeout(resolve, 1600 * (attempt + 1)));
         } catch {
-          if (attempt === MAX_CLIENT_RETRIES || abortPackRef.current) {
-            throw new Error('network_error');
-          }
-          await new Promise((resolve) => window.setTimeout(resolve, 1600 * (attempt + 1)));
+          // A lost response may follow a successful charge; never repeat automatically.
+          throw new Error('network_error');
         }
       }
       if (!res || !res.ok) {
-        const msg = res?.message || 'O serviço de geração está temporariamente indisponível. Nenhum crédito foi descontado.';
+        const msg = res?.message || 'O serviço de geração está temporariamente indisponível. Confira seu saldo antes de tentar novamente.';
         setErrorMsg(msg);
         refreshStudioCredits(true);
         if (!options?.silentBusy) {
@@ -1967,7 +1965,7 @@ export function SeasonalStudioPanel({
       }
       return { artwork: created };
     } catch {
-      setErrorMsg('Não foi possível gerar esta cena agora. Tente novamente.');
+      setErrorMsg('Não foi possível confirmar esta geração. Confira o saldo e o histórico antes de tentar novamente.');
       refreshStudioCredits(true);
       if (!options?.silentBusy) {
         setDarkroomSlots([]);
@@ -2083,7 +2081,7 @@ export function SeasonalStudioPanel({
       } else {
         batchFailures.push({
           scene: firstScene,
-          error: firstResult.errorMessage || 'Falha temporária na geração. Crédito devolvido.',
+          error: firstResult.errorMessage || 'Falha temporária na geração. Confira o saldo antes de tentar novamente.',
         });
       }
       setDarkroomSlots((prev) =>
@@ -2151,7 +2149,7 @@ export function SeasonalStudioPanel({
             } else {
               batchFailures.push({
                 scene,
-                error: errorMessage || 'Falha temporária na geração. Crédito devolvido.',
+                error: errorMessage || 'Falha temporária na geração. Confira o saldo antes de tentar novamente.',
               });
             }
 
@@ -2223,7 +2221,7 @@ export function SeasonalStudioPanel({
             action: 'generation_failed',
             albumId: batchSessionId,
             title: activeAlbum?.title ?? 'Álbum do Estúdio',
-            description: 'A geração falhou por indisponibilidade temporária. Todos os créditos reservados foram devolvidos.',
+            description: 'A geração falhou por indisponibilidade temporária. Consulte o saldo para verificar a devolução dos créditos.',
           },
         }).catch(() => undefined);
       }
@@ -2522,7 +2520,7 @@ export function SeasonalStudioPanel({
           code: res && 'code' in res && typeof res.code === 'string' ? res.code : 'error',
           message:
             res?.message ||
-            'Falha técnica ao gerar a nova variação. Nenhum crédito ou variação foi consumido.',
+            'Falha técnica ao gerar a nova variação. Confira o saldo e o histórico antes de tentar novamente.',
         };
       }
 
@@ -2604,7 +2602,7 @@ export function SeasonalStudioPanel({
       return {
         ok: false,
         code: 'network_error',
-        message: 'Erro técnico ao regenerar a imagem. Nenhum crédito foi cobrado e nenhuma variação foi consumida.',
+        message: 'Erro técnico ao regenerar a imagem. Confira o saldo e o histórico antes de tentar novamente.',
       };
     } finally {
       regenInFlightRef.current.delete(target.id);
@@ -4344,7 +4342,7 @@ export function SeasonalStudioPanel({
                     key="generate-pack-btn"
                     type="button"
                     className="ds-btn ds-btn-primary ds-btn-sm seas-pack-cta"
-                    disabled={isBusy || validatingPhoto || albumScenes.length === 0}
+                    disabled={isBusy || validatingPhoto || albumScenes.length === 0 || Boolean(initialAlbumId && !handoffCatalogReady)}
                     onClick={handleTriggerFullPack}
                     data-testid="generate-album-cta"
                   >
@@ -4493,10 +4491,10 @@ export function SeasonalStudioPanel({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
                 <div>
                   <strong style={{ fontSize: 13, display: 'block' }}>
-                    {failedScenes.length} imagem(ns) não puderam ser concluídas — créditos devolvidos automaticamente
+                    {failedScenes.length} imagem(ns) não puderam ser concluídas
                   </strong>
                   <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
-                    Você pode tentar novamente cada imagem abaixo sem perder o restante do álbum.
+                    Confira seu saldo e tente novamente cada imagem abaixo sem perder o restante do álbum.
                   </span>
                 </div>
               </div>
