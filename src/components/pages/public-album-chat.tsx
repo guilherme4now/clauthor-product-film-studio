@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowRight, ArrowUp, Loader2 } from 'lucide-react';
+import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import { LanguageSwitcher } from '@/components/landing/language-switcher';
 import { useI18n } from '@/lib/i18n/provider';
 import { localizedPath } from '@/lib/i18n/config';
@@ -97,7 +98,7 @@ export function PublicAlbumChat() {
   const choices: AlbumChatIntent[] = ['natal', 'pet', 'bebe', 'familia', 'produto', 'all'];
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#f8f7f4] text-[#171717]">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-black/5 bg-[#f8f7f4] px-4 py-3 sm:px-8">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-black/5 bg-[#f8f7f4] px-4 py-3 sm:px-8" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
         <a href={home} aria-label="Clauthor"><img src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="Clauthor" className="w-24 h-auto" /></a>
         <div className="flex items-center gap-3 sm:gap-5">
           <LanguageSwitcher />
@@ -138,7 +139,7 @@ export function PublicAlbumChat() {
             </div>}
         </section>
       </main>
-      <footer className="sticky bottom-0 z-10 border-t border-black/5 bg-[#f8f7f4] px-4 pb-3 pt-3 sm:px-8">
+      <footer className="sticky bottom-0 z-10 border-t border-black/5 bg-[#f8f7f4] px-4 pb-3 pt-3 sm:px-8" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
         <div className="mx-auto max-w-4xl">
           <form className="flex items-center gap-2 rounded-3xl border border-[#d9d6d0] bg-white p-2 shadow-sm focus-within:border-[#eb404b]" onSubmit={event => { event.preventDefault(); send(input); }}>
             <input aria-label={copy.placeholder} placeholder={copy.placeholder} value={input} onChange={event => setInput(event.target.value)} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base outline-none" />
@@ -146,6 +147,7 @@ export function PublicAlbumChat() {
           </form>
           <p className="mt-2 text-center text-xs text-[#666]">{copy.note}</p>
           <nav className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-[#666]">
+            <InstallClauthor />
             <a className="underline" href={home + '?pagina=institucional'}>{copy.about}</a>
             <a href={localizedPath(locale, '/termos-uso')}>{copy.terms}</a>
             <a href={localizedPath(locale, '/politica-privacidade')}>{copy.privacy}</a>
