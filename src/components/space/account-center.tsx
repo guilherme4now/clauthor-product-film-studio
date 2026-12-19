@@ -625,7 +625,7 @@ export function AccountCenter({
   }
 
   const subStatus = SUB_STATUS_LABEL[data.profile.subscription_status] ?? SUB_STATUS_LABEL.inactive;
-  const isPaidPlan = !albumOnly && (data.financial.isMpSubscription || data.financial.hasStripeCustomer && data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan));
+  const isPaidPlan = data.financial.isMpSubscription || data.financial.hasStripeCustomer && data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan);
   const mpSub = data.financial.mpSubscription;
   const mpStatus = mpSub ? ({ authorized: 'Autorizada no Mercado Pago', pending: 'Pendente', paused: 'Pausada', cancelled: 'Cancelada', unknown: 'A conferir' }[mpSub.status] ?? 'A conferir') : 'Consulta indisponível';
   const currentPlan = SAAS_PLANS.find((p) => p.id === data.profile.plan) ?? SAAS_PLANS[0];
@@ -719,7 +719,7 @@ export function AccountCenter({
         <div className="ac-nav-footer">
           <button type="button" className="ac-nav-item" onClick={albumOnly ? () => setTab('subscription') : onOpenIntegrations}>
             <Link2 size={15} />
-            <span>Integrações &amp; WhatsApp{albumOnly ? ' · Upgrade' : ''}</span>
+            <span>Integrações &amp; WhatsApp{albumOnly ? ' · Em breve' : ''}</span>
           </button>
           {data.profile.role === 'admin' && (
             <button type="button" className="ac-nav-item" onClick={onOpenAdmin}>
@@ -781,7 +781,7 @@ export function AccountCenter({
                   <Zap size={13} /> {albumOnly ? 'Comprar outro álbum' : 'Comprar tokens'}
                 </button>
                 <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setTab('subscription')}>
-                  <Crown size={13} /> {albumOnly ? 'Fazer upgrade' : 'Gerenciar plano'}
+                  <Crown size={13} /> {albumOnly ? 'Planos · Em breve' : 'Gerenciar plano'}
                 </button>
               </div>
             </div>
@@ -872,7 +872,7 @@ export function AccountCenter({
           <h3>Créditos dos seus álbuns</h3>
           <p>Escolha outro álbum publicado e libere mais {SINGLE_ALBUM_OFFER.postsCount} fotos por R$ {SINGLE_ALBUM_OFFER.priceBrl}. Os créditos disponíveis continuam na sua conta.</p>
           <button type="button" className="ds-btn ds-btn-primary" onClick={onOpenAlbums}>Escolher álbum</button>
-          <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab('subscription')}>Conhecer planos e upgrade</button>
+          <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab('subscription')}>Planos · Em breve</button>
         </section>}
         {tab === 'tokens' && !albumOnly && (() => {
           const guide = CURRENCY_GUIDE['pt-BR'];
@@ -1106,7 +1106,7 @@ export function AccountCenter({
                   <p>
                     {isPaidPlan
                       ? currentPlan.description
-                      : 'Você pode comprar álbuns avulsos quantas vezes quiser — ou assinar um plano abaixo para pagar menos por foto, ganhar vídeos IA e somar aos créditos que já possui.'}
+                      : albumOnly ? 'Você pode comprar álbuns avulsos quantas vezes quiser. Novas assinaturas estão em breve.' : 'Você pode comprar álbuns avulsos quantas vezes quiser — ou assinar um plano abaixo para pagar menos por foto, ganhar vídeos IA e somar aos créditos que já possui.'}
                   </p>
                 </div>
                 {isPaidPlan && data.financial.hasStripeCustomer && (
@@ -1159,7 +1159,7 @@ export function AccountCenter({
             </section>
 
             {/* Plan Comparison */}
-            <section className="ms-account-section">
+            {albumOnly ? <section className="ms-account-section"><h3>Planos e novos recursos · Em breve</h3><p>Branding, CRM, Influencer IA e Reels estão em preparação. Nesta fase você pode comprar álbuns avulsos.</p><button type="button" className="ds-btn ds-btn-primary" onClick={onOpenAlbums}>Escolher álbum</button></section> : <section className="ms-account-section">
               <div className="ac-section-head">
                 <div>
                   <h3>Comparar planos e fazer upgrade</h3>
@@ -1201,7 +1201,7 @@ export function AccountCenter({
                   );
                 })}
               </div>
-            </section>
+            </section>}
 
             {/* Active Squad Subscriptions */}
             <section className="ms-account-section">

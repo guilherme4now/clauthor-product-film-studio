@@ -1,3 +1,4 @@
+import { ALBUM_LAUNCH_ONLY } from './album-only-access';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
@@ -105,8 +106,8 @@ export const getPublicPricingCatalog = createServerFn({ method: 'GET' }).handler
     const catalog = await readDynamicPricingCatalog();
     return {
       ok: true,
-      plans: catalog.plans.filter((p) => p.status !== 'hidden'),
-      ecosystemAddons: catalog.ecosystemAddons.filter((a) => a.active),
+      plans: catalog.plans.filter((p) => p.status !== 'hidden').map(p => ALBUM_LAUNCH_ONLY ? {...p, status: 'coming_soon' as const, ctaUrl: ''} : p),
+      ecosystemAddons: ALBUM_LAUNCH_ONLY ? [] : catalog.ecosystemAddons.filter((a) => a.active),
       paymentConfig: catalog.paymentConfig,
       singleAlbumOffer: formatSingleAlbumOffer(catalog.singleAlbumOffer),
       updatedAt: catalog.updatedAt,

@@ -114,7 +114,7 @@ import { evaluateUserCreditStatus } from '@/lib/alerts/credit-alerts';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
-import { constrainAlbumOnlyView, ALBUM_ONLY_MESSAGE } from '@/lib/billing/album-only-access';
+import { constrainAlbumOnlyView, ALBUM_LAUNCH_MESSAGE } from '@/lib/billing/album-only-access';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
 const SeasonalStudioPanel = lazy(() =>
@@ -1687,7 +1687,7 @@ function SpaceContent() {
         <Coins size={12} strokeWidth={1.7} />
         <span>FOTOS: {studioPhotoCreditsRemaining}</span>
       </button>
-      {workspaceAccess?.albumOnly ? <button type="button" className="ms-credit-chip" onClick={() => { setAccountInitialTab('subscription'); setView('account'); }}><Lock size={12} /> Upgrade</button> : <button
+      {workspaceAccess?.albumOnly ? <button type="button" className="ms-credit-chip" onClick={() => { setAccountInitialTab('subscription'); setView('account'); }}><Lock size={12} /> Em breve</button> : <button
         type="button"
         className="ms-credit-chip"
         style={{ cursor: 'pointer' }}
@@ -1758,7 +1758,7 @@ function SpaceContent() {
                       <span className="cts-trigger-name">Outros times</span>
                     </button>
                   )}
-                  {workspaceAccess?.albumOnly ? <span className="cts-inline-tip">{ALBUM_ONLY_MESSAGE}</span> : <ChatTeamSelector
+                  {workspaceAccess?.albumOnly ? <span className="cts-inline-tip">{ALBUM_LAUNCH_MESSAGE}</span> : <ChatTeamSelector
                     teams={chatTeamsCatalog}
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
@@ -3386,6 +3386,7 @@ function SpaceContent() {
         open={postAlbumOfferOpen && Boolean(albumCheckoutContext)}
         albumId={albumCheckoutContext?.albumId ?? ''}
         albumTitle={albumCheckoutContext?.title ?? 'o seu álbum'}
+        launchRestricted={Boolean(workspaceAccess?.albumOnly)}
         onClose={() => setPostAlbumOfferOpen(false)}
         onChoosePlan={() => {
           setPostAlbumOfferOpen(false);
@@ -3407,7 +3408,7 @@ function SpaceContent() {
       />
       <QuickBrandOnboarding
         userId={auth.userId ?? undefined}
-        externalOpen={segmentModalOpen}
+        externalOpen={!workspaceAccess?.albumOnly && segmentModalOpen}
         onExternalClose={() => setSegmentModalOpen(false)}
         onSaved={(savedNiche) => setActiveNiche(savedNiche)}
         onNavigateFeature={(target) => setView(target)}
@@ -3437,7 +3438,7 @@ function SpaceContent() {
           onClick={() => { if (workspaceAccess?.albumOnly) { setAccountInitialTab('subscription'); setView('account'); } else setView('agents'); }}
         >
           {workspaceAccess?.albumOnly ? <Lock size={19} /> : <Compass size={19} />}
-          <span>{workspaceAccess?.albumOnly ? 'Upgrade' : 'Times'}</span>
+          <span>{workspaceAccess?.albumOnly ? 'Em breve' : 'Times'}</span>
         </button>
         <button
           type="button"

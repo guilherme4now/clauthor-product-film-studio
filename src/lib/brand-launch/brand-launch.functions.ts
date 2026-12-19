@@ -32,7 +32,7 @@ import {
 } from './international-trademark.server';
 import { analyzeTrademarkResultsWithAi } from './trademark-ai.server';
 import { checkBrandDomains } from './domain-check.server';
-import { SYMBOL_STYLES } from './visual-identity';
+import { SYMBOL_STYLES, resolveApprovedLogoUrl } from './visual-identity';
 import { WEBSITE_THEMES, type WebsiteBlock } from './website';
 import { editWebsiteViaChat, enhanceWebsiteWithAi } from './website-ai.server';
 import { getPhotoApiStatus } from './stock-photos.server';
@@ -589,7 +589,7 @@ export const applyBrandToMockupBoardFn = createServerFn({ method: 'POST' })
     const { applyBrandToMockupBoardWithNanoBanana } = await import('./nano-banana-assets.server');
     const rendered = await applyBrandToMockupBoardWithNanoBanana(dna, {
       board,
-      activeLogoUrl: identity?.aiLogoShowcaseUrl,
+      activeLogoUrl: resolveApprovedLogoUrl(identity),
       originUrl: data.originUrl,
       userId: context.userId,
     });
@@ -1300,7 +1300,7 @@ export const generateBrandDigitalArtFn = createServerFn({ method: 'POST' })
     const result = await generateBrandArtWithNanoBanana(dna, {
       format: data.format,
       instruction: data.instruction,
-      activeLogoUrl: identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl,
+      activeLogoUrl: resolveApprovedLogoUrl(identity),
       userId: context.userId,
     });
     if (!result.url) {

@@ -28,6 +28,8 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => startSchema.parse(input))
   .handler(async ({ data, context }): Promise<MpStoreStartResult> => {
     if (!isBillingCutoverConfigured(process.env.BILLING_CREDIT_CUTOVER_AT)) return {ok:false,message:'Compras temporariamente indisponíveis para sincronização. Não faça novo pagamento.'};
+    const { readAlbumLaunchRestricted } = await import('@/lib/auth/tester-access.server');
+    if (await readAlbumLaunchRestricted(context.userId)) return {ok:false,message:'Planos e pacotes extras em breve. Compre somente álbuns de fotos nesta fase.'};
     const { readAlbumOnlyAccess } = await import('./album-only-access.server');
     const { canStartAlbumOnlyPurchase, ALBUM_ONLY_MESSAGE } = await import('./album-only-access');
     if (!canStartAlbumOnlyPurchase(await readAlbumOnlyAccess(context.userId), data.item.kind)) {

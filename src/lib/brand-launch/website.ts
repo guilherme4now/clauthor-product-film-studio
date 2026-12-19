@@ -6,7 +6,7 @@
  */
 import type { BrandDNA } from './brand-dna';
 import type { BrandMockup } from './mockups';
-import { contrastInk, escapeXml, type VisualIdentity } from './visual-identity';
+import { contrastInk, escapeXml, resolveApprovedLogoUrl, type VisualIdentity } from './visual-identity';
 import {
   resolveBrandingSegmentProfile,
   type BrandingSegmentId,
@@ -298,23 +298,10 @@ export function generateWebsiteFromBrand(
       id: 'testimonials',
       kind: 'testimonials',
       label: 'Depoimentos',
-      enabled: true,
+      enabled: false,
       eyebrow: 'Prova social',
       title: `Quem já escolheu a ${name}`,
-      items: [
-        {
-          title: `Cliente de ${segmentProfile.label}`,
-          description: `“A experiência com a ${name} superou o esperado — cuidado em cada detalhe desde o primeiro contato.”`,
-        },
-        {
-          title: 'Indicação recorrente',
-          description: `“Atendimento ágil, ambiente coerente com a proposta e clareza total nos serviços.”`,
-        },
-        {
-          title: 'Avaliação 5 estrelas',
-          description: `“Dá para sentir o padrão profissional da ${name} em cada etapa. Recomendo sem hesitar.”`,
-        },
-      ],
+      items: [],
     },
     {
       id: 'faq',
@@ -337,7 +324,7 @@ export function generateWebsiteFromBrand(
         : 'Deixe sua mensagem ou chame direto no WhatsApp.',
       ctaLabel: segmentProfile.heroCta,
       whatsappNumber: '',
-      contactEmail: `contato@${subdomain}.com.br`,
+      contactEmail: '',
     },
     {
       id: 'footer',
@@ -354,7 +341,7 @@ export function generateWebsiteFromBrand(
     segment: segmentProfile.id,
     segmentLabel: segmentProfile.label,
     location: location || undefined,
-    theme: opts.theme ?? pickRecommendedTheme(dna),
+    theme: opts.theme ?? segmentProfile.recommendedTheme,
     subdomain,
     customDomain: opts.customDomain?.trim() ?? '',
     published: false,
@@ -636,7 +623,8 @@ export function exportWebsiteHtml(
   const heroAlt = site.heroImageAlt || `${site.brandName}${segProfile ? ` — ${segProfile.curatedPhotoAlt}` : ' — imagem principal'}`;
   const aboutAlt = site.aboutImageAlt || `Sobre a ${site.brandName}${segProfile ? ` (${segProfile.label})` : ''}`;
 
-  const aiLogoSafeUrl = isSafeImageSrc(identity?.aiLogoShowcaseUrl) ? identity!.aiLogoShowcaseUrl! : '';
+  const approvedLogoUrl = resolveApprovedLogoUrl(identity);
+  const aiLogoSafeUrl = approvedLogoUrl && isSafeImageSrc(approvedLogoUrl) ? approvedLogoUrl : '';
   const brandInitials = site.brandName
     .trim()
     .split(/\s+/)

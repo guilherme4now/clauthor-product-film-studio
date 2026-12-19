@@ -1,3 +1,5 @@
+import { readAlbumLaunchRestricted } from '@/lib/auth/tester-access.server';
+import { ALBUM_LAUNCH_MESSAGE } from '@/lib/billing/album-only-access';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { ALBUM_ONLY_MESSAGE, isAlbumOnlyQuotaKindAllowed } from '@/lib/billing/album-only-access';
 import { readAlbumOnlyAccess } from '@/lib/billing/album-only-access.server';
@@ -129,6 +131,7 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
 
   if (!isAlbumOnlyQuotaKindAllowed(kind)) {
     try {
+      if (await readAlbumLaunchRestricted(userId)) return { ok: false, code: 'billing_blocked', message: ALBUM_LAUNCH_MESSAGE };
       if (await readAlbumOnlyAccess(userId)) return { ok: false, code: 'billing_blocked', message: ALBUM_ONLY_MESSAGE };
     } catch {
       return { ok: false, code: 'quota_unavailable', message: 'Não foi possível verificar seu acesso. Tente novamente.' };

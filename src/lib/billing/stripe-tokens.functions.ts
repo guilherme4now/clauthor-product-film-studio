@@ -59,6 +59,8 @@ export const createTokenCheckoutSession = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => checkoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { readAlbumLaunchRestricted } = await import('@/lib/auth/tester-access.server');
+    if (await readAlbumLaunchRestricted(context.userId)) return {ok:false as const, notConfigured:true,message:'Planos e pacotes extras em breve.'};
     const { readAlbumOnlyAccess } = await import('./album-only-access.server');
     if (await readAlbumOnlyAccess(context.userId)) return {ok:false as const, notConfigured:true,message:'Compre outro álbum ou faça upgrade pelo Mercado Pago.'};
     const { paymentConfig } = await readDynamicPricingCatalog(true);
@@ -181,6 +183,8 @@ export const createVideoCreditsCheckoutSession = createServerFn({ method: 'POST'
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => videoCreditsCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { readAlbumLaunchRestricted } = await import('@/lib/auth/tester-access.server');
+    if (await readAlbumLaunchRestricted(context.userId)) return {ok:false as const, notConfigured:true,message:'Planos e pacotes extras em breve.'};
     const { readAlbumOnlyAccess } = await import('./album-only-access.server');
     if (await readAlbumOnlyAccess(context.userId)) return {ok:false as const, notConfigured:true,message:'Compre outro álbum ou faça upgrade pelo Mercado Pago.'};
     const { paymentConfig } = await readDynamicPricingCatalog(true);
@@ -330,6 +334,8 @@ export const createTeamUpgradeCheckoutSession = createServerFn({ method: 'POST' 
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => teamCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { readAlbumLaunchRestricted } = await import('@/lib/auth/tester-access.server');
+    if (await readAlbumLaunchRestricted(context.userId)) return {ok:false as const, notConfigured:true,message:'Planos e pacotes extras em breve.'};
     const { readAlbumOnlyAccess } = await import('./album-only-access.server');
     if (await readAlbumOnlyAccess(context.userId)) return {ok:false as const, notConfigured:true,message:'Compre outro álbum ou faça upgrade pelo Mercado Pago.'};
     const { paymentConfig } = await readDynamicPricingCatalog(true);

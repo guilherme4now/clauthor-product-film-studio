@@ -1,3 +1,5 @@
+import { readAlbumLaunchRestricted } from '@/lib/auth/tester-access.server';
+import { ALBUM_LAUNCH_MESSAGE } from '@/lib/billing/album-only-access';
 import type { BackendFunctionName } from "./function-names";
 import { PUBLIC_BACKEND_FUNCTIONS } from "./function-names";
 import { readAlbumOnlyAccess } from "@/lib/billing/album-only-access.server";
@@ -57,6 +59,7 @@ export async function dispatchBackendFunction(
     if (!userId) return { status: 401, json: JSON.stringify({ error: "Sessão expirada. Entre novamente." }) };
     if (name !== "health-check") {
       try {
+        if (await readAlbumLaunchRestricted(userId)) return { status: 403, json: JSON.stringify({ error: ALBUM_LAUNCH_MESSAGE }) };
         if (await readAlbumOnlyAccess(userId)) return { status: 403, json: JSON.stringify({ error: ALBUM_ONLY_MESSAGE }) };
       } catch {
         return { status: 503, json: JSON.stringify({ error: "Não foi possível verificar seu acesso. Tente novamente." }) };

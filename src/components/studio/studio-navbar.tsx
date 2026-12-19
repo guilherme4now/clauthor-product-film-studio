@@ -1,3 +1,4 @@
+import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import Image from '@/lib/next-compat/image';
 import Link from '@/lib/next-compat/link';
 import { useEffect, useState } from 'react';
@@ -51,8 +52,7 @@ export function StudioNavbar() {
 
   const navLinks = [
     { label: copy.home, href: homeHref, isRoute: true },
-    { label: copy.proposals, href: '/propostas', isRoute: true },
-    { label: copy.solutions, href: '/solucoes', isRoute: true },
+    ...(ALBUM_LAUNCH_ONLY ? [] : [{ label: copy.proposals, href: '/propostas', isRoute: true }, { label: copy.solutions, href: '/solucoes', isRoute: true }]),
     { label: copy.scenes, href: '#galeria', isRoute: false },
     { label: copy.plans, href: '#pacotes', isRoute: false },
   ];

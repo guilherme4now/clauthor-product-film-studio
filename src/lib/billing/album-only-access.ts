@@ -25,3 +25,10 @@ export function canStartAlbumOnlyPurchase(albumOnly: boolean, kind: string): boo
 }
 
 export const ALBUM_ONLY_MESSAGE = 'Sua compra avulsa dá acesso apenas ao Estúdio de Álbuns. Para acessar outros recursos, faça upgrade para um plano. Você pode comprar novos álbuns avulsos quando quiser.';
+
+/** Seasonal launch: only the photo albums are offered publicly; internal QA stays available. */
+export const ALBUM_LAUNCH_ONLY = true;
+export const ALBUM_LAUNCH_MESSAGE = 'No momento, apenas os álbuns de fotos estão disponíveis. Branding, CRM, Influencer IA, Reels e assinaturas: em breve.';
+export function isAlbumLaunchRestricted(isAdmin: boolean, isDemoTester: boolean): boolean {
+  return ALBUM_LAUNCH_ONLY && !isAdmin && !isDemoTester;
+}

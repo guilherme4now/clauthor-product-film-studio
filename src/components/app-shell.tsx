@@ -47,7 +47,7 @@ import {
   IconOrchestStack,
 } from '@/components/studio/studio-icons';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
-import { ALBUM_ONLY_MESSAGE } from '@/lib/billing/album-only-access';
+import { ALBUM_LAUNCH_MESSAGE } from '@/lib/billing/album-only-access';
 import { useServerFn } from '@tanstack/react-start';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
@@ -223,10 +223,11 @@ export function AppShell({
   const nav: NavItem[] = variant === 'admin' ? adminNav : albumOnly
     ? [
       { label: 'Meus álbuns', href: '/space?view=studio', icon: Images },
-      ...userNav.filter(item => item.label !== 'Conta').map(item => ({...item, href: '/space?view=account&tab=subscription', comingSoon: false, badge: 'Upgrade'})),
-      { label: 'Branding', href: '/space?view=account&tab=subscription', icon: Sparkles, badge: 'Upgrade' },
-      { label: 'Influencer e Reels', href: '/space?view=account&tab=subscription', icon: Clapperboard, badge: 'Upgrade' },
-      { label: 'CRM e propostas', href: '/space?view=account&tab=subscription', icon: TrendingUp, badge: 'Upgrade' },
+      ...userNav.filter(item => item.label !== 'Conta').map(item => ({...item, href: '/space?view=account&tab=subscription', comingSoon: true, badge: 'Em breve'})),
+      { label: 'Branding', href: '/space?view=account&tab=subscription', icon: Sparkles, comingSoon: true, badge: 'Em breve' },
+      { label: 'Influencer IA', href: '/space?view=account&tab=subscription', icon: Clapperboard, comingSoon: true, badge: 'Em breve' },
+      { label: 'Reels', href: '/space?view=account&tab=subscription', icon: Clapperboard, comingSoon: true, badge: 'Em breve' },
+      { label: 'CRM e propostas', href: '/space?view=account&tab=subscription', icon: TrendingUp, comingSoon: true, badge: 'Em breve' },
       { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
     ]
     : userNav;
@@ -437,7 +438,7 @@ export function AppShell({
           <div className="app-sidebar-section-label">{variant === 'admin' ? 'Administração' : 'Espaço de trabalho'}</div>
           {nav.map((item) => {
             const Icon = item.icon;
-            const active = item.badge !== 'Upgrade' && isActive(item.href);
+            const active = !item.comingSoon && item.badge !== 'Upgrade' && isActive(item.href);
             if (item.comingSoon) return (
               <div key={item.label} className="app-sidebar-item is-coming-soon" aria-disabled="true" title={`${item.label} · Em breve`}>
                 <Icon size={18} strokeWidth={1.5} />
@@ -764,7 +765,7 @@ export function AppShell({
         </header>
 
         <main className="app-content">{variant === 'user' && albumOnly && pathname !== '/space'
-          ? <div className="ds-empty"><p>{ALBUM_ONLY_MESSAGE}</p><Link className="ds-btn ds-btn-primary" href="/space?view=studio">Voltar aos meus álbuns</Link></div>
+          ? <div className="ds-empty"><p>{ALBUM_LAUNCH_MESSAGE}</p><Link className="ds-btn ds-btn-primary" href="/space?view=studio">Voltar aos meus álbuns</Link></div>
           : children}</main>
         {variant === 'user' && !albumOnly && searchParams.get('view') !== 'studio' && <TokenLimitGate />}
       </div>

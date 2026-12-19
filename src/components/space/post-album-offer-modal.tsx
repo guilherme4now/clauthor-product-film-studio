@@ -1,3 +1,4 @@
+import { ALBUM_LAUNCH_ONLY } from "@/lib/billing/album-only-access";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
@@ -78,6 +79,7 @@ export interface PostAlbumOfferModalProps {
   open: boolean;
   albumId: string;
   albumTitle?: string;
+  launchRestricted?: boolean;
   onClose: () => void;
   onChoosePlan: (planId: GlobalPlanId) => void;
   onPixApproved?: () => void;
@@ -121,6 +123,7 @@ export function PostAlbumOfferModal({
   open,
   albumId,
   albumTitle = "seu álbum",
+  launchRestricted = ALBUM_LAUNCH_ONLY,
   onClose,
   onChoosePlan,
   onPixApproved,
@@ -332,6 +335,7 @@ export function PostAlbumOfferModal({
   };
 
   const handleChooseSubscription = () => {
+    if (launchRestricted) return;
     setPostAlbumOfferState("chose_plan");
     patchOnboardingSession(() => ({
       selectedPlan: {
@@ -545,7 +549,7 @@ export function PostAlbumOfferModal({
   };
 
   const livePriceLabel = formatBrl(liveAmountBrl);
-  const isPixMode = mode === "pix";
+  const isPixMode = launchRestricted || mode === "pix";
   const isCardSelected = isPixMode && singlePayMethod === "card";
   const cardInstallmentSummary = activeInstallment
     ? `${activeInstallment.installments}x de ${formatBrl(activeInstallment.installmentAmount)}${activeInstallment.installmentRate > 0 ? " (com juros)" : ""}`
@@ -596,7 +600,7 @@ export function PostAlbumOfferModal({
 
         <div className="space-y-4 p-5">
           {/* Clear 2-option switcher: Single Album Avulso vs Subscription Plan (Better Value) */}
-          {!isPixQrReady && !pixApproved && (
+          {!launchRestricted && !isPixQrReady && !pixApproved && (
             <div
               role="tablist"
               aria-label="Tipo de liberação"
@@ -1067,7 +1071,7 @@ export function PostAlbumOfferModal({
                 </div>
 
                 {/* Compact Subscription vs Avulso Value Callout */}
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-left">
+                {!launchRestricted && <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-left">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1">
                       <p className="text-[11px] font-bold text-emerald-950">
@@ -1088,7 +1092,7 @@ export function PostAlbumOfferModal({
                   >
                     Comparar planos e benefícios →
                   </button>
-                </div>
+                </div>}
               </div>
             )
           ) : (
@@ -1185,7 +1189,7 @@ export function PostAlbumOfferModal({
             <span className="inline-flex items-center gap-1">
               <Lock className="h-3 w-3" /> Pagamento seguro
             </span>
-            <button
+            {!launchRestricted && <button
               type="button"
               onClick={() => {
                 setPixFeedback(null);
@@ -1194,7 +1198,7 @@ export function PostAlbumOfferModal({
               className="font-medium text-[#52525B] underline underline-offset-2 hover:text-[#111111]"
             >
               {isPixMode ? "Assinatura mensal" : "Pagar só 1 álbum"}
-            </button>
+            </button>}
           </div>
         </div>
       </div>

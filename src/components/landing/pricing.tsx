@@ -1,7 +1,8 @@
+import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Film, Lock, ShieldCheck, Sparkles, Zap } from "lucide-react";
-import { CURRENCY_GUIDE, GLOBAL_PLANS, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
+import { CURRENCY_GUIDE, GLOBAL_PLANS, SINGLE_ALBUM_OFFER, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
 import { getPublicPricingCatalog } from "@/lib/billing/plans-store.functions";
 import type { DynamicPlanSpec } from "@/lib/billing/plans-store.server";
 import { useI18n } from "@/lib/i18n/provider";
@@ -35,6 +36,7 @@ export function Pricing() {
   const { locale, t, raw } = useI18n();
   const router = useRouter();
   const fetchPublicCatalog = useServerFn(getPublicPricingCatalog);
+  const [albumOffer, setAlbumOffer] = useState(SINGLE_ALBUM_OFFER);
   const [livePlans, setLivePlans] = useState<DynamicPlanSpec[]>(FALLBACK_PLANS);
   const [billing, setBilling] = useState<"monthly" | "annual">("annual");
   const [quickPlan, setQuickPlan] = useState<SelectedPlanDraft | null>(null);
@@ -45,6 +47,7 @@ export function Pricing() {
     let mounted = true;
     void fetchPublicCatalog()
       .then((res) => {
+        if (mounted && res.ok) setAlbumOffer(res.singleAlbumOffer);
         if (mounted && res.ok && res.plans.length > 0) {
           setLivePlans(res.plans);
         }
@@ -100,6 +103,8 @@ export function Pricing() {
       : locale === "es"
         ? ["Sin permanencia", "Cancelación en 1 clic", "Pago protegido Stripe PCI-DSS"]
         : ["Sem fidelidade", "Cancelamento em 1 clique", "Checkout protegido Stripe PCI-DSS"];
+
+  if (ALBUM_LAUNCH_ONLY) return <section id="planos" className="px-5 py-16 text-center"><div className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-8 text-zinc-900"><h2 className="text-2xl font-semibold">Álbuns de fotos</h2><p className="mt-3 text-3xl font-bold">R$ {albumOffer.priceBrl} · {albumOffer.postsCount} fotos</p><p className="mt-3">Primeira prévia grátis. Sem mensalidade.</p><a href="/estudio?colecao=todos#galeria" className="mt-6 inline-flex rounded-full bg-black px-6 py-3 font-semibold text-white">Escolher álbum</a><p className="mt-5 text-sm text-zinc-600">Planos, Branding, CRM, Influencer IA e Reels: em breve.</p></div></section>;
 
   return (
     <section className="section public-dark-section" id="planos">
