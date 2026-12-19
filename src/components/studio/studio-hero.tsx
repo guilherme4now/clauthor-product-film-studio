@@ -628,7 +628,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
   return (
     <section
       id="topo"
-      className="relative overflow-x-clip bg-[#FAF9F6] pt-28 pb-20 text-[#111111] sm:pt-32 lg:pb-24"
+      className="relative overflow-x-clip bg-[#07070A] pt-28 pb-20 text-[#F5F5F7] sm:pt-32 lg:pb-24"
     >
       <StudioTour />
       {activeOption && pickedScenes.length === 0 && (() => {
@@ -640,9 +640,9 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
           <a
             href={next.href}
             data-testid="guided-next-step"
-            className="guide-led inline-flex items-center gap-2.5 rounded-full bg-[#111111] py-2.5 pl-2.5 pr-5 text-xs font-semibold text-white shadow-[0_18px_40px_-14px_rgba(17,17,17,0.55)] sm:text-sm"
+            className="guide-led inline-flex items-center gap-2.5 rounded-full bg-white py-2.5 pl-2.5 pr-5 text-xs font-semibold text-[#07070A] shadow-[0_18px_40px_-14px_rgba(0,0,0,0.75)] sm:text-sm"
           >
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#E5484D] font-mono text-xs font-bold">{next.step}</span>
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#E5484D] font-mono text-xs font-bold text-white">{next.step}</span>
             <span className="whitespace-nowrap">Próximo passo: {next.label}</span>
             <span aria-hidden="true" className="animate-bounce">↓</span>
           </a>
@@ -657,21 +657,21 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           className="text-center"
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white/90 px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-[#52525B] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-zinc-300">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
             {copy.eyebrow}
           </span>
 
-          <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.08] tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] lg:text-[3.25rem]">
+          <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-[2.75rem] lg:text-[3.25rem]">
             {copy.title}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
-          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-[#52525B] sm:text-[16.5px]">
+          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-zinc-400 sm:text-[16.5px]">
             {copy.subtitlePre}
-            <strong className="font-medium text-[#111111]">{copy.subtitleStrong1}</strong>
+            <strong className="font-medium text-white">{copy.subtitleStrong1}</strong>
             {copy.subtitleMid}
-            <strong className="font-medium text-[#111111]">{copy.subtitleStrong2}</strong>
+            <strong className="font-medium text-white">{copy.subtitleStrong2}</strong>
             {copy.subtitleEnd}
           </p>
         </motion.div>
@@ -683,9 +683,9 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
           {[...ribbon, ...ribbon].map((item, idx) => (
             <div
               key={`${item.label}-${idx}`}
-              className="group relative w-[185px] shrink-0 overflow-hidden rounded-[22px] border border-[#E7E5DF] bg-white p-1.5 shadow-[0_20px_48px_-26px_rgba(17,17,17,0.2)] sm:w-[225px]"
+              className="group relative w-[185px] shrink-0 overflow-hidden rounded-[22px] border border-white/10 bg-[#0E0E13] p-1.5 shadow-[0_20px_48px_-26px_rgba(0,0,0,0.8)] sm:w-[225px]"
             >
-              <div className="relative aspect-[4/5] overflow-hidden rounded-[17px] bg-[#F3F1EC]">
+              <div className="relative aspect-[4/5] overflow-hidden rounded-[17px] bg-[#16161D]">
                 <img
                   src={item.src}
                   alt={item.label}
@@ -704,40 +704,40 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
       </div>
 
       <div id="criar" className="relative mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
-        {/* Notion-style warm paper callout strip so the white Studio Dock remains the primary focal surface */}
+        {/* Callout strip above the Studio Dock */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
-          className="mb-4 flex flex-col items-center justify-between gap-4 rounded-[20px] border border-[#E7E5DF] bg-[#F5F3EE] px-6 py-4 text-center sm:flex-row sm:px-7 sm:text-left"
+          className="mb-4 flex flex-col items-center justify-between gap-4 rounded-[20px] border border-white/10 bg-[#0E0E13] px-6 py-4 text-center sm:flex-row sm:px-7 sm:text-left"
         >
           <div className="space-y-0.5">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#E5484D]">
               <Sparkles className="h-3.5 w-3.5" />
               {copy.calloutEyebrow}
             </span>
-            <h2 className="font-[family-name:var(--font-sora)] text-base font-semibold leading-snug tracking-[-0.02em] text-[#111111] sm:text-lg">
+            <h2 className="font-[family-name:var(--font-sora)] text-base font-semibold leading-snug tracking-[-0.02em] text-white sm:text-lg">
               {copy.calloutTitle}
             </h2>
-            <p className="text-xs leading-relaxed text-[#52525B] sm:text-[13px]">
+            <p className="text-xs leading-relaxed text-zinc-400 sm:text-[13px]">
               {copy.calloutDesc}
             </p>
           </div>
           <a
             href="#galeria"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-2.5 text-xs font-medium text-white transition-all hover:-translate-y-px hover:bg-black sm:text-[13px]"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-medium text-[#07070A] transition-all hover:-translate-y-px hover:bg-zinc-200 sm:text-[13px]"
           >
             {copy.calloutCta}
             <ArrowRight className="h-3.5 w-3.5" />
           </a>
         </motion.div>
 
-        {/* Sculptural White Clay Studio Dock */}
+        {/* Sculptural Dark Studio Dock */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.56, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-          className="rounded-[28px] border border-[#E7E5DF] bg-white p-6 shadow-[0_24px_64px_-32px_rgba(17,17,17,0.12)] sm:p-9 lg:p-11"
+          className="rounded-[28px] border border-white/10 bg-[#0E0E13] p-6 shadow-[0_24px_64px_-32px_rgba(0,0,0,0.85)] sm:p-9 lg:p-11"
         >
           {/* 6-Step Guided Progress Indicator */}
           {(() => {
@@ -753,37 +753,37 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
             if (pickedScenes.length > 0) completedSteps.push('images');
             if (photoDataUrl) completedSteps.push('photo');
             return (
-              <div className="mb-6 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] px-3.5 py-2.5">
-                <GuidedStepper currentStep={currentStep} completedSteps={completedSteps} compact />
+              <div className="mb-6 rounded-2xl border border-white/10 bg-[#07070A] px-3.5 py-2.5">
+                <GuidedStepper variant="dark" currentStep={currentStep} completedSteps={completedSteps} compact />
               </div>
             );
           })()}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pb-6 sm:pb-7">
             <div className="flex items-center gap-3.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#111111] font-mono text-xs font-semibold text-white">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white font-mono text-xs font-semibold text-[#07070A]">
                 01
               </span>
-              <span className="font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.02em] text-[#111111] sm:text-lg lg:text-xl">
+              <span className="font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.02em] text-white sm:text-lg lg:text-xl">
                 {copy.step1Title}
               </span>
             </div>
             {activeOption && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 py-1.5 font-mono text-xs font-semibold text-emerald-700">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3.5 py-1.5 font-mono text-xs font-semibold text-emerald-300">
                 <Check className="h-3.5 w-3.5" /> {activeOption.label}
               </span>
             )}
           </div>
 
           {expressOptions.length === 0 && (
-            <div className="rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-5 text-sm text-[#52525B]">
+            <div className="rounded-2xl border border-white/10 bg-[#07070A] p-5 text-sm text-zinc-400">
               Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.
             </div>
           )}
           {scope === 'general' ? (
-            <a href="?colecao=natal#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-[#D6D3CB] px-4 text-xs font-medium text-[#52525B]">Ver coleção especial de Natal <ArrowRight className="ml-1 h-3.5 w-3.5" /></a>
+            <a href="?colecao=natal#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 bg-white/[0.03] px-4 text-xs font-medium text-zinc-300 transition-colors hover:border-white/35 hover:text-white">Ver coleção especial de Natal <ArrowRight className="ml-1 h-3.5 w-3.5" /></a>
           ) : (
-            <a href="?colecao=geral#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-[#D6D3CB] px-4 text-xs font-medium text-[#52525B]">Voltar ao estúdio geral</a>
+            <a href="?colecao=geral#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 bg-white/[0.03] px-4 text-xs font-medium text-zinc-300 transition-colors hover:border-white/35 hover:text-white">Voltar ao estúdio geral</a>
           )}
           <div
             data-tour="album-options"
@@ -813,18 +813,18 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                     isFullRowMobile ? 'col-span-2 md:col-span-1' : ''
                   } ${
                     isSelected
-                      ? 'border-[#E5484D] bg-[#FFF8F8] ring-2 ring-[#E5484D]/35 shadow-md'
-                      : 'border-[#E7E5DF] bg-[#FAF9F6] hover:border-[#111111]/40 hover:bg-white'
+                      ? 'border-[#E5484D] bg-[#E5484D]/10 ring-2 ring-[#E5484D]/40 shadow-md'
+                      : 'border-white/10 bg-[#07070A] hover:border-white/30 hover:bg-[#14141B]'
                   }`}
                 >
-                  <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#F3F1EC]">
+                  <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#16161D]">
                     <img
                       src={opt.thumb}
                       alt={opt.label}
                       loading="eager"
                       className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
                     {isSelected && (
                       <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#E5484D] text-white shadow-md">
                         <Check className="h-4 w-4" strokeWidth={2.5} />
@@ -833,12 +833,12 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                   </div>
                   <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
                     <div className="flex items-center gap-2">
-                      <Icon className="h-4 w-4 shrink-0 text-[#71717A] transition-colors group-hover:text-[#111111] sm:h-[18px] sm:w-[18px]" />
-                      <strong className="text-sm font-semibold text-[#111111] sm:text-base lg:text-[17px]">
+                      <Icon className="h-4 w-4 shrink-0 text-zinc-400 transition-colors group-hover:text-white sm:h-[18px] sm:w-[18px]" />
+                      <strong className="text-sm font-semibold text-white sm:text-base lg:text-[17px]">
                         {opt.label}
                       </strong>
                     </div>
-                    <span className="mt-1 text-xs text-[#71717A] sm:text-[13px]">{opt.subtitle}</span>
+                    <span className="mt-1 text-xs text-zinc-400 sm:text-[13px]">{opt.subtitle}</span>
                   </div>
                 </motion.button>
               );
@@ -851,19 +851,19 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
             return (
               <div
                 role="status"
-                className={`mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 sm:flex-row sm:items-center ${pickedScenes.length === 0 ? 'guide-led' : ''}`}
+                className={`mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 sm:flex-row sm:items-center ${pickedScenes.length === 0 ? 'guide-led' : ''}`}
               >
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-emerald-950 sm:text-base">
+                  <p className="text-sm font-bold text-emerald-200 sm:text-base">
                     {conf.headline}
                   </p>
-                  <p className="text-xs leading-relaxed text-emerald-900/80 sm:text-sm">
+                  <p className="text-xs leading-relaxed text-emerald-100/80 sm:text-sm">
                     {conf.guidance}
                   </p>
                 </div>
                 <a
                   href="#galeria"
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-500 px-5 py-2.5 text-xs font-bold text-[#07070A] transition-colors hover:bg-emerald-400"
                 >
                   Explorar imagens ↓
                 </a>
@@ -879,7 +879,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-8 scroll-mt-24 border-t border-[#E7E5DF] pt-7"
+              className="mt-8 scroll-mt-24 border-t border-white/10 pt-7"
             >
               <input
                 ref={fileInputRef}
@@ -905,33 +905,33 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                         03
                       </span>
                       <div>
-                        <p className="text-base font-semibold text-[#111111] sm:text-lg">
+                        <p className="text-base font-semibold text-white sm:text-lg">
                           Agora envie uma foto sua para criarmos suas novas imagens!
                         </p>
-                        <p className="text-xs text-[#52525B] sm:text-sm">{activeOption.uploadHint}</p>
+                        <p className="text-xs text-zinc-400 sm:text-sm">{activeOption.uploadHint}</p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs text-[#71717A]">JPG · PNG · WebP</span>
+                    <span className="font-mono text-xs text-zinc-500">JPG · PNG · WebP</span>
                   </div>
 
-                  <div className={`${pickedScenes.length > 0 ? 'guide-led' : ''} rounded-[24px] border-2 border-dashed border-[#D6D3CB] bg-[#FAF9F6] px-6 py-10 text-center`}>
-                    <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#E7E5DF] bg-white text-[#111111] shadow-sm">
+                  <div className={`${pickedScenes.length > 0 ? 'guide-led' : ''} rounded-[24px] border-2 border-dashed border-white/15 bg-[#07070A] px-6 py-10 text-center`}>
+                    <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-white shadow-sm">
                       {preparing ? (
                         <Loader2 className="h-6 w-6 animate-spin" />
                       ) : (
                         <Camera className="h-6 w-6" />
                       )}
                     </span>
-                    <p className="mt-3 text-base font-semibold text-[#111111] sm:text-lg">
+                    <p className="mt-3 text-base font-semibold text-white sm:text-lg">
                       {preparing ? copy.uploadPreparing : copy.uploadCta}
                     </p>
-                    <p className="mt-1 text-xs text-[#52525B] sm:text-sm">{copy.uploadHint}</p>
+                    <p className="mt-1 text-xs text-zinc-400 sm:text-sm">{copy.uploadHint}</p>
                     <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                       <button
                         type="button"
                         disabled={preparing}
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center justify-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-xs font-bold text-white transition-colors hover:bg-black sm:text-sm"
+                        className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-bold text-[#07070A] transition-colors hover:bg-zinc-200 sm:text-sm"
                       >
                         Escolher da galeria
                       </button>
@@ -939,7 +939,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                         type="button"
                         disabled={preparing}
                         onClick={() => cameraInputRef.current?.click()}
-                        className="inline-flex items-center justify-center gap-2 rounded-full border border-[#111111] bg-white px-6 py-3 text-xs font-bold text-[#111111] transition-colors hover:bg-[#FAF9F6] sm:text-sm"
+                        className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.04] px-6 py-3 text-xs font-bold text-white transition-colors hover:bg-white/10 sm:text-sm"
                       >
                         <Camera className="h-4 w-4" /> Tirar foto agora
                       </button>
@@ -952,18 +952,18 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                   <div className="space-y-4 lg:col-span-7">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#71717A]">
+                        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                           Escolha das cenas
                         </p>
-                        <h3 className="mt-0.5 font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl">
+                        <h3 className="mt-0.5 font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-white sm:text-xl">
                           Como prefere montar seu álbum?
                         </h3>
                       </div>
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
                           pickedScenes.length > 0
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-[#F4F3EE] text-[#52525B]'
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : 'bg-white/[0.06] text-zinc-300'
                         }`}
                       >
                         {pickedScenes.length > 0 && <Check className="h-3.5 w-3.5" strokeWidth={2.5} />}
@@ -980,39 +980,39 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                         onClick={handleAutoSelect15FromHero}
                         className={`group relative flex flex-col justify-between rounded-[20px] border p-5 text-left transition-all duration-200 ${
                           pickedScenes.length > 0 && Boolean(autoSelectNotice)
-                            ? 'border-[#111111] bg-[#FAF9F6] ring-1 ring-[#111111]'
-                            : 'border-[#E7E5DF] bg-white hover:border-[#111111]/40 hover:bg-[#FAF9F6]/60 hover:shadow-sm'
+                            ? 'border-white bg-white/[0.06] ring-1 ring-white/40'
+                            : 'border-white/10 bg-[#07070A] hover:border-white/30 hover:bg-white/[0.04]'
                         }`}
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#111111] text-white">
+                            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#07070A]">
                               <Sparkles className="h-4 w-4 text-[#E5484D]" />
                             </span>
-                            <span className="rounded-full bg-[#FFF1F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#E5484D]">
+                            <span className="rounded-full bg-[#E5484D]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF6B70]">
                               Mais rápido
                             </span>
                           </div>
-                          <h4 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-[#111111]">
+                          <h4 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-white">
                             Seleção automática
                           </h4>
-                          <p className="mt-1 text-[13px] leading-relaxed text-[#52525B]">
+                          <p className="mt-1 text-[13px] leading-relaxed text-zinc-400">
                             Selecionamos as 15 melhores cenas do álbum em 1 clique.
                           </p>
                         </div>
 
-                        <div className="mt-4 flex items-center justify-between border-t border-[#ECEAE4] pt-3.5 text-xs font-semibold text-[#111111]">
+                        <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3.5 text-xs font-semibold text-white">
                           <span>
                             {pickedScenes.length > 0 && autoSelectNotice
                               ? '15 cenas selecionadas'
                               : 'Selecionar 15 cenas'}
                           </span>
                           {pickedScenes.length > 0 && autoSelectNotice ? (
-                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white">
+                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-[#07070A]">
                               <Check className="h-3 w-3" strokeWidth={3} />
                             </span>
                           ) : (
-                            <ArrowRight className="h-3.5 w-3.5 text-[#71717A] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[#111111]" />
+                            <ArrowRight className="h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-white" />
                           )}
                         </div>
                       </button>
@@ -1020,28 +1020,28 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                       {/* Manual Selection in Gallery */}
                       <a
                         href="#galeria"
-                        className="group flex flex-col justify-between rounded-[20px] border border-[#E7E5DF] bg-white p-5 text-left transition-all duration-200 hover:border-[#111111]/40 hover:bg-[#FAF9F6]/60 hover:shadow-sm"
+                        className="group flex flex-col justify-between rounded-[20px] border border-white/10 bg-[#07070A] p-5 text-left transition-all duration-200 hover:border-white/30 hover:bg-white/[0.04]"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E7E5DF] bg-[#FAF9F6] text-[#111111]">
+                            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.05] text-white">
                               <LayoutGrid className="h-4 w-4" />
                             </span>
-                            <span className="font-mono text-[11px] font-medium text-[#71717A]">
+                            <span className="font-mono text-[11px] font-medium text-zinc-400">
                               {pickedScenes.length}/{MAX_SELECTED_ALBUM_SCENES}
                             </span>
                           </div>
-                          <h4 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-[#111111]">
+                          <h4 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-white">
                             Escolher na galeria
                           </h4>
-                          <p className="mt-1 text-[13px] leading-relaxed text-[#52525B]">
+                          <p className="mt-1 text-[13px] leading-relaxed text-zinc-400">
                             Navegue pelos cenários abaixo e escolha um por um.
                           </p>
                         </div>
 
-                        <div className="mt-4 flex items-center justify-between border-t border-[#ECEAE4] pt-3.5 text-xs font-semibold text-[#111111]">
+                        <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3.5 text-xs font-semibold text-white">
                           <span>Explorar galeria</span>
-                          <ArrowDown className="h-3.5 w-3.5 text-[#71717A] transition-transform duration-200 group-hover:translate-y-0.5 group-hover:text-[#111111]" />
+                          <ArrowDown className="h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 group-hover:translate-y-0.5 group-hover:text-white" />
                         </div>
                       </a>
                     </div>
@@ -1050,7 +1050,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                     {pickedScenes.length > 0 ? (
                       <div
                         role="status"
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] px-4 py-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#07070A] px-4 py-3"
                       >
                         <div className="flex items-center gap-3">
                           <div className="flex -space-x-2">
@@ -1059,66 +1059,66 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                                 key={s.id}
                                 src={s.src}
                                 alt={s.title}
-                                className="h-9 w-8 rounded-lg border-2 border-white object-cover object-top shadow-xs"
+                                className="h-9 w-8 rounded-lg border-2 border-[#07070A] object-cover object-top shadow-xs"
                               />
                             ))}
                             {pickedScenes.length > 6 && (
-                              <span className="inline-flex h-9 w-8 items-center justify-center rounded-lg border-2 border-white bg-[#111111] font-mono text-[10px] font-bold text-white">
+                              <span className="inline-flex h-9 w-8 items-center justify-center rounded-lg border-2 border-[#07070A] bg-white font-mono text-[10px] font-bold text-[#07070A]">
                                 +{pickedScenes.length - 6}
                               </span>
                             )}
                           </div>
-                          <p className="text-xs font-medium text-[#111111]">
+                          <p className="text-xs font-medium text-white">
                             {pickedScenes.length} {pickedScenes.length === 1 ? 'cena pronta' : 'cenas prontas'} para gerar
                           </p>
                         </div>
                         <a
                           href="#galeria"
-                          className="text-xs font-semibold text-[#52525B] underline underline-offset-4 transition-colors hover:text-[#111111]"
+                          className="text-xs font-semibold text-zinc-400 underline underline-offset-4 transition-colors hover:text-white"
                         >
                           Personalizar
                         </a>
                       </div>
                     ) : (
-                      <p className="text-xs leading-relaxed text-[#71717A]">
-                        Pode clicar direto em <strong className="font-medium text-[#111111]">{copy.generateCta}</strong> se preferir — selecionamos automaticamente as 15 melhores cenas do álbum {activeOption.label}.
+                      <p className="text-xs leading-relaxed text-zinc-400">
+                        Pode clicar direto em <strong className="font-medium text-white">{copy.generateCta}</strong> se preferir — selecionamos automaticamente as 15 melhores cenas do álbum {activeOption.label}.
                       </p>
                     )}
                   </div>
 
                   {/* RIGHT COLUMN — Clean Single-Surface Editorial Order Summary */}
-                  <div className="rounded-[24px] border border-[#E7E5DF] bg-[#FAF9F6] p-5 sm:p-6 lg:col-span-5">
+                  <div className="rounded-[24px] border border-white/10 bg-[#07070A] p-5 sm:p-6 lg:col-span-5">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#71717A]">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                         Resumo do pedido
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
                         <Check className="h-3 w-3" strokeWidth={2.5} /> Tudo pronto
                       </span>
                     </div>
 
                     {/* Unified Photo + Album Row (zero duplication) */}
-                    <div className="mt-4 flex items-center justify-between gap-3 border-b border-[#E7E5DF] pb-4">
+                    <div className="mt-4 flex items-center justify-between gap-3 border-b border-white/10 pb-4">
                       <div className="flex min-w-0 items-center gap-3.5">
                         <div className="relative shrink-0">
                           <img
                             src={photoDataUrl}
                             alt="Sua foto enviada"
                             title={photoName || 'Sua foto'}
-                            className="h-14 w-14 rounded-2xl border border-[#E7E5DF] object-cover shadow-xs"
+                            className="h-14 w-14 rounded-2xl border border-white/15 object-cover shadow-xs"
                           />
                           <span
                             aria-hidden="true"
-                            className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-[#FAF9F6]"
+                            className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-[#07070A] ring-2 ring-[#07070A]"
                           >
                             <Check className="h-3 w-3" strokeWidth={3} />
                           </span>
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-[15px] font-semibold text-[#111111]">
+                          <p className="truncate text-[15px] font-semibold text-white">
                             {activeOption.label}
                           </p>
-                          <p className="truncate text-xs text-[#52525B]">
+                          <p className="truncate text-xs text-zinc-400">
                             {activeOption.subtitle} · Foto salva
                           </p>
                         </div>
@@ -1126,7 +1126,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E7E5DF] bg-white px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors hover:border-[#111111]/30 hover:text-[#111111]"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/35 hover:text-white"
                       >
                         <RefreshCw className="h-3 w-3" /> Trocar
                       </button>
@@ -1135,32 +1135,32 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                     {/* Clean Hairline Details */}
                     <dl className="mt-4 space-y-2.5 text-xs sm:text-[13px]">
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-[#52525B]">Cenários</dt>
-                        <dd className="font-semibold text-[#111111]">
+                        <dt className="text-zinc-400">Cenários</dt>
+                        <dd className="font-semibold text-white">
                           {pickedScenes.length > 0
                             ? `${pickedScenes.length} selecionadas`
                             : '15 cenas (seleção automática)'}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-[#52525B]">1ª prévia</dt>
-                        <dd className="font-semibold text-emerald-700">Grátis</dd>
+                        <dt className="text-zinc-400">1ª prévia</dt>
+                        <dd className="font-semibold text-emerald-400">Grátis</dd>
                       </div>
                     </dl>
 
-                    <div className="mt-4 flex items-baseline justify-between border-t border-[#E7E5DF] pt-4">
+                    <div className="mt-4 flex items-baseline justify-between border-t border-white/10 pt-4">
                       <div>
-                        <span className="block text-xs font-medium text-[#52525B]">Álbum completo</span>
-                        <span className="text-[11px] text-[#71717A]">Pix ou até 5x · sem mensalidade</span>
+                        <span className="block text-xs font-medium text-zinc-300">Álbum completo</span>
+                        <span className="text-[11px] text-zinc-500">Pix ou até 5x · sem mensalidade</span>
                       </div>
-                      <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold tracking-[-0.03em] text-[#111111]">
+                      <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold tracking-[-0.03em] text-white">
                         R$ {SINGLE_ALBUM_OFFER.priceBrl.toFixed(2).replace('.', ',')}
                       </strong>
                     </div>
 
                     {validatingPhoto && (
-                      <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E7E5DF] bg-white px-3.5 py-2.5 text-xs text-[#52525B]">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#111111]" />
+                      <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs text-zinc-300">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
                         Verificando compatibilidade da foto com o álbum…
                       </div>
                     )}
@@ -1168,18 +1168,18 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                     {!validatingPhoto && isPhotoBlocked && photoValidation && (
                       <div
                         role="alert"
-                        className="mt-4 rounded-xl border border-[#E5484D]/35 bg-[#FFF5F5] p-3.5 text-xs text-[#111111]"
+                        className="mt-4 rounded-xl border border-[#E5484D]/40 bg-[#E5484D]/10 p-3.5 text-xs text-white"
                       >
-                        <p className="font-semibold text-[#B91C1C]">{photoValidation.title}</p>
-                        <p className="mt-1 leading-relaxed text-[#52525B]">{photoValidation.message}</p>
+                        <p className="font-semibold text-[#FF8086]">{photoValidation.title}</p>
+                        <p className="mt-1 leading-relaxed text-zinc-300">{photoValidation.message}</p>
                         {photoValidation.suggestion && (
-                          <p className="mt-1 leading-relaxed text-[#52525B]">{photoValidation.suggestion}</p>
+                          <p className="mt-1 leading-relaxed text-zinc-300">{photoValidation.suggestion}</p>
                         )}
                         <div className="mt-3 flex flex-wrap gap-2">
                           <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="rounded-full bg-[#111111] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-black"
+                            className="rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#07070A] hover:bg-zinc-200"
                           >
                             Enviar outra foto
                           </button>
@@ -1204,7 +1204,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                                       suggestedOpt,
                                     );
                                   }}
-                                  className="rounded-full border border-[#111111]/25 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#111111] hover:bg-[#FAF9F6]"
+                                  className="rounded-full border border-white/25 bg-white/[0.06] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/15"
                                 >
                                   Usar álbum {suggestedOpt.label}
                                 </button>
@@ -1217,10 +1217,10 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                     {!validatingPhoto && needsPhotoConfirmation && photoValidation && (
                       <div
                         role="status"
-                        className="mt-4 rounded-xl border border-amber-300 bg-amber-50/80 p-3.5 text-xs text-amber-950"
+                        className="mt-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-100"
                       >
-                        <p className="font-semibold">{photoValidation.title}</p>
-                        <p className="mt-1 leading-relaxed text-amber-900/90">{photoValidation.message}</p>
+                        <p className="font-semibold text-amber-200">{photoValidation.title}</p>
+                        <p className="mt-1 leading-relaxed text-amber-100/85">{photoValidation.message}</p>
                         <div className="mt-3 flex flex-wrap gap-2">
                           <button
                             type="button"
@@ -1228,14 +1228,14 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                               setPhotoValidationConfirmed(true);
                               setUploadError('');
                             }}
-                            className="rounded-full bg-[#111111] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-black"
+                            className="rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#07070A] hover:bg-zinc-200"
                           >
                             Confirmar e continuar
                           </button>
                           <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="rounded-full border border-amber-400 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-amber-950 hover:bg-amber-50"
+                            className="rounded-full border border-amber-400/40 bg-amber-500/10 px-3.5 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
                           >
                             Trocar foto
                           </button>
@@ -1247,7 +1247,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                       type="button"
                       disabled={preparing || validatingPhoto || isPhotoBlocked || needsPhotoConfirmation}
                       onClick={() => void handleGenerateClick()}
-                      className="group mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-6 py-4 text-sm font-semibold text-white shadow-[0_12px_28px_-12px_rgba(17,17,17,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-black disabled:cursor-not-allowed disabled:opacity-50 sm:text-[15px]"
+                      className="group mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-6 py-4 text-sm font-semibold text-[#07070A] shadow-[0_12px_28px_-12px_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[15px]"
                     >
                       {preparing || validatingPhoto ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -1258,7 +1258,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
                       <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </button>
 
-                    <p className="mt-3 text-center text-[11px] leading-relaxed text-[#71717A]">
+                    <p className="mt-3 text-center text-[11px] leading-relaxed text-zinc-500">
                       Login rápido na próxima etapa — seu pedido fica salvo.
                     </p>
                   </div>
@@ -1272,10 +1272,10 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
           )}
 
           {/* Hairline minimalist trust footer */}
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E5DF] pt-5 text-xs text-[#52525B] sm:text-sm">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-zinc-400 sm:text-sm">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-              <span className="inline-flex items-center gap-2 font-medium text-[#111111]">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" /> {copy.trustMain}
+              <span className="inline-flex items-center gap-2 font-medium text-white">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" /> {copy.trustMain}
               </span>
               <span className="hidden sm:inline">·</span>
               <span>{copy.trustNoSub}</span>
@@ -1284,7 +1284,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
             </div>
             <a
               href="#galeria"
-              className="font-semibold text-[#111111] underline underline-offset-4 transition-colors hover:text-[#E5484D]"
+              className="font-semibold text-white underline underline-offset-4 transition-colors hover:text-[#E5484D]"
             >
               {copy.exploreScenes}
             </a>

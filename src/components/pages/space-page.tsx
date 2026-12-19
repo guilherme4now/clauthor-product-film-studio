@@ -1018,9 +1018,12 @@ function SpaceContent() {
   };
 
   const routeFreeText = async (text: string) => {
-    if (!text.trim() || routing) return;
-    const submittedText = text.trim();
-    addConversationMessage('user', submittedText);
+    const rawTrimmed = text.trim();
+    if ((!rawTrimmed && homeAttachments.length === 0) || routing) return;
+    const submittedText =
+      rawTrimmed ||
+      `Analise os arquivos anexados (${homeAttachments.map((a) => a.name).join(', ')}) e me diga como posso usar ou melhorar este material.`;
+    addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
 
     const intent = resolveLookupFollowUp(submittedText, pendingLookup);
@@ -2126,9 +2129,10 @@ function SpaceContent() {
                       </button>
                     </div>
                     <button
+                      type="button"
                       className="ms-chat-hero-send"
                       onClick={() => routeFreeText(freeText)}
-                      disabled={routing || homeUploading || !freeText.trim()}
+                      disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}
                       title="Enviar mensagem (Enter)"
                       aria-label="Enviar mensagem"
                     >
@@ -2145,7 +2149,7 @@ function SpaceContent() {
                     style={{
                       marginTop: 10,
                       borderRadius: 16,
-                      border: '1px solid var(--border-1)',
+                      border: '1px solid var(--border)',
                       background: 'var(--surface-2)',
                       padding: '10px 12px',
                       display: 'flex',
@@ -2154,7 +2158,7 @@ function SpaceContent() {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-1)' }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
                         {sharedSelection.selectedScenes.length} {sharedSelection.selectedScenes.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} do álbum
                       </span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -2189,7 +2193,7 @@ function SpaceContent() {
                             flexShrink: 0,
                             borderRadius: 10,
                             overflow: 'hidden',
-                            border: '1px solid var(--border-1)',
+                            border: '1px solid var(--border)',
                           }}
                         >
                           <img
@@ -2236,31 +2240,32 @@ function SpaceContent() {
                     style={{
                       position: 'fixed',
                       inset: 0,
-                      zIndex: 85,
-                      background: 'rgba(0,0,0,0.65)',
-                      backdropFilter: 'blur(4px)',
+                      zIndex: 110,
+                      background: 'rgba(0,0,0,0.72)',
+                      backdropFilter: 'blur(6px)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      padding: 16,
+                      padding: 12,
                     }}
                   >
                     <div
                       style={{
                         width: '100%',
                         maxWidth: 880,
-                        maxHeight: '88vh',
+                        maxHeight: '88dvh',
                         display: 'flex',
                         flexDirection: 'column',
                         borderRadius: 22,
-                        border: '1px solid var(--border-1)',
-                        background: 'var(--surface-1)',
+                        border: '1px solid var(--border-2)',
+                        background: 'var(--surface)',
+                        boxShadow: '0 24px 64px rgba(0,0,0,0.65)',
                         overflow: 'hidden',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border-1)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
                         <div>
-                          <strong style={{ fontSize: 15, color: 'var(--text-1)' }}>Seletor rápido de álbuns</strong>
+                          <strong style={{ fontSize: 15, color: 'var(--text)' }}>Seletor rápido de álbuns</strong>
                           <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
                             {sharedSelection.selectedSceneIds.length}/15 selecionadas · sincronizado com o Estúdio e o Chat
                           </div>
@@ -2269,7 +2274,7 @@ function SpaceContent() {
                           <X size={16} />
                         </button>
                       </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '10px 18px', borderBottom: '1px solid var(--border-1)' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '10px 18px', borderBottom: '1px solid var(--border)' }}>
                         <button
                           type="button"
                           className={`ds-btn ds-btn-sm ${albumPickerTabId === 'all' ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
@@ -2289,7 +2294,7 @@ function SpaceContent() {
                         ))}
                       </div>
                       {albumPickerTabId === 'all' && generalStudioAlbums.length === 0 && <p style={{ padding: '12px 18px', fontSize: 13 }}>Nenhum álbum geral publicado ainda. Selecione uma coleção específica acima.</p>}
-                      <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 12 }}>
+                      <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: 12 }}>
                         {(albumPickerTabId === 'all'
                           ? generalStudioAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
                           : (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId }))
@@ -2315,7 +2320,7 @@ function SpaceContent() {
                                 aspectRatio: '4/5',
                                 borderRadius: 14,
                                 overflow: 'hidden',
-                                border: picked ? '2px solid #E5484D' : '1px solid var(--border-1)',
+                                border: picked ? '2px solid #E5484D' : '1px solid var(--border)',
                                 padding: 0,
                                 cursor: 'pointer',
                                 textAlign: 'left',
@@ -2335,7 +2340,7 @@ function SpaceContent() {
                           );
                         })}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border-1)', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border)', gap: 8, flexWrap: 'wrap' }}>
                         <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => clearSharedAlbumSelection()}>
                           Limpar seleção
                         </button>
@@ -2436,11 +2441,11 @@ function SpaceContent() {
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
 
-                      <div
+                      <button
+                        type="button"
                         className="ms-visual-studio-card"
-                        aria-disabled="true"
-                        style={{ opacity: 0.62, cursor: 'not-allowed' }}
-                        title="Influencer de IA · Em breve"
+                        onClick={openInfluencerInChat}
+                        title="Criar vídeo e fotos comerciais com Influencer de IA segurando seu produto"
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
@@ -2451,18 +2456,18 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">EM BREVE</span>
+                          <span className="ms-visual-studio-kicker">VÍDEO IA</span>
                           <strong>Influencer IA</strong>
                           <span>Apresentador virtual da marca</span>
                         </div>
-                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </div>
+                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </button>
 
-                      <div
+                      <button
+                        type="button"
                         className="ms-visual-studio-card"
-                        aria-disabled="true"
-                        style={{ opacity: 0.62, cursor: 'not-allowed' }}
-                        title="Propostas & Contratos · Em breve"
+                        onClick={() => setView('propostas')}
+                        title="Criar proposta comercial e contrato com assinatura digital e Pix direto"
                       >
                         <div
                           className="ms-photo-portrait"
@@ -2471,20 +2476,20 @@ function SpaceContent() {
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            background: 'rgba(255,255,255,0.04)',
-                            border: '1px solid rgba(255,255,255,0.10)',
-                            color: 'rgba(255,255,255,0.75)',
+                            background: 'rgba(255,255,255,0.06)',
+                            border: '1px solid rgba(255,255,255,0.12)',
+                            color: '#ffffff',
                           }}
                         >
                           <FileSignature size={19} strokeWidth={1.65} />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">EM BREVE</span>
+                          <span className="ms-visual-studio-kicker">COMERCIAL</span>
                           <strong>Propostas &amp; Contratos</strong>
                           <span>Assinatura digital e Pix</span>
                         </div>
-                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </div>
+                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </button>
                     </div>
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}

@@ -121,7 +121,7 @@ export function StudioTour() {
       <button
         type="button"
         onClick={() => setIndex(0)}
-        className="fixed bottom-20 left-4 z-40 inline-flex items-center gap-2 rounded-full border border-[#111111]/10 bg-white px-4 py-2.5 text-xs font-semibold text-[#111111] shadow-[0_12px_30px_-12px_rgba(17,17,17,0.45)] transition hover:scale-[1.02] sm:bottom-5 sm:text-sm"
+        className="fixed bottom-4 left-4 z-40 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#121218]/92 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_12px_30px_-12px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:scale-[1.02] hover:border-white/30 sm:bottom-5 sm:px-4 sm:py-2.5 sm:text-sm"
       >
         <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#E5484D] text-[11px] font-bold text-white">
           ?
@@ -186,7 +186,7 @@ export function StudioTour() {
         <div className="fixed inset-0 bg-[rgba(10,10,12,0.62)]" />
       )}
       <div
-        className="fixed max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl bg-white p-5 text-[#111111] shadow-2xl"
+        className="fixed max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl border border-white/12 bg-[#121218] p-5 text-white shadow-2xl"
         style={{ width: cardW, left: anchorX - cardW / 2, top: cardTop, bottom: cardBottom }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -198,18 +198,18 @@ export function StudioTour() {
             type="button"
             onClick={close}
             aria-label="Fechar tour guiado"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#666] transition hover:bg-black/5 hover:text-[#111]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/10 hover:text-white"
           >
             <X size={15} />
           </button>
         </div>
-        <h3 className="mt-1 text-lg font-bold">{rect ? `👉 ${step.title}` : step.title}</h3>
-        <p className="mt-1.5 text-sm leading-relaxed text-[#444]">{rect ? step.text : step.missing}</p>
+        <h3 className="mt-1 text-lg font-bold text-white">{rect ? `👉 ${step.title}` : step.title}</h3>
+        <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">{rect ? step.text : step.missing}</p>
         <div className="mt-4 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={close}
-            className="text-xs font-semibold text-[#666] underline-offset-2 hover:underline"
+            className="text-xs font-semibold text-zinc-400 underline-offset-2 hover:text-white hover:underline"
           >
             Pular tour
           </button>
@@ -218,7 +218,7 @@ export function StudioTour() {
               <button
                 type="button"
                 onClick={() => setIndex(index - 1)}
-                className="rounded-full border border-[#ddd] px-4 py-2 text-xs font-semibold hover:bg-black/5"
+                className="rounded-full border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10"
               >
                 Voltar
               </button>
@@ -226,7 +226,7 @@ export function StudioTour() {
             <button
               type="button"
               onClick={() => (index + 1 < STEPS.length ? setIndex(index + 1) : close())}
-              className="rounded-full bg-[#111111] px-4 py-2 text-xs font-bold text-white hover:bg-[#222]"
+              className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-zinc-200"
             >
               {index + 1 < STEPS.length ? 'Próximo →' : 'Entendi!'}
             </button>

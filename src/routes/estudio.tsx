@@ -25,12 +25,12 @@ export const Route = createFileRoute("/estudio")({
 export function EstudioPage() {
   const scope = readStudioSurfaceScope(useSearchParams());
   return (
-    <main className="public-site is-clay min-h-screen scroll-smooth bg-[#FAF9F6] text-[#111111] antialiased">
+    <main className="public-site is-clay min-h-screen scroll-smooth bg-[#07070A] text-[#F5F5F7] antialiased">
       <ClayScrollProgress />
       <StudioNavbar />
       <StudioHero key={scope} scope={scope} />
       <StudioGallery key={scope} scope={scope} />
-      <div className="rounded-t-[36px] bg-[#07070A] text-[#F5F5F7]">
+      <div className="border-t border-white/[0.08] bg-[#07070A] text-[#F5F5F7]">
         <ClayReveal y={32}>
           <StudioIdentity />
         </ClayReveal>

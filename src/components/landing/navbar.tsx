@@ -39,7 +39,7 @@ export function Navbar() {
     <header className={`nav ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="nav-inner">
         <Link href={home} className="nav-brand" aria-label="clauthor">
-          <Image src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="clauthor" width={96} height={32} priority />
+          <Image src="/Clauthor_Logo_with_Red_Dot.png" alt="clauthor" width={96} height={32} priority />
         </Link>
         <nav className="nav-links" aria-label="Navegação principal">
           {links.map((l) =>

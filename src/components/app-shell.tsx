@@ -82,7 +82,7 @@ const adminNav: NavItem[] = [
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack, comingSoon: true, badge: 'Em breve' },
+  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
@@ -125,6 +125,10 @@ const SIDEBAR_NEWS = [
   },
 ];
 
+function isWorkspacePath(pathname: string): boolean {
+  return pathname === '/space' || pathname === '/' || pathname === '/app';
+}
+
 function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label: string; href?: string }[] {
   if (pathname === '/admin') {
     const tabLabels: Record<string, string> = {
@@ -148,11 +152,12 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
     };
     return [{ label: 'Admin' }, { label: tabLabels[tab ?? 'dashboard'] ?? 'Painel' }];
   }
-  if (pathname === '/space') {
+  if (isWorkspacePath(pathname)) {
     const viewLabels: Record<string, string> = {
       home: 'Chat',
       propostas: 'Propostas & Contratos',
       'brand-launch': 'Brand Launch',
+      'crm-erp': 'CRM & Financeiro',
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',
@@ -343,7 +348,9 @@ export function AppShell({
       const tab = params.get('tab');
       const view = params.get('view');
       const area = params.get('area');
-      if (basePath === pathname) {
+      const sameSection =
+        basePath === pathname || (basePath === '/space' && isWorkspacePath(pathname));
+      if (sameSection) {
         if (area) {
           return (searchParams.get('view') ?? 'home') === (view ?? 'home') && searchParams.get('area') === area;
         }
@@ -370,8 +377,8 @@ export function AppShell({
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'hsl(0 0% 0% / 0.5)',
-            zIndex: 40,
+            background: 'hsl(0 0% 0% / 0.56)',
+            zIndex: 94,
           }}
           className="md:hidden"
         />
@@ -518,7 +525,7 @@ export function AppShell({
               className="app-sidebar-collapse-btn"
               style={{ width: 34, height: 34 }}
               onClick={() => {
-                if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+                if (typeof window !== 'undefined' && window.innerWidth < 768) {
                   setMobileOpen((v) => !v);
                 } else {
                   toggleCollapse();
@@ -562,7 +569,7 @@ export function AppShell({
                       top: 42,
                       right: 0,
                       zIndex: 99,
-                      width: 320,
+                      width: 'min(320px, calc(100vw - 24px))',
                       maxHeight: 420,
                       overflowY: 'auto',
                       padding: 8,

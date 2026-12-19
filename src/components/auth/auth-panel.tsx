@@ -818,6 +818,15 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
         <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-white/35">
           <LockKeyhole size={11} aria-hidden="true" /> Acesso privado e protegido
         </p>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11.5px] text-white/45">
+          <a href="/?landing=1" className="transition-colors hover:text-white">
+            Conhecer a plataforma
+          </a>
+          <span aria-hidden="true" className="text-white/20">·</span>
+          <a href="/estudio" className="transition-colors hover:text-white">
+            Estúdio de Fotos
+          </a>
+        </div>
       </div>
     </main>
   );

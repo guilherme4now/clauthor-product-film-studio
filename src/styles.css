@@ -112,11 +112,14 @@
   /* Raw surface/text tokens used directly by the source components. */
   --bg: hsl(var(--scheme-background));
   --surface: hsl(240 10% 5.5%);
+  --surface-1: var(--surface);
   --surface-2: hsl(240 7% 9.2%);
   --text: hsl(0 0% 97%);
+  --text-1: var(--text);
   --text-2: hsl(240 5% 74%);
   --text-3: hsl(240 5% 56%);
   --border: hsl(0 0% 100% / 0.075);
+  --border-1: var(--border);
   --border-2: hsl(0 0% 100% / 0.145);
   --signal: hsl(354 90% 57%);
   --signal-soft: hsl(354 90% 57% / 0.11);
@@ -169,8 +172,7 @@
   color-scheme: dark;
 }
 
-.light,
-.public-site {
+.light {
   --scheme-background: 40 14% 98.5%;
   --scheme-foreground: 240 12% 5%;
   --scheme-card: 0 0% 100%;
