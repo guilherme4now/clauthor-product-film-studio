@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowRight, ArrowUp, Loader2 } from 'lucide-react';
+import { ArrowRight, ArrowUp, BookOpen, Clock, Clapperboard, FileSignature, Images, LayoutGrid, Loader2, Menu, MessageSquare, Plus, Sparkles, UserRound, X } from 'lucide-react';
+import { useRouter } from '@/lib/next-compat/navigation';
 import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import { LanguageSwitcher } from '@/components/landing/language-switcher';
 import { useI18n } from '@/lib/i18n/provider';
@@ -17,6 +18,8 @@ type Message = { role: 'user' | 'assistant'; text: string };
 export function PublicAlbumChat() {
   const { locale } = useI18n();
   const home = localizedPath(locale, '/');
+  const router = useRouter();
+  const loginHref = localizedPath(locale, '/login');
   const copy = locale === 'en' ? {
     about: 'About Clauthor', login: 'Log in', greeting: 'What would you like to create?',
     intro: 'Choose a photo album or tell me what you want to create. You can explore without signing in.',
@@ -61,7 +64,32 @@ export function PublicAlbumChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [intent, setIntent] = useState<AlbumChatIntent>('all');
   const [input, setInput] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeMenuButton = useRef<HTMLButtonElement>(null);
+  const mainScroll = useRef<HTMLElement>(null);
+  const composer = useRef<HTMLInputElement>(null);
   const latest = useRef<HTMLDivElement>(null);
+
+  // A returning customer opens the actual authenticated workspace, not a public landing page.
+  useEffect(() => {
+    let active = true;
+    void import('@/lib/supabase').then(async ({ supabase }) => {
+      const { data } = await supabase.auth.getSession();
+      if (active && data.session) router.replace('/space?view=studio');
+    }).catch(() => { /* keep the safe public workspace available */ });
+    return () => { active = false; };
+  }, [router]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    closeMenuButton.current?.focus();
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setMobileMenuOpen(false); menuButton.current?.focus(); }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     let active = true;
@@ -95,18 +123,69 @@ export function PublicAlbumChat() {
     if (messages.length) latest.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [messages.length]);
 
+  const sidebar = locale === 'en' ? {
+    workspace: 'Workspace', chat: 'Chat', newChat: 'New chat', albums: 'Photo albums', account: 'My account', library: 'Library', history: 'History', plans: 'Plans', branding: 'Branding', reels: 'Reels', influencer: 'Influencer', crm: 'CRM', proposals: 'Proposals', soon: 'Coming soon', menu: 'Open menu', close: 'Close menu',
+  } : locale === 'es' ? {
+    workspace: 'Espacio de trabajo', chat: 'Chat', newChat: 'Nuevo chat', albums: 'Álbumes de fotos', account: 'Mi cuenta', library: 'Biblioteca', history: 'Historial', plans: 'Planes', branding: 'Branding', reels: 'Reels', influencer: 'Influencer', crm: 'CRM', proposals: 'Propuestas', soon: 'Próximamente', menu: 'Abrir menú', close: 'Cerrar menú',
+  } : {
+    workspace: 'Espaço de trabalho', chat: 'Chat', newChat: 'Novo chat', albums: 'Álbuns de fotos', account: 'Minha conta', library: 'Biblioteca', history: 'Histórico', plans: 'Planos', branding: 'Branding', reels: 'Reels', influencer: 'Influencer IA', crm: 'CRM', proposals: 'Propostas', soon: 'Em breve', menu: 'Abrir menu', close: 'Fechar menu',
+  };
+
+  function closeMenu() {
+    setMobileMenuOpen(false);
+    menuButton.current?.focus();
+  }
+
+  function resetChat() {
+    setMessages([]);
+    setIntent('all');
+    setInput('');
+    setMobileMenuOpen(false);
+    mainScroll.current?.scrollTo({ top: 0 });
+    composer.current?.focus();
+  }
+
+  const soonItems = [
+    { label: sidebar.library, icon: BookOpen }, { label: sidebar.history, icon: Clock },
+    { label: sidebar.branding, icon: Sparkles }, { label: sidebar.influencer, icon: Clapperboard },
+    { label: sidebar.reels, icon: Clapperboard }, { label: sidebar.crm, icon: LayoutGrid },
+    { label: sidebar.proposals, icon: FileSignature }, { label: sidebar.plans, icon: LayoutGrid },
+  ];
+
   const choices: AlbumChatIntent[] = ['natal', 'pet', 'bebe', 'familia', 'produto', 'all'];
   return (
-    <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#f8f7f4] text-[#171717]">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-black/5 bg-[#f8f7f4] px-4 py-3 sm:px-8" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
-        <a href={home} aria-label="Clauthor"><img src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="Clauthor" className="w-24 h-auto" /></a>
+    <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-[#f8f7f4] text-[#171717]">
+      {mobileMenuOpen && <button type="button" aria-label={sidebar.close} onClick={closeMenu} className="fixed inset-0 z-30 bg-black/35 lg:hidden" />}
+      <aside id="public-workspace-menu" aria-label={sidebar.workspace} className={`fixed inset-y-0 left-0 z-40 w-[270px] max-w-[85vw] shrink-0 flex-col border-r border-black/5 bg-[#f0eeea] p-4 lg:static lg:z-auto lg:max-w-none ${mobileMenuOpen ? 'flex' : 'hidden lg:flex'}`} style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
+        <div className="mb-7 flex items-center justify-between gap-3 px-1">
+          <a href={home} aria-label="Clauthor"><img src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="Clauthor" className="h-auto w-28" /></a>
+          <button ref={closeMenuButton} type="button" onClick={closeMenu} aria-label={sidebar.close} className="rounded-lg p-2 hover:bg-black/5 lg:hidden"><X size={20} /></button>
+        </div>
+        <button type="button" onClick={resetChat} className="mb-4 flex w-full items-center justify-between rounded-xl border border-[#d8d4ce] bg-white px-3 py-3 text-sm font-semibold hover:border-[#eb404b]">{sidebar.newChat}<Plus size={19} /></button>
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto" aria-label={sidebar.workspace}>
+          <div className="mb-2 px-2 text-xs font-medium text-[#65615d]">{sidebar.workspace}</div>
+          <button type="button" onClick={resetChat} className="flex w-full items-center gap-3 rounded-lg bg-white px-3 py-2.5 text-left text-sm font-semibold" aria-current="page"><MessageSquare size={17} />{sidebar.chat}</button>
+          <button type="button" onClick={() => { setIntent('all'); setMobileMenuOpen(false); document.getElementById('public-chat-albums')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white"><Images size={18} />{sidebar.albums}</button>
+          {soonItems.map(({label, icon: Icon}) => <div key={label} aria-disabled="true" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[#78736e]"><Icon size={16} /><span className="flex-1">{label}</span><span className="text-[10px] whitespace-nowrap text-[#78736e]">{sidebar.soon}</span></div>)}
+        </nav>
+        <div className="mt-4 space-y-2 border-t border-black/10 pt-4">
+          <a href={loginHref} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-white"><UserRound size={18} />{sidebar.account}</a>
+          <a href={loginHref} className="flex justify-center rounded-xl bg-[#171717] px-3 py-3 text-sm font-semibold text-white">{copy.login}</a>
+          <a href={home + '?pagina=institucional'} className="block px-3 py-1 text-xs text-[#65615d] hover:underline">{copy.about}</a>
+        </div>
+      </aside>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="z-20 flex items-center justify-between gap-3 border-b border-black/5 bg-[#f8f7f4] px-4 py-3 sm:px-8" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+        <div className="flex items-center gap-3">
+          <button ref={menuButton} type="button" onClick={() => setMobileMenuOpen(true)} aria-label={sidebar.menu} aria-expanded={mobileMenuOpen} aria-controls="public-workspace-menu" className="rounded-lg p-2 hover:bg-black/5 lg:hidden"><Menu size={22} /></button>
+          <span className="flex items-center gap-2 text-sm font-semibold"><span className="h-2 w-2 rounded-full bg-[#eb404b]" />{sidebar.chat}</span>
+        </div>
         <div className="flex items-center gap-3 sm:gap-5">
           <LanguageSwitcher />
-          <a href={localizedPath(locale, '/login')} className="rounded-full bg-[#171717] px-5 py-2.5 text-sm font-semibold text-white">{copy.login}</a>
+          <a href={loginHref} className="rounded-full bg-[#171717] px-5 py-2.5 text-sm font-semibold text-white">{copy.login}</a>
         </div>
       </header>
-      <main className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-y-auto px-4 pb-8 pt-8 sm:px-8 sm:pt-14">
-        <div className="flex items-center gap-2 text-sm font-semibold"><span className="h-2 w-2 rounded-full bg-[#eb404b]" /> Clauthor</div>
+      <main ref={mainScroll} className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-y-auto px-4 pb-8 pt-8 sm:px-8 sm:pt-14">
         <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{copy.greeting}</h1>
         <p className="mt-3 max-w-xl text-base leading-relaxed text-[#555]">{copy.intro}</p>
         <div className="mt-6 flex flex-wrap gap-2">
@@ -117,7 +196,7 @@ export function PublicAlbumChat() {
             <p className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[80%] sm:text-base ${message.role === 'user' ? 'bg-[#171717] text-white' : 'border border-[#e4e1db] bg-white'}`}>{message.text}</p>
           </div>)}
         </div>
-        <section className="mt-7" aria-label={copy.albums}>
+        <section id="public-chat-albums" className="mt-7 scroll-mt-4" aria-label={copy.albums}>
           <h2 className="mb-3 text-sm font-semibold">{copy.albums}</h2>
           {status === 'loading' ? <div role="status" className="flex items-center gap-2 py-8 text-sm"><Loader2 className="animate-spin" size={18} />{copy.loading}</div>
             : status === 'error' ? <div role="alert" className="rounded-xl border p-4 text-sm">{copy.error} <button type="button" className="ml-2 underline" onClick={() => setRetry(n => n + 1)}>{copy.retry}</button></div>
@@ -139,10 +218,10 @@ export function PublicAlbumChat() {
             </div>}
         </section>
       </main>
-      <footer className="sticky bottom-0 z-10 border-t border-black/5 bg-[#f8f7f4] px-4 pb-3 pt-3 sm:px-8" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+      <footer className="shrink-0 border-t border-black/5 bg-[#f8f7f4] px-4 pb-3 pt-3 sm:px-8" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto max-w-4xl">
           <form className="flex items-center gap-2 rounded-3xl border border-[#d9d6d0] bg-white p-2 shadow-sm focus-within:border-[#eb404b]" onSubmit={event => { event.preventDefault(); send(input); }}>
-            <input aria-label={copy.placeholder} placeholder={copy.placeholder} value={input} onChange={event => setInput(event.target.value)} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base outline-none" />
+            <input ref={composer} aria-label={copy.placeholder} placeholder={copy.placeholder} value={input} onChange={event => setInput(event.target.value)} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base outline-none" />
             <button aria-label={copy.send} disabled={!input.trim()} type="submit" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#171717] text-white disabled:opacity-35"><ArrowUp size={20} /></button>
           </form>
           <p className="mt-2 text-center text-xs text-[#666]">{copy.note}</p>
@@ -154,6 +233,7 @@ export function PublicAlbumChat() {
           </nav>
         </div>
       </footer>
+      </div>
     </div>
   );
 }
