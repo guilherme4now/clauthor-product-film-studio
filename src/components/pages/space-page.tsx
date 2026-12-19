@@ -1774,7 +1774,7 @@ function SpaceContent() {
                         ? 'Estúdio Editorial IA'
                         : view === 'influencer'
                           ? 'Influencer IA'
-                          : 'ClauThor Geral'
+                          : 'Modo Automático'
               }
               headerLeft={
                 <div className="cts-header-group">
@@ -2121,8 +2121,8 @@ function SpaceContent() {
                           : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
                             ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
                             : view === 'studio'
-                              ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
-                              : 'Descreva sua ideia, escolha um álbum ou arraste uma foto do produto…'
+                              ? 'Peça no chat: "álbum de pets", "stories" ou envie sua foto…'
+                              : 'Peça algo ou envie uma foto…'
                     }
                     rows={1}
                     disabled={routing}
@@ -2132,22 +2132,24 @@ function SpaceContent() {
                   <div className="ms-chat-hero-bar">
                     <div className="ms-chat-hero-tools is-minimal">
                       <label
-                        className="ms-chat-icon-btn"
+                        className="ms-chat-icon-btn ms-chat-tool-pill"
                         data-tour="attach-btn"
-                        title="Enviar produtos, documentos, imagens, vídeos e referências"
-                        aria-label="Anexar arquivo"
+                        title="Enviar foto do produto, documento, imagem ou vídeo"
+                        aria-label="Anexar foto ou arquivo"
                       >
                         {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
+                        <span className="ms-chat-tool-label">Foto</span>
                         <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
                       </label>
                       <button
                         type="button"
-                        className="ms-chat-icon-btn"
-                        title="Abrir seletor de fotos dos álbuns"
+                        className="ms-chat-icon-btn ms-chat-tool-pill"
+                        title="Escolher fotos prontas dos álbuns"
                         aria-label="Escolher fotos do álbum"
                         onClick={() => setAlbumPickerOpen(true)}
                       >
                         <Images size={15} strokeWidth={1.65} />
+                        <span className="ms-chat-tool-label">Álbuns</span>
                       </button>
                       <button
                         type="button"
@@ -2430,19 +2432,13 @@ function SpaceContent() {
                         onClick={() => setView('brand-launch')}
                         title="Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique"
                       >
-                        <div
-                          className="ms-photo-portrait"
-                          aria-hidden="true"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            background: 'linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.02))',
-                            border: '1px solid rgba(255,255,255,0.14)',
-                            color: '#ffffff',
-                          }}
-                        >
-                          <BrandMarkIcon size={21} />
+                        <div className="ms-photo-portrait" aria-hidden="true">
+                          <img
+                            src="/brand-mockups/board-01.jpg"
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
                         </div>
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">NOVIDADE</span>
@@ -2510,19 +2506,13 @@ function SpaceContent() {
                         onClick={() => setView('propostas')}
                         title="Criar proposta comercial e contrato com assinatura digital e Pix direto"
                       >
-                        <div
-                          className="ms-photo-portrait"
-                          aria-hidden="true"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            background: 'rgba(255,255,255,0.06)',
-                            border: '1px solid rgba(255,255,255,0.12)',
-                            color: '#ffffff',
-                          }}
-                        >
-                          <FileSignature size={19} strokeWidth={1.65} />
+                        <div className="ms-photo-portrait" aria-hidden="true">
+                          <img
+                            src="/images/carousel/carousel-ad-authority-card.jpg"
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
                         </div>
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">COMERCIAL</span>

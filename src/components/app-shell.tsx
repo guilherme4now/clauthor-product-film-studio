@@ -51,7 +51,6 @@ import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
 import { supabase } from '@/lib/supabase';
 import { listUserNotifications, markUserNotificationRead } from '@/lib/space/user-panel.functions';
-import clauthorSymbol from '@/assets/clauthor-symbol-white-red.png.asset.json';
 
 type NavItem = {
   label: string;
@@ -419,7 +418,7 @@ export function AppShell({
             {!logoError ? (
               <>
                 <span className="app-sidebar-logo-mark">
-                  <Image src={clauthorSymbol.url} alt="clauthor" width={32} height={32} priority onError={() => setLogoError(true)} />
+                  <Image src="/White_C_with_Red_Accent_Dot.png" alt="clauthor" width={32} height={32} priority onError={() => setLogoError(true)} />
                 </span>
                 <span className="app-sidebar-logo-full">
                   <Image className="app-sidebar-logo-dark" src="/Clauthor_Logo_with_Red_Dot.png" alt="clauthor" width={96} height={32} priority onError={() => setLogoError(true)} />

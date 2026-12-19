@@ -28,8 +28,8 @@ export const CHAT_TEAM_PET_ALBUM_ID = 'album-pets';
 export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
   {
     id: CHAT_TEAM_GENERAL_ID,
-    name: 'ClauThor Geral',
-    specialty: 'Orquestração inteligente',
+    name: 'Modo Automático',
+    specialty: 'Escolhe o melhor time',
     shortDescription: 'Identifica seu pedido e aciona automaticamente o melhor time.',
     category: 'Geral',
     badge: 'Recomendado',
