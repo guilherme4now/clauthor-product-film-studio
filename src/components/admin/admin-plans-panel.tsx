@@ -1,3 +1,4 @@
+import { ALBUM_TEST_EMAILS } from '@/lib/billing/album-test-pricing';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from '@/lib/billing/token-packs';
 import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -1021,8 +1022,8 @@ export function AdminPlansPanel() {
       </div>
 
       {catalog && <section className="ds-card" style={{ padding: 16, marginBottom: 16 }}>
-        <strong>Modo de teste · demo@clauthor.com</strong>
-        <p style={{ fontSize: 12, color: 'var(--text-3)' }}>Somente a conta demo com e-mail confirmado recebe o preço de teste. Não altera o valor público nem os pagamentos anteriores. O Pix é real; cartão à vista.</p>
+        <strong>Modo de teste · contas de teste</strong>
+        <p style={{ fontSize: 12, color: 'var(--text-3)' }}>Somente os e-mails de teste confirmados recebem este preço: {ALBUM_TEST_EMAILS.join(', ')}. Demo1, demo2 e demo3 seguem as permissões dos clientes comuns. Não altera o valor público nem pagamentos anteriores. Pix real; cartão à vista.</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, margin: '10px 0 18px' }}>
           <label><input type="checkbox" checked={testEnabled} onChange={e => setTestEnabled(e.target.checked)} /> Ativar preço de teste</label>
           <label>Preço de teste (R$) <input className="ds-input" type="number" min={1} max={50000} step="0.01" value={testPrice} onChange={e => setTestPrice(e.target.value)} style={{ width: 110 }} /></label>

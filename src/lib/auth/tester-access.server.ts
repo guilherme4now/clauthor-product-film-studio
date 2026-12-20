@@ -1,3 +1,4 @@
+import { isStandardAlbumTestEmail } from '@/lib/billing/album-test-pricing';
 import { isAlbumLaunchRestricted, ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import { readAlbumOnlyAccess } from '@/lib/billing/album-only-access.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
@@ -33,7 +34,9 @@ function getConfiguredDemoEmails(): Set<string> {
 
 /** Pure server check for whether an authenticated email holds demo tester privileges. */
 export function isDemoTesterEmail(email?: string | null): boolean {
-  if (!email) return false;
+  // These identities simulate ordinary public customers even if an operator
+  // also lists them in DEMO_TESTER_EMAILS: they get pricing only, not privileges.
+  if (!email || isStandardAlbumTestEmail(email)) return false;
   return getConfiguredDemoEmails().has(email.trim().toLowerCase());
 }
 
