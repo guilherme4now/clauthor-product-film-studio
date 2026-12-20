@@ -1,3 +1,5 @@
+import '@/styles/public-workspace.css';
+import { PublicChatAlbumFlow } from './public-chat-album-flow';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowRight, ArrowUp, BookOpen, Clock, Clapperboard, FileSignature, Images, LayoutGrid, Loader2, Menu, MessageSquare, Plus, Sparkles, UserRound, X } from 'lucide-react';
@@ -62,6 +64,7 @@ export function PublicAlbumChat() {
   const [retry, setRetry] = useState(0);
   const [messages, setMessages] = useState<Message[]>([]);
   const [intent, setIntent] = useState<AlbumChatIntent>('all');
+  const [activeAlbum, setActiveAlbum] = useState<StudioAlbum | null>(null);
   const [input, setInput] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -114,7 +117,7 @@ export function PublicAlbumChat() {
     const next = selected ?? classifyPublicAlbumRequest(value);
     const reply = next === 'price' ? copy.price : next === 'coming-soon' ? copy.soon : copy.reply;
     setMessages(previous => [...previous, { role: 'user', text: value }, { role: 'assistant', text: reply }]);
-    if (next !== 'price' && next !== 'coming-soon') setIntent(next);
+    if (next !== 'price' && next !== 'coming-soon') { setActiveAlbum(null); setIntent(next); }
     setInput('');
   }
 
@@ -137,6 +140,7 @@ export function PublicAlbumChat() {
 
   function resetChat() {
     setMessages([]);
+    setActiveAlbum(null);
     setIntent('all');
     setInput('');
     setMobileMenuOpen(false);
@@ -153,54 +157,56 @@ export function PublicAlbumChat() {
 
   const choices: AlbumChatIntent[] = ['natal', 'pet', 'bebe', 'familia', 'produto', 'all'];
   return (
-    <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-[#f8f7f4] text-[#171717]">
+    <div className="cl-public-workspace flex h-[100dvh] min-h-0 overflow-hidden bg-[var(--pw-bg)] text-[var(--pw-text)]">
       {mobileMenuOpen && <button type="button" aria-label={sidebar.close} onClick={closeMenu} className="fixed inset-0 z-30 bg-black/35 lg:hidden" />}
-      <aside id="public-workspace-menu" aria-label={sidebar.workspace} className={`fixed inset-y-0 left-0 z-40 w-[270px] max-w-[85vw] shrink-0 flex-col border-r border-black/5 bg-[#f0eeea] p-4 lg:static lg:z-auto lg:max-w-none ${mobileMenuOpen ? 'flex' : 'hidden lg:flex'}`} style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
+      <aside id="public-workspace-menu" aria-label={sidebar.workspace} className={`fixed inset-y-0 left-0 z-40 w-[270px] max-w-[85vw] shrink-0 flex-col border-r border-[var(--pw-border)] bg-[var(--pw-sidebar)] p-4 lg:static lg:z-auto lg:max-w-none ${mobileMenuOpen ? 'flex' : 'hidden lg:flex'}`} style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
         <div className="mb-7 flex items-center justify-between gap-3 px-1">
-          <a href={home} aria-label="Clauthor"><img src="/Logo_clauthor_em_preto_com_ponto_vermelho.png" alt="Clauthor" className="h-auto w-28" /></a>
-          <button ref={closeMenuButton} type="button" onClick={closeMenu} aria-label={sidebar.close} className="rounded-lg p-2 hover:bg-black/5 lg:hidden"><X size={20} /></button>
+          <a href={home} aria-label="Clauthor"><img src="/Clauthor_Logo_with_Red_Dot.png" alt="Clauthor" className="h-auto w-28" /></a>
+          <button ref={closeMenuButton} type="button" onClick={closeMenu} aria-label={sidebar.close} className="rounded-lg p-2 hover:bg-[var(--pw-surface-2)] lg:hidden"><X size={20} /></button>
         </div>
-        <button type="button" onClick={resetChat} className="mb-4 flex w-full items-center justify-between rounded-xl border border-[#d8d4ce] bg-white px-3 py-3 text-sm font-semibold hover:border-[#eb404b]">{sidebar.newChat}<Plus size={19} /></button>
-        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto" aria-label={sidebar.workspace}>
-          <div className="mb-2 px-2 text-xs font-medium text-[#65615d]">{sidebar.workspace}</div>
-          <button type="button" onClick={resetChat} className="flex w-full items-center gap-3 rounded-lg bg-white px-3 py-2.5 text-left text-sm font-semibold" aria-current="page"><MessageSquare size={17} />{sidebar.chat}</button>
-          <button type="button" onClick={() => { setIntent('all'); setMobileMenuOpen(false); document.getElementById('public-chat-albums')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white"><Images size={18} />{sidebar.albums}</button>
-          {soonItems.map(({label, icon: Icon}) => <div key={label} aria-disabled="true" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[#78736e]"><Icon size={16} /><span className="flex-1">{label}</span><span className="text-[10px] whitespace-nowrap text-[#78736e]">{sidebar.soon}</span></div>)}
+        <button type="button" onClick={resetChat} className="mb-4 flex w-full items-center justify-between rounded-xl border border-[var(--pw-border)] bg-[var(--pw-surface)] px-3 py-3 text-sm font-semibold hover:border-[#eb404b]">{sidebar.newChat}<Plus size={19} /></button>
+        <nav className="cl-public-workspace-scroll min-h-0 flex-1 space-y-1 overflow-y-auto" aria-label={sidebar.workspace}>
+          <div className="mb-2 px-2 text-xs font-medium text-[var(--pw-muted)]">{sidebar.workspace}</div>
+          <button type="button" onClick={resetChat} className="flex w-full items-center gap-3 rounded-lg bg-[var(--pw-surface)] px-3 py-2.5 text-left text-sm font-semibold" aria-current="page"><MessageSquare size={17} />{sidebar.chat}</button>
+          <button type="button" onClick={() => { setActiveAlbum(null); setIntent('all'); setMobileMenuOpen(false); requestAnimationFrame(() => document.getElementById('public-chat-albums')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-[var(--pw-surface-2)]"><Images size={18} />{sidebar.albums}</button>
+          {soonItems.map(({label, icon: Icon}) => <div key={label} aria-disabled="true" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[var(--pw-muted)]"><Icon size={16} /><span className="flex-1">{label}</span><span className="text-[10px] whitespace-nowrap text-[var(--pw-muted)]">{sidebar.soon}</span></div>)}
         </nav>
-        <div className="mt-4 space-y-2 border-t border-black/10 pt-4">
-          <a href={loginHref} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-white"><UserRound size={18} />{sidebar.account}</a>
-          <a href={loginHref} className="flex justify-center rounded-xl bg-[#171717] px-3 py-3 text-sm font-semibold text-white">{copy.login}</a>
-          <a href={home + '?pagina=institucional'} className="block px-3 py-1 text-xs text-[#65615d] hover:underline">{copy.about}</a>
+        <div className="mt-4 space-y-2 border-t border-[var(--pw-border)] pt-4">
+          <a href={loginHref} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-[var(--pw-surface-2)]"><UserRound size={18} />{sidebar.account}</a>
+          <a href={loginHref} className="flex justify-center rounded-xl bg-[var(--pw-text)] px-3 py-3 text-sm font-semibold text-[var(--pw-bg)]">{copy.login}</a>
+          <a href={home + '?pagina=institucional'} className="block px-3 py-1 text-xs text-[var(--pw-muted)] hover:underline">{copy.about}</a>
         </div>
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="z-20 flex items-center justify-between gap-3 border-b border-black/5 bg-[#f8f7f4] px-4 py-3 sm:px-8" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+      <header className="z-20 flex items-center justify-between gap-3 border-b border-[var(--pw-border)] bg-[var(--pw-bg)] px-4 py-3 sm:px-8" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center gap-3">
-          <button ref={menuButton} type="button" onClick={() => setMobileMenuOpen(true)} aria-label={sidebar.menu} aria-expanded={mobileMenuOpen} aria-controls="public-workspace-menu" className="rounded-lg p-2 hover:bg-black/5 lg:hidden"><Menu size={22} /></button>
+          <button ref={menuButton} type="button" onClick={() => setMobileMenuOpen(true)} aria-label={sidebar.menu} aria-expanded={mobileMenuOpen} aria-controls="public-workspace-menu" className="rounded-lg p-2 hover:bg-[var(--pw-surface-2)] lg:hidden"><Menu size={22} /></button>
           <span className="flex items-center gap-2 text-sm font-semibold"><span className="h-2 w-2 rounded-full bg-[#eb404b]" />{sidebar.chat}</span>
         </div>
         <div className="flex items-center gap-3 sm:gap-5">
           <LanguageSwitcher />
-          <a href={loginHref} className="rounded-full bg-[#171717] px-5 py-2.5 text-sm font-semibold text-white">{copy.login}</a>
+          <a href={loginHref} className="rounded-full bg-[var(--pw-text)] px-5 py-2.5 text-sm font-semibold text-[var(--pw-bg)]">{copy.login}</a>
         </div>
       </header>
-      <main ref={mainScroll} className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-y-auto px-4 pb-8 pt-8 sm:px-8 sm:pt-14">
+      <main ref={mainScroll} className="cl-public-workspace-scroll min-h-0 w-full flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-4xl px-4 pb-8 pt-8 sm:px-8 sm:pt-14">
+        {activeAlbum ? <PublicChatAlbumFlow key={activeAlbum.id} album={activeAlbum} subjectHint={intent} onBack={() => { setActiveAlbum(null); requestAnimationFrame(() => document.getElementById('public-chat-albums')?.scrollIntoView({ block: 'start' })); }} /> : <>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{copy.greeting}</h1>
-        <p className="mt-3 max-w-xl text-base leading-relaxed text-[#555]">{copy.intro}</p>
+        <p className="mt-3 max-w-xl text-base leading-relaxed text-[var(--pw-muted)]">{copy.intro}</p>
         <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={sidebar.workspace}>
-          <button type="button" onClick={() => send(copy.cats[0], 'natal')} className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[#eb404b]/50 bg-white p-3 text-left text-sm font-semibold hover:border-[#eb404b]">
+          <button type="button" onClick={() => send(copy.cats[0], 'natal')} className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[#eb404b]/50 bg-[var(--pw-surface)] p-3 text-left text-sm font-semibold hover:border-[#eb404b]">
             <Images size={20} className="text-[#eb404b]" /><span>{copy.cats[0]} · {locale === 'pt-BR' ? 'Álbuns' : locale === 'es' ? 'Álbumes' : 'Albums'}</span>
           </button>
-          {[{ label: sidebar.branding, icon: Sparkles }, { label: sidebar.influencer, icon: Clapperboard }, { label: sidebar.proposals, icon: FileSignature }].map(({ label, icon: Icon }) => <div key={label} aria-disabled="true" className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[#e4e1db] bg-[#f2f0ec] p-3 text-sm text-[#78736e]">
+          {[{ label: sidebar.branding, icon: Sparkles }, { label: sidebar.influencer, icon: Clapperboard }, { label: sidebar.proposals, icon: FileSignature }].map(({ label, icon: Icon }) => <div key={label} aria-disabled="true" className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[var(--pw-border)] bg-[var(--pw-surface-2)] p-3 text-sm text-[var(--pw-muted)]">
             <Icon size={20} /><span className="font-semibold">{label}</span><span className="text-xs">{sidebar.soon}</span>
           </div>)}
         </div>
         <div className="mt-6 flex flex-wrap gap-2">
-          {choices.map((choice, i) => <button type="button" key={choice} onClick={() => send(copy.cats[i], choice)} aria-pressed={intent === choice} className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${intent === choice ? 'border-[#171717] bg-[#171717] text-white' : 'border-[#d9d6d0] bg-white hover:border-[#eb404b]'}`}>{copy.cats[i]}</button>)}
+          {choices.map((choice, i) => <button type="button" key={choice} onClick={() => send(copy.cats[i], choice)} aria-pressed={intent === choice} className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${intent === choice ? 'border-[var(--pw-text)] bg-[var(--pw-text)] text-[var(--pw-bg)]' : 'border-[var(--pw-border)] bg-[var(--pw-surface)] hover:border-[#eb404b]'}`}>{copy.cats[i]}</button>)}
         </div>
         <div role="log" aria-live="polite" className="mt-5 space-y-3">
           {messages.map((message, i) => <div key={i} className={`flex scroll-mt-24 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`} ref={i === messages.length - 2 ? latest : undefined}>
-            <p className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[80%] sm:text-base ${message.role === 'user' ? 'bg-[#171717] text-white' : 'border border-[#e4e1db] bg-white'}`}>{message.text}</p>
+            <p className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[80%] sm:text-base ${message.role === 'user' ? 'bg-[var(--pw-text)] text-[var(--pw-bg)]' : 'border border-[var(--pw-border)] bg-[var(--pw-surface)]'}`}>{message.text}</p>
           </div>)}
         </div>
         <section id="public-chat-albums" className="mt-7 scroll-mt-4" aria-label={copy.albums}>
@@ -208,31 +214,33 @@ export function PublicAlbumChat() {
           {status === 'loading' ? <div role="status" className="flex items-center gap-2 py-8 text-sm"><Loader2 className="animate-spin" size={18} />{copy.loading}</div>
             : status === 'error' ? <div role="alert" className="rounded-xl border p-4 text-sm">{copy.error} <button type="button" className="ml-2 underline" onClick={() => setRetry(n => n + 1)}>{copy.retry}</button></div>
             : visibleAlbums.length === 0 ? <div className="rounded-xl border p-4 text-sm">{copy.empty} <button type="button" className="ml-2 underline" onClick={() => setIntent('all')}>{copy.all}</button></div>
-            : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            : <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 sm:gap-4">
               {visibleAlbums.map(album => {
                 const pets = album.subjectType === 'pet' ? getPetCoverExamples(album) : null;
-                return <a className="group overflow-hidden rounded-2xl border border-[#e4e1db] bg-white transition hover:border-[#eb404b] focus-visible:outline-2 focus-visible:outline-[#eb404b]" key={album.id} href={`/album/${encodeURIComponent(album.id)}#galeria`}>
-                  <div className="aspect-[4/3] overflow-hidden bg-[#eeeae4]">
+                return <button type="button" className="group text-left overflow-hidden rounded-2xl border border-[var(--pw-border)] bg-[var(--pw-surface)] transition hover:border-[#eb404b] focus-visible:outline-2 focus-visible:outline-[#eb404b]" key={album.id} onClick={() => { setActiveAlbum(album); mainScroll.current?.scrollTo({ top: 0 }); }}>
+                  <div className="aspect-[4/3] overflow-hidden bg-[var(--pw-surface-2)]">
                     {pets ? <div className="grid h-full grid-cols-2 gap-px"><img src={pets.cat} alt="Gato / Cat / Gato" className="h-full w-full object-cover" loading="lazy" /><img src={pets.dog} alt="Cachorro / Dog / Perro" className="h-full w-full object-cover" loading="lazy" /></div>
                       : <img src={album.coverSrc || album.scenes[0].src} alt={album.title} className="h-full w-full object-cover" loading="lazy" />}
                   </div>
                   <div className="p-3 sm:p-4"><h3 className="font-semibold leading-tight">{album.title}</h3>
-                    {pets && <p className="mt-1 text-xs text-[#666]">{copy.pet}</p>}
-                    <span className="mt-3 flex items-center gap-1 text-xs font-semibold group-hover:text-[#c52838] sm:text-sm">{copy.choose}<ArrowRight size={14} /></span>
+                    {pets && <p className="mt-1 text-xs text-[var(--pw-muted)]">{copy.pet}</p>}
+                    <span className="mt-3 flex items-center gap-1 text-xs font-semibold group-hover:text-[#ff686f] sm:text-sm">{copy.choose}<ArrowRight size={14} /></span>
                   </div>
-                </a>;
+                </button>;
               })}
             </div>}
         </section>
+        </>}
+        </div>
       </main>
-      <footer className="shrink-0 border-t border-black/5 bg-[#f8f7f4] px-4 pb-3 pt-3 sm:px-8" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+      <footer className="shrink-0 border-t border-[var(--pw-border)] bg-[var(--pw-bg)] px-4 pb-3 pt-3 sm:px-8" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto max-w-4xl">
-          <form className="flex items-center gap-2 rounded-3xl border border-[#d9d6d0] bg-white p-2 shadow-sm focus-within:border-[#eb404b]" onSubmit={event => { event.preventDefault(); send(input); }}>
+          <form className="flex items-center gap-2 rounded-3xl border border-[var(--pw-border)] bg-[var(--pw-surface)] p-2 focus-within:border-[#eb404b]" onSubmit={event => { event.preventDefault(); send(input); }}>
             <input ref={composer} aria-label={copy.placeholder} placeholder={copy.placeholder} value={input} onChange={event => setInput(event.target.value)} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base outline-none" />
-            <button aria-label={copy.send} disabled={!input.trim()} type="submit" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#171717] text-white disabled:opacity-35"><ArrowUp size={20} /></button>
+            <button aria-label={copy.send} disabled={!input.trim()} type="submit" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--pw-text)] text-[var(--pw-bg)] disabled:opacity-35"><ArrowUp size={20} /></button>
           </form>
-          <p className="mt-2 text-center text-xs text-[#666]">{copy.note}</p>
-          <nav className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-[#666]">
+          <p className="mt-2 text-center text-xs text-[var(--pw-muted)]">{copy.note}</p>
+          <nav className="mt-2 hidden sm:flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-[var(--pw-muted)]">
             <a className="underline" href={home + '?pagina=institucional'}>{copy.about}</a>
             <a href={localizedPath(locale, '/termos-uso')}>{copy.terms}</a>
             <a href={localizedPath(locale, '/politica-privacidade')}>{copy.privacy}</a>
