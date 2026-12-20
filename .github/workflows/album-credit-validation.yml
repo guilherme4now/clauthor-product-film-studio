@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - codex/album-credit-repair-20261220
+      - codex/consolidacao-validacao-20261220
   workflow_dispatch:
 permissions:
   contents: read
