@@ -20,6 +20,7 @@ body {
   textarea,
   select,
   .ds-input,
+  .ms-chat-hero-input,
   .ms-composer-textarea,
   .qam-input {
     font-size: 16px !important;
@@ -50,7 +51,7 @@ body {
     display: none !important;
   }
 
-  /* 3. Space Dashboard Mobile App-Like Bottom Dock */
+  /* 3. Space Dashboard Mobile App-Like Bottom Dock (4 real tabs: Chat, Biblioteca, Times, Conta) */
   .cl-mobile-app-dock {
     position: fixed;
     left: 0;
@@ -58,10 +59,10 @@ body {
     bottom: 0;
     z-index: 80;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: center;
     padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
-    background: rgba(9, 9, 12, 0.92);
+    background: rgba(9, 9, 12, 0.94);
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     backdrop-filter: blur(18px);
   }
@@ -76,7 +77,7 @@ body {
     padding: 4px 2px;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.56);
+    color: rgba(255, 255, 255, 0.58);
     font-size: 10.5px;
     font-weight: 500;
     letter-spacing: -0.01em;
@@ -91,39 +92,148 @@ body {
     font-weight: 600;
   }
 
-  /* Reserve space above bottom dock so content and chat composer never collide */
-  .ms-root,
-  .ms-main,
-  .ms-workspace-scroll {
-    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+  /* Reserve space above bottom dock on ALL views (Chat, Biblioteca, Times, Conta, Histórico) */
+  .app-main:has(.cl-mobile-app-dock) {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
   }
 
-  /* Keep Guide Orb safely above the bottom dock on mobile */
+  .app-main:has(.cl-mobile-app-dock):not(:has(.ms-home-workspace)) > .app-content {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Keep Guide Orb & low-credit toast from blocking cards or dock on mobile */
+  .cguide-dock,
   .cl-guide-orb-wrap,
   .cl-floating-guide {
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    display: none !important;
+  }
+
+  .ms-soft-credit-toast {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 12px !important;
     right: 12px !important;
+    max-width: none !important;
+    z-index: 75 !important;
   }
 
-  /* 4. Chat Workspace: effortless thumb typing on iPhone & Android */
-  .ms-chat-shell,
-  .ms-conversation-wrap {
-    max-width: 100% !important;
-    padding-left: 10px !important;
-    padding-right: 10px !important;
+  /* 4. Chat Workspace: high visibility & effortless thumb tapping on mobile */
+  .app-header {
+    min-height: 48px !important;
+    padding: 6px 12px !important;
   }
 
-  .ms-composer,
-  .ms-composer-box {
+  .ms-home-workspace.is-live-popover .aw-live-pillbar {
+    padding: 6px 10px !important;
+    gap: 6px !important;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-chat-home:not(.has-conversation) {
+    gap: 10px !important;
+    padding: 12px 10px 18px !important;
+  }
+
+  .ms-welcome-header h2 {
+    font-size: 19px !important;
+    line-height: 1.2 !important;
+  }
+
+  .ms-welcome-header p {
+    font-size: 12px !important;
+    margin-top: 3px !important;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-chat-hero-box {
     border-radius: 18px !important;
-    padding: 8px 10px !important;
+    padding: 9px 10px 8px !important;
+    gap: 6px !important;
   }
 
-  .ms-composer-send,
-  .ms-send-btn {
-    min-width: 44px !important;
-    min-height: 44px !important;
+  .ms-home-workspace.is-live-popover .ms-chat-hero-input {
+    min-height: 32px !important;
+    max-height: 120px !important;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-chat-icon-btn {
+    min-width: 36px !important;
+    min-height: 36px !important;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-chat-tool-pill {
+    width: auto !important;
+    padding: 0 10px !important;
+    gap: 5px !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    color: var(--text) !important;
+  }
+
+  .ms-home-workspace.is-live-popover .ms-chat-hero-send {
+    min-width: 38px !important;
+    min-height: 38px !important;
     border-radius: 12px !important;
+  }
+
+  /* Compact 2x2 visual grid so all 4 studio cards with real photos fit on the first mobile screen */
+  .ms-visual-studio-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .ms-visual-studio-card {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding: 8px !important;
+    border-radius: 14px !important;
+    min-height: 132px;
+  }
+
+  .ms-visual-studio-card .ms-photo-portrait,
+  .ms-visual-studio-card .ms-photo-fan {
+    width: 100% !important;
+    height: 76px !important;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+  }
+
+  .ms-visual-studio-card .ms-photo-fan img {
+    position: static !important;
+    width: 100% !important;
+    height: 100% !important;
+    transform: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .ms-visual-studio-card .ms-photo-fan-back {
+    display: none !important;
+  }
+
+  .ms-visual-studio-meta {
+    gap: 1px !important;
+  }
+
+  .ms-visual-studio-kicker {
+    font-size: 9px !important;
+  }
+
+  .ms-visual-studio-meta strong {
+    font-size: 12.5px !important;
+    line-height: 1.2 !important;
+  }
+
+  .ms-visual-studio-meta span:last-child {
+    font-size: 10.5px !important;
+    line-height: 1.25 !important;
+  }
+
+  .ms-visual-studio-arrow {
+    display: none !important;
   }
 
   /* 5. Album Studio & Carousel Visual Showcases: native swipeable cards */
@@ -310,3 +420,48 @@ body {
   justify-content: center;
   gap: 10px;
 }
+
+/* Existing dashboard: prioritize the existing album action. */
+.ms-album-first-grid .ms-album-feature-card { order: -1; grid-column: 1 / -1; border-color: #e5484d; }
+.ms-album-start-guide { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 auto 8px; max-width:720px; color:var(--text-2); font-size:13px; }
+.ms-album-start-guide button { color:var(--text); background:var(--surface); border:1px solid var(--border); padding:8px 12px; border-radius:10px; min-height:44px; }
+.ms-album-first-grid .ms-album-feature-card .ms-photo-fan { width:124px; height:110px; }
+.ms-album-first-grid .ms-album-feature-card .ms-photo-fan img { width:77px; height:94px; object-fit:cover; }
+.ms-album-first-grid .ms-album-feature-card .ms-photo-fan-front { left:40px; }
+.cl-auth-password-eye { display:grid; place-items:center; width:44px; height:44px; border-radius:8px; }
+.cl-quick-auth-modal { max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:contain; }
+.cl-quick-auth-modal .cl-quick-auth-eye, .cl-quick-auth-modal .cl-quick-auth-close { min-width:44px; min-height:44px; }
+.cl-quick-auth-modal .cl-quick-auth-input-wrap input { padding-right:52px; min-height:48px; }
+.cl-quick-auth-modal .cl-quick-auth-submit { min-height:48px; }
+@media (max-width:768px) {
+  .ms-album-first-grid .ms-album-feature-card { flex-direction:column !important; }
+  .ms-album-first-grid .ms-album-feature-card .ms-photo-fan { width:100% !important; height:clamp(140px,44vw,210px) !important; display:grid !important; grid-template-columns:1fr 1fr; gap:4px; }
+  .ms-album-first-grid .ms-album-feature-card .ms-photo-fan img { display:block !important; object-fit:cover; }
+  .ms-album-first-grid .ms-album-feature-card .ms-visual-studio-meta strong { font-size:17px !important; }
+  .ms-album-first-grid .ms-album-feature-card .ms-visual-studio-meta span:last-child { font-size:13px !important; }
+  .ms-home-workspace.is-live-popover .ms-chat-icon-btn, .ms-home-workspace.is-live-popover .ms-chat-hero-send { min-width:44px !important; min-height:44px !important; }
+  .cl-quick-auth-backdrop .cl-quick-auth-modal { width:100%; max-width:100%; max-height:92dvh; padding:20px 18px calc(22px + env(safe-area-inset-bottom,0px)); border-radius:22px 22px 0 0; overflow-y:auto; }
+  .cl-auth-entry { align-items:flex-start; padding-top:max(24px,env(safe-area-inset-top)); }
+  .cl-auth-entry input:not([type=checkbox]), .cl-quick-auth-modal input:not([type=checkbox]) { font-size:16px; min-height:48px; }
+  .cl-auth-entry button:not(.cl-auth-password-eye) { min-height:44px; }
+}
+
+.ms-album-picker-tabs { overflow-x:auto; flex-shrink:0; overscroll-behavior-inline:contain; }
+.ms-album-picker-tabs > button { white-space:nowrap; min-height:44px; flex-shrink:0; }
+.ms-album-picker-grid { align-content:start; overscroll-behavior:contain; }
+.ms-album-picker-cover { display:flex; flex-direction:column; text-align:left; border:1px solid var(--border); border-radius:14px; overflow:hidden; background:var(--surface-2); color:var(--text); }
+.ms-album-picker-cover img { width:100%; aspect-ratio:4/5; object-fit:cover; }
+.ms-album-picker-cover strong { padding:10px 10px 3px; font-size:14px; }
+.ms-album-picker-cover span { padding:0 10px 10px; font-size:12px; color:var(--text-2); }
+.ms-album-picker-backdrop button.ds-btn { min-height:44px; }
+@media (max-width:768px) {
+ .ms-album-picker-backdrop { padding:8px !important; }
+ .ms-album-picker-grid { padding:10px !important; gap:10px !important; }
+ .ms-album-picker-backdrop > div { max-height:calc(100dvh - 16px) !important; }
+ .app-header-right > button { min-height:44px; }
+}
+.ms-album-picker-backdrop > div > :last-child { flex-shrink:0; }
+.ms-album-picker-grid > button { min-width:0; }
+.ms-album-picker-grid > button > * { pointer-events:none; }
+/* The scroll container must size rows by card content, not squash them to fit the modal. */
+.ms-album-picker-grid { grid-auto-rows:max-content; align-items:start; }

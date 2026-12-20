@@ -11,11 +11,13 @@ import {
   verifyVideoCreditsCheckoutAndCredit,
 } from '@/lib/billing/stripe-tokens.functions';
 import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { REELS_AGENTS } from '@/lib/reels/reels-types';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
-import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
+import { mergeWorkspaceAlbums, pickWorkspaceAlbum, workspaceViewHref } from '@/lib/studio/workspace-album-navigation';
+import { useSearchParams, useRouter, usePathname } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, ChevronRight,
   Clapperboard, Clock, Coins, Compass, Copy,
@@ -40,6 +42,7 @@ import { integrations, recentActivity, paymentIntegrations, type Integration } f
 import { cn } from '@/lib/utils';
 import { formatTokensCompact, tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { AppShell } from '@/components/app-shell';
+import { QuickAccountModal } from '@/components/auth/quick-account-modal';
 import { BriefingWorkspace } from '@/components/space/briefing-workspace';
 import { ChatWorkspace } from '@/components/space/chat-workspace';
 import { PreviewWorkspace } from '@/components/space/preview-workspace';
@@ -53,7 +56,6 @@ import {
   buildCloudContinuityPayload,
   hydrateOnboardingFromCloud,
   loadOnboardingSession,
-  shouldAutoStartGuidedTour,
   syncUnifiedConversation,
   type OnboardingEntrySource,
 } from '@/lib/onboarding/unified-session';
@@ -281,7 +283,15 @@ function composeMessage(need: NeedConfig, values: Record<string, string>, routed
 function SpaceContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const auth = useAuthGuard('user');
+  const pathname = usePathname();
+  const workspacePath = pathname === '/' || pathname === '/app' ? pathname : '/space';
+  const auth = useAuthGuard('optional');
+  const [quickAuthOpen, setQuickAuthOpen] = useState(false);
+  const [quickAuthCompleted, setQuickAuthCompleted] = useState(false);
+  const pendingAuthAction = useRef<
+    { kind: 'message'; text: string } | { kind: 'album'; id: string; label: string } |
+    { kind: 'files'; files: File[] } | { kind: 'view'; view: View } | null
+  >(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
@@ -308,15 +318,36 @@ function SpaceContent() {
     }
   });
 
-  const setView = (v: View) => {
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOpenQuickAuth = (ev: Event) => {
+      ev.preventDefault();
+      setQuickAuthOpen(true);
+    };
+    window.addEventListener('clauthor:open-quick-auth', onOpenQuickAuth);
+    return () => window.removeEventListener('clauthor:open-quick-auth', onOpenQuickAuth);
+  }, []);
+
+  const setView = (v: View, albumId?: string) => {
+    if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history' || v === 'propostas')) {
+      pendingAuthAction.current = { kind: 'view', view: v };
+      setQuickAuthOpen(true);
+      return;
+    }
     const requested = constrainAlbumOnlyView(v, albumRestricted);
     setViewState(requested);
-    router.replace(`/space?view=${requested}`);
+    router.replace(workspaceViewHref(pathname, requested, albumId || activeStudioAlbumId));
   };
   useEffect(() => {
-    setViewState(readView(searchParams.get('view')));
+    const requestedView = readView(searchParams.get('view'));
+    if (auth.state === 'unauthenticated' && (requestedView === 'account' || requestedView === 'activity' || requestedView === 'history' || requestedView === 'propostas')) {
+      setQuickAuthOpen(true);
+      setViewState('home');
+      return;
+    }
+    setViewState(requestedView);
     setTemplateArea(readArea(searchParams.get('area')));
-  }, [searchParams]);
+  }, [searchParams, auth.state]);
   const [selectedNeed, setSelectedNeed] = useState<NeedConfig | null>(null);
   const [briefingValues, setBriefingValues] = useState<Record<string, string>>({});
   const [routedText, setRoutedText] = useState('');
@@ -444,7 +475,7 @@ function SpaceContent() {
   );
   const [albumPickerOpen, setAlbumPickerOpen] = useState(false);
   const [albumPickerTabId, setAlbumPickerTabId] = useState<string>('all');
-  const pickerTargetId = albumPickerTabId !== 'all' ? albumPickerTabId : (allPublishedStudioAlbums.find(album => album.id === sharedSelection.albumId)?.id ?? allPublishedStudioAlbums[0]?.id);
+  const pickerTargetId = albumPickerTabId !== 'all' ? albumPickerTabId : undefined;
 
   useEffect(() => {
     setSharedSelection(loadSharedAlbumSelection());
@@ -481,9 +512,14 @@ function SpaceContent() {
 
   useEffect(() => {
     let active = true;
-    void fetchPublishedAlbums({ data: { surface: albumRestricted ? 'estudio' : 'chat' } })
-      .then((res) => {
-        if (active && res.ok && (albumRestricted || res.albums.length > 0)) setPublishedAlbums(res.albums);
+    void Promise.allSettled([fetchPublishedAlbums({ data: { surface: 'chat' } }), fetchPublishedAlbums({ data: { surface: 'estudio' } })])
+      .then(([chat, studio]) => {
+        if (!active) return;
+        const chatAlbums = chat.status === 'fulfilled' && chat.value.ok ? chat.value.albums : [];
+        const studioAlbums = studio.status === 'fulfilled' && studio.value.ok ? studio.value.albums : [];
+        if (albumRestricted ? studio.status === 'fulfilled' && studio.value.ok : chat.status === 'fulfilled' && chat.value.ok || studio.status === 'fulfilled' && studio.value.ok) {
+          setPublishedAlbums(mergeWorkspaceAlbums(albumRestricted ? [] : chatAlbums, studioAlbums));
+        }
       })
       .catch(() => {});
     return () => { active = false; };
@@ -587,6 +623,7 @@ function SpaceContent() {
       return;
     }
     const allFiles = Array.from(files);
+    if (auth.state !== 'authenticated') { pendingAuthAction.current = { kind: 'files', files: allFiles }; setQuickAuthOpen(true); return; }
     if (view === 'ad-video') {
       const imageFiles = allFiles.filter((file) => file.type.startsWith('image/'));
       const otherFiles = allFiles.filter((file) => !file.type.startsWith('image/'));
@@ -611,7 +648,10 @@ function SpaceContent() {
     setHomeUploading(true); setHomeUploadError('');
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData.session) throw new Error('Faça login para anexar arquivos.');
+      if (!sessionData.session) {
+        setQuickAuthOpen(true);
+        return;
+      }
       const userId = sessionData.session.user.id;
       const ext = (file.name.split('.').pop() || 'file').toLowerCase().replace(/[^a-z0-9]/g, '') || 'file';
       const path = `${userId}/home/${Date.now()}-${crypto.randomUUID()}.${ext}`;
@@ -664,8 +704,8 @@ function SpaceContent() {
     setDisambiguation(null);
     setError('');
     setViewState('home');
-    router.replace('/space?view=home');
-  }, [router]);
+    router.replace(`${workspacePath}?view=home`);
+  }, [router, workspacePath]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -706,7 +746,22 @@ function SpaceContent() {
 
   const loadWorkspace = useCallback(async () => {
     const { data: sessionData } = await supabase.auth.getSession();
-    if (!sessionData.session) { navigate('/login'); return; }
+    if (!sessionData.session) {
+      setWorkspaceAccess(null);
+      setProfile({
+        full_name: 'Visitante',
+        company_name: 'Meu Espaço Clauthor',
+        company_segment: 'Outro',
+        company_size: 'Só eu',
+        role: 'member',
+        plan: 'free',
+        tokens_used: 0,
+        tokens_limit: 0,
+        credits: 0,
+      });
+      setLoading(false);
+      return;
+    }
     const userId = sessionData.session.user.id;
     const [profileResult, squadRunsResult, agentRunsResult, teamSettingsResult, subsResult, whatsappResult, accessResult] = await Promise.all([
       supabase.from('company_profiles').select('full_name, company_name, company_segment, company_size, role, plan, tokens_used, tokens_limit, tokens_reserved, credits').eq('id', userId).maybeSingle(),
@@ -774,9 +829,13 @@ function SpaceContent() {
       setIntegrationState((prev) => ({ ...prev, whatsapp: whatsappConnection.status === 'connected' ? 'connected' : 'disconnected' }));
     }
     setLoading(false);
-  }, [navigate, fetchWorkspaceAccess]);
+  }, [fetchWorkspaceAccess]);
 
-  useEffect(() => { if (auth.state === 'authenticated') loadWorkspace(); }, [loadWorkspace, auth.state]);
+  useEffect(() => {
+    if (auth.state === 'authenticated' || auth.state === 'unauthenticated') {
+      void loadWorkspace();
+    }
+  }, [loadWorkspace, auth.state]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1012,9 +1071,10 @@ function SpaceContent() {
     }
     if (team.mode === 'studio') {
       if (!team.albumId) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); return; }
+      if (auth.state !== 'authenticated') { pendingAuthAction.current = { kind: 'album', id: team.albumId, label: team.name }; setQuickAuthOpen(true); return; }
       setActiveStudioAlbumId(team.albumId);
       addConversationMessage('assistant', arrival);
-      setView('studio');
+      setView('studio', team.albumId);
       return;
     }
     if (team.mode === 'influencer') {
@@ -1031,9 +1091,17 @@ function SpaceContent() {
   };
 
   const routeFreeText = async (text: string) => {
-    if (!text.trim() || routing) return;
-    const submittedText = text.trim();
-    addConversationMessage('user', submittedText);
+    const rawTrimmed = text.trim();
+    if ((!rawTrimmed && homeAttachments.length === 0) || routing) return;
+    if (auth.state !== 'authenticated') {
+      pendingAuthAction.current = { kind: 'message', text };
+      setQuickAuthOpen(true);
+      return;
+    }
+    const submittedText =
+      rawTrimmed ||
+      `Analise os arquivos anexados (${homeAttachments.map((a) => a.name).join(', ')}) e me diga como posso usar ou melhorar este material.`;
+    addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
 
     if (albumRestricted) {
@@ -1076,11 +1144,11 @@ function SpaceContent() {
       const collection = intent.christmas ? 'christmas' : 'general';
       const eligible = scopeStudioAlbums(publishedAlbums, collection);
       const requestedAlbum = eligible.find(a => a.title.trim().length >= 4 && submittedText.toLocaleLowerCase('pt-BR').includes(a.title.toLocaleLowerCase('pt-BR')));
-      const target = requestedAlbum ?? (intent.subject ? pickScopedStudioAlbum(publishedAlbums, intent.subject, collection) : intent.christmas ? eligible.find(a => a.id === NATAL_ALBUM_ID) ?? eligible[0] : undefined);
+      const target = requestedAlbum ?? (intent.subject ? pickWorkspaceAlbum(publishedAlbums, intent.subject, intent.christmas) : intent.christmas ? eligible.find(a => a.id === NATAL_ALBUM_ID) ?? eligible[0] : undefined);
       setActiveChatTeamId('');
       if (target) {
         setActiveStudioAlbumId(target.id);
-        setView('studio');
+        setView('studio', target.id);
         setStudioCommand(current => ({ id: current.id + 1, text: intent.subject && target.subjectType !== intent.subject ? submittedText : '' }));
         addConversationMessage('assistant', 'Álbum ' + target.title + ' aberto. Escolha as cenas e envie sua foto.');
       } else {
@@ -1153,7 +1221,7 @@ function SpaceContent() {
 
     // 1. Instant in-chat open for Pet Album (gato ou cachorro)
     if (!explicitWeb && detectPetAlbumIntent(submittedText)) {
-      const target = isChristmasText(submittedText) ? publishedAlbums.find(a => a.id === PET_ALBUM_ID) : generalStudioAlbums.find(a => a.subjectType === 'pet');
+      const target = pickWorkspaceAlbum(publishedAlbums, 'pet', isChristmasText(submittedText));
       if (!target) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); addConversationMessage('assistant', 'Escolha um álbum publicado. Os ensaios natalinos estão na coleção especial.'); return; }
       setActiveChatTeamId(CHAT_TEAM_PET_ALBUM_ID);
       setActiveStudioAlbumId(target.id);
@@ -1166,7 +1234,7 @@ function SpaceContent() {
           albumId: target.id,
         }),
       );
-      setView('studio');
+      setView('studio', target.id);
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
@@ -1244,7 +1312,7 @@ function SpaceContent() {
           albumId: targetAlbum.id,
         }),
       );
-      setView('studio');
+      setView('studio', targetAlbum.id);
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
@@ -1394,29 +1462,14 @@ function SpaceContent() {
     setHiringTeam(null); setHiringError(''); await loadWorkspace();
   };
 
-  /** 1-click direct checkout for locked teams; falls back to modal only if Stripe is not configured yet. */
+  /** Opens trial or Mercado Pago plan upgrade modal for locked teams (prompts quick auth for guests). */
   const handleInstantTeamUpgrade = async (team: TeamTemplate) => {
-    if (upgradingTeam) return;
-    setUpgradingTeam(true);
-    setHiringError('');
-    try {
-      const res = await startTeamCheckout({
-        data: {
-          squadId: team.id,
-          returnOrigin: typeof window !== 'undefined' ? window.location.origin : 'https://clauthor.com',
-        },
-      });
-      if (res.ok && res.checkoutUrl) {
-        window.location.assign(res.checkoutUrl);
-        return;
-      }
-      setHiringError(res.message || 'Configure o Stripe no Admin para finalizar o checkout.');
-      setHiringTeam(team);
-    } catch {
-      setHiringTeam(team);
-    } finally {
-      setUpgradingTeam(false);
+    if (auth.state !== 'authenticated') {
+      setQuickAuthOpen(true);
+      return;
     }
+    setHiringError('');
+    setHiringTeam(team);
   };
 
   const openExplore = () => {
@@ -1548,14 +1601,12 @@ function SpaceContent() {
     });
   }, []);
 
-  if (auth.state === 'loading') return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
-  if (loading) return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
-  if (error && !profile) return <div className="ds-empty"><p>{error}</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Voltar</button></div>;
-  if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
-
-  if (!workspaceAccess) return <div className="ds-empty"><p>Não foi possível verificar seu acesso. Tente novamente.</p><button type="button" className="ds-btn ds-btn-primary" onClick={() => void loadWorkspace()}>Tentar novamente</button></div>;
-
   const openStudioAlbumInChat = (albumId: string, label: string) => {
+    if (auth.state !== 'authenticated') {
+      pendingAuthAction.current = { kind: 'album', id: albumId, label };
+      setQuickAuthOpen(true);
+      return;
+    }
     setActiveStudioAlbumId(albumId);
     setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
     setAdTeamActivatedNotice(false);
@@ -1569,8 +1620,26 @@ function SpaceContent() {
         albumId,
       }),
     );
-    setView('studio');
+    setView('studio', albumId);
   };
+  // Continue the exact action only after the real session has been established.
+  useEffect(() => {
+    if (!quickAuthCompleted || auth.state !== 'authenticated' || loading) return;
+    const action = pendingAuthAction.current;
+    pendingAuthAction.current = null;
+    setQuickAuthCompleted(false);
+    if (!action) return;
+    if (action.kind === 'album') openStudioAlbumInChat(action.id, action.label);
+    else if (action.kind === 'message') void routeFreeText(action.text);
+    else if (action.kind === 'files') void handleHomeFileUpload(action.files);
+    else setView(action.view);
+  }, [quickAuthCompleted, auth.state, loading]);
+
+  if (auth.state === 'loading') return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
+  if (loading) return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
+  if (error && !profile) return <div className="ds-empty"><p>{error}</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Voltar</button></div>;
+  if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
+
   const openStudioInChat = () => { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); };
   const openCreativesInChat = () => {
     setAdTeamActivatedNotice(false);
@@ -1756,7 +1825,7 @@ function SpaceContent() {
                         ? 'Estúdio Editorial IA'
                         : view === 'influencer'
                           ? 'Influencer IA'
-                          : 'ClauThor Geral'
+                          : 'Modo Automático'
               }
               headerLeft={
                 <div className="cts-header-group">
@@ -2064,8 +2133,8 @@ function SpaceContent() {
 
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
-                  <h2>Olá, {firstName}. O que vamos criar hoje?</h2>
-                  <p>{albumRestricted ? 'Crie seus álbuns de Natal, Pets, Bebê, Casal e Produtos. As outras soluções chegam em breve.' : 'Escolha um estúdio visual abaixo ou arraste uma foto direto na caixa de mensagem.'}</p>
+                  <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
+                  <p>Escolha seu álbum, envie uma foto e experimente a primeira prévia grátis.</p>
                 </div>
               )}
 
@@ -2104,8 +2173,8 @@ function SpaceContent() {
                           : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
                             ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
                             : view === 'studio'
-                              ? 'Peça no chat: "álbum de pets", "formato stories", "disparar todos os prompts"…'
-                              : 'Descreva sua ideia, escolha um álbum ou arraste uma foto do produto…'
+                              ? 'Peça no chat: "álbum de pets", "stories" ou envie sua foto…'
+                              : 'Peça algo ou envie uma foto…'
                     }
                     rows={1}
                     disabled={routing}
@@ -2115,23 +2184,25 @@ function SpaceContent() {
                   <div className="ms-chat-hero-bar">
                     <div className="ms-chat-hero-tools is-minimal">
                       <label
-                        className="ms-chat-icon-btn"
+                        className="ms-chat-icon-btn ms-chat-tool-pill"
                         data-tour="attach-btn"
                         onClick={albumRestricted ? (event) => { event.preventDefault(); openStudioInChat(); } : undefined}
-                        title="Enviar produtos, documentos, imagens, vídeos e referências"
-                        aria-label="Anexar arquivo"
+                        title="Enviar foto do produto, documento, imagem ou vídeo"
+                        aria-label="Anexar foto ou arquivo"
                       >
                         {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
+                        <span className="ms-chat-tool-label">Foto</span>
                         <input type="file" disabled={albumRestricted} hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
                       </label>
                       <button
                         type="button"
-                        className="ms-chat-icon-btn"
-                        title="Abrir seletor de fotos dos álbuns"
+                        className="ms-chat-icon-btn ms-chat-tool-pill"
+                        title="Escolher fotos prontas dos álbuns"
                         aria-label="Escolher fotos do álbum"
                         onClick={() => setAlbumPickerOpen(true)}
                       >
                         <Images size={15} strokeWidth={1.65} />
+                        <span className="ms-chat-tool-label">Álbuns</span>
                       </button>
                       <button
                         type="button"
@@ -2156,9 +2227,10 @@ function SpaceContent() {
                       </button>
                     </div>
                     <button
+                      type="button"
                       className="ms-chat-hero-send"
                       onClick={() => routeFreeText(freeText)}
-                      disabled={routing || homeUploading || !freeText.trim()}
+                      disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}
                       title="Enviar mensagem (Enter)"
                       aria-label="Enviar mensagem"
                     >
@@ -2175,7 +2247,7 @@ function SpaceContent() {
                     style={{
                       marginTop: 10,
                       borderRadius: 16,
-                      border: '1px solid var(--border-1)',
+                      border: '1px solid var(--border)',
                       background: 'var(--surface-2)',
                       padding: '10px 12px',
                       display: 'flex',
@@ -2184,7 +2256,7 @@ function SpaceContent() {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-1)' }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
                         {sharedSelection.selectedScenes.length} {sharedSelection.selectedScenes.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} do álbum
                       </span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -2219,7 +2291,7 @@ function SpaceContent() {
                             flexShrink: 0,
                             borderRadius: 10,
                             overflow: 'hidden',
-                            border: '1px solid var(--border-1)',
+                            border: '1px solid var(--border)',
                           }}
                         >
                           <img
@@ -2255,57 +2327,59 @@ function SpaceContent() {
                   </div>
                 )}
 
-                {albumPickerOpen && (
+                {albumPickerOpen && createPortal(
                   <div
                     role="dialog"
                     aria-modal="true"
                     aria-label="Selecionar fotos dos álbuns"
+                    className="ms-album-picker-backdrop"
                     onClick={(e) => {
                       if (e.target === e.currentTarget) setAlbumPickerOpen(false);
                     }}
                     style={{
                       position: 'fixed',
                       inset: 0,
-                      zIndex: 85,
-                      background: 'rgba(0,0,0,0.65)',
-                      backdropFilter: 'blur(4px)',
+                      zIndex: 160,
+                      background: 'rgba(0,0,0,0.72)',
+                      backdropFilter: 'blur(6px)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      padding: 16,
+                      padding: 12,
                     }}
                   >
                     <div
                       style={{
                         width: '100%',
                         maxWidth: 880,
-                        maxHeight: '88vh',
+                        maxHeight: '92dvh',
                         display: 'flex',
                         flexDirection: 'column',
                         borderRadius: 22,
-                        border: '1px solid var(--border-1)',
-                        background: 'var(--surface-1)',
+                        border: '1px solid var(--border-2)',
+                        background: 'var(--surface)',
+                        boxShadow: '0 24px 64px rgba(0,0,0,0.65)',
                         overflow: 'hidden',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border-1)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
                         <div>
-                          <strong style={{ fontSize: 15, color: 'var(--text-1)' }}>Seletor rápido de álbuns</strong>
+                          <strong style={{ fontSize: 15, color: 'var(--text)' }}>Seletor rápido de álbuns</strong>
                           <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
-                            {sharedSelection.selectedSceneIds.length}/15 selecionadas · sincronizado com o Estúdio e o Chat
+                            {albumPickerTabId === 'all' ? 'Escolha um álbum para ver suas fotos' : `${sharedSelection.albumId === albumPickerTabId ? sharedSelection.selectedSceneIds.length : 0}/15 selecionadas · depois envie sua foto`}
                           </div>
                         </div>
                         <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setAlbumPickerOpen(false)} aria-label="Fechar seletor">
                           <X size={16} />
                         </button>
                       </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '10px 18px', borderBottom: '1px solid var(--border-1)' }}>
+                      <div className="ms-album-picker-tabs" style={{ display: 'flex', gap: 6, padding: '10px 18px', borderBottom: '1px solid var(--border)' }}>
                         <button
                           type="button"
                           className={`ds-btn ds-btn-sm ${albumPickerTabId === 'all' ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
                           onClick={() => setAlbumPickerTabId('all')}
                         >
-                          Álbuns gerais
+                          Todos os álbuns
                         </button>
                         {publishedAlbums.map((alb) => (
                           <button
@@ -2318,17 +2392,22 @@ function SpaceContent() {
                           </button>
                         ))}
                       </div>
-                      {albumPickerTabId === 'all' && allPublishedStudioAlbums.length === 0 && <p style={{ padding: '12px 18px', fontSize: 13 }}>Nenhum álbum publicado ainda.</p>}
-                      <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 12 }}>
-                        {(albumPickerTabId === 'all'
-                          ? allPublishedStudioAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
-                          : (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId }))
-                        ).slice(0, 60).map((scene) => {
+                      <div className="ms-album-picker-grid" style={{ overflowY: 'auto', minHeight: 0, flex: 1, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(155px, 100%), 1fr))', gap: 12 }}>
+                        {albumPickerTabId === 'all' && publishedAlbums.map(album => (
+                          <button key={album.id} type="button" className="ms-album-picker-cover" onClick={() => setAlbumPickerTabId(album.id)}>
+                            <img src={album.coverSrc || album.scenes[0]?.src} alt="" loading="lazy" />
+                            <strong>{album.title}</strong>
+                            <span>{album.scenes.length} cenários · Ver fotos</span>
+                          </button>
+                        ))}
+                        {albumPickerTabId === 'all' && publishedAlbums.length === 0 && <p>Nenhum álbum publicado disponível agora.</p>}
+                        {albumPickerTabId !== 'all' && (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId })).map((scene) => {
                           const picked = sharedSelection.selectedSceneIds.includes(scene.id);
                           return (
                             <button
                               key={`${scene.albumId}-${scene.id}`}
                               type="button"
+                              aria-pressed={picked}
                               onClick={() => {
                                 if (sharedSelection.selectedScenes.some(s => s.albumId !== scene.albumId || s.subjectType !== scene.subjectType)) clearSharedAlbumSelection();
                                 toggleSharedAlbumScene({
@@ -2342,17 +2421,20 @@ function SpaceContent() {
                               }}
                               style={{
                                 position: 'relative',
+                                width: '100%',
+                                minWidth: 0,
+                                minHeight: 0,
                                 aspectRatio: '4/5',
                                 borderRadius: 14,
                                 overflow: 'hidden',
-                                border: picked ? '2px solid #E5484D' : '1px solid var(--border-1)',
+                                border: picked ? '2px solid #E5484D' : '1px solid var(--border)',
                                 padding: 0,
                                 cursor: 'pointer',
                                 textAlign: 'left',
                                 background: '#111',
                               }}
                             >
-                              <img src={scene.src} alt={scene.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
+                              <img src={scene.src} alt={scene.title} loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
                               {picked && (
                                 <span style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 999, background: '#E5484D', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                                   <Check size={13} />
@@ -2365,8 +2447,8 @@ function SpaceContent() {
                           );
                         })}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border-1)', gap: 8, flexWrap: 'wrap' }}>
-                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => clearSharedAlbumSelection()}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border)', gap: 8, flexWrap: 'wrap' }}>
+                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => clearSharedAlbumSelection()} disabled={!sharedSelection.selectedSceneIds.length}>
                           Limpar seleção
                         </button>
                         <button
@@ -2381,11 +2463,11 @@ function SpaceContent() {
                             openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
                           }}
                         >
-                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Usar ${sharedSelection.selectedSceneIds.length} fotos` : 'Abrir álbum'} no Estúdio <ArrowRight size={13} />
+                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Continuar com ${sharedSelection.selectedSceneIds.length} ${sharedSelection.selectedSceneIds.length === 1 ? 'foto' : 'fotos'}` : 'Continuar no chat'} <ArrowRight size={13} />
                         </button>
                       </div>
                     </div>
-                  </div>
+                  </div>, document.body
                 )}
 
                 {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
@@ -2406,8 +2488,12 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
+                    <div className="ms-album-start-guide">
+                      <span>Comece escolhendo um álbum ↓</span>
+                      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('clauthor:open-tour'))}>Tour guiado</button>
+                    </div>
                     {/* Minimalist 2×2 Manus-style grid: Brand · Álbuns · Influencer · Propostas */}
-                    <div className="ms-visual-studio-grid" role="group" aria-label="Soluções principais">
+                    <div className="ms-visual-studio-grid ms-album-first-grid" role="group" aria-label="Soluções principais">
                       <button
                         type="button"
                         className="ms-visual-studio-card"
@@ -2417,19 +2503,13 @@ function SpaceContent() {
                         style={albumRestricted ? { opacity: 0.62, cursor: 'not-allowed' } : undefined}
                         title={albumRestricted ? 'Branding · Em breve' : 'Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique'}
                       >
-                        <div
-                          className="ms-photo-portrait"
-                          aria-hidden="true"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            background: 'linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.02))',
-                            border: '1px solid rgba(255,255,255,0.14)',
-                            color: '#ffffff',
-                          }}
-                        >
-                          <BrandMarkIcon size={21} />
+                        <div className="ms-photo-portrait" aria-hidden="true">
+                          <img
+                            src="/brand-mockups/board-01.jpg"
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
                         </div>
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">{albumRestricted ? 'EM BREVE' : 'NOVIDADE'}</span>
@@ -2441,24 +2521,21 @@ function SpaceContent() {
 
                       <button
                         type="button"
-                        className="ms-visual-studio-card"
-                        onClick={() => {
-                          const christmas = allPublishedStudioAlbums.find(album => album.id === NATAL_ALBUM_ID) ?? allPublishedStudioAlbums.find(isChristmasAlbum);
-                          setAlbumPickerTabId(christmas?.id ?? 'all'); setAlbumPickerOpen(true);
-                        }}
-                        style={{ order: -1 }}
-                        title="Álbuns de Natal e outros cenários publicados"
+                        className="ms-visual-studio-card ms-album-feature-card"
+                        data-tour="featured-albums"
+                        onClick={openStudioInChat}
+                        title="Escolha um álbum e envie sua foto para criar em 2K"
                       >
                         <div className="ms-photo-fan" aria-hidden="true">
                           <img
-                            src="/images/pets/pet-rena-neve-gato.jpg"
+                            src="/images/pets/pet-bengalas-neve-cachorro.jpg"
                             alt=""
                             className="ms-photo-fan-back"
                             loading="lazy"
                             decoding="async"
                           />
                           <img
-                            src="/images/christmas/natal-produto-globo-cristal-neve.jpg"
+                            src="/images/pets/pet-rena-neve-gato.jpg"
                             alt=""
                             className="ms-photo-fan-front"
                             loading="lazy"
@@ -2466,9 +2543,9 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">DESTAQUE · NATAL</span>
-                          <strong>Álbum de Natal</strong>
+                          <strong>Álbuns de Natal</strong>
                           <span>Pet, Bebê, Casal e Produtos</span>
+                          <span>Escolher álbum · 1ª prévia grátis</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
@@ -2498,33 +2575,27 @@ function SpaceContent() {
                         {workspaceAccess?.canTestDevelopmentFeatures ? <ArrowRight size={15} className="ms-visual-studio-arrow" /> : <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />}
                       </button>
 
-                      <div
+                      <button
+                        type="button"
                         className="ms-visual-studio-card"
-                        aria-disabled="true"
-                        style={{ opacity: 0.62, cursor: 'not-allowed' }}
-                        title="Propostas & Contratos · Em breve"
+                        onClick={() => setView('propostas')}
+                        title="Criar proposta comercial e contrato com assinatura digital e Pix direto"
                       >
-                        <div
-                          className="ms-photo-portrait"
-                          aria-hidden="true"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            background: 'rgba(255,255,255,0.04)',
-                            border: '1px solid rgba(255,255,255,0.10)',
-                            color: 'rgba(255,255,255,0.75)',
-                          }}
-                        >
-                          <FileSignature size={19} strokeWidth={1.65} />
+                        <div className="ms-photo-portrait" aria-hidden="true">
+                          <img
+                            src="/images/carousel/carousel-ad-authority-card.jpg"
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">EM BREVE</span>
+                          <span className="ms-visual-studio-kicker">COMERCIAL</span>
                           <strong>Propostas &amp; Contratos</strong>
                           <span>Assinatura digital e Pix</span>
                         </div>
-                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </div>
+                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </button>
                     </div>
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
@@ -3290,44 +3361,26 @@ function SpaceContent() {
               <div className="ms-hire-row"><span>Palavras inclusas</span><strong>{hiringTeam.tokenBudget ? (hiringTeam.tokenBudget >= 1_000_000 ? `${hiringTeam.tokenBudget / 1_000_000}M` : hiringTeam.tokenBudget) : 'Conforme plano'}</strong></div>
               <div className="ms-hire-row"><span>Assinatura</span><strong>{hiringTeam.price ? `R$ ${hiringTeam.price}/mês` : 'Incluso no plano'}</strong></div>
             </div>
-            <div className="ms-hire-trial"><Check size={12} /> 7 dias de trial gratuito ou upgrade imediato via Stripe</div>
+            <div className="ms-hire-trial"><Check size={12} /> 7 dias de teste grátis ou liberação imediata via Mercado Pago (Pix ou Cartão)</div>
             {hiringTeam.price && (
               <button
+                type="button"
                 className="ms-hire-btn"
-                disabled={upgradingTeam || hiring}
+                disabled={hiring}
                 style={{ background: hiringTeam.accent, marginBottom: 8 }}
-                onClick={async () => {
-                  if (!hiringTeam.price) return;
-                  setUpgradingTeam(true);
+                onClick={() => {
+                  setHiringTeam(null);
                   setHiringError('');
-                  try {
-                    const res = await startTeamCheckout({
-                      data: {
-                        squadId: hiringTeam.id,
-                        squadName: hiringTeam.name,
-                        priceBrl: hiringTeam.price,
-                        returnOrigin: window.location.origin,
-                      },
-                    });
-                    if (res.ok) {
-                      window.location.href = res.checkoutUrl;
-                      return;
-                    }
-                    setHiringError(res.message);
-                  } catch {
-                    setHiringError('Não foi possível abrir o checkout Stripe para este time.');
-                  } finally {
-                    setUpgradingTeam(false);
-                  }
+                  router.push('/space?view=account&tab=plans');
                 }}
               >
-                {upgradingTeam ? <LoaderCircle size={15} className="ms-spinner" /> : <>Fazer upgrade com Stripe (R$ {hiringTeam.price}/mês) <ArrowUp size={14} /></>}
+                Assinar plano no Mercado Pago <ArrowUp size={14} />
               </button>
             )}
-            <button className="ms-hire-btn" onClick={handleHireTeam} disabled={hiring || upgradingTeam} style={{ background: hiringTeam.price ? 'var(--surface-2)' : hiringTeam.accent, color: hiringTeam.price ? 'var(--text)' : undefined, border: hiringTeam.price ? '1px solid var(--border)' : undefined }}>
+            <button type="button" className="ms-hire-btn" onClick={handleHireTeam} disabled={hiring} style={{ background: hiringTeam.price ? 'var(--surface-2)' : hiringTeam.accent, color: hiringTeam.price ? 'var(--text)' : undefined, border: hiringTeam.price ? '1px solid var(--border)' : undefined }}>
               {hiring ? <LoaderCircle size={15} className="ms-spinner" /> : <>Ativar 7 dias grátis <ArrowUp size={14} /></>}
             </button>
-            <p className="ms-hire-note">Pagamento processado pelo Stripe configurado pelo admin.</p>
+            <p className="ms-hire-note">Pagamento seguro via Mercado Pago (Pix e Cartão) com liberação automática.</p>
             {hiringError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {hiringError}</div>}
           </div>
         </div>
@@ -3355,7 +3408,7 @@ function SpaceContent() {
           tokenPercent,
           credits: profile.credits,
         });
-        if (softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account') {
+        if (auth.state !== 'authenticated' || softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account') {
           return null;
         }
         return (
@@ -3398,7 +3451,7 @@ function SpaceContent() {
         hasNiche={Boolean(activeNiche)}
         hasSentMessage={conversationMessages.some((m) => m.role === 'user')}
         suppressAutoInvite={entrySource === 'album'}
-        autoStartTour={shouldAutoStartGuidedTour(entrySource)}
+        autoStartTour={false}
         onSelectView={(next) => setView(next)}
         onTrySamplePrompt={(prompt) => {
           setActiveChatTeamId(CHAT_TEAM_AD_ID);
@@ -3476,6 +3529,18 @@ function SpaceContent() {
           <span>Conta</span>
         </button>
       </nav>
+
+      <QuickAccountModal
+        open={quickAuthOpen}
+        initialMode="login"
+        source="site"
+        onClose={() => { const pending = pendingAuthAction.current; pendingAuthAction.current = null; setQuickAuthOpen(false); if (pending?.kind === 'album') { setAlbumPickerTabId(pending.id); setAlbumPickerOpen(true); } }}
+        onSuccess={() => {
+          setQuickAuthOpen(false);
+          setQuickAuthCompleted(true);
+          void loadWorkspace();
+        }}
+      />
     </div>
   );
 }

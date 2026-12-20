@@ -58,6 +58,7 @@ import {
   type StudioAlbum,
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
+import { mergeWorkspaceAlbums } from '@/lib/studio/workspace-album-navigation';
 import { isChristmasText, scopeStudioAlbums, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { balancePetReferences, petCompatibilityLabel } from '@/lib/studio/album-presentation';
 import { mergeStudioHandoffCatalog, getHandoffScenes, matchHandoffSelection } from '@/lib/studio/album-handoff';

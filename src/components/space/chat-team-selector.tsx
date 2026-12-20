@@ -111,7 +111,7 @@ export function ChatTeamSelector({
         onClick={() => setOpen(!open)}
       >
         <TeamTriggerIcon team={selectedTeam} />
-        <span className="cts-trigger-name">{selectedTeam?.name ?? 'ClauThor Geral'}</span>
+        <span className="cts-trigger-name">{selectedTeam?.name ?? 'Modo Automático'}</span>
         <ChevronDown size={13} strokeWidth={1.7} className="cts-chevron" aria-hidden="true" />
       </button>
 

@@ -25,7 +25,7 @@ export const Route = createFileRoute("/estudio")({
 export function EstudioPage({ albumSlug }: { albumSlug?: string } = {}) {
   const scope = readPublicStudioSurfaceScope(useSearchParams());
   return (
-    <main className="public-site is-clay min-h-screen scroll-smooth bg-[#FAF9F6] text-[#111111] antialiased">
+    <main className="public-site is-clay album-public-surface min-h-screen scroll-smooth bg-[#FAF9F6] text-[#111111] antialiased">
       <ClayScrollProgress />
       <StudioNavbar />
       <StudioHero key={albumSlug ?? scope} scope={scope} albumSlug={albumSlug} />

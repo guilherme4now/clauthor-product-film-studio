@@ -1,3 +1,4 @@
+import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import '@/styles/workspace.css';
 import { useState, useEffect, useRef, useCallback, type ComponentType } from 'react';
 import Link from '@/lib/next-compat/link';
@@ -53,7 +54,6 @@ import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
 import { supabase } from '@/lib/supabase';
 import { listUserNotifications, markUserNotificationRead } from '@/lib/space/user-panel.functions';
-import clauthorSymbol from '@/assets/clauthor-symbol-white-red.png.asset.json';
 
 type NavItem = {
   label: string;
@@ -74,6 +74,7 @@ const adminNav: NavItem[] = [
   { label: 'Branding & Artes', href: '/admin?tab=branding_studio', icon: Sparkles },
   { label: 'Referências & Grades', href: '/admin?tab=references', icon: Layers },
   { label: 'Agentes & Times', href: '/admin?tab=times', icon: CircleUserRound },
+  { label: 'Configurações do site', href: '/admin?tab=site_settings', icon: Settings },
   { label: 'APIs', href: '/admin?tab=apis', icon: Plug },
   { label: 'Suporte', href: '/admin?tab=support', icon: Ticket },
   { label: 'Monitoramento', href: '/admin?tab=monitoring', icon: Radio },
@@ -84,7 +85,7 @@ const adminNav: NavItem[] = [
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack, comingSoon: true, badge: 'Em breve' },
+  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
@@ -127,6 +128,10 @@ const SIDEBAR_NEWS = [
   },
 ];
 
+function isWorkspacePath(pathname: string): boolean {
+  return pathname === '/space' || pathname === '/' || pathname === '/app';
+}
+
 function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label: string; href?: string }[] {
   if (pathname === '/admin') {
     const tabLabels: Record<string, string> = {
@@ -143,6 +148,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       agents: 'Agentes & Times',
       times: 'Agentes & Times',
       support: 'Suporte',
+      site_settings: 'Configurações do site',
       apis: 'APIs',
       audit: 'Auditoria',
       assistant: 'Assistente IA',
@@ -150,11 +156,12 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
     };
     return [{ label: 'Admin' }, { label: tabLabels[tab ?? 'dashboard'] ?? 'Painel' }];
   }
-  if (pathname === '/space') {
+  if (isWorkspacePath(pathname)) {
     const viewLabels: Record<string, string> = {
       home: 'Chat',
       propostas: 'Propostas & Contratos',
       'brand-launch': 'Brand Launch',
+      'crm-erp': 'CRM & Financeiro',
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',
@@ -212,6 +219,7 @@ export function AppShell({
   const [userEmail, setUserEmail] = useState('');
   const [userName, setUserName] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const [newsIndex, setNewsIndex] = useState(0);
   const profileLoaded = useRef(false);
@@ -247,6 +255,7 @@ export function AppShell({
     window.addEventListener('clauthor:credits-updated', refresh);
     return () => { alive = false; window.removeEventListener('clauthor:credits-updated', refresh); };
   }, [variant, fetchWorkspaceAccess]);
+  const workspaceHref = (href: string) => variant === 'user' && (pathname === '/' || pathname === '/app') && href.startsWith('/space?') ? pathname + href.slice('/space'.length) : href;
   const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
 
   useEffect(() => {
@@ -281,20 +290,39 @@ export function AppShell({
   }, [mobileOpen]);
 
   useEffect(() => {
-    if (profileLoaded.current) return;
-    profileLoaded.current = true;
-    supabase.auth.getSession().then(async ({ data }) => {
+    let active = true;
+    const syncHeaderUser = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!active) return;
       if (data.session?.user) {
+        setIsSignedIn(true);
         setUserEmail(data.session.user.email || '');
         const { data: profile } = await supabase
           .from('company_profiles')
           .select('role, full_name')
           .eq('id', data.session.user.id)
           .maybeSingle();
+        if (!active) return;
         setUserName(profile?.full_name || data.session.user.email?.split('@')[0] || '');
         setIsAdmin(profile?.role === 'admin');
+      } else {
+        setIsSignedIn(false);
+        setUserEmail('');
+        setUserName('');
+        setIsAdmin(false);
       }
+    };
+    if (!profileLoaded.current) {
+      profileLoaded.current = true;
+      void syncHeaderUser();
+    }
+    const { data: listener } = supabase.auth.onAuthStateChange(() => {
+      void syncHeaderUser();
     });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   const fetchPersistentNotifs = useServerFn(listUserNotifications);
@@ -373,7 +401,9 @@ export function AppShell({
       const tab = params.get('tab');
       const view = params.get('view');
       const area = params.get('area');
-      if (basePath === pathname) {
+      const sameSection =
+        basePath === pathname || (basePath === '/space' && isWorkspacePath(pathname));
+      if (sameSection) {
         if (area) {
           return (searchParams.get('view') ?? 'home') === (view ?? 'home') && searchParams.get('area') === area;
         }
@@ -400,8 +430,8 @@ export function AppShell({
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'hsl(0 0% 0% / 0.5)',
-            zIndex: 40,
+            background: 'hsl(0 0% 0% / 0.56)',
+            zIndex: 94,
           }}
           className="md:hidden"
         />
@@ -410,19 +440,14 @@ export function AppShell({
       <aside className={`app-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="app-sidebar-brand">
           <Link
-            href={variant === 'admin' ? '/admin' : '/space?view=home'}
+            href={variant === 'admin' ? '/admin' : workspaceHref('/space?view=home')}
             style={{ display: 'flex', alignItems: 'center', gap: 10 }}
-            onClick={() => {
-              closeMobile();
-              if (variant !== 'admin' && typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
-              }
-            }}
+            onClick={closeMobile}
           >
             {!logoError ? (
               <>
                 <span className="app-sidebar-logo-mark">
-                  <Image src={clauthorSymbol.url} alt="clauthor" width={32} height={32} priority onError={() => setLogoError(true)} />
+                  <Image src="/White_C_with_Red_Accent_Dot.png" alt="clauthor" width={32} height={32} priority onError={() => setLogoError(true)} />
                 </span>
                 <span className="app-sidebar-logo-full">
                   <Image className="app-sidebar-logo-dark" src="/Clauthor_Logo_with_Red_Dot.png" alt="clauthor" width={96} height={32} priority onError={() => setLogoError(true)} />
@@ -450,15 +475,10 @@ export function AppShell({
             return (
               <Link
                 key={item.label}
-                href={item.href}
+                href={workspaceHref(item.href)}
                 title={item.badge === 'Upgrade' ? `${item.label} · exige upgrade` : undefined}
                 className={`app-sidebar-item ${active ? 'is-active' : ''}`}
-                onClick={() => {
-                  closeMobile();
-                  if (item.href === '/space?view=home' && typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
-                  }
-                }}
+                onClick={closeMobile}
               >
                 <Icon size={18} strokeWidth={1.5} />
                 <span>{item.label}</span>
@@ -524,6 +544,7 @@ export function AppShell({
           </div>
         )}
 
+        {variant === "user" && !collapsed && <div className="px-3 py-2 text-xs"><InstallClauthor /></div>}
         <div className="app-sidebar-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <button className="app-sidebar-collapse-btn" onClick={toggleCollapse} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
@@ -549,7 +570,7 @@ export function AppShell({
               className="app-sidebar-collapse-btn"
               style={{ width: 34, height: 34 }}
               onClick={() => {
-                if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+                if (typeof window !== 'undefined' && window.innerWidth < 768) {
                   setMobileOpen((v) => !v);
                 } else {
                   toggleCollapse();
@@ -579,6 +600,39 @@ export function AppShell({
 
           <div className="app-header-right">
             <ThemeToggle />
+            {variant === 'user' && !isSignedIn && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    const ev = new CustomEvent('clauthor:open-quick-auth', { cancelable: true });
+                    window.dispatchEvent(ev);
+                    if (!ev.defaultPrevented && !isWorkspacePath(pathname)) {
+                      router.push('/login');
+                    }
+                  }
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 34,
+                  padding: '0 14px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  background: '#ffffff',
+                  color: '#09090b',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Entrar
+              </button>
+            )}
+            {!(variant === 'user' && !isSignedIn) && (
+              <>
             <div style={{ position: 'relative' }}>
               <button className="app-header-icon-btn" onClick={handleNotifClick} aria-label="Notificações">
                 <Bell size={18} />
@@ -593,7 +647,7 @@ export function AppShell({
                       top: 42,
                       right: 0,
                       zIndex: 99,
-                      width: 320,
+                      width: 'min(320px, calc(100vw - 24px))',
                       maxHeight: 420,
                       overflowY: 'auto',
                       padding: 8,
@@ -741,6 +795,25 @@ export function AppShell({
                       <User size={15} />
                       Minha conta
                     </Link>
+                    {isAdmin && variant === 'user' && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setProfileOpen(false)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '9px 12px',
+                          borderRadius: 8,
+                          fontSize: 13,
+                          color: 'hsl(var(--scheme-muted-foreground))',
+                        }}
+                        className="hover:bg-accent"
+                      >
+                        <ShieldCheck size={15} />
+                        Painel Admin
+                      </Link>
+                    )}
                     <button
                       onClick={handleLogout}
                       style={{
@@ -762,13 +835,15 @@ export function AppShell({
                 </>
               )}
             </div>
+              </>
+            )}
           </div>
         </header>
 
-        <main className="app-content">{variant === 'user' && albumOnly && pathname !== '/space'
-          ? <div className="ds-empty"><p>{ALBUM_LAUNCH_MESSAGE}</p><Link className="ds-btn ds-btn-primary" href="/space?view=studio">Voltar aos meus álbuns</Link></div>
+        <main className="app-content">{variant === 'user' && albumOnly && !['/', '/app', '/space'].includes(pathname)
+          ? <div className="ds-empty"><p>{ALBUM_LAUNCH_MESSAGE}</p><Link className="ds-btn ds-btn-primary" href={workspaceHref("/space?view=studio")}>Voltar aos meus álbuns</Link></div>
           : children}</main>
-        {variant === 'user' && !albumOnly && searchParams.get('view') !== 'studio' && <TokenLimitGate />}
+        {variant === 'user' && isSignedIn && !albumOnly && searchParams.get('view') !== 'studio' && <TokenLimitGate />}
       </div>
     </div>
   );

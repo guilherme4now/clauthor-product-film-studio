@@ -1,4 +1,5 @@
 import '@/styles/workspace.css';
+import '@/styles/mobile-app-experience.css';
 import Image from '@/lib/next-compat/image';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -117,15 +118,10 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
         return;
       }
       const id = sessionData.session.user.id;
-      const { data: profile } = await supabase.from('company_profiles').select('id, onboarding_completed, role').eq('id', id).maybeSingle();
       if (!mounted) return;
       setUserId(id);
       if (onAuthenticated) {
         onAuthenticated();
-        return;
-      }
-      if (profile?.role === 'admin') {
-        router.replace('/admin');
         return;
       }
       router.replace(redirectTo);
@@ -162,28 +158,14 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
       // ignore storage errors
     }
     setUserId(id);
+    try {
+      await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
+    } catch {
+      // non-blocking
+    }
     if (onAuthenticated) {
-      try {
-        await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
-      } catch {
-        // non-blocking
-      }
       onAuthenticated();
       return;
-    }
-    try {
-      const ensured = await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
-      if (ensured?.role === 'admin') {
-        router.replace('/admin');
-        return;
-      }
-    } catch {
-      // fallback to profile query
-      const { data: profile } = await supabase.from('company_profiles').select('id, role').eq('id', id).maybeSingle();
-      if (profile?.role === 'admin') {
-        router.replace('/admin');
-        return;
-      }
     }
     router.replace(redirectTo);
   };
@@ -358,8 +340,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
       return;
     }
     await supabase.from('company_onboarding_drafts').upsert({ user_id: userId, full_name: form.fullName, company_name: form.companyName, company_segment: form.companySegment, company_size: form.companySize, goals: form.goals, tools: form.tools, priority_problem: form.priorityProblem, step: 3, completed: true });
-    const { data: updatedProfile } = await supabase.from('company_profiles').select('role').eq('id', userId).maybeSingle();
-    router.replace(updatedProfile?.role === 'admin' ? '/admin' : '/space');
+    router.replace('/space');
   };
 
   if (loading) {
@@ -371,7 +352,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
   }
 
   return (
-    <main className="flex min-h-[100dvh] w-full items-center justify-center bg-[#09090b] px-4 py-8 text-white">
+    <main className="cl-auth-entry flex min-h-[100dvh] w-full items-center justify-center bg-[#09090b] px-4 py-8 text-white">
       <div className="w-full max-w-[392px]">
         <div className="mb-6 flex justify-center">
           <a href="/" className="inline-flex items-center opacity-95 transition hover:opacity-100">
@@ -412,11 +393,11 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
                       minLength={6}
                       required
                       autoComplete="new-password"
-                      className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                      className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-12 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
                     />
                     <button
                       type="button"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+                      className="cl-auth-password-eye absolute right-1 top-1/2 -translate-y-1/2 text-white/70 hover:text-white"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                     >
@@ -612,11 +593,11 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
                     minLength={6}
                     required
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-12 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
                   />
                   <button
                     type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+                    className="cl-auth-password-eye absolute right-1 top-1/2 -translate-y-1/2 text-white/70 hover:text-white"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                   >
@@ -818,6 +799,15 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
         <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-white/35">
           <LockKeyhole size={11} aria-hidden="true" /> Acesso privado e protegido
         </p>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11.5px] text-white/45">
+          <a href="/?landing=1" className="transition-colors hover:text-white">
+            Conhecer a plataforma
+          </a>
+          <span aria-hidden="true" className="text-white/20">·</span>
+          <a href="/estudio" className="transition-colors hover:text-white">
+            Estúdio de Fotos
+          </a>
+        </div>
       </div>
     </main>
   );

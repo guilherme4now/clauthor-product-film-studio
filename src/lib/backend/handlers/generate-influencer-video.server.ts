@@ -1,6 +1,6 @@
-import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, generateVideo, getVideo, type VeoInlineMedia } from '@lovable.dev/ai-gateway';
+import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, getVideo, type VeoInlineMedia } from '@lovable.dev/ai-gateway';
 import { createServiceClient, type AnyClient } from "../clients.server";
-import { checkHiggsfieldJob, loadHiggsfieldConfig, startHiggsfieldJob } from "./shared/higgsfield.server";
+import { checkHiggsfieldJob, loadHiggsfieldConfig } from "./shared/higgsfield.server";
 import { userResponseFor } from "./shared/supabase-http.server";
 import {
   downloadDirectGoogleVeoVideo,
@@ -21,7 +21,6 @@ const corsHeaders = {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_DURATIONS = [8];
-const VEO_MODEL = "google/veo-3.1-fast";
 const VIDEO_BUCKET = "influencer-videos";
 const SIGNED_URL_SECONDS = 3600;
 const STALE_GENERATION_MS = 15 * 60 * 1000;
@@ -99,13 +98,7 @@ async function readReferenceImage(admin: Admin, userId: string, path: string | n
   };
 }
 
-/** Higgsfield expects `{ base64, mimeType }`; the AI Gateway hands us `{ bytesBase64Encoded, mimeType }`. */
-function toHiggsfieldImage(img: VeoInlineMedia | null): { base64: string; mimeType: string } | null {
-  if (!img) return null;
-  return { base64: img.bytesBase64Encoded, mimeType: img.mimeType ?? "image/jpeg" };
-}
-
-async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia): Promise<string> {
+async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia, presenterImage: VeoInlineMedia | null): Promise<string> {
   const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
   const negativePrompt = INFLUENCER_VIDEO_NEGATIVE_PROMPT;
 
@@ -119,6 +112,13 @@ async function startVeoJob(prompt: string, durationSeconds: number, format: stri
       imageMimeType: productImage.mimeType ?? "image/jpeg",
       negativePrompt,
       preferHighRes: true,
+      strictDuration: true,
+      ...(presenterImage ? {
+        presenterReference: {
+          base64: presenterImage.bytesBase64Encoded,
+          mimeType: presenterImage.mimeType ?? "image/jpeg",
+        },
+      } : {}),
     });
     return submitted.jobId;
   } catch (error) {
@@ -176,6 +176,9 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   const influencerFaceImage = draft.reference_image_path
     ? await readReferenceImage(admin, userId, draft.reference_image_path)
     : null;
+  if (draft.reference_image_path && !influencerFaceImage) {
+    return json({ error: "Não foi possível ler a foto da influencer. Reenvie a referência antes de gerar." }, 400);
+  }
 
   const { data: pricingRow, error: pricingError } = await admin
     .from("credit_pricing")
@@ -195,6 +198,15 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   if (!profile || (profile.credits ?? 0) < creditsCost) {
     return json({ error: `Você precisa de ${creditsCost} créditos para este vídeo. Seu saldo atual é insuficiente.` }, 402);
   }
+
+  const prompt = buildInfluencerVideoPrompt({
+    plan: campaign.plan as Record<string, unknown> | null,
+    brief: campaign.brief as Record<string, unknown> | null,
+    durationSeconds,
+    hasInfluencerReference: Boolean(influencerFaceImage),
+  });
+  const format = String((campaign.brief as Record<string, unknown> | null)?.['format'] ?? "vertical");
+
 
   const { data: generationId, error: startError } = await admin.rpc("start_video_generation", {
     p_user_id: userId,
@@ -228,13 +240,6 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
     created_at: new Date().toISOString(),
   };
 
-  const prompt = buildInfluencerVideoPrompt({
-    plan: campaign.plan as Record<string, unknown> | null,
-    brief: campaign.brief as Record<string, unknown> | null,
-    durationSeconds,
-    hasInfluencerReference: Boolean(influencerFaceImage),
-  });
-  const format = String((campaign.brief as Record<string, unknown> | null)?.['format'] ?? "vertical");
 
   let operation: string | null = null;
   let uncertainSubmission = false;
@@ -244,29 +249,11 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
       (cause instanceof GatewayError && [400,401,403,404,422,429].includes(Number(cause.httpStatus)));
   };
   try {
-    const hfConfig = await loadHiggsfieldConfig(admin);
+    // Only Veo supports the exact paid duration and reference contract.
     let primaryErr: unknown = null;
-
-    if (hfConfig) {
-      try {
-        operation = await startHiggsfieldJob(
-          hfConfig,
-          prompt,
-          durationSeconds,
-          format,
-          toHiggsfieldImage(productImage),
-          toHiggsfieldImage(influencerFaceImage),
-        );
-      } catch (err) {
-        console.warn("[influencer-video] Higgsfield primary failed, trying Veo failover:", err);
-        uncertainSubmission = !definiteRejection(err);
-        primaryErr = err;
-      }
-    }
-
     const backupCreds = await loadBackupAICredentials();
     const preferGoogleDirectVeo = Boolean(
-      backupCreds.googleGeminiKey && backupCreds.googleGeminiPriority === "primary",
+      !influencerFaceImage && backupCreds.googleGeminiKey && backupCreds.googleGeminiPriority === "primary",
     );
     const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
 
@@ -288,7 +275,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
 
     if (!operation && !uncertainSubmission) {
       try {
-        operation = await startVeoJob(prompt, durationSeconds, format, productImage);
+        operation = await startVeoJob(prompt, durationSeconds, format, productImage, influencerFaceImage);
       } catch (err) {
         console.warn("[influencer-video] Lovable Veo failed, trying backup video providers:", err);
         uncertainSubmission = !definiteRejection(err);
@@ -296,33 +283,9 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
       }
     }
 
-    // Failover #1: Higgsfield backup (even if default_model was veo-fallback)
-    if (!operation && !uncertainSubmission && !hfConfig) {
-      if (backupCreds.higgsfieldKey) {
-        try {
-          operation = await startHiggsfieldJob(
-            {
-              apiKey: backupCreds.higgsfieldKey,
-              apiSecret: backupCreds.higgsfieldSecret,
-              defaultModel: backupCreds.higgsfieldModel,
-              baseUrl: backupCreds.higgsfieldBaseUrl,
-            },
-            prompt,
-            durationSeconds,
-            format,
-            toHiggsfieldImage(productImage),
-            toHiggsfieldImage(influencerFaceImage),
-          );
-        } catch (err) {
-          uncertainSubmission = !definiteRejection(err);
-          console.warn("[influencer-video] Higgsfield backup failed:", err);
-        }
-      }
-    }
-
-    // Failover #2: Direct Google Gemini Veo API (when not already tried as primary)
-    if (!operation && !uncertainSubmission && !preferGoogleDirectVeo) {
-      uncertainSubmission=true;
+    // Direct Veo accepts only one reference; avoid retrying an uncertain submission.
+    if (!operation && !uncertainSubmission && !preferGoogleDirectVeo && !influencerFaceImage) {
+      uncertainSubmission = true;
       const directOp = await startDirectGoogleVeoJob({
         prompt,
         aspectRatio,

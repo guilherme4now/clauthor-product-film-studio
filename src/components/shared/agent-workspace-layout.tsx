@@ -12,7 +12,7 @@ import { AnimatedAgentGlyph, type AnimatedAgentKind } from '@/components/space/a
 import { AgentGlyph } from '@/components/landing/agent-glyph';
 import { agents as defaultAgents, workflowFlow } from '@/lib/orchestration-data';
 import { cn } from '@/lib/utils';
-import workspaceLiveImage from '@/assets/clauthor-agent-mascots.png.asset.json';
+const WORKSPACE_LIVE_IMAGE_URL = '/images/hero-clauthor-mascots.jpg';
 
 export type AgentSceneState = 'idle' | 'working' | 'done';
 
@@ -303,7 +303,7 @@ export function AgentWorkspaceLayout({
         {liveContent ?? (
           <>
             <div className="aw-live-visual">
-              <img src={workspaceLiveImage.url} alt="Clauthor e seus quatro agentes em vermelho, preto e branco" />
+              <img src={WORKSPACE_LIVE_IMAGE_URL} alt="Clauthor e seus quatro agentes em vermelho, preto e branco" />
               <div className="aw-live-shade" />
               <div className="aw-live-request">
                 <span>{state === 'idle' ? 'SEU PRÓXIMO DESAFIO' : 'EM PRODUÇÃO'}</span>

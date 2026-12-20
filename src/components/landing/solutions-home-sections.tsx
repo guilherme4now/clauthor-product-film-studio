@@ -359,7 +359,7 @@ export function OutcomeHero() {
   };
 
   return (
-    <section className="relative overflow-x-clip bg-[#FAF9F6] px-5 pb-16 pt-12 text-[#111111] sm:px-8 sm:pt-16 lg:pb-20">
+    <section className="relative overflow-x-clip bg-[#07070A] px-5 pb-16 pt-12 text-[#F5F5F7] sm:px-8 sm:pt-16 lg:pb-20">
       <div className="mx-auto max-w-4xl">
         {/* Clean Apple/Notion Headline — calm hierarchy, generous breathing room */}
         <motion.div
@@ -368,23 +368,23 @@ export function OutcomeHero() {
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           className="text-center"
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-[#52525B]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-zinc-300">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
             {copy.eyebrow}
           </span>
 
-          <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[2rem] font-semibold leading-[1.08] tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] lg:text-[3.25rem]">
+          <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[2rem] font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-[2.75rem] lg:text-[3.25rem]">
             {copy.title}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
-          <p className="mx-auto mt-4 max-w-[52ch] text-[15px] font-normal leading-[1.65] text-[#52525B] sm:text-[16.5px]">
+          <p className="mx-auto mt-4 max-w-[52ch] text-[15px] font-normal leading-[1.65] text-zinc-400 sm:text-[16.5px]">
             {copy.subtitlePre}
-            <strong className="font-medium text-[#111111]">{copy.subtitleStrong1}</strong>
+            <strong className="font-medium text-white">{copy.subtitleStrong1}</strong>
             {copy.subtitleMid}
-            <strong className="font-medium text-[#111111]">{copy.subtitleStrong2}</strong>
+            <strong className="font-medium text-white">{copy.subtitleStrong2}</strong>
             {copy.subtitleAnd}
-            <strong className="font-medium text-[#111111]">{copy.subtitleStrong3}</strong>
+            <strong className="font-medium text-white">{copy.subtitleStrong3}</strong>
             {copy.subtitleEnd}
           </p>
 
@@ -392,7 +392,7 @@ export function OutcomeHero() {
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
             <Link
               href={studioHref}
-              className="group inline-flex items-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-[13.5px] font-medium text-white transition-all duration-200 hover:-translate-y-px hover:bg-black"
+              className="group inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-[13.5px] font-medium text-[#07070A] transition-all duration-200 hover:-translate-y-px hover:bg-zinc-200"
             >
               <Play className="h-3.5 w-3.5 text-[#E5484D]" />
               {copy.secondaryCta}
@@ -400,7 +400,7 @@ export function OutcomeHero() {
             </Link>
             <Link
               href={ALBUM_LAUNCH_ONLY ? '#solucoes-hoje' : '/space'}
-              className="group inline-flex items-center gap-2 rounded-full border border-[#DFDDD6] bg-white px-6 py-3 text-[13.5px] font-medium text-[#111111] transition-all duration-200 hover:-translate-y-px hover:border-[#111111]/40"
+              className="group inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3 text-[13.5px] font-medium text-white transition-all duration-200 hover:-translate-y-px hover:border-white/35 hover:bg-white/[0.08]"
             >
               {copy.primaryCta}
             </Link>
@@ -413,7 +413,7 @@ export function OutcomeHero() {
             initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-            className="relative mx-auto overflow-hidden rounded-[24px] border border-black/10 bg-[#050507] px-4 pt-5 shadow-[0_24px_64px_-32px_rgba(17,17,17,0.28)] sm:px-9 sm:pt-8"
+            className="relative mx-auto overflow-hidden rounded-[24px] border border-white/12 bg-[#050507] px-4 pt-5 shadow-[0_24px_64px_-32px_rgba(0,0,0,0.85)] sm:px-9 sm:pt-8"
           >
             <img
               src="/images/clauthor-hero-squad.webp"
@@ -437,7 +437,7 @@ export function OutcomeHero() {
         >
           <form
             onSubmit={handlePromptSubmit}
-            className="flex flex-col gap-2 rounded-2xl border border-[#E7E5DF] bg-white p-2 shadow-[0_12px_36px_-18px_rgba(17,17,17,0.14)] sm:flex-row sm:items-center"
+            className="flex flex-col gap-2 rounded-2xl border border-white/12 bg-[#0E0E13] p-2 shadow-[0_12px_36px_-18px_rgba(0,0,0,0.75)] sm:flex-row sm:items-center"
           >
             <div className="flex flex-1 items-center gap-2.5 px-3 py-2">
               <Sparkles className="h-4 w-4 shrink-0 text-[#E5484D]" />
@@ -446,12 +446,12 @@ export function OutcomeHero() {
                 value={promptInput}
                 onChange={(e) => setPromptInput(e.target.value)}
                 placeholder={copy.placeholder}
-                className="w-full bg-transparent text-sm text-[#111111] placeholder:text-[#8E8E97] focus:outline-none"
+                className="w-full bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-black"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-5 py-2.5 text-xs font-semibold text-[#07070A] transition-colors hover:bg-zinc-200"
             >
               {copy.submit}
               <ArrowRight className="h-3.5 w-3.5" />
@@ -463,7 +463,7 @@ export function OutcomeHero() {
               <Link
                 key={preset.label}
                 href={ALBUM_LAUNCH_ONLY && preset.href !== studioHref ? '#solucoes-hoje' : preset.href}
-                className="rounded-full border border-[#E7E5DF] bg-white px-3.5 py-1.5 text-xs font-medium text-[#52525B] transition-colors hover:border-[#111111] hover:text-[#111111]"
+                className="rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/35 hover:text-white"
               >
                 {preset.label}{ALBUM_LAUNCH_ONLY && preset.href !== studioHref ? ` · ${soonLabel(locale)}` : ''}
               </Link>
@@ -479,9 +479,9 @@ export function OutcomeHero() {
             <Link
               key={`${card.title}-${i}`}
               href={ALBUM_LAUNCH_ONLY && card.href !== studioHref ? '#solucoes-hoje' : card.href}
-              className="group flex w-[280px] shrink-0 items-center gap-3.5 rounded-2xl border border-[#E7E5DF] bg-white p-2.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#111111] sm:w-[320px]"
+              className="group flex w-[280px] shrink-0 items-center gap-3.5 rounded-2xl border border-white/10 bg-[#0E0E13] p-2.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-white/30 sm:w-[320px]"
             >
-              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F3F1EC]">
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#16161D]">
                 <img
                   src={card.img}
                   alt={card.title}
@@ -493,7 +493,7 @@ export function OutcomeHero() {
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5484D]">
                   {card.tag}{ALBUM_LAUNCH_ONLY && card.href !== studioHref ? ` · ${soonLabel(locale)}` : ''}
                 </span>
-                <strong className="mt-0.5 block truncate text-xs font-semibold text-[#111111] sm:text-[13px]">
+                <strong className="mt-0.5 block truncate text-xs font-semibold text-white sm:text-[13px]">
                   {card.title}
                 </strong>
               </div>
@@ -505,7 +505,7 @@ export function OutcomeHero() {
           {[...copy.pills, ...copy.pills].map((pill, i) => (
             <span
               key={`${pill}-${i}`}
-              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#E7E5DF] bg-white px-4 py-2 text-xs font-medium text-[#52525B]"
+              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/10 bg-[#0E0E13] px-4 py-2 text-xs font-medium text-zinc-300"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
               {pill}
@@ -635,20 +635,20 @@ export function WhatToSolveSection() {
   return (
     <section
       id="solucoes-hoje"
-      className="scroll-mt-20 border-t border-[#E7E5DF] bg-white px-5 py-24 text-[#111111] sm:px-8 lg:py-32"
+      className="scroll-mt-20 border-t border-white/[0.08] bg-[#0A0A0E] px-5 py-24 text-[#F5F5F7] sm:px-8 lg:py-32"
     >
       <div className="mx-auto max-w-6xl">
         {/* Interactive Tabbed Product Stage */}
         <ClayReveal className="text-center">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
             {sectionCopy.eyebrow}
           </span>
-          <h2 className="mx-auto mt-3 max-w-2xl font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-[2.35rem] sm:leading-[1.1]">
+          <h2 className="mx-auto mt-3 max-w-2xl font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-white sm:text-[2.35rem] sm:leading-[1.1]">
             {sectionCopy.heading}
           </h2>
 
           {/* Pill Tab Switcher */}
-          <div className="mt-8 inline-flex flex-wrap justify-center gap-2 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-1.5">
+          <div className="mt-8 inline-flex flex-wrap justify-center gap-2 rounded-2xl border border-white/10 bg-[#07070A] p-1.5">
             {tabs.map((tab) => {
               const active = tab.id === activeTabId;
               return (
@@ -657,14 +657,14 @@ export function WhatToSolveSection() {
                   type="button"
                   onClick={() => setActiveTabId(tab.id)}
                   className={`relative rounded-xl px-4 py-2 text-xs font-semibold transition-colors sm:text-[13px] ${
-                    active ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
+                    active ? 'text-[#07070A]' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="clay-product-tab-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-xl bg-[#111111]"
+                      className="absolute inset-0 rounded-xl bg-white"
                     />
                   )}
                   <span className="relative z-10">{tab.label}{ALBUM_LAUNCH_ONLY && tab.kind !== 'studio' ? ` · ${soonLabel(locale)}` : ''}</span>
@@ -675,7 +675,7 @@ export function WhatToSolveSection() {
         </ClayReveal>
 
         {/* Active Tab Stage Card */}
-        <ClayReveal delay={0.1} className="mt-8 overflow-hidden rounded-[28px] border border-[#E7E5DF] bg-[#FAF9F6] p-6 sm:p-10">
+        <ClayReveal delay={0.1} className="mt-8 overflow-hidden rounded-[28px] border border-white/10 bg-[#0E0E13] p-6 sm:p-10">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab.id}
@@ -689,13 +689,13 @@ export function WhatToSolveSection() {
                 <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#E5484D]">
                   {activeTab.eyebrow}
                 </span>
-                <h3 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-tight tracking-[-0.03em] text-[#111111] sm:text-3xl">
+                <h3 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold leading-tight tracking-[-0.03em] text-white sm:text-3xl">
                   {activeTab.title}
                 </h3>
-                <p className="mt-3 text-sm leading-relaxed text-[#52525B]">
+                <p className="mt-3 text-sm leading-relaxed text-zinc-400">
                   {activeTab.desc}
                 </p>
-                <ul className="mt-5 space-y-2 text-xs font-medium text-[#27272A]">
+                <ul className="mt-5 space-y-2 text-xs font-medium text-zinc-200">
                   {activeTab.metrics.map((m) => (
                     <li key={m} className="flex items-center gap-2">
                       <Check className="h-3.5 w-3.5 text-[#10B981]" />
@@ -705,7 +705,7 @@ export function WhatToSolveSection() {
                 </ul>
                 {ALBUM_LAUNCH_ONLY && activeTab.kind !== 'studio' ? <span className="mt-7 inline-flex rounded-full border border-[#D6D3CB] bg-white px-6 py-3 text-xs font-semibold text-[#71717A]">{soonLabel(locale)}</span> : <Link
                   href={activeTab.href}
-                  className="mt-7 inline-flex items-center gap-2 rounded-full bg-[#111111] px-6 py-3 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 hover:bg-black"
+                  className="mt-7 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-semibold text-[#07070A] transition-transform hover:-translate-y-0.5 hover:bg-zinc-200"
                 >
                   {activeTab.cta}
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -714,13 +714,13 @@ export function WhatToSolveSection() {
 
               <div className="lg:col-span-7">
                 {activeTab.kind === 'studio' && (
-                  <div className="grid grid-cols-3 gap-3 rounded-2xl border border-[#E7E5DF] bg-white p-3 shadow-sm">
+                  <div className="grid grid-cols-3 gap-3 rounded-2xl border border-white/10 bg-[#07070A] p-3 shadow-sm">
                     {[
                       '/brand-references/bottle-thermal-3d.jpg',
                       '/brand-references/mug-3d.jpg',
                       '/brand-references/packaging-box-3d.jpg',
                     ].map((src) => (
-                      <div key={src} className="aspect-[4/5] overflow-hidden rounded-xl bg-[#F3F1EC]">
+                      <div key={src} className="aspect-[4/5] overflow-hidden rounded-xl bg-[#16161D]">
                         <img
                           src={src}
                           alt="Referência visual do acervo CLauthor"
@@ -733,47 +733,47 @@ export function WhatToSolveSection() {
                 )}
 
                 {activeTab.kind === 'proposal' && (
-                  <div className="rounded-2xl border border-[#E7E5DF] bg-white p-6 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E5DF] pb-4">
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-[#71717A]">
+                  <div className="rounded-2xl border border-white/10 bg-[#07070A] p-6 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                         Proposta Comercial · White-label
                       </span>
-                      <span className="rounded-full bg-emerald-50 px-3 py-1 font-mono text-[10.5px] font-semibold text-emerald-700">
+                      <span className="rounded-full bg-emerald-500/15 px-3 py-1 font-mono text-[10.5px] font-semibold text-emerald-300">
                         Assinado · SHA-256 + Pix Direto
                       </span>
                     </div>
                     <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
                       <div>
-                        <strong className="block font-[family-name:var(--font-sora)] text-xl font-semibold text-[#111111]">
+                        <strong className="block font-[family-name:var(--font-sora)] text-xl font-semibold text-white">
                           Campanha de Lançamento 30 Dias
                         </strong>
-                        <span className="mt-1 block text-xs text-[#52525B]">
+                        <span className="mt-1 block text-xs text-zinc-400">
                           7 templates · Assinatura cursiva + rubrica · WhatsApp &amp; E-mail
                         </span>
                       </div>
-                      <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold text-[#111111]">
+                      <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold text-white">
                         R$ 4.800
                       </strong>
                     </div>
-                    <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl bg-[#FAF9F6] p-3 text-center text-[11px]">
+                    <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl bg-white/[0.04] p-3 text-center text-[11px]">
                       <div>
-                        <span className="block text-[#71717A]">Prazo</span>
-                        <strong className="text-[#111111]">15 dias</strong>
+                        <span className="block text-zinc-400">Prazo</span>
+                        <strong className="text-white">15 dias</strong>
                       </div>
                       <div>
-                        <span className="block text-[#71717A]">Taxa Pix</span>
-                        <strong className="text-emerald-700">0% direto</strong>
+                        <span className="block text-zinc-400">Taxa Pix</span>
+                        <strong className="text-emerald-400">0% direto</strong>
                       </div>
                       <div>
-                        <span className="block text-[#71717A]">Validade</span>
-                        <strong className="text-[#111111]">7 dias</strong>
+                        <span className="block text-zinc-400">Validade</span>
+                        <strong className="text-white">7 dias</strong>
                       </div>
                     </div>
                   </div>
                 )}
 
                 {activeTab.kind === 'calendar' && (
-                  <div className="space-y-2.5 rounded-2xl border border-[#E7E5DF] bg-white p-5 shadow-sm">
+                  <div className="space-y-2.5 rounded-2xl border border-white/10 bg-[#07070A] p-5 shadow-sm">
                     {[
                       { day: 'Dia 01 · Reels', text: 'Gancho de 3s + roteiro validado + CTA WhatsApp', status: 'Aprovado' },
                       { day: 'Dia 03 · Carrossel', text: '5 provas claras para acelerar a decisão de compra', status: 'Aprovado' },
@@ -781,13 +781,13 @@ export function WhatToSolveSection() {
                     ].map((row) => (
                       <div
                         key={row.day}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E5DF] bg-[#FAF9F6] px-4 py-3 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs"
                       >
                         <div>
                           <span className="font-mono text-[10.5px] font-semibold text-[#E5484D]">{row.day}</span>
-                          <p className="mt-0.5 font-medium text-[#111111]">{row.text}</p>
+                          <p className="mt-0.5 font-medium text-white">{row.text}</p>
                         </div>
-                        <span className="rounded-full bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#52525B] border border-[#E7E5DF]">
+                        <span className="rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 font-mono text-[10px] font-semibold text-zinc-300">
                           {row.status}
                         </span>
                       </div>
@@ -796,24 +796,24 @@ export function WhatToSolveSection() {
                 )}
 
                 {activeTab.kind === 'workspace' && (
-                  <div className="space-y-3 rounded-2xl border border-[#E7E5DF] bg-white p-6 shadow-sm">
-                    <div className="flex items-center justify-between border-b border-[#E7E5DF] pb-3 text-xs">
-                      <span className="font-mono text-[11px] uppercase text-[#71717A]">Workspace CLauthor</span>
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <div className="space-y-3 rounded-2xl border border-white/10 bg-[#07070A] p-6 shadow-sm">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-3 text-xs">
+                      <span className="font-mono text-[11px] uppercase text-zinc-400">Workspace CLauthor</span>
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
                         <span className="h-2 w-2 rounded-full bg-emerald-500" /> Online
                       </span>
                     </div>
-                    <p className="text-sm font-medium text-[#111111]">
+                    <p className="text-sm font-medium text-white">
                       “Crie a proposta, gere as 15 fotos do produto e prepare o calendário de 30 dias — pause antes de enviar para o cliente.”
                     </p>
                     <div className="grid grid-cols-2 gap-2.5 pt-2 text-xs">
-                      <div className="rounded-xl bg-[#FAF9F6] p-3">
-                        <strong className="block text-[#111111]">Aprovação humana</strong>
-                        <span className="text-[#71717A]">Nenhuma ação externa sem seu clique</span>
+                      <div className="rounded-xl bg-white/[0.04] p-3">
+                        <strong className="block text-white">Aprovação humana</strong>
+                        <span className="text-zinc-400">Nenhuma ação externa sem seu clique</span>
                       </div>
-                      <div className="rounded-xl bg-[#FAF9F6] p-3">
-                        <strong className="block text-[#111111]">Memória da empresa</strong>
-                        <span className="text-[#71717A]">Tom de voz e ofertas sempre aplicados</span>
+                      <div className="rounded-xl bg-white/[0.04] p-3">
+                        <strong className="block text-white">Memória da empresa</strong>
+                        <span className="text-zinc-400">Tom de voz e ofertas sempre aplicados</span>
                       </div>
                     </div>
                   </div>
@@ -826,16 +826,16 @@ export function WhatToSolveSection() {
         {/* Clean Solutions Directory Index */}
         <ClayReveal className="mt-24 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-xl">
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
               Soluções prontas
             </span>
-            <h2 className="mt-2 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-4xl">
+            <h2 className="mt-2 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-white sm:text-4xl">
               O que você quer resolver hoje?
             </h2>
           </div>
           <Link
             href="/solucoes"
-            className="group inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] transition-colors hover:text-[#111111]"
+            className="group inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 transition-colors hover:text-white"
           >
             Explorar todas as soluções
             <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -847,26 +847,26 @@ export function WhatToSolveSection() {
             <ClayReveal key={sol.id} delay={(idx % 2) * 0.08} y={20}>
               <Link
                 href={`/solucoes?solucao=${sol.id}`}
-                className="group flex h-full flex-col justify-between border-t border-[#E7E5DF] py-6 transition-colors hover:border-[#111111]"
+                className="group flex h-full flex-col justify-between border-t border-white/10 py-6 transition-colors hover:border-white/35"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-4 font-mono text-[11px] text-[#71717A]">
+                  <div className="flex items-center justify-between gap-4 font-mono text-[11px] text-zinc-500">
                     <span className="transition-colors group-hover:text-[#E5484D]">
                       {String(idx + 1).padStart(2, '0')}
                     </span>
                     <span>{ALBUM_LAUNCH_ONLY ? soonLabel(locale) : sol.estimatedTime}</span>
                   </div>
                   <div className="mt-2.5 flex items-center justify-between gap-4">
-                    <h3 className="font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-[#111111] sm:text-xl">
+                    <h3 className="font-[family-name:var(--font-sora)] text-lg font-semibold tracking-[-0.02em] text-white sm:text-xl">
                       {sol.name}
                     </h3>
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E7E5DF] text-[#52525B] transition-all group-hover:border-[#111111] group-hover:bg-[#111111] group-hover:text-white">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 text-zinc-300 transition-all group-hover:border-white group-hover:bg-white group-hover:text-[#07070A]">
                       <ArrowRight className="h-3.5 w-3.5" />
                     </span>
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-[#52525B]">{sol.expectedOutcome}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-400">{sol.expectedOutcome}</p>
                 </div>
-                <div className="mt-4 text-[11.5px] text-[#71717A]">
+                <div className="mt-4 text-[11.5px] text-zinc-500">
                   {sol.deliverables.slice(0, 3).join(' · ')}
                 </div>
               </Link>
@@ -935,14 +935,14 @@ export function RealExecutionDemoSection() {
     <section
       ref={sectionRef}
       id="execucao-real"
-      className="scroll-mt-20 border-t border-[#E7E5DF] bg-[#FAF9F6] px-5 py-24 text-[#111111] sm:px-8 lg:py-32"
+      className="scroll-mt-20 border-t border-white/[0.08] bg-[#07070A] px-5 py-24 text-[#F5F5F7] sm:px-8 lg:py-32"
     >
       <div className="mx-auto max-w-6xl">
         <ClayReveal className="max-w-2xl">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
             {demoCopy.eyebrow}{ALBUM_LAUNCH_ONLY ? ` · ${soonLabel(locale)}` : ''}
           </span>
-          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-[2.35rem] sm:leading-[1.1]">
+          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-white sm:text-[2.35rem] sm:leading-[1.1]">
             {demoCopy.heading}
           </h2>
         </ClayReveal>
@@ -964,8 +964,8 @@ export function RealExecutionDemoSection() {
                     }}
                     className={`relative flex w-full items-center justify-between gap-4 border-l-2 py-4 pl-5 pr-2 text-left transition-all duration-200 ${
                       active
-                        ? 'border-[#E5484D] bg-white/80 text-[#111111] font-semibold'
-                        : 'border-[#E7E5DF] text-[#71717A] hover:text-[#111111]'
+                        ? 'border-[#E5484D] bg-white/[0.05] text-white font-semibold'
+                        : 'border-white/10 text-zinc-500 hover:text-zinc-200'
                     }`}
                   >
                     <span className="flex items-center gap-3 text-[14px]">
@@ -980,10 +980,10 @@ export function RealExecutionDemoSection() {
           </ClayReveal>
 
           <div className="lg:sticky lg:top-24 lg:col-span-7">
-            <div className="overflow-hidden rounded-[24px] border border-[#E7E5DF] bg-white shadow-[0_24px_60px_-28px_rgba(17,17,17,0.14)]">
-              <div className="flex items-center justify-between border-b border-[#E7E5DF] px-6 py-4">
-                <span className="font-mono text-[11.5px] text-[#71717A]">{activeStage.docName}</span>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#111111]">
+            <div className="overflow-hidden rounded-[24px] border border-white/10 bg-[#0E0E13] shadow-[0_24px_60px_-28px_rgba(0,0,0,0.85)]">
+              <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+                <span className="font-mono text-[11.5px] text-zinc-400">{activeStage.docName}</span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
                   {activeStage.tag}
                 </span>
@@ -998,15 +998,15 @@ export function RealExecutionDemoSection() {
                     exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
                     transition={{ duration: 0.28, ease: EASE_CLAY }}
                   >
-                    <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold leading-snug tracking-[-0.02em] text-[#111111] sm:text-2xl">
+                    <h3 className="font-[family-name:var(--font-sora)] text-xl font-semibold leading-snug tracking-[-0.02em] text-white sm:text-2xl">
                       {activeStage.title}
                     </h3>
 
-                    <dl className="mt-6 divide-y divide-[#E7E5DF] border-y border-[#E7E5DF]">
+                    <dl className="mt-6 divide-y divide-white/10 border-y border-white/10">
                       {activeStage.lines.map((row) => (
                         <div key={row.k} className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-12 sm:gap-4">
-                          <dt className="font-mono text-[11.5px] text-[#71717A] sm:col-span-3">{row.k}</dt>
-                          <dd className="flex items-start gap-2 text-[14px] text-[#27272A] sm:col-span-9">
+                          <dt className="font-mono text-[11.5px] text-zinc-400 sm:col-span-3">{row.k}</dt>
+                          <dd className="flex items-start gap-2 text-[14px] text-zinc-200 sm:col-span-9">
                             <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E5484D]" />
                             <span>{row.v}</span>
                           </dd>
@@ -1017,13 +1017,13 @@ export function RealExecutionDemoSection() {
                 </AnimatePresence>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E7E5DF] bg-[#FAF9F6] px-6 py-4 sm:px-8">
-                <span className="text-xs text-[#71717A]">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 bg-[#0A0A0E] px-6 py-4 sm:px-8">
+                <span className="text-xs text-zinc-400">
                   {ALBUM_LAUNCH_ONLY ? (locale === 'en' ? 'Feature preview only' : locale === 'es' ? 'Solo demostración' : 'Demonstração dos próximos recursos') : demoCopy.footerNote}
                 </span>
                 {ALBUM_LAUNCH_ONLY ? <span className="text-xs font-semibold text-[#71717A]">{soonLabel(locale)}</span> : <Link
                   href="/execucoes/demo-conteudo-30-dias"
-                  className="group inline-flex items-center gap-2 text-xs font-semibold text-[#111111] hover:text-[#E5484D]"
+                  className="group inline-flex items-center gap-2 text-xs font-semibold text-white hover:text-[#E5484D]"
                 >
                   {demoCopy.footerCta}
                   <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -1073,25 +1073,25 @@ export function GovernanceTrustSection() {
           };
 
   return (
-    <section className="border-t border-[#E7E5DF] bg-white px-5 py-24 text-[#111111] sm:px-8 lg:py-32">
+    <section className="border-t border-white/[0.08] bg-[#0A0A0E] px-5 py-24 text-[#F5F5F7] sm:px-8 lg:py-32">
       <div className="mx-auto max-w-6xl">
         <ClayReveal className="max-w-2xl">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#71717A]">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
             {govCopy.eyebrow}
           </span>
-          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-[2.35rem] sm:leading-[1.1]">
+          <h2 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-white sm:text-[2.35rem] sm:leading-[1.1]">
             {govCopy.heading}
           </h2>
         </ClayReveal>
 
         <div className="mt-12 grid grid-cols-1 gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
           {govCopy.specs.map((item, idx) => (
-            <ClayReveal key={item.num} delay={(idx % 3) * 0.08} y={20} className="border-t border-[#E7E5DF] pt-6">
+            <ClayReveal key={item.num} delay={(idx % 3) * 0.08} y={20} className="border-t border-white/10 pt-6">
               <span className="font-mono text-[11px] font-semibold text-[#E5484D]">{item.num}</span>
-              <h3 className="mt-3 font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.015em] text-[#111111]">
+              <h3 className="mt-3 font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.015em] text-white">
                 {item.title}
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#52525B]">{item.desc}</p>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-400">{item.desc}</p>
             </ClayReveal>
           ))}
         </div>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowRight, ArrowUp, BookOpen, Clock, Clapperboard, FileSignature, Images, LayoutGrid, Loader2, Menu, MessageSquare, Plus, Sparkles, UserRound, X } from 'lucide-react';
 import { useRouter } from '@/lib/next-compat/navigation';
+import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import { LanguageSwitcher } from '@/components/landing/language-switcher';
 import { useI18n } from '@/lib/i18n/provider';
 import { localizedPath } from '@/lib/i18n/config';
@@ -244,6 +245,7 @@ export function PublicAlbumChat() {
             <button aria-label={copy.send} disabled={!input.trim()} type="submit" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--pw-text)] text-[var(--pw-bg)] disabled:opacity-35"><ArrowUp size={20} /></button>
           </form>
           <p className="mt-2 text-center text-xs text-[var(--pw-muted)]">{copy.note}</p>
+          <div className="mt-2 flex justify-center text-xs text-[var(--pw-muted)]"><InstallClauthor /></div>
           <nav className="mt-2 hidden sm:flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-[var(--pw-muted)]">
             <a className="underline" href={home + '?pagina=institucional'}>{copy.about}</a>
             <a href={localizedPath(locale, '/termos-uso')}>{copy.terms}</a>

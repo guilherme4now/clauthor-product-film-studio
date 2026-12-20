@@ -1042,7 +1042,7 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 }
 /* The shell's md:hidden hamburger/overlay use Tailwind's 768px md boundary. */
 @media (max-width:767px) {
-  .app-sidebar, .app-sidebar.collapsed { width:240px; transform:translateX(-100%); }
+  .app-sidebar, .app-sidebar.collapsed { width:240px; z-index:95; transform:translateX(-100%); }
   .app-sidebar.mobile-open { transform:translateX(0); }
   .app-main, .app-sidebar.collapsed ~ .app-main { margin-left:0; }
   .app-sidebar.collapsed .app-sidebar-logo-full { display:block; }
@@ -3476,12 +3476,12 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 @media (prefers-reduced-motion: reduce) { .guide-led::before { animation: none; background: rgba(229,72,77,0.7); } }
 
 /* Mobile chat: everything fits one screen above the bottom dock — no page scroll to reach the composer. */
-@media (max-width:720px) {
-  .app-main:has(.ms-home-workspace):has(.cl-mobile-app-dock) { padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; }
+@media (max-width:768px) {
+  .app-main:has(.ms-home-workspace):has(.cl-mobile-app-dock) { padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; }
   .ms-home-workspace.is-live-popover { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:0; padding:4px; }
   .ms-home-workspace.is-live-popover > .aw-main { grid-column:1; grid-row:1; }
-  .ms-home-workspace.is-live-popover .aw-live-pillbar { flex-wrap:nowrap; overflow-x:auto; gap:6px; padding:4px 2px; scrollbar-width:none; }
+  .ms-home-workspace.is-live-popover .aw-live-pillbar { flex-wrap:wrap; overflow:visible; gap:6px; padding:6px 8px; }
   .ms-home-workspace.is-live-popover .aw-live-pillbar > * { flex-shrink:0; }
-  .ms-home-workspace .ms-chat-home.has-conversation .ms-chat-hero-input { min-height:44px; }
+  .ms-home-workspace .ms-chat-home.has-conversation .ms-chat-hero-input { min-height:40px; }
   .ms-home-workspace .ms-chat-hero-box { padding:10px 12px; }
 }
