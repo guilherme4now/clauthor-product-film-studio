@@ -1,0 +1,7 @@
+# Album credit repair — staging only
+- Profile initialization now happens from the authenticated balance read when a profile is genuinely missing. Existing profiles are never overwritten, and schema/permission errors never become a fake zero balance.
+- SQL proposal adds reservation-scoped temporary preview allowance. Release removes only the allowance introduced by that reservation, including when an unrelated purchase arrives concurrently. Existing balances and older reservation rows are not classified or rewritten.
+- SQL tests cover a failed free preview, retry, concurrent payment, confirmed first/second purchase, exact 15-photo paid entitlement for new zero-credit fixtures, pending receipt, duplicate callback, and release after generation failure.
+- **Not a migration applied to the live database.** Run through Lovable against isolated staging before applying the schema or publishing. Verify the real signup trigger/defaults and existing promotional balances: historical or pre-granted tokens cannot be classified as paid or free from the aggregate token count alone.
+- Local: 39 unit tests passed in seven files. SQL integration tests not executed: the isolated embedded-postgres dependency is unavailable. Full application build, live gateway generation, Mercado Pago test Pix/card/webhooks, download/share and physical mobile validation remain pending.
+- No historical payments replayed, no production balances changed, no checkout/charge created. Do not circumvent the reservation RPC or publish until database validation is complete.

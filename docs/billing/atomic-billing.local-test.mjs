@@ -138,6 +138,57 @@ try {
   });
   const reserve=(c,u,id,amount)=>c.query("select billing_reserve_ai($1,$2,'scene_swap',$3) as result",[u,id,amount]).then(r=>r.rows[0].result.status);
   const finish=(c,u,id,act,n)=>c.query('select billing_finish_ai($1,$2,$3,$4) as result',[u,id,act,n]).then(r=>r.rows[0].result.status);
+  await test('new album customer: failed preview, simultaneous payment, 15 photos, block 16th, second purchase',async()=>{
+    const u=randomUUID();
+    await q("insert into company_profiles(id,tokens_limit,tokens_used,tokens_reserved,subscription_status) values($1,0,0,0,'trial')",[u]);
+    const preview=randomUUID();
+    assert.equal(await reserve(db,u,preview,50000),'reserved');
+    await makeReceipt(2100,u,'approved');
+    assert.equal((await delta(db,u,'mercadopago_pix_album_paid','mp:2100',750000)).verified,true);
+    // Refunding the failed free preview during a paid grant cannot create a 16th paid photo.
+    assert.equal(await finish(db,u,preview,'release',0),'released');
+    assert.equal(await finish(db,u,preview,'release',0),'released');
+    assert.equal(Number((await profile(u)).tokens_limit),750000);
+    for(let i=0;i<15;i++){
+      const id=randomUUID();
+      assert.equal(await reserve(db,u,id,50000),'reserved');
+      assert.equal(await finish(db,u,id,'settle',50000),'settled');
+    }
+    assert.equal(await reserve(db,u,randomUUID(),50000),'insufficient');
+    await makeReceipt(2101,u,'pending');
+    await assert.rejects(delta(db,u,'mercadopago_pix_album_paid','mp:2101',750000),/billing_receipt_not_confirmed/);
+    await makeReceipt(2101,u,'approved');
+    assert.equal((await delta(db,u,'mercadopago_pix_album_paid','mp:2101',750000)).verified,true);
+    assert.equal((await delta(db,u,'mercadopago_pix_album_paid','mp:2101',750000)).duplicate,true);
+    const p=await profile(u);
+    assert.equal(Number(p.tokens_limit)-Number(p.tokens_used)-Number(p.tokens_reserved),750000);
+    const failure=randomUUID();
+    assert.equal(await reserve(db,u,failure,50000),'reserved');
+    assert.equal(await finish(db,u,failure,'release',0),'released');
+    const after=await profile(u);
+    assert.equal(Number(after.tokens_limit)-Number(after.tokens_used)-Number(after.tokens_reserved),750000);
+  });
+  await test('new account can retry a failed free preview but cannot generate two successful ones',async()=>{
+    const u=randomUUID();
+    await q("insert into company_profiles(id,tokens_limit,tokens_used,tokens_reserved,subscription_status) values($1,0,0,0,'trial')",[u]);
+    const failed=randomUUID();
+    assert.equal(await reserve(db,u,failed,50000),'reserved');
+    assert.equal(await reserve(db,u,randomUUID(),50000),'busy');
+    assert.equal(await finish(db,u,failed,'release',0),'released');
+    assert.equal(Number((await profile(u)).tokens_limit),0);
+    const preview=randomUUID();
+    assert.equal(await reserve(db,u,preview,50000),'reserved');
+    assert.equal(await finish(db,u,preview,'settle',50000),'settled');
+    assert.equal(await reserve(db,u,randomUUID(),50000),'insufficient');
+    await makeReceipt(2102,u,'approved');
+    assert.equal((await delta(db,u,'mercadopago_pix_album_paid','mp:2102',750000)).verified,true);
+    for(let i=0;i<15;i++){
+      const id=randomUUID();
+      assert.equal(await reserve(db,u,id,50000),'reserved');
+      assert.equal(await finish(db,u,id,'settle',50000),'settled');
+    }
+    assert.equal(await reserve(db,u,randomUUID(),50000),'insufficient');
+  });
   await test('concurrent AI reservations cannot overspend; release is idempotent',async()=>{
     await q("update company_profiles set tokens_limit=50000,tokens_used=0,tokens_reserved=0,subscription_status='active' where id=$1",[b]);
     const ids=[randomUUID(),randomUUID()];
@@ -195,3 +246,4 @@ try {
   await pg.stop().catch(()=>{});
   await rm(dir,{recursive:true,force:true});
 }
+

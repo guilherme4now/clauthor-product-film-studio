@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
+import { ensureCompanyProfileRow } from './ensure-profile.server';
 
 const ensureProfileInputSchema = z
   .object({
@@ -38,45 +39,6 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
     const selectCols =
       'full_name, company_name, company_segment, company_size, role, plan, tokens_used, tokens_limit, credits';
 
-    const { data: existing, error: readError } = await admin
-      .from('company_profiles')
-      .select(selectCols)
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (existing) return existing as EnsuredCompanyProfile;
-    if (readError) throw new Error('Não foi possível localizar seu cadastro.');
-
-    const fallbackName =
-      data?.fullName?.trim() ||
-      (typeof context.claims?.email === 'string'
-        ? context.claims.email.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || ''
-        : '');
-
-    const { data: created, error } = await admin
-      .from('company_profiles')
-      .upsert(
-        {
-          id: userId,
-          full_name: fallbackName,
-          company_name: fallbackName || 'Meu Espaço Clauthor',
-          company_segment: 'Outro',
-          company_size: 'Só eu',
-          onboarding_completed: true,
-          tokens_limit: 0,
-        },
-        { onConflict: 'id', ignoreDuplicates: true },
-      )
-      .select(selectCols)
-      .maybeSingle();
-
-    if (!error && created) {
-      return created as EnsuredCompanyProfile;
-    }
-
-    if (error) throw new Error('Não foi possível criar seu cadastro.');
-    // A concurrent signup may have created the profile. Never overwrite it.
-    const concurrent = await admin.from('company_profiles').select(selectCols).eq('id', userId).maybeSingle();
-    if (concurrent.error || !concurrent.data) throw new Error('Não foi possível sincronizar seu cadastro.');
-    return concurrent.data as EnsuredCompanyProfile;
+    const email = typeof context.claims?.email === 'string' ? context.claims.email : null;
+    return await ensureCompanyProfileRow(admin, userId, email, selectCols, data?.fullName) as unknown as EnsuredCompanyProfile;
   });
