@@ -15,6 +15,7 @@ import {
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
+import { requestPublicStudioCatalog } from '@/lib/studio/public-catalog-request';
 import {
   clearSharedAlbumSelection,
   loadSharedAlbumSelection,
@@ -102,9 +103,14 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
   const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
     () => loadSharedAlbumSelection().selectedScenes,
   );
-  const pickedScenes = storedPicks.filter(pick => albums.some(album => album.id === pick.albumId && album.scenes.some(scene => scene.id === pick.id)));
+  const pickedScenes = storedPicks.flatMap(pick => {
+    const scene = albums.find(album => album.id === pick.albumId)?.scenes.find(item => item.id === pick.id);
+    return scene ? [{ ...pick, src: scene.src.startsWith('storage:') ? pick.src : scene.src }] : [];
+  });
   const pickedIds = pickedScenes.map(scene => scene.id);
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
+  const [directGalleryEntry, setDirectGalleryEntry] = useState(false);
+  useEffect(() => { setDirectGalleryEntry(window.location.hash === '#galeria'); }, []);
   const [guidedSubjectFilter, setGuidedSubjectFilter] = useState<string | null>(null);
   const [guidedAlbumLabel, setGuidedAlbumLabel] = useState<string | null>(null);
   const [autoSelectNotice, setAutoSelectNotice] = useState<string | null>(null);
@@ -207,7 +213,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
   useEffect(() => {
     let active = true;
     setCatalogStatus('loading');
-    void fetchPublished({ data: { surface: 'estudio', albumSlug } })
+    void requestPublicStudioCatalog(albumSlug, () => fetchPublished({ data: { surface: 'estudio', albumSlug } }))
       .then((res) => {
         if (active && res.ok) {
           setAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
@@ -417,6 +423,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                   <img
                     src={scene.src}
                     alt={scene.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover object-top"
                   />
                   <span className="absolute bottom-0.5 left-0.5 rounded bg-black/75 px-1 text-[9px] font-bold text-white">
@@ -518,7 +526,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
         {displayedItems.length > 0 ? (
           <>
             <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {displayedItems.map((item) => {
+              {displayedItems.map((item, index) => {
                 const pickIndex = pickedIds.indexOf(item.id);
                 const isPicked = pickIndex !== -1;
                 return (
@@ -546,7 +554,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                         alt={item.alt}
                         width={480}
                         height={600}
-                        loading="lazy"
+                        loading={directGalleryEntry && index < 2 ? "eager" : "lazy"}
+                        fetchPriority={directGalleryEntry && index < 2 ? "high" : "auto"}
                         decoding="async"
                         className="h-full w-full bg-zinc-900 object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                       />
@@ -624,9 +633,18 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
               </div>
             )}
           </>
+        ) : catalogStatus === 'loading' ? (
+          <div className="mt-8" aria-busy="true">
+            <p role="status" className="mb-4 text-sm font-medium text-[#52525B]">Carregando as imagens do álbum…</p>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="motion-safe:animate-pulse aspect-[4/5] rounded-[24px] border border-[#E7E5DF] bg-[#F0EDE7]" />
+              ))}
+            </div>
+          </div>
         ) : (
           <div className="mt-10 rounded-2xl border border-dashed border-[#D6D3CB] bg-[#FAF9F6] p-10 text-center">
-            <p role="status" className="text-sm font-medium text-[#111111]">{catalogStatus === 'loading' ? 'Carregando as imagens do álbum…' : catalogStatus === 'error' ? 'Não foi possível carregar as imagens agora.' : 'Ainda não temos referências neste álbum.'}</p>
+            <p role="status" className="text-sm font-medium text-[#111111]">{catalogStatus === 'error' ? 'Não foi possível carregar as imagens agora.' : 'Ainda não temos referências neste álbum.'}</p>
             {catalogStatus === 'error' && <button type="button" onClick={() => setCatalogRetry(n => n + 1)} className="mt-3 rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Tentar novamente</button>}
             {(albumSlug || scope === 'general') && <a href="/estudio?colecao=todos#galeria" className="mt-4 inline-block rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Ver todos os álbuns publicados</a>}
           </div>
@@ -648,6 +666,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                         key={s.id}
                         src={s.src}
                         alt={s.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-9 w-9 rounded-lg border-2 border-[#0A0A0E] object-cover"
                       />
                     ))}
