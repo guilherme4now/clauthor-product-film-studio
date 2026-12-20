@@ -105,7 +105,7 @@ import {
 import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
 import { Button } from '@/components/ui/button';
 import { PanelAlbumTour } from '@/components/studio/panel-album-tour';
-import { albumPrimaryAction, decidePostPaymentStudioAction, decideAlbumCreditPreflight } from '@/lib/studio/album-primary-action';
+import { albumPrimaryAction, decidePostPaymentStudioAction, decideAlbumCreditPreflight, isFreeAlbumPreviewBatch } from '@/lib/studio/album-primary-action';
 import {
   createAlbumSessionId,
   formatAlbumProductName,
@@ -2024,6 +2024,8 @@ export function SeasonalStudioPanel({
       }
       return;
     }
+    const previewOnly = isFreeAlbumPreviewBatch(fresh, generatedResultsRef.current.some((art) => art.watermarked));
+    if (previewOnly) finalQueue.splice(1);
     const batchSessionId =
       viewingSavedAlbumId || generatedResults.some((art) => !art.watermarked)
         ? createAlbumSessionId()
@@ -2104,8 +2106,8 @@ export function SeasonalStudioPanel({
 
       if (firstResult.fatalGatewayError) {
         abortPackRef.current = true;
-      } else if (firstResult.artwork?.watermarked) {
-        stoppedAtFreePreview = true;
+      } else if (previewOnly || firstResult.artwork?.watermarked) {
+        stoppedAtFreePreview = Boolean(firstResult.artwork);
       } else if (finalQueue.length > 1 && !abortPackRef.current) {
         // Persist the 1st paid photo right away so progress is never lost if the user reloads mid-batch
         if (firstResult.artwork) {

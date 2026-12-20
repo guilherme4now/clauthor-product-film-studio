@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { getStudioFormatSpec } from '@/lib/studio/format-export';
+import { canExportCleanAlbumImage } from '@/lib/studio/album-primary-action';
 import { storageProvider } from '@/lib/ai/providers.server';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
@@ -404,40 +405,27 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
         const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
         const workspaceAccess = await resolveServerWorkspaceAccess(context.userId, claimsEmail).catch(() => null);
-        let hasCleanImageAccess = Boolean(workspaceAccess?.isAdmin || workspaceAccess?.isDemoTester);
-
-        if (!hasCleanImageAccess) {
-          try {
-            const admin = createServiceClient();
-            const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
-              admin
-                .from('company_profiles')
-                .select('plan, subscription_status, credits, tokens_limit')
-                .eq('id', context.userId)
-                .maybeSingle(),
-              admin
-                .from('user_squad_subscriptions')
-                .select('id')
-                .eq('user_id', context.userId)
-                .eq('status', 'active')
-                .limit(1)
-                .maybeSingle(),
-            ]);
-            const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
-            const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
-            const tokensLimit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
-            const hasPaidPlan =
-              plan === 'essential' ||
-              plan === 'scale' ||
-              plan === 'enterprise' ||
-              plan === 'pro' ||
-              plan === 'starter';
-            const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
-            const hasPaidTokenBalance = tokensLimit >= 100_000;
-            hasCleanImageAccess = hasPaidPlan || hasActiveBilling || hasPaidTokenBalance;
-          } catch {
-            hasCleanImageAccess = false;
+        const privileged = Boolean(quota.reservation.bypassed || workspaceAccess?.isAdmin || workspaceAccess?.isDemoTester);
+        let hasCleanImageAccess = privileged;
+        if (!privileged) {
+          const admin = createServiceClient();
+          const [profile, activeSub, reservation] = await Promise.all([
+            admin.from('company_profiles').select('subscription_status, tokens_limit').eq('id', context.userId).maybeSingle(),
+            admin.from('user_squad_subscriptions').select('id').eq('user_id', context.userId).eq('status', 'active').limit(1).maybeSingle(),
+            admin.from('billing_ai_reservations').select('preview_allowance').eq('id', quota.reservation.reservationId!).eq('profile_id', context.userId).maybeSingle(),
+          ]);
+          // Never mark a free image as paid if the reservation or entitlement cannot be read.
+          // The enclosing finally releases the reservation on failure.
+          if (profile.error || activeSub.error || reservation.error || !profile.data || !reservation.data) {
+            return { ok: false as const, notConfigured: false, message: 'Não foi possível validar o acesso à imagem. Atualize o saldo e tente novamente.' };
           }
+          hasCleanImageAccess = canExportCleanAlbumImage({
+            privileged,
+            temporaryPreviewAllowance: Number(reservation.data.preview_allowance ?? 0),
+            subscriptionStatus: profile.data.subscription_status,
+            activeSubscription: Boolean(activeSub.data),
+            tokensLimit: Number(profile.data.tokens_limit ?? 0),
+          });
         }
 
         const watermarkDirective = hasCleanImageAccess
