@@ -35,6 +35,7 @@ import { Route as LangEstudioRouteImport } from './routes/$lang.estudio'
 import { Route as LangLoginRouteImport } from './routes/$lang.login'
 import { Route as LangPoliticaPrivacidadeRouteImport } from './routes/$lang.politica-privacidade'
 import { Route as LangTermosUsoRouteImport } from './routes/$lang.termos-uso'
+import { Route as AlbumSlugRouteImport } from './routes/album.$slug'
 import { Route as ExecucoesIdRouteImport } from './routes/execucoes.$id'
 import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as SiteSlugRouteImport } from './routes/site/$slug'
@@ -181,6 +182,11 @@ const LangTermosUsoRoute = LangTermosUsoRouteImport.update({
   path: '/termos-uso',
   getParentRoute: () => LangRoute,
 } as any)
+const AlbumSlugRoute = AlbumSlugRouteImport.update({
+  id: '/album/$slug',
+  path: '/album/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExecucoesIdRoute = ExecucoesIdRouteImport.update({
   id: '/execucoes/$id',
   path: '/execucoes/$id',
@@ -289,6 +295,7 @@ export interface FileRoutesByFullPath {
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/album/$slug': typeof AlbumSlugRoute
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
   '/site/$slug': typeof SiteSlugRoute
@@ -331,6 +338,7 @@ export interface FileRoutesByTo {
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/album/$slug': typeof AlbumSlugRoute
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
   '/site/$slug': typeof SiteSlugRoute
@@ -375,6 +383,7 @@ export interface FileRoutesById {
   '/$lang/login': typeof LangLoginRoute
   '/$lang/politica-privacidade': typeof LangPoliticaPrivacidadeRoute
   '/$lang/termos-uso': typeof LangTermosUsoRoute
+  '/album/$slug': typeof AlbumSlugRoute
   '/execucoes/$id': typeof ExecucoesIdRoute
   '/p/$token': typeof PTokenRoute
   '/site/$slug': typeof SiteSlugRoute
@@ -420,6 +429,7 @@ export interface FileRouteTypes {
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
+    | '/album/$slug'
     | '/execucoes/$id'
     | '/p/$token'
     | '/site/$slug'
@@ -462,6 +472,7 @@ export interface FileRouteTypes {
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
+    | '/album/$slug'
     | '/execucoes/$id'
     | '/p/$token'
     | '/site/$slug'
@@ -505,6 +516,7 @@ export interface FileRouteTypes {
     | '/$lang/login'
     | '/$lang/politica-privacidade'
     | '/$lang/termos-uso'
+    | '/album/$slug'
     | '/execucoes/$id'
     | '/p/$token'
     | '/site/$slug'
@@ -545,6 +557,7 @@ export interface RootRouteChildren {
   TimeDeInfluencerIaRoute: typeof TimeDeInfluencerIaRoute
   TimeVendaDeFimDeAnoRoute: typeof TimeVendaDeFimDeAnoRoute
   VerifyRoute: typeof VerifyRoute
+  AlbumSlugRoute: typeof AlbumSlugRoute
   ExecucoesIdRoute: typeof ExecucoesIdRoute
   PTokenRoute: typeof PTokenRoute
   SiteSlugRoute: typeof SiteSlugRoute
@@ -742,6 +755,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LangTermosUsoRouteImport
       parentRoute: typeof LangRoute
     }
+    '/album/$slug': {
+      id: '/album/$slug'
+      path: '/album/$slug'
+      fullPath: '/album/$slug'
+      preLoaderRoute: typeof AlbumSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/execucoes/$id': {
       id: '/execucoes/$id'
       path: '/execucoes/$id'
@@ -924,6 +944,7 @@ const rootRouteChildren: RootRouteChildren = {
   TimeDeInfluencerIaRoute: TimeDeInfluencerIaRoute,
   TimeVendaDeFimDeAnoRoute: TimeVendaDeFimDeAnoRoute,
   VerifyRoute: VerifyRoute,
+  AlbumSlugRoute: AlbumSlugRoute,
   ExecucoesIdRoute: ExecucoesIdRoute,
   PTokenRoute: PTokenRoute,
   SiteSlugRoute: SiteSlugRoute,
