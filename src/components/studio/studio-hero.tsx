@@ -29,6 +29,7 @@ import {
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
+import { requestPublicStudioCatalog } from '@/lib/studio/public-catalog-request';
 import {
   createCompactPreviewDataUrl,
   loadOnboardingSession,
@@ -192,7 +193,10 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
     () => loadSharedAlbumSelection().selectedScenes,
   );
-  const pickedScenes = storedPicks.filter(pick => publishedAlbums.some(album => album.id === pick.albumId && album.scenes.some(scene => scene.id === pick.id)));
+  const pickedScenes = storedPicks.flatMap(pick => {
+    const scene = publishedAlbums.find(album => album.id === pick.albumId)?.scenes.find(item => item.id === pick.id);
+    return scene ? [{ ...pick, src: scene.src.startsWith('storage:') ? pick.src : scene.src }] : [];
+  });
   const [autoSelectNotice, setAutoSelectNotice] = useState<string>('');
   const [uploadError, setUploadError] = useState<string>('');
   const [preparing, setPreparing] = useState(false);
@@ -314,7 +318,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   useEffect(() => {
     let active = true;
     setCatalogStatus('loading');
-    void fetchPublished({ data: { surface: 'estudio', albumSlug } })
+    void requestPublicStudioCatalog(albumSlug, () => fetchPublished({ data: { surface: 'estudio', albumSlug } }))
       .then((res) => {
         if (active && res.ok) {
           setPublishedAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
@@ -401,7 +405,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     ? publishedAlbums.filter(album => album.id === activeOption.albumId)
     : publishedAlbums;
   const ribbon = albumSlug || activeOption
-    ? getAlbumPresentationScenes(displayAlbums).slice(0, 24).map(scene => ({ src: scene.src, label: scene.title, compatibility: petCompatibilityLabel(scene, locale) }))
+    ? getAlbumPresentationScenes(displayAlbums).slice(0, 8).map(scene => ({ src: scene.src, label: scene.title, compatibility: petCompatibilityLabel(scene, locale) }))
     : (scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES).map(item => ({ ...item, compatibility: null }));
 
   const handleSelectOption = (opt: ExpressOption) => {
@@ -704,7 +708,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       {/* Continuous Scroll-Scrubbed 2K Museum Editorial Ribbon */}
       {ribbon.length > 0 && <div className="mt-10">
         <ClayScrollTrack direction="left" distance={190} className="flex w-max gap-4 px-5">
-          {[...ribbon, ...ribbon].map((item, idx) => (
+          {(albumSlug || activeOption ? ribbon : [...ribbon, ...ribbon]).map((item, idx) => (
             <div
               key={`${item.label}-${idx}`}
               className="group relative w-[185px] shrink-0 overflow-hidden rounded-[22px] border border-[#E7E5DF] bg-white p-1.5 shadow-[0_20px_48px_-26px_rgba(17,17,17,0.2)] sm:w-[225px]"
@@ -713,7 +717,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                 <img
                   src={item.src}
                   alt={item.label}
-                  loading="eager"
+                  loading="lazy" decoding="async"
                   className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                 />
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent px-3 pb-3 pt-8">
@@ -854,14 +858,14 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       <div className="grid h-full w-full grid-cols-2 gap-0.5">
                         {([{ src: petExamples.cat, label: petCopy.cat }, { src: petExamples.dog, label: petCopy.dog }]).map(example => (
                           <div key={example.label} className="relative min-w-0 overflow-hidden">
-                            <img src={example.src} alt={example.label} loading="eager" className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105" />
+                            <img src={example.src} alt={example.label} loading="lazy" decoding="async" className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105" />
                             <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2 pb-2 pt-6 text-center text-xs font-semibold text-white sm:text-sm">{example.label}</span>
                           </div>
                         ))}
                       </div>
                     ) : (
                       <>
-                        <img src={opt.thumb} alt={opt.label} loading="eager" className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105" />
+                        <img src={opt.thumb} alt={opt.label} loading="lazy" decoding="async" className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                       </>
                     )}
@@ -1104,6 +1108,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                                 key={s.id}
                                 src={s.src}
                                 alt={s.title}
+                                loading="lazy"
+                                decoding="async"
                                 className="h-9 w-8 rounded-lg border-2 border-white object-cover object-top shadow-xs"
                               />
                             ))}

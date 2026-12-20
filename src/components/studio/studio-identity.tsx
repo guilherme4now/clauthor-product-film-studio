@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
+import { requestPublicStudioCatalog } from '@/lib/studio/public-catalog-request';
 import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { getAlbumPresentationScenes } from '@/lib/studio/album-presentation';
 import type { StudioAlbumScene } from '@/lib/studio/albums-catalog';
@@ -17,7 +18,7 @@ export function StudioIdentity({ albumSlug }: { albumSlug?: string } = {}) {
   useEffect(() => {
     if (!albumSlug) return;
     let active = true;
-    void fetchPublished({ data: { surface: 'estudio', albumSlug } }).then(res => {
+    void requestPublicStudioCatalog(albumSlug, () => fetchPublished({ data: { surface: 'estudio', albumSlug } })).then(res => {
       if (active && res.ok) setReferences(getAlbumPresentationScenes(selectPublicAlbumRoute(res.albums, albumSlug)));
     }).catch(() => { /* no unrelated fallback on album routes */ });
     return () => { active = false; };
