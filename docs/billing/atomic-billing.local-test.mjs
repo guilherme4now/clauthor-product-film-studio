@@ -47,7 +47,8 @@ try {
       subscription_status text default 'active',cycle_started_at timestamptz default now());
     create table public.subscription_events(id uuid primary key default gen_random_uuid(),profile_id uuid not null references company_profiles(id),
       actor_id uuid,event text not null, detail text,created_at timestamptz default now());
-    create unique index subscription_events_event_detail_idx on subscription_events(event,detail);
+    create unique index subscription_events_mp_store_once on subscription_events(event,detail)
+      where event in ('mp_token_purchase','mp_credit_purchase','mp_plan_pix','mp_plan_subscription');
     create table public.audit_logs(id uuid primary key default gen_random_uuid(), user_id uuid,event_type text, metadata jsonb default '{}');
     create table public.video_generations(id uuid primary key default gen_random_uuid(),user_id uuid, campaign_id uuid,
       provider_operation text,duration_seconds integer default 6,credits_cost integer,status text,video_url text,error_message text,
