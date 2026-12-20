@@ -1,3 +1,4 @@
+import { PixQrImage } from "@/components/billing/pix-qr-image";
 import { ALBUM_LAUNCH_ONLY } from "@/lib/billing/album-only-access";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -106,19 +107,6 @@ function formatBrl(value: number): string {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-function resolveQrImageSrc(localQr: string | null, qrCodeBase64?: string, pixCode?: string, fallbackToUrl?: boolean): string | null {
-  if (localQr) return localQr;
-  if (!fallbackToUrl && qrCodeBase64 && qrCodeBase64.trim().length > 20) {
-    const clean = qrCodeBase64.trim();
-    if (clean.startsWith("data:image/")) return clean;
-    return `data:image/png;base64,${clean.replace(/\s+/g, "")}`;
-  }
-  if (pixCode && pixCode.trim().length > 10) {
-    return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&ecc=M&data=${encodeURIComponent(pixCode.trim())}`;
-  }
-  return null;
-}
-
 export function PostAlbumOfferModal({
   open,
   albumId,
@@ -173,21 +161,7 @@ export function PostAlbumOfferModal({
     pixCode?: string;
     qrCodeBase64?: string;
   } | null>(null);
-  const [qrImgFallback, setQrImgFallback] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
-  const [localQr, setLocalQr] = useState<string | null>(null);
-  // Draw the QR locally from the Pix "copia e cola" code so it never depends on an external image service
-  useEffect(() => {
-    const code = pixFeedback?.pixCode?.trim();
-    setLocalQr(null);
-    if (!code) return;
-    let active = true;
-    void import('qrcode')
-      .then((m) => m.toDataURL(code, { width: 480, margin: 1, errorCorrectionLevel: 'M' }))
-      .then((url) => { if (active) setLocalQr(url); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [pixFeedback?.pixCode]);
 
   const isPixQrReady =
     pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
@@ -200,10 +174,8 @@ export function PostAlbumOfferModal({
     if (!(pendingAlbumRef.current === albumId && isPaymentPending)) {
       setPixApproved(false);
       setPixFeedback(null);
-      setLocalQr(null);
     }
     setCopiedPix(false);
-    setQrImgFallback(false);
     setPixLoading(false);
 
     let active = true;
@@ -326,10 +298,6 @@ export function PostAlbumOfferModal({
 
   if (!open) return null;
 
-  const qrSrc = isPixQrReady
-    ? resolveQrImageSrc(localQr, pixFeedback?.qrCodeBase64, pixFeedback?.pixCode, qrImgFallback)
-    : null;
-
   const selectedPlan = GLOBAL_PLANS.find((p) => p.id === selectedPlanId) ?? GLOBAL_PLANS[1];
   const activeInstallment =
     installmentOptions.find((o) => o.installments === selectedInstallmentCount) ??
@@ -363,7 +331,6 @@ export function PostAlbumOfferModal({
     setPixLoading(true);
     setPixFeedback(null);
     setPixApproved(false);
-    setQrImgFallback(false);
     try {
       const fiscalPayload = wantsInvoice
         ? fiscalType === "pf"
@@ -711,23 +678,12 @@ export function PostAlbumOfferModal({
 
                 {!pixIsExpiredOrCancelled && (
                   <div className="mx-auto flex w-fit flex-col items-center rounded-2xl border border-[#EAEAEF] bg-[#FAFAFC] p-4">
-                    {qrSrc ? (
-                      <img
-                        src={qrSrc}
-                        alt="QR Code Pix"
-                        className="h-48 w-48 rounded-lg bg-white p-1.5"
-                        onError={() => {
-                          if (!qrImgFallback && pixFeedback?.pixCode) {
-                            setQrImgFallback(true);
-                          }
-                        }}
-                      />
-                    ) : (
-                      <div className="flex h-48 w-48 flex-col items-center justify-center gap-2 text-xs text-[#71717A]">
-                        <QrCode className="h-10 w-10" />
-                        <span>Use o botão copiar abaixo</span>
-                      </div>
-                    )}
+                    <PixQrImage
+                      paymentId={pixFeedback?.paymentId}
+                      code={pixFeedback?.pixCode}
+                      base64={pixFeedback?.qrCodeBase64}
+                      className="h-48 w-48 rounded-lg bg-white p-1.5"
+                    />
                     <div className="mt-2.5 flex items-center gap-3 text-[11px] text-[#71717A]">
                       <span>
                         Pedido{" "}

@@ -31,6 +31,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Pix QR rendering regression tests (mocked, no payment)
+        run: bun run test src/test/pix-qr-image.test.tsx
       - name: Full application build and artifact verification
         run: bun run build
       - name: Lovable production worker bundle build

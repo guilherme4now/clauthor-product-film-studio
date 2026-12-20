@@ -209,9 +209,15 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
 
     if (!data.albumId) return {ok:false,amountBrl:SINGLE_ALBUM_OFFER.priceBrl,postsCount:SINGLE_ALBUM_OFFER.postsCount,albumId:'',message:'Escolha um álbum antes de pagar.'};
     const catalog = await readDynamicPricingCatalog(true);
-    if (!isBillingCutoverConfigured(process.env.BILLING_CREDIT_CUTOVER_AT) || catalog.paymentConfig.officialGateway !== 'mercado_pago' ||
-      (data.paymentMethod === 'pix' ? !catalog.paymentConfig.pixEnabled : !catalog.paymentConfig.cardEnabled)) {
-      return {ok:false,amountBrl:SINGLE_ALBUM_OFFER.priceBrl,postsCount:SINGLE_ALBUM_OFFER.postsCount,albumId:data.albumId,message:'Pagamento temporariamente indisponível. Não faça outra cobrança.'};
+    const paymentUnavailable = !isBillingCutoverConfigured(process.env.BILLING_CREDIT_CUTOVER_AT)
+      ? 'O pagamento está temporariamente bloqueado para sincronização segura dos créditos (PIX_SYNC_REQUIRED).'
+      : catalog.paymentConfig.officialGateway !== 'mercado_pago'
+        ? 'O Mercado Pago não está configurado como gateway oficial (PIX_GATEWAY_DISABLED).'
+        : (data.paymentMethod === 'pix' ? !catalog.paymentConfig.pixEnabled : !catalog.paymentConfig.cardEnabled)
+          ? 'A forma de pagamento selecionada está desativada (PAYMENT_METHOD_DISABLED).'
+          : null;
+    if (paymentUnavailable) {
+      return {ok:false,amountBrl:SINGLE_ALBUM_OFFER.priceBrl,postsCount:SINGLE_ALBUM_OFFER.postsCount,albumId:data.albumId,message:paymentUnavailable + ' Não faça outra cobrança; fale com o suporte.'};
     }
     const checkoutOffer = resolveAuthenticatedAlbumOffer(catalog, user);
     if (!matchesDisplayedAlbumPrice(checkoutOffer.priceBrl, checkoutOffer.postsCount, data.expectedPriceCents, data.expectedPosts)) {

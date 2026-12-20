@@ -1,3 +1,4 @@
+import { PixQrImage } from '@/components/billing/pix-qr-image';
 import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { Check, Copy, CreditCard, LoaderCircle, QrCode, Repeat } from 'lucide-react';
@@ -24,11 +25,11 @@ export function MercadoPagoPurchaseDialog({
   const check = useServerFn(checkMercadoPagoPurchase);
   const [busy, setBusy] = useState<Method | 'check' | null>(null);
   const [error, setError] = useState('');
-  const [pix, setPix] = useState<{ paymentId: string; code?: string; image?: string } | null>(null);
+  const [pix, setPix] = useState<{ paymentId: string; code?: string; base64?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState(false);
   const requestIds = useRef(new Map<string, string>());
-  const pendingPix = useRef(new Map<string, {paymentId:string;code?:string;image?:string}>());
+  const pendingPix = useRef(new Map<string, {paymentId:string;code?:string;base64?:string}>());
   const inFlight = useRef(false);
   const paidIds = useRef(new Set<string>());
   const itemKey = request ? JSON.stringify(request.item) : '';
@@ -53,17 +54,6 @@ export function MercadoPagoPurchaseDialog({
     }).catch(() => { if (active) setError('Não foi possível consultar o preço. Reabra a compra antes de pagar.'); });
     return () => { active = false; };
   }, [itemKey, fetchQuote]);
-
-  useEffect(() => {
-    if (!pix?.code || pix.image) return;
-    let alive = true;
-    void import('qrcode').then((m) =>
-      m.default.toDataURL(pix.code!, { width: 260, margin: 1 }).then((url) => alive && setPix((p) => (p ? { ...p, image: url } : p))),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [pix]);
 
   const verify = async (manual: boolean) => {
     if (!pix) return;
@@ -115,7 +105,7 @@ export function MercadoPagoPurchaseDialog({
       window.location.href = res.url;
       return;
     }
-    const next = {paymentId:res.paymentId,code:res.pixCopyPaste,image:res.qrCodeBase64 && !res.pixCopyPaste ? `data:image/png;base64,${res.qrCodeBase64}` : undefined};
+    const next = {paymentId:res.paymentId,code:res.pixCopyPaste,base64:res.qrCodeBase64};
     pendingPix.current.set(itemKey,next);
     setPix(next);
   };
@@ -136,11 +126,7 @@ export function MercadoPagoPurchaseDialog({
 
         {pix ? (
           <div className="flex flex-col items-center gap-3">
-            {pix.image ? (
-              <img src={pix.image} alt="QR Code Pix" className="h-56 w-56 rounded-lg bg-white p-2" />
-            ) : (
-              <div className="flex h-56 w-56 items-center justify-center"><LoaderCircle className="animate-spin" /></div>
-            )}
+            <PixQrImage paymentId={pix.paymentId} code={pix.code} base64={pix.base64} className="h-56 w-56 rounded-lg bg-white p-2" />
             {pix.code && (
               <button
                 type="button"
