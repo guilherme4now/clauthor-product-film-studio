@@ -33,6 +33,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Pix QR rendering regression tests (mocked, no payment)
         run: bun run test src/test/pix-qr-image.test.tsx
+      - name: Album-first navigation and responsive regression tests
+        run: bun run test src/test/album-focus-journey.test.ts src/test/guided-studio-audit.test.tsx src/test/launch-dark-mobile-fixes.test.ts
       - name: Full application build and artifact verification
         run: bun run build
       - name: Lovable production worker bundle build

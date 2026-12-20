@@ -504,6 +504,7 @@ function SpaceContent() {
     }
   });
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
+  const [studioHistoryOpen, setStudioHistoryOpen] = useState(false);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
   const prevMsgCountRef = useRef(0);
@@ -538,11 +539,17 @@ function SpaceContent() {
   }, [threadEl]);
 
   useEffect(() => {
+    if (view !== 'studio') return;
+    setStudioHistoryOpen(false);
+    conversationThreadRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [view]);
+
+  useEffect(() => {
     const el = composerInputRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
-  }, [freeText]);
+    el.style.height = `${Math.min(el.scrollHeight, view === 'studio' ? 72 : 180)}px`;
+  }, [freeText, view]);
 
   useEffect(() => {
     const thread = conversationThreadRef.current;
@@ -550,6 +557,8 @@ function SpaceContent() {
     const hasNewMsg = conversationMessages.length > prevMsgCountRef.current;
     prevMsgCountRef.current = conversationMessages.length;
 
+    // Studio actions manage their own scroll; a chat reply must not yank the gallery away.
+    if (view === 'studio') return;
     if (view === 'home' || view === 'reels') {
       if (hasNewMsg || isNearBottomRef.current) {
         requestAnimationFrame(() => {
@@ -1208,6 +1217,7 @@ function SpaceContent() {
 
     // Conversational commands inside active Estúdio / Álbuns (Natal / Pets)
     if (!explicitWeb && !wantsOtherStudio && view === 'studio') {
+      setStudioHistoryOpen(true);
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
@@ -1812,7 +1822,8 @@ function SpaceContent() {
               activeStep={conversationActivity.activeStep}
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
-              className="ms-home-workspace"
+              className={cn('ms-home-workspace', view === 'studio' && 'is-album-focus')}
+              collapseAgentsOnEntry={view === 'studio'}
               liveMode="popover"
               teamName={
                 view === 'ad-video'
@@ -1883,7 +1894,9 @@ function SpaceContent() {
             >
             <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
               {(conversationMessages.length > 0 || view !== 'home') && (
-                <div className="ms-conversation-thread" ref={attachThread} role="log" aria-label="Conversa com os agentes" aria-live="polite">
+                <div className="ms-conversation-thread" ref={attachThread} role={view === 'studio' ? 'region' : 'log'} aria-label={view === 'studio' ? 'Estúdio de Álbuns' : 'Conversa com os agentes'} aria-live={view === 'studio' ? 'off' : 'polite'}>
+                  {view === 'studio' && <button type="button" className="album-chat-history-toggle" aria-expanded={studioHistoryOpen} aria-controls="album-chat-history" onClick={() => setStudioHistoryOpen(v => !v)}><MessageSquare size={15} /><span>{studioHistoryOpen ? 'Recolher conversa' : 'Ver conversa com o ClAuthor'}</span><ChevronDown size={14} className={studioHistoryOpen ? 'is-open' : ''} /></button>}
+                  <div id="album-chat-history" className={cn('album-chat-history', view === 'studio' && 'is-studio-history')} hidden={view === 'studio' && !studioHistoryOpen} role={view === 'studio' ? 'log' : undefined} aria-label={view === 'studio' ? 'Histórico da conversa' : undefined}>
                   {conversationMessages.map((message, idx) => {
                     const isLatestAssistant =
                       message.role === 'assistant' &&
@@ -1969,6 +1982,8 @@ function SpaceContent() {
                       </div>
                     </div>
                   )}
+
+                  </div>
 
                   {view === 'explore' && (
                     <section className="ms-conversation-card ms-conversation-explore" aria-label="Times disponíveis dentro do chat">
@@ -2178,7 +2193,7 @@ function SpaceContent() {
                     }
                     rows={1}
                     disabled={routing}
-                    autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
+                    autoFocus={view !== 'studio' && typeof window !== 'undefined' && window.innerWidth >= 768}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
                   />
                   <div className="ms-chat-hero-bar">
@@ -2186,7 +2201,7 @@ function SpaceContent() {
                       <label
                         className="ms-chat-icon-btn ms-chat-tool-pill"
                         data-tour="attach-btn"
-                        onClick={albumRestricted ? (event) => { event.preventDefault(); openStudioInChat(); } : undefined}
+                        onClick={albumRestricted ? (event) => { event.preventDefault(); if (view === 'studio') { document.querySelector<HTMLElement>('[data-album-tour="photo"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else openStudioInChat(); } : undefined}
                         title="Enviar foto do produto, documento, imagem ou vídeo"
                         aria-label="Anexar foto ou arquivo"
                       >
@@ -2240,7 +2255,7 @@ function SpaceContent() {
                 </div>
 
                 {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
-                {sharedSelection.selectedScenes.length > 0 && (
+                {view !== 'studio' && sharedSelection.selectedScenes.length > 0 && (
                   <div
                     role="region"
                     aria-label="Fotos selecionadas do álbum"

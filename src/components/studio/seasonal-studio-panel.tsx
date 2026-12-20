@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
 import { useServerFn } from '@tanstack/react-start';
 import {
   ArrowDown,
@@ -182,7 +183,7 @@ type DarkroomSlot = {
   imageUrl?: string;
 };
 
-type GuidedTarget = 'format' | 'upload' | 'launch' | 'darkroom' | 'results' | null;
+type GuidedTarget = 'gallery' | 'format' | 'upload' | 'launch' | 'darkroom' | 'results' | null;
 
 const MAX_UPLOAD_EDGE = 1600;
 const BATCH_CONCURRENCY = 2;
@@ -673,7 +674,7 @@ export function SeasonalStudioPanel({
   const [batchElapsedSec, setBatchElapsedSec] = useState(0);
   const recordActivity = useServerFn(logUserPanelActivity);
   const [stagePreviewFormat, setStagePreviewFormat] = useState<StudioOutputFormat | null>(null);
-  const [guidedTarget, setGuidedTarget] = useState<GuidedTarget>('upload');
+  const [guidedTarget, setGuidedTarget] = useState<GuidedTarget>(embedded ? 'gallery' : 'upload');
   const [renderPulseTick, setRenderPulseTick] = useState(0);
   const [activeAgentIdx, setActiveAgentIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -916,7 +917,9 @@ export function SeasonalStudioPanel({
     requestAnimationFrame(() => {
       setTimeout(() => {
         const el =
-          target === 'format'
+          target === 'gallery'
+            ? showcaseTrackRef.current?.closest('.seas-visual-showcase') ?? albumBarRef.current
+            : target === 'format'
             ? formatRef.current
             : target === 'upload'
               ? uploadCardRef.current
@@ -925,7 +928,7 @@ export function SeasonalStudioPanel({
                 : target === 'darkroom'
                   ? darkroomRef.current
                   : resultsRef.current;
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el?.scrollIntoView({ behavior: 'smooth', block: embedded ? 'start' : 'center' });
       }, 90);
     });
   };
@@ -933,8 +936,8 @@ export function SeasonalStudioPanel({
   // Highlight upload area gently without hijacking scroll away from the album picker
   useEffect(() => {
     if (uploadedBase64 || generatedResults.length > 0) return;
-    guideTo('upload', false);
-  }, [initialAlbumId]);
+    guideTo(embedded ? 'gallery' : 'upload', false);
+  }, [initialAlbumId, embedded]);
 
   // Smooth micro-progression ticker for the circular reload ring while images are rendering
   useEffect(() => {
@@ -3179,6 +3182,28 @@ export function SeasonalStudioPanel({
         (!isCurrentAlbumPaid && studioCredits?.photosRemaining === 0)),
   );
 
+  // Derive the visible journey from the actual album state, not a timer or decorative step count.
+  const focusStep = resolveAlbumFocusStep({
+    hasPhoto: Boolean(uploadedBase64),
+    photoNeedsReview: validatingPhoto || photoValidation?.status === 'blocked' || (photoValidation?.status === 'needs_confirmation' && !photoValidationConfirmed),
+    generating: isBusy || darkroomSlots.length > 0,
+    resultCount: generatedResults.length,
+    target: guidedTarget,
+  });
+  const focusSteps: { label: string; target: GuidedTarget }[] = [
+    { label: 'Cenários', target: 'gallery' },
+    { label: 'Sua foto', target: 'upload' },
+    { label: 'Criar', target: isBusy || darkroomSlots.length ? 'darkroom' : 'launch' },
+    { label: 'Resultado', target: 'results' },
+  ];
+  const focusHint = focusStep === 0
+    ? 'Escolha os cenários do seu álbum.'
+    : focusStep === 1
+      ? validatingPhoto ? 'Validando sua foto…' : photoValidation?.status === 'blocked' ? 'Confira o aviso e envie outra foto.' : photoValidation?.status === 'needs_confirmation' && !photoValidationConfirmed ? 'Confirme a foto antes de continuar.' : 'Envie uma foto para personalizar os cenários.'
+      : focusStep === 2
+        ? isBusy || darkroomSlots.length ? `Criando suas fotos · ${darkroomDoneCount}/${darkroomTotal || selectedPackCount}` : validatingPhoto ? 'Verificando sua foto…' : 'Confira o formato e gere sua prévia.'
+        : hasWatermarkedResults ? 'Sua prévia está pronta. Veja o resultado e libere o álbum.' : `${generatedResults.length} foto(s) pronta(s) · veja e baixe.`;
+
   const editorTargetArtwork = editorModalState.imageId
     ? generatedResults.find((item) => item.id === editorModalState.imageId) ?? null
     : null;
@@ -3224,9 +3249,32 @@ export function SeasonalStudioPanel({
         onSelectVersion={handleSelectImageVersion}
         onOpenAddCredits={onOpenAlbumOffer ?? onOpenVideoCredits}
       />
-      <div className="seas-album-actions" data-album-tour="continue">
-        <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour do álbum</Button>
-        {showTopPaymentCta && (
+      <div className={`seas-album-actions ${embedded ? 'is-focus-journey' : ''}`} data-album-tour="continue">
+        {embedded && <>
+          <div className="album-focus-title">
+            <div><span>Seu álbum · Etapa {focusStep + 1} de 4</span><strong>{activeAlbum?.title ?? 'Estúdio de Álbuns'}</strong></div>
+            {onBackHome && <button type="button" className="album-focus-back" onClick={onBackHome} aria-label="Voltar ao chat inicial" title="Voltar ao chat inicial"><ArrowLeft size={16} /></button>}
+            <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour</Button>
+          </div>
+          <nav className="album-focus-progress" aria-label="Progresso do álbum">
+            {focusSteps.map((step, i) => (
+              <button key={step.label} type="button" aria-current={focusStep === i ? 'step' : undefined}
+                disabled={i > focusStep || (isBusy && i < focusStep)}
+                className={i === focusStep ? 'is-current' : i < focusStep ? 'is-done' : ''}
+                onClick={() => guideTo(step.target, true)}>
+                <span className="album-focus-dot">{i < focusStep ? <Check size={12} /> : i + 1}</span><span>{step.label}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="album-focus-next">
+            <span role="status">{focusHint}</span>
+            {showTopPaymentCta && focusStep === 3
+              ? <Button size="sm" onClick={onOpenAlbumOffer} data-testid="top-unlock-album-btn">Liberar álbum</Button>
+              : <button type="button" className="album-focus-next-btn" onClick={() => guideTo(focusStep === 0 ? 'upload' : focusSteps[focusStep].target, true)}>{focusStep === 0 ? 'Continuar' : focusStep === 1 ? 'Enviar foto' : focusStep === 2 ? isBusy ? 'Acompanhar' : 'Ir para criação' : 'Ver fotos'} <ArrowDown size={13} /></button>}
+          </div>
+        </>}
+        {!embedded && <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour do álbum</Button>}
+        {showTopPaymentCta && (!embedded || focusStep !== 3) && (
           <Button size="sm" onClick={onOpenAlbumOffer} data-testid="top-unlock-album-btn">
             Liberar álbum
           </Button>
@@ -3244,7 +3292,7 @@ export function SeasonalStudioPanel({
       />
 
       {/* Top escape bar so user is never trapped inside the Album */}
-      <div className="cl-studio-back-row">
+      <div className="cl-studio-back-row" hidden={embedded}>
         <button
           type="button"
           className="cl-back-home-btn"
@@ -3265,7 +3313,7 @@ export function SeasonalStudioPanel({
       </div>
 
       {/* Compact Conversational Studio Header */}
-      <div className="seas-header">
+      <div className="seas-header" hidden={embedded}>
         <div>
           <span className="seas-eyebrow">
             {isPetMode ? <IconPetMark size={13} /> : <IconContactSheet size={13} />}
@@ -3932,6 +3980,10 @@ export function SeasonalStudioPanel({
                       <article
                         key={`showcase-${scene.id}`}
                         className={`seas-showcase-card ${isPicked ? 'is-picked' : ''}`}
+                        tabIndex={0}
+                        role="group"
+                        aria-label={`${scene.title} · ${isPicked ? 'Selecionada' : 'Não selecionada'}`}
+                        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleSceneInPack(scene.id); } }}
                         onClick={() => toggleSceneInPack(scene.id)}
                       >
                         <div className="seas-showcase-img-wrap">

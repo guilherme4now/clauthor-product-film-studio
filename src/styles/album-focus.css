@@ -1,0 +1,86 @@
+/* Album-first workspace — scoped to embedded studio, leaving public albums untouched. */
+.album-chat-history:not(.is-studio-history) { display: contents; }
+.is-album-focus .album-chat-history[hidden],
+.is-album-focus .seas-header[hidden],
+.is-album-focus .cl-studio-back-row[hidden] { display: none !important; }
+.is-album-focus .album-chat-history.is-studio-history:not([hidden]) {
+  display: flex; flex-direction: column; gap: 12px; max-height: 240px;
+  overflow: auto; overscroll-behavior: contain; padding: 8px 4px;
+}
+.is-album-focus .album-chat-history-toggle {
+  display: flex; align-items: center; gap: 8px; align-self: flex-end;
+  min-height: 36px; padding: 5px 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface); color: var(--text-2);
+  font-size: 12px; cursor: pointer;
+}
+.album-chat-history-toggle .is-open { transform: rotate(180deg); }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-conversation-thread {
+  padding: 4px clamp(8px, 1.4vw, 20px) 16px !important;
+  gap: 6px; scroll-padding-top: 142px;
+}
+.is-album-focus .ms-conversation-tool { overflow: visible !important; min-width: 0; }
+.is-album-focus .seas-studio.is-embedded { gap: 10px; min-width: 0; }
+.is-album-focus .seas-album-actions.is-focus-journey {
+  position: sticky; top: 0; z-index: 35; flex-direction: column;
+  gap: 6px; padding: 8px 10px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.album-focus-title { display:flex; justify-content:space-between; align-items:center; gap:8px; min-width:0; }
+.album-focus-title > div { min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; }
+.album-focus-title > div > span { font-size:11px; color:var(--text-2); }
+.album-focus-title strong { font-size:15px; line-height:1.2; color:var(--text); overflow-wrap:anywhere; }
+.album-focus-progress { display:grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap:4px; }
+.album-focus-progress button {
+  display:flex; align-items:center; justify-content:center; min-width:0; min-height:36px;
+  gap:6px; border:1px solid var(--border); border-radius:8px; background:transparent;
+  color:var(--text-2); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;
+}
+.album-focus-progress button:disabled { color:var(--text-3); cursor:default; }
+.album-focus-dot { display:grid; place-items:center; flex:0 0 20px; width:20px; height:20px; border-radius:50%; border:1px solid var(--border); font-size:11px; }
+.album-focus-progress button.is-current { color:var(--text); border-color:var(--signal); background:color-mix(in srgb,var(--signal) 12%,var(--surface)); }
+.album-focus-progress button.is-current .album-focus-dot { color:white; border-color:var(--signal); background:var(--signal); }
+.album-focus-progress button.is-done .album-focus-dot { color:#34d399; border-color:#34d399; }
+.album-focus-next { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.album-focus-next > span { font-size:12px; color:var(--text-2); line-height:1.3; }
+.album-focus-next-btn { display:inline-flex; align-items:center; justify-content:center; gap:4px; flex-shrink:0; min-height:34px; padding:5px 12px; border-radius:8px; background:var(--text); color:var(--bg); font-size:12px; font-weight:650; cursor:pointer; }
+.is-album-focus .seas-visual-showcase { padding:12px !important; margin:0; border-radius:14px; }
+.is-album-focus .seas-showcase-head { gap:6px; margin-bottom:8px; }
+.is-album-focus .seas-showcase-head h3 { font-size:clamp(15px,2vw,21px); margin:2px 0; }
+.is-album-focus .seas-showcase-track { padding:4px 40px 8px !important; gap:10px !important; }
+.is-album-focus .seas-showcase-card { flex:0 0 clamp(220px,29%,360px) !important; min-width:0 !important; max-width:none !important; height:auto !important; scroll-snap-align:start !important; }
+.is-album-focus .seas-showcase-img-wrap { aspect-ratio: 3/4; height:auto; max-height:54dvh; }
+.is-album-focus .seas-showcase-img-wrap img { object-fit:contain; }
+.is-album-focus .seas-showcase-card:hover .seas-showcase-img-wrap img { transform:none; }
+.is-album-focus .seas-showcase-card:focus-visible, .album-focus-progress button:focus-visible, .album-focus-next-btn:focus-visible { outline:2px solid var(--signal); outline-offset:2px; }
+.is-album-focus [data-testid="studio-credits-bar"] { margin-bottom:0 !important; padding:8px 10px !important; }
+.is-album-focus .seas-cinema-stage { padding:12px; }
+.is-album-focus .seas-cinema-layout { grid-template-columns:minmax(0,1.4fr) minmax(200px,1fr); gap:18px; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-chat-hero { padding:3px 8px 6px !important; margin:0; flex-shrink:0; gap:3px !important; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-chat-hero-box { padding:4px 8px !important; gap:2px !important; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-chat-hero-input { min-height:32px !important; max-height:72px !important; padding:4px 2px !important; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-chat-hero-bar { min-height:32px; }
+@media (max-width: 767px) {
+  .ms-home-workspace.is-live-popover.is-album-focus .ms-conversation-thread { padding-inline:4px !important; scroll-padding-top:160px; }
+  .is-album-focus .seas-album-actions.is-focus-journey { padding:6px; gap:5px; }
+  .album-focus-title strong { font-size:13px; }
+  .album-focus-title > div { display:grid; gap:2px; }
+  .album-focus-progress button { gap:3px; font-size:11px; min-height:44px; }
+  .album-focus-dot { flex-basis:17px; width:17px; height:17px; font-size:10px; }
+  .album-focus-next-btn { min-height:44px; padding-inline:9px; }
+  .album-focus-next > span { font-size:11px; }
+  .is-album-focus .seas-visual-showcase { padding:8px !important; }
+  .is-album-focus .seas-showcase-track { padding:4px 8px 8px !important; }
+  .is-album-focus .seas-showcase-card { flex:0 0 85% !important; max-width:360px !important; scroll-snap-align:center !important; }
+  .is-album-focus .seas-showcase-img-wrap { max-height:49dvh; }
+  .is-album-focus .seas-showcase-zoom-btn { width:44px !important; height:44px !important; }
+  .is-album-focus .seas-cinema-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .is-album-focus .seas-cinema-stage { padding:8px; }
+  .is-album-focus .album-chat-history-toggle { min-height:44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-album-focus *, .is-album-focus *::before, .is-album-focus *::after { scroll-behavior:auto !important; animation-duration:0.01ms !important; }
+}
+.album-focus-title > div { flex:1; }
+.album-focus-back { display:grid; place-items:center; flex:0 0 auto; width:36px; min-height:36px; border:1px solid var(--border); border-radius:8px; color:var(--text); }
+@media(max-width:767px) { .album-focus-back { width:44px; min-height:44px; } }
