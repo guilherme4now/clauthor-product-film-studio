@@ -1115,3 +1115,13 @@ section.whatsapp-agent-cta p { color: var(--text-2); }
   }
 }
 
+
+/* White editorial gallery; no global theme override. */
+.public-site.is-clay.album-public-surface {
+  --bg: #faf9f6; --surface: #fff; --surface-1: #fff;
+  --surface-2: #f3f1ec; --border: #e7e5df; --border-1: #e7e5df;
+  --border-2: #d6d3cb; --text: #111; --text-1: #111;
+  --text-2: #52525b; --text-3: #71717a;
+  --btn-primary-bg: #111; --btn-primary-fg: #fff;
+  background: #faf9f6; color: #111; color-scheme: light;
+}

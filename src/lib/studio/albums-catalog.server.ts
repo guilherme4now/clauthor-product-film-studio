@@ -1,3 +1,5 @@
+import { selectPublicAlbumRoute } from './public-album-route';
+import { resolveAlbumImageUrls } from './album-image-signing';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { storageProvider, visionAIProvider } from '@/lib/ai/providers.server';
 import {
@@ -37,26 +39,17 @@ export function clearStudioAlbumsCache(opts?: { includeSignedUrls?: boolean; pat
   }
 }
 
-async function getCachedSignedUrl(storagePath: string): Promise<string | null> {
-  const now = Date.now();
-  const cached = signedUrlCache.get(storagePath);
-  if (cached && now < cached.expiresAt) {
-    return cached.url;
-  }
+function readCachedSignedUrl(path: string): string | null {
+  const cached = signedUrlCache.get(path);
+  return cached && Date.now() < cached.expiresAt ? cached.url : null;
+}
 
-  try {
-    const signed = await storageProvider.createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
-    if (signed) {
-      if (signedUrlCache.size >= MAX_SIGNED_URL_CACHE && !signedUrlCache.has(storagePath)) {
-        const oldest = signedUrlCache.keys().next().value;
-        if (oldest) signedUrlCache.delete(oldest);
-      }
-      signedUrlCache.set(storagePath, { url: signed, expiresAt: Date.now() + SIGNED_URL_CACHE_TTL_MS });
-    }
-    return signed;
-  } catch {
-    return null;
+function cacheSignedUrl(path: string, url: string): void {
+  if (signedUrlCache.size >= MAX_SIGNED_URL_CACHE && !signedUrlCache.has(path)) {
+    const oldest = signedUrlCache.keys().next().value;
+    if (oldest) signedUrlCache.delete(oldest);
   }
+  signedUrlCache.set(path, { url, expiresAt: Date.now() + SIGNED_URL_CACHE_TTL_MS });
 }
 
 /** Always verifies admin role directly against `user_roles` (no local cache) so revocations take effect immediately. */
@@ -135,15 +128,14 @@ async function hydrateAlbums(albums: StudioAlbum[]): Promise<StudioAlbum[]> {
     }
   }
 
-  const signedMap = new Map<string, string>();
-  if (uniquePaths.size > 0) {
-    await Promise.all(
-      Array.from(uniquePaths).map(async (path) => {
-        const url = await getCachedSignedUrl(path);
-        if (url) signedMap.set(path, url);
-      }),
-    );
-  }
+  const signedMap = await resolveAlbumImageUrls(uniquePaths, {
+    cached: readCachedSignedUrl,
+    remember: cacheSignedUrl,
+    signBatch: storageProvider.createSignedUrls
+      ? paths => storageProvider.createSignedUrls!(paths, SIGNED_URL_TTL_SECONDS)
+      : undefined,
+    signOne: path => storageProvider.createSignedUrl(path, SIGNED_URL_TTL_SECONDS),
+  });
 
   return albums.map((album) => {
     const hydratedScenes = album.scenes.map((scene) => {
@@ -166,8 +158,9 @@ async function hydrateAlbums(albums: StudioAlbum[]): Promise<StudioAlbum[]> {
 
 export async function listPublishedAlbumsServer(
   surface?: 'estudio' | 'chat',
+  albumSlug?: string,
 ): Promise<StudioAlbum[]> {
-  const cacheKey = surface ?? 'all';
+  const cacheKey = `${surface ?? 'all'}:${albumSlug?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim() ?? ''}`;
   const cached = publishedAlbumsCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
     return cached.albums;
@@ -178,10 +171,16 @@ export async function listPublishedAlbumsServer(
   const filtered = surface
     ? filterPublishedAlbums(merged, surface)
     : merged.filter((a) => a.isPublished && a.scenes.length > 0);
-  const hydrated = await hydrateAlbums(filtered);
+  // Resolve the requested public route before signing images; do not hydrate every album for one deep link.
+  const selected = albumSlug && surface === 'estudio' ? selectPublicAlbumRoute(filtered, albumSlug) : filtered;
+  const hydrated = await hydrateAlbums(selected);
 
   // Never cache degraded fallback results when storage read failed transiently
-  if (ok) {
+  if (ok && (!albumSlug || hydrated.length > 0)) {
+    if (publishedAlbumsCache.size >= 100 && !publishedAlbumsCache.has(cacheKey)) {
+      const oldest = publishedAlbumsCache.keys().next().value;
+      if (oldest) publishedAlbumsCache.delete(oldest);
+    }
     publishedAlbumsCache.set(cacheKey, {
       albums: hydrated,
       expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,

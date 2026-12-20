@@ -222,6 +222,7 @@ export function AppShell({
   const router = useRouter();
   const searchParams = useSearchParams();
   const nav = variant === 'admin' ? adminNav : userNav;
+  const workspaceHref = (href: string) => variant === 'user' && (pathname === '/' || pathname === '/app') && href.startsWith('/space?') ? pathname + href.slice('/space'.length) : href;
   const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
 
   useEffect(() => {
@@ -406,14 +407,9 @@ export function AppShell({
       <aside className={`app-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="app-sidebar-brand">
           <Link
-            href={variant === 'admin' ? '/admin' : '/space?view=home'}
+            href={variant === 'admin' ? '/admin' : workspaceHref('/space?view=home')}
             style={{ display: 'flex', alignItems: 'center', gap: 10 }}
-            onClick={() => {
-              closeMobile();
-              if (variant !== 'admin' && typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
-              }
-            }}
+            onClick={closeMobile}
           >
             {!logoError ? (
               <>
@@ -446,14 +442,9 @@ export function AppShell({
             return (
               <Link
                 key={item.href}
-                href={item.href}
+                href={workspaceHref(item.href)}
                 className={`app-sidebar-item ${active ? 'is-active' : ''}`}
-                onClick={() => {
-                  closeMobile();
-                  if (item.href === '/space?view=home' && typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
-                  }
-                }}
+                onClick={closeMobile}
               >
                 <Icon size={18} strokeWidth={1.5} />
                 <span>{item.label}</span>

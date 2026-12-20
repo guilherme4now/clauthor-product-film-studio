@@ -58,6 +58,7 @@ import {
   type StudioAlbum,
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
+import { mergeWorkspaceAlbums } from '@/lib/studio/workspace-album-navigation';
 import { isChristmasText, scopeStudioAlbums, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
@@ -945,19 +946,22 @@ export function SeasonalStudioPanel({
   // Sync albums dynamically with Admin-created & published albums
   useEffect(() => {
     let active = true;
-    void fetchPublishedAlbums({ data: { surface: 'chat' } })
-      .then((res) => {
-        if (!active || !res.ok) return;
-        setAlbums(res.albums);
-
-      })
+    void Promise.allSettled([
+      fetchPublishedAlbums({ data: { surface: 'chat' } }),
+      fetchPublishedAlbums({ data: { surface: 'estudio', albumSlug: initialAlbumId || undefined } }),
+    ]).then(([chat, studio]) => {
+      if (!active) return;
+      if (chat.status === 'fulfilled' && chat.value.ok && studio.status === 'fulfilled' && studio.value.ok) {
+        setAlbums(mergeWorkspaceAlbums(chat.value.albums, studio.value.albums));
+      }
+    })
       .catch(() => {
         // Keep built-in fallback albums
       });
     return () => {
       active = false;
     };
-  }, [fetchPublishedAlbums]);
+  }, [fetchPublishedAlbums, initialAlbumId]);
 
   // Honor external initialAlbumId changes without overwriting a user's manual album click
   useEffect(() => {
