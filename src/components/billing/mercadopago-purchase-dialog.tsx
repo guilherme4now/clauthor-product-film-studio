@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { Check, Copy, CreditCard, LoaderCircle, QrCode, Repeat } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { checkMercadoPagoPurchase, startMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
+import { checkMercadoPagoPurchase, startMercadoPagoPurchase, getMercadoPagoStoreQuote } from '@/lib/billing/mp-store.functions';
 import type { MpStoreItem } from '@/lib/billing/mp-store-catalog';
 
 export type MpPurchaseRequest = { item: MpStoreItem; title: string; amountBrl: number; onStripe?: () => void };
@@ -19,6 +19,8 @@ export function MercadoPagoPurchaseDialog({
   onPaid: (title: string) => void;
 }) {
   const start = useServerFn(startMercadoPagoPurchase);
+  const fetchQuote = useServerFn(getMercadoPagoStoreQuote);
+  const [quote, setQuote] = useState<{key:string;amountBrl:number} | null>(null);
   const check = useServerFn(checkMercadoPagoPurchase);
   const [busy, setBusy] = useState<Method | 'check' | null>(null);
   const [error, setError] = useState('');
@@ -30,6 +32,7 @@ export function MercadoPagoPurchaseDialog({
   const inFlight = useRef(false);
   const paidIds = useRef(new Set<string>());
   const itemKey = request ? JSON.stringify(request.item) : '';
+  const validQuote = quote?.key === itemKey ? quote : null;
 
   useEffect(() => {
     if (!request) {
@@ -40,6 +43,16 @@ export function MercadoPagoPurchaseDialog({
       setPix(pendingPix.current.get(itemKey) ?? null);
     }
   }, [itemKey]);
+
+  useEffect(() => {
+    let active = true;
+    setQuote(null);
+    if (request) void fetchQuote({ data: request.item }).then(res => {
+      if (active && res.ok) setQuote({key:itemKey,amountBrl:res.amountBrl});
+      else if (active && !res.ok) setError(res.message);
+    }).catch(() => { if (active) setError('Não foi possível consultar o preço. Reabra a compra antes de pagar.'); });
+    return () => { active = false; };
+  }, [itemKey, fetchQuote]);
 
   useEffect(() => {
     if (!pix?.code || pix.image) return;
@@ -82,7 +95,7 @@ export function MercadoPagoPurchaseDialog({
   }, [pix?.paymentId]);
 
   const go = async (method: Method) => {
-    if (!request || inFlight.current || pix) return;
+    if (!request || !validQuote || inFlight.current || pix) return;
     inFlight.current = true;
     const key = itemKey+':'+method;
     const requestId = requestIds.current.get(key) ?? crypto.randomUUID();
@@ -90,7 +103,7 @@ export function MercadoPagoPurchaseDialog({
     setBusy(method);
     setError('');
     const res = await start({
-      data: { item: request.item, method, returnOrigin: window.location.origin, requestId },
+      data: { item: request.item, method, returnOrigin: window.location.origin, requestId, expectedPriceCents: Math.round(validQuote.amountBrl * 100) },
     }).catch(() => ({ ok: false as const, message: 'Não foi possível conectar ao Mercado Pago.' }));
     setBusy(null);
     inFlight.current = false;
@@ -116,7 +129,7 @@ export function MercadoPagoPurchaseDialog({
         <DialogHeader>
           <DialogTitle>{request?.title}</DialogTitle>
           <DialogDescription className="text-white/70">
-            R$ {request?.amountBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            {pix ? 'Cobrança Pix já criada' : validQuote ? `R$ ${validQuote.amountBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : 'Consultando valor atualizado…'}
             {isPlan ? (request?.item.kind === 'plan' && request.item.interval === 'year' ? ' por ano' : ' por mês') : ''} · Mercado Pago
           </DialogDescription>
         </DialogHeader>
@@ -149,17 +162,17 @@ export function MercadoPagoPurchaseDialog({
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <button type="button" className={btn} disabled={busy !== null} onClick={() => void go('pix')}>
+            <button type="button" className={btn} disabled={!validQuote || busy !== null} onClick={() => void go('pix')}>
               {busy === 'pix' ? <LoaderCircle size={18} className="animate-spin" /> : <QrCode size={18} />}
               <span><strong className="block">Pagar com Pix</strong><span className="text-xs text-white/70">QR Code na hora, liberação automática{isPlan ? ' · vale 1 período' : ''}</span></span>
             </button>
             {isPlan && (
-              <button type="button" className={btn} disabled={busy !== null} onClick={() => void go('subscription')}>
+              <button type="button" className={btn} disabled={!validQuote || busy !== null} onClick={() => void go('subscription')}>
                 {busy === 'subscription' ? <LoaderCircle size={18} className="animate-spin" /> : <Repeat size={18} />}
                 <span><strong className="block">Assinatura no cartão</strong><span className="text-xs text-white/70">Renovação automática no Mercado Pago</span></span>
               </button>
             )}
-            <button type="button" className={btn} disabled={busy !== null} onClick={() => void go('checkout')}>
+            <button type="button" className={btn} disabled={!validQuote || busy !== null} onClick={() => void go('checkout')}>
               {busy === 'checkout' ? <LoaderCircle size={18} className="animate-spin" /> : <CreditCard size={18} />}
               <span><strong className="block">Cartão ou Pix no Mercado Pago</strong><span className="text-xs text-white/70">Página segura do Mercado Pago</span></span>
             </button>

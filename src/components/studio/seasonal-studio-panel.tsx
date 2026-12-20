@@ -76,7 +76,7 @@ import {
   startAlbumPhotoVideo,
   type AlbumMotionStyle,
 } from '@/lib/studio/album-video.functions';
-import { ALBUM_VIDEO_CREDITS_COST, SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
+import { ALBUM_VIDEO_CREDITS_COST } from '@/lib/billing/pricing-catalog';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import {
   SEASONAL_STUDIO_AGENTS,
@@ -2205,7 +2205,7 @@ export function SeasonalStudioPanel({
         guideTo('results', true);
         if (stoppedAtFreePreview) {
           onCommandReply?.(
-            `### Sua 1ª prévia real em 2K ficou pronta!\nConfira o resultado acima com marca d’água de prévia.\n\nGostou da fidelidade? Clique em **Liberar ${SINGLE_ALBUM_OFFER.postsCount} postagens · R$ ${SINGLE_ALBUM_OFFER.priceBrl} no Pix** logo abaixo da foto para gerar e baixar todo o álbum completo em 2K limpo (R$ ${(SINGLE_ALBUM_OFFER.priceBrl / SINGLE_ALBUM_OFFER.postsCount).toFixed(2).replace('.', ',')}/foto · sem mensalidade).`,
+            `### Sua 1ª prévia real em 2K ficou pronta!\nConfira o resultado acima com marca d’água de prévia.\n\nGostou da fidelidade? Clique em **Liberar álbum** logo abaixo da foto para conferir o preço e continuar via Mercado Pago.`,
           );
         } else {
           onCommandReply?.(
@@ -5628,7 +5628,7 @@ export function SeasonalStudioPanel({
                       {exportingKey === 'all'
                         ? 'Empacotando .ZIP…'
                         : hasWatermarkedResults
-                          ? `Liberar ${SINGLE_ALBUM_OFFER.postsCount} postagens · R$ ${SINGLE_ALBUM_OFFER.priceBrl} (Pix ou até ${SINGLE_ALBUM_OFFER.installmentsCount}x)`
+                          ? 'Liberar álbum · Ver preço'
                           : `Baixar todas (.ZIP · ${generatedResults.length})`}
                     </button>
                   </div>
@@ -5886,7 +5886,7 @@ export function SeasonalStudioPanel({
                     >
                       <Download size={13} />{' '}
                       {currentLbArt.watermarked
-                        ? `Liberar ${SINGLE_ALBUM_OFFER.postsCount} fotos · R$ ${SINGLE_ALBUM_OFFER.priceBrl}`
+                        ? 'Liberar fotos · Ver preço'
                         : `Baixar em HD (${lbSpec.shortLabel})`}
                     </button>
                   </div>

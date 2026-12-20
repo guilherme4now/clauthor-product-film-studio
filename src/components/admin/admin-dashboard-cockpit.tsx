@@ -186,6 +186,8 @@ export function AdminDashboardCockpit({
 
   // Dual-wave dataset: scale users nicely so both waves read harmoniously
   const confirmed = kpiSummary?.finance.confirmedRevenue;
+  const revenueStatus = kpiSummary?.finance.revenueStatus;
+  const partial = revenueStatus?.complete === false;
   const actual = confirmed?.months ?? [];
   const maxMrr = Math.max(100, ...actual.map((r) => r.received));
   const maxUsers = Math.max(1, ...revenueTrend.map((r) => r.users));
@@ -197,10 +199,10 @@ export function AdminDashboardCockpit({
   const kpis = [
     {
       id: "mrr",
-      label: "Receita bruta confirmada (mês)",
-      value: confirmed ? `R$ ${(actual.at(-1)?.received??0).toLocaleString("pt-BR",{minimumFractionDigits:2})}` : "Indisponível",
+      label: partial ? "Receita confirmada parcial (mês)" : "Receita bruta confirmada (mês)",
+      value: confirmed && (!partial || (actual.at(-1)?.transactions ?? 0) > 0) ? `R$ ${(actual.at(-1)?.received??0).toLocaleString("pt-BR",{minimumFractionDigits:2})}` : "A conferir",
       delta: `MRR estimado R$ ${totalMrr.toLocaleString("pt-BR")}`,
-      sub: confirmed ? `${confirmed.excluded} registros históricos sem confirmação` : "Histórico não carregado",
+      sub: revenueStatus?.message ?? (confirmed ? `${confirmed.excluded} registros históricos sem confirmação` : "Histórico não carregado"),
       positive: true,
       color: NEXUS_COLORS.emerald,
       icon: DollarSign,
@@ -319,7 +321,7 @@ export function AdminDashboardCockpit({
               </h2>
               <p className="mt-0.5 text-xs text-zinc-500">
                 {chartView === "dual"
-                  ? confirmed ? "Valores brutos de pedidos pagos; não representam repasse líquido. Histórico antigo não confirmado é excluído." : "Histórico de pagamentos indisponível"
+                  ? partial ? "Consulta parcial do histórico. Não representa a receita total; confira a tabela financeira." : confirmed ? "Valores brutos de pedidos pagos; não representam repasse líquido. Histórico antigo não confirmado é excluído." : "Histórico de pagamentos indisponível"
                   : `${tokensLast30d.toLocaleString("pt-BR")} tokens processados nos últimos 30 dias`}
               </p>
             </div>

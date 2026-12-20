@@ -87,7 +87,10 @@ export async function listPaymentLedgerRecords(): Promise<PaymentLedgerRecord[]>
   const admin = createServiceClient();
   for (let offset = 0;; offset += 500) {
     const { data, error } = await admin.from('billing_payment_records').select('record').order('provider').order('external_id').range(offset, offset + 499);
-    if (error) throw new Error('Não foi possível consultar o histórico de pagamentos.');
+    if (error) {
+      const missing = ['42P01', 'PGRST205'].includes(error.code ?? '');
+      throw new Error(missing ? 'billing_ledger_missing' : 'billing_ledger_read_failed');
+    }
     for (const row of data ?? []) rows.push(row.record as unknown as PaymentLedgerRecord);
     if ((data?.length ?? 0) < 500) break;
   }
@@ -111,4 +114,25 @@ export async function upsertPaymentLedgerRecord(
   const { data,error } = await createServiceClient().rpc('billing_upsert_payment', { p_provider:input.provider, p_external_id:input.externalId, p_record:record as unknown as Json });
   if (error || !data) throw new Error('Não foi possível registrar o pagamento no histórico.');
   return data as unknown as PaymentLedgerRecord;
+}
+
+// Admin-only read path. Never grants credits, changes a payment or replays old records.
+// If the database is unavailable, a readable legacy archive may be shown as a
+// clearly marked partial history, not a replacement for the financial ledger.
+export async function readAdminPaymentLedger(): Promise<{ records: PaymentLedgerRecord[]; complete: boolean; message: string | null }> {
+  try { return { records: await listPaymentLedgerRecords(), complete: true, message: null }; }
+  catch (error) {
+    const missing = error instanceof Error && error.message === 'billing_ledger_missing';
+    const message = missing
+      ? 'Tabela financeira billing_payment_records não encontrada. Verifique a implantação da migração atomic-billing no Lovable.'
+      : 'Não foi possível consultar a tabela financeira. Verifique a conexão e as permissões do servidor.';
+    console.error('[admin-finance]', missing ? 'ledger_schema_missing' : 'ledger_read_failed');
+    try {
+      const { data, error: storageError } = await createServiceClient().storage.from('squad-attachments').download(LEDGER_PATH);
+      if (storageError || !data) return { records: [], complete: false, message };
+      const legacy = JSON.parse(await data.text()) as Partial<PaymentsLedgerStore>;
+      const records = Array.isArray(legacy.records) ? legacy.records.filter(row => row && typeof row.externalId === 'string' && typeof row.createdAt === 'string') : [];
+      return { records, complete: false, message };
+    } catch { return { records: [], complete: false, message }; }
+  }
 }

@@ -11,6 +11,7 @@ import {
   readDynamicPricingCatalog,
   updateDynamicPaymentConfig,
   updateDynamicSingleAlbumOffer,
+  updateAdminTestAndPackPrices,
   upsertDynamicEcosystemAddon,
   upsertDynamicPlan,
   type DynamicEcosystemAddon,
@@ -101,6 +102,7 @@ export const getPublicPricingCatalog = createServerFn({ method: 'GET' }).handler
     ecosystemAddons: DynamicEcosystemAddon[];
     paymentConfig: DynamicPaymentConfig;
     singleAlbumOffer: SingleAlbumOffer;
+    packPrices: Record<string, number>;
     updatedAt: string;
   }> => {
     const catalog = await readDynamicPricingCatalog();
@@ -110,6 +112,7 @@ export const getPublicPricingCatalog = createServerFn({ method: 'GET' }).handler
       ecosystemAddons: ALBUM_LAUNCH_ONLY ? [] : catalog.ecosystemAddons.filter((a) => a.active),
       paymentConfig: catalog.paymentConfig,
       singleAlbumOffer: formatSingleAlbumOffer(catalog.singleAlbumOffer),
+      packPrices: catalog.packPrices,
       updatedAt: catalog.updatedAt,
     };
   },
@@ -124,7 +127,7 @@ export const getAdminPricingCatalog = createServerFn({ method: 'GET' })
       if (!(await requireAdmin(context.userId))) {
         return { ok: false, error: 'Acesso restrito a administradores.' };
       }
-      const catalog = await readDynamicPricingCatalog();
+      const catalog = await readDynamicPricingCatalog(true);
       return { ok: true, catalog };
     },
   );
@@ -234,3 +237,18 @@ export const saveSingleAlbumPricing = createServerFn({ method: 'POST' })
       return { ok: true, catalog };
     },
   );
+
+export const saveAdminTestAndPackPrices = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    albumTestPricing: z.object({ enabled: z.boolean(), priceBrl: z.number().min(1).max(50_000) }),
+    packPrices: z.record(z.string().max(64), z.number().min(1).max(500_000)),
+  }).parse(input))
+  .handler(async ({ context, data }): Promise<{ ok: true; catalog: DynamicPricingCatalog } | { ok: false; error: string }> => {
+    if (!(await requireAdmin(context.userId))) return { ok: false, error: 'Acesso restrito a administradores.' };
+    try {
+      const catalog = await updateAdminTestAndPackPrices(data);
+      invalidateAdminDashboardCache();
+      return { ok: true, catalog };
+    } catch { return { ok: false, error: 'Não foi possível salvar preços. Verifique o catálogo e tente novamente.' }; }
+  });

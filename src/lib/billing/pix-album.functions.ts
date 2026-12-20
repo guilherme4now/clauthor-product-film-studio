@@ -1,3 +1,4 @@
+import { matchesDisplayedAlbumPrice } from './album-test-pricing';
 import { verifiedAlbumPayment, isBillingCutoverConfigured, stagingBillingOrigin, type MercadoPagoReceipt } from './payment-integrity';
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -5,6 +6,7 @@ import { createServiceClient } from "@/lib/backend/clients.server";
 import { SINGLE_ALBUM_OFFER, TOKENS_PER_ALBUM_PHOTO } from "@/lib/billing/pricing-catalog";
 import {
   formatSingleAlbumOffer,
+  resolveAuthenticatedAlbumOffer,
   readDynamicPricingCatalog,
 } from "@/lib/billing/plans-store.server";
 import { invalidateSubscriptionStatusCache } from "@/lib/ai/usage-guard.server";
@@ -83,15 +85,13 @@ async function resolveMercadoPagoToken(): Promise<string> {
  * Fetches REAL installment options (1x to 5x) and actual interest rates directly from the
  * merchant's Mercado Pago account. Never invents or hardcodes fake interest rates.
  */
-export const getMercadoPagoInstallments = createServerFn({ method: "GET" })
-  .handler(async (): Promise<{
+async function readAlbumInstallments(liveOffer: typeof SINGLE_ALBUM_OFFER): Promise<{
     ok: boolean;
     amountBrl: number;
     maxInstallments: number;
     options: MercadoPagoInstallmentOption[];
     source: "mercadopago_api" | "unavailable";
-  }> => {
-    const liveOffer = formatSingleAlbumOffer((await readDynamicPricingCatalog()).singleAlbumOffer);
+  }> {
     const amount = Number(liveOffer.priceBrl.toFixed(2));
     const maxInstallments = liveOffer.installmentsCount;
     const mpToken = await resolveMercadoPagoToken();
@@ -141,6 +141,17 @@ export const getMercadoPagoInstallments = createServerFn({ method: "GET" })
     } catch {
       return { ok: false, amountBrl: amount, maxInstallments, options: [], source: "unavailable" };
     }
+  }
+
+export const getMercadoPagoInstallments = createServerFn({ method: "GET" }).handler(async () =>
+  readAlbumInstallments(formatSingleAlbumOffer((await readDynamicPricingCatalog()).singleAlbumOffer)));
+
+export const getAuthenticatedAlbumInstallments = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: { user } } = await context.supabase.auth.getUser();
+    if (!user) throw new Error('Faça login para continuar.');
+    return readAlbumInstallments(resolveAuthenticatedAlbumOffer(await readDynamicPricingCatalog(true), user));
   });
 
 /**
@@ -158,6 +169,8 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       payerCpf?: string;
       paymentMethod?: "pix" | "card";
       requestId?: string;
+      expectedPriceCents?: number;
+      expectedPosts?: number;
       fiscal?: Partial<FiscalCustomerData>;
     }) => {
       const albumId =
@@ -171,6 +184,8 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       const fiscalCheck = input?.fiscal ? validateFiscalCustomerData(input.fiscal) : { valid: false };
       return {
         albumId,
+        expectedPriceCents: input?.expectedPriceCents,
+        expectedPosts: input?.expectedPosts,
         requestId: typeof input?.requestId === 'string' && /^[0-9a-f-]{36}$/i.test(input.requestId) ? input.requestId : '',
         returnOrigin,
         payerCpf,
@@ -197,6 +212,10 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
     if (!isBillingCutoverConfigured(process.env.BILLING_CREDIT_CUTOVER_AT) || catalog.paymentConfig.officialGateway !== 'mercado_pago' ||
       (data.paymentMethod === 'pix' ? !catalog.paymentConfig.pixEnabled : !catalog.paymentConfig.cardEnabled)) {
       return {ok:false,amountBrl:SINGLE_ALBUM_OFFER.priceBrl,postsCount:SINGLE_ALBUM_OFFER.postsCount,albumId:data.albumId,message:'Pagamento temporariamente indisponível. Não faça outra cobrança.'};
+    }
+    const checkoutOffer = resolveAuthenticatedAlbumOffer(catalog, user);
+    if (!matchesDisplayedAlbumPrice(checkoutOffer.priceBrl, checkoutOffer.postsCount, data.expectedPriceCents, data.expectedPosts)) {
+      return { ok: false, amountBrl: checkoutOffer.priceBrl, postsCount: checkoutOffer.postsCount, albumId: data.albumId, message: 'O preço foi atualizado. Feche e reabra a cobrança para conferir o novo valor antes de pagar.' };
     }
     const requestId = data.requestId || crypto.randomUUID();
 
@@ -243,7 +262,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
             { id: "account_money" },
           ];
 
-          const liveOffer = formatSingleAlbumOffer((await readDynamicPricingCatalog()).singleAlbumOffer);
+          const liveOffer = checkoutOffer;
           const uniqueExtRef = `${user.id}:${data.albumId}:${requestId}`;
           const prefBody: Record<string, unknown> = {
             items: [
@@ -356,9 +375,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
           };
         }
 
-        const livePixOffer = formatSingleAlbumOffer(
-          (await readDynamicPricingCatalog()).singleAlbumOffer,
-        );
+        const livePixOffer = checkoutOffer;
         // Mercado Pago /v1/payments requires explicit timezone offset (e.g. -00:00), rejecting trailing 'Z'
         const requestedExpiration = new Date(Date.now() + 30 * 60 * 1000)
           .toISOString()
@@ -723,6 +740,16 @@ export const getMercadoPagoPublicConfig = createServerFn({ method: "GET" }).hand
   },
 );
 
+export const getAuthenticatedAlbumPaymentConfig = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: { user } } = await context.supabase.auth.getUser();
+    if (!user) throw new Error('Faça login para continuar.');
+    const [publicKey, catalog] = await Promise.all([resolveMercadoPagoPublicKey(), readDynamicPricingCatalog(true)]);
+    const offer = resolveAuthenticatedAlbumOffer(catalog, user);
+    return { ok: true as const, publicKey: publicKey || null, amountBrl: offer.priceBrl, postsCount: offer.postsCount, maxInstallments: offer.installmentsCount };
+  });
+
 const CARD_REJECTION_MESSAGES: Record<string, string> = {
   cc_rejected_insufficient_amount: "Saldo ou limite insuficiente no cartão.",
   cc_rejected_bad_filled_security_code: "Código de segurança (CVV) inválido. Verifique e tente novamente.",
@@ -745,6 +772,8 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       token: string;
       paymentMethodId: string;
       requestId?: string;
+      expectedPriceCents?: number;
+      expectedPosts?: number;
       issuerId?: string;
       installments: number;
       payerCpf: string;
@@ -766,6 +795,8 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       const fiscalCheck = input?.fiscal ? validateFiscalCustomerData(input.fiscal) : { valid: false };
       return {
         albumId,
+        expectedPriceCents: input?.expectedPriceCents,
+        expectedPosts: input?.expectedPosts,
         requestId: typeof input?.requestId === 'string' && /^[0-9a-f-]{36}$/i.test(input.requestId) ? input.requestId : '',
         token,
         paymentMethodId,
@@ -825,7 +856,10 @@ export const chargeSingleAlbumCardInPopup = createServerFn({ method: "POST" })
       if (!isBillingCutoverConfigured(process.env.BILLING_CREDIT_CUTOVER_AT) || catalog.paymentConfig.officialGateway !== 'mercado_pago' || !catalog.paymentConfig.cardEnabled) {
         return {ok:false,paid:false,status:'not_configured',message:'Pagamento temporariamente indisponível. Não faça outra cobrança.'};
       }
-      const liveOffer = formatSingleAlbumOffer(catalog.singleAlbumOffer);
+      const liveOffer = resolveAuthenticatedAlbumOffer(catalog, user);
+      if (!matchesDisplayedAlbumPrice(liveOffer.priceBrl, liveOffer.postsCount, data.expectedPriceCents, data.expectedPosts)) {
+        return {ok:false,paid:false,status:'price_changed',message:'O preço foi atualizado. Feche e reabra a cobrança para conferir o novo valor antes de pagar.'};
+      }
       const safeInstallments = Math.min(data.installments, liveOffer.installmentsCount);
       const payerEmail =
         data.payerEmail && data.payerEmail.includes("@")

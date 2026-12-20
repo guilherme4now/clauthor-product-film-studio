@@ -1,3 +1,5 @@
+import { getPublicPricingCatalog } from '@/lib/billing/plans-store.functions';
+import { getAuthenticatedAlbumPaymentConfig } from '@/lib/billing/pix-album.functions';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { MercadoPagoPurchaseDialog, useMercadoPagoReturn, type MpPurchaseRequest } from '@/components/billing/mercadopago-purchase-dialog';
@@ -48,8 +50,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
-import { TOKEN_PACKS, VIDEO_CREDIT_PACKS, type TokenPack, type VideoCreditPack } from '@/lib/billing/token-packs';
-import { CURRENCY_GUIDE, SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
+import { TOKEN_PACKS as DEFAULT_TOKEN_PACKS, VIDEO_CREDIT_PACKS as DEFAULT_VIDEO_CREDIT_PACKS, type TokenPack, type VideoCreditPack } from '@/lib/billing/token-packs';
+import { CURRENCY_GUIDE } from '@/lib/billing/pricing-catalog';
 import { formatTokensFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { ThemeToggle } from '@/components/theme-toggle';
 import {
@@ -198,6 +200,18 @@ export function AccountCenter({
   onProfileRefresh: () => void;
 }) {
   const fetchOverview = useServerFn(getAccountCenterOverview);
+  const fetchPrices = useServerFn(getPublicPricingCatalog);
+  const fetchAlbumPrice = useServerFn(getAuthenticatedAlbumPaymentConfig);
+  const [livePackPrices, setLivePackPrices] = useState<Record<string, number>>({});
+  const [albumOffer, setAlbumOffer] = useState<{amountBrl:number;postsCount:number} | null>(null);
+  useEffect(() => {
+    let active = true;
+    void fetchPrices().then(res => { if (active && res.ok) setLivePackPrices(res.packPrices); }).catch(() => {});
+    void fetchAlbumPrice().then(res => { if (active && res.ok) setAlbumOffer(res); }).catch(() => {});
+    return () => { active = false; };
+  }, [fetchPrices, fetchAlbumPrice]);
+  const TOKEN_PACKS = DEFAULT_TOKEN_PACKS.map(p => ({ ...p, priceBrl: livePackPrices[p.id] ?? p.priceBrl, pricePerMillionBrl: Math.round((livePackPrices[p.id] ?? p.priceBrl) / (p.tokens / 1000000) * 100) / 100, badge: undefined }));
+  const VIDEO_CREDIT_PACKS = DEFAULT_VIDEO_CREDIT_PACKS.map(p => ({ ...p, priceBrl: livePackPrices[p.id] ?? p.priceBrl, pricePerCreditBrl: ((livePackPrices[p.id] ?? p.priceBrl) / p.credits).toFixed(2).replace('.', ','), badge: undefined }));
   const saveProfileFn = useServerFn(updateAccountProfile);
   const openBillingPortalFn = useServerFn(createStripeBillingPortalSession);
   const startPlanCheckoutFn = useServerFn(createPlanUpgradeCheckoutSession);
@@ -870,7 +884,7 @@ export function AccountCenter({
         {/* ── 2. TOKENS & CRÉDITOS ── */}
         {tab === 'tokens' && albumOnly && <section className="ms-account-section">
           <h3>Créditos dos seus álbuns</h3>
-          <p>Escolha outro álbum publicado e libere mais {SINGLE_ALBUM_OFFER.postsCount} fotos por R$ {SINGLE_ALBUM_OFFER.priceBrl}. Os créditos disponíveis continuam na sua conta.</p>
+          <p>Escolha outro álbum publicado e libere {albumOffer ? `mais ${albumOffer.postsCount} fotos por R$ ${albumOffer.amountBrl.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : "mais fotos pelo preço atualizado no checkout"}. Os créditos disponíveis continuam na sua conta.</p>
           <button type="button" className="ds-btn ds-btn-primary" onClick={onOpenAlbums}>Escolher álbum</button>
           <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab('subscription')}>Planos · Em breve</button>
         </section>}

@@ -1,3 +1,5 @@
+import { normalizeAlbumTestPricing, selectAlbumPrice, type AlbumTestPricing } from './album-test-pricing';
+import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { storageProvider } from '@/lib/ai/providers.server';
 import {
@@ -89,6 +91,8 @@ export interface DynamicPricingCatalog {
   updatedAt: string;
   paymentConfig: DynamicPaymentConfig;
   singleAlbumOffer: DynamicSingleAlbumOffer;
+  albumTestPricing: AlbumTestPricing;
+  packPrices: Record<string, number>;
   plans: DynamicPlanSpec[];
   ecosystemAddons: DynamicEcosystemAddon[];
 }
@@ -183,6 +187,8 @@ export function buildDefaultPricingCatalog(): DynamicPricingCatalog {
       description: SINGLE_ALBUM_OFFER.description,
       ctaLabel: SINGLE_ALBUM_OFFER.ctaLabel,
     },
+    albumTestPricing: normalizeAlbumTestPricing(),
+    packPrices: Object.fromEntries([...TOKEN_PACKS, ...VIDEO_CREDIT_PACKS].map(p => [p.id, p.priceBrl])),
     plans: GLOBAL_PLANS.map(toDynamicPlan),
     ecosystemAddons: buildDefaultEcosystemAddons(),
   };
@@ -273,6 +279,8 @@ export async function readDynamicPricingCatalog(strict = false): Promise<Dynamic
         ...defaults.singleAlbumOffer,
         ...(parsed.singleAlbumOffer ?? {}),
       },
+      albumTestPricing: normalizeAlbumTestPricing(parsed.albumTestPricing),
+      packPrices: Object.fromEntries([...TOKEN_PACKS, ...VIDEO_CREDIT_PACKS].map(p => { const price = parsed.packPrices?.[p.id]; return [p.id, typeof price === 'number' && Number.isFinite(price) && price >= 1 && price <= 500_000 ? Math.round(price * 100) / 100 : p.priceBrl]; })),
       plans: [...parsed.plans]
         .map((p) => ({
           ...p,
@@ -323,7 +331,7 @@ export function buildPlanPriceOverrides(catalog: DynamicPricingCatalog): {
 }
 
 export async function upsertDynamicPlan(plan: DynamicPlanSpec): Promise<DynamicPricingCatalog> {
-  const catalog = await readDynamicPricingCatalog();
+  const catalog = await readDynamicPricingCatalog(true);
   const normalizedId = plan.id
     .trim()
     .toLowerCase()
@@ -363,7 +371,7 @@ export async function upsertDynamicPlan(plan: DynamicPlanSpec): Promise<DynamicP
 }
 
 export async function deleteDynamicPlan(planId: string): Promise<DynamicPricingCatalog> {
-  const catalog = await readDynamicPricingCatalog();
+  const catalog = await readDynamicPricingCatalog(true);
   const target = catalog.plans.find((p) => p.id === planId);
   if (!target) return catalog;
   if (target.isBuiltIn) {
@@ -378,7 +386,7 @@ export async function deleteDynamicPlan(planId: string): Promise<DynamicPricingC
 export async function updateDynamicSingleAlbumOffer(
   patch: Partial<DynamicSingleAlbumOffer>,
 ): Promise<DynamicPricingCatalog> {
-  const catalog = await readDynamicPricingCatalog();
+  const catalog = await readDynamicPricingCatalog(true);
   const nextPrice =
     patch.priceBrl !== undefined
       ? Math.max(1, Number(patch.priceBrl) || SINGLE_ALBUM_OFFER.priceBrl)
@@ -420,7 +428,7 @@ export async function updateDynamicSingleAlbumOffer(
 export async function upsertDynamicEcosystemAddon(
   addon: DynamicEcosystemAddon,
 ): Promise<DynamicPricingCatalog> {
-  const catalog = await readDynamicPricingCatalog();
+  const catalog = await readDynamicPricingCatalog(true);
   const normalizedId = addon.id
     .trim()
     .toLowerCase()
@@ -461,7 +469,7 @@ export async function upsertDynamicEcosystemAddon(
 }
 
 export async function deleteDynamicEcosystemAddon(addonId: string): Promise<DynamicPricingCatalog> {
-  const catalog = await readDynamicPricingCatalog();
+  const catalog = await readDynamicPricingCatalog(true);
   const target = catalog.ecosystemAddons.find((a) => a.id === addonId);
   if (!target) return catalog;
   if (target.isBuiltIn) {
@@ -475,7 +483,7 @@ export async function deleteDynamicEcosystemAddon(addonId: string): Promise<Dyna
 export async function updateDynamicPaymentConfig(
   patch: Partial<DynamicPaymentConfig>,
 ): Promise<DynamicPricingCatalog> {
-  const catalog = await readDynamicPricingCatalog();
+  const catalog = await readDynamicPricingCatalog(true);
   catalog.paymentConfig = {
     ...DEFAULT_PAYMENT_CONFIG,
     ...catalog.paymentConfig,
@@ -533,6 +541,25 @@ export async function resolveDynamicMpStoreItem(item: MpStoreItem, strict=false,
     return resolveMpStoreItem(item);
   }
 
-  return resolveMpStoreItem(item);
+  const grant = resolveMpStoreItem(item);
+  // New checkout gets today's price, legacy verification still uses historical static price.
+  if (grant && forNewCheckout && (item.kind === 'token_pack' || item.kind === 'credit_pack')) return { ...grant, amountBrl: catalog.packPrices[item.packId] ?? grant.amountBrl };
+  return grant;
 }
 
+
+export function resolveAuthenticatedAlbumOffer(catalog: DynamicPricingCatalog, user?: { email?: string | null; email_confirmed_at?: string | null } | null): SingleAlbumOffer {
+  const offer = selectAlbumPrice(catalog.singleAlbumOffer, catalog.albumTestPricing, user);
+  // Regenerate descriptive labels for the private price, not the public copy.
+  return formatSingleAlbumOffer(offer === catalog.singleAlbumOffer ? offer : { ...offer, title: '', badge: '', description: '', ctaLabel: '' });
+}
+
+export async function updateAdminTestAndPackPrices(patch: { albumTestPricing: AlbumTestPricing; packPrices: Record<string, number> }): Promise<DynamicPricingCatalog> {
+  const catalog = await readDynamicPricingCatalog(true);
+  const packPrices = { ...catalog.packPrices };
+  for (const pack of [...TOKEN_PACKS, ...VIDEO_CREDIT_PACKS]) {
+    const price = patch.packPrices[pack.id];
+    if (typeof price === 'number' && Number.isFinite(price) && price >= 1 && price <= 500_000) packPrices[pack.id] = Math.round(price * 100) / 100;
+  }
+  return writeDynamicPricingCatalog({ ...catalog, albumTestPricing: normalizeAlbumTestPricing(patch.albumTestPricing), packPrices });
+}

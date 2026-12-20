@@ -48,6 +48,7 @@ import {
   GuidedStepper,
   type GuidedJourneyStepId,
 } from '@/components/studio/guided-stepper';
+import { getPublicPricingCatalog } from '@/lib/billing/plans-store.functions';
 import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 import { ClayScrollTrack } from '@/components/landing/clay-motion';
 import { useI18n } from '@/lib/i18n/provider';
@@ -158,6 +159,9 @@ export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 
 export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const { locale } = useI18n();
+  const fetchPricing = useServerFn(getPublicPricingCatalog);
+  const [publicOffer, setPublicOffer] = useState(SINGLE_ALBUM_OFFER);
+  useEffect(() => { let active = true; void fetchPricing().then(res => { if (active && res.ok) setPublicOffer(res.singleAlbumOffer); }).catch(() => {}); return () => { active = false; }; }, [fetchPricing]);
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [catalogRetry, setCatalogRetry] = useState(0);
@@ -219,23 +223,23 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       ? { cat: 'Gato', dog: 'Perro', title: 'Sirve tanto para gatos como para perros', description: 'Estas fotos son ejemplos de escenarios. Sube una foto de tu mascota; el resultado respeta su especie y apariencia real.', upload: 'Sube una foto nítida de tu gato o perro.' }
       : { cat: 'Gato', dog: 'Cachorro', title: 'Serve tanto para gato como para cachorro', description: 'Estas fotos são apenas referências de cenário. Envie uma foto do seu pet: o resultado respeita a espécie e as características reais dele.', upload: 'Envie uma foto nítida do seu gato ou cachorro, de frente e com boa iluminação.' };
 
-  const offerPrice = SINGLE_ALBUM_OFFER.priceBrl;
-  const offerPerPhoto = (SINGLE_ALBUM_OFFER.priceBrl / SINGLE_ALBUM_OFFER.postsCount)
+  const offerPrice = publicOffer.priceBrl;
+  const offerPerPhoto = (publicOffer.priceBrl / publicOffer.postsCount)
     .toFixed(2)
     .replace('.', ',');
 
   const copy =
     locale === 'en'
       ? {
-          eyebrow: `Zero prompts · 1 phone photo → ${SINGLE_ALBUM_OFFER.postsCount} ready posts`,
-          title: `Zero prompts. 1 photo becomes ${SINGLE_ALBUM_OFFER.postsCount} posts ready to sell`,
+          eyebrow: `Zero prompts · 1 phone photo → ${publicOffer.postsCount} ready posts`,
+          title: `Zero prompts. 1 photo becomes ${publicOffer.postsCount} posts ready to sell`,
           subtitlePre: 'Forget complex AI commands and hours of editing. Upload 1 photo of your product, portrait, couple, baby, or pet — try your ',
           subtitleStrong1: '1st real preview free',
-          subtitleMid: ` in seconds and unlock all ${SINGLE_ALBUM_OFFER.postsCount} posts for `,
+          subtitleMid: ` in seconds and unlock all ${publicOffer.postsCount} posts for `,
           subtitleStrong2: `R$ ${offerPrice} one-time`,
           subtitleEnd: ' — no subscription.',
           calloutEyebrow: 'Zero prompts · Ready result',
-          calloutTitle: `Create ${SINGLE_ALBUM_OFFER.postsCount} ready-to-post images in one click.`,
+          calloutTitle: `Create ${publicOffer.postsCount} ready-to-post images in one click.`,
           calloutDesc: 'No prompts, no designer, no waiting. Pick your album below, upload 1 phone photo, and post today.',
           calloutCta: 'Browse ready albums',
           step1Title: 'Choose what you want to transform',
@@ -246,26 +250,26 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           photoReady: 'Photo ready',
           previewLabel: '1st real preview free',
           unlockNotePre: 'Then unlock all ',
-          unlockNoteStrong: `${SINGLE_ALBUM_OFFER.postsCount} studio posts for R$ ${offerPrice} via Pix or up to 5x by card`,
+          unlockNoteStrong: `${publicOffer.postsCount} studio posts for R$ ${offerPrice} via Pix or up to ${publicOffer.installmentsCount}x by card`,
           unlockNoteEnd: ' (no subscription)',
           changePhoto: 'Change image',
           generateCta: 'See 1st free preview',
-          trustMain: `Zero prompts · 1st preview free · R$ ${offerPrice} via Pix or up to 5x by card`,
+          trustMain: `Zero prompts · 1st preview free · R$ ${offerPrice} via Pix or up to ${publicOffer.installmentsCount}x by card`,
           trustNoSub: 'No subscription',
           trustFidelity: 'True product & portrait fidelity',
           exploreScenes: 'Explore 24+ ready scenes ↓',
         }
       : locale === 'es'
         ? {
-            eyebrow: `Sin prompts · 1 foto del móvil → ${SINGLE_ALBUM_OFFER.postsCount} publicaciones listas`,
-            title: `Sin prompts. 1 foto se convierte en ${SINGLE_ALBUM_OFFER.postsCount} publicaciones listas`,
+            eyebrow: `Sin prompts · 1 foto del móvil → ${publicOffer.postsCount} publicaciones listas`,
+            title: `Sin prompts. 1 foto se convierte en ${publicOffer.postsCount} publicaciones listas`,
             subtitlePre: 'Olvídate de comandos complicados y horas editando. Sube 1 foto de tu producto, retrato, pareja, bebé o mascota — prueba tu ',
             subtitleStrong1: '1ª vista previa gratis',
-            subtitleMid: ` en segundos y desbloquea las ${SINGLE_ALBUM_OFFER.postsCount} publicaciones por `,
+            subtitleMid: ` en segundos y desbloquea las ${publicOffer.postsCount} publicaciones por `,
             subtitleStrong2: `R$ ${offerPrice} pago único`,
             subtitleEnd: ' — sin suscripción.',
             calloutEyebrow: 'Sin prompts · Resultado listo',
-            calloutTitle: `Con un solo clic, creas ${SINGLE_ALBUM_OFFER.postsCount} publicaciones.`,
+            calloutTitle: `Con un solo clic, creas ${publicOffer.postsCount} publicaciones.`,
             calloutDesc: 'Sin prompts, sin diseñador, sin espera. Elige el álbum abajo, sube 1 foto y publica hoy mismo.',
             calloutCta: 'Ver álbumes listos',
             step1Title: 'Elige qué quieres transformar',
@@ -276,25 +280,25 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
             photoReady: 'Foto lista',
             previewLabel: '1ª vista previa gratis',
             unlockNotePre: 'Luego desbloquea las ',
-            unlockNoteStrong: `${SINGLE_ALBUM_OFFER.postsCount} publicaciones de estudio por R$ ${offerPrice} vía Pix o hasta 5x con tarjeta`,
+            unlockNoteStrong: `${publicOffer.postsCount} publicaciones de estudio por R$ ${offerPrice} vía Pix o hasta ${publicOffer.installmentsCount}x con tarjeta`,
             unlockNoteEnd: ' (sin suscripción)',
             changePhoto: 'Cambiar imagen',
             generateCta: 'Ver 1ª vista previa gratis',
-            trustMain: `Sin prompts · 1ª vista previa gratis · R$ ${offerPrice} en Pix o hasta 5x`,
+            trustMain: `Sin prompts · 1ª vista previa gratis · R$ ${offerPrice} en Pix o hasta ${publicOffer.installmentsCount}x`,
             trustNoSub: 'Sin suscripción',
             trustFidelity: 'Fidelidad real a tu producto y rostro',
             exploreScenes: 'Explorar 24+ escenas listas ↓',
           }
         : {
-            eyebrow: `Sem prompt · 1 foto do celular → ${SINGLE_ALBUM_OFFER.postsCount} postagens prontas`,
-            title: `Sem prompt. 1 foto vira ${SINGLE_ALBUM_OFFER.postsCount} postagens prontas para vender`,
+            eyebrow: `Sem prompt · 1 foto do celular → ${publicOffer.postsCount} postagens prontas`,
+            title: `Sem prompt. 1 foto vira ${publicOffer.postsCount} postagens prontas para vender`,
             subtitlePre: 'Esqueça comandos complicados e horas editando. Envie 1 foto do seu produto, retrato, casal, bebê ou pet — teste sua ',
             subtitleStrong1: '1ª prévia grátis',
             subtitleMid: ' em segundos e libere o álbum completo por ',
-            subtitleStrong2: `R$ ${offerPrice} no Pix ou até 5x no cartão`,
+            subtitleStrong2: `R$ ${offerPrice} no Pix ou até ${publicOffer.installmentsCount}x no cartão`,
             subtitleEnd: ' — sem mensalidade.',
             calloutEyebrow: 'Sem prompt · Resultado na hora',
-            calloutTitle: `Com apenas um clique, você cria ${SINGLE_ALBUM_OFFER.postsCount} postagens.`,
+            calloutTitle: `Com apenas um clique, você cria ${publicOffer.postsCount} postagens.`,
             calloutDesc: 'Sem prompt, sem designer, sem espera. Escolha o álbum abaixo, envie 1 foto e saia com sua campanha pronta para Instagram, WhatsApp e anúncios.',
             calloutCta: 'Escolher fotos do álbum',
             step1Title: 'Escolha o que você quer transformar',
@@ -305,11 +309,11 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
             photoReady: 'Foto pronta',
             previewLabel: '1ª prévia real grátis',
             unlockNotePre: 'Depois libere todas as ',
-            unlockNoteStrong: `${SINGLE_ALBUM_OFFER.postsCount} postagens de estúdio por R$ ${offerPrice} no Pix ou em até 5x no cartão`,
+            unlockNoteStrong: `${publicOffer.postsCount} postagens de estúdio por R$ ${offerPrice} no Pix ou em até ${publicOffer.installmentsCount}x no cartão`,
             unlockNoteEnd: ` (R$ ${offerPerPhoto}/foto à vista · sem mensalidade)`,
             changePhoto: 'Trocar imagem',
             generateCta: 'Ver 1ª prévia grátis',
-            trustMain: `Sem prompt · 1ª prévia grátis · R$ ${offerPrice} no Pix ou até 5x no cartão`,
+            trustMain: `Sem prompt · 1ª prévia grátis · R$ ${offerPrice} no Pix ou até ${publicOffer.installmentsCount}x no cartão`,
             trustNoSub: 'Sem mensalidade',
             trustFidelity: 'Fidelidade real ao seu produto',
             exploreScenes: 'Explorar 24+ cenários prontos ↓',
@@ -1202,10 +1206,10 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                     <div className="mt-4 flex items-baseline justify-between border-t border-[#E7E5DF] pt-4">
                       <div>
                         <span className="block text-xs font-medium text-[#52525B]">Álbum completo</span>
-                        <span className="text-[11px] text-[#71717A]">Pix ou até 5x · sem mensalidade</span>
+                        <span className="text-[11px] text-[#71717A]">Pix ou até {publicOffer.installmentsCount}x · sem mensalidade</span>
                       </div>
                       <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold tracking-[-0.03em] text-[#111111]">
-                        R$ {SINGLE_ALBUM_OFFER.priceBrl.toFixed(2).replace('.', ',')}
+                        R$ {publicOffer.priceBrl.toFixed(2).replace('.', ',')}
                       </strong>
                     </div>
 

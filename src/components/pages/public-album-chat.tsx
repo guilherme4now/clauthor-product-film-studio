@@ -11,6 +11,7 @@ import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions'
 import type { StudioAlbum } from '@/lib/studio/albums-catalog';
 import { getPetCoverExamples } from '@/lib/studio/album-presentation';
 import { isChristmasAlbum, isChristmasScene, scopeStudioAlbums } from '@/lib/studio/studio-surface';
+import { getPublicPricingCatalog } from '@/lib/billing/plans-store.functions';
 import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 import { classifyPublicAlbumRequest, type AlbumChatIntent } from '@/lib/studio/public-album-chat';
 
@@ -18,6 +19,9 @@ type Message = { role: 'user' | 'assistant'; text: string };
 
 export function PublicAlbumChat() {
   const { locale } = useI18n();
+  const fetchPricing = useServerFn(getPublicPricingCatalog);
+  const [publicOffer, setPublicOffer] = useState(SINGLE_ALBUM_OFFER);
+  useEffect(() => { let active = true; void fetchPricing().then(res => { if (active && res.ok) setPublicOffer(res.singleAlbumOffer); }).catch(() => {}); return () => { active = false; }; }, [fetchPricing]);
   const home = localizedPath(locale, '/');
   const router = useRouter();
   const loginHref = localizedPath(locale, '/login');
@@ -30,7 +34,7 @@ export function PublicAlbumChat() {
     retry: 'Try again', empty: 'No published albums in this category yet.', all: 'See all albums',
     reply: 'Choose an album below, select the scenes and upload your own photo. Sign in only when you generate.',
     soon: 'Branding, CRM, proposals, influencer, reels and subscriptions are coming soon. You can create photo albums now.',
-    price: `Your first preview is free. Unlock the full ${SINGLE_ALBUM_OFFER.postsCount}-image album for R$ ${SINGLE_ALBUM_OFFER.priceBrl} via Pix or card.`,
+    price: `Your first preview is free. Unlock the full ${publicOffer.postsCount}-image album for R$ ${publicOffer.priceBrl} via Pix or card.`,
     note: 'Sign in when you are ready to generate your first image.',
     terms: 'Terms', privacy: 'Privacy',
   } : locale === 'es' ? {
@@ -42,7 +46,7 @@ export function PublicAlbumChat() {
     retry: 'Reintentar', empty: 'Todavía no hay álbumes publicados en esta categoría.', all: 'Ver todos los álbumes',
     reply: 'Elige un álbum, selecciona las escenas y sube tu foto. Inicia sesión solo al generar.',
     soon: 'Branding, CRM, propuestas, influencer, reels y suscripciones estarán disponibles próximamente. Ya puedes crear álbumes.',
-    price: `Tu primera vista previa es gratis. Desbloquea el álbum de ${SINGLE_ALBUM_OFFER.postsCount} imágenes por R$ ${SINGLE_ALBUM_OFFER.priceBrl} vía Pix o tarjeta.`,
+    price: `Tu primera vista previa es gratis. Desbloquea el álbum de ${publicOffer.postsCount} imágenes por R$ ${publicOffer.priceBrl} vía Pix o tarjeta.`,
     note: 'Inicia sesión cuando estés listo para generar tu primera imagen.',
     terms: 'Términos', privacy: 'Privacidad',
   } : {
@@ -54,7 +58,7 @@ export function PublicAlbumChat() {
     retry: 'Tentar novamente', empty: 'Ainda não há álbuns publicados nesta categoria.', all: 'Ver todos os álbuns',
     reply: 'Escolha um álbum abaixo, selecione os cenários e envie sua foto. Você só precisa entrar na hora de gerar.',
     soon: 'Branding, CRM, propostas, influencer, reels e assinaturas chegam em breve. Por enquanto, você pode criar seus álbuns de fotos.',
-    price: `Sua primeira prévia é grátis. Libere o álbum completo com ${SINGLE_ALBUM_OFFER.postsCount} imagens por R$ ${SINGLE_ALBUM_OFFER.priceBrl} no Pix ou cartão.`,
+    price: `Sua primeira prévia é grátis. Libere o álbum completo com ${publicOffer.postsCount} imagens por R$ ${publicOffer.priceBrl} no Pix ou cartão.`,
     note: 'Entre ou crie sua conta somente quando for gerar sua primeira imagem.',
     terms: 'Termos', privacy: 'Privacidade',
   };

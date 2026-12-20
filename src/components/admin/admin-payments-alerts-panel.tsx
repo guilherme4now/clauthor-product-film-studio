@@ -68,6 +68,7 @@ export function AdminPaymentsAlertsPanel({
   };
   const updateNotif = useServerFn(setAdminNotificationStatus);
 
+  const [ledgerState, setLedgerState] = useState<{complete:boolean;message:string|null} | null>(null);
   const [payments, setPayments] = useState<PaymentLedgerRecord[]>([]);
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
   const [nfseStatus, setNfseStatus] = useState<NfseIssuerConfigStatus | null>(null);
@@ -78,6 +79,7 @@ export function AdminPaymentsAlertsPanel({
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLedgerState(null);
     setError('');
     try {
       const res = await fetchOps();
@@ -85,6 +87,7 @@ export function AdminPaymentsAlertsPanel({
         setError(res.error);
       } else {
         setPayments(res.payments);
+        setLedgerState({complete:res.ledgerComplete,message:res.ledgerMessage});
         setNotifications(res.notifications);
         setNfseStatus(res.nfseStatus);
       }
@@ -242,7 +245,7 @@ export function AdminPaymentsAlertsPanel({
             <strong style={{ fontSize: 14 }}>Pagamentos &amp; Compras (Mercado Pago · Stripe legado)</strong>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-3)' }}>
-            Valor bruto aprovado confirmado: <strong>{formatBrl(approvedTotal)}</strong> · {payments.filter(p => isConfirmedPayment(p)).length} confirmações · {payments.filter(p => p.status === 'approved' && !isConfirmedPayment(p)).length} a conferir
+            Valor bruto aprovado confirmado{ledgerState?.complete === false ? ' (parcial)' : ''}: <strong>{ledgerState && (ledgerState.complete || approvedTotal > 0) ? formatBrl(approvedTotal) : 'A conferir'}</strong> · {payments.filter(p => isConfirmedPayment(p)).length} confirmações · {payments.filter(p => p.status === 'approved' && !isConfirmedPayment(p)).length} a conferir
             {nfseStatus && (
               <>
                 {' '}· NFS-e Simples Nacional:{' '}
@@ -271,6 +274,8 @@ export function AdminPaymentsAlertsPanel({
       </div>
 
       {error && <p style={{ color: '#ef4444', fontSize: 12, marginTop: 10 }}>{error}</p>}
+
+      {ledgerState?.message && <p role="alert" style={{ color: '#f59e0b', fontSize: 12, marginTop: 10 }}>{ledgerState.message} O histórico exibido é parcial e não representa a receita total.</p>}
 
       <section style={{ marginTop: 16, padding: 12, border: '1px solid var(--border-1)', borderRadius: 12 }}>
         <strong>Conciliação Mercado Pago · últimos 30 dias</strong>

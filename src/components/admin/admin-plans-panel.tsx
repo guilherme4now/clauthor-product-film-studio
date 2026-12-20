@@ -1,3 +1,4 @@
+import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from '@/lib/billing/token-packs';
 import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -25,6 +26,7 @@ import {
   saveAdminPaymentConfig,
   saveAdminPlan,
   saveSingleAlbumPricing,
+  saveAdminTestAndPackPrices,
 } from '@/lib/billing/plans-store.functions';
 import type {
   DynamicEcosystemAddon,
@@ -124,6 +126,7 @@ export function AdminPlansPanel() {
   const removeAddonFn = useServerFn(removeAdminEcosystemAddon);
   const savePaymentCfgFn = useServerFn(saveAdminPaymentConfig);
   const saveAlbumFn = useServerFn(saveSingleAlbumPricing);
+  const saveTestAndPacksFn = useServerFn(saveAdminTestAndPackPrices);
 
   const [catalog, setCatalog] = useState<DynamicPricingCatalog | null>(null);
   const [loading, setLoading] = useState(true);
@@ -145,6 +148,9 @@ export function AdminPlansPanel() {
   const [albumPrice, setAlbumPrice] = useState('50');
   const [albumPosts, setAlbumPosts] = useState('15');
   const [albumInstallments, setAlbumInstallments] = useState('5');
+  const [testEnabled, setTestEnabled] = useState(true);
+  const [testPrice, setTestPrice] = useState('1');
+  const [packPrices, setPackPrices] = useState<Record<string, string>>({});
 
   // Plan modal / inline editor state
   const [editingPlan, setEditingPlan] = useState<DynamicPlanSpec | null>(null);
@@ -164,6 +170,9 @@ export function AdminPlansPanel() {
         setAlbumPrice(String(res.catalog.singleAlbumOffer.priceBrl));
         setAlbumPosts(String(res.catalog.singleAlbumOffer.postsCount));
         setAlbumInstallments(String(res.catalog.singleAlbumOffer.installmentsCount));
+        setTestEnabled(res.catalog.albumTestPricing.enabled);
+        setTestPrice(String(res.catalog.albumTestPricing.priceBrl));
+        setPackPrices(Object.fromEntries(Object.entries(res.catalog.packPrices).map(([id, amount]) => [id, String(amount)])));
       } else {
         setError(res.error);
       }
@@ -304,6 +313,20 @@ export function AdminPlansPanel() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveTestAndPacks = async () => {
+    setError(null); setFeedback(null);
+    const price = Number(testPrice);
+    const values = Object.fromEntries(Object.entries(packPrices).map(([id, value]) => [id, Number(value)]));
+    if (!Number.isFinite(price) || price < 1 || price > 50_000 || [...TOKEN_PACKS, ...VIDEO_CREDIT_PACKS].some(p => !Number.isFinite(values[p.id]) || values[p.id] < 1 || values[p.id] > 500_000)) { setError('Informe valores válidos a partir de R$ 1.'); return; }
+    setSaving(true);
+    try {
+      const res = await saveTestAndPacksFn({ data: { albumTestPricing: { enabled: testEnabled, priceBrl: price }, packPrices: values } });
+      if (res.ok) { setCatalog(res.catalog); setFeedback('Preços salvos. O checkout usa os novos valores nas próximas compras.'); }
+      else setError(res.error);
+    } catch { setError('Não foi possível salvar os preços.'); }
+    finally { setSaving(false); }
   };
 
   const handleSavePlan = async () => {
@@ -989,13 +1012,30 @@ export function AdminPlansPanel() {
           <button
             type="button"
             className="ds-btn ds-btn-primary ds-btn-sm"
-            disabled={saving}
+            disabled={saving || loading || !catalog}
             onClick={() => void handleSaveSingleAlbum()}
           >
             {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} Salvar álbum avulso
           </button>
         </div>
       </div>
+
+      {catalog && <section className="ds-card" style={{ padding: 16, marginBottom: 16 }}>
+        <strong>Modo de teste · demo@clauthor.com</strong>
+        <p style={{ fontSize: 12, color: 'var(--text-3)' }}>Somente a conta demo com e-mail confirmado recebe o preço de teste. Não altera o valor público nem os pagamentos anteriores. O Pix é real; cartão à vista.</p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, margin: '10px 0 18px' }}>
+          <label><input type="checkbox" checked={testEnabled} onChange={e => setTestEnabled(e.target.checked)} /> Ativar preço de teste</label>
+          <label>Preço de teste (R$) <input className="ds-input" type="number" min={1} max={50000} step="0.01" value={testPrice} onChange={e => setTestPrice(e.target.value)} style={{ width: 110 }} /></label>
+        </div>
+        <strong>Preços dos pacotes extras (Mercado Pago)</strong>
+        <p style={{ fontSize: 12, color: 'var(--text-3)' }}>Os preços não liberam recursos marcados como em breve. Quantidades e créditos dos pacotes existentes continuam preservados.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, margin: '10px 0' }}>
+          {[...TOKEN_PACKS, ...VIDEO_CREDIT_PACKS].map(pack => <label key={pack.id} style={{ display: 'grid', gap: 4, fontSize: 12 }}>{pack.label} (R$)
+            <input className="ds-input" type="number" min={1} max={500000} step="0.01" value={packPrices[pack.id] ?? ''} onChange={e => setPackPrices(previous => ({ ...previous, [pack.id]: e.target.value }))} />
+          </label>)}
+        </div>
+        <button type="button" className="ds-btn ds-btn-primary" disabled={saving || loading} onClick={() => void handleSaveTestAndPacks()}>Salvar preço de teste e pacotes</button>
+      </section>}
 
       {/* Plans Grid */}
       {loading && !catalog ? (

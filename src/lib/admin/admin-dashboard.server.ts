@@ -1,4 +1,4 @@
-import { listPaymentLedgerRecords } from '@/lib/billing/payments-ledger.server';
+import { readAdminPaymentLedger } from '@/lib/billing/payments-ledger.server';
 import { confirmedRevenueByMonth } from '@/lib/billing/confirmed-revenue';
 import { applyBillingDelta } from '@/lib/billing/atomic-billing.server';
 import { createServiceClient } from "@/lib/backend/clients.server";
@@ -41,6 +41,7 @@ export type AdminKpiSummary = {
   generatedAt: string;
   finance: {
     confirmedRevenue: ReturnType<typeof confirmedRevenueByMonth> | null;
+    revenueStatus?: { complete: boolean; message: string | null };
     planMrr: number;
     squadsMrr: number;
     totalMrr: number;
@@ -597,11 +598,14 @@ async function computeAdminKpiSummary(): Promise<
     reelsProjects.length +
     waMessages30d.length;
 
-  const confirmedRevenue = await listPaymentLedgerRecords().then(rows => confirmedRevenueByMonth(rows,now)).catch(() => null);
+  const ledger = await readAdminPaymentLedger();
+  const revenue = confirmedRevenueByMonth(ledger.records, now);
+  const confirmedRevenue = ledger.complete || revenue.months.some(m => m.transactions > 0) ? revenue : null;
   const data: AdminKpiSummary = {
     generatedAt: now.toISOString(),
     finance: {
       confirmedRevenue,
+      revenueStatus: { complete: ledger.complete, message: ledger.message },
       planMrr: baseStats.mrr,
       squadsMrr,
       totalMrr,

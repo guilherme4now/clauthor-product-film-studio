@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import {
-  listPaymentLedgerRecords,
+  readAdminPaymentLedger,
   type PaymentLedgerRecord,
 } from '@/lib/billing/payments-ledger.server';
 import {
@@ -34,6 +34,8 @@ export const getAdminPaymentsAndAlerts = createServerFn({ method: 'GET' })
       | {
           ok: true;
           payments: PaymentLedgerRecord[];
+          ledgerComplete: boolean;
+          ledgerMessage: string | null;
           notifications: AdminNotificationItem[];
           nfseStatus: NfseIssuerConfigStatus;
         }
@@ -44,9 +46,9 @@ export const getAdminPaymentsAndAlerts = createServerFn({ method: 'GET' })
       }
 
       const admin = createServiceClient();
-      const [ledgerPayments, notifications, profilesRes, authUsersRes] =
+      const [ledger, notifications, profilesRes, authUsersRes] =
         await Promise.all([
-          listPaymentLedgerRecords(),
+          readAdminPaymentLedger(),
           listAdminNotifications(),
           admin
             .from('company_profiles')
@@ -76,7 +78,7 @@ export const getAdminPaymentsAndAlerts = createServerFn({ method: 'GET' })
       }
 
       // Enrich ledger rows with real user name/email if missing
-      const merged: PaymentLedgerRecord[] = ledgerPayments.map((rec) => {
+      const merged: PaymentLedgerRecord[] = ledger.records.map((rec) => {
         const prof = profileMap.get(rec.userId);
         return {
           ...rec,
@@ -90,6 +92,8 @@ export const getAdminPaymentsAndAlerts = createServerFn({ method: 'GET' })
       return {
         ok: true,
         payments: merged,
+        ledgerComplete: ledger.complete,
+        ledgerMessage: ledger.message,
         notifications,
         nfseStatus: getNfseIssuerStatus(),
       };

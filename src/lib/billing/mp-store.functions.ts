@@ -16,12 +16,23 @@ const startSchema = z.object({
   returnOrigin: z.string().max(300).optional(),
   attempt: z.number().int().min(0).max(1000).default(0),
   requestId: z.string().uuid().optional(),
+  expectedPriceCents: z.number().int().positive().optional(),
 });
 
 export type MpStoreStartResult =
   | { ok: true; mode: 'pix'; paymentId: string; pixCopyPaste?: string; qrCodeBase64?: string; amountBrl: number; title: string }
   | { ok: true; mode: 'redirect'; url: string; amountBrl: number; title: string }
   | { ok: false; message: string };
+
+export const getMercadoPagoStoreQuote = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => itemSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { resolveDynamicMpStoreItem } = await import('./plans-store.server');
+    const grant = await resolveDynamicMpStoreItem(data, true);
+    if (!grant) return { ok: false as const, message: 'Item inválido ou pausado.' };
+    return { ok: true as const, amountBrl: grant.amountBrl };
+  });
 
 export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -44,6 +55,7 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
     ]);
     if (catalog.paymentConfig.officialGateway !== 'mercado_pago') return {ok:false,message:'Mercado Pago não está definido como gateway oficial no Admin.'};
     if (!requestedGrant) return { ok: false, message: 'Item inválido ou pausado no painel Admin.' };
+    if (data.expectedPriceCents !== undefined && data.expectedPriceCents !== Math.round(requestedGrant.amountBrl * 100)) return {ok:false,message:'O preço foi atualizado. Reabra o pagamento para confirmar o novo valor.'};
     if (data.method === 'subscription' && requestedGrant.kind !== 'plan') {
       return { ok: false, message: 'Assinatura só vale para planos.' };
     }
@@ -68,6 +80,7 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
     const key = `${userId}:${requestedGrant.kind}:${requestedGrant.ref}:${data.method}:${data.requestId ?? `${data.attempt}:${new Date().toISOString().slice(0,13)}`}`;
     const intent = await createMpCheckoutIntent(userId,key,requestedGrant,data.method);
     const {grant,reference}=intent;
+    if (data.expectedPriceCents !== undefined && data.expectedPriceCents !== Math.round(grant.amountBrl * 100)) return {ok:false,message:'Já existe uma solicitação com outro preço. Consulte a cobrança anterior antes de pagar novamente.'};
     const origin = stagingBillingOrigin(process.env.BILLING_ENVIRONMENT,process.env.BILLING_STAGING_ORIGIN) ?? pickMpReturnOrigin(data.returnOrigin);
     const notificationUrl = `${origin}/api/public/mercadopago/webhook`;
     const backUrl = `${origin}/space?view=account&mp=return`;

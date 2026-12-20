@@ -18,8 +18,8 @@ import {
   chargeSingleAlbumCardInPopup,
   checkSingleAlbumPixStatus,
   createSingleAlbumPixCheckout,
-  getMercadoPagoInstallments,
-  getMercadoPagoPublicConfig,
+  getAuthenticatedAlbumInstallments,
+  getAuthenticatedAlbumPaymentConfig,
   type MercadoPagoInstallmentOption,
 } from "@/lib/billing/pix-album.functions";
 import { patchOnboardingSession, setPostAlbumOfferState } from "@/lib/onboarding/unified-session";
@@ -131,13 +131,15 @@ export function PostAlbumOfferModal({
   const requestPixCheckout = useServerFn(createSingleAlbumPixCheckout);
   const chargeCardInPopup = useServerFn(chargeSingleAlbumCardInPopup);
   const pollPixStatus = useServerFn(checkSingleAlbumPixStatus);
-  const fetchInstallments = useServerFn(getMercadoPagoInstallments);
-  const fetchMpPublicConfig = useServerFn(getMercadoPagoPublicConfig);
+  const fetchInstallments = useServerFn(getAuthenticatedAlbumInstallments);
+  const fetchMpPublicConfig = useServerFn(getAuthenticatedAlbumPaymentConfig);
 
   const [mode, setMode] = useState<"pix" | "subscription">("pix");
   const [singlePayMethod, setSinglePayMethod] = useState<"pix" | "card">("pix");
   const [mpPublicKey, setMpPublicKey] = useState<string | null>(null);
   const [liveAmountBrl, setLiveAmountBrl] = useState<number>(SINGLE_ALBUM_OFFER.priceBrl);
+  const [quoteReady, setQuoteReady] = useState(false);
+  const [maxInstallments, setMaxInstallments] = useState(1);
   const [livePostsCount, setLivePostsCount] = useState<number>(SINGLE_ALBUM_OFFER.postsCount);
   const [installmentOptions, setInstallmentOptions] = useState<MercadoPagoInstallmentOption[]>([]);
   const [selectedInstallmentCount, setSelectedInstallmentCount] = useState<number>(5);
@@ -205,14 +207,19 @@ export function PostAlbumOfferModal({
     setPixLoading(false);
 
     let active = true;
+    setQuoteReady(false);
+    setInstallmentOptions([]);
     void fetchMpPublicConfig()
       .then((cfg) => {
         if (!active || !cfg?.ok) return;
         setMpPublicKey(cfg.publicKey);
         setLiveAmountBrl(cfg.amountBrl);
         setLivePostsCount(cfg.postsCount);
+        setMaxInstallments(cfg.maxInstallments);
+        setSelectedInstallmentCount(1);
+        setQuoteReady(true);
       })
-      .catch(() => {});
+      .catch(() => { if (active) setPixFeedback({type:'error',text:'Não foi possível consultar o preço atualizado. Feche e abra novamente antes de pagar.'}); });
 
     void fetchInstallments()
       .then((res) => {
@@ -348,7 +355,7 @@ export function PostAlbumOfferModal({
   };
 
   const handleBuySingleAlbum = async () => {
-    if (paymentInFlightRef.current || isPaymentPending || pixApproved) return;
+    if (!quoteReady || paymentInFlightRef.current || isPaymentPending || pixApproved) return;
     paymentInFlightRef.current = true;
     const requestKey = albumId+':'+singlePayMethod;
     const requestId = requestIdsRef.current.get(requestKey) ?? crypto.randomUUID();
@@ -443,10 +450,12 @@ export function PostAlbumOfferModal({
           data: {
             albumId,
             requestId,
+            expectedPriceCents: Math.round(liveAmountBrl * 100),
+            expectedPosts: livePostsCount,
             token: tokenRes.id,
             paymentMethodId,
             issuerId,
-            installments: selectedInstallmentCount,
+            installments: Math.min(selectedInstallmentCount, maxInstallments),
             payerCpf: rawCpf,
             payerEmail: fiscalEmail.trim() || undefined,
             fiscal: fiscalPayload,
@@ -490,6 +499,8 @@ export function PostAlbumOfferModal({
         data: {
           albumId,
           requestId,
+          expectedPriceCents: Math.round(liveAmountBrl * 100),
+          expectedPosts: livePostsCount,
           returnOrigin: typeof window !== "undefined" ? window.location.origin : "",
           payerCpf: payerCpf.replace(/\D/g, ""),
           paymentMethod: "pix",
@@ -553,7 +564,7 @@ export function PostAlbumOfferModal({
   const isCardSelected = isPixMode && singlePayMethod === "card";
   const cardInstallmentSummary = activeInstallment
     ? `${activeInstallment.installments}x de ${formatBrl(activeInstallment.installmentAmount)}${activeInstallment.installmentRate > 0 ? " (com juros)" : ""}`
-    : `Até 5x no cartão`;
+    : maxInstallments === 1 ? 'Cartão à vista' : `Até ${maxInstallments}x no cartão`;
   const summaryPrice = isPixMode
     ? livePriceLabel
     : `R$ ${selectedPlan.monthlyPriceBrl},00`;
@@ -829,7 +840,7 @@ export function PostAlbumOfferModal({
                     }`}
                   >
                     <CreditCard className="h-3.5 w-3.5" />
-                    Cartão · até 5x
+                    Cartão · {maxInstallments === 1 ? 'à vista' : `até ${maxInstallments}x`}
                   </button>
                 </div>
 
@@ -964,11 +975,11 @@ export function PostAlbumOfferModal({
                 {/* Primary Action Button */}
                 <button
                   type="button"
-                  disabled={pixLoading || pixApproved || isPaymentPending}
+                  disabled={!quoteReady || pixLoading || pixApproved || isPaymentPending}
                   onClick={handleBuySingleAlbum}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-4 text-sm font-bold text-white shadow-sm transition-all hover:bg-black disabled:opacity-60"
                 >
-                  {isPaymentPending ? "Aguardando confirmação do pagamento…" : pixLoading ? (
+                  {isPaymentPending ? "Aguardando confirmação do pagamento…" : !quoteReady ? "Consultando valor do álbum…" : pixLoading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
                       {isCardSelected ? "Processando cartão…" : "Gerando QR Code Pix…"}
