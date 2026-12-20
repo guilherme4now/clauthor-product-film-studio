@@ -22,3 +22,15 @@ jobs:
           test_deps="$(mktemp -d)"
           npm install --prefix "$test_deps" --no-audit --no-fund embedded-postgres@17.12.0-beta.19 pg@8.16.3
           BILLING_TEST_MODULES="$test_deps" node docs/billing/atomic-billing.local-test.mjs
+  production-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Full application build and artifact verification
+        run: bun run build
+      - name: Lovable production worker bundle build
+        run: LOVABLE_NITRO_PRESET=lovable-fetch-bundle bun run build
