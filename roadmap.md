@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Conferir branch `codex/launch-gallery-performance-20261220`: GitHub e cópia local contêm `2b5fc6ba`; instalação congelada e builds Cloudflare/Lovable passaram sem alterar interface, banco ou secrets.
+- [x] Validar novamente builds Cloudflare/Lovable com verificação obrigatória do servidor e prévia HTTP 200; diagnóstico e ressalvas registrados em `docs/launch-build-validation.md`. Galeria 8/8 e links 4/4; caches 5/6, falha financeira anterior às alterações não modificada.
+- [ ] Confirmar resolução remota de `WorkerBundleNotFoundError` — aguarda resultado/logs de nova publicação; não reproduzido localmente, não criar `_worker_bundle.json` artificial.
+
 - [ ] Integrar PR #16 (`guilherme4now/clauthor-product-film-studio`, head `05454567ede5566305e97ce177f4d7e0e80ae426`) sem substituir atualizações da main — acesso confirmado; aguarda ambiente isolado de teste.
 - [x] Executar testes puros do PR em cópia temporária: 22 testes passaram (billing-confirmation: 3, natal-credit-sync: 6, mp-store-catalog: 6, album-primary-action: 7). Não comprova concorrência SQL, reservas ou estornos reais.
 - [ ] Validar e aplicar `docs/billing/atomic-billing.deploy.sql` primeiro em teste; executar concorrência, pagamentos, reservas e estornos; somente depois integrar e publicar. Não alterar saldos existentes nem reprocessar pagamentos históricos. SQL inspecionado, não aplicado; inclui BEGIN/COMMIT, incompatíveis com o contrato da ferramenta de migração sem ajuste explícito do arquivo de origem.
