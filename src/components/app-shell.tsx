@@ -42,7 +42,7 @@ import {
   TrendingUp,
   Layers,
   Sparkles,
-  Plus, FolderOpen,
+  Plus, FolderOpen, SquarePlus,
 } from 'lucide-react';
 import {
   IconDialogue,
@@ -468,7 +468,7 @@ export function AppShell({
                 <Compass size={18} strokeWidth={1.5} /><span>Explorar</span>
               </button>
               <button type="button" className="app-sidebar-item w-full text-left" title="Criar" aria-label="Criar" onClick={() => { closeMobile(); openCreate(); }}>
-                <Sparkles size={18} strokeWidth={1.5} /><span>Criar</span>
+                <SquarePlus size={18} strokeWidth={1.5} /><span>Criar</span>
               </button>
               {albumOnly && <button type="button" className="app-sidebar-item w-full text-left" title="Agentes de IA" aria-label="Agentes de IA" onClick={() => { closeMobile(); openAgents(); }}>
                 <IconOrchestStack size={18} strokeWidth={1.5} /><span>Agentes de IA</span>

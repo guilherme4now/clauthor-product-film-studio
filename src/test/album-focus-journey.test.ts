@@ -89,6 +89,7 @@ describe('creation-first workspace navigation', () => {
     const panel = readFileSync('src/components/studio/seasonal-studio-panel.tsx', 'utf8');
     const catalog = readFileSync('src/components/space/solutions-catalog.tsx', 'utf8');
     expect(shell).toContain('Novo chat');
+    expect(shell).toContain('<SquarePlus size={18} strokeWidth={1.5} /><span>Criar</span>');
     expect(shell).toContain('Agentes de IA');
     expect(shell).toContain('Meus projetos');
     expect(page).toContain('cl-workspace-dock');
