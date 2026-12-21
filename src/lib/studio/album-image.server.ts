@@ -1,3 +1,4 @@
+import { verifyAlbumImage } from './album-image-quality.server';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import { buildAlbumScenePrompt, type AlbumImageRequest, type AlbumImageResult } from './album-image';
 
@@ -18,5 +19,7 @@ export async function createAlbumImage(req: AlbumImageRequest): Promise<AlbumIma
     strictGoogleNanoBanana: true,
   });
   if (!res.ok) return { ok: false, error: res.error };
+  const quality = verifyAlbumImage({ customer: req.productImage, output: res.imageDataUrl, category: req.visualContext?.category ?? 'produto' });
+  if (quality !== 'pass') return { ok: false, error: 'A imagem retornada não foi transformada corretamente. Atualize o saldo e tente novamente.' };
   return { ok: true, image: res.imageDataUrl, appliedPrompt: prompt };
 }

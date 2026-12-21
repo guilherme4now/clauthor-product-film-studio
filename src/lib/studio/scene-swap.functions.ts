@@ -10,6 +10,7 @@ import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-
 import { resolveServerWorkspaceAccess } from '@/lib/auth/tester-access.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { BUILTIN_STUDIO_ALBUMS } from '@/lib/studio/albums-catalog';
+import { verifyAlbumImage } from '@/lib/studio/album-image-quality.server';
 import { adaptScenePromptForSubjectFirst } from '@/lib/studio/scene-direction';
 import {
   MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
@@ -452,7 +453,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const isSubjectFirst = effectiveCategory !== 'produto';
 
         const resolvedScenePrompt = isSubjectFirst
-          ? adaptScenePromptForSubjectFirst(rawScenePrompt)
+          ? adaptScenePromptForSubjectFirst(rawScenePrompt, effectiveCategory)
           : rawScenePrompt;
 
         const resolvedVisualContext: AlbumVisualContext =
@@ -477,17 +478,23 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const photorealismBlock =
           effectiveCategory === 'produto'
             ? PRODUCT_COMMERCIAL_PHOTOREALISM_RULE
-            : UNIVERSAL_PHOTOREALISM_DIRECTIVE;
+            : effectiveCategory === 'pet'
+              ? 'Photorealistic animal photography, natural coat or bare skin texture, accurate animal anatomy, real contact shadows and natural lighting.'
+              : UNIVERSAL_PHOTOREALISM_DIRECTIVE;
 
         const prompt = [
           effectiveCategory === 'produto'
             ? 'You are a world-class commercial product photographer and studio lighting director.'
             : 'You are a world-class editorial portrait photographer, studio lighting director, and forensic biometric identity specialist.',
           formatAlbumVisualContextForPrompt(resolvedVisualContext),
-          isSubjectFirst
+          effectiveCategory === 'pet'
+            ? 'PRIMARY SUBJECT (IMAGE 1): Reproduce the actual customer animal, including hairlessness if present. Never invent fur, replace the breed, or copy the animal from the template.'
+            : isSubjectFirst
             ? `PRIMARY SUBJECT (IMAGE 1 — ABSOLUTE SOURCE OF TRUTH): The REAL customer shown in Image 1. Reproduce 100% of their exact face, facial traits, nose, mouth, lips, natural smile/teeth, eyes & iris color, eyebrows, eyelashes, hair/beard, hands & fingers, real body WEIGHT (peso), real HEIGHT (altura), and full BODY silhouette from Image 1 with ZERO beautification and ZERO slimming.`
             : `SCENE TEMPLATE (IMAGE 1): "${data.sceneTitle}". Keep its studio set, lighting, and camera angle, removing the old placeholder product.`,
-          isSubjectFirst
+          effectiveCategory === 'pet'
+            ? 'IMAGE 2: set, lighting and accessories only. Remove the entire template animal, even if it looks similar to the reference.'
+            : isSubjectFirst
             ? `TARGET STUDIO SET & LIGHTING (IMAGE 2 — SET & OUTFIT REFERENCE ONLY): "${data.sceneTitle}". Completely ERASE the template person/pet (their face, hair, hands, skinny body, weight, height, and pose silhouette) from Image 2. Borrow ONLY the studio set, props, lighting direction, color grading, and outfit design, tailored naturally onto Image 1’s real body.`
             : `REAL CUSTOMER PRODUCT (IMAGE 2): Copy this exact product 1:1 into Image 1 preserving shape, proportions, label, typography, logo, and colors.`,
           CATEGORY_DIRECTIVE[effectiveCategory],
@@ -496,7 +503,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
             ? `TARGETED SINGLE-IMAGE CORRECTION (apply ONLY the requested adjustment while preserving 100% product/subject identity and the exact album global visual context): ${data.regenerationFeedback.trim()}`
             : '',
           babyGenderDirective,
-          MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
+          effectiveCategory === 'pet' ? 'Match the animal’s coat or skin, eyes, and shadows to the actual scene lighting without altering its anatomy.' : MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
           photorealismBlock,
           `ASPECT RATIO: Output MUST natively fill ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}) edge-to-edge without black bars or borders. ${formatSpec.promptDirective}`,
           data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
@@ -540,6 +547,26 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         });
 
         if (result.ok) {
+          const quality = verifyAlbumImage({
+            customer: subjectDataUrl,
+            template: sceneDataUrl,
+            output: result.imageDataUrl,
+            category: effectiveCategory,
+          });
+          if (quality !== 'pass') {
+            const refundConfirmed = await releaseSceneReservation();
+            const retrySafe = refundConfirmed || quota.reservation.bypassed;
+            return {
+              ok: false as const,
+              code: 'image_quality_failed' as const,
+              notConfigured: false,
+              refundConfirmed,
+              retrySafe,
+              message: retrySafe
+                ? 'A imagem retornada não foi transformada corretamente. Nenhum crédito foi consumido. Tente novamente.'
+                : 'Não foi possível confirmar a devolução do crédito. Atualize o saldo antes de tentar novamente.',
+            };
+          }
           settled = true;
           await settleAiQuota(quota.reservation);
 
