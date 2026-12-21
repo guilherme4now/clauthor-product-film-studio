@@ -518,10 +518,16 @@ function SpaceContent() {
   );
   // Opt-in, user-scoped and temporary: never silently forward ordinary customer chat.
   const [mastraModeUserId, setMastraModeUserId] = useState<string | null>(null);
+  const [mastraThreadId, setMastraThreadId] = useState<string | undefined>();
+  const mastraOwnerRef = useRef(auth.userId);
+  mastraOwnerRef.current = auth.userId;
+  const [mastraUsage, setMastraUsage] = useState<{ inputTokens: number | null; outputTokens: number | null } | null>(null);
   const mastraMode = showMastraPilot && view === 'home' && Boolean(auth.userId) && mastraModeUserId === auth.userId;
   useEffect(() => {
     if (!showMastraPilot || view !== 'home' || mastraModeUserId !== auth.userId) {
       setMastraModeUserId(null);
+      setMastraThreadId(undefined);
+      setMastraUsage(null);
     }
   }, [showMastraPilot, view, auth.userId, mastraModeUserId]);
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
@@ -756,6 +762,8 @@ function SpaceContent() {
 
   const resetChatHome = useCallback(() => {
     setMastraModeUserId(null);
+    setMastraThreadId(undefined);
+    setMastraUsage(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
     setConversationMessages([]);
@@ -1105,6 +1113,8 @@ function SpaceContent() {
 
   const handleSelectChatTeam = (team: ChatTeamItem) => {
     setMastraModeUserId(null);
+    setMastraThreadId(undefined);
+    setMastraUsage(null);
     setActiveChatTeamId(team.id);
     if (!teamTipDismissed) {
       setTeamTipDismissed(true);
@@ -1179,9 +1189,12 @@ function SpaceContent() {
       }
       setRouting(true);
       try {
-        const result = await askDemoAgent({ data: { message: prompt } });
+        const result = await askDemoAgent({ data: { message: prompt, ...(mastraMode && mastraThreadId ? {threadId: mastraThreadId} : {}) } });
+        if (mastraOwnerRef.current !== auth.userId) return;
+        setMastraUsage(result.ok ? result.usage : null);
         addConversationMessage('assistant', result.ok ? `ClAuthor Principal · Teste\n\n${result.reply}` : result.error);
       } catch {
+        if (mastraOwnerRef.current !== auth.userId) return;
         addConversationMessage('assistant', 'O teste não conseguiu acessar o servidor do ClAuthor. Confira sua sessão e se a versão de validação foi publicada. (DEMO_RPC)');
       } finally { setRouting(false); }
       return;
@@ -2663,13 +2676,15 @@ function SpaceContent() {
                   </>}
                   {showMastraPilot && <button type="button" className={cn('ms-create-chip ms-mastra-toggle', mastraMode && 'is-selected')} disabled={routing || homeUploading} aria-pressed={mastraMode} title="Ativar ou desativar o teste do ClAuthor Principal" aria-label="Testar ClAuthor Principal" onClick={() => {
                     setMastraModeUserId(mastraMode ? null : auth.userId);
+                    setMastraThreadId(mastraMode ? undefined : crypto.randomUUID());
+                    setMastraUsage(null);
                     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
                     setHomeUploadError('');
                     composerInputRef.current?.focus();
                   }}>{mastraMode ? 'ClAuthor Principal · Modo teste' : 'Agente (teste)'}</button>}
                   {mastraMode && <>
                     <button type="button" className="ms-create-chip" disabled={routing || homeUploading || homeAttachments.length > 0} onClick={() => void routeFreeText('/agente Responda somente: ClAuthor conectado.')}>Testar conexão</button>
-                    <p role="status" className="ms-mastra-mode-info">Teste de texto via Mastra. Sem anexos ou dados confidenciais.</p>
+                    <p role="status" className="ms-mastra-mode-info">Teste de texto via Mastra. Sem anexos ou dados confidenciais.{mastraUsage && <> · Última resposta: {mastraUsage.inputTokens ?? '—'} tokens de entrada, {mastraUsage.outputTokens ?? '—'} de saída.</>}</p>
                   </>}
                 </div>
               )}

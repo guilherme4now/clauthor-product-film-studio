@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveMastraPilotMessage } from '../lib/chat/mastra-pilot-intent';
 import { isMastraPilotIdentity, runMastraPilot } from '../lib/chat/mastra-pilot.server';
-const demo = { email: 'demo@clauthor.com', email_confirmed_at: '2026-12-21' };
+import { boundedPilotHistory, readPilotUsage } from '../lib/chat/mastra-pilot-usage';
+const demo = { id: 'demo-user', email: 'demo@clauthor.com', email_confirmed_at: '2026-12-21' };
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 describe('isolated Mastra text pilot', () => {
   it('requires the exact confirmed demo identity', () => {
@@ -39,7 +40,7 @@ describe('isolated Mastra text pilot', () => {
   it('uses a fixed HTTPS endpoint, no redirects, no user tokens or attachments', async () => {
     vi.stubEnv('MASTRA_PILOT_ENABLED', 'true'); vi.stubEnv('CLAUTHOR_SERVICE_TOKEN', ''); vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', 'Bearer test-only');
     const fetchStub = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ text: 'Olá!' })); vi.stubGlobal('fetch', fetchStub);
-    expect(await runMastraPilot('teste', demo)).toEqual({ ok: true, reply: 'Olá!' });
+    expect(await runMastraPilot('teste', demo)).toEqual({ ok: true, reply: 'Olá!', usage: {inputTokens:null,outputTokens:null} });
     const [url, init] = fetchStub.mock.calls[0];
     expect(url).toBe('https://agents.clauthor.com/api/agents/clauthor-orchestrator/generate');
     expect(init.redirect).toBe('error');
@@ -57,5 +58,42 @@ describe('explicit opt-in natural-language pilot', () => {
     expect(resolveMastraPilotMessage('Olá', true)).toBe('Olá');
     expect(resolveMastraPilotMessage(' /AGENTE Crie um plano ', false)).toBe('Crie um plano');
     expect(resolveMastraPilotMessage('/agente', false)).toBe('');
+  });
+});
+
+describe('bounded pilot conversation and provider metering', () => {
+  it('reads reported counts and never invents usage', () => {
+    expect(readPilotUsage({usage:{inputTokens:100,outputTokens:25}})).toEqual({inputTokens:100,outputTokens:25});
+    expect(readPilotUsage({usage:{prompt_tokens:321,completion_tokens:0}})).toEqual({inputTokens:321,outputTokens:0});
+    expect(readPilotUsage({usage:{inputTokens:-1,outputTokens:"5"}})).toEqual({inputTokens:null,outputTokens:null});
+    expect(boundedPilotHistory([{role:'system',content:'not a turn'}])).toEqual([]);
+    const pairs = Array.from({length:4},()=>[{role:'user',content:'a'.repeat(2000)},{role:'assistant',content:'b'.repeat(2000)}]).flat();
+    expect(boundedPilotHistory(pairs)).toHaveLength(2);
+  });
+  it('remembers only successful turns for the same verified user and thread', async () => {
+    vi.stubEnv('MASTRA_PILOT_ENABLED','true');
+    vi.stubEnv('MASTRA_PILOT_DURABLE_ENABLED','false');
+    vi.stubEnv('CLAUTHOR_SERVICE_TOKEN','A'.repeat(32));
+    const fetchStub = vi.fn(async (_url: string,_init: RequestInit)=>Response.json({text:'Seu nome é Ana.',usage:{inputTokens:31,outputTokens:5}}));
+    vi.stubGlobal('fetch',fetchStub);
+    const result=await runMastraPilot('Meu nome é Ana.',demo,'thread-one');
+    expect(result).toMatchObject({ok:true,usage:{inputTokens:31,outputTokens:5}});
+    await runMastraPilot('Qual meu nome?',demo,'thread-one');
+    expect(JSON.parse(String(fetchStub.mock.calls[1][1].body)).messages).toEqual([
+      {role:'user',content:'Meu nome é Ana.'},{role:'assistant',content:'Seu nome é Ana.'},{role:'user',content:'Qual meu nome?'}
+    ]);
+    await runMastraPilot('Olá',demo,'thread-two');
+    expect(JSON.parse(String(fetchStub.mock.calls[2][1].body)).messages).toEqual([{role:'user',content:'Olá'}]);
+    await runMastraPilot('Olá',{...demo,id:'different-user'},'thread-one');
+    expect(JSON.parse(String(fetchStub.mock.calls[3][1].body)).messages).toEqual([{role:'user',content:'Olá'}]);
+  });
+  it('blocks generation if durable metering cannot reserve an attempt', async () => {
+    vi.stubEnv('MASTRA_PILOT_ENABLED','true');
+    vi.stubEnv('MASTRA_PILOT_DURABLE_ENABLED','true');
+    vi.stubEnv('CLAUTHOR_SERVICE_TOKEN','A'.repeat(32));
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','');
+    const fetchStub=vi.fn(); vi.stubGlobal('fetch',fetchStub);
+    expect(await runMastraPilot('Olá',demo,'thread-one')).toEqual({ok:false,error:expect.stringContaining('MASTRA_METER')});
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 });

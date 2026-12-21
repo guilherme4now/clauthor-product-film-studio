@@ -306,6 +306,37 @@ try {
     assert.equal(Number((await profile(u)).tokens_used),750000);
     console.log('STRESS last photo: 32 simultaneous payment callbacks, 1 grant; 32 simultaneous contenders, 1 accepted, 31 blocked');
   });
+  // Proposed isolated Mastra schema: no photo credit or payment mutation.
+  await q(await readFile('docs/agents/mastra-demo.deploy.sql','utf8'));
+  await test('Mastra demo atomic reservations, isolated context and provider-reported usage',async()=>{
+    const u=randomUUID(), other=randomUUID(), thread=randomUUID(), otherThread=randomUUID();
+    const begin=(c,user,id,t)=>c.query('select public.mastra_demo_begin($1,$2,$3) as result',[user,id,t]).then(r=>r.rows[0].result);
+    const finish=(user,id,input,output,prompt,reply,ok)=>value('select public.mastra_demo_finish($1,$2,$3,$4,$5,$6,$7)',[user,id,input,output,prompt,reply,ok]);
+    assert.equal(await value("select has_function_privilege('authenticated','public.mastra_demo_begin(uuid,uuid,uuid)','EXECUTE')"),false);
+    assert.equal(await value("select has_function_privilege('anon','public.mastra_demo_finish(uuid,uuid,bigint,bigint,text,text,boolean)','EXECUTE')"),false);
+    assert.equal(await value("select has_function_privilege('service_role','public.mastra_demo_begin(uuid,uuid,uuid)','EXECUTE')"),true);
+    const ids=Array.from({length:12},()=>randomUUID());
+    const r=requireAll(await parallel(ids.map(id=>c=>begin(c,u,id,thread))));
+    assert.equal(r.filter(x=>x.allowed).length,1);
+    const winner=ids[r.findIndex(x=>x.allowed)];
+    assert.equal(await finish(other,winner,1,1,'X','Y',true),false);
+    assert.equal(await finish(u,winner,40,10,'Meu produto é verde','Entendido',true),true);
+    assert.equal(await finish(u,winner,99,99,'fake','fake',true),false);
+    const second=randomUUID();
+    assert.deepEqual((await begin(db,u,second,thread)).history,[{role:'user',content:'Meu produto é verde'},{role:'assistant',content:'Entendido'}]);
+    assert.equal(await finish(u,second,null,null,null,null,false),true);
+    const isolated=randomUUID();
+    assert.deepEqual((await begin(db,other,isolated,thread)).history,[]);
+    await finish(other,isolated,1,1,null,null,true);
+    const third=randomUUID();
+    assert.deepEqual((await begin(db,u,third,otherThread)).history,[]);
+    await finish(u,third,5,2,null,null,true);
+    for(let i=3;i<10;i++){const id=randomUUID();assert.equal((await begin(db,u,id,null)).allowed,true);await finish(u,id,null,null,null,null,false);}
+    assert.equal((await begin(db,u,randomUUID(),thread)).allowed,false);
+    assert.equal(Number(await value('select count(*) from mastra_demo_requests where user_id=$1',[u])),10);
+    assert.equal(Number(await value('select input_tokens from mastra_demo_requests where user_id=$1 and request_id=$2',[u,winner])),40);
+    assert.equal(await value('select input_tokens from mastra_demo_requests where user_id=$1 and request_id=$2',[u,second]),null);
+  });
   console.log(`PASS ${count} PostgreSQL integration scenarios (separate connections; synthetic fixture)`);
   completed=true;
 } catch (error) {
