@@ -123,7 +123,7 @@ img[data-image-unavailable="true"] + .album-image-unavailable {
   .is-album-focus .album-focus-next > span { max-width: 230px; }
 }
 @media (max-width: 767px) {
-  .cl-mobile-app-dock.is-album-only { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cl-mobile-app-dock.is-album-only { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .is-album-focus .album-focus-progress button { min-height: 44px; }
   .is-album-focus .album-focus-next button { min-height: 44px; }
   .is-album-focus .seas-showcase-card {
@@ -143,3 +143,7 @@ img[data-image-unavailable="true"] + .album-image-unavailable {
 }
 
 .album-image-unavailable.is-thumbnail { font-size: 10px !important; padding: 3px !important; }
+
+@media (max-width: 767px) {
+  .cts-trigger.cl-solutions-trigger { min-height: 44px; }
+}

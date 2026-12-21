@@ -1,3 +1,4 @@
+import { SolutionsCatalog, openSolutionsCatalog } from '@/components/space/solutions-catalog';
 import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import '@/styles/workspace.css';
 import { useState, useEffect, useRef, useCallback, type ComponentType } from 'react';
@@ -422,6 +423,7 @@ export function AppShell({
 
   return (
     <div className={`app-shell ${variant === 'admin' ? 'is-admin' : ''}`}>
+      {variant === 'user' && <SolutionsCatalog />}
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
@@ -487,6 +489,11 @@ export function AppShell({
             );
           })}
 
+          {variant === 'user' && (
+            <button type="button" className="app-sidebar-item w-full text-left" title="Conhecer todas as soluções" aria-label="Conhecer todas as soluções" onClick={() => { closeMobile(); openSolutionsCatalog(); }}>
+              <Compass size={18} strokeWidth={1.5} /><span>Soluções</span>
+            </button>
+          )}
           {variant === 'user' && isAdmin && (
             <>
               <div className="app-sidebar-section-label">Conta</div>

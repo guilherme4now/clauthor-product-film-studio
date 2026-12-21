@@ -53,10 +53,7 @@ export function StudioNavbar() {
   const navLinks = [
     { label: copy.home, href: homeHref, isRoute: true },
     { label: locale === 'en' ? 'Albums' : locale === 'es' ? 'Álbumes' : 'Álbuns', href: '/estudio?colecao=todos#criar', isRoute: true },
-    ...(!ALBUM_LAUNCH_ONLY ? [
-      { label: copy.proposals, href: '/propostas', isRoute: true },
-      { label: copy.solutions, href: '/solucoes', isRoute: true },
-    ] : []),
+    { label: ALBUM_LAUNCH_ONLY ? `${copy.solutions} · ${locale === 'en' ? 'Coming soon' : locale === 'es' ? 'Próximamente' : 'Em breve'}` : copy.solutions, href: '/solucoes', isRoute: true },
     { label: copy.scenes, href: '#galeria', isRoute: false },
     { label: copy.plans, href: '#pacotes', isRoute: false },
   ];

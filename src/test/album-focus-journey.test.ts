@@ -64,3 +64,20 @@ describe('public album chat entry', () => {
     expect(canRestorePublicAlbumDraft('album-pets', undefined)).toBe(false);
   });
 });
+
+describe('public solutions roadmap', () => {
+  it('shows the read-only catalogue without granting access to upcoming tools', async () => {
+    const { SOLUTIONS_ROADMAP } = await import('@/components/space/solutions-catalog');
+    expect(SOLUTIONS_ROADMAP.length).toBeGreaterThanOrEqual(8);
+    expect(SOLUTIONS_ROADMAP.filter(item => 'available' in item && item.available).map(item => item.id)).toEqual(['albums']);
+    const catalog = readFileSync('src/components/space/solutions-catalog.tsx', 'utf8');
+    expect(catalog).toContain('Em breve');
+    expect(catalog).not.toContain('invokeFunction');
+    expect(catalog).not.toContain('createTeamUpgradeCheckoutSession');
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    expect(page).toContain('onClick={albumRestricted ? openSolutionsCatalog');
+    expect(page).toContain('<span>Soluções</span>');
+    expect(page).toContain('constrainAlbumOnlyView(requestedView, albumRestricted)');
+    expect(page).toContain('<strong>Estúdio de Álbuns</strong>');
+  });
+});

@@ -1,3 +1,4 @@
+import { openSolutionsCatalog } from '@/components/space/solutions-catalog';
 import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
 
 import { invokeFunction } from '@/lib/backend/invoke';
@@ -1863,6 +1864,10 @@ function SpaceContent() {
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
                   />}
+                  <button type="button" className="cts-trigger is-compact cl-solutions-trigger" onClick={openSolutionsCatalog} title="Conhecer todas as soluções ClauThor" aria-label="Conhecer todas as soluções">
+                    <LayoutGrid size={15} strokeWidth={1.7} />
+                    <span className="cts-trigger-name">Soluções</span>
+                  </button>
                   {workspaceAccess?.isDemoTester && (
                     <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo aos times e isolamento por usuário">
                       Modo Teste
@@ -2155,7 +2160,7 @@ function SpaceContent() {
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
                   <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
-                  <p>Escolha seu álbum, envie uma foto e experimente a primeira prévia grátis.</p>
+                  <p>{albumRestricted ? "Crie seu álbum de fotos hoje. Conheça também as próximas soluções do seu assistente de IA." : "Escolha uma solução e transforme sua ideia em realidade no chat."}</p>
                 </div>
               )}
 
@@ -2513,7 +2518,7 @@ function SpaceContent() {
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
                     <div className="ms-album-start-guide">
-                      <span>Comece escolhendo um álbum ↓</span>
+                      <span>{albumRestricted ? "Disponível agora · Estúdio de Álbuns" : "Escolha o que deseja criar"}</span>
                       <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('clauthor:open-tour'))}>Tour guiado</button>
                     </div>
                     {/* Minimalist 2×2 Manus-style grid: Brand · Álbuns · Influencer · Propostas */}
@@ -2521,10 +2526,8 @@ function SpaceContent() {
                       <button
                         type="button"
                         className="ms-visual-studio-card"
-                        onClick={() => setView('brand-launch')}
-                        disabled={albumRestricted}
-                        aria-disabled={albumRestricted}
-                        style={albumRestricted ? { opacity: 0.62, cursor: 'not-allowed' } : undefined}
+                        onClick={albumRestricted ? openSolutionsCatalog : () => setView('brand-launch')}
+                        style={albumRestricted ? { opacity: 0.8 } : undefined}
                         title={albumRestricted ? 'Branding · Em breve' : 'Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique'}
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
@@ -2567,8 +2570,8 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <strong>Álbuns de Natal</strong>
-                          <span>Pet, Bebê, Casal e Produtos</span>
+                          <strong>Estúdio de Álbuns</strong>
+                          <span>Pets, retratos, produtos e coleções temáticas</span>
                           <span>Escolher álbum · 1ª prévia grátis</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
@@ -2577,11 +2580,9 @@ function SpaceContent() {
                       <button
                         type="button"
                         className="ms-visual-studio-card"
-                        disabled={!workspaceAccess?.canTestDevelopmentFeatures}
-                        aria-disabled={!workspaceAccess?.canTestDevelopmentFeatures}
-                        style={!workspaceAccess?.canTestDevelopmentFeatures ? { opacity: 0.62, cursor: 'not-allowed' } : undefined}
+                        style={!workspaceAccess?.canTestDevelopmentFeatures ? { opacity: 0.8 } : undefined}
                         title={workspaceAccess?.canTestDevelopmentFeatures ? 'Influencer de IA · Teste interno' : 'Influencer de IA · Em breve'}
-                        onClick={openInfluencerInChat}
+                        onClick={workspaceAccess?.canTestDevelopmentFeatures ? openInfluencerInChat : openSolutionsCatalog}
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
@@ -2602,8 +2603,8 @@ function SpaceContent() {
                       <button
                         type="button"
                         className="ms-visual-studio-card"
-                        onClick={() => setView('propostas')}
-                        title="Criar proposta comercial e contrato com assinatura digital e Pix direto"
+                        onClick={albumRestricted ? openSolutionsCatalog : () => setView('propostas')}
+                        title={albumRestricted ? 'Propostas e contratos · Em breve' : 'Criar proposta comercial e contrato com assinatura digital e Pix direto'}
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
@@ -2614,7 +2615,7 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">COMERCIAL</span>
+                          <span className="ms-visual-studio-kicker">{albumRestricted ? "EM BREVE" : "COMERCIAL"}</span>
                           <strong>Propostas &amp; Contratos</strong>
                           <span>Assinatura digital e Pix</span>
                         </div>
@@ -2624,6 +2625,9 @@ function SpaceContent() {
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
                     <div className="ms-create-dock" role="group" aria-label="Mais opções">
+                      <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}>
+                        <LayoutGrid size={15} strokeWidth={1.7} /><span>Todas as soluções</span>
+                      </button>
                       <button
                         type="button"
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
@@ -3536,6 +3540,9 @@ function SpaceContent() {
           {albumRestricted ? <Images size={19} /> : <BookOpen size={19} />}
           <span>{albumRestricted ? 'Álbuns' : 'Biblioteca'}</span>
         </button>
+        {albumRestricted && <button type="button" className="cl-mobile-dock-item" onClick={openSolutionsCatalog} aria-label="Conhecer todas as soluções">
+          <LayoutGrid size={19} /><span>Soluções</span>
+        </button>}
         {!albumRestricted && <button
           type="button"
           className={`cl-mobile-dock-item${view === 'agents' ? ' is-active' : ''}`}
