@@ -1,3 +1,4 @@
+import { resolveMastraPilotMessage } from '@/lib/chat/mastra-pilot-intent';
 import { openSolutionsCatalog, openCreate, openAgents, WORKSPACE_ACTION_EVENT, type WorkspaceNavigationAction } from '@/components/space/solutions-catalog';
 import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
 
@@ -516,6 +517,14 @@ function SpaceContent() {
     workspaceAccess?.email?.trim().toLowerCase() === 'demo@clauthor.com' ||
     (pilotSession?.id === auth.userId && pilotSession?.email?.trim().toLowerCase() === 'demo@clauthor.com')
   );
+  // Opt-in, user-scoped and temporary: never silently forward ordinary customer chat.
+  const [mastraModeUserId, setMastraModeUserId] = useState<string | null>(null);
+  const mastraMode = showMastraPilot && view === 'home' && Boolean(auth.userId) && mastraModeUserId === auth.userId;
+  useEffect(() => {
+    if (!showMastraPilot || view !== 'home' || mastraModeUserId !== auth.userId) {
+      setMastraModeUserId(null);
+    }
+  }, [showMastraPilot, view, auth.userId, mastraModeUserId]);
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
     searchParams.get('team') === CHAT_TEAM_AD_ID || searchParams.get('view') === 'ad-video'
       ? CHAT_TEAM_AD_ID
@@ -657,6 +666,10 @@ function SpaceContent() {
 
   const handleHomeFileUpload = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
+    if (mastraMode) {
+      setHomeUploadError('O agente de teste recebe somente texto. Desative o modo Agente para enviar arquivos.');
+      return;
+    }
     if (albumRestricted) {
       setHomeUploadError('Escolha um álbum e envie a foto diretamente no estúdio.');
       setAlbumPickerTabId('all'); setAlbumPickerOpen(true);
@@ -734,6 +747,7 @@ function SpaceContent() {
   const activeTeam = useMemo(() => allTeams.find((s) => s.id === activeTeamId) ?? null, [allTeams, activeTeamId]);
 
   const resetChatHome = useCallback(() => {
+    setMastraModeUserId(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
     setConversationMessages([]);
@@ -1082,6 +1096,7 @@ function SpaceContent() {
   };
 
   const handleSelectChatTeam = (team: ChatTeamItem) => {
+    setMastraModeUserId(null);
     setActiveChatTeamId(team.id);
     if (!teamTipDismissed) {
       setTeamTipDismissed(true);
@@ -1144,12 +1159,12 @@ function SpaceContent() {
     addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
 
-    // Route the explicit command before any album restrictions or general AI dispatch.
+    // The selected demo mode supports natural messages, while /agente remains a one-shot shortcut.
     // No UI-derived identity grants access: askMastraPilot verifies the actual user server-side.
-    if (/^\/agente(?:\s|$)/i.test(rawTrimmed)) {
+    const prompt = resolveMastraPilotMessage(rawTrimmed, mastraMode);
+    if (prompt !== null) {
       setView('home');
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
-      const prompt = rawTrimmed.replace(/^\/agente\s*/i, '').trim();
       if (homeAttachments.length || !prompt || prompt.length > 2000) {
         addConversationMessage('assistant', 'Teste do agente: envie apenas texto (até 2.000 caracteres), sem anexos ou informações confidenciais.');
         return;
@@ -2270,7 +2285,13 @@ function SpaceContent() {
                     <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}><span>Influencer IA · Em breve</span></button>
                     <button type="button" className="ms-create-chip is-subtle" onClick={openAgents}><span>Agentes · Em breve</span></button>
                   </>}
-                  {showMastraPilot && <button type="button" className="ms-create-chip" disabled={routing} title="Teste de texto com o agente Mastra; não envie dados confidenciais" aria-label="Testar ClAuthor Principal" onClick={() => { setFreeText(current => /^\/agente(?:\s|$)/i.test(current) ? current : `/agente ${current}`); composerInputRef.current?.focus(); }}>Agente (teste)</button>}
+                  {showMastraPilot && <button type="button" className={cn('ms-create-chip ms-mastra-toggle', mastraMode && 'is-selected')} disabled={routing || homeUploading} aria-pressed={mastraMode} title="Ativar ou desativar o teste do ClAuthor Principal" aria-label="Testar ClAuthor Principal" onClick={() => {
+                    setMastraModeUserId(mastraMode ? null : auth.userId);
+                    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+                    setHomeUploadError('');
+                    composerInputRef.current?.focus();
+                  }}>{mastraMode ? 'ClAuthor Principal · Modo teste' : 'Agente (teste)'}</button>}
+                  {mastraMode && <p role="status" className="ms-mastra-mode-info">Modo de teste: mensagens de texto serão enviadas ao Mastra. Não envie dados confidenciais. Sem envio de histórico ou anexos. Clique no botão novamente para voltar ao chat normal.</p>}
                 </div>
               )}
 
@@ -2302,7 +2323,9 @@ function SpaceContent() {
                     value={freeText}
                     onChange={(e) => setFreeText(e.target.value)}
                     placeholder={
-                      view === 'brand-launch'
+                      mastraMode
+                        ? 'Converse com o ClAuthor Principal…'
+                        : view === 'brand-launch'
                         ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
                         : view === 'crm-erp'
                           ? 'Digite no chat: "lead Maria 11999998888 1500", "receita Consultoria 2000" ou "pagar para criar página"…'
@@ -2322,13 +2345,13 @@ function SpaceContent() {
                       <label
                         className="ms-chat-icon-btn ms-chat-tool-pill"
                         data-tour="attach-btn"
-                        onClick={albumRestricted ? (event) => { event.preventDefault(); if (view === 'studio') { document.querySelector<HTMLElement>('[data-album-tour="photo"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else openStudioInChat(); } : undefined}
+                        onClick={mastraMode ? (event) => { event.preventDefault(); setHomeUploadError('Desative o modo Agente para enviar arquivos.'); } : albumRestricted ? (event) => { event.preventDefault(); if (view === 'studio') { document.querySelector<HTMLElement>('[data-album-tour="photo"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else openStudioInChat(); } : undefined}
                         title="Enviar foto do produto, documento, imagem ou vídeo"
                         aria-label="Anexar foto ou arquivo"
                       >
                         {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
                         <span className="ms-chat-tool-label">Foto</span>
-                        <input type="file" disabled={albumRestricted} hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
+                        <input type="file" disabled={albumRestricted || mastraMode} hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
                       </label>
                       <button
                         type="button"

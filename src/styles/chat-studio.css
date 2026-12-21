@@ -13825,3 +13825,6 @@
 .ms-chat-roadmap { flex: 0 0 auto; padding: 4px 12px; }
 .ms-chat-roadmap .ms-create-chip { min-height: 36px; line-height: 1.25; }
 @media (max-width: 767px) { .ms-chat-roadmap .ms-create-chip { min-height: 44px; padding: 6px 10px; font-size: 12px; } }
+
+.ms-mastra-toggle.is-selected { border-color: #e5484d; color: var(--text); background: color-mix(in srgb, #e5484d 12%, var(--surface)); }
+.ms-mastra-mode-info { margin: 0; width: 100%; text-align: center; font-size: 12px; line-height: 1.45; color: var(--text-2); }

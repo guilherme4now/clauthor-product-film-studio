@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveMastraPilotMessage } from '../lib/chat/mastra-pilot-intent';
 import { isMastraPilotIdentity, runMastraPilot } from '../lib/chat/mastra-pilot.server';
 const demo = { email: 'demo@clauthor.com', email_confirmed_at: '2026-12-21' };
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -38,5 +39,18 @@ describe('isolated Mastra text pilot', () => {
     expect(url).toBe('https://agents.clauthor.com/api/agents/clauthor-orchestrator/generate');
     expect(init.redirect).toBe('error');
     expect(JSON.parse(String(init.body))).toEqual({ messages: [{ role: 'user', content: 'teste' }], maxSteps: 1, modelSettings: { maxOutputTokens: 800, maxRetries: 0 } });
+  });
+});
+
+describe('explicit opt-in natural-language pilot', () => {
+  it('does not route ordinary chats or album requests to Mastra by default', () => {
+    expect(resolveMastraPilotMessage('Olá', false)).toBeNull();
+    expect(resolveMastraPilotMessage('Quero um álbum de pets', false)).toBeNull();
+    expect(resolveMastraPilotMessage('/agentes', false)).toBeNull();
+  });
+  it('accepts a natural message only after mode selection, or the explicit one-shot command', () => {
+    expect(resolveMastraPilotMessage('Olá', true)).toBe('Olá');
+    expect(resolveMastraPilotMessage(' /AGENTE Crie um plano ', false)).toBe('Crie um plano');
+    expect(resolveMastraPilotMessage('/agente', false)).toBe('');
   });
 });
