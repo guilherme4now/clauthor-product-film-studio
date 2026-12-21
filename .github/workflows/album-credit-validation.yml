@@ -35,6 +35,8 @@ jobs:
         run: bun run test src/test/pix-qr-image.test.tsx
       - name: Album-first navigation and responsive regression tests
         run: bun run test src/test/album-focus-journey.test.ts src/test/guided-studio-audit.test.tsx src/test/launch-dark-mobile-fixes.test.ts
+      - name: Album launch stress scenarios (mocked providers)
+        run: bun run test src/test/estudio-launch-stress.test.ts src/test/payment-integrity.test.ts src/test/billing-confirmation.test.ts
       - name: Full application build and artifact verification
         run: bun run build
       - name: Lovable production worker bundle build

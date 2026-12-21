@@ -238,6 +238,74 @@ try {
     await up('refunded');assert.equal((await up('approved')).status,'refunded');
     await assert.rejects(value("select billing_upsert_payment('mercadopago','1000',$1)",[JSON.stringify({...record('approved'),userId:b})]),/billing_payment_owner_conflict/);
   });
+  // Stress fixtures use a disposable local database and synthetic receipts only.
+  // Bound concurrency so the CI runner itself is not overloaded.
+  const batched = async (jobs, concurrency=20) => {
+    const result=[];
+    for(let i=0;i<jobs.length;i+=concurrency) result.push(...await parallel(jobs.slice(i,i+concurrency)));
+    return result;
+  };
+  const requireAll = (results) => {
+    const errors=results.filter(r=>r.status==='rejected');
+    assert.equal(errors.length,0,errors.slice(0,3).map(e=>String(e.reason)).join('; '));
+    return results.map(r=>r.value);
+  };
+  const stressProfiles=Array.from({length:100},(_,i)=>({u:randomUUID(),pay:10000+i}));
+  await test('stress: 100 isolated customers, 300 payment callbacks, exactly 100 grants',async()=>{
+    const start=performance.now();
+    for(const {u,pay} of stressProfiles) {
+      await q("insert into company_profiles(id,tokens_limit,tokens_used,tokens_reserved,subscription_status) values($1,0,0,0,'trial')",[u]);
+      await makeReceipt(pay,u);
+    }
+    const callbacks=stressProfiles.flatMap(({u,pay})=>Array.from({length:3},()=>c=>delta(c,u,'mercadopago_pix_album_paid','mp:'+pay,750000)));
+    const results=requireAll(await batched(callbacks));
+    assert.equal(results.filter(r=>r.verified && !r.duplicate).length,100);
+    assert.equal(results.filter(r=>r.verified && r.duplicate).length,200);
+    const rows=(await q('select tokens_limit,tokens_used,tokens_reserved from company_profiles where id=any($1::uuid[])',[stressProfiles.map(x=>x.u)])).rows;
+    assert.equal(rows.length,100);
+    assert(rows.every(p=>Number(p.tokens_limit)===750000&&Number(p.tokens_used)===0&&Number(p.tokens_reserved)===0));
+    console.log(`STRESS payment: 300 callbacks, 100 grants, 200 duplicates suppressed, ${Math.round(performance.now()-start)} ms (local synthetic)`);
+  });
+  await test('stress: 100 customers, 1500 photo settlements, 100 failed reservations released, 100 sixteenth photos denied',async()=>{
+    const start=performance.now();
+    const jobs=stressProfiles.map(({u})=>async c=>{
+      const failed=randomUUID();
+      assert.equal(await reserve(c,u,failed,50000),'reserved');
+      assert.equal(await finish(c,u,failed,'release',0),'released');
+      assert.equal(await finish(c,u,failed,'release',0),'released');
+      for(let i=0;i<15;i++){
+        const id=randomUUID();
+        assert.equal(await reserve(c,u,id,50000),'reserved');
+        assert.equal(await finish(c,u,id,'settle',50000),'settled');
+      }
+      assert.equal(await reserve(c,u,randomUUID(),50000),'insufficient');
+      return true;
+    });
+    assert.equal(requireAll(await batched(jobs)).length,100);
+    const rows=(await q('select tokens_limit,tokens_used,tokens_reserved from company_profiles where id=any($1::uuid[])',[stressProfiles.map(x=>x.u)])).rows;
+    assert(rows.every(p=>Number(p.tokens_limit)===750000&&Number(p.tokens_used)===750000&&Number(p.tokens_reserved)===0));
+    console.log(`STRESS album: 1500 settled photo reservations, 100 failed reservations released exactly once, 100 sixteenth photos blocked, ${Math.round(performance.now()-start)} ms (no AI provider called)`);
+  });
+  await test('stress: 32 simultaneous duplicate callbacks and 32 contenders for last photo',async()=>{
+    const u=randomUUID();
+    await q("insert into company_profiles(id,tokens_limit,tokens_used,tokens_reserved,subscription_status) values($1,0,0,0,'trial')",[u]);
+    await makeReceipt(20000,u);
+    const r=requireAll(await parallel(Array.from({length:32},()=>c=>delta(c,u,'mercadopago_pix_album_paid','mp:20000',750000))));
+    assert.equal(r.filter(x=>x.verified&&!x.duplicate).length,1);
+    assert.equal(r.filter(x=>x.verified&&x.duplicate).length,31);
+    for(let i=0;i<14;i++){
+      const id=randomUUID();assert.equal(await reserve(db,u,id,50000),'reserved');assert.equal(await finish(db,u,id,'settle',50000),'settled');
+    }
+    const ids=Array.from({length:32},()=>randomUUID());
+    const rr=requireAll(await parallel(ids.map(id=>c=>reserve(c,u,id,50000))));
+    assert.equal(rr.filter(x=>x==='reserved').length,1);
+    assert.equal(rr.filter(x=>x==='busy'||x==='insufficient').length,31);
+    const winner=ids[rr.indexOf('reserved')];
+    assert.equal(await finish(db,u,winner,'settle',50000),'settled');
+    assert.equal(await reserve(db,u,randomUUID(),50000),'insufficient');
+    assert.equal(Number((await profile(u)).tokens_used),750000);
+    console.log('STRESS last photo: 32 simultaneous payment callbacks, 1 grant; 32 simultaneous contenders, 1 accepted, 31 blocked');
+  });
   console.log(`PASS ${count} PostgreSQL integration scenarios (separate connections; synthetic fixture)`);
   completed=true;
 } catch (error) {
