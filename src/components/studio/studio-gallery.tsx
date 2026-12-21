@@ -26,7 +26,7 @@ import {
   toggleSharedAlbumScene,
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
-import { balancePetReferences, petCompatibilityLabel } from '@/lib/studio/album-presentation';
+import { albumSceneDisplayTitle, balancePetReferences, petCompatibilityLabel } from '@/lib/studio/album-presentation';
 import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { scopeStudioAlbums, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
@@ -581,7 +581,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                         e.stopPropagation();
                         setSelected(item);
                       }}
-                      aria-label={`Ampliar ${item.title}`}
+                      aria-label={`Ampliar ${albumSceneDisplayTitle(item.title, index)}`}
                       title="Ver foto ampliada"
                       className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-[#070708]/80 text-zinc-200 backdrop-blur-md transition-all hover:scale-105 hover:border-white/50 hover:bg-black hover:text-white"
                     >
@@ -591,7 +591,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                     {/* Always-visible prominent bottom Select bar */}
                     <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2.5 p-3.5 sm:p-4">
                       <span className="line-clamp-1 text-sm font-semibold text-white sm:text-[13px]">
-                        {item.title}
+                        {albumSceneDisplayTitle(item.title, index)}
                       </span>
                       {item.subjectType === 'pet' && (
                         <span className="text-[11px] font-medium leading-snug text-white/95">{petCompatibilityLabel(item)}</span>

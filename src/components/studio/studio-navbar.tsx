@@ -52,8 +52,11 @@ export function StudioNavbar() {
 
   const navLinks = [
     { label: copy.home, href: homeHref, isRoute: true },
-    { label: ALBUM_LAUNCH_ONLY ? `${copy.proposals} · ${locale === 'en' ? 'Coming soon' : locale === 'es' ? 'Próximamente' : 'Em breve'}` : copy.proposals, href: '/propostas', isRoute: true },
-    { label: ALBUM_LAUNCH_ONLY ? `${copy.solutions} · ${locale === 'en' ? 'Coming soon' : locale === 'es' ? 'Próximamente' : 'Em breve'}` : copy.solutions, href: '/solucoes', isRoute: true },
+    { label: locale === 'en' ? 'Albums' : locale === 'es' ? 'Álbumes' : 'Álbuns', href: '/estudio?colecao=todos#criar', isRoute: true },
+    ...(!ALBUM_LAUNCH_ONLY ? [
+      { label: copy.proposals, href: '/propostas', isRoute: true },
+      { label: copy.solutions, href: '/solucoes', isRoute: true },
+    ] : []),
     { label: copy.scenes, href: '#galeria', isRoute: false },
     { label: copy.plans, href: '#pacotes', isRoute: false },
   ];
@@ -118,7 +121,7 @@ export function StudioNavbar() {
             <LanguageSwitcher />
           </div>
           <a
-            href="#criar"
+            href="#inicio-chat"
             className="hidden items-center justify-center rounded-full bg-[#111111] px-4 py-2 text-[13px] font-semibold text-white transition-all duration-200 hover:-translate-y-px hover:bg-black sm:inline-flex"
           >
             {copy.cta}
@@ -165,7 +168,7 @@ export function StudioNavbar() {
             <LanguageSwitcher variant="inline" />
           </div>
           <a
-            href="#criar"
+            href="#inicio-chat"
             onClick={() => setOpen(false)}
             className="mt-4 flex w-full items-center justify-center rounded-full bg-[#111111] px-5 py-3 text-sm font-semibold text-white"
           >

@@ -17,3 +17,14 @@ export function selectPublicAlbumRoute(albums: readonly StudioAlbum[], routeSlug
   const subject = Object.hasOwn(aliases, slug) ? aliases[slug] : undefined;
   return subject ? published.filter(album => album.subjectType === subject) : [];
 }
+
+/** Enter the chosen album without spending credits or generating from an old draft. */
+export function buildPublicAlbumStudioHref(albumId: string, subject: AlbumSubjectType, christmas = false): string {
+  const params = new URLSearchParams({ view: 'studio', from: 'album', album: albumId, subject, autogen: '0', entry: 'public' });
+  if (christmas) params.set('colecao', 'natal');
+  return '/space?' + params.toString();
+}
+
+export function canRestorePublicAlbumDraft(requested: string | null | undefined, stored: string | undefined): boolean {
+  return Boolean(requested && stored === requested);
+}

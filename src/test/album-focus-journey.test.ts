@@ -50,3 +50,17 @@ describe('album-first guided workspace', () => {
     expect(css).toContain('max-height:49dvh');
   });
 });
+
+describe('public album chat entry', () => {
+  it('keeps the selected album and never autogenerates on direct entry', async () => {
+    const { buildPublicAlbumStudioHref, canRestorePublicAlbumDraft } = await import('@/lib/studio/public-album-route');
+    const url = new URL(buildPublicAlbumStudioHref('album-pets', 'pet'), 'https://clauthor.com');
+    expect(url.pathname).toBe('/space');
+    expect(url.searchParams.get('album')).toBe('album-pets');
+    expect(url.searchParams.get('autogen')).toBe('0');
+    expect(url.searchParams.get('entry')).toBe('public');
+    expect(canRestorePublicAlbumDraft('album-pets', 'album-natal-produtos')).toBe(false);
+    expect(canRestorePublicAlbumDraft('album-pets', 'album-pets')).toBe(true);
+    expect(canRestorePublicAlbumDraft('album-pets', undefined)).toBe(false);
+  });
+});

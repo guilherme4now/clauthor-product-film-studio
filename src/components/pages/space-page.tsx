@@ -2048,7 +2048,7 @@ function SpaceContent() {
 
                   {view === 'studio' && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio de Álbuns dentro do chat">
-                      {restoredAlbumDraft && (
+                      {restoredAlbumDraft && (!activeStudioAlbumId || restoredAlbumDraft.albumId === activeStudioAlbumId) && (
                         <div className="cl-continuity-banner" role="status">
                           {restoredAlbumDraft.uploadedImageDataUrl && (
                             <img

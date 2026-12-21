@@ -1,3 +1,4 @@
+import { canRestorePublicAlbumDraft } from '@/lib/studio/public-album-route';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
 import { useServerFn } from '@tanstack/react-start';
@@ -37,7 +38,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { shareAlbumNatively, shareImageNatively } from '@/lib/studio/native-share';
+import { prepareAlbumShareFiles, sharePreparedAlbumFiles, shareImageNatively } from '@/lib/studio/native-share';
 import { ViralReferralCard } from '@/components/studio/viral-referral-card';
 import {
   renderFreeChristmasReel,
@@ -712,6 +713,9 @@ export function SeasonalStudioPanel({
   const lightboxTouchStartX = useRef<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [preparedAlbumShare, setPreparedAlbumShare] = useState<{ artworks: GeneratedArtwork[]; format: StudioOutputFormat; files: File[] } | null>(null);
+  const readyAlbumShare = preparedAlbumShare?.artworks === generatedResults && preparedAlbumShare.format === outputFormat ? preparedAlbumShare : null;
+  useEffect(() => { setPreparedAlbumShare(null); }, [generatedResults, outputFormat]);
   const MAX_REGENS_PER_PHOTO = 2;
   const MAX_EXTRA_REPLACEMENTS = 2;
   const [regenCountByScene, setRegenCountByScene] = useState<Record<string, number>>({});
@@ -2839,6 +2843,11 @@ export function SeasonalStudioPanel({
       }
 
       if (!dataUrl) return;
+      const entryParams = new URLSearchParams(window.location.search);
+      if (entryParams.get('entry') === 'public') {
+        if (!canRestorePublicAlbumDraft(entryParams.get('album'), targetAlbumId)) return;
+        autoGenerate = false;
+      }
       const commaIdx = dataUrl.indexOf(',');
       if (commaIdx < 0) return;
       const base64 = dataUrl.slice(commaIdx + 1);
@@ -3078,32 +3087,38 @@ export function SeasonalStudioPanel({
       handleUnlockPreview();
       return;
     }
+    if (typeof navigator.share !== 'function') {
+      await handleDownloadAllArts();
+      return;
+    }
     setExportingKey('share-all');
     try {
+      if (readyAlbumShare) {
+        const res = await sharePreparedAlbumFiles({
+          files: readyAlbumShare.files,
+          title: activeAlbum?.title ?? 'Álbum Clauthor',
+        });
+        if (res.ok) {
+          setPreparedAlbumShare(null);
+          onCommandReply?.(`✅ ${res.message}`);
+        } else if (res.unsupported) {
+          setPreparedAlbumShare(null);
+          await handleDownloadAllArts();
+        } else if (!res.cancelled) {
+          setErrorMsg(res.message);
+        }
+        return;
+      }
       const items: Array<{ imageUrl: string; filename: string }> = [];
-      let idx = 1;
-      for (const art of generatedResults) {
+      for (const [index, art] of generatedResults.entries()) {
         const slug = art.scene.id.replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
         const formatted = await renderArtworkInFormat(art.imageUrl, outputFormat).catch(() => art.imageUrl);
-        items.push({
-          imageUrl: formatted,
-          filename: `${String(idx).padStart(2, '0')}-${slug}.png`,
-        });
-        idx++;
+        items.push({ imageUrl: formatted, filename: `${String(index + 1).padStart(2, '0')}-${slug}.png` });
       }
-      const res = await shareAlbumNatively({
-        items,
-        title: `${activeAlbum?.title ?? 'Álbum Clauthor'} (${items.length} fotos em 2K)`,
-        text: `Confira minhas ${items.length} fotos prontas do Clauthor!`,
-      });
-      if (res.ok) {
-        onCommandReply?.(`✅ ${res.message}`);
-      } else if (res.unsupported) {
-        // Desktop browser: automatically fall back to clean .ZIP download
-        await handleDownloadAllArts();
-      } else if (!res.cancelled) {
-        setErrorMsg(res.message);
-      }
+      const files = await prepareAlbumShareFiles(items);
+      setPreparedAlbumShare({ artworks: generatedResults, format: outputFormat, files });
+    } catch {
+      setErrorMsg('Não foi possível preparar as fotos. Tente novamente ou baixe o álbum em ZIP.');
     } finally {
       setExportingKey(null);
     }
@@ -4995,7 +5010,7 @@ export function SeasonalStudioPanel({
                                   ) : (
                                     <Share2 size={12} />
                                   )}
-                                  Compartilhar
+                                  Compartilhar foto
                                 </button>
                               )}
 
@@ -5666,9 +5681,12 @@ export function SeasonalStudioPanel({
                         )}
                         {exportingKey === 'share-all'
                           ? 'Preparando fotos…'
-                          : `Salvar / Compartilhar (${generatedResults.length}) no celular`}
+                          : readyAlbumShare
+                            ? `Compartilhar agora · ${generatedResults.length} fotos`
+                            : `Preparar ${generatedResults.length} fotos para compartilhar`}
                       </button>
                     )}
+                    {readyAlbumShare && !hasWatermarkedResults && <p role="status" className="text-sm">Fotos prontas. Toque em Compartilhar agora e escolha onde salvar ou enviar.</p>}
                     <button
                       type="button"
                       className={hasWatermarkedResults ? 'ds-btn ds-btn-primary' : 'ds-btn ds-btn-secondary'}

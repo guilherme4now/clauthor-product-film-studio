@@ -41,6 +41,7 @@ export interface QuickAccountModalProps {
   source: OnboardingEntrySource;
   selectedPlan?: SelectedPlanDraft | null;
   albumLabel?: string;
+  albumStudioHref?: string;
   onClose: () => void;
   onSuccess: (payload: QuickAccountSuccessPayload) => void;
 }
@@ -88,6 +89,7 @@ export function QuickAccountModal({
   source,
   selectedPlan,
   albumLabel,
+  albumStudioHref,
   onClose,
   onSuccess,
 }: QuickAccountModalProps) {
@@ -185,7 +187,7 @@ export function QuickAccountModal({
       };
 
       const redirectTarget = isAlbumFlow
-        ? `${window.location.origin}/space?view=studio`
+        ? `${window.location.origin}${albumStudioHref?.startsWith("/space?") ? albumStudioHref : "/space?view=studio"}`
         : `${window.location.origin}/space`;
 
       const result =

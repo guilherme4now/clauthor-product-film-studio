@@ -1,7 +1,7 @@
-import { getAlbumPresentationScenes, getPetCoverExamples, petCompatibilityLabel } from '@/lib/studio/album-presentation';
-import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
+import { albumSceneDisplayTitle, getAlbumPresentationScenes, getPetCoverExamples, petCompatibilityLabel } from '@/lib/studio/album-presentation';
+import { buildPublicAlbumStudioHref, selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { StudioTour } from './studio-tour';
-import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
+import { scopeStudioAlbums, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { motion } from 'framer-motion';
@@ -63,15 +63,6 @@ const LazyQuickAccountModal = lazy(() =>
     default: m.QuickAccountModal,
   })),
 );
-
-const CHRISTMAS_GALLERY_RIBBON = [
-  { src: '/images/christmas/natal-produto-globo-cristal-neve.jpg', label: 'Produto · Editorial' },
-  { src: '/images/pets/pet-bengalas-neve-cachorro.jpg', label: 'Pet · Estúdio' },
-  { src: '/images/christmas/natal-mulher-bola-gigante-casaco.jpg', label: 'Retrato Feminino' },
-  { src: '/images/christmas/natal-produto-bengala-serum.jpg', label: 'Cosméticos HD' },
-  { src: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp', label: 'Criativo Colecionável' },
-  { src: '/images/christmas/natal-homem-boneco-neve-alpes.jpg', label: 'Retrato Masculino' },
-];
 
 export type ExpressSubjectId = 'pet' | 'bebe' | 'homem' | 'mulher' | 'produto' | 'familia' | string;
 
@@ -206,6 +197,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   const [preparing, setPreparing] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
+  const pendingStudioEntryRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const uploadStepRef = useRef<HTMLDivElement | null>(null);
@@ -408,9 +400,19 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   const displayAlbums = activeOption
     ? publishedAlbums.filter(album => album.id === activeOption.albumId)
     : publishedAlbums;
-  const ribbon = albumSlug || activeOption
-    ? getAlbumPresentationScenes(displayAlbums).slice(0, 8).map(scene => ({ src: scene.src, label: scene.title, compatibility: petCompatibilityLabel(scene, locale) }))
-    : (scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES).map(item => ({ ...item, compatibility: null }));
+  const ribbonAlbums = !albumSlug && !activeOption && scope === 'all'
+    ? [...scopeStudioAlbums(displayAlbums, 'general'), ...scopeStudioAlbums(displayAlbums, 'christmas')]
+    : displayAlbums;
+  const ribbon = getAlbumPresentationScenes(ribbonAlbums).slice(0, 8).map((scene, index) => ({
+    src: scene.src, label: albumSceneDisplayTitle(scene.title, index), compatibility: petCompatibilityLabel(scene, locale),
+  }));
+  const canOpenStudio = catalogStatus === 'ready' && Boolean(activeOption);
+  const petEntry = activeOption?.subjectType === 'pet' || albumSlug === 'pet' || albumSlug === 'pets';
+  const entryCopy = locale === 'en'
+    ? { pet: 'Your pet, in a whole new light', general: 'Turn your photos into studio portraits', petDesc: 'For cats and dogs. Choose your scenes, upload a photo and create inside the chat.', desc: 'Choose an album, upload a photo and create inside the chat.', start: 'Create my album in chat', choose: 'Choose an album', all: 'All albums', year: 'Year-round collections', christmas: 'Christmas', price: 'First preview free' }
+    : locale === 'es'
+      ? { pet: 'Tu mascota, bajo una nueva luz', general: 'Transforma tus fotos en imágenes de estudio', petDesc: 'Para perros y gatos. Elige escenas, sube una foto y crea en el chat.', desc: 'Elige un álbum, sube una foto y crea en el chat.', start: 'Crear mi álbum en el chat', choose: 'Elegir álbum', all: 'Todos los álbumes', year: 'Todo el año', christmas: 'Navidad', price: 'Primera vista previa gratis' }
+      : { pet: 'Seu pet em cenários de estúdio incríveis', general: 'Transforme suas fotos em ensaios de estúdio', petDesc: 'Para gatos e cachorros. Escolha os cenários, envie uma foto e crie tudo no chat.', desc: 'Escolha um álbum, envie uma foto e crie tudo no chat.', start: 'Criar meu álbum no chat', choose: 'Escolher meu álbum', all: 'Todos os álbuns', year: 'Coleções para o ano todo', christmas: 'Natal', price: 'Primeira prévia grátis' };
 
   const handleSelectOption = (opt: ExpressOption) => {
     const keepPhoto =
@@ -629,7 +631,28 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     window.location.assign(targetUrl);
   };
 
+  const handleOpenStudioChat = async () => {
+    if (!canOpenStudio || !activeOption || preparing) return;
+    const target = buildPublicAlbumStudioHref(activeOption.albumId, activeOption.subjectType, scope === 'christmas');
+    pendingStudioEntryRef.current = target;
+    setPreparing(true);
+    try {
+      const { supabase } = await import('@/lib/supabase');
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.user) {
+        window.location.assign(target);
+        return;
+      }
+      setShowAuthModal(true);
+    } catch {
+      setShowAuthModal(true);
+    } finally {
+      setPreparing(false);
+    }
+  };
+
   const handleGenerateClick = async () => {
+    pendingStudioEntryRef.current = null;
     if (!activeOption || !photoDataUrl) return;
     if (isPhotoBlocked) {
       setUploadError(photoValidation?.message || 'Envie uma foto compatível com o álbum escolhido.');
@@ -663,7 +686,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       className="relative overflow-x-clip bg-[#FAF9F6] pt-28 pb-20 text-[#111111] sm:pt-32 lg:pb-24"
     >
       <StudioTour />
-      {activeOption && pickedScenes.length === 0 && (() => {
+      {activeOption && photoDataUrl && pickedScenes.length === 0 && (() => {
         const next = !photoDataUrl
           ? { href: '#galeria', step: '2', label: 'Escolha as imagens do álbum' }
           : { href: '#etapa-sua-foto', step: '4', label: 'Gere o seu álbum' };
@@ -691,21 +714,32 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
         >
           <span className="inline-flex items-center gap-2 rounded-full border border-[#E7E5DF] bg-white/90 px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-[#52525B] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
-            {copy.eyebrow}
+            {activeOption?.label ?? entryCopy.all}
           </span>
 
           <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.08] tracking-[-0.035em] text-[#111111] sm:text-[2.75rem] lg:text-[3.25rem]">
-            {copy.title}
+            {petEntry ? entryCopy.pet : activeOption?.label ?? entryCopy.general}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
           <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-[#52525B] sm:text-[16.5px]">
-            {copy.subtitlePre}
-            <strong className="font-medium text-[#111111]">{copy.subtitleStrong1}</strong>
-            {copy.subtitleMid}
-            <strong className="font-medium text-[#111111]">{copy.subtitleStrong2}</strong>
-            {copy.subtitleEnd}
+            {petEntry ? entryCopy.petDesc : entryCopy.desc}
           </p>
+          <div id="inicio-chat" className="mt-5 flex scroll-mt-24 flex-col items-center gap-3">
+            {canOpenStudio ? (
+              <button type="button" data-testid="public-open-studio-chat" disabled={preparing} onClick={() => void handleOpenStudioChat()} className="inline-flex min-h-12 w-full max-w-sm items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-3 text-base font-semibold text-white disabled:opacity-60">
+                {preparing ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} {entryCopy.start} <ArrowRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <a href="#criar" className="inline-flex min-h-12 w-full max-w-sm items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-3 font-semibold text-white">{entryCopy.choose} <ArrowDown className="h-4 w-4" /></a>
+            )}
+            <p className="text-sm text-[#52525B]">{entryCopy.price} · {copy.subtitleStrong2}</p>
+            <nav aria-label={entryCopy.all} className="flex flex-wrap justify-center gap-2">
+              {([{ value: 'todos', label: entryCopy.all, active: scope === 'all' && !albumSlug }, { value: 'geral', label: entryCopy.year, active: scope === 'general' && !albumSlug }, { value: 'natal', label: entryCopy.christmas, active: scope === 'christmas' && !albumSlug }]).map(filter => (
+                <a key={filter.value} href={`/estudio?colecao=${filter.value}#criar`} aria-current={filter.active ? 'page' : undefined} className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium ${filter.active ? 'border-[#111111] bg-[#111111] text-white' : 'border-[#D6D3CB] text-[#52525B]'}`}>{filter.label}</a>
+              ))}
+            </nav>
+          </div>
         </motion.div>
       </div>
 
@@ -914,12 +948,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                     {conf.guidance}
                   </p>
                 </div>
-                <a
-                  href="#galeria"
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
-                >
-                  Explorar imagens ↓
-                </a>
+                {canOpenStudio && <button type="button" disabled={preparing} onClick={() => void handleOpenStudioChat()} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{entryCopy.start} <ArrowRight className="h-4 w-4" /></button>}
+
               </div>
             );
           })()}
@@ -1353,11 +1383,15 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           <LazyQuickAccountModal
             open
             source="album"
+            albumStudioHref={pendingStudioEntryRef.current ?? undefined}
             albumLabel={activeOption ? `Álbum de Estúdio · ${activeOption.label} (15 postagens)` : 'Álbum de Estúdio (15 postagens)'}
-            onClose={() => setShowAuthModal(false)}
+            onClose={() => { pendingStudioEntryRef.current = null; setShowAuthModal(false); }}
             onSuccess={() => {
               setShowAuthModal(false);
-              persistExpressDraftAndRedirect();
+              const target = pendingStudioEntryRef.current;
+              pendingStudioEntryRef.current = null;
+              if (target) window.location.assign(target);
+              else persistExpressDraftAndRedirect();
             }}
           />
         </Suspense>
