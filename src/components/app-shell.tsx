@@ -462,7 +462,7 @@ export function AppShell({
 
         <nav className="app-sidebar-nav">
           <div className="app-sidebar-section-label">{variant === 'admin' ? 'Administração' : 'Espaço de trabalho'}</div>
-          {nav.map((item) => {
+          {nav.filter(item => !albumOnly || !item.comingSoon).map((item) => {
             const Icon = item.icon;
             const active = !item.comingSoon && item.badge !== 'Upgrade' && isActive(item.href);
             if (item.comingSoon) return (

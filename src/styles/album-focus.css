@@ -84,3 +84,62 @@
 .album-focus-title > div { flex:1; }
 .album-focus-back { display:grid; place-items:center; flex:0 0 auto; width:36px; min-height:36px; border:1px solid var(--border); border-radius:8px; color:var(--text); }
 @media(max-width:767px) { .album-focus-back { width:44px; min-height:44px; } }
+
+/* Keep the gallery above the fold; the full guide remains accessible without
+   a tall sticky overlay, and the composer expands only on explicit request. */
+.is-album-focus .ms-chat-hero[hidden] { display: none !important; }
+.is-album-focus .seas-album-actions.is-focus-journey {
+  position: static; box-shadow: none; padding: 7px 10px; gap: 5px;
+}
+.is-album-focus .album-focus-next .ds-btn,
+.is-album-focus .album-focus-next button { width: auto; flex-shrink: 0; }
+.is-album-focus .album-focus-next > span { min-width: 0; }
+.is-album-focus .album-focus-progress button { min-height: 32px; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-conversation-thread { scroll-padding-top: 8px; }
+.is-album-focus .cl-continuity-banner { padding: 5px 9px; margin: 0 0 6px; gap: 8px; }
+.is-album-focus .cl-continuity-thumb { width: 30px; height: 30px; border-radius: 6px; }
+.is-album-focus .cl-continuity-copy { gap: 0; }
+.is-album-focus .cl-continuity-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-album-focus .seas-album-bar { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 0; padding-bottom: 3px; scrollbar-width: thin; gap: 6px; }
+.is-album-focus .seas-album-pill { flex: 0 0 auto; white-space: nowrap; }
+.is-album-focus .seas-visual-showcase .seas-baby-gender-bar { margin: 0 0 6px; padding: 5px 8px; }
+.is-album-focus .seas-visual-showcase .seas-baby-gender-copy { gap: 6px; }
+.is-album-focus .seas-visual-showcase .seas-baby-gender-copy span { display: none; }
+.is-album-focus .seas-visual-showcase .seas-step-label { display: none; }
+.is-album-focus .seas-showcase-head { margin-bottom: 6px; }
+.is-album-focus .seas-showcase-track { padding-block: 4px !important; }
+.album-image-unavailable { display: none; }
+img[data-image-unavailable="true"] { visibility: hidden; }
+img[data-image-unavailable="true"] + .album-image-unavailable {
+  display: grid; position: absolute; inset: 0; place-content: center;
+  padding: 12px; text-align: center; font-size: 12px; color: #c1c1c8;
+}
+@media (min-width: 1024px) {
+  .ms-home-workspace.is-live-popover.is-album-focus .ms-conversation-thread { scroll-padding-top: 100px; }
+  .is-album-focus .seas-album-actions.is-focus-journey { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .is-album-focus .album-focus-title { grid-column: 1; }
+  .is-album-focus .album-focus-progress { grid-column: 1 / -1; grid-row: 2; }
+  .is-album-focus .album-focus-next { grid-column: 2; grid-row: 1; }
+  .is-album-focus .album-focus-next > span { max-width: 230px; }
+}
+@media (max-width: 767px) {
+  .cl-mobile-app-dock.is-album-only { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .is-album-focus .album-focus-progress button { min-height: 44px; }
+  .is-album-focus .album-focus-next button { min-height: 44px; }
+  .is-album-focus .seas-showcase-card {
+    flex-basis: calc((100% - 10px) / 2) !important;
+    max-width: none !important; min-width: 0 !important; scroll-snap-align: start !important;
+  }
+  .is-album-focus .seas-showcase-img-wrap { max-height: 49dvh; }
+  .is-album-focus .seas-showcase-arrow { display: none; }
+  .is-album-focus .seas-showcase-caption { padding-inline: 6px; }
+  .is-album-focus .seas-showcase-caption strong { white-space: normal; line-height: 1.25; }
+  .is-album-focus .seas-showcase-pick-badge { padding: 4px 6px !important; font-size: 10px !important; }
+  .is-album-focus .seas-showcase-zoom-btn { width: 44px !important; height: 44px !important; }
+  .is-album-focus .seas-showcase-head h3 { font-size: 17px; }
+  .is-album-focus .seas-visual-showcase .seas-baby-gender-copy strong { font-size: 11px; }
+  .is-album-focus [data-testid="studio-credits-bar"] button { min-height: 40px; }
+  .is-album-focus .album-chat-history-toggle { align-self: stretch; justify-content: center; }
+}
+
+.album-image-unavailable.is-thumbnail { font-size: 10px !important; padding: 3px !important; }

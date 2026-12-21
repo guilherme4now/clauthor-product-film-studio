@@ -1,3 +1,4 @@
+import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
 
 import { invokeFunction } from '@/lib/backend/invoke';
 import { useServerFn } from '@tanstack/react-start';
@@ -505,6 +506,8 @@ function SpaceContent() {
   });
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
   const [studioHistoryOpen, setStudioHistoryOpen] = useState(false);
+  const studioComposerCollapsed = view === 'studio' && !studioHistoryOpen;
+  useEffect(() => { if (view !== 'studio') setStudioHistoryOpen(false); }, [view]);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
   const prevMsgCountRef = useRef(0);
@@ -1620,16 +1623,19 @@ function SpaceContent() {
     setActiveStudioAlbumId(albumId);
     setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
     setAdTeamActivatedNotice(false);
-    addConversationMessage('user', `Quero criar no ${label}.`);
-    addConversationMessage(
-      'assistant',
-      buildTeamArrivalMessage({
-        name: label,
-        specialty: albumId === PET_ALBUM_ID ? 'Gato e cachorro' : 'Álbuns prontos',
-        mode: 'studio',
-        albumId,
-      }),
-    );
+    const arrivalText = buildTeamArrivalMessage({
+      name: label,
+      specialty: albumId === PET_ALBUM_ID ? 'Gato e cachorro' : 'Álbuns prontos',
+      mode: 'studio',
+      albumId,
+    });
+    const requestText = `Quero criar no ${label}.`;
+    setConversationMessages(current => {
+      const request = current[current.length - 2];
+      const reply = current[current.length - 1];
+      if (request?.role === 'user' && request.text === requestText && reply?.role === 'assistant' && reply.text === arrivalText) return current;
+      return appendConversationMessage(appendConversationMessage(current, 'user', requestText), 'assistant', arrivalText);
+    });
     setView('studio', albumId);
   };
   // Continue the exact action only after the real session has been established.
@@ -1780,7 +1786,7 @@ function SpaceContent() {
         <Coins size={12} strokeWidth={1.7} />
         <span>FOTOS: {studioPhotoCreditsRemaining}</span>
       </button>
-      {albumRestricted ? <button type="button" className="ms-credit-chip" onClick={() => { setAccountInitialTab('subscription'); setView('account'); }}><Lock size={12} /> Em breve</button> : <button
+      {!albumRestricted && <button
         type="button"
         className="ms-credit-chip"
         style={{ cursor: 'pointer' }}
@@ -1852,7 +1858,7 @@ function SpaceContent() {
                       <span className="cts-trigger-name">Outros times</span>
                     </button>
                   )}
-                  {albumRestricted ? <span className="cts-inline-tip">{ALBUM_LAUNCH_MESSAGE}</span> : <ChatTeamSelector
+                  {albumRestricted ? (view === 'studio' ? null : <span className="cts-inline-tip">Crie seu álbum de fotos com IA</span>) : <ChatTeamSelector
                     teams={chatTeamsCatalog}
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
@@ -1895,7 +1901,7 @@ function SpaceContent() {
             <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
               {(conversationMessages.length > 0 || view !== 'home') && (
                 <div className="ms-conversation-thread" ref={attachThread} role={view === 'studio' ? 'region' : 'log'} aria-label={view === 'studio' ? 'Estúdio de Álbuns' : 'Conversa com os agentes'} aria-live={view === 'studio' ? 'off' : 'polite'}>
-                  {view === 'studio' && <button type="button" className="album-chat-history-toggle" aria-expanded={studioHistoryOpen} aria-controls="album-chat-history" onClick={() => setStudioHistoryOpen(v => !v)}><MessageSquare size={15} /><span>{studioHistoryOpen ? 'Recolher conversa' : 'Ver conversa com o ClAuthor'}</span><ChevronDown size={14} className={studioHistoryOpen ? 'is-open' : ''} /></button>}
+                  {view === 'studio' && <button type="button" className="album-chat-history-toggle" aria-expanded={studioHistoryOpen} aria-controls="album-chat-history" onClick={() => setStudioHistoryOpen(v => !v)}><MessageSquare size={15} /><span>{studioHistoryOpen ? 'Recolher chat' : 'Abrir chat e ajuda'}</span><ChevronDown size={14} className={studioHistoryOpen ? 'is-open' : ''} /></button>}
                   <div id="album-chat-history" className={cn('album-chat-history', view === 'studio' && 'is-studio-history')} hidden={view === 'studio' && !studioHistoryOpen} role={view === 'studio' ? 'log' : undefined} aria-label={view === 'studio' ? 'Histórico da conversa' : undefined}>
                   {conversationMessages.map((message, idx) => {
                     const isLatestAssistant =
@@ -2154,7 +2160,7 @@ function SpaceContent() {
               )}
 
               {/* Clean, minimalist chat input */}
-              <div className="ms-chat-hero" data-tour="composer">
+              <div className="ms-chat-hero" data-tour="composer" hidden={studioComposerCollapsed}>
                 <div
                   className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
                   onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
@@ -2296,7 +2302,7 @@ function SpaceContent() {
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
-                      {sharedSelection.selectedScenes.map((scene) => (
+                      {sharedSelection.selectedScenes.map((scene, idx) => (
                         <div
                           key={scene.id}
                           style={{
@@ -2311,12 +2317,15 @@ function SpaceContent() {
                         >
                           <img
                             src={scene.src}
-                            alt={scene.title}
+                            alt={albumSceneDisplayTitle(scene.title, idx)}
+                            onError={(event) => { event.currentTarget.dataset.imageUnavailable = 'true'; }}
+                            onLoad={(event) => { delete event.currentTarget.dataset.imageUnavailable; }}
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                           />
+                          <span className="album-image-unavailable is-thumbnail">Sem prévia</span>
                           <button
                             type="button"
-                            aria-label={`Remover ${scene.title}`}
+                            aria-label={`Remover ${albumSceneDisplayTitle(scene.title, idx)}`}
                             onClick={() => removeSharedAlbumScene(scene.id)}
                             style={{
                               position: 'absolute',
@@ -3423,7 +3432,7 @@ function SpaceContent() {
           tokenPercent,
           credits: profile.credits,
         });
-        if (auth.state !== 'authenticated' || softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account') {
+        if (auth.state !== 'authenticated' || softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account' || view === 'studio' || albumRestricted) {
           return null;
         }
         return (
@@ -3510,7 +3519,7 @@ function SpaceContent() {
       />
 
       {/* Native-feeling Mobile Bottom Navigation Dock (visible <= 768px) */}
-      <nav className="cl-mobile-app-dock" aria-label="Navegação rápida mobile">
+      <nav className={cn("cl-mobile-app-dock", albumRestricted && "is-album-only")} aria-label="Navegação rápida mobile">
         <button
           type="button"
           className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`}
@@ -3521,20 +3530,20 @@ function SpaceContent() {
         </button>
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === 'library' ? ' is-active' : ''}`}
-          onClick={() => { if (albumRestricted) { setView('studio'); openStudioInChat(); } else setView('library'); }}
+          className={`cl-mobile-dock-item${(albumRestricted ? view === 'studio' : view === 'library') ? ' is-active' : ''}`}
+          onClick={() => { if (albumRestricted) setView('studio'); else setView('library'); }}
         >
-          {albumRestricted ? <Plus size={19} /> : <BookOpen size={19} />}
-          <span>{albumRestricted ? 'Novo álbum' : 'Biblioteca'}</span>
+          {albumRestricted ? <Images size={19} /> : <BookOpen size={19} />}
+          <span>{albumRestricted ? 'Álbuns' : 'Biblioteca'}</span>
         </button>
-        <button
+        {!albumRestricted && <button
           type="button"
           className={`cl-mobile-dock-item${view === 'agents' ? ' is-active' : ''}`}
-          onClick={() => { if (albumRestricted) { setAccountInitialTab('subscription'); setView('account'); } else setView('agents'); }}
+          onClick={() => setView('agents')}
         >
-          {albumRestricted ? <Lock size={19} /> : <Compass size={19} />}
-          <span>{albumRestricted ? 'Em breve' : 'Times'}</span>
-        </button>
+          <Compass size={19} />
+          <span>Times</span>
+        </button>}
         <button
           type="button"
           className={`cl-mobile-dock-item${view === 'account' ? ' is-active' : ''}`}

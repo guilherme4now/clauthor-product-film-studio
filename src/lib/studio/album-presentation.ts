@@ -62,3 +62,12 @@ export function getPetCoverExamples(album: Pick<StudioAlbum, 'id' | 'scenes'> | 
     dog: scenes.find(scene => scene.src && getPetReferenceSpecies(scene) === 'dog')?.src ?? '/images/pets/pet-bengalas-neve-cachorro.jpg',
   };
 }
+
+/** Display-only fallback for imported filenames; preserve the catalog label and ID. */
+export function albumSceneDisplayTitle(title: string, index: number): string {
+  const value = title.trim();
+  if (!value || /(?:^|[\s_-])[a-f0-9]{24,}(?:\.[a-z]+)?$/i.test(value)) {
+    return `Cenário ${value.match(/^\d+/)?.[0] ?? String(index + 1).padStart(2, '0')}`;
+  }
+  return value;
+}

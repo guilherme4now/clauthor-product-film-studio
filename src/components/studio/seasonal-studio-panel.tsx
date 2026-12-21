@@ -61,7 +61,7 @@ import {
 } from '@/lib/studio/albums-catalog';
 import { mergeWorkspaceAlbums } from '@/lib/studio/workspace-album-navigation';
 import { isChristmasText, scopeStudioAlbums, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
-import { balancePetReferences, petCompatibilityLabel } from '@/lib/studio/album-presentation';
+import { balancePetReferences, petCompatibilityLabel, albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
 import { mergeStudioHandoffCatalog, getHandoffScenes, matchHandoffSelection } from '@/lib/studio/album-handoff';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
@@ -3201,7 +3201,7 @@ export function SeasonalStudioPanel({
     : focusStep === 1
       ? validatingPhoto ? 'Validando sua foto…' : photoValidation?.status === 'blocked' ? 'Confira o aviso e envie outra foto.' : photoValidation?.status === 'needs_confirmation' && !photoValidationConfirmed ? 'Confirme a foto antes de continuar.' : 'Envie uma foto para personalizar os cenários.'
       : focusStep === 2
-        ? isBusy || darkroomSlots.length ? `Criando suas fotos · ${darkroomDoneCount}/${darkroomTotal || selectedPackCount}` : validatingPhoto ? 'Verificando sua foto…' : 'Confira o formato e gere sua prévia.'
+        ? isBusy || darkroomSlots.length ? `Criando suas fotos · ${darkroomDoneCount}/${darkroomTotal || selectedPackCount}` : showTopPaymentCta ? 'Sem créditos. Libere o álbum para continuar.' : validatingPhoto ? 'Verificando sua foto…' : 'Confira o formato e gere sua prévia.'
         : hasWatermarkedResults ? 'Sua prévia está pronta. Veja o resultado e libere o álbum.' : `${generatedResults.length} foto(s) pronta(s) · veja e baixe.`;
 
   const editorTargetArtwork = editorModalState.imageId
@@ -3268,13 +3268,13 @@ export function SeasonalStudioPanel({
           </nav>
           <div className="album-focus-next">
             <span role="status">{focusHint}</span>
-            {showTopPaymentCta && focusStep === 3
+            {showTopPaymentCta && (focusStep === 2 || focusStep === 3)
               ? <Button size="sm" onClick={onOpenAlbumOffer} data-testid="top-unlock-album-btn">Liberar álbum</Button>
               : <button type="button" className="album-focus-next-btn" onClick={() => guideTo(focusStep === 0 ? 'upload' : focusSteps[focusStep].target, true)}>{focusStep === 0 ? 'Continuar' : focusStep === 1 ? 'Enviar foto' : focusStep === 2 ? isBusy ? 'Acompanhar' : 'Ir para criação' : 'Ver fotos'} <ArrowDown size={13} /></button>}
           </div>
         </>}
         {!embedded && <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour do álbum</Button>}
-        {showTopPaymentCta && (!embedded || focusStep !== 3) && (
+        {showTopPaymentCta && !embedded && (
           <Button size="sm" onClick={onOpenAlbumOffer} data-testid="top-unlock-album-btn">
             Liberar álbum
           </Button>
@@ -3789,9 +3789,9 @@ export function SeasonalStudioPanel({
                   <span className="seas-step-label">
                     VITRINE DO ÁLBUM · ESCOLHA ATÉ 15 CENÁRIOS
                   </span>
-                  <h3>Veja as fotos grandes e marque as suas favoritas</h3>
+                  <h3>Escolha seus cenários</h3>
                   <span className="seas-showcase-sub">
-                    Use as setas para navegar, clique na foto para selecionar ou na lupa para ver em tela cheia.
+                    Toque na foto para selecionar. Amplie para ver todos os detalhes.
                   </span>
                 </div>
 
@@ -3982,12 +3982,12 @@ export function SeasonalStudioPanel({
                         className={`seas-showcase-card ${isPicked ? 'is-picked' : ''}`}
                         tabIndex={0}
                         role="group"
-                        aria-label={`${scene.title} · ${isPicked ? 'Selecionada' : 'Não selecionada'}`}
+                        aria-label={`${albumSceneDisplayTitle(scene.title, idx)} · ${isPicked ? 'Selecionada' : 'Não selecionada'}`}
                         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleSceneInPack(scene.id); } }}
                         onClick={() => toggleSceneInPack(scene.id)}
                       >
                         <div className="seas-showcase-img-wrap">
-                          <img src={scene.src} alt={scene.alt} loading={idx < 4 ? 'eager' : 'lazy'} />
+                          <img src={scene.src} alt={albumSceneDisplayTitle(scene.title, idx) === scene.title ? scene.alt : albumSceneDisplayTitle(scene.title, idx)} loading={idx < 4 ? 'eager' : 'lazy'} decoding="async" onError={(event) => { event.currentTarget.dataset.imageUnavailable = 'true'; }} onLoad={(event) => { delete event.currentTarget.dataset.imageUnavailable; }} /><span className="album-image-unavailable" role="status">Imagem indisponível</span>
                           <span className={`seas-showcase-pick-badge ${isPicked ? 'is-picked' : ''}`}>
                             {isPicked ? (
                               <>
@@ -4000,7 +4000,7 @@ export function SeasonalStudioPanel({
                           <button
                             type="button"
                             className="seas-showcase-zoom-btn"
-                            aria-label={`Ampliar referência ${scene.title}`}
+                            aria-label={`Ampliar referência ${albumSceneDisplayTitle(scene.title, idx)}`}
                             title="Ver foto inteira em tela cheia"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -4011,7 +4011,7 @@ export function SeasonalStudioPanel({
                           </button>
                         </div>
                         <div className="seas-showcase-caption">
-                          <strong>{scene.title}</strong>
+                          <strong>{albumSceneDisplayTitle(scene.title, idx)}</strong>
                           <span>{petCompatibilityLabel(scene) ?? scene.seasonTag}</span>
                         </div>
                       </article>
@@ -4075,7 +4075,7 @@ export function SeasonalStudioPanel({
                 className="seas-lightbox-overlay"
                 role="dialog"
                 aria-modal="true"
-                aria-label={`Prévia de referência: ${refScene.title}`}
+                aria-label={`Prévia de referência: ${albumSceneDisplayTitle(refScene.title, safeRefIdx)}`}
                 onClick={() => setRefLightboxIdx(null)}
               >
                 <div className="seas-lightbox-panel" onClick={(e) => e.stopPropagation()}>
@@ -4123,7 +4123,7 @@ export function SeasonalStudioPanel({
 
                   <div className="seas-lightbox-bar">
                     <div>
-                      <strong>{refScene.title}</strong>
+                      <strong>{albumSceneDisplayTitle(refScene.title, safeRefIdx)}</strong>
                       <span style={{ display: 'block', fontSize: 11, opacity: 0.72 }}>
                         {refScene.alt}
                       </span>
@@ -6092,7 +6092,8 @@ export function SeasonalStudioPanel({
             </div>
 
             <div className="seas-scenes-grid">
-              {filteredScenes.map((scene) => {
+              {filteredScenes.map((scene, idx) => {
+                const displayTitle = albumSceneDisplayTitle(scene.title, idx);
                 const busy = generatingScene?.id === scene.id;
                 const inPack = selectedSceneIds.includes(scene.id);
                 const alreadyDone = generatedResults.some((r) => r.scene.id === scene.id);
@@ -6110,9 +6111,10 @@ export function SeasonalStudioPanel({
                         }
                       }}
                       aria-pressed={inPack}
-                      aria-label={inPack ? `Desmarcar ${scene.title}` : `Selecionar ${scene.title}`}
+                      aria-label={inPack ? `Desmarcar ${displayTitle}` : `Selecionar ${displayTitle}`}
                     >
-                      <img src={scene.src} alt={scene.alt} loading="lazy" />
+                      <img src={scene.src} alt={displayTitle} loading="lazy" onError={(event) => { event.currentTarget.dataset.imageUnavailable = 'true'; }} onLoad={(event) => { delete event.currentTarget.dataset.imageUnavailable; }} />
+                      <span className="album-image-unavailable">Imagem indisponível</span>
                       <span className="seas-scene-tag">{scene.seasonTag}</span>
                       <button
                         type="button"
@@ -6121,7 +6123,7 @@ export function SeasonalStudioPanel({
                           e.stopPropagation();
                           toggleSceneInPack(scene.id);
                         }}
-                        aria-label={inPack ? `Remover ${scene.title} do lote` : `Incluir ${scene.title} no lote`}
+                        aria-label={inPack ? `Remover ${displayTitle} do lote` : `Incluir ${displayTitle} no lote`}
                         title={inPack ? 'Selecionado para gerar' : 'Clique para selecionar'}
                       >
                         {inPack ? <Check size={11} /> : '+'}
@@ -6133,8 +6135,8 @@ export function SeasonalStudioPanel({
                       )}
                     </div>
                     <div className="seas-scene-body">
-                      <strong>{scene.title}</strong>
-                      <p>{scene.alt}</p>
+                      <strong>{displayTitle}</strong>
+                      {displayTitle === scene.title && <p>{scene.alt}</p>}
                       {scene.subjectType === 'pet' && <p className="font-medium">{petCompatibilityLabel(scene)}</p>}
                       <button
                         type="button"
