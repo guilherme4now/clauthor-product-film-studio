@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n/provider';
 import type { AlbumSubjectType, StudioAlbum } from '@/lib/studio/albums-catalog';
 import { createCompactPreviewDataUrl, loadOnboardingSession, patchOnboardingSession } from '@/lib/onboarding/unified-session';
 import { loadSharedAlbumSelection, MAX_SELECTED_ALBUM_SCENES, saveSharedAlbumSelection } from '@/lib/studio/album-selection-store';
+import { selectQuickAlbumSceneIds } from '@/lib/studio/public-album-chat';
 import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
 import type { PhotoValidationResult } from '@/lib/studio/photo-validation';
 
@@ -20,6 +21,7 @@ export function PublicChatAlbumFlow({ album, onBack, subjectHint }: { album: Stu
   const categories = [...new Set(album.scenes.map(scene => scene.subjectType))];
   const [subject, setSubject] = useState<AlbumSubjectType>(() => categories.find(category => category === subjectHint) ?? (categories.includes(album.subjectType) ? album.subjectType : categories[0] ?? album.subjectType));
   const scenes = album.scenes.filter(scene => scene.subjectType === subject);
+  const quickScenes = selectQuickAlbumSceneIds(scenes, MAX_SELECTED_ALBUM_SCENES);
   const [picked, setPicked] = useState<string[]>([]);
   const [limit, setLimit] = useState(pageSize);
   const [step, setStep] = useState<'scenes' | 'photo'>('scenes');
@@ -127,7 +129,11 @@ export function PublicChatAlbumFlow({ album, onBack, subjectHint }: { album: Stu
     {step === 'scenes' ? <>
       <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">{copy.choose}</h2>
       {categories.length > 1 && <div className="flex flex-wrap gap-2">{categories.map(category => <button key={category} type="button" onClick={() => { setSubject(category); setPicked([]); setPhoto(null); setValidation(null); setConfirmed(false); setLimit(pageSize); setError(''); }} aria-pressed={category === subject} className={secondary + (category === subject ? ' border-[#eb404b]' : '')}>{labels[category]}</button>)}</div>}
-      <div className="flex flex-wrap items-center justify-between gap-2"><span role="status" className="font-medium">{picked.length}/{MAX_SELECTED_ALBUM_SCENES} {copy.selected}</span><button type="button" onClick={() => setPicked(scenes.slice(0, MAX_SELECTED_ALBUM_SCENES).map(scene => scene.id))} className={secondary}>{copy.selectAll}</button></div>
+      {!picked.length && quickScenes.length > 0 && <div className="rounded-xl border border-[var(--pw-border)] bg-[var(--pw-surface)] p-4">
+        <p className="text-sm text-[var(--pw-muted)]">{t(`Quer ir direto ao ponto? Selecione os primeiros ${quickScenes.length} cenários e envie sua foto. Você pode voltar e trocar os cenários.`, `In a hurry? Select the first ${quickScenes.length} scenes and upload your photo. You can go back and change the selection.`, `¿Tienes prisa? Selecciona las primeras ${quickScenes.length} escenas y sube tu foto. Puedes volver y cambiarlas.`)}</p>
+        <button type="button" onClick={() => { setPicked(quickScenes); go('photo'); }} className={primary + ' mt-3 w-full'}>{t('Bora! Enviar minha foto','Let’s go! Upload my photo','¡Vamos! Subir mi foto')}<ArrowRight size={18} /></button>
+      </div>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><span role="status" className="font-medium">{picked.length}/{MAX_SELECTED_ALBUM_SCENES} {copy.selected}</span><button type="button" onClick={() => setPicked(quickScenes)} className={secondary}>{copy.selectAll}</button></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {scenes.slice(0, limit).map(scene => <button type="button" key={scene.id} onClick={() => toggle(scene.id)} aria-pressed={picked.includes(scene.id)} disabled={!picked.includes(scene.id) && picked.length >= MAX_SELECTED_ALBUM_SCENES} className={'relative overflow-hidden rounded-xl border-2 text-left bg-[var(--pw-surface)] ' + (picked.includes(scene.id) ? 'border-[#eb404b]' : 'border-transparent')}>
           <img src={scene.src} alt={scene.alt || scene.title} loading="lazy" decoding="async" className="aspect-[4/5] w-full object-cover" />
@@ -139,7 +145,7 @@ export function PublicChatAlbumFlow({ album, onBack, subjectHint }: { album: Stu
       <button type="button" disabled={!picked.length} onClick={() => go('photo')} className={primary + ' sticky bottom-2 z-10 w-full shadow-lg'}>{copy.upload} ({picked.length}) <ArrowRight size={18}/></button>
     </> : <>
       <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">{copy.upload}</h2>
-      <p className="text-sm text-[var(--pw-muted)]">{t('Use uma foto nítida. Sua primeira prévia é grátis; você entra apenas para gerar.', 'Use a clear photo. Your first preview is free; sign in only to generate.', 'Usa una foto nítida. Tu primera vista previa es gratis; inicia sesión solo para generar.')}</p>
+      <p className="text-sm text-[var(--pw-muted)]">{t('Use uma foto nítida. Sua primeira prévia é grátis se ainda estiver disponível; você entra apenas para gerar.', 'Use a clear photo. Your first preview is free if still available; sign in only to generate.', 'Usa una foto nítida. Tu primera vista previa es gratis si aún está disponible; inicia sesión solo para generar.')}</p>
       <input type="file" ref={fileInput} accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void readPhoto(file); }} />
       {photo && <img src={photo.dataUrl} alt={photo.name} className="mx-auto max-h-64 max-w-full rounded-xl object-contain" />}
       <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className={secondary + ' flex w-full items-center justify-center gap-2'}><Upload size={18} />{photo ? copy.change : copy.upload}</button>

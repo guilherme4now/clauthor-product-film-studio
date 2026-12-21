@@ -17,7 +17,7 @@ import { getPublicPricingCatalog } from '@/lib/billing/plans-store.functions';
 import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 import { classifyPublicAlbumRequest, type AlbumChatIntent } from '@/lib/studio/public-album-chat';
 
-type Message = { role: 'user' | 'assistant'; text: string };
+type Message = { role: 'user' | 'assistant'; text: string; albumAction?: boolean };
 
 export function PublicAlbumChat() {
   const { locale } = useI18n();
@@ -35,8 +35,8 @@ export function PublicAlbumChat() {
     pet: 'For both cats and dogs', choose: 'Explore album', loading: 'Loading albums…', error: 'Could not load the albums.',
     retry: 'Try again', empty: 'No published albums in this category yet.', all: 'See all albums',
     reply: 'Choose an album below, select the scenes and upload your own photo. Sign in only when you generate.',
-    soon: 'Branding, CRM, proposals, influencer, reels and subscriptions are coming soon. You can create photo albums now.',
-    price: `Your first preview is free. Unlock the full ${publicOffer.postsCount}-image album for R$ ${publicOffer.priceBrl} via Pix or card.`,
+    soon: 'Branding, agents, CRM, proposals, influencer, reels and subscriptions are coming soon. You can create photo albums now.',
+    price: `Your first preview is free if still available. Unlock the full ${publicOffer.postsCount}-image album for R$ ${publicOffer.priceBrl} via Pix or card.`,
     note: 'Sign in when you are ready to generate your first image.',
     terms: 'Terms', privacy: 'Privacy',
   } : locale === 'es' ? {
@@ -47,8 +47,8 @@ export function PublicAlbumChat() {
     pet: 'Para gatos y perros', choose: 'Explorar álbum', loading: 'Cargando álbumes…', error: 'No se pudieron cargar los álbumes.',
     retry: 'Reintentar', empty: 'Todavía no hay álbumes publicados en esta categoría.', all: 'Ver todos los álbumes',
     reply: 'Elige un álbum, selecciona las escenas y sube tu foto. Inicia sesión solo al generar.',
-    soon: 'Branding, CRM, propuestas, influencer, reels y suscripciones estarán disponibles próximamente. Ya puedes crear álbumes.',
-    price: `Tu primera vista previa es gratis. Desbloquea el álbum de ${publicOffer.postsCount} imágenes por R$ ${publicOffer.priceBrl} vía Pix o tarjeta.`,
+    soon: 'Branding, agentes, CRM, propuestas, influencer, reels y suscripciones estarán disponibles próximamente. Ya puedes crear álbumes.',
+    price: `Tu primera vista previa es gratis si aún está disponible. Desbloquea el álbum de ${publicOffer.postsCount} imágenes por R$ ${publicOffer.priceBrl} vía Pix o tarjeta.`,
     note: 'Inicia sesión cuando estés listo para generar tu primera imagen.',
     terms: 'Términos', privacy: 'Privacidad',
   } : {
@@ -59,8 +59,8 @@ export function PublicAlbumChat() {
     pet: 'Serve tanto para gatos como para cachorros', choose: 'Explorar álbum', loading: 'Carregando álbuns…', error: 'Não foi possível carregar os álbuns.',
     retry: 'Tentar novamente', empty: 'Ainda não há álbuns publicados nesta categoria.', all: 'Ver todos os álbuns',
     reply: 'Escolha um álbum abaixo, selecione os cenários e envie sua foto. Você só precisa entrar na hora de gerar.',
-    soon: 'Branding, CRM, propostas, influencer, reels e assinaturas chegam em breve. Por enquanto, você pode criar seus álbuns de fotos.',
-    price: `Sua primeira prévia é grátis. Libere o álbum completo com ${publicOffer.postsCount} imagens por R$ ${publicOffer.priceBrl} no Pix ou cartão.`,
+    soon: 'Criar Marca, agentes, CRM, propostas, influencer, reels e assinaturas chegam em breve. Por enquanto, você pode criar seus álbuns de fotos.',
+    price: `Sua primeira prévia é grátis se ainda estiver disponível. Libere o álbum completo com ${publicOffer.postsCount} imagens por R$ ${publicOffer.priceBrl} no Pix ou cartão.`,
     note: 'Entre ou crie sua conta somente quando for gerar sua primeira imagem.',
     terms: 'Termos', privacy: 'Privacidade',
   };
@@ -117,12 +117,38 @@ export function PublicAlbumChat() {
     return albums.filter(album => album.subjectType === intent || album.scenes.some(scene => scene.subjectType === intent));
   }, [albums, intent]);
 
+  const t = (pt: string, en: string, es: string) => locale === 'en' ? en : locale === 'es' ? es : pt;
+  function beginAlbum() {
+    if (status !== 'ready') return;
+    if (visibleAlbums.length === 1) {
+      setActiveAlbum(visibleAlbums[0]);
+      mainScroll.current?.scrollTo({ top: 0 });
+      return;
+    }
+    if (!visibleAlbums.length) setIntent('all');
+    requestAnimationFrame(() => {
+      const gallery = document.getElementById('public-chat-albums');
+      gallery?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      gallery?.focus({ preventScroll: true });
+    });
+  }
+
   function send(message: string, selected?: AlbumChatIntent) {
     const value = message.trim();
     if (!value) return;
+    if (!selected && /^(bora|vamos|let.s go)[! .]*$/i.test(value)) {
+      setInput('');
+      beginAlbum();
+      return;
+    }
     const next = selected ?? classifyPublicAlbumRequest(value);
-    const reply = next === 'price' ? copy.price : next === 'coming-soon' ? copy.soon : copy.reply;
-    setMessages(previous => [...previous, { role: 'user', text: value }, { role: 'assistant', text: reply }]);
+    const contextualReply = next === 'pet'
+      ? t('Vamos transformar a foto do seu cachorro ou gato em um ensaio. Escolha o álbum e envie uma foto nítida do seu pet.', 'Let’s turn a photo of your dog or cat into a photoshoot. Choose an album and upload a clear photo of your pet.', 'Transformemos la foto de tu perro o gato en una sesión. Elige un álbum y sube una foto nítida de tu mascota.')
+      : next === 'produto'
+        ? t('Vamos criar fotos de catálogo com seu produto. Escolha os cenários e envie uma foto do item que quer destacar.', 'Let’s create catalogue images with your product. Choose scenes and upload a photo of your item.', 'Creemos fotos de catálogo con tu producto. Elige escenas y sube una foto del artículo.')
+        : copy.reply;
+    const reply = next === 'price' ? copy.price : next === 'coming-soon' ? copy.soon : contextualReply;
+    setMessages(previous => [...previous, { role: 'user', text: value }, { role: 'assistant', text: reply, albumAction: next !== 'coming-soon' }]);
     if (next !== 'price' && next !== 'coming-soon') { setActiveAlbum(null); setIntent(next); }
     setInput('');
   }
@@ -132,11 +158,11 @@ export function PublicAlbumChat() {
   }, [messages.length]);
 
   const sidebar = locale === 'en' ? {
-    workspace: 'Workspace', chat: 'Chat', newChat: 'New chat', albums: 'Photo albums', account: 'My account', library: 'Library', history: 'History', plans: 'Plans', branding: 'Branding', reels: 'Reels', influencer: 'Influencer', crm: 'CRM', proposals: 'Proposals', soon: 'Coming soon', menu: 'Open menu', close: 'Close menu',
+    workspace: 'Workspace', chat: 'Chat', newChat: 'New chat', albums: 'Photo albums', account: 'My account', library: 'Library', history: 'History', plans: 'Plans', branding: 'Branding', agents: 'Agents', reels: 'Reels', influencer: 'Influencer', crm: 'CRM', proposals: 'Proposals', soon: 'Coming soon', menu: 'Open menu', close: 'Close menu',
   } : locale === 'es' ? {
-    workspace: 'Espacio de trabajo', chat: 'Chat', newChat: 'Nuevo chat', albums: 'Álbumes de fotos', account: 'Mi cuenta', library: 'Biblioteca', history: 'Historial', plans: 'Planes', branding: 'Branding', reels: 'Reels', influencer: 'Influencer', crm: 'CRM', proposals: 'Propuestas', soon: 'Próximamente', menu: 'Abrir menú', close: 'Cerrar menú',
+    workspace: 'Espacio de trabajo', chat: 'Chat', newChat: 'Nuevo chat', albums: 'Álbumes de fotos', account: 'Mi cuenta', library: 'Biblioteca', history: 'Historial', plans: 'Planes', branding: 'Branding', agents: 'Agentes', reels: 'Reels', influencer: 'Influencer', crm: 'CRM', proposals: 'Propuestas', soon: 'Próximamente', menu: 'Abrir menú', close: 'Cerrar menú',
   } : {
-    workspace: 'Espaço de trabalho', chat: 'Chat', newChat: 'Novo chat', albums: 'Álbuns de fotos', account: 'Minha conta', library: 'Biblioteca', history: 'Histórico', plans: 'Planos', branding: 'Branding', reels: 'Reels', influencer: 'Influencer IA', crm: 'CRM', proposals: 'Propostas', soon: 'Em breve', menu: 'Abrir menu', close: 'Fechar menu',
+    workspace: 'Espaço de trabalho', chat: 'Chat', newChat: 'Novo chat', albums: 'Álbuns de fotos', account: 'Minha conta', library: 'Biblioteca', history: 'Histórico', plans: 'Planos', branding: 'Criar Marca', agents: 'Agentes', reels: 'Reels', influencer: 'Influencer IA', crm: 'CRM', proposals: 'Propostas', soon: 'Em breve', menu: 'Abrir menu', close: 'Fechar menu',
   };
 
   function closeMenu() {
@@ -157,7 +183,7 @@ export function PublicAlbumChat() {
   const soonItems = [
     { label: sidebar.library, icon: BookOpen }, { label: sidebar.history, icon: Clock },
     { label: sidebar.branding, icon: BrandMarkIcon }, { label: sidebar.influencer, icon: Clapperboard },
-    { label: sidebar.reels, icon: Clapperboard }, { label: sidebar.crm, icon: LayoutGrid },
+    { label: sidebar.agents, icon: LayoutGrid }, { label: sidebar.reels, icon: Clapperboard }, { label: sidebar.crm, icon: LayoutGrid },
     { label: sidebar.proposals, icon: FileSignature }, { label: sidebar.plans, icon: LayoutGrid },
   ];
 
@@ -199,23 +225,29 @@ export function PublicAlbumChat() {
         {activeAlbum ? <PublicChatAlbumFlow key={activeAlbum.id} album={activeAlbum} subjectHint={intent} onBack={() => { setActiveAlbum(null); requestAnimationFrame(() => document.getElementById('public-chat-albums')?.scrollIntoView({ block: 'start' })); }} /> : <>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">{copy.greeting}</h1>
         <p className="mt-3 max-w-xl text-base leading-relaxed text-[var(--pw-muted)]">{copy.intro}</p>
-        <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={sidebar.workspace}>
-          <button type="button" onClick={() => send(copy.cats[0], 'natal')} className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[#eb404b]/50 bg-[var(--pw-surface)] p-3 text-left text-sm font-semibold hover:border-[#eb404b]">
-            <Images size={20} className="text-[#eb404b]" /><span>{copy.cats[0]} · {locale === 'pt-BR' ? 'Álbuns' : locale === 'es' ? 'Álbumes' : 'Albums'}</span>
-          </button>
-          {[{ label: sidebar.branding, icon: BrandMarkIcon }, { label: sidebar.influencer, icon: Clapperboard }, { label: sidebar.proposals, icon: FileSignature }].map(({ label, icon: Icon }) => <div key={label} aria-disabled="true" className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[var(--pw-border)] bg-[var(--pw-surface-2)] p-3 text-sm text-[var(--pw-muted)]">
-            <Icon size={20} /><span className="font-semibold">{label}</span><span className="text-xs">{sidebar.soon}</span>
-          </div>)}
+        <div className="mt-6 rounded-2xl border border-[var(--pw-border)] bg-[var(--pw-surface)] p-4 sm:p-6">
+          <div className="flex items-start gap-3">
+            <Images className="mt-1 shrink-0 text-[#eb404b]" size={24} />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-xl font-semibold tracking-tight">{t('Transforme uma foto em um álbum','Turn one photo into an album','Transforma una foto en un álbum')}</h2>
+              <p className="mt-1 text-sm leading-relaxed text-[var(--pw-muted)]">{t('Escolha o estilo, envie sua foto e veja o resultado antes de decidir se quer comprar.','Choose a style, upload your photo and see the result before deciding whether to buy.','Elige un estilo, sube tu foto y ve el resultado antes de decidir si compras.')}</p>
+              <p className="mt-3 text-sm font-medium">{t('1ª prévia grátis, se disponível','Free first preview, if available','Primera vista previa gratis, si está disponible')}</p>
+              <p className="mt-1 text-sm text-[var(--pw-muted)]">{t(`Álbum completo: ${publicOffer.postsCount} imagens por R$ ${publicOffer.priceBrl}`, `Full album: ${publicOffer.postsCount} images for R$ ${publicOffer.priceBrl}`, `Álbum completo: ${publicOffer.postsCount} imágenes por R$ ${publicOffer.priceBrl}`)}</p>
+            </div>
+          </div>
+          <button type="button" disabled={status !== 'ready' || albums.length === 0} onClick={beginAlbum} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--pw-text)] px-4 py-3 font-semibold text-[var(--pw-bg)] hover:opacity-90 disabled:opacity-40 sm:w-auto">{t('Bora! Escolher meu álbum','Let’s go! Choose my album','¡Vamos! Elegir mi álbum')}<ArrowRight size={18} /></button>
+          <p className="mt-2 text-xs text-[var(--pw-muted)]">{t('Sem cobrança ao escolher.','No charge for choosing.','Sin cobro al elegir.')}</p>
         </div>
+        <p className="mt-3 text-xs leading-relaxed text-[var(--pw-muted)]">{sidebar.soon}: {sidebar.branding} · {sidebar.influencer} · {sidebar.agents} · {sidebar.proposals}</p>
         <div className="mt-6 flex flex-wrap gap-2">
           {choices.map((choice, i) => <button type="button" key={choice} onClick={() => send(copy.cats[i], choice)} aria-pressed={intent === choice} className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${intent === choice ? 'border-[var(--pw-text)] bg-[var(--pw-text)] text-[var(--pw-bg)]' : 'border-[var(--pw-border)] bg-[var(--pw-surface)] hover:border-[#eb404b]'}`}>{copy.cats[i]}</button>)}
         </div>
         <div role="log" aria-live="polite" className="mt-5 space-y-3">
           {messages.map((message, i) => <div key={i} className={`flex scroll-mt-24 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`} ref={i === messages.length - 2 ? latest : undefined}>
-            <p className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[80%] sm:text-base ${message.role === 'user' ? 'bg-[var(--pw-text)] text-[var(--pw-bg)]' : 'border border-[var(--pw-border)] bg-[var(--pw-surface)]'}`}>{message.text}</p>
+            <div className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[80%] sm:text-base ${message.role === 'user' ? 'bg-[var(--pw-text)] text-[var(--pw-bg)]' : 'border border-[var(--pw-border)] bg-[var(--pw-surface)]'}`}>{message.text}{message.albumAction && i === messages.length - 1 && <button type="button" disabled={status !== 'ready' || !albums.length} onClick={beginAlbum} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--pw-text)] px-4 py-2 font-semibold text-[var(--pw-bg)] disabled:opacity-40 sm:w-auto">{t('Bora! Continuar', 'Let’s go! Continue', '¡Vamos! Continuar')}<ArrowRight size={16} /></button>}</div>
           </div>)}
         </div>
-        <section id="public-chat-albums" className="mt-7 scroll-mt-4" aria-label={copy.albums}>
+        <section id="public-chat-albums" tabIndex={-1} className="mt-7 scroll-mt-4 outline-none" aria-label={copy.albums}>
           <h2 className="mb-3 text-sm font-semibold">{copy.albums}</h2>
           {status === 'loading' ? <div role="status" className="flex items-center gap-2 py-8 text-sm"><Loader2 className="animate-spin" size={18} />{copy.loading}</div>
             : status === 'error' ? <div role="alert" className="rounded-xl border p-4 text-sm">{copy.error} <button type="button" className="ml-2 underline" onClick={() => setRetry(n => n + 1)}>{copy.retry}</button></div>
@@ -239,7 +271,7 @@ export function PublicAlbumChat() {
         </>}
         </div>
       </main>
-      <footer className="shrink-0 border-t border-[var(--pw-border)] bg-[var(--pw-bg)] px-4 pb-3 pt-3 sm:px-8" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+      {!activeAlbum && <footer className="shrink-0 border-t border-[var(--pw-border)] bg-[var(--pw-bg)] px-4 pb-3 pt-3 sm:px-8" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto max-w-4xl">
           <form className="flex items-center gap-2 rounded-3xl border border-[var(--pw-border)] bg-[var(--pw-surface)] p-2 focus-within:border-[#eb404b]" onSubmit={event => { event.preventDefault(); send(input); }}>
             <input ref={composer} aria-label={copy.placeholder} placeholder={copy.placeholder} value={input} onChange={event => setInput(event.target.value)} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base outline-none" />
@@ -253,7 +285,7 @@ export function PublicAlbumChat() {
             <a href={localizedPath(locale, '/politica-privacidade')}>{copy.privacy}</a>
           </nav>
         </div>
-      </footer>
+      </footer>}
       </div>
     </div>
   );

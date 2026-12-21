@@ -159,3 +159,22 @@ describe('chat launch navigation and explicit agent routing', () => {
     expect(route).toContain('result.error');
   });
 });
+
+describe('one-click album start', () => {
+  it('selects only distinct existing scenes, capped at fifteen', async () => {
+    const { selectQuickAlbumSceneIds } = await import('@/lib/studio/public-album-chat');
+    const scenes = Array.from({ length: 20 }, (_, i) => ({ id: String(i) }));
+    expect(selectQuickAlbumSceneIds([scenes[0], ...scenes], 15)).toEqual(scenes.slice(0, 15).map(s => s.id));
+    expect(selectQuickAlbumSceneIds(scenes.slice(0, 2), 15)).toEqual(['0', '1']);
+    expect(selectQuickAlbumSceneIds([], 15)).toEqual([]);
+  });
+  it('advances only to photo upload without starting generation or checkout', () => {
+    const flow = readFileSync('src/components/pages/public-chat-album-flow.tsx', 'utf8');
+    expect(flow).toContain("setPicked(quickScenes); go('photo');");
+    expect(flow).toContain('!picked.length && quickScenes.length > 0');
+    expect(flow).toContain('disabled={!permitted || showAuth}');
+    const page = readFileSync('src/components/pages/public-album-chat.tsx', 'utf8');
+    expect(page).toContain('onClick={beginAlbum}');
+    expect(page).toContain('{!activeAlbum && <footer');
+  });
+});

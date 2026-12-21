@@ -13828,3 +13828,15 @@
 
 .ms-mastra-toggle.is-selected { border-color: #e5484d; color: var(--text); background: color-mix(in srgb, #e5484d 12%, var(--surface)); }
 .ms-mastra-mode-info { margin: 0; width: 100%; text-align: center; font-size: 12px; line-height: 1.45; color: var(--text-2); }
+
+/* Clear next action within the existing album feature card. */
+.ms-visual-studio-meta .ms-album-bora-cta:last-child {
+  align-self: flex-start;
+  margin-top: 5px;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #d92e40;
+  color: #fff;
+  font-weight: 650;
+  line-height: 1.35;
+}

@@ -2282,6 +2282,7 @@ function SpaceContent() {
               {view === 'home' && (conversationMessages.length > 0 || showMastraPilot) && (
                 <div className="ms-create-dock ms-chat-roadmap" role="group" aria-label="Soluções e testes">
                   {conversationMessages.length > 0 && <>
+                    {!mastraMode && <button type="button" className="ms-create-chip" onClick={openStudioInChat}><Images size={16} /><span>Bora! Criar álbum</span></button>}
                     <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}><span>Influencer IA · Em breve</span></button>
                     <button type="button" className="ms-create-chip is-subtle" onClick={openAgents}><span>Agentes · Em breve</span></button>
                   </>}
@@ -2683,7 +2684,8 @@ function SpaceContent() {
                           <span className="ms-visual-studio-kicker">DISPONÍVEL AGORA</span>
                           <strong>Estúdio de Álbuns</strong>
                           <span>Pets, retratos, produtos e coleções temáticas</span>
-                          <span>Escolher álbum · 1ª prévia grátis</span>
+                          <span>1ª prévia grátis, se disponível</span>
+                          <span className="ms-album-bora-cta">Bora! Escolher álbum</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
