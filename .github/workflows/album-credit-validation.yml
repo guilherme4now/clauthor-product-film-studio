@@ -47,3 +47,24 @@ jobs:
         run: bun run build
       - name: Lovable production worker bundle build
         run: LOVABLE_NITRO_PRESET=lovable-fetch-bundle bun run build
+  business-feature-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install locked dependencies
+        id: deps
+        run: bun install --frozen-lockfile
+      - name: Proposals, contracts, Pix and SaaS integrity (offline)
+        if: always() && steps.deps.outcome == 'success'
+        run: bun run test src/test/proposals-templates-share.test.ts src/test/pix-qr-image.test.tsx src/test/payment-integrity.test.ts src/test/billing-confirmation.test.ts src/test/saas-audit-flows.test.ts
+      - name: Marketing strategy, chat tools and commercial workflow (offline)
+        if: always() && steps.deps.outcome == 'success'
+        run: bun run test src/test/chat-capabilities.test.ts src/test/solutions-flow.test.ts src/test/universal-intent.test.ts src/test/knowledge-rag-ad-studio.test.ts src/test/studio-album-concept.test.ts src/test/postiz-social.test.ts src/test/chat-teams-demo-access.test.ts
+      - name: Influencer, videos, Reels, reference safety (offline)
+        if: always() && steps.deps.outcome == 'success'
+        run: bun run test src/test/influencer-photorealism-prompt.test.ts src/test/influencer-quality-rules.test.ts src/test/omni-video-reference-safety.test.ts src/test/reels-chat.test.ts src/test/reels-content.test.ts src/test/studio-video-upgrade.test.ts src/test/ux-studio-tour-reels.test.ts
+      - name: Branding, websites, logo consistency and exports (offline)
+        if: always() && steps.deps.outcome == 'success'
+        run: bun run test src/test/brand-launch.test.ts src/test/brand-launch-e2e.test.ts src/test/branding-usability-audit.test.tsx src/test/branding-naming-and-dna.test.ts src/test/brand-nano-banana-engine.test.ts src/test/brand-posts-15.test.tsx src/test/logo-consistency-and-social-15.test.ts src/test/visual-identity.test.ts src/test/domain-and-website.test.ts src/test/mockups.test.ts src/test/zip-export.test.ts
