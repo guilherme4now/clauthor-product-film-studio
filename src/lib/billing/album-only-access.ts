@@ -17,8 +17,9 @@ export function isAlbumOnlyQuotaKindAllowed(kind: string): boolean {
 }
 
 export function constrainAlbumOnlyView<T extends string>(view: T, albumOnly: boolean): T | 'studio' {
-  // The normal workspace home is a navigation surface, not permission to execute general AI.
-  return albumOnly && view !== 'home' && view !== 'studio' && view !== 'account' ? 'studio' : view;
+  // Projects and history have separate read-only launch surfaces for restricted users.
+  // Navigation never grants permission to execute general AI.
+  return albumOnly && view !== 'home' && view !== 'studio' && view !== 'account' && view !== 'projects' && view !== 'history' ? 'studio' : view;
 }
 
 export function canStartAlbumOnlyPurchase(albumOnly: boolean, kind: string): boolean {

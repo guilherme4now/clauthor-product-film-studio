@@ -19,6 +19,9 @@ import {
 interface MyAlbumsHistoryProps {
   albums: UserAlbumRecord[];
   loading: boolean;
+  loadError?: boolean;
+  onRetry?: () => void;
+  startingDisabled?: boolean;
   activeViewingAlbumId: string | null;
   downloadingAlbumId: string | null;
   deletingAlbumId: string | null;
@@ -63,6 +66,9 @@ function statusBadgeClass(status: UserAlbumRecord['status']): string {
 export function MyAlbumsHistory({
   albums,
   loading,
+  loadError = false,
+  onRetry,
+  startingDisabled = false,
   activeViewingAlbumId,
   downloadingAlbumId,
   deletingAlbumId,
@@ -97,19 +103,26 @@ export function MyAlbumsHistory({
         <button
           type="button"
           onClick={onStartNewAlbum}
+          disabled={startingDisabled}
           className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-white/90"
         >
           <Plus size={13} />
-          + NOVO ÁLBUM
+          Novo álbum
         </button>
       </div>
 
+      {loadError && !loading && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+          <span>Não foi possível atualizar seus álbuns. Nenhum álbum foi apagado por esta consulta.</span>
+          {onRetry && <button type="button" className="min-h-11 rounded-lg border border-white/20 px-3 font-medium" onClick={onRetry}>Tentar novamente</button>}
+        </div>
+      )}
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-8 text-xs text-white/65">
           <LoaderCircle size={15} className="animate-spin" />
           Carregando seus álbuns salvos…
         </div>
-      ) : albums.length === 0 ? (
+      ) : albums.length === 0 && !loadError ? (
         <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
           <ImageIcon size={22} className="text-white/35" />
           <p className="text-xs font-medium text-white/75">Nenhum álbum salvo ainda.</p>
@@ -117,7 +130,7 @@ export function MyAlbumsHistory({
             Assim que você gerar seu primeiro álbum, ele aparecerá automaticamente aqui por {ALBUM_RETENTION_DAYS} dias para visualizar ou baixar quando quiser.
           </p>
         </div>
-      ) : (
+      ) : albums.length > 0 ? (
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {albums.map((album) => {
             const isViewing = activeViewingAlbumId === album.id;
@@ -238,7 +251,7 @@ export function MyAlbumsHistory({
             );
           })}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

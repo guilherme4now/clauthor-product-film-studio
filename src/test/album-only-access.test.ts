@@ -32,5 +32,7 @@ describe('verified album-only access', () => {
     expect(constrainAlbumOnlyView('home',true)).toBe('home');
     expect(constrainAlbumOnlyView('studio',true)).toBe('studio');
     expect(constrainAlbumOnlyView('account',true)).toBe('account');
+    expect(constrainAlbumOnlyView('projects',true)).toBe('projects');
+    expect(constrainAlbumOnlyView('history',true)).toBe('history');
   });
 });

@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { MyAlbumsHistory } from '@/components/studio/my-albums-history';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import {
   getAlbumConfirmationMessage,
   GUIDED_JOURNEY_STEPS,
@@ -95,5 +96,19 @@ describe('Guided Studio Experience & Audit (Sections 12–14)', () => {
     expect(restored.albumDraft?.albumId).toBe('album-natal-homem');
     expect(restored.albumDraft?.uploadedImageDataUrl).toBe('data:image/jpeg;base64,FAKEPHOTO');
     expect(restored.albumDraft?.uploadedImageName).toBe('selfie-homem.jpg');
+  });
+});
+
+
+describe('saved album history feedback', () => {
+  it('shows a retry instead of a misleading empty history on a failed request', () => {
+    const retry = vi.fn();
+    render(<MyAlbumsHistory albums={[]} loading={false} loadError onRetry={retry}
+      activeViewingAlbumId={null} downloadingAlbumId={null} deletingAlbumId={null}
+      onViewAlbum={vi.fn()} onDownloadAlbum={vi.fn()} onDeleteAlbum={vi.fn()} onStartNewAlbum={vi.fn()} />);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('Nenhum álbum salvo ainda.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

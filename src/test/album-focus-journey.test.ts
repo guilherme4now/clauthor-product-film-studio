@@ -95,8 +95,8 @@ describe('creation-first workspace navigation', () => {
     expect(page).toContain('cl-workspace-dock');
     expect(page).toContain("action === 'create-album'");
     expect(page).toContain('setAlbumPickerOpen(true)');
-    expect(page).toContain('openProjectsRequest={projectsRequest}');
-    expect(page).toContain("kind: 'projects'");
+    expect(page).toContain('openAlbumsRequest={albumsRequest}');
+    expect(page).toContain("kind: 'albums'");
     expect(panel).toContain('setShowMyAlbums(true)');
     expect(panel).toContain('scrollIntoView');
     expect(panel).toContain('MyAlbumsHistory');
@@ -117,5 +117,24 @@ describe('distinct Branding identity', () => {
     for (const file of readdirSync(dir).filter(name => name.endsWith('.tsx'))) {
       expect(readFileSync(dir + '/' + file, 'utf8'), file).not.toMatch(/\bSparkles\b/);
     }
+  });
+});
+
+describe('separate saved workspace navigation', () => {
+  it('keeps albums, projects and conversations distinct on desktop and mobile', () => {
+    const shell = readFileSync('src/components/app-shell.tsx', 'utf8');
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    expect(shell).toContain("requestWorkspaceAction('albums')");
+    expect(shell).toContain("requestWorkspaceAction('projects')");
+    expect(shell).toContain("requestWorkspaceAction('history')");
+    expect(shell).toContain("'/space?view=studio&albums=1'");
+    expect(page).toContain("searchParams.get('projects') === '1'");
+    expect(page).toContain('onClick={openMyAlbums} aria-label="Meus álbuns"');
+    expect(page).toContain("openSavedView('projects')");
+    expect(page).toContain("view === 'projects' && auth.state === 'authenticated'");
+    expect(page).toContain("view === 'history' && auth.state === 'authenticated'");
+    expect(page).toContain('Outros projetos em breve');
+    expect(page).toContain('openAlbumsRequest={albumsRequest}');
+    expect(page).toContain('if (!canOpenSavedContent()) return;');
   });
 });

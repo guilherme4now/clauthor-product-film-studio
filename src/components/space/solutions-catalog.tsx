@@ -7,7 +7,7 @@ const OPEN_SOLUTIONS_EVENT = 'clauthor:open-solutions-catalog';
 
 export type SolutionsMode = 'explore' | 'create' | 'agents';
 export const WORKSPACE_ACTION_EVENT = 'clauthor:workspace-navigation';
-export type WorkspaceNavigationAction = 'create-album' | 'projects' | 'new-chat';
+export type WorkspaceNavigationAction = 'create-album' | 'albums' | 'projects' | 'history' | 'new-chat';
 export function requestWorkspaceAction(action: WorkspaceNavigationAction) {
   if (action === 'create-album' && !['/', '/app', '/space'].includes(window.location.pathname)) {
     window.location.assign('/space?view=home&create=1');

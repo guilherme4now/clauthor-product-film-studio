@@ -23,9 +23,9 @@ import { useSearchParams, useRouter, usePathname } from '@/lib/next-compat/navig
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, ChevronRight,
   Clapperboard, Clock, Coins, Compass, Copy,
-  CreditCard, FileSignature, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
+  CreditCard, FileSignature, FileText, Film, Flame, FolderOpen, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
-  Sparkles, TrendingUp, UserRound, Video, X, Zap,
+  Sparkles, TrendingUp, Video, X, Zap,
 } from 'lucide-react';
 import {
   IconContactSheet,
@@ -177,6 +177,7 @@ type View =
   | 'account'
   | 'agents'
   | 'history'
+  | 'projects'
   | 'activity';
 
 type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
@@ -219,6 +220,7 @@ const VIEWS: View[] = [
   'account',
   'agents',
   'history',
+  'projects',
   'activity',
 ];
 const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch', 'crm-erp'];
@@ -292,7 +294,7 @@ function SpaceContent() {
   const [quickAuthCompleted, setQuickAuthCompleted] = useState(false);
   const pendingAuthAction = useRef<
     { kind: 'message'; text: string } | { kind: 'album'; id: string; label: string } |
-    { kind: 'files'; files: File[] } | { kind: 'view'; view: View } | { kind: 'projects' } | null
+    { kind: 'files'; files: File[] } | { kind: 'view'; view: View } | { kind: 'albums' } | null
   >(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -331,7 +333,7 @@ function SpaceContent() {
   }, []);
 
   const setView = (v: View, albumId?: string) => {
-    if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history' || v === 'propostas')) {
+    if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history' || v === 'projects' || v === 'propostas')) {
       pendingAuthAction.current = { kind: 'view', view: v };
       setQuickAuthOpen(true);
       return;
@@ -342,13 +344,21 @@ function SpaceContent() {
   };
   useEffect(() => {
     const requestedView = readView(searchParams.get('view'));
-    if (auth.state === 'unauthenticated' && (requestedView === 'account' || requestedView === 'activity' || requestedView === 'history' || requestedView === 'propostas')) {
+    if (auth.state === 'unauthenticated' && (requestedView === 'account' || requestedView === 'activity' || requestedView === 'history' || requestedView === 'projects' || requestedView === 'propostas')) {
+      pendingAuthAction.current = { kind: 'view', view: requestedView };
       setQuickAuthOpen(true);
       setViewState('home');
       return;
     }
     setViewState(requestedView);
-    if (requestedView !== 'studio') setProjectsRequest(0);
+    const wantsAlbums = requestedView === 'studio' && (searchParams.get('albums') === '1' || searchParams.get('projects') === '1');
+    if (wantsAlbums && auth.state === 'unauthenticated') {
+      pendingAuthAction.current = { kind: 'albums' };
+      setQuickAuthOpen(true);
+      setViewState('home');
+    }
+    if (wantsAlbums && auth.state === 'authenticated') setAlbumsRequest(count => count || 1);
+    else setAlbumsRequest(0);
     setTemplateArea(readArea(searchParams.get('area')));
   }, [searchParams, auth.state]);
   const [selectedNeed, setSelectedNeed] = useState<NeedConfig | null>(null);
@@ -377,7 +387,6 @@ function SpaceContent() {
   const [agentSearch, setAgentSearch] = useState('');
   const [agentCategory, setAgentCategory] = useState<AgentCategory>('all');
   const [historySearch, setHistorySearch] = useState('');
-  const [historyTab, setHistoryTab] = useState<'conversations' | 'creatives'>('conversations');
   const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
   const [executionSince, setExecutionSince] = useState<{ teamId: string; since: string } | null>(null);
   const [liveTasks, setLiveTasks] = useState<Array<{ agent_name: string; status: string; description: string; output_data: string | null }>>([]);
@@ -424,7 +433,7 @@ function SpaceContent() {
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
-  const [projectsRequest, setProjectsRequest] = useState(() => searchParams.get('projects') === '1' ? 1 : 0);
+  const [albumsRequest, setAlbumsRequest] = useState(() => searchParams.get('albums') === '1' || searchParams.get('projects') === '1' ? 1 : 0);
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' }>({ id: 0, text: '' });
   const [pendingLookup, setPendingLookup] = useState<'domain' | 'inpi' | null>(null);
@@ -1623,7 +1632,7 @@ function SpaceContent() {
       setQuickAuthOpen(true);
       return;
     }
-    setProjectsRequest(0);
+    setAlbumsRequest(0);
     setActiveStudioAlbumId(albumId);
     setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
     setAdTeamActivatedNotice(false);
@@ -1642,20 +1651,32 @@ function SpaceContent() {
     });
     setView('studio', albumId);
   };
-  const openProjects = () => {
-    if ((view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) { window.alert('Aguarde a criação atual terminar antes de abrir seus projetos.'); return; }
+  const canOpenSavedContent = () => {
+    if (routing || (view === 'studio' && studioActivity.state === 'working') || (view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) {
+      window.alert('Aguarde a criação atual terminar antes de abrir outro conteúdo.');
+      return false;
+    }
+    return true;
+  };
+  const openMyAlbums = () => {
+    if (!canOpenSavedContent()) return;
     if (auth.state !== 'authenticated') {
-      pendingAuthAction.current = { kind: 'projects' };
+      pendingAuthAction.current = { kind: 'albums' };
       setQuickAuthOpen(true);
       return;
     }
-    if (view !== 'studio') setView('studio');
-    setProjectsRequest(count => count + 1);
+    setViewState('studio');
+    router.replace(workspaceViewHref(pathname, 'studio', activeStudioAlbumId) + '&albums=1');
+    setAlbumsRequest(count => count + 1);
+  };
+  const openSavedView = (target: 'projects' | 'history') => {
+    if (canOpenSavedContent()) setView(target);
   };
   useEffect(() => {
     const navigateWorkspace = (event: Event) => {
       const action = (event as CustomEvent<WorkspaceNavigationAction>).detail;
-      if (action === 'projects') openProjects();
+      if (action === 'albums') openMyAlbums();
+      if (action === 'projects' || action === 'history') openSavedView(action);
       if (action === 'create-album') {
         if (studioActivity.state === 'working' && view === 'studio') {
           window.alert('Aguarde a geração atual terminar antes de criar outro álbum.');
@@ -1670,7 +1691,7 @@ function SpaceContent() {
           window.alert('Aguarde sua criação atual terminar antes de iniciar outro chat.');
           return;
         }
-        if ((conversationMessages.length || view === 'studio') && !window.confirm('Iniciar um novo chat? A conversa atual será limpa desta tela. Seus álbuns salvos continuam disponíveis em Meus projetos.')) return;
+        if ((conversationMessages.length || view === 'studio') && !window.confirm('Iniciar um novo chat? A conversa atual será limpa desta tela. Seus álbuns salvos continuam disponíveis em Meus álbuns.')) return;
         resetChatHome();
       }
     };
@@ -1688,7 +1709,7 @@ function SpaceContent() {
     if (action.kind === 'album') openStudioAlbumInChat(action.id, action.label);
     else if (action.kind === 'message') void routeFreeText(action.text);
     else if (action.kind === 'files') void handleHomeFileUpload(action.files);
-    else if (action.kind === 'projects') openProjects();
+    else if (action.kind === 'albums') openMyAlbums();
     else setView(action.view);
   }, [quickAuthCompleted, auth.state, loading]);
 
@@ -1802,7 +1823,8 @@ function SpaceContent() {
     integrations: 'Integrações',
     account: 'Conta & Brand Kit',
     agents: 'Times',
-    history: 'Histórico',
+    history: 'Histórico de conversas',
+    projects: 'Meus projetos',
     activity: 'Acompanhamento',
   };
 
@@ -2113,11 +2135,12 @@ function SpaceContent() {
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
-                        {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id || (projectsRequest > 0 && auth.state === 'authenticated')) ? <SeasonalStudioPanel
+                        {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id || (albumsRequest > 0 && auth.state === 'authenticated')) ? <SeasonalStudioPanel
                           embedded
                           albumOnly={albumRestricted}
                           initialAlbumId={activeStudioAlbumId ?? allPublishedStudioAlbums[0]?.id}
-                          openProjectsRequest={projectsRequest}
+                          openAlbumsRequest={albumsRequest}
+                          onCloseAlbumHistory={() => { setAlbumsRequest(0); setView('studio'); }}
                           onBackHome={() => setView('home')}
                           onOpenReels={albumRestricted ? undefined : reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onOpenAlbumOffer={(context) => { setAlbumCheckoutContext(context); setPostAlbumOfferOpen(true); }}
@@ -2938,96 +2961,43 @@ function SpaceContent() {
             />
           )}
 
-          {/* ── History + Unified Creatives Library & Global Brand Kit view ── */}
-          {view === 'history' && (
-            <div className="ms-history-view">
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-                <div style={{ display: 'inline-flex', padding: 4, borderRadius: 999, border: '1px solid var(--border)', background: 'var(--surface)' }} role="tablist" aria-label="Abas do histórico">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={historyTab === 'conversations'}
-                    onClick={() => setHistoryTab('conversations')}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      border: 0,
-                      cursor: 'pointer',
-                      background: historyTab === 'conversations' ? 'var(--text)' : 'transparent',
-                      color: historyTab === 'conversations' ? 'var(--bg)' : 'var(--text-2)',
-                    }}
-                  >
-                    Conversas ({runs.length})
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={historyTab === 'creatives'}
-                    onClick={() => setHistoryTab('creatives')}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      border: 0,
-                      cursor: 'pointer',
-                      background: historyTab === 'creatives' ? 'var(--text)' : 'transparent',
-                      color: historyTab === 'creatives' ? 'var(--bg)' : 'var(--text-2)',
-                    }}
-                  >
-                    Criativos salvos
-                  </button>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-secondary ds-btn-sm"
-                    onClick={() => router.push('/space?view=activity&tab=albums')}
-                    style={{ fontSize: 12 }}
-                  >
-                    <Images size={13} /> Meus Álbuns
-                  </button>
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-secondary ds-btn-sm"
-                    onClick={() => setView('activity')}
-                    style={{ fontSize: 12 }}
-                  >
-                    <BarChart3 size={13} /> Painel &amp; Créditos
-                  </button>
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-ghost ds-btn-sm"
-                    onClick={() => setView('account')}
-                    style={{ fontSize: 12 }}
-                  >
-                    Configurar Brand Kit em Minha Conta
-                  </button>
-                </div>
+          {/* Saved projects and conversations are separate from album history. */}
+          {view === 'projects' && auth.state === 'authenticated' && (
+            <div className="cl-saved-workspace">
+              <div className="cl-saved-card">
+                <div className="cl-saved-card-icon"><Images size={24} /></div>
+                <div className="cl-saved-card-copy"><h2>Meus álbuns</h2><p>Visualize, continue e baixe suas fotos salvas.</p></div>
+                <button type="button" className="ds-btn ds-btn-secondary" onClick={openMyAlbums}>Abrir álbuns <ArrowRight size={16} /></button>
               </div>
-
-              {historyTab === 'creatives' ? (
-                <CreativesLibraryPanel
-                  userId={auth.userId ?? undefined}
-                  section="creatives"
-                  onOpenStudio={() => setView('studio')}
-                  onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
-                  onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }}
-                />
+              {albumRestricted ? (
+                <div className="ds-empty cl-saved-empty"><FolderOpen size={28} /><h2>Outros projetos em breve</h2><p>Quando novas soluções forem disponibilizadas, seus projetos aparecerão aqui.</p><button type="button" className="ds-btn ds-btn-secondary" onClick={openSolutionsCatalog}>Explorar soluções</button></div>
               ) : (
-                <HistoryRunsView
-                  runs={runs}
-                  search={historySearch}
-                  onSearchChange={setHistorySearch}
-                  allTeams={allTeams}
-                  needs={needs}
-                  subscribedTeamIds={subscribedTeamIds}
-                  onOpenTeam={openTeam}
-                  onSelectNeed={selectNeed}
-                  onGoToChat={() => setView('home')}
-                />
+                <CreativesLibraryPanel userId={auth.userId ?? undefined} section="creatives"
+                  onOpenStudio={() => setView('creatives')}
+                  onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
+                  onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }} />
+              )}
+            </div>
+          )}
+          {view === 'history' && auth.state === 'authenticated' && (
+            <div className="ms-history-view cl-saved-workspace">
+              {conversationMessages.length > 0 && <div className="cl-saved-card">
+                <div className="cl-saved-card-icon"><MessageSquare size={24} /></div>
+                <div className="cl-saved-card-copy"><h2>Conversa atual</h2><p>{lastUserMessage || 'Retome de onde parou.'}</p></div>
+                <button type="button" className="ds-btn ds-btn-secondary" onClick={() => { if (activeStudioAlbumId) { setStudioHistoryOpen(true); setView('studio'); } else setView('home'); }}>Continuar conversa <ArrowRight size={16} /></button>
+              </div>}
+              {albumRestricted ? (
+                <div className="cl-saved-run-list">
+                  <h2>Atividades anteriores</h2>
+                  {runs.length ? runs.map(run => <details key={run.source + '-' + run.id} className="cl-saved-run">
+                    <summary>{run.input_preview || 'Atividade anterior'} <span>{new Date(run.created_at).toLocaleDateString('pt-BR')}</span></summary>
+                    <p>{run.output_text || run.error_message || 'Nenhum resultado registrado.'}</p>
+                  </details>) : <div className="ds-empty"><MessageSquare size={24} /><p>Nenhuma atividade anterior registrada.</p><button type="button" className="ds-btn ds-btn-secondary" onClick={() => setView('home')}>Abrir chat</button></div>}
+                </div>
+              ) : (
+                <HistoryRunsView runs={runs} search={historySearch} onSearchChange={setHistorySearch}
+                  allTeams={allTeams} needs={needs} subscribedTeamIds={subscribedTeamIds}
+                  onOpenTeam={openTeam} onSelectNeed={selectNeed} onGoToChat={() => setView('home')} />
               )}
             </div>
           )}
@@ -3571,8 +3541,8 @@ function SpaceContent() {
         <button type="button" className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`} onClick={() => setView('home')}><MessageSquare size={19} /><span>Chat</span></button>
         <button type="button" className="cl-mobile-dock-item" onClick={openSolutionsCatalog}><Compass size={19} /><span>Explorar</span></button>
         <button type="button" className="cl-mobile-dock-item cl-dock-create" onClick={openCreate}><span className="cl-dock-plus"><Plus size={20} /></span><span>Criar</span></button>
-        <button type="button" className="cl-mobile-dock-item" onClick={openProjects}><BookOpen size={19} /><span>Projetos</span></button>
-        <button type="button" className={`cl-mobile-dock-item${view === 'account' ? ' is-active' : ''}`} onClick={() => setView('account')}><UserRound size={19} /><span>Perfil</span></button>
+        <button type="button" className={`cl-mobile-dock-item${view === 'studio' && albumsRequest > 0 ? ' is-active' : ''}`} onClick={openMyAlbums} aria-label="Meus álbuns"><Images size={19} /><span>Álbuns</span></button>
+        <button type="button" className={`cl-mobile-dock-item${view === 'projects' ? ' is-active' : ''}`} onClick={() => openSavedView('projects')} aria-label="Meus projetos"><FolderOpen size={19} /><span>Projetos</span></button>
       </nav>
 
       <QuickAccountModal

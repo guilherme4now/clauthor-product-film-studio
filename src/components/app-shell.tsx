@@ -88,7 +88,6 @@ const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Agentes de IA', href: '/space?view=agents', icon: IconOrchestStack },
-  { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
 
@@ -167,9 +166,11 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',
+      albums: 'Meus álbuns',
       creatives: 'Carrossel & Artes IA',
       agents: 'Times',
-      history: 'Histórico',
+      history: 'Histórico de conversas',
+      projects: 'Meus projetos',
       activity: 'Acompanhamento',
       influencer: 'Influencer IA',
       reels: 'Reels 9:16',
@@ -252,7 +253,8 @@ export function AppShell({
     return () => { alive = false; window.removeEventListener('clauthor:credits-updated', refresh); };
   }, [variant, fetchWorkspaceAccess]);
   const workspaceHref = (href: string) => variant === 'user' && (pathname === '/' || pathname === '/app') && href.startsWith('/space?') ? pathname + href.slice('/space'.length) : href;
-  const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
+  const browsingAlbums = searchParams.get('view') === 'studio' && (searchParams.get('albums') === '1' || searchParams.get('projects') === '1');
+  const crumbs = getBreadcrumbs(pathname, browsingAlbums ? 'albums' : searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
 
   useEffect(() => {
     const saved = localStorage.getItem('sidebar-collapsed');
@@ -473,8 +475,14 @@ export function AppShell({
               {albumOnly && <button type="button" className="app-sidebar-item w-full text-left" title="Agentes de IA" aria-label="Agentes de IA" onClick={() => { closeMobile(); openAgents(); }}>
                 <IconOrchestStack size={18} strokeWidth={1.5} /><span>Agentes de IA</span>
               </button>}
-              <button type="button" className="app-sidebar-item w-full text-left" title="Meus projetos" aria-label="Meus projetos" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('projects'); else router.push('/space?view=studio&projects=1'); }}>
+              <button type="button" className={`app-sidebar-item w-full text-left${searchParams.get('view') === 'studio' && (searchParams.get('albums') === '1' || searchParams.get('projects') === '1') ? ' is-active' : ''}`} title="Meus álbuns" aria-label="Meus álbuns" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('albums'); else router.push('/space?view=studio&albums=1'); }}>
+                <Images size={18} strokeWidth={1.5} /><span>Meus álbuns</span>
+              </button>
+              <button type="button" className={`app-sidebar-item w-full text-left${searchParams.get('view') === 'projects' ? ' is-active' : ''}`} title="Meus projetos" aria-label="Meus projetos" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('projects'); else router.push('/space?view=projects'); }}>
                 <FolderOpen size={18} strokeWidth={1.5} /><span>Meus projetos</span>
+              </button>
+              <button type="button" className={`app-sidebar-item w-full text-left${searchParams.get('view') === 'history' ? ' is-active' : ''}`} title="Histórico de conversas" aria-label="Histórico de conversas" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('history'); else router.push('/space?view=history'); }}>
+                <History size={18} strokeWidth={1.5} /><span>Histórico de conversas</span>
               </button>
             </>
           )}
