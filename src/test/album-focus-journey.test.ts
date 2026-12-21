@@ -76,8 +76,31 @@ describe('public solutions roadmap', () => {
     expect(catalog).not.toContain('createTeamUpgradeCheckoutSession');
     const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
     expect(page).toContain('onClick={albumRestricted ? openSolutionsCatalog');
-    expect(page).toContain('<span>Soluções</span>');
+    expect(page).toContain('<span>Explorar</span>');
     expect(page).toContain('constrainAlbumOnlyView(requestedView, albumRestricted)');
     expect(page).toContain('<strong>Estúdio de Álbuns</strong>');
+  });
+});
+
+describe('creation-first workspace navigation', () => {
+  it('opens real album selection and saved projects without changing the billing permissions', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const shell = readFileSync('src/components/app-shell.tsx', 'utf8');
+    const panel = readFileSync('src/components/studio/seasonal-studio-panel.tsx', 'utf8');
+    const catalog = readFileSync('src/components/space/solutions-catalog.tsx', 'utf8');
+    expect(shell).toContain('Novo chat');
+    expect(shell).toContain('Agentes de IA');
+    expect(shell).toContain('Meus projetos');
+    expect(page).toContain('cl-workspace-dock');
+    expect(page).toContain("action === 'create-album'");
+    expect(page).toContain('setAlbumPickerOpen(true)');
+    expect(page).toContain('openProjectsRequest={projectsRequest}');
+    expect(page).toContain("kind: 'projects'");
+    expect(panel).toContain('setShowMyAlbums(true)');
+    expect(panel).toContain('scrollIntoView');
+    expect(panel).toContain('MyAlbumsHistory');
+    expect(catalog).toContain("requestWorkspaceAction('create-album')");
+    expect(page).toContain('constrainAlbumOnlyView(requestedView, albumRestricted)');
+    expect(catalog).toContain('Em breve');
   });
 });

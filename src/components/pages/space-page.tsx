@@ -1,4 +1,4 @@
-import { openSolutionsCatalog } from '@/components/space/solutions-catalog';
+import { openSolutionsCatalog, openCreate, WORKSPACE_ACTION_EVENT, type WorkspaceNavigationAction } from '@/components/space/solutions-catalog';
 import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
 
 import { invokeFunction } from '@/lib/backend/invoke';
@@ -292,7 +292,7 @@ function SpaceContent() {
   const [quickAuthCompleted, setQuickAuthCompleted] = useState(false);
   const pendingAuthAction = useRef<
     { kind: 'message'; text: string } | { kind: 'album'; id: string; label: string } |
-    { kind: 'files'; files: File[] } | { kind: 'view'; view: View } | null
+    { kind: 'files'; files: File[] } | { kind: 'view'; view: View } | { kind: 'projects' } | null
   >(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -348,6 +348,7 @@ function SpaceContent() {
       return;
     }
     setViewState(requestedView);
+    if (requestedView !== 'studio') setProjectsRequest(0);
     setTemplateArea(readArea(searchParams.get('area')));
   }, [searchParams, auth.state]);
   const [selectedNeed, setSelectedNeed] = useState<NeedConfig | null>(null);
@@ -423,6 +424,7 @@ function SpaceContent() {
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
+  const [projectsRequest, setProjectsRequest] = useState(() => searchParams.get('projects') === '1' ? 1 : 0);
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' }>({ id: 0, text: '' });
   const [pendingLookup, setPendingLookup] = useState<'domain' | 'inpi' | null>(null);
@@ -475,7 +477,7 @@ function SpaceContent() {
   const [sharedSelection, setSharedSelection] = useState<SharedAlbumSelectionState>(() =>
     loadSharedAlbumSelection(),
   );
-  const [albumPickerOpen, setAlbumPickerOpen] = useState(false);
+  const [albumPickerOpen, setAlbumPickerOpen] = useState(() => searchParams.get('create') === '1');
   const [albumPickerTabId, setAlbumPickerTabId] = useState<string>('all');
   const pickerTargetId = albumPickerTabId !== 'all' ? albumPickerTabId : undefined;
 
@@ -1621,6 +1623,7 @@ function SpaceContent() {
       setQuickAuthOpen(true);
       return;
     }
+    setProjectsRequest(0);
     setActiveStudioAlbumId(albumId);
     setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
     setAdTeamActivatedNotice(false);
@@ -1639,6 +1642,42 @@ function SpaceContent() {
     });
     setView('studio', albumId);
   };
+  const openProjects = () => {
+    if ((view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) { window.alert('Aguarde a criação atual terminar antes de abrir seus projetos.'); return; }
+    if (auth.state !== 'authenticated') {
+      pendingAuthAction.current = { kind: 'projects' };
+      setQuickAuthOpen(true);
+      return;
+    }
+    if (view !== 'studio') setView('studio');
+    setProjectsRequest(count => count + 1);
+  };
+  useEffect(() => {
+    const navigateWorkspace = (event: Event) => {
+      const action = (event as CustomEvent<WorkspaceNavigationAction>).detail;
+      if (action === 'projects') openProjects();
+      if (action === 'create-album') {
+        if (studioActivity.state === 'working' && view === 'studio') {
+          window.alert('Aguarde a geração atual terminar antes de criar outro álbum.');
+          return;
+        }
+        if (!CONVERSATION_VIEWS.includes(view)) setView('home');
+        setAlbumPickerTabId('all');
+        setAlbumPickerOpen(true);
+      }
+      if (action === 'new-chat') {
+        if (routing || (view === 'studio' && studioActivity.state === 'working') || (view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) {
+          window.alert('Aguarde sua criação atual terminar antes de iniciar outro chat.');
+          return;
+        }
+        if ((conversationMessages.length || view === 'studio') && !window.confirm('Iniciar um novo chat? A conversa atual será limpa desta tela. Seus álbuns salvos continuam disponíveis em Meus projetos.')) return;
+        resetChatHome();
+      }
+    };
+    window.addEventListener(WORKSPACE_ACTION_EVENT, navigateWorkspace);
+    return () => window.removeEventListener(WORKSPACE_ACTION_EVENT, navigateWorkspace);
+  }, [view, auth.state, loading, studioActivity.state, adVideoActivity.state, reelsActivity.state, influencerActivity.state, routing, conversationMessages.length, albumRestricted, activeStudioAlbumId, resetChatHome]);
+
   // Continue the exact action only after the real session has been established.
   useEffect(() => {
     if (!quickAuthCompleted || auth.state !== 'authenticated' || loading) return;
@@ -1649,6 +1688,7 @@ function SpaceContent() {
     if (action.kind === 'album') openStudioAlbumInChat(action.id, action.label);
     else if (action.kind === 'message') void routeFreeText(action.text);
     else if (action.kind === 'files') void handleHomeFileUpload(action.files);
+    else if (action.kind === 'projects') openProjects();
     else setView(action.view);
   }, [quickAuthCompleted, auth.state, loading]);
 
@@ -1866,7 +1906,7 @@ function SpaceContent() {
                   />}
                   <button type="button" className="cts-trigger is-compact cl-solutions-trigger" onClick={openSolutionsCatalog} title="Conhecer todas as soluções ClauThor" aria-label="Conhecer todas as soluções">
                     <LayoutGrid size={15} strokeWidth={1.7} />
-                    <span className="cts-trigger-name">Soluções</span>
+                    <span className="cts-trigger-name">Explorar</span>
                   </button>
                   {workspaceAccess?.isDemoTester && (
                     <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo aos times e isolamento por usuário">
@@ -2073,10 +2113,11 @@ function SpaceContent() {
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
-                        {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id) ? <SeasonalStudioPanel
+                        {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id || (projectsRequest > 0 && auth.state === 'authenticated')) ? <SeasonalStudioPanel
                           embedded
                           albumOnly={albumRestricted}
                           initialAlbumId={activeStudioAlbumId ?? allPublishedStudioAlbums[0]?.id}
+                          openProjectsRequest={projectsRequest}
                           onBackHome={() => setView('home')}
                           onOpenReels={albumRestricted ? undefined : reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onOpenAlbumOffer={(context) => { setAlbumCheckoutContext(context); setPostAlbumOfferOpen(true); }}
@@ -2625,8 +2666,11 @@ function SpaceContent() {
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
                     <div className="ms-create-dock" role="group" aria-label="Mais opções">
+                      <button type="button" className="ms-create-chip is-subtle" onClick={openCreate}>
+                        <Plus size={15} strokeWidth={1.7} /><span>Criar</span>
+                      </button>
                       <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}>
-                        <LayoutGrid size={15} strokeWidth={1.7} /><span>Todas as soluções</span>
+                        <Compass size={15} strokeWidth={1.7} /><span>Explorar soluções</span>
                       </button>
                       <button
                         type="button"
@@ -3523,42 +3567,12 @@ function SpaceContent() {
       />
 
       {/* Native-feeling Mobile Bottom Navigation Dock (visible <= 768px) */}
-      <nav className={cn("cl-mobile-app-dock", albumRestricted && "is-album-only")} aria-label="Navegação rápida mobile">
-        <button
-          type="button"
-          className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`}
-          onClick={() => setView('home')}
-        >
-          <Home size={19} />
-          <span>Chat</span>
-        </button>
-        <button
-          type="button"
-          className={`cl-mobile-dock-item${(albumRestricted ? view === 'studio' : view === 'library') ? ' is-active' : ''}`}
-          onClick={() => { if (albumRestricted) setView('studio'); else setView('library'); }}
-        >
-          {albumRestricted ? <Images size={19} /> : <BookOpen size={19} />}
-          <span>{albumRestricted ? 'Álbuns' : 'Biblioteca'}</span>
-        </button>
-        {albumRestricted && <button type="button" className="cl-mobile-dock-item" onClick={openSolutionsCatalog} aria-label="Conhecer todas as soluções">
-          <LayoutGrid size={19} /><span>Soluções</span>
-        </button>}
-        {!albumRestricted && <button
-          type="button"
-          className={`cl-mobile-dock-item${view === 'agents' ? ' is-active' : ''}`}
-          onClick={() => setView('agents')}
-        >
-          <Compass size={19} />
-          <span>Times</span>
-        </button>}
-        <button
-          type="button"
-          className={`cl-mobile-dock-item${view === 'account' ? ' is-active' : ''}`}
-          onClick={() => setView('account')}
-        >
-          <UserRound size={19} />
-          <span>Conta</span>
-        </button>
+      <nav className="cl-mobile-app-dock cl-workspace-dock" aria-label="Navegação rápida mobile">
+        <button type="button" className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`} onClick={() => setView('home')}><MessageSquare size={19} /><span>Chat</span></button>
+        <button type="button" className="cl-mobile-dock-item" onClick={openSolutionsCatalog}><Compass size={19} /><span>Explorar</span></button>
+        <button type="button" className="cl-mobile-dock-item cl-dock-create" onClick={openCreate}><span className="cl-dock-plus"><Plus size={20} /></span><span>Criar</span></button>
+        <button type="button" className="cl-mobile-dock-item" onClick={openProjects}><BookOpen size={19} /><span>Projetos</span></button>
+        <button type="button" className={`cl-mobile-dock-item${view === 'account' ? ' is-active' : ''}`} onClick={() => setView('account')}><UserRound size={19} /><span>Perfil</span></button>
       </nav>
 
       <QuickAccountModal

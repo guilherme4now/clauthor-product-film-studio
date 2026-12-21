@@ -498,6 +498,7 @@ export function SeasonalStudioPanel({
   embedded = false,
   albumOnly = false,
   initialAlbumId,
+  openProjectsRequest = 0,
   onBackHome,
   onOpenReels,
   onOpenAlbumOffer: onRequestAlbumOffer,
@@ -509,6 +510,7 @@ export function SeasonalStudioPanel({
   embedded?: boolean;
   albumOnly?: boolean;
   initialAlbumId?: string | null;
+  openProjectsRequest?: number;
   onBackHome?: () => void;
   onOpenReels?: () => void;
   onOpenAlbumOffer?: (context: { albumId: string; sessionId: string; title: string }) => void;
@@ -547,7 +549,9 @@ export function SeasonalStudioPanel({
   const [currentAlbumSessionId, setCurrentAlbumSessionId] = useState<string>(() => createAlbumSessionId());
   const [savedAlbums, setSavedAlbums] = useState<UserAlbumRecord[]>([]);
   const [loadingSavedAlbums, setLoadingSavedAlbums] = useState(false);
-  const [showMyAlbums, setShowMyAlbums] = useState(false);
+  const [showMyAlbums, setShowMyAlbums] = useState(openProjectsRequest > 0);
+  const projectsRef = useRef<HTMLDivElement | null>(null);
+  const previousProjectsRequest = useRef(0);
   const [viewingSavedAlbumId, setViewingSavedAlbumId] = useState<string | null>(null);
   const [activeAlbumReferencePath, setActiveAlbumReferencePath] = useState<string | undefined>(undefined);
   const [activeAlbumVisualContext, setActiveAlbumVisualContext] = useState<AlbumVisualContext | null>(null);
@@ -651,6 +655,19 @@ export function SeasonalStudioPanel({
         setLoadingSavedAlbums(false);
       });
   };
+
+  useEffect(() => {
+    if (!openProjectsRequest) {
+      if (previousProjectsRequest.current) setShowMyAlbums(false);
+      previousProjectsRequest.current = 0;
+      return;
+    }
+    previousProjectsRequest.current = openProjectsRequest;
+    setShowMyAlbums(true);
+    if (openProjectsRequest > 1) refreshMyAlbums();
+    const timer = window.setTimeout(() => projectsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
+    return () => window.clearTimeout(timer);
+  }, [openProjectsRequest]);
 
   const clearPhotoIfIncompatible = (nextCategory: SubjectCategory) => {
     if (!uploadedBase64) return;
@@ -939,7 +956,7 @@ export function SeasonalStudioPanel({
 
   // Highlight upload area gently without hijacking scroll away from the album picker
   useEffect(() => {
-    if (uploadedBase64 || generatedResults.length > 0) return;
+    if (openProjectsRequest > 0 || uploadedBase64 || generatedResults.length > 0) return;
     guideTo(embedded ? 'gallery' : 'upload', false);
   }, [initialAlbumId, embedded]);
 
@@ -1635,6 +1652,7 @@ export function SeasonalStudioPanel({
   };
 
   const handleViewSavedAlbum = (album: UserAlbumRecord) => {
+    if (batchInFlightRef.current || singleInFlightRef.current || regenInFlightRef.current.size > 0) { setErrorMsg('Aguarde a geração atual terminar antes de abrir outro álbum.'); return; }
     const catalogScenesMap = new Map(
       albums.flatMap((a) => a.scenes.map((s) => [s.id, s])),
     );
@@ -3665,17 +3683,19 @@ export function SeasonalStudioPanel({
 
       {/* MEUS ÁLBUNS (30-day persistent album history) */}
       {showMyAlbums && (
-        <MyAlbumsHistory
-          albums={savedAlbums}
-          loading={loadingSavedAlbums}
-          activeViewingAlbumId={viewingSavedAlbumId}
-          downloadingAlbumId={downloadingSavedAlbumId}
-          deletingAlbumId={deletingSavedAlbumId}
-          onViewAlbum={handleViewSavedAlbum}
-          onDownloadAlbum={(album) => void handleDownloadSavedAlbum(album)}
-          onDeleteAlbum={(album) => void handleDeleteSavedAlbum(album)}
-          onStartNewAlbum={handleStartNewAlbum}
-        />
+        <div ref={projectsRef} className="cl-projects-anchor">
+          <MyAlbumsHistory
+            albums={savedAlbums}
+            loading={loadingSavedAlbums}
+            activeViewingAlbumId={viewingSavedAlbumId}
+            downloadingAlbumId={downloadingSavedAlbumId}
+            deletingAlbumId={deletingSavedAlbumId}
+            onViewAlbum={handleViewSavedAlbum}
+            onDownloadAlbum={(album) => void handleDownloadSavedAlbum(album)}
+            onDeleteAlbum={(album) => void handleDeleteSavedAlbum(album)}
+            onStartNewAlbum={handleStartNewAlbum}
+          />
+        </div>
       )}
 
       {/* Visual Photo Validation Feedback (runs before consuming credits) */}

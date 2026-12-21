@@ -147,3 +147,19 @@ img[data-image-unavailable="true"] + .album-image-unavailable {
 @media (max-width: 767px) {
   .cts-trigger.cl-solutions-trigger { min-height: 44px; }
 }
+
+.app-sidebar-item.app-workspace-new-chat {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+.cl-projects-anchor { scroll-margin-top: 120px; }
+@media (max-width: 768px) {
+  .cl-mobile-app-dock.cl-workspace-dock { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .cl-workspace-dock .cl-dock-plus { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 10px; background: #e5484d; color: white; }
+  .cl-workspace-dock .cl-dock-create { color: white; }
+  .cl-workspace-dock .cl-mobile-dock-item { min-height: 48px; }
+  .cl-projects-anchor { scroll-margin-top: 76px; }
+}

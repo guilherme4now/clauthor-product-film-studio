@@ -1,4 +1,4 @@
-import { SolutionsCatalog, openSolutionsCatalog } from '@/components/space/solutions-catalog';
+import { SolutionsCatalog, openExplore, openCreate, openAgents, requestWorkspaceAction } from '@/components/space/solutions-catalog';
 import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import '@/styles/workspace.css';
 import { useState, useEffect, useRef, useCallback, type ComponentType } from 'react';
@@ -42,6 +42,7 @@ import {
   TrendingUp,
   Layers,
   Sparkles,
+  Plus, FolderOpen,
 } from 'lucide-react';
 import {
   IconDialogue,
@@ -86,7 +87,7 @@ const adminNav: NavItem[] = [
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
+  { label: 'Agentes de IA', href: '/space?view=agents', icon: IconOrchestStack },
   { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
@@ -232,12 +233,6 @@ export function AppShell({
   const nav: NavItem[] = variant === 'admin' ? adminNav : albumOnly
     ? [
       { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-      { label: 'Meus álbuns', href: '/space?view=studio', icon: Images },
-      ...userNav.filter(item => item.label !== 'Conta' && item.label !== 'Chat').map(item => ({...item, href: '/space?view=account&tab=subscription', comingSoon: true, badge: 'Em breve'})),
-      { label: 'Branding', href: '/space?view=account&tab=subscription', icon: Sparkles, comingSoon: true, badge: 'Em breve' },
-      { label: 'Influencer IA', href: '/space?view=account&tab=subscription', icon: Clapperboard, comingSoon: true, badge: 'Em breve' },
-      { label: 'Reels', href: '/space?view=account&tab=subscription', icon: Clapperboard, comingSoon: true, badge: 'Em breve' },
-      { label: 'CRM e propostas', href: '/space?view=account&tab=subscription', icon: TrendingUp, comingSoon: true, badge: 'Em breve' },
       { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
     ]
     : userNav;
@@ -464,7 +459,26 @@ export function AppShell({
 
         <nav className="app-sidebar-nav">
           <div className="app-sidebar-section-label">{variant === 'admin' ? 'Administração' : 'Espaço de trabalho'}</div>
-          {nav.filter(item => !albumOnly || !item.comingSoon).map((item) => {
+          {variant === 'user' && (
+            <>
+              <button type="button" className="app-sidebar-item app-workspace-new-chat w-full text-left" title="Novo chat" aria-label="Novo chat" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('new-chat'); else router.push('/space?view=home'); }}>
+                <Plus size={18} strokeWidth={1.8} /><span>Novo chat</span>
+              </button>
+              <button type="button" className="app-sidebar-item w-full text-left" title="Explorar" aria-label="Explorar" onClick={() => { closeMobile(); openExplore(); }}>
+                <Compass size={18} strokeWidth={1.5} /><span>Explorar</span>
+              </button>
+              <button type="button" className="app-sidebar-item w-full text-left" title="Criar" aria-label="Criar" onClick={() => { closeMobile(); openCreate(); }}>
+                <Sparkles size={18} strokeWidth={1.5} /><span>Criar</span>
+              </button>
+              {albumOnly && <button type="button" className="app-sidebar-item w-full text-left" title="Agentes de IA" aria-label="Agentes de IA" onClick={() => { closeMobile(); openAgents(); }}>
+                <IconOrchestStack size={18} strokeWidth={1.5} /><span>Agentes de IA</span>
+              </button>}
+              <button type="button" className="app-sidebar-item w-full text-left" title="Meus projetos" aria-label="Meus projetos" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('projects'); else router.push('/space?view=studio&projects=1'); }}>
+                <FolderOpen size={18} strokeWidth={1.5} /><span>Meus projetos</span>
+              </button>
+            </>
+          )}
+          {nav.map((item) => {
             const Icon = item.icon;
             const active = !item.comingSoon && item.badge !== 'Upgrade' && isActive(item.href);
             if (item.comingSoon) return (
@@ -489,11 +503,6 @@ export function AppShell({
             );
           })}
 
-          {variant === 'user' && (
-            <button type="button" className="app-sidebar-item w-full text-left" title="Conhecer todas as soluções" aria-label="Conhecer todas as soluções" onClick={() => { closeMobile(); openSolutionsCatalog(); }}>
-              <Compass size={18} strokeWidth={1.5} /><span>Soluções</span>
-            </button>
-          )}
           {variant === 'user' && isAdmin && (
             <>
               <div className="app-sidebar-section-label">Conta</div>
