@@ -120,7 +120,7 @@ import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
 import { classifyPublicAlbumRequest } from '@/lib/studio/public-album-chat';
-import { constrainAlbumOnlyView, ALBUM_LAUNCH_MESSAGE } from '@/lib/billing/album-only-access';
+import { constrainAlbumOnlyView, ALBUM_LAUNCH_MESSAGE, ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
 const SeasonalStudioPanel = lazy(() =>
@@ -2608,34 +2608,11 @@ function SpaceContent() {
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
                     <div className="ms-album-start-guide">
-                      <span>{albumRestricted ? "Disponível agora · Estúdio de Álbuns" : "Escolha o que deseja criar"}</span>
+                      <span>{ALBUM_LAUNCH_ONLY || albumRestricted ? "Disponível agora · Estúdio de Álbuns" : "Escolha o que deseja criar"}</span>
                       <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('clauthor:open-tour'))}>Tour guiado</button>
                     </div>
-                    {/* Minimalist 2×2 Manus-style grid: Brand · Álbuns · Influencer · Propostas */}
+                    {/* Vitrine de lançamento: só álbuns têm ação de criação. */}
                     <div className="ms-visual-studio-grid ms-album-first-grid" role="group" aria-label="Soluções principais">
-                      <button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={albumRestricted ? openSolutionsCatalog : () => setView('brand-launch')}
-                        style={albumRestricted ? { opacity: 0.8 } : undefined}
-                        title={albumRestricted ? 'Branding · Em breve' : 'Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique'}
-                      >
-                        <div className="ms-photo-portrait" aria-hidden="true">
-                          <img
-                            src="/brand-mockups/board-01.jpg"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        </div>
-                        <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">{albumRestricted ? 'EM BREVE' : 'NOVIDADE'}</span>
-                          <strong>Criar Marca</strong>
-                          <span>Nomes, INPI, logo SVG e site</span>
-                        </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
-
                       <button
                         type="button"
                         className="ms-visual-studio-card ms-album-feature-card"
@@ -2660,6 +2637,7 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">DISPONÍVEL AGORA</span>
                           <strong>Estúdio de Álbuns</strong>
                           <span>Pets, retratos, produtos e coleções temáticas</span>
                           <span>Escolher álbum · 1ª prévia grátis</span>
@@ -2667,13 +2645,24 @@ function SpaceContent() {
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
 
-                      <button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        style={!workspaceAccess?.canTestDevelopmentFeatures ? { opacity: 0.8 } : undefined}
-                        title={workspaceAccess?.canTestDevelopmentFeatures ? 'Influencer de IA · Teste interno' : 'Influencer de IA · Em breve'}
-                        onClick={workspaceAccess?.canTestDevelopmentFeatures ? openInfluencerInChat : openSolutionsCatalog}
-                      >
+                      <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Criar Marca · Em breve">
+                        <div className="ms-photo-portrait" aria-hidden="true">
+                          <img
+                            src="/brand-mockups/board-01.jpg"
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </div>
+                        <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
+                          <strong>Criar Marca</strong>
+                          <span>Logo SVG e site com um clique</span>
+                        </div>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </article>
+
+                      <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Influencer IA · Em breve">
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
                             src="/images/influencer/influencer-destaque.png"
@@ -2683,19 +2672,14 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">{workspaceAccess?.canTestDevelopmentFeatures ? 'TESTE INTERNO' : 'EM BREVE'}</span>
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
                           <strong>Influencer IA</strong>
                           <span>Apresentador virtual da marca</span>
                         </div>
-                        {workspaceAccess?.canTestDevelopmentFeatures ? <ArrowRight size={15} className="ms-visual-studio-arrow" /> : <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />}
-                      </button>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </article>
 
-                      <button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={albumRestricted ? openSolutionsCatalog : () => setView('propostas')}
-                        title={albumRestricted ? 'Propostas e contratos · Em breve' : 'Criar proposta comercial e contrato com assinatura digital e Pix direto'}
-                      >
+                      <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Propostas &amp; Contratos · Em breve">
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
                             src="/images/carousel/carousel-ad-authority-card.jpg"
@@ -2705,12 +2689,12 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">{albumRestricted ? "EM BREVE" : "COMERCIAL"}</span>
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
                           <strong>Propostas &amp; Contratos</strong>
                           <span>Assinatura digital e Pix</span>
                         </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </article>
                     </div>
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
@@ -2724,16 +2708,16 @@ function SpaceContent() {
                       <button
                         type="button"
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
-                        onClick={albumRestricted ? openStudioInChat : () => setShowMoreSuggestions((prev) => !prev)}
-                        aria-expanded={albumRestricted ? undefined : showMoreSuggestions}
+                        onClick={ALBUM_LAUNCH_ONLY || albumRestricted ? openStudioInChat : () => setShowMoreSuggestions((prev) => !prev)}
+                        aria-expanded={ALBUM_LAUNCH_ONLY || albumRestricted ? undefined : showMoreSuggestions}
                         title="Ver outros álbuns e modelos"
                       >
                         <Plus size={13} strokeWidth={1.65} aria-hidden="true" />
-                        <span>{albumRestricted ? 'Ver todos os álbuns' : showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
+                        <span>{ALBUM_LAUNCH_ONLY || albumRestricted ? 'Ver todos os álbuns' : showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
                       </button>
                     </div>
 
-                    {!albumRestricted && showMoreSuggestions && (
+                    {!ALBUM_LAUNCH_ONLY && !albumRestricted && showMoreSuggestions && (
                       <>
                     <div className="ms-template-tabs" role="tablist" aria-label="Categorias de sugestões">
                       {areaTabs.map((tab) => (

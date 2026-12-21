@@ -75,7 +75,7 @@ describe('public solutions roadmap', () => {
     expect(catalog).not.toContain('invokeFunction');
     expect(catalog).not.toContain('createTeamUpgradeCheckoutSession');
     const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
-    expect(page).toContain('onClick={albumRestricted ? openSolutionsCatalog');
+    expect(page).toContain('className="ms-visual-studio-card ms-visual-studio-upcoming"');
     expect(page).toContain('<span>Explorar</span>');
     expect(page).toContain('constrainAlbumOnlyView(requestedView, albumRestricted)');
     expect(page).toContain('<strong>Estúdio de Álbuns</strong>');

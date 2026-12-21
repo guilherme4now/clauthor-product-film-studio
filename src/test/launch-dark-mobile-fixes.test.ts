@@ -60,10 +60,18 @@ describe('Launch fixes: dark theme, direct chat root, chat buttons, and mobile l
     expect(appCss).toMatch(/@media \(max-width:768px\)\s*\{[\s\S]*?\.aw-live-pillbar\s*\{[^}]*overflow:visible;/);
   });
 
-  it('allows sending chat messages with attachments only and enables all 4 home studio cards', () => {
+  it('allows sending chat messages with attachments only and only enables the album card in the launch showcase', () => {
     const spacePage = read('src/components/pages/space-page.tsx');
 
     expect(spacePage).toContain('disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}');
-    expect(spacePage).not.toContain('className="ms-visual-studio-card is-soon"');
+    const showcase = spacePage.split('aria-label="Soluções principais"')[1].split('{/* Subtle minimal toggle')[0];
+    expect(showcase.match(/<button\b/g)).toHaveLength(1);
+    expect(showcase.match(/<article\b/g)).toHaveLength(3);
+    expect(showcase.match(/>EM BREVE</g)).toHaveLength(3);
+    expect(showcase).toContain('onClick={openStudioInChat}');
+    expect(showcase).toContain('Logo SVG e site com um clique');
+    expect(showcase).not.toContain('TESTE INTERNO');
+    expect(showcase).not.toContain('COMERCIAL');
+    expect(spacePage).toContain('!ALBUM_LAUNCH_ONLY && !albumRestricted && showMoreSuggestions');
   });
 });

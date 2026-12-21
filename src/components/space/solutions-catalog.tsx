@@ -27,12 +27,12 @@ export const openAgents = () => showSolutionsMode('agents');
 // This is a public roadmap, not a permission or checkout catalogue.
 export const SOLUTIONS_ROADMAP = [
   { id: 'albums', title: 'Estúdio de Álbuns', description: 'Ensaios de fotos, coleções temáticas e imagens para compartilhar.', icon: Images, available: true },
-  { id: 'brand', title: 'Branding', description: 'Criação de marcas, identidade visual e mockups.', icon: BrandMarkIcon },
+  { id: 'brand', title: 'Criar Marca', description: 'Logo SVG, identidade visual e site com um clique.', icon: BrandMarkIcon },
   { id: 'site', title: 'Sites e páginas', description: 'Páginas digitais e presença online para sua marca.', icon: LayoutGrid },
-  { id: 'influencer', title: 'Influencer IA', description: 'Apresentadores virtuais para marcas e produtos.', icon: Clapperboard },
+  { id: 'influencer', title: 'Influencer IA', description: 'Apresentador virtual da marca.', icon: Clapperboard },
   { id: 'video', title: 'Vídeos e Reels', description: 'Roteiros, vídeos curtos e produção de conteúdo.', icon: Film },
   { id: 'creative', title: 'Marketing e criativos', description: 'Campanhas, posts, carrosséis e anúncios.', icon: Megaphone },
-  { id: 'proposals', title: 'Propostas e contratos', description: 'Documentos comerciais e assinatura eletrônica.', icon: FileSignature },
+  { id: 'proposals', title: 'Propostas & Contratos', description: 'Assinatura digital e Pix.', icon: FileSignature },
   { id: 'crm', title: 'CRM e financeiro', description: 'Gestão de clientes, oportunidades de venda e caixa.', icon: TrendingUp },
   { id: 'whatsapp', title: 'Atendimento e WhatsApp', description: 'Assistentes para conversar com clientes e acompanhar contatos.', icon: MessageSquare },
   { id: 'agents', title: 'Agentes e automações', description: 'Times de IA para organizar tarefas e fluxos de trabalho.', icon: Workflow },
