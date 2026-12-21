@@ -1,7 +1,7 @@
 import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ArrowRight, Images, Clapperboard, Film, Megaphone, FileSignature, TrendingUp, MessageSquare, Workflow, LayoutGrid, X, CheckCircle2, Clock } from 'lucide-react';
+import { ArrowRight, Images, Clapperboard, Film, Megaphone, FileSignature, TrendingUp, MessageSquare, Workflow, LayoutGrid, X } from 'lucide-react';
 
 const OPEN_SOLUTIONS_EVENT = 'clauthor:open-solutions-catalog';
 
@@ -44,9 +44,9 @@ const CREATE_LABELS: Record<string, string> = {
   whatsapp: 'Criar atendimento', agents: 'Criar automação',
 };
 const MODE_COPY = {
-  explore: { label: 'Explorar', title: 'O que você quer descobrir?', description: 'Explore as soluções ClauThor. O Estúdio de Álbuns está disponível agora; os demais recursos estão em preparação.' },
-  create: { label: 'Criar', title: 'O que vamos criar hoje?', description: 'Escolha o que deseja criar. As ferramentas disponíveis abrem dentro do chat.' },
-  agents: { label: 'Agentes de IA', title: 'Conheça seus especialistas', description: 'O time de Estúdio de Álbuns já trabalha com você. Outros times estão em preparação.' },
+  explore: { label: 'Explorar', title: 'Explorar', description: 'Escolha o que deseja fazer.' },
+  create: { label: 'Criar', title: 'Criar', description: 'Comece uma criação dentro do chat.' },
+  agents: { label: 'Agentes', title: 'Agentes de IA', description: 'Conheça as soluções de IA disponíveis e em desenvolvimento.' },
 } as const;
 
 export function SolutionsCatalog() {
@@ -70,33 +70,37 @@ export function SolutionsCatalog() {
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm" />
         <Dialog.Content
-          className="cl-solutions-catalog fixed left-1/2 top-1/2 z-[121] flex max-h-[min(86dvh,780px)] w-[calc(100vw_-_24px)] max-w-[820px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-2xl"
+          className="cl-solutions-catalog fixed left-1/2 top-1/2 z-[121] flex max-h-[min(88dvh,720px)] w-[calc(100vw_-_24px)] max-w-[640px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-2xl"
           onCloseAutoFocus={(event) => { event.preventDefault(); if (!actionStarted.current) returnFocus.current?.focus(); }}
         >
-          <div className="shrink-0 border-b border-[var(--border)] px-5 pb-4 pt-5 sm:px-7">
-            <div className="flex items-center gap-2 pr-10 text-xs font-medium text-[var(--text-2)]"><LayoutGrid size={14} /> {MODE_COPY[mode].label} · ClauThor</div>
-            <Dialog.Title className="mt-2 text-xl font-semibold tracking-tight sm:text-2xl">{MODE_COPY[mode].title}</Dialog.Title>
-            <Dialog.Description className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--text-2)]">{MODE_COPY[mode].description}</Dialog.Description>
-            <Dialog.Close aria-label="Fechar soluções" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-xl border border-[var(--border)] text-[var(--text-2)] hover:bg-[var(--surface-2)]"><X size={19} /></Dialog.Close>
+          <div className="shrink-0 px-5 pb-2 pt-5 sm:px-7">
+            <Dialog.Title className="pr-12 text-xl font-semibold tracking-tight sm:text-2xl">{MODE_COPY[mode].title}</Dialog.Title>
+            <Dialog.Description className="sr-only">{MODE_COPY[mode].description}</Dialog.Description>
+            <Dialog.Close aria-label="Fechar soluções" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full text-[var(--text-2)] hover:bg-[var(--surface-2)]"><X size={20} /></Dialog.Close>
           </div>
-          <div className="flex shrink-0 gap-1.5 border-b border-[var(--border)] px-4 py-2 sm:px-7" role="group" aria-label="Áreas do catálogo">
-            {(['explore','create','agents'] as const).map(key => <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)} className={`min-h-11 flex-1 rounded-lg px-2 text-xs font-semibold sm:text-sm ${mode === key ? 'bg-[var(--surface-2)] text-[var(--text)]' : 'text-[var(--text-2)]'}`}>{MODE_COPY[key].label}</button>)}
+          <div className="mx-5 flex shrink-0 gap-4 border-b border-[var(--border)] sm:mx-7" role="group" aria-label="Áreas do catálogo">
+            {(['explore','create','agents'] as const).map(key => <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)} className={`min-h-11 border-b-2 px-1 text-sm font-medium transition-colors ${mode === key ? 'border-[#e5484d] text-[var(--text)]' : 'border-transparent text-[var(--text-2)] hover:text-[var(--text)]'}`}>{MODE_COPY[key].label}</button>)}
           </div>
-          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-7">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {(mode === 'agents' ? SOLUTIONS_ROADMAP.filter(item => ['albums','agents','creative','video','whatsapp','crm'].includes(item.id)) : SOLUTIONS_ROADMAP).map(item => {
-                const active = 'available' in item && item.available;
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-5 pt-4 sm:px-7">
+            <button type="button" className="group flex min-h-20 w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-left transition-colors hover:border-[#e5484d] focus-visible:outline-2 focus-visible:outline-[#e5484d] sm:p-4" onClick={() => { actionStarted.current = true; setOpen(false); requestWorkspaceAction('create-album'); }}>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--surface)] text-[#e5484d]"><Images size={20} strokeWidth={1.7} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold sm:text-base">{mode === 'agents' ? 'Time de Álbuns' : 'Estúdio de Álbuns'}</span>
+                <span className="mt-1 block text-xs leading-relaxed text-[var(--text-2)]">Pets, retratos, produtos e coleções.</span>
+                <span className="mt-1.5 block text-xs font-medium text-[var(--text)]">Bora! Criar álbum</span>
+              </span>
+              <ArrowRight size={18} className="shrink-0 text-[#e5484d] transition-transform group-hover:translate-x-0.5" />
+            </button>
+            <h2 className="mb-1 mt-6 text-xs font-medium text-[var(--text-2)]">Em breve</h2>
+            <div className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
+              {(mode === 'agents' ? SOLUTIONS_ROADMAP.filter(item => ['agents','creative','video','whatsapp','crm'].includes(item.id)) : SOLUTIONS_ROADMAP.filter(item => item.id !== 'albums')).map(item => {
                 const Icon = item.icon;
                 return (
-                  <article key={item.id} className={`rounded-xl border p-4 ${active ? 'border-[#e5484d]/60 bg-[var(--surface-2)]' : 'border-[var(--border)]'}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--border)] bg-[var(--surface-2)]"><Icon size={19} strokeWidth={1.6} /></div>
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-sm font-semibold">{mode === 'create' ? CREATE_LABELS[item.id] : mode === 'agents' && item.id === 'albums' ? 'Time de Estúdio de Álbuns' : item.title}</h3>
-                        <p className="mt-1 text-xs leading-relaxed text-[var(--text-2)]">{mode === 'agents' && item.id === 'albums' ? 'Direção de cenário, fidelidade da referência, iluminação e revisão visual.' : item.description}</p>
-                        <span className={`mt-2 inline-flex items-center gap-1 text-xs font-medium ${active ? 'text-[#22c55e]' : 'text-[var(--text-2)]'}`}>{active ? <CheckCircle2 size={13} /> : <Clock size={13} />}{active ? 'Disponível agora' : 'Em breve'}</span>
-                        {active && <button type="button" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#e5484d] px-3 text-xs font-semibold text-white hover:bg-[#cf343b]" onClick={() => { actionStarted.current = true; setOpen(false); requestWorkspaceAction('create-album'); }}>Criar álbum <ArrowRight size={14} /></button>}
-                      </div>
+                  <article key={item.id} aria-disabled="true" className="flex min-h-14 items-center gap-3 border-b border-[var(--border)] py-2.5">
+                    <Icon size={19} strokeWidth={1.6} className="shrink-0 text-[var(--text-2)]" />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-medium text-[var(--text)]">{mode === 'create' ? CREATE_LABELS[item.id] : item.title}</h3>
+                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-2)]">{item.description}</p>
                     </div>
                   </article>
                 );

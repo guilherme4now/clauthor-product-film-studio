@@ -1174,7 +1174,7 @@ function SpaceContent() {
         const result = await askDemoAgent({ data: { message: prompt } });
         addConversationMessage('assistant', result.ok ? `ClAuthor Principal · Teste\n\n${result.reply}` : result.error);
       } catch {
-        addConversationMessage('assistant', 'Não foi possível concluir o teste do agente.');
+        addConversationMessage('assistant', 'O teste não conseguiu acessar o servidor do ClAuthor. Confira sua sessão e se a versão de validação foi publicada. (DEMO_RPC)');
       } finally { setRouting(false); }
       return;
     }
@@ -2292,7 +2292,10 @@ function SpaceContent() {
                     setHomeUploadError('');
                     composerInputRef.current?.focus();
                   }}>{mastraMode ? 'ClAuthor Principal · Modo teste' : 'Agente (teste)'}</button>}
-                  {mastraMode && <p role="status" className="ms-mastra-mode-info">Modo de teste: mensagens de texto serão enviadas ao Mastra. Não envie dados confidenciais. Sem envio de histórico ou anexos. Clique no botão novamente para voltar ao chat normal.</p>}
+                  {mastraMode && <>
+                    <button type="button" className="ms-create-chip" disabled={routing || homeUploading || homeAttachments.length > 0} onClick={() => void routeFreeText('/agente Responda somente: ClAuthor conectado.')}>Testar conexão</button>
+                    <p role="status" className="ms-mastra-mode-info">Teste de texto via Mastra. Sem anexos ou dados confidenciais.</p>
+                  </>}
                 </div>
               )}
 

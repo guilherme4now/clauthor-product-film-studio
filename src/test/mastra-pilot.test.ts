@@ -22,7 +22,7 @@ describe('isolated Mastra text pilot', () => {
     expect(fetchStub).not.toHaveBeenCalled();
   });
   it('uses the existing dedicated token only after explicit enablement and reports unauthorized upstream', async () => {
-    vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', '');
+    vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', 'Basic obsolete');
     vi.stubEnv('CLAUTHOR_SERVICE_TOKEN', 'A'.repeat(32));
     vi.stubEnv('MASTRA_PILOT_ENABLED', 'true');
     const fetchStub = vi.fn(async (_url: string, _init: RequestInit) => new Response('', { status: 401 }));
@@ -31,14 +31,19 @@ describe('isolated Mastra text pilot', () => {
     expect(result).toEqual({ ok: false, error: expect.stringContaining('recusou a autenticação') });
     expect((fetchStub.mock.calls[0][1].headers as Record<string, string>).Authorization).toBe('Bearer ' + 'A'.repeat(32));
   });
+  it('reports the output limit when the provider has no final answer', async () => {
+    vi.stubEnv('MASTRA_PILOT_ENABLED', 'true'); vi.stubEnv('CLAUTHOR_SERVICE_TOKEN', ''); vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', 'Bearer test-only');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ text: '', finishReason: 'length' })));
+    expect(await runMastraPilot('teste', demo)).toEqual({ ok: false, error: expect.stringContaining('MASTRA_LENGTH') });
+  });
   it('uses a fixed HTTPS endpoint, no redirects, no user tokens or attachments', async () => {
-    vi.stubEnv('MASTRA_PILOT_ENABLED', 'true'); vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', 'Bearer test-only');
+    vi.stubEnv('MASTRA_PILOT_ENABLED', 'true'); vi.stubEnv('CLAUTHOR_SERVICE_TOKEN', ''); vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', 'Bearer test-only');
     const fetchStub = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ text: 'Olá!' })); vi.stubGlobal('fetch', fetchStub);
     expect(await runMastraPilot('teste', demo)).toEqual({ ok: true, reply: 'Olá!' });
     const [url, init] = fetchStub.mock.calls[0];
     expect(url).toBe('https://agents.clauthor.com/api/agents/clauthor-orchestrator/generate');
     expect(init.redirect).toBe('error');
-    expect(JSON.parse(String(init.body))).toEqual({ messages: [{ role: 'user', content: 'teste' }], maxSteps: 1, modelSettings: { maxOutputTokens: 800, maxRetries: 0 } });
+    expect(JSON.parse(String(init.body))).toEqual({ messages: [{ role: 'user', content: 'teste' }], maxSteps: 1, modelSettings: { maxOutputTokens: 1500, maxRetries: 0 } });
   });
 });
 

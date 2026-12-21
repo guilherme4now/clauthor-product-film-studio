@@ -178,3 +178,15 @@ describe('one-click album start', () => {
     expect(page).toContain('{!activeAlbum && <footer');
   });
 });
+
+describe('minimal solutions catalogue', () => {
+  it('has one real album action and a read-only upcoming list', () => {
+    const catalog = readFileSync('src/components/space/solutions-catalog.tsx', 'utf8');
+    expect(catalog).toContain('max-w-[640px]');
+    expect(catalog).toContain('Bora! Criar álbum');
+    expect(catalog.match(/requestWorkspaceAction\('create-album'\)/g)).toHaveLength(1);
+    expect(catalog).toContain("SOLUTIONS_ROADMAP.filter(item => item.id !== 'albums')");
+    expect(catalog).toContain('aria-disabled="true"');
+    expect(catalog).toContain('Em breve</h2>');
+  });
+});
