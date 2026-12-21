@@ -442,7 +442,7 @@ describe('4. Admin Branding Studio (Arts, References, Videos, Logos, Sites & HTM
     // Admin creates a new collection
     const created = await upsertBrandingCollectionServer('admin-1', {
       title: 'Campanha Barbearia 2026',
-      subtitle: 'Artes, vídeos Reels e landing page HTML',
+      subtitle: 'Artes visuais da campanha',
       segment: 'barbearia',
       category: 'artes_visuais',
       showInBranding: true,
@@ -466,9 +466,27 @@ describe('4. Admin Branding Studio (Arts, References, Videos, Logos, Sites & HTM
     });
     expect(upArt.ok).toBe(true);
 
+    // Collections are intentionally separated by media kind and segment.
+    const videos = await upsertBrandingCollectionServer('admin-1', {
+      title: 'Vídeos Barbearia 2026', segment: 'barbearia', category: 'videos',
+      showInBranding: true, showInSocial: true, showInWebsite: false, isPublished: true,
+    });
+    const sites = await upsertBrandingCollectionServer('admin-1', {
+      title: 'Sites Barbearia 2026', segment: 'barbearia', category: 'sites_html',
+      showInBranding: true, showInSocial: false, showInWebsite: true, isPublished: true,
+    });
+    expect(videos.ok).toBe(true);
+    expect(sites.ok).toBe(true);
+    if (!videos.ok || !sites.ok) throw new Error('Failed to create media collections');
+    const rejectedVideo = await uploadBrandingAssetServer('admin-1', {
+      collectionId: colId, title: 'Vídeo em coleção errada', kind: 'video',
+      segment: 'barbearia', format: 'reels', fileDataUrl: 'data:video/mp4;base64,AAAAIGZ0eXBpc29t',
+    });
+    expect(rejectedVideo.ok).toBe(false);
+
     // Upload Video (mock MP4 data URL)
     const upVideo = await uploadBrandingAssetServer('admin-1', {
-      collectionId: colId,
+      collectionId: videos.collection.id,
       title: 'Reels Degradê na Navalha',
       kind: 'video',
       segment: 'barbearia',
@@ -480,7 +498,7 @@ describe('4. Admin Branding Studio (Arts, References, Videos, Logos, Sites & HTM
 
     // Upload Site HTML template
     const upHtml = await uploadBrandingAssetServer('admin-1', {
-      collectionId: colId,
+      collectionId: sites.collection.id,
       title: 'Landing Page Barbearia HTML5',
       kind: 'site_template',
       segment: 'barbearia',
@@ -501,17 +519,19 @@ describe('4. Admin Branding Studio (Arts, References, Videos, Logos, Sites & HTM
 
     // Update & delete asset + collection
     const updated = await updateBrandingAssetServer('admin-1', {
-      collectionId: colId,
+      collectionId: sites.collection.id,
       assetId: upHtml.asset.id,
       title: 'Landing Page Barbearia v2',
     });
     expect(updated.ok).toBe(true);
 
-    const delAsset = await deleteBrandingAssetServer('admin-1', colId, upHtml.asset.id);
+    const delAsset = await deleteBrandingAssetServer('admin-1', sites.collection.id, upHtml.asset.id);
     expect(delAsset.ok).toBe(true);
 
     const delCol = await deleteBrandingCollectionServer('admin-1', colId);
     expect(delCol.ok).toBe(true);
+    expect((await deleteBrandingCollectionServer('admin-1', videos.collection.id)).ok).toBe(true);
+    expect((await deleteBrandingCollectionServer('admin-1', sites.collection.id)).ok).toBe(true);
   });
 });
 
