@@ -13,7 +13,7 @@ import {
   MinusCircle,
   Plus,
   RotateCcw,
-  Sparkles,
+  PenTool,
   Trash2,
 } from 'lucide-react';
 import {
@@ -198,7 +198,7 @@ function ProjectList({ onNew, onOpen }: { onNew: () => void; onOpen: (runId: str
         </p>
       ) : items.length === 0 ? (
         <div className={`${card} p-8 text-center`}>
-          <Sparkles className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
+          <PenTool className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
           <h2 className="text-lg font-semibold">Você não precisa saber criar uma marca.</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-white/65">Basta explicar sua ideia. Nós sugerimos nomes e organizamos o lançamento.</p>
           <button type="button" className={`${btnPrimary} mt-5`} onClick={onNew}>
@@ -496,7 +496,7 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
           </p>
         )}
         <button type="submit" className={btnPrimary} disabled={busy}>
-          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <PenTool size={16} aria-hidden="true" />}
           Criar minha marca
         </button>
       </form>

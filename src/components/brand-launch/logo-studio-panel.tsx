@@ -12,7 +12,7 @@ import {
   Palette,
   RefreshCw,
   Send,
-  Sparkles,
+  PenTool,
   Wand2,
   X,
 } from 'lucide-react';
@@ -341,7 +341,7 @@ export function LogoStudioPanel({
             {busyMode === 'proposals' ? (
               <Loader2 size={12} className="animate-spin" />
             ) : (
-              <Sparkles size={12} />
+              <PenTool size={12} />
             )}
             {busyMode === 'proposals' ? 'Criando 3 propostas…' : 'Gerar 3 propostas originais'}
           </button>

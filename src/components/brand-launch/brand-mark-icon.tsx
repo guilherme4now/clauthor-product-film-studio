@@ -2,7 +2,7 @@
  * Custom architectural geometric Brand Mark emblem for Criar Marca (Brand Launch).
  * Clean monochrome/accent vector mark — replaces generic AI sparkles.
  */
-export function BrandMarkIcon({ size = 20, className }: { size?: number; className?: string }) {
+export function BrandMarkIcon({ size = 20, className, strokeWidth = 1.65 }: { size?: number; className?: string; strokeWidth?: number }) {
   return (
     <svg
       width={size}
@@ -17,13 +17,13 @@ export function BrandMarkIcon({ size = 20, className }: { size?: number; classNa
       <path
         d="M12 2.75L20.25 7.5V16.5L12 21.25L3.75 16.5V7.5L12 2.75Z"
         stroke="currentColor"
-        strokeWidth="1.65"
+        strokeWidth={strokeWidth}
         strokeLinejoin="round"
       />
       <path
         d="M12 2.75V12M12 12L20.25 7.5M12 12L3.75 7.5M12 12V21.25"
         stroke="currentColor"
-        strokeWidth="1.35"
+        strokeWidth={strokeWidth * 0.82}
         strokeOpacity="0.65"
         strokeLinejoin="round"
       />

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPublicCatalogRequestPool } from '../lib/studio/public-catalog-request';
+import { createPublicCatalogRequestPool, createResilientPublicCatalogRequest } from '../lib/studio/public-catalog-request';
 import { resolveAlbumImageUrls } from '../lib/studio/album-image-signing';
 
 describe('public album catalog requests', () => {
@@ -72,5 +72,34 @@ describe('album image storage signing', () => {
     });
     expect([...result]).toEqual([['a', 'signed:a']]);
     expect(remember).toHaveBeenCalledExactlyOnceWith('a', 'signed:a');
+  });
+});
+
+
+describe('resilient published catalog', () => {
+  it('recovers a failed initial request with one shared retry for all three consumers', async () => {
+    const wait = vi.fn(async () => {});
+    const request = createResilientPublicCatalogRequest(wait);
+    const result = { ok: true, albums: [] };
+    const load = vi.fn<() => Promise<typeof result>>()
+      .mockRejectedValueOnce(new Error('temporary network failure'))
+      .mockResolvedValueOnce(result);
+    const hero = request('pet', load);
+    const gallery = request('pet', load);
+    const identity = request('pet', load);
+    expect(hero).toBe(gallery);
+    expect(gallery).toBe(identity);
+    expect(await Promise.all([hero, gallery, identity])).toEqual([result, result, result]);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(wait).toHaveBeenCalledTimes(1);
+  });
+  it('fails after two unsuccessful responses and supports a later manual retry', async () => {
+    const request = createResilientPublicCatalogRequest(async () => {});
+    const unavailable = vi.fn(async () => ({ ok: false, albums: [] }));
+    await expect(request('pet', unavailable)).rejects.toThrow('Catálogo indisponível');
+    expect(unavailable).toHaveBeenCalledTimes(2);
+    const available = vi.fn(async () => ({ ok: true, albums: [] }));
+    expect(await request('pet', available)).toEqual({ ok: true, albums: [] });
+    expect(available).toHaveBeenCalledTimes(1);
   });
 });

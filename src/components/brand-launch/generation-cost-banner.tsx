@@ -1,4 +1,4 @@
-import { CheckCircle2, Coins, Database, Sparkles, XCircle, Clock } from 'lucide-react';
+import { CheckCircle2, Coins, Database, CircleCheck, XCircle, Clock } from 'lucide-react';
 import {
   GENERATION_CACHE_STATE_LABELS,
   type GenerationCacheState,
@@ -17,7 +17,7 @@ export function GenerationCacheBadge({ state }: { state: GenerationCacheState })
     state === 'cached' || state === 'reused'
       ? Database
       : state === 'new_generation'
-        ? Sparkles
+        ? CircleCheck
         : state === 'failed'
           ? XCircle
           : Clock;

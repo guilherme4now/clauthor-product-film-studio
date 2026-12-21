@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { AlertCircle, Check, Download, Loader2, Sparkles, Wand2 } from 'lucide-react';
+import { AlertCircle, Check, Download, Loader2, PenTool, Wand2 } from 'lucide-react';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import {
   LOGO_VECTORIZATION_DISCLAIMER,
@@ -189,7 +189,7 @@ export function LogoTwoPhasePanel({
               onClick={() => void handlePhaseA()}
               className={`${btnPrimary} w-full`}
             >
-              {busyPhase === 'A' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              {busyPhase === 'A' ? <Loader2 size={14} className="animate-spin" /> : <PenTool size={14} />}
               Explorar {count} símbolos
             </button>
           </div>

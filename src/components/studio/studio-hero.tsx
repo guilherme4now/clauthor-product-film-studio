@@ -22,7 +22,6 @@ import {
   Users,
 } from 'lucide-react';
 import {
-  BUILTIN_STUDIO_ALBUMS,
   NATAL_ALBUM_ID,
   PET_ALBUM_ID,
   type AlbumSubjectType,
@@ -158,36 +157,31 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   const [catalogRetry, setCatalogRetry] = useState(0);
   const runPhotoValidation = useServerFn(validateStudioPhoto);
   // Deep links wait for the published catalog instead of showing unrelated built-in albums.
-  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
-  const readInitialDraft = () => {
+  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>([]);
+  // Storage is restored only after hydration and verification of the published album.
+  const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(null);
+  const [photoDataUrl, setPhotoDataUrl] = useState('');
+  const [photoCategory, setPhotoCategory] = useState<AlbumSubjectType | null>(null);
+  const [photoMime, setPhotoMime] = useState('image/jpeg');
+  const [photoName, setPhotoName] = useState('');
+  const restoredDraftRef = useRef(false);
+  useEffect(() => {
+    if (catalogStatus !== 'ready' || restoredDraftRef.current) return;
+    restoredDraftRef.current = true;
     const draft = loadOnboardingSession().albumDraft;
-    // Don't attach a photo from another album to an explicit public link.
-    if (albumSlug && !selectPublicAlbumRoute(BUILTIN_STUDIO_ALBUMS, albumSlug).some(a => a.id === draft?.albumId)) return undefined;
-    return draft;
-  };
-  const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(() => {
-    const draft = readInitialDraft();
-    return draft?.albumId || draft?.typeId || null;
-  });
-  const [photoDataUrl, setPhotoDataUrl] = useState<string>(
-    () => readInitialDraft()?.uploadedImageDataUrl || '',
-  );
-  const [photoCategory, setPhotoCategory] = useState<AlbumSubjectType | null>(() => {
-    const t = readInitialDraft()?.typeId;
-    return t === 'pet' || t === 'bebe' || t === 'homem' || t === 'mulher' || t === 'produto' || t === 'familia'
-      ? t
-      : null;
-  });
-  const [photoMime, setPhotoMime] = useState<string>('image/jpeg');
-  const [photoName, setPhotoName] = useState<string>(
-    () => readInitialDraft()?.uploadedImageName || '',
-  );
+    if (!draft || selectedId || photoDataUrl || !publishedAlbums.some(album => album.id === draft.albumId)) return;
+    setSelectedId(draft.albumId);
+    if (!draft.uploadedImageDataUrl?.startsWith('data:image/')) return;
+    setPhotoDataUrl(draft.uploadedImageDataUrl);
+    setPhotoName(draft.uploadedImageName || '');
+    setPhotoMime(/^data:([^;]+);base64,/.exec(draft.uploadedImageDataUrl)?.[1] || 'image/jpeg');
+    const subject = draft.typeId;
+    if (subject === 'pet' || subject === 'bebe' || subject === 'homem' || subject === 'mulher' || subject === 'produto' || subject === 'familia') setPhotoCategory(subject);
+  }, [catalogStatus, publishedAlbums, selectedId, photoDataUrl]);
   const [photoValidation, setPhotoValidation] = useState<PhotoValidationResult | null>(null);
   const [validatingPhoto, setValidatingPhoto] = useState(false);
   const [photoValidationConfirmed, setPhotoValidationConfirmed] = useState(false);
-  const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
-    () => loadSharedAlbumSelection().selectedScenes,
-  );
+  const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>([]);
   const pickedScenes = storedPicks.flatMap(pick => {
     const scene = publishedAlbums.find(album => album.id === pick.albumId)?.scenes.find(item => item.id === pick.id);
     return scene ? [{ ...pick, src: scene.src.startsWith('storage:') ? pick.src : scene.src }] : [];
@@ -357,7 +351,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     if (albumSlug || scope !== 'christmas') return publishedAlbums.map((album) => ({
       id: album.id, subjectType: album.subjectType, label: album.title,
       subtitle: album.subtitle?.slice(0, 60) || `${album.scenes.length} cenários`,
-      uploadHint: uploadHintForSubject(album.subjectType), thumb: album.coverSrc || album.scenes[0].src,
+      uploadHint: uploadHintForSubject(album.subjectType), thumb: album.coverSrc || album.scenes[0]?.src || '',
       albumId: album.id, icon: iconForSubject(album.subjectType),
     }));
     const byId = new Map(publishedAlbums.map((a) => [a.id, a]));
@@ -386,7 +380,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           ? album.subtitle
           : `${album.scenes.length} ${album.scenes.length === 1 ? 'cenário' : 'cenários'}`,
       uploadHint: uploadHintForSubject(album.subjectType),
-      thumb: album.coverSrc || album.scenes[0].src,
+      thumb: album.coverSrc || album.scenes[0]?.src || '',
       albumId: album.id,
       icon: iconForSubject(album.subjectType),
     }));
@@ -903,7 +897,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       </div>
                     ) : (
                       <>
-                        <img src={opt.thumb} alt={opt.label} loading="lazy" decoding="async" className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105" />
+                        {opt.thumb ? <img src={opt.thumb} alt={opt.label} loading="lazy" decoding="async" className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105" /> : <span className="grid h-full w-full place-items-center" aria-label="Sem capa disponível"><opt.icon size={28} /></span>}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                       </>
                     )}

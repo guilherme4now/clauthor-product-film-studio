@@ -23,7 +23,7 @@ import {
   Shirt,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
+  PenTool,
   Wand2,
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
@@ -1290,7 +1290,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           }
                           className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90"
                         >
-                          <Sparkles size={11} /> Editor Visual
+                          <PenTool size={11} /> Editor Visual
                         </button>
                       )}
                       <button
@@ -1764,7 +1764,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                                       {isApplying ? (
                                         <Loader2 size={11} className="animate-spin" />
                                       ) : (
-                                        <Sparkles size={11} />
+                                        <PenTool size={11} />
                                       )}
                                       {savedBoard ? `Regerar ${brandLabel}` : `Aplicar ${brandLabel}`}
                                     </button>
@@ -2059,7 +2059,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         disabled={artBusy || artPrompt.trim().length < 3}
                         className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                       >
-                        {artBusy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                        {artBusy ? <Loader2 size={12} className="animate-spin" /> : <PenTool size={12} />}
                         {artBusy ? 'Gerando arte…' : 'Gerar arte'}
                       </button>
                     </form>
@@ -2145,7 +2145,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                     >
-                      <Sparkles size={13} />
+                      <PenTool size={13} />
                       Montar site agora
                     </button>
                   </div>

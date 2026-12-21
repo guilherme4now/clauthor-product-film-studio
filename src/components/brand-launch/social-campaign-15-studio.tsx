@@ -11,7 +11,7 @@ import {
   Pencil,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
+  ImagePlus,
   Wand2,
   X,
 } from 'lucide-react';
@@ -878,7 +878,7 @@ export function SocialCampaign15Studio({
                         disabled={Boolean(busyId)}
                         onClick={() => void handleGenerateOne(item, false)}
                       >
-                        {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                        {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <ImagePlus size={12} />}
                         Gerar arte (1 crédito)
                       </button>
                     ) : (

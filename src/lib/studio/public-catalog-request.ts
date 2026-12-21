@@ -19,4 +19,20 @@ export function createPublicCatalogRequestPool<T>() {
 }
 
 // Called only in client-side effects, never inside a server request.
-export const requestPublicStudioCatalog = createPublicCatalogRequestPool<PublicCatalog>();
+export function createResilientPublicCatalogRequest(wait = () => new Promise<void>(resolve => setTimeout(resolve, 450))) {
+  const pool = createPublicCatalogRequestPool<PublicCatalog>();
+  return (albumSlug: string | undefined, load: () => Promise<PublicCatalog>) => pool(albumSlug, async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const result = await load();
+        if (!result.ok || !Array.isArray(result.albums)) throw new Error('Catálogo indisponível.');
+        return result;
+      } catch (error) {
+        if (attempt === 1) throw error;
+        await wait();
+      }
+    }
+    throw new Error('Catálogo indisponível.');
+  });
+}
+export const requestPublicStudioCatalog = createResilientPublicCatalogRequest();

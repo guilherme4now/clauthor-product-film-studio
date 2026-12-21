@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { AlertTriangle, ExternalLink, Globe, Loader2, RefreshCw, Search, ShieldAlert, Sparkles } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Globe, Loader2, RefreshCw, Search, ShieldAlert, ScanSearch } from 'lucide-react';
 import { TRADEMARK_DISCLAIMER, type BrandNameOption, type BrandRun, type TrademarkRisk } from '@/lib/brand-launch/domain';
 import { describeNiceClasses, inferNiceClassesFromBrief } from '@/lib/brand-launch/nice-classes';
 import { RISK_LABEL, type InpiDatasetStatus, type NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
@@ -314,7 +314,7 @@ export function TrademarkTab({
                       {busy === `deep-${n.id}` ? (
                         <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                       ) : (
-                        <Sparkles size={12} aria-hidden="true" />
+                        <ScanSearch size={12} aria-hidden="true" />
                       )}
                       Analisar (INPI + WIPO + Domínios + IA)
                     </button>

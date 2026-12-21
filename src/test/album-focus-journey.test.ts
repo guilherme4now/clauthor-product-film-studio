@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
 import { resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
 
@@ -103,5 +103,19 @@ describe('creation-first workspace navigation', () => {
     expect(catalog).toContain("requestWorkspaceAction('create-album')");
     expect(page).toContain('constrainAlbumOnlyView(requestedView, albumRestricted)');
     expect(catalog).toContain('Em breve');
+  });
+});
+
+
+describe('distinct Branding identity', () => {
+  it('uses the original brand mark on all entry points and no generic sparkle in the Branding workspace', () => {
+    for (const path of ['space/solutions-catalog.tsx', 'app-shell.tsx', 'pages/public-album-chat.tsx']) {
+      const source = readFileSync('src/components/' + path, 'utf8');
+      expect(source).toContain('icon: BrandMarkIcon');
+    }
+    const dir = 'src/components/brand-launch';
+    for (const file of readdirSync(dir).filter(name => name.endsWith('.tsx'))) {
+      expect(readFileSync(dir + '/' + file, 'utf8'), file).not.toMatch(/\bSparkles\b/);
+    }
   });
 });

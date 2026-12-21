@@ -1,3 +1,4 @@
+import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
 import { SolutionsCatalog, openExplore, openCreate, openAgents, requestWorkspaceAction } from '@/components/space/solutions-catalog';
 import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import '@/styles/workspace.css';
@@ -41,7 +42,6 @@ import {
   BookOpen,
   TrendingUp,
   Layers,
-  Sparkles,
   Plus, FolderOpen, SquarePlus,
 } from 'lucide-react';
 import {
@@ -73,7 +73,7 @@ const adminNav: NavItem[] = [
   { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
   { label: 'Produção & Canais', href: '/admin?tab=production', icon: Clapperboard },
   { label: 'Álbuns & Estúdio', href: '/admin?tab=albums', icon: Images },
-  { label: 'Branding & Artes', href: '/admin?tab=branding_studio', icon: Sparkles },
+  { label: 'Branding & Artes', href: '/admin?tab=branding_studio', icon: BrandMarkIcon },
   { label: 'Referências & Grades', href: '/admin?tab=references', icon: Layers },
   { label: 'Agentes & Times', href: '/admin?tab=times', icon: CircleUserRound },
   { label: 'Configurações do site', href: '/admin?tab=site_settings', icon: Settings },

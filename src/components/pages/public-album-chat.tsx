@@ -1,8 +1,9 @@
+import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
 import '@/styles/public-workspace.css';
 import { PublicChatAlbumFlow } from './public-chat-album-flow';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowRight, ArrowUp, BookOpen, Clock, Clapperboard, FileSignature, Images, LayoutGrid, Loader2, Menu, MessageSquare, Plus, Sparkles, UserRound, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, BookOpen, Clock, Clapperboard, FileSignature, Images, LayoutGrid, Loader2, Menu, MessageSquare, Plus, UserRound, X } from 'lucide-react';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import { LanguageSwitcher } from '@/components/landing/language-switcher';
@@ -155,7 +156,7 @@ export function PublicAlbumChat() {
 
   const soonItems = [
     { label: sidebar.library, icon: BookOpen }, { label: sidebar.history, icon: Clock },
-    { label: sidebar.branding, icon: Sparkles }, { label: sidebar.influencer, icon: Clapperboard },
+    { label: sidebar.branding, icon: BrandMarkIcon }, { label: sidebar.influencer, icon: Clapperboard },
     { label: sidebar.reels, icon: Clapperboard }, { label: sidebar.crm, icon: LayoutGrid },
     { label: sidebar.proposals, icon: FileSignature }, { label: sidebar.plans, icon: LayoutGrid },
   ];
@@ -202,7 +203,7 @@ export function PublicAlbumChat() {
           <button type="button" onClick={() => send(copy.cats[0], 'natal')} className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[#eb404b]/50 bg-[var(--pw-surface)] p-3 text-left text-sm font-semibold hover:border-[#eb404b]">
             <Images size={20} className="text-[#eb404b]" /><span>{copy.cats[0]} · {locale === 'pt-BR' ? 'Álbuns' : locale === 'es' ? 'Álbumes' : 'Albums'}</span>
           </button>
-          {[{ label: sidebar.branding, icon: Sparkles }, { label: sidebar.influencer, icon: Clapperboard }, { label: sidebar.proposals, icon: FileSignature }].map(({ label, icon: Icon }) => <div key={label} aria-disabled="true" className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[var(--pw-border)] bg-[var(--pw-surface-2)] p-3 text-sm text-[var(--pw-muted)]">
+          {[{ label: sidebar.branding, icon: BrandMarkIcon }, { label: sidebar.influencer, icon: Clapperboard }, { label: sidebar.proposals, icon: FileSignature }].map(({ label, icon: Icon }) => <div key={label} aria-disabled="true" className="flex min-h-[96px] flex-col justify-between rounded-xl border border-[var(--pw-border)] bg-[var(--pw-surface-2)] p-3 text-sm text-[var(--pw-muted)]">
             <Icon size={20} /><span className="font-semibold">{label}</span><span className="text-xs">{sidebar.soon}</span>
           </div>)}
         </div>

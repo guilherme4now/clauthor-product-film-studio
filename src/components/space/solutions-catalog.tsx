@@ -1,6 +1,7 @@
+import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ArrowRight, Images, Sparkles, Clapperboard, Film, Megaphone, FileSignature, TrendingUp, MessageSquare, Workflow, LayoutGrid, X, CheckCircle2, Clock } from 'lucide-react';
+import { ArrowRight, Images, Clapperboard, Film, Megaphone, FileSignature, TrendingUp, MessageSquare, Workflow, LayoutGrid, X, CheckCircle2, Clock } from 'lucide-react';
 
 const OPEN_SOLUTIONS_EVENT = 'clauthor:open-solutions-catalog';
 
@@ -26,7 +27,7 @@ export const openAgents = () => showSolutionsMode('agents');
 // This is a public roadmap, not a permission or checkout catalogue.
 export const SOLUTIONS_ROADMAP = [
   { id: 'albums', title: 'Estúdio de Álbuns', description: 'Ensaios de fotos, coleções temáticas e imagens para compartilhar.', icon: Images, available: true },
-  { id: 'brand', title: 'Branding', description: 'Criação de marcas, identidade visual e mockups.', icon: Sparkles },
+  { id: 'brand', title: 'Branding', description: 'Criação de marcas, identidade visual e mockups.', icon: BrandMarkIcon },
   { id: 'site', title: 'Sites e páginas', description: 'Páginas digitais e presença online para sua marca.', icon: LayoutGrid },
   { id: 'influencer', title: 'Influencer IA', description: 'Apresentadores virtuais para marcas e produtos.', icon: Clapperboard },
   { id: 'video', title: 'Vídeos e Reels', description: 'Roteiros, vídeos curtos e produção de conteúdo.', icon: Film },

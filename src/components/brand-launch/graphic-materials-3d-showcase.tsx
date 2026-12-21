@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Eye, Loader2, Sparkles, Wand2, X } from 'lucide-react';
+import { Download, Eye, Loader2, Box, Wand2, X } from 'lucide-react';
 import {
   GRAPHIC_MATERIALS_3D_SHOWCASE,
   GRAPHIC_MATERIAL_CATEGORY_LABELS,
@@ -222,7 +222,7 @@ export function LogoReferencesShowcase({
           </h3>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-white/75 ring-1 ring-white/10">
-          <Sparkles size={11} className="text-emerald-300" />
+          <Box size={11} className="text-emerald-300" />
           Referência oficial Clauthor
         </span>
       </div>
@@ -256,7 +256,7 @@ export function LogoReferencesShowcase({
                   onClick={() => onSelectDirection(item)}
                   className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-white/90 ring-1 ring-white/12 transition hover:bg-white/[0.15]"
                 >
-                  <Sparkles size={11} />
+                  <Box size={11} />
                   Explorar este estilo (Logo 2 Fases)
                 </button>
               )}

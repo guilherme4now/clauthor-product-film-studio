@@ -9,8 +9,6 @@ import {
   type GuidedAlbumSelectionDetail,
 } from '@/components/studio/guided-stepper';
 import {
-  BUILTIN_STUDIO_ALBUMS,
-  filterPublishedAlbums,
   type StudioAlbum,
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
@@ -44,7 +42,6 @@ type DisplayScene = StudioAlbumScene & {
 };
 
 const INITIAL_VISIBLE_SCENES = 12;
-const DEFAULT_ESTUDIO_ALBUMS = scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), 'general');
 
 function buildScenesByAlbum(albums: StudioAlbum[]): Map<string, DisplayScene[]> {
   const map = new Map<string, DisplayScene[]>();
@@ -89,20 +86,15 @@ function buildAllScenes(
   return [...customList, ...builtInList];
 }
 
-const DEFAULT_SCENES_BY_ALBUM = buildScenesByAlbum(DEFAULT_ESTUDIO_ALBUMS);
-const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES_BY_ALBUM);
-
 export function StudioGallery({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [catalogRetry, setCatalogRetry] = useState(0);
-  const [albums, setAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
+  const [albums, setAlbums] = useState<StudioAlbum[]>([]);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
-  const [, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
-  const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
-    () => loadSharedAlbumSelection().selectedScenes,
-  );
+  const [, setPickedIds] = useState<string[]>([]);
+  const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>([]);
   const pickedScenes = storedPicks.flatMap(pick => {
     const scene = albums.find(album => album.id === pick.albumId)?.scenes.find(item => item.id === pick.id);
     return scene ? [{ ...pick, src: scene.src.startsWith('storage:') ? pick.src : scene.src }] : [];
@@ -227,15 +219,12 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
   }, [fetchPublished, scope, albumSlug, catalogRetry]);
 
   const scenesByAlbumId = useMemo(
-    () => (albums === DEFAULT_ESTUDIO_ALBUMS ? DEFAULT_SCENES_BY_ALBUM : buildScenesByAlbum(albums)),
+    () => buildScenesByAlbum(albums),
     [albums],
   );
 
   const allScenes: DisplayScene[] = useMemo(
-    () =>
-      albums === DEFAULT_ESTUDIO_ALBUMS
-        ? DEFAULT_ALL_SCENES
-        : buildAllScenes(albums, scenesByAlbumId),
+    () => buildAllScenes(albums, scenesByAlbumId),
     [albums, scenesByAlbumId],
   );
 
@@ -301,7 +290,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
     }
   };
 
-  const hasSavedPhoto = Boolean(loadOnboardingSession().albumDraft?.uploadedImageDataUrl);
+  const savedDraft = catalogStatus === 'ready' ? loadOnboardingSession().albumDraft : null;
+  const hasSavedPhoto = Boolean(savedDraft?.uploadedImageDataUrl && pickedScenes[0]?.albumId === savedDraft.albumId);
   const selectionProgressPct = Math.min(100, Math.round((pickedIds.length / MAX_SELECTED_ALBUM_SCENES) * 100));
 
   const handleGoToPhotoStep = () => {
