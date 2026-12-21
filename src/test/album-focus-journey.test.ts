@@ -190,3 +190,26 @@ describe('minimal solutions catalogue', () => {
     expect(catalog).toContain('Em breve</h2>');
   });
 });
+
+describe('unboxed sidebar and explicit album navigation', () => {
+  it('keeps the existing sidebar destinations and removes persistent item boxes', () => {
+    const css = readFileSync('src/styles/app.css', 'utf8');
+    const shell = readFileSync('src/components/app-shell.tsx', 'utf8');
+    expect(css).toContain('.app-shell:not(.is-admin) .app-sidebar-item');
+    expect(css).toContain('min-height: 44px;');
+    expect(css).toContain('border: 0;');
+    for (const item of ['Chat', 'Novo chat', 'Explorar', 'Criar', 'Agentes de IA', 'Biblioteca', 'Meus álbuns', 'Meus projetos', 'Histórico de conversas']) expect(shell).toContain(item);
+    expect(shell).toContain('aria-expanded={!collapsed}');
+  });
+  it('never sends ordinary restricted-chat text to the studio', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const route = page.slice(page.indexOf('const routeFreeText ='), page.indexOf('const intent = resolveLookupFollowUp(submittedText'));
+    const restricted = route.slice(route.indexOf('if (albumRestricted)'));
+    expect(restricted).toContain('resolveAlbumLaunchChatIntent(submittedText');
+    expect(restricted).toContain("albumIntent.kind === 'album'");
+    expect(restricted).toContain('setAlbumPickerOpen(true)');
+    expect(restricted).not.toContain("setView('studio'");
+    expect(restricted).toContain("albumIntent.kind === 'studio-edit'");
+    expect(route.indexOf('await askDemoAgent')).toBeLessThan(route.indexOf('if (albumRestricted)'));
+  });
+});

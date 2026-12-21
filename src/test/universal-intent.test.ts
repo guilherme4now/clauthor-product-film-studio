@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectUniversalIntent, resolveLookupFollowUp } from '@/lib/chat/universal-intent';
+import { detectUniversalIntent, resolveLookupFollowUp, resolveAlbumLaunchChatIntent } from '@/lib/chat/universal-intent';
 
 describe('universal chat actions', () => {
   it('opens a logo studio without interpreting an editing instruction as a new logo', () => {
@@ -27,5 +27,23 @@ describe('universal chat actions', () => {
     expect(detectUniversalIntent('Analise https://example.com')).toEqual({ kind: 'web' });
     expect(detectUniversalIntent('Como consultar o INPI?')).toEqual({ kind: 'other' });
     expect(resolveLookupFollowUp('Quero criar um álbum de Natal', 'domain')).toEqual({ kind: 'album', subject: undefined, christmas: true });
+  });
+});
+
+describe('launch chat stays in the conversation', () => {
+  it.each(['Olá', 'Bom dia', 'Crie um plano de marketing em cinco etapas para uma loja de roupas.', 'Quero ideias para uma campanha de Natal', 'Como funciona um álbum de fotos?', 'Não quero abrir um álbum de Natal', 'Quero falar sobre meu cachorro', 'Bora!'])('does not open an album for %s', message => {
+    expect(resolveAlbumLaunchChatIntent(message).kind).not.toBe('album');
+  });
+  it('recognizes explicit selections and keeps pricing informational', () => {
+    expect(resolveAlbumLaunchChatIntent('Quero criar um álbum de pets')).toEqual({ kind: 'album', subject: 'pet', christmas: false });
+    expect(resolveAlbumLaunchChatIntent('Quero criar um álbum de Natal')).toEqual({ kind: 'album', subject: undefined, christmas: true });
+    expect(resolveAlbumLaunchChatIntent('Quero um álbum')).toEqual({ kind: 'album', subject: undefined, christmas: false });
+    expect(resolveAlbumLaunchChatIntent('Quanto custa o álbum de Natal?')).toEqual({ kind: 'price' });
+    expect(resolveAlbumLaunchChatIntent('Criar marca').kind).toBe('coming-soon');
+  });
+  it('only permits album editing commands in an already open studio', () => {
+    expect(resolveAlbumLaunchChatIntent('Gerar todas as fotos', true).kind).toBe('studio-edit');
+    expect(resolveAlbumLaunchChatIntent('Gerar todas as fotos').kind).toBe('chat');
+    expect(resolveAlbumLaunchChatIntent('Olá', true).kind).toBe('greeting');
   });
 });

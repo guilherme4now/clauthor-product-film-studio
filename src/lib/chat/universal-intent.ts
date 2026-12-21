@@ -46,3 +46,34 @@ export function resolveLookupFollowUp(text: string, pending: 'domain' | 'inpi' |
   if (target.length < 2 || target.length > 60 || /[?!\n]/.test(target) || action.test(normalize(target)) || /^(sim|nao|cancelar|pare|voltar|obrigad[oa])$/i.test(normalize(target))) return explicit;
   return { kind: pending, target: pending === 'domain' ? extractDomain(target) ?? target : target };
 }
+
+
+export type AlbumLaunchChatIntent =
+  | Extract<UniversalIntent, { kind: 'album' }>
+  | { kind: 'price' | 'greeting' | 'coming-soon' | 'studio-edit' | 'chat' };
+
+/** Restricted launch chat is a conversation first. Keywords such as "loja" or
+ * "Natal" alone must not open a studio, and only explicit commands can edit one. */
+export function resolveAlbumLaunchChatIntent(text: string, inStudio = false): AlbumLaunchChatIntent {
+  const clean = normalize(text).trim();
+  if (/^(oi|ola|bom dia|boa tarde|boa noite|hey|hello|hola)[!. ]*$/.test(clean)) return { kind: 'greeting' };
+  const mentionsAlbum = /\b(album|albuns|ensaio|fotos?|imagens?)\b/.test(clean);
+  if (/\b(preco|precos|valor|custa|quanto custa|pix|pagamento|creditos?)\b/.test(clean) &&
+      (mentionsAlbum || /^(quanto custa|qual (o )?(preco|valor)|preco|pix|creditos?|pagamento)[?!. ]*$/.test(clean))) {
+    return { kind: 'price' };
+  }
+  // Negation, information requests and marketing plans are not creation commands.
+  if (/\b(nao (quero|crie|criar|abra|abrir|gere|gerar)|sem criar|sem abrir|plano de marketing|estrategia|campanha|roteiro|ideias? para|como|por que|o que)\b/.test(clean)) {
+    return { kind: 'chat' };
+  }
+  const intent = detectUniversalIntent(text);
+  if (intent.kind === 'album') return intent;
+  if (inStudio && /^(selecionar|selecione|alterar|altere|trocar|troque|mudar|mude|usar|use|formato|gere|gerar|disparar|dispare)\b/.test(clean) &&
+      /\b(cenario[s]?|foto[s]?|imagem|imagens|formato|reels|stories|feed|todas|todos|lote|pacote completo|fundo)\b/.test(clean)) {
+    return { kind: 'studio-edit' };
+  }
+  if (intent.kind !== 'other' || /\b(criar marca|branding|crm|influencer|agentes? de ia|contratos?|propostas?|criar site|automacao|marketing)\b/.test(clean)) {
+    return { kind: 'coming-soon' };
+  }
+  return { kind: 'chat' };
+}

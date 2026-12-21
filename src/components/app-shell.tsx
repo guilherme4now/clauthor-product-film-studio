@@ -464,7 +464,7 @@ export function AppShell({
           <div className="app-sidebar-section-label">{variant === 'admin' ? 'Administração' : 'Espaço de trabalho'}</div>
           {variant === 'user' && (
             <>
-              <Link href={workspaceHref('/space?view=home')} className={`app-sidebar-item ${isActive('/space?view=home') ? 'is-active' : ''}`} title="Chat" aria-label="Chat" onClick={closeMobile}>
+              <Link href={workspaceHref('/space?view=home')} className={`app-sidebar-item ${isActive('/space?view=home') ? 'is-active' : ''}`} title="Chat" aria-label="Chat" aria-current={isActive('/space?view=home') ? 'page' : undefined} onClick={closeMobile}>
                 <IconDialogue size={18} strokeWidth={1.5} /><span>Chat</span>
               </Link>
               <button type="button" className="app-sidebar-item app-workspace-new-chat w-full text-left" title="Novo chat" aria-label="Novo chat" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('new-chat'); else router.push('/space?view=home'); }}>
@@ -581,7 +581,7 @@ export function AppShell({
 
         {variant === "user" && !collapsed && <div className="px-3 py-2 text-xs"><InstallClauthor /></div>}
         <div className="app-sidebar-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <button className="app-sidebar-collapse-btn" onClick={toggleCollapse} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
+          <button type="button" className="app-sidebar-collapse-btn" onClick={toggleCollapse} title={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'} aria-expanded={!collapsed} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
           {variant === 'admin' && !collapsed && (

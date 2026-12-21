@@ -149,10 +149,10 @@ img[data-image-unavailable="true"] + .album-image-unavailable {
 }
 
 .app-sidebar-item.app-workspace-new-chat {
-  background: var(--surface-2);
-  border-color: var(--border);
+  background: transparent;
+  border-color: transparent;
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
   margin-bottom: 9px;
 }
 .cl-projects-anchor { scroll-margin-top: 120px; }

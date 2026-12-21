@@ -3485,3 +3485,88 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace .ms-chat-home.has-conversation .ms-chat-hero-input { min-height:40px; }
   .ms-home-workspace .ms-chat-hero-box { padding:10px 12px; }
 }
+
+
+/* User navigation: unboxed icons, restrained selection and readable expanded list.
+   Keep the admin navigation and main layout offsets unchanged. */
+.app-shell:not(.is-admin) .app-sidebar-nav {
+  padding: 10px 12px;
+}
+.app-shell:not(.is-admin) .app-sidebar-item {
+  min-height: 44px;
+  padding: 8px 11px;
+  margin: 1px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  box-shadow: none;
+}
+.app-shell:not(.is-admin) .app-sidebar-item:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.app-shell:not(.is-admin) .app-sidebar-item.is-active,
+.app-shell:not(.is-admin) .app-sidebar-item[aria-current="page"] {
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+.app-shell:not(.is-admin) .app-sidebar-item.is-active::before,
+.app-shell:not(.is-admin) .app-sidebar-item[aria-current="page"]::before {
+  left: 1px;
+  top: 50%;
+  bottom: auto;
+  width: 4px;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: var(--signal);
+}
+.app-shell:not(.is-admin) .app-sidebar-item:focus-visible,
+.app-shell:not(.is-admin) .app-sidebar-footer button:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: -2px;
+}
+.app-shell:not(.is-admin) .app-sidebar-item.app-workspace-new-chat {
+  color: var(--text);
+  margin-bottom: 12px;
+}
+.app-shell:not(.is-admin) .app-sidebar-item.is-coming-soon {
+  opacity: .72;
+  background: transparent;
+}
+.app-shell:not(.is-admin) .app-sidebar-footer {
+  border-top: 0;
+}
+.app-shell:not(.is-admin) .app-sidebar-footer .app-sidebar-collapse-btn {
+  border: 0;
+  background: transparent;
+  width: 44px;
+  height: 44px;
+}
+.app-shell:not(.is-admin) .app-sidebar-footer .app-sidebar-collapse-btn:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+@media (min-width: 768px) {
+  .app-shell:not(.is-admin) .app-sidebar.collapsed .app-sidebar-nav {
+    padding: 6px 5px;
+  }
+  .app-shell:not(.is-admin) .app-sidebar.collapsed .app-sidebar-item {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+    padding: 10px 0;
+  }
+  .app-shell:not(.is-admin) .app-sidebar.collapsed .app-sidebar-item svg {
+    width: 19px;
+    height: 19px;
+  }
+  .app-shell:not(.is-admin) .app-sidebar.collapsed .app-sidebar-item.is-active::before,
+  .app-shell:not(.is-admin) .app-sidebar.collapsed .app-sidebar-item[aria-current="page"]::before {
+    left: 2px;
+  }
+  .app-shell:not(.is-admin) .app-sidebar.collapsed .app-sidebar-footer {
+    padding: 8px 10px;
+  }
+}

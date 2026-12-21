@@ -110,7 +110,7 @@ import {
   toggleSharedAlbumScene,
   type SharedAlbumSelectionState,
 } from '@/lib/studio/album-selection-store';
-import { resolveLookupFollowUp } from '@/lib/chat/universal-intent';
+import { resolveLookupFollowUp, resolveAlbumLaunchChatIntent } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { askMastraPilot } from '@/lib/chat/mastra-pilot.functions';
@@ -120,7 +120,6 @@ import { evaluateUserCreditStatus } from '@/lib/alerts/credit-alerts';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
-import { classifyPublicAlbumRequest } from '@/lib/studio/public-album-chat';
 import { constrainAlbumOnlyView, ALBUM_LAUNCH_MESSAGE, ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
@@ -1180,13 +1179,39 @@ function SpaceContent() {
     }
 
     if (albumRestricted) {
-      const albumIntent = classifyPublicAlbumRequest(submittedText);
-      if (albumIntent === 'coming-soon') {
-        addConversationMessage('assistant', ALBUM_LAUNCH_MESSAGE);
+      const albumIntent = resolveAlbumLaunchChatIntent(submittedText, view === 'studio');
+      if (albumIntent.kind === 'album') {
+        const eligible = scopeStudioAlbums(publishedAlbums, albumIntent.christmas ? 'christmas' : 'general');
+        const named = eligible.find(a => a.title.trim().length >= 4 && submittedText.toLocaleLowerCase('pt-BR').includes(a.title.toLocaleLowerCase('pt-BR')));
+        const matching = albumIntent.subject ? eligible.filter(a => a.subjectType === albumIntent.subject || a.scenes.some(scene => scene.subjectType === albumIntent.subject)) : eligible;
+        const suggested = named ?? (matching.length === 1 ? matching[0] : undefined);
+        setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+        if (view !== 'home') setView('home');
+        setAlbumPickerTabId(suggested?.id ?? 'all');
+        setAlbumPickerOpen(true);
+        addConversationMessage('assistant', suggested
+          ? 'Encontrei ' + suggested.title + '. Escolha os cenários para continuar.'
+          : 'Escolha o álbum e os cenários que você quer criar. Você decide quando abrir o Estúdio.');
         return;
       }
-      setView('studio');
-      setStudioCommand(current => ({ id: current.id + 1, text: submittedText }));
+      if (albumIntent.kind === 'studio-edit') {
+        setStudioHistoryOpen(true);
+        setStudioCommand(current => ({ id: current.id + 1, text: submittedText }));
+        return;
+      }
+      // No fallback navigation, generation, or external AI call for a normal chat message.
+      if (albumIntent.kind === 'price') {
+        addConversationMessage('assistant', 'Você pode explorar os álbuns sem cobrança. A primeira prévia é grátis se estiver disponível; o valor do pacote e os créditos ficam visíveis antes da compra.');
+      } else if (albumIntent.kind === 'greeting') {
+        addConversationMessage('assistant', 'Olá! Como posso ajudar?' + (showMastraPilot ? ' Para conversar com o ClAuthor Principal, selecione Agente (teste).' : ' Posso ajudar você a escolher um álbum e conhecer as soluções do ClAuthor.'));
+      } else if (showMastraPilot) {
+        if (rawTrimmed && !homeAttachments.length) setFreeText(rawTrimmed);
+        addConversationMessage('assistant', 'Para esse pedido, selecione Agente (teste) e envie sua mensagem. Assim você conversa com o ClAuthor Principal sem sair do chat.');
+      } else if (albumIntent.kind === 'coming-soon') {
+        addConversationMessage('assistant', ALBUM_LAUNCH_MESSAGE);
+      } else {
+        addConversationMessage('assistant', 'Entendi. Por enquanto posso orientar você na criação de álbuns. O assistente geral e as demais soluções estão em preparação. Não vou abrir nenhum álbum sem você pedir.');
+      }
       return;
     }
     const intent = resolveLookupFollowUp(submittedText, pendingLookup);
