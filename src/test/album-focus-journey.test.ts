@@ -138,3 +138,24 @@ describe('separate saved workspace navigation', () => {
     expect(page).toContain('if (!canOpenSavedContent()) return;');
   });
 });
+
+describe('chat launch navigation and explicit agent routing', () => {
+  it('places Chat first, retains the library for restricted users without enabling it, and retains upcoming solutions in existing conversations', () => {
+    const shell = readFileSync('src/components/app-shell.tsx', 'utf8');
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const sidebar = shell.slice(shell.indexOf('<nav className="app-sidebar-nav">'));
+    expect(sidebar.indexOf('aria-label="Chat"')).toBeLessThan(sidebar.indexOf('aria-label="Novo chat"'));
+    expect(shell).toContain('aria-disabled="true" title="Biblioteca · Em breve"');
+    expect(page).toContain('aria-label="Agentes de IA · Em breve"');
+    expect(page).toContain('Influencer IA · Em breve');
+    expect(page).toContain('ms-chat-roadmap');
+  });
+  it('routes explicit /agente commands ahead of album intent without a client role gate', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const route = page.slice(page.indexOf('const routeFreeText ='), page.indexOf('const routeFreeText =') + 3500);
+    expect(route).not.toContain('if (showMastraPilot &&');
+    expect(route.indexOf('await askDemoAgent')).toBeGreaterThan(0);
+    expect(route.indexOf('await askDemoAgent')).toBeLessThan(route.indexOf('if (albumRestricted)'));
+    expect(route).toContain('result.error');
+  });
+});

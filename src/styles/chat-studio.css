@@ -13820,3 +13820,8 @@
 
 
 
+
+/* Compact roadmap and demo action stay visible without shrinking album galleries. */
+.ms-chat-roadmap { flex: 0 0 auto; padding: 4px 12px; }
+.ms-chat-roadmap .ms-create-chip { min-height: 36px; line-height: 1.25; }
+@media (max-width: 767px) { .ms-chat-roadmap .ms-create-chip { min-height: 44px; padding: 6px 10px; font-size: 12px; } }

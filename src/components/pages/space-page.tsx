@@ -1,4 +1,4 @@
-import { openSolutionsCatalog, openCreate, WORKSPACE_ACTION_EVENT, type WorkspaceNavigationAction } from '@/components/space/solutions-catalog';
+import { openSolutionsCatalog, openCreate, openAgents, WORKSPACE_ACTION_EVENT, type WorkspaceNavigationAction } from '@/components/space/solutions-catalog';
 import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
 
 import { invokeFunction } from '@/lib/backend/invoke';
@@ -502,7 +502,20 @@ function SpaceContent() {
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
   const askGeneralAssistant = useServerFn(runGeneralChatAssistant);
   const askDemoAgent = useServerFn(askMastraPilot);
-  const showMastraPilot = workspaceAccess?.email?.trim().toLowerCase() === 'demo@clauthor.com' && !albumRestricted;
+  // UI hint only. The server independently verifies the confirmed demo account.
+  const [pilotSession, setPilotSession] = useState<{ id: string; email?: string } | null>(null);
+  useEffect(() => {
+    let current = true;
+    setPilotSession(null);
+    if (auth.state === 'authenticated') void supabase.auth.getSession().then(({ data }) => {
+      if (current && data.session?.user.id === auth.userId) setPilotSession({ id: data.session.user.id, email: data.session.user.email });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [auth.state, auth.userId]);
+  const showMastraPilot = auth.state === 'authenticated' && (
+    workspaceAccess?.email?.trim().toLowerCase() === 'demo@clauthor.com' ||
+    (pilotSession?.id === auth.userId && pilotSession?.email?.trim().toLowerCase() === 'demo@clauthor.com')
+  );
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
     searchParams.get('team') === CHAT_TEAM_AD_ID || searchParams.get('view') === 'ad-video'
       ? CHAT_TEAM_AD_ID
@@ -1131,14 +1144,16 @@ function SpaceContent() {
     addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
 
-    if (showMastraPilot && /^\/agente(?:\s|$)/i.test(rawTrimmed)) {
+    // Route the explicit command before any album restrictions or general AI dispatch.
+    // No UI-derived identity grants access: askMastraPilot verifies the actual user server-side.
+    if (/^\/agente(?:\s|$)/i.test(rawTrimmed)) {
+      setView('home');
+      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
       const prompt = rawTrimmed.replace(/^\/agente\s*/i, '').trim();
       if (homeAttachments.length || !prompt || prompt.length > 2000) {
         addConversationMessage('assistant', 'Teste do agente: envie apenas texto (até 2.000 caracteres), sem anexos ou informações confidenciais.');
         return;
       }
-      setView('home');
-      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
       setRouting(true);
       try {
         const result = await askDemoAgent({ data: { message: prompt } });
@@ -2249,6 +2264,16 @@ function SpaceContent() {
                 </div>
               )}
 
+              {view === 'home' && (conversationMessages.length > 0 || showMastraPilot) && (
+                <div className="ms-create-dock ms-chat-roadmap" role="group" aria-label="Soluções e testes">
+                  {conversationMessages.length > 0 && <>
+                    <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}><span>Influencer IA · Em breve</span></button>
+                    <button type="button" className="ms-create-chip is-subtle" onClick={openAgents}><span>Agentes · Em breve</span></button>
+                  </>}
+                  {showMastraPilot && <button type="button" className="ms-create-chip" disabled={routing} title="Teste de texto com o agente Mastra; não envie dados confidenciais" aria-label="Testar ClAuthor Principal" onClick={() => { setFreeText(current => /^\/agente(?:\s|$)/i.test(current) ? current : `/agente ${current}`); composerInputRef.current?.focus(); }}>Agente (teste)</button>}
+                </div>
+              )}
+
               {/* Clean, minimalist chat input */}
               <div className="ms-chat-hero" data-tour="composer" hidden={studioComposerCollapsed}>
                 <div
@@ -2294,11 +2319,6 @@ function SpaceContent() {
                   />
                   <div className="ms-chat-hero-bar">
                     <div className="ms-chat-hero-tools is-minimal">
-                      {showMastraPilot && view === 'home' && (
-                        <button type="button" className="ms-chat-icon-btn ms-chat-tool-pill" disabled={routing} title="Teste de texto com o agente Mastra; não envie dados confidenciais" aria-label="Testar ClAuthor Principal" onClick={() => { setFreeText(current => /^\/agente(?:\s|$)/i.test(current) ? current : `/agente ${current}`); composerInputRef.current?.focus(); }}>
-                          <span>Agente (teste)</span>
-                        </button>
-                      )}
                       <label
                         className="ms-chat-icon-btn ms-chat-tool-pill"
                         data-tour="attach-btn"
@@ -2692,6 +2712,14 @@ function SpaceContent() {
                           <span className="ms-visual-studio-kicker">EM BREVE</span>
                           <strong>Propostas &amp; Contratos</strong>
                           <span>Assinatura digital e Pix</span>
+                        </div>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </article>
+                      <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Agentes de IA · Em breve">
+                        <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
+                          <strong>Agentes de IA</strong>
+                          <span>Assistentes especializados e automações</span>
                         </div>
                         <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </article>

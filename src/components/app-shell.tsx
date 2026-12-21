@@ -85,9 +85,6 @@ const adminNav: NavItem[] = [
 ];
 
 const userNav: NavItem[] = [
-  { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-  { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Agentes de IA', href: '/space?view=agents', icon: IconOrchestStack },
   { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
 
@@ -231,26 +228,30 @@ export function AppShell({
   const searchParams = useSearchParams();
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
   const [albumOnly, setAlbumOnly] = useState(variant === 'user');
-  const nav: NavItem[] = variant === 'admin' ? adminNav : albumOnly
-    ? [
-      { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-      { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
-    ]
-    : userNav;
+  const nav: NavItem[] = variant === 'admin' ? adminNav : userNav;
   useEffect(() => {
     if (variant !== 'user') return;
     let alive = true;
+    let refreshVersion = 0;
     const refresh = async () => {
+      const version = ++refreshVersion;
       try {
         const { data } = await supabase.auth.getSession();
-        if (!data.session) return;
+        if (!data.session) {
+          if (alive && version === refreshVersion) setAlbumOnly(true);
+          return;
+        }
         const access = await fetchWorkspaceAccess();
-        if (alive) setAlbumOnly(access.albumOnly);
+        if (alive && version === refreshVersion) setAlbumOnly(access.albumOnly);
       } catch { /* keep last known restriction on temporary failures */ }
     };
     void refresh();
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') { refreshVersion++; setAlbumOnly(true); }
+      if (event === 'SIGNED_IN' || event === 'USER_UPDATED') window.setTimeout(() => { if (alive) void refresh(); }, 0);
+    });
     window.addEventListener('clauthor:credits-updated', refresh);
-    return () => { alive = false; window.removeEventListener('clauthor:credits-updated', refresh); };
+    return () => { alive = false; authListener.subscription.unsubscribe(); window.removeEventListener('clauthor:credits-updated', refresh); };
   }, [variant, fetchWorkspaceAccess]);
   const workspaceHref = (href: string) => variant === 'user' && (pathname === '/' || pathname === '/app') && href.startsWith('/space?') ? pathname + href.slice('/space'.length) : href;
   const browsingAlbums = searchParams.get('view') === 'studio' && (searchParams.get('albums') === '1' || searchParams.get('projects') === '1');
@@ -463,6 +464,9 @@ export function AppShell({
           <div className="app-sidebar-section-label">{variant === 'admin' ? 'Administração' : 'Espaço de trabalho'}</div>
           {variant === 'user' && (
             <>
+              <Link href={workspaceHref('/space?view=home')} className={`app-sidebar-item ${isActive('/space?view=home') ? 'is-active' : ''}`} title="Chat" aria-label="Chat" onClick={closeMobile}>
+                <IconDialogue size={18} strokeWidth={1.5} /><span>Chat</span>
+              </Link>
               <button type="button" className="app-sidebar-item app-workspace-new-chat w-full text-left" title="Novo chat" aria-label="Novo chat" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('new-chat'); else router.push('/space?view=home'); }}>
                 <Plus size={18} strokeWidth={1.8} /><span>Novo chat</span>
               </button>
@@ -472,9 +476,16 @@ export function AppShell({
               <button type="button" className="app-sidebar-item w-full text-left" title="Criar" aria-label="Criar" onClick={() => { closeMobile(); openCreate(); }}>
                 <SquarePlus size={18} strokeWidth={1.5} /><span>Criar</span>
               </button>
-              {albumOnly && <button type="button" className="app-sidebar-item w-full text-left" title="Agentes de IA" aria-label="Agentes de IA" onClick={() => { closeMobile(); openAgents(); }}>
+              {albumOnly ? <button type="button" className="app-sidebar-item w-full text-left" title="Agentes de IA · Em breve" aria-label="Agentes de IA" onClick={() => { closeMobile(); openAgents(); }}>
                 <IconOrchestStack size={18} strokeWidth={1.5} /><span>Agentes de IA</span>
-              </button>}
+              </button> : <Link href={workspaceHref('/space?view=agents')} className={`app-sidebar-item ${isActive('/space?view=agents') ? 'is-active' : ''}`} title="Agentes de IA" onClick={closeMobile}>
+                <IconOrchestStack size={18} strokeWidth={1.5} /><span>Agentes de IA</span>
+              </Link>}
+              {albumOnly ? <div className="app-sidebar-item is-coming-soon" aria-disabled="true" title="Biblioteca · Em breve">
+                <BookOpen size={18} strokeWidth={1.5} /><span>Biblioteca</span><span className="app-sidebar-item-badge">Em breve</span>
+              </div> : <Link href={workspaceHref('/space?view=library')} className={`app-sidebar-item ${isActive('/space?view=library') ? 'is-active' : ''}`} title="Biblioteca" aria-label="Biblioteca" onClick={closeMobile}>
+                <BookOpen size={18} strokeWidth={1.5} /><span>Biblioteca</span>
+              </Link>}
               <button type="button" className={`app-sidebar-item w-full text-left${searchParams.get('view') === 'studio' && (searchParams.get('albums') === '1' || searchParams.get('projects') === '1') ? ' is-active' : ''}`} title="Meus álbuns" aria-label="Meus álbuns" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('albums'); else router.push('/space?view=studio&albums=1'); }}>
                 <Images size={18} strokeWidth={1.5} /><span>Meus álbuns</span>
               </button>

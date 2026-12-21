@@ -11,6 +11,7 @@ describe('isolated Mastra text pilot', () => {
   });
   it('fails closed when disabled, unauthorized, or missing credentials', async () => {
     const fetchStub = vi.fn(); vi.stubGlobal('fetch', fetchStub);
+    vi.stubEnv('CLAUTHOR_SERVICE_TOKEN', '');
     vi.stubEnv('MASTRA_PILOT_ENABLED', 'false');
     expect((await runMastraPilot('teste', demo)).ok).toBe(false);
     vi.stubEnv('MASTRA_PILOT_ENABLED', 'true'); vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', '');
@@ -18,6 +19,16 @@ describe('isolated Mastra text pilot', () => {
     vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', 'Bearer test-only');
     expect((await runMastraPilot('teste', { ...demo, email: 'client@example.test' })).ok).toBe(false);
     expect(fetchStub).not.toHaveBeenCalled();
+  });
+  it('uses the existing dedicated token only after explicit enablement and reports unauthorized upstream', async () => {
+    vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', '');
+    vi.stubEnv('CLAUTHOR_SERVICE_TOKEN', 'A'.repeat(32));
+    vi.stubEnv('MASTRA_PILOT_ENABLED', 'true');
+    const fetchStub = vi.fn(async (_url: string, _init: RequestInit) => new Response('', { status: 401 }));
+    vi.stubGlobal('fetch', fetchStub);
+    const result = await runMastraPilot('teste', demo);
+    expect(result).toEqual({ ok: false, error: expect.stringContaining('recusou a autenticação') });
+    expect((fetchStub.mock.calls[0][1].headers as Record<string, string>).Authorization).toBe('Bearer ' + 'A'.repeat(32));
   });
   it('uses a fixed HTTPS endpoint, no redirects, no user tokens or attachments', async () => {
     vi.stubEnv('MASTRA_PILOT_ENABLED', 'true'); vi.stubEnv('MASTRA_PILOT_AUTHORIZATION', 'Bearer test-only');
