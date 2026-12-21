@@ -232,3 +232,33 @@ describe('honest visual specialist roadmap', () => {
     expect(catalog).toContain('<SpecialistShowcase compact />');
   });
 });
+
+describe('static welcome layout', () => {
+  it('renders the entire welcome catalogue and quick actions before the composer', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const welcome = page.indexOf('className="ms-welcome-templates"');
+    const composer = page.indexOf('className="ms-chat-hero" data-tour="composer"');
+    const selection = page.indexOf('aria-label="Fotos selecionadas do álbum"');
+    const input = page.indexOf('className="ms-chat-hero-input"');
+    expect(welcome).toBeGreaterThan(0);
+    expect(welcome).toBeLessThan(composer);
+    expect(page.indexOf('aria-label="Soluções principais"')).toBeLessThan(composer);
+    expect(composer).toBeLessThan(selection);
+    expect(selection).toBeLessThan(input);
+  });
+  it('starts at the top without autofocus, preserves selection and scrolls naturally', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const css = readFileSync('src/styles/album-focus.css', 'utf8');
+    expect(page).toContain("const isWelcomeHome = view === 'home' && conversationMessages.length === 0");
+    expect(page).toContain('welcomeScrollRef.current.scrollTop = 0');
+    expect(page).toContain('autoFocus={!isWelcomeHome');
+    expect(page).toContain('(!isWelcomeHome || welcomeSelectionExpanded)');
+    expect(page).toContain('Criar com estas fotos');
+    const welcome = css.slice(css.indexOf('/* Welcome state is a single, static'));
+    expect(welcome).toContain('justify-content: flex-start !important');
+    expect(welcome).toContain('overflow-y: auto !important');
+    expect(welcome).toContain('> .is-welcome-home > .ms-chat-hero {\n  position: static !important;');
+    expect(welcome).toContain('order: 0 !important');
+    expect(welcome).toContain('@media (max-width: 359px)');
+  });
+});

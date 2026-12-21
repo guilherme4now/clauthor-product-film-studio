@@ -543,6 +543,15 @@ function SpaceContent() {
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
   const [studioHistoryOpen, setStudioHistoryOpen] = useState(false);
   const studioComposerCollapsed = view === 'studio' && !studioHistoryOpen;
+  const isWelcomeHome = view === 'home' && conversationMessages.length === 0;
+  const welcomeScrollRef = useRef<HTMLDivElement | null>(null);
+  const [welcomeSelectionExpanded, setWelcomeSelectionExpanded] = useState(false);
+  useEffect(() => {
+    if (!isWelcomeHome || loading) return;
+    if (welcomeScrollRef.current) welcomeScrollRef.current.scrollTop = 0;
+    setWelcomeSelectionExpanded(false);
+  }, [isWelcomeHome, loading, auth.userId]);
+
   useEffect(() => { if (view !== 'studio') setStudioHistoryOpen(false); }, [view]);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -2041,7 +2050,7 @@ function SpaceContent() {
                 </div>
               ) : undefined}
             >
-            <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
+            <div ref={welcomeScrollRef} className={cn('ms-chat-home', isWelcomeHome ? 'is-welcome-home' : 'has-conversation')}>
               {(conversationMessages.length > 0 || view !== 'home') && (
                 <div className="ms-conversation-thread" ref={attachThread} role={view === 'studio' ? 'region' : 'log'} aria-label={view === 'studio' ? 'Estúdio de Álbuns' : 'Conversa com os agentes'} aria-live={view === 'studio' ? 'off' : 'polite'}>
                   {view === 'studio' && <button type="button" className="album-chat-history-toggle" aria-expanded={studioHistoryOpen} aria-controls="album-chat-history" onClick={() => setStudioHistoryOpen(v => !v)}><MessageSquare size={15} /><span>{studioHistoryOpen ? 'Recolher chat' : 'Abrir chat e ajuda'}</span><ChevronDown size={14} className={studioHistoryOpen ? 'is-open' : ''} /></button>}
@@ -2304,367 +2313,6 @@ function SpaceContent() {
                 </div>
               )}
 
-              {view === 'home' && (conversationMessages.length > 0 || showMastraPilot) && (
-                <div className="ms-create-dock ms-chat-roadmap" role="group" aria-label="Soluções e testes">
-                  {conversationMessages.length > 0 && <>
-                    {!mastraMode && <button type="button" className="ms-create-chip" onClick={openStudioInChat}><Images size={16} /><span>Bora! Criar álbum</span></button>}
-                    <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}><span>Influencer IA · Em breve</span></button>
-                    <button type="button" className="ms-create-chip is-subtle" onClick={openAgents}><span>Agentes · Em breve</span></button>
-                  </>}
-                  {showMastraPilot && <button type="button" className={cn('ms-create-chip ms-mastra-toggle', mastraMode && 'is-selected')} disabled={routing || homeUploading} aria-pressed={mastraMode} title="Ativar ou desativar o teste do ClAuthor Principal" aria-label="Testar ClAuthor Principal" onClick={() => {
-                    setMastraModeUserId(mastraMode ? null : auth.userId);
-                    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
-                    setHomeUploadError('');
-                    composerInputRef.current?.focus();
-                  }}>{mastraMode ? 'ClAuthor Principal · Modo teste' : 'Agente (teste)'}</button>}
-                  {mastraMode && <>
-                    <button type="button" className="ms-create-chip" disabled={routing || homeUploading || homeAttachments.length > 0} onClick={() => void routeFreeText('/agente Responda somente: ClAuthor conectado.')}>Testar conexão</button>
-                    <p role="status" className="ms-mastra-mode-info">Teste de texto via Mastra. Sem anexos ou dados confidenciais.</p>
-                  </>}
-                </div>
-              )}
-
-              {/* Clean, minimalist chat input */}
-              <div className="ms-chat-hero" data-tour="composer" hidden={studioComposerCollapsed}>
-                <div
-                  className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
-                  onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
-                  onDragLeave={() => setHomeDragOver(false)}
-                  onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
-                >
-                  {homeAttachments.length > 0 && (
-                    <div className="ms-composer-attachments">
-                      {homeAttachments.map((att) => (
-                        <div key={att.path} className="ms-composer-att" title={att.name}>
-                          {att.kind === 'image' && att.preview ? <img src={att.preview} alt={att.name} />
-                            : att.kind === 'video' && att.preview ? <video src={att.preview} muted playsInline />
-                            : <span className="ms-composer-att-file"><FileText size={14} strokeWidth={1.65} /><span>{att.name}</span></span>}
-                          <button type="button" aria-label={`Remover ${att.name}`} onClick={() => removeHomeAttachment(att)}><X size={11} /></button>
-                        </div>
-                      ))}
-                      {homeUploading && <div className="ms-composer-att ms-composer-att-loading"><LoaderCircle size={14} className="ms-spinner" /></div>}
-                    </div>
-                  )}
-                  <textarea
-                    ref={composerInputRef}
-                    onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); handleHomeFileUpload(files); } }}
-                    className="ms-chat-hero-input"
-                    value={freeText}
-                    onChange={(e) => setFreeText(e.target.value)}
-                    placeholder={
-                      mastraMode
-                        ? 'Converse com o ClAuthor Principal…'
-                        : view === 'brand-launch'
-                        ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
-                        : view === 'crm-erp'
-                          ? 'Digite no chat: "lead Maria 11999998888 1500", "receita Consultoria 2000" ou "pagar para criar página"…'
-                          : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
-                            ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
-                            : view === 'studio'
-                              ? 'Peça no chat: "álbum de pets", "stories" ou envie sua foto…'
-                              : 'Peça algo ou envie uma foto…'
-                    }
-                    rows={1}
-                    disabled={routing}
-                    autoFocus={view !== 'studio' && typeof window !== 'undefined' && window.innerWidth >= 768}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
-                  />
-                  <div className="ms-chat-hero-bar">
-                    <div className="ms-chat-hero-tools is-minimal">
-                      <label
-                        className="ms-chat-icon-btn ms-chat-tool-pill"
-                        data-tour="attach-btn"
-                        onClick={mastraMode ? (event) => { event.preventDefault(); setHomeUploadError('Desative o modo Agente para enviar arquivos.'); } : albumRestricted ? (event) => { event.preventDefault(); if (view === 'studio') { document.querySelector<HTMLElement>('[data-album-tour="photo"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else openStudioInChat(); } : undefined}
-                        title="Enviar foto do produto, documento, imagem ou vídeo"
-                        aria-label="Anexar foto ou arquivo"
-                      >
-                        {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
-                        <span className="ms-chat-tool-label">Foto</span>
-                        <input type="file" disabled={albumRestricted || mastraMode} hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
-                      </label>
-                      <button
-                        type="button"
-                        className="ms-chat-icon-btn ms-chat-tool-pill"
-                        title="Escolher fotos prontas dos álbuns"
-                        aria-label="Escolher fotos do álbum"
-                        onClick={() => setAlbumPickerOpen(true)}
-                      >
-                        <Images size={15} strokeWidth={1.65} />
-                        <span className="ms-chat-tool-label">Álbuns</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="ms-chat-icon-btn"
-                        data-tour="library-btn"
-                        title={albumRestricted ? 'Biblioteca · Em breve' : 'Abrir Biblioteca de Conhecimento'}
-                        aria-label="Abrir Biblioteca"
-                        disabled={albumRestricted}
-                        onClick={() => setView('library')}
-                      >
-                        <BookOpen size={15} strokeWidth={1.65} />
-                      </button>
-                      <button
-                        type="button"
-                        className="ms-chat-icon-btn"
-                        title={activeNiche ? `Segmento: ${activeNiche} (clique para alterar)` : 'Definir segmento da empresa'}
-                        aria-label="Configurar segmento da empresa"
-                        disabled={albumRestricted}
-                        onClick={() => setSegmentModalOpen(true)}
-                      >
-                        <Compass size={15} strokeWidth={1.65} />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className="ms-chat-hero-send"
-                      onClick={() => routeFreeText(freeText)}
-                      disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}
-                      title="Enviar mensagem (Enter)"
-                      aria-label="Enviar mensagem"
-                    >
-                      {routing ? <LoaderCircle size={15} className="ms-spinner" /> : <ArrowUp size={16} strokeWidth={1.85} />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
-                {view !== 'studio' && sharedSelection.selectedScenes.length > 0 && (
-                  <div
-                    role="region"
-                    aria-label="Fotos selecionadas do álbum"
-                    style={{
-                      marginTop: 10,
-                      borderRadius: 16,
-                      border: '1px solid var(--border)',
-                      background: 'var(--surface-2)',
-                      padding: '10px 12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
-                        {sharedSelection.selectedScenes.length} {sharedSelection.selectedScenes.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} do álbum
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className="ds-btn ds-btn-ghost ds-btn-sm"
-                          onClick={() => setAlbumPickerOpen(true)}
-                        >
-                          <Plus size={12} /> Alterar fotos
-                        </button>
-                        <button
-                          type="button"
-                          className="ds-btn ds-btn-primary ds-btn-sm"
-                          onClick={() => {
-                            const targetAlbumId = sharedSelection.albumId || sharedSelection.selectedScenes[0]?.albumId;
-                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
-                            if (targetAlbumId && targetAlbum) openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
-                          }}
-                        >
-                          Criar com estas fotos <ArrowRight size={12} />
-                        </button>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
-                      {sharedSelection.selectedScenes.map((scene, idx) => (
-                        <div
-                          key={scene.id}
-                          style={{
-                            position: 'relative',
-                            width: 54,
-                            height: 68,
-                            flexShrink: 0,
-                            borderRadius: 10,
-                            overflow: 'hidden',
-                            border: '1px solid var(--border)',
-                          }}
-                        >
-                          <img
-                            src={scene.src}
-                            alt={albumSceneDisplayTitle(scene.title, idx)}
-                            onError={(event) => { event.currentTarget.dataset.imageUnavailable = 'true'; }}
-                            onLoad={(event) => { delete event.currentTarget.dataset.imageUnavailable; }}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                          <span className="album-image-unavailable is-thumbnail">Sem prévia</span>
-                          <button
-                            type="button"
-                            aria-label={`Remover ${albumSceneDisplayTitle(scene.title, idx)}`}
-                            onClick={() => removeSharedAlbumScene(scene.id)}
-                            style={{
-                              position: 'absolute',
-                              top: 2,
-                              right: 2,
-                              width: 18,
-                              height: 18,
-                              borderRadius: 999,
-                              background: 'rgba(0,0,0,0.75)',
-                              color: '#fff',
-                              border: 'none',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <X size={11} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {albumPickerOpen && createPortal(
-                  <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Selecionar fotos dos álbuns"
-                    className="ms-album-picker-backdrop"
-                    onClick={(e) => {
-                      if (e.target === e.currentTarget) setAlbumPickerOpen(false);
-                    }}
-                    style={{
-                      position: 'fixed',
-                      inset: 0,
-                      zIndex: 160,
-                      background: 'rgba(0,0,0,0.72)',
-                      backdropFilter: 'blur(6px)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: 12,
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: '100%',
-                        maxWidth: 880,
-                        maxHeight: '92dvh',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        borderRadius: 22,
-                        border: '1px solid var(--border-2)',
-                        background: 'var(--surface)',
-                        boxShadow: '0 24px 64px rgba(0,0,0,0.65)',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
-                        <div>
-                          <strong style={{ fontSize: 15, color: 'var(--text)' }}>Seletor rápido de álbuns</strong>
-                          <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
-                            {albumPickerTabId === 'all' ? 'Escolha um álbum para ver suas fotos' : `${sharedSelection.albumId === albumPickerTabId ? sharedSelection.selectedSceneIds.length : 0}/15 selecionadas · depois envie sua foto`}
-                          </div>
-                        </div>
-                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setAlbumPickerOpen(false)} aria-label="Fechar seletor">
-                          <X size={16} />
-                        </button>
-                      </div>
-                      <div className="ms-album-picker-tabs" style={{ display: 'flex', gap: 6, padding: '10px 18px', borderBottom: '1px solid var(--border)' }}>
-                        <button
-                          type="button"
-                          className={`ds-btn ds-btn-sm ${albumPickerTabId === 'all' ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
-                          onClick={() => setAlbumPickerTabId('all')}
-                        >
-                          Todos os álbuns
-                        </button>
-                        {publishedAlbums.map((alb) => (
-                          <button
-                            key={alb.id}
-                            type="button"
-                            className={`ds-btn ds-btn-sm ${albumPickerTabId === alb.id ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
-                            onClick={() => setAlbumPickerTabId(alb.id)}
-                          >
-                            {alb.scenes.every(isChristmasScene) && !isChristmasText(alb.title) ? `${alb.title} · Natal` : alb.title} ({alb.scenes.length})
-                          </button>
-                        ))}
-                      </div>
-                      <div className="ms-album-picker-grid" style={{ overflowY: 'auto', minHeight: 0, flex: 1, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(155px, 100%), 1fr))', gap: 12 }}>
-                        {albumPickerTabId === 'all' && publishedAlbums.map(album => (
-                          <button key={album.id} type="button" className="ms-album-picker-cover" onClick={() => setAlbumPickerTabId(album.id)}>
-                            <img src={album.coverSrc || album.scenes[0]?.src} alt="" loading="lazy" />
-                            <strong>{album.title}</strong>
-                            <span>{album.scenes.length} cenários · Ver fotos</span>
-                          </button>
-                        ))}
-                        {albumPickerTabId === 'all' && publishedAlbums.length === 0 && <p>Nenhum álbum publicado disponível agora.</p>}
-                        {albumPickerTabId !== 'all' && (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId })).map((scene) => {
-                          const picked = sharedSelection.selectedSceneIds.includes(scene.id);
-                          return (
-                            <button
-                              key={`${scene.albumId}-${scene.id}`}
-                              type="button"
-                              aria-pressed={picked}
-                              onClick={() => {
-                                if (sharedSelection.selectedScenes.some(s => s.albumId !== scene.albumId || s.subjectType !== scene.subjectType)) clearSharedAlbumSelection();
-                                toggleSharedAlbumScene({
-                                  id: scene.id,
-                                  albumId: scene.albumId,
-                                  title: scene.title,
-                                  src: scene.src,
-                                  storagePath: scene.storagePath,
-                                  subjectType: scene.subjectType,
-                                });
-                              }}
-                              style={{
-                                position: 'relative',
-                                width: '100%',
-                                minWidth: 0,
-                                minHeight: 0,
-                                aspectRatio: '4/5',
-                                borderRadius: 14,
-                                overflow: 'hidden',
-                                border: picked ? '2px solid #E5484D' : '1px solid var(--border)',
-                                padding: 0,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                                background: '#111',
-                              }}
-                            >
-                              <img src={scene.src} alt={scene.title} loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
-                              {picked && (
-                                <span style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 999, background: '#E5484D', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <Check size={13} />
-                                </span>
-                              )}
-                              <div style={{ position: 'absolute', insetInline: 0, bottom: 0, padding: '18px 8px 6px', background: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)', color: '#fff', fontSize: 11, fontWeight: 600 }}>
-                                {scene.title}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border)', gap: 8, flexWrap: 'wrap' }}>
-                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => clearSharedAlbumSelection()} disabled={!sharedSelection.selectedSceneIds.length}>
-                          Limpar seleção
-                        </button>
-                        <button
-                          type="button"
-                          className="ds-btn ds-btn-primary ds-btn-sm"
-                          disabled={!pickerTargetId}
-                          onClick={() => {
-                            const targetAlbumId = pickerTargetId;
-                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
-                            if (!targetAlbumId || !targetAlbum) return;
-                            setAlbumPickerOpen(false);
-                            openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
-                          }}
-                        >
-                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Continuar com ${sharedSelection.selectedSceneIds.length} ${sharedSelection.selectedSceneIds.length === 1 ? 'foto' : 'fotos'}` : 'Continuar no chat'} <ArrowRight size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>, document.body
-                )}
-
-                {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
-                {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
-              </div>
-
               {view === 'home' && conversationMessages.length === 0 && (() => {
                 const applyTemplatePrompt = (promptText: string) => {
                   setFreeText(promptText);
@@ -2680,7 +2328,7 @@ function SpaceContent() {
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
                     <div className="ms-album-start-guide">
-                      <span>{ALBUM_LAUNCH_ONLY || albumRestricted ? "Disponível agora · Estúdio de Álbuns" : "Escolha o que deseja criar"}</span>
+                      <span>Escolha o que deseja criar</span>
                       <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('clauthor:open-tour'))}>Tour guiado</button>
                     </div>
                     {/* Vitrine de lançamento: só álbuns têm ação de criação. */}
@@ -3005,6 +2653,371 @@ function SpaceContent() {
                   </div>
                 );
               })()}
+
+              {view === 'home' && (conversationMessages.length > 0 || showMastraPilot) && (
+                <div className="ms-create-dock ms-chat-roadmap" role="group" aria-label="Soluções e testes">
+                  {conversationMessages.length > 0 && <>
+                    {!mastraMode && <button type="button" className="ms-create-chip" onClick={openStudioInChat}><Images size={16} /><span>Bora! Criar álbum</span></button>}
+                    <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}><span>Influencer IA · Em breve</span></button>
+                    <button type="button" className="ms-create-chip is-subtle" onClick={openAgents}><span>Agentes · Em breve</span></button>
+                  </>}
+                  {showMastraPilot && <button type="button" className={cn('ms-create-chip ms-mastra-toggle', mastraMode && 'is-selected')} disabled={routing || homeUploading} aria-pressed={mastraMode} title="Ativar ou desativar o teste do ClAuthor Principal" aria-label="Testar ClAuthor Principal" onClick={() => {
+                    setMastraModeUserId(mastraMode ? null : auth.userId);
+                    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+                    setHomeUploadError('');
+                    composerInputRef.current?.focus();
+                  }}>{mastraMode ? 'ClAuthor Principal · Modo teste' : 'Agente (teste)'}</button>}
+                  {mastraMode && <>
+                    <button type="button" className="ms-create-chip" disabled={routing || homeUploading || homeAttachments.length > 0} onClick={() => void routeFreeText('/agente Responda somente: ClAuthor conectado.')}>Testar conexão</button>
+                    <p role="status" className="ms-mastra-mode-info">Teste de texto via Mastra. Sem anexos ou dados confidenciais.</p>
+                  </>}
+                </div>
+              )}
+
+              {/* Clean, minimalist chat input */}
+              <div className="ms-chat-hero" data-tour="composer" hidden={studioComposerCollapsed}>
+                {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
+                {view !== 'studio' && sharedSelection.selectedScenes.length > 0 && (
+                  <div
+                    role="region"
+                    aria-label="Fotos selecionadas do álbum"
+                    className="ms-shared-album-selection"
+                    style={{
+                      marginTop: 0,
+                      borderRadius: 16,
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-2)',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
+                        {sharedSelection.selectedScenes.length} {sharedSelection.selectedScenes.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} do álbum
+                      </span>
+                      <div className="ms-shared-album-actions" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {isWelcomeHome && <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" aria-expanded={welcomeSelectionExpanded} aria-controls={welcomeSelectionExpanded ? "welcome-album-thumbnails" : undefined} onClick={() => setWelcomeSelectionExpanded(value => !value)}>{welcomeSelectionExpanded ? 'Recolher fotos' : 'Ver fotos'} <ChevronDown size={12} /></button>}
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-ghost ds-btn-sm"
+                          onClick={() => setAlbumPickerOpen(true)}
+                        >
+                          <Plus size={12} /> Alterar fotos
+                        </button>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-primary ds-btn-sm"
+                          onClick={() => {
+                            const targetAlbumId = sharedSelection.albumId || sharedSelection.selectedScenes[0]?.albumId;
+                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
+                            if (targetAlbumId && targetAlbum) openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
+                          }}
+                        >
+                          Criar com estas fotos <ArrowRight size={12} />
+                        </button>
+                      </div>
+                    </div>
+                    {(!isWelcomeHome || welcomeSelectionExpanded) && <div id="welcome-album-thumbnails" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
+                      {sharedSelection.selectedScenes.map((scene, idx) => (
+                        <div
+                          key={scene.id}
+                          style={{
+                            position: 'relative',
+                            width: 54,
+                            height: 68,
+                            flexShrink: 0,
+                            borderRadius: 10,
+                            overflow: 'hidden',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          <img
+                            src={scene.src}
+                            alt={albumSceneDisplayTitle(scene.title, idx)}
+                            onError={(event) => { event.currentTarget.dataset.imageUnavailable = 'true'; }}
+                            onLoad={(event) => { delete event.currentTarget.dataset.imageUnavailable; }}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                          <span className="album-image-unavailable is-thumbnail">Sem prévia</span>
+                          <button
+                            type="button"
+                            aria-label={`Remover ${albumSceneDisplayTitle(scene.title, idx)}`}
+                            onClick={() => removeSharedAlbumScene(scene.id)}
+                            style={{
+                              position: 'absolute',
+                              top: 2,
+                              right: 2,
+                              width: 18,
+                              height: 18,
+                              borderRadius: 999,
+                              background: 'rgba(0,0,0,0.75)',
+                              color: '#fff',
+                              border: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>}
+                  </div>
+                )}
+
+                <div
+                  className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
+                  onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
+                  onDragLeave={() => setHomeDragOver(false)}
+                  onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
+                >
+                  {homeAttachments.length > 0 && (
+                    <div className="ms-composer-attachments">
+                      {homeAttachments.map((att) => (
+                        <div key={att.path} className="ms-composer-att" title={att.name}>
+                          {att.kind === 'image' && att.preview ? <img src={att.preview} alt={att.name} />
+                            : att.kind === 'video' && att.preview ? <video src={att.preview} muted playsInline />
+                            : <span className="ms-composer-att-file"><FileText size={14} strokeWidth={1.65} /><span>{att.name}</span></span>}
+                          <button type="button" aria-label={`Remover ${att.name}`} onClick={() => removeHomeAttachment(att)}><X size={11} /></button>
+                        </div>
+                      ))}
+                      {homeUploading && <div className="ms-composer-att ms-composer-att-loading"><LoaderCircle size={14} className="ms-spinner" /></div>}
+                    </div>
+                  )}
+                  <textarea
+                    ref={composerInputRef}
+                    onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); handleHomeFileUpload(files); } }}
+                    className="ms-chat-hero-input"
+                    value={freeText}
+                    onChange={(e) => setFreeText(e.target.value)}
+                    placeholder={
+                      mastraMode
+                        ? 'Converse com o ClAuthor Principal…'
+                        : view === 'brand-launch'
+                        ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
+                        : view === 'crm-erp'
+                          ? 'Digite no chat: "lead Maria 11999998888 1500", "receita Consultoria 2000" ou "pagar para criar página"…'
+                          : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
+                            ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
+                            : view === 'studio'
+                              ? 'Peça no chat: "álbum de pets", "stories" ou envie sua foto…'
+                              : 'Peça algo ou envie uma foto…'
+                    }
+                    rows={1}
+                    disabled={routing}
+                    autoFocus={!isWelcomeHome && view !== 'studio' && typeof window !== 'undefined' && window.innerWidth >= 768}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
+                  />
+                  <div className="ms-chat-hero-bar">
+                    <div className="ms-chat-hero-tools is-minimal">
+                      <label
+                        className="ms-chat-icon-btn ms-chat-tool-pill"
+                        data-tour="attach-btn"
+                        onClick={mastraMode ? (event) => { event.preventDefault(); setHomeUploadError('Desative o modo Agente para enviar arquivos.'); } : albumRestricted ? (event) => { event.preventDefault(); if (view === 'studio') { document.querySelector<HTMLElement>('[data-album-tour="photo"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else openStudioInChat(); } : undefined}
+                        title="Enviar foto do produto, documento, imagem ou vídeo"
+                        aria-label="Anexar foto ou arquivo"
+                      >
+                        {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
+                        <span className="ms-chat-tool-label">Foto</span>
+                        <input type="file" disabled={albumRestricted || mastraMode} hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
+                      </label>
+                      <button
+                        type="button"
+                        className="ms-chat-icon-btn ms-chat-tool-pill"
+                        title="Escolher fotos prontas dos álbuns"
+                        aria-label="Escolher fotos do álbum"
+                        onClick={() => setAlbumPickerOpen(true)}
+                      >
+                        <Images size={15} strokeWidth={1.65} />
+                        <span className="ms-chat-tool-label">Álbuns</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ms-chat-icon-btn"
+                        data-tour="library-btn"
+                        title={albumRestricted ? 'Biblioteca · Em breve' : 'Abrir Biblioteca de Conhecimento'}
+                        aria-label="Abrir Biblioteca"
+                        disabled={albumRestricted}
+                        onClick={() => setView('library')}
+                      >
+                        <BookOpen size={15} strokeWidth={1.65} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ms-chat-icon-btn"
+                        title={activeNiche ? `Segmento: ${activeNiche} (clique para alterar)` : 'Definir segmento da empresa'}
+                        aria-label="Configurar segmento da empresa"
+                        disabled={albumRestricted}
+                        onClick={() => setSegmentModalOpen(true)}
+                      >
+                        <Compass size={15} strokeWidth={1.65} />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="ms-chat-hero-send"
+                      onClick={() => routeFreeText(freeText)}
+                      disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}
+                      title="Enviar mensagem (Enter)"
+                      aria-label="Enviar mensagem"
+                    >
+                      {routing ? <LoaderCircle size={15} className="ms-spinner" /> : <ArrowUp size={16} strokeWidth={1.85} />}
+                    </button>
+                  </div>
+                </div>
+
+                {albumPickerOpen && createPortal(
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Selecionar fotos dos álbuns"
+                    className="ms-album-picker-backdrop"
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) setAlbumPickerOpen(false);
+                    }}
+                    style={{
+                      position: 'fixed',
+                      inset: 0,
+                      zIndex: 160,
+                      background: 'rgba(0,0,0,0.72)',
+                      backdropFilter: 'blur(6px)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 12,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '100%',
+                        maxWidth: 880,
+                        maxHeight: '92dvh',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        borderRadius: 22,
+                        border: '1px solid var(--border-2)',
+                        background: 'var(--surface)',
+                        boxShadow: '0 24px 64px rgba(0,0,0,0.65)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
+                        <div>
+                          <strong style={{ fontSize: 15, color: 'var(--text)' }}>Seletor rápido de álbuns</strong>
+                          <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
+                            {albumPickerTabId === 'all' ? 'Escolha um álbum para ver suas fotos' : `${sharedSelection.albumId === albumPickerTabId ? sharedSelection.selectedSceneIds.length : 0}/15 selecionadas · depois envie sua foto`}
+                          </div>
+                        </div>
+                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setAlbumPickerOpen(false)} aria-label="Fechar seletor">
+                          <X size={16} />
+                        </button>
+                      </div>
+                      <div className="ms-album-picker-tabs" style={{ display: 'flex', gap: 6, padding: '10px 18px', borderBottom: '1px solid var(--border)' }}>
+                        <button
+                          type="button"
+                          className={`ds-btn ds-btn-sm ${albumPickerTabId === 'all' ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
+                          onClick={() => setAlbumPickerTabId('all')}
+                        >
+                          Todos os álbuns
+                        </button>
+                        {publishedAlbums.map((alb) => (
+                          <button
+                            key={alb.id}
+                            type="button"
+                            className={`ds-btn ds-btn-sm ${albumPickerTabId === alb.id ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
+                            onClick={() => setAlbumPickerTabId(alb.id)}
+                          >
+                            {alb.scenes.every(isChristmasScene) && !isChristmasText(alb.title) ? `${alb.title} · Natal` : alb.title} ({alb.scenes.length})
+                          </button>
+                        ))}
+                      </div>
+                      <div className="ms-album-picker-grid" style={{ overflowY: 'auto', minHeight: 0, flex: 1, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(155px, 100%), 1fr))', gap: 12 }}>
+                        {albumPickerTabId === 'all' && publishedAlbums.map(album => (
+                          <button key={album.id} type="button" className="ms-album-picker-cover" onClick={() => setAlbumPickerTabId(album.id)}>
+                            <img src={album.coverSrc || album.scenes[0]?.src} alt="" loading="lazy" />
+                            <strong>{album.title}</strong>
+                            <span>{album.scenes.length} cenários · Ver fotos</span>
+                          </button>
+                        ))}
+                        {albumPickerTabId === 'all' && publishedAlbums.length === 0 && <p>Nenhum álbum publicado disponível agora.</p>}
+                        {albumPickerTabId !== 'all' && (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId })).map((scene) => {
+                          const picked = sharedSelection.selectedSceneIds.includes(scene.id);
+                          return (
+                            <button
+                              key={`${scene.albumId}-${scene.id}`}
+                              type="button"
+                              aria-pressed={picked}
+                              onClick={() => {
+                                if (sharedSelection.selectedScenes.some(s => s.albumId !== scene.albumId || s.subjectType !== scene.subjectType)) clearSharedAlbumSelection();
+                                toggleSharedAlbumScene({
+                                  id: scene.id,
+                                  albumId: scene.albumId,
+                                  title: scene.title,
+                                  src: scene.src,
+                                  storagePath: scene.storagePath,
+                                  subjectType: scene.subjectType,
+                                });
+                              }}
+                              style={{
+                                position: 'relative',
+                                width: '100%',
+                                minWidth: 0,
+                                minHeight: 0,
+                                aspectRatio: '4/5',
+                                borderRadius: 14,
+                                overflow: 'hidden',
+                                border: picked ? '2px solid #E5484D' : '1px solid var(--border)',
+                                padding: 0,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                                background: '#111',
+                              }}
+                            >
+                              <img src={scene.src} alt={scene.title} loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
+                              {picked && (
+                                <span style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 999, background: '#E5484D', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                  <Check size={13} />
+                                </span>
+                              )}
+                              <div style={{ position: 'absolute', insetInline: 0, bottom: 0, padding: '18px 8px 6px', background: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)', color: '#fff', fontSize: 11, fontWeight: 600 }}>
+                                {scene.title}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border)', gap: 8, flexWrap: 'wrap' }}>
+                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => clearSharedAlbumSelection()} disabled={!sharedSelection.selectedSceneIds.length}>
+                          Limpar seleção
+                        </button>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-primary ds-btn-sm"
+                          disabled={!pickerTargetId}
+                          onClick={() => {
+                            const targetAlbumId = pickerTargetId;
+                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
+                            if (!targetAlbumId || !targetAlbum) return;
+                            setAlbumPickerOpen(false);
+                            openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
+                          }}
+                        >
+                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Continuar com ${sharedSelection.selectedSceneIds.length} ${sharedSelection.selectedSceneIds.length === 1 ? 'foto' : 'fotos'}` : 'Continuar no chat'} <ArrowRight size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>, document.body
+                )}
+
+                {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
+                {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
+              </div>
+
+
 
             </div>
             </AgentWorkspaceLayout>
