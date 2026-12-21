@@ -112,6 +112,7 @@ import {
 import { resolveLookupFollowUp } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
+import { askMastraPilot } from '@/lib/chat/mastra-pilot.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
 import { suggestChatActions, type ChatActionTarget } from '@/lib/chat/chat-action-suggestions';
 import { evaluateUserCreditStatus } from '@/lib/alerts/credit-alerts';
@@ -500,6 +501,8 @@ function SpaceContent() {
   const [adPreselect, setAdPreselect] = useState<{ productId: string | null; brandId: string | null }>({ productId: null, brandId: null });
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
   const askGeneralAssistant = useServerFn(runGeneralChatAssistant);
+  const askDemoAgent = useServerFn(askMastraPilot);
+  const showMastraPilot = workspaceAccess?.email?.trim().toLowerCase() === 'demo@clauthor.com' && !albumRestricted;
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
     searchParams.get('team') === CHAT_TEAM_AD_ID || searchParams.get('view') === 'ad-video'
       ? CHAT_TEAM_AD_ID
@@ -1127,6 +1130,24 @@ function SpaceContent() {
       `Analise os arquivos anexados (${homeAttachments.map((a) => a.name).join(', ')}) e me diga como posso usar ou melhorar este material.`;
     addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
+
+    if (showMastraPilot && /^\/agente(?:\s|$)/i.test(rawTrimmed)) {
+      const prompt = rawTrimmed.replace(/^\/agente\s*/i, '').trim();
+      if (homeAttachments.length || !prompt || prompt.length > 2000) {
+        addConversationMessage('assistant', 'Teste do agente: envie apenas texto (até 2.000 caracteres), sem anexos ou informações confidenciais.');
+        return;
+      }
+      setView('home');
+      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+      setRouting(true);
+      try {
+        const result = await askDemoAgent({ data: { message: prompt } });
+        addConversationMessage('assistant', result.ok ? `ClAuthor Principal · Teste\n\n${result.reply}` : result.error);
+      } catch {
+        addConversationMessage('assistant', 'Não foi possível concluir o teste do agente.');
+      } finally { setRouting(false); }
+      return;
+    }
 
     if (albumRestricted) {
       const albumIntent = classifyPublicAlbumRequest(submittedText);
@@ -2273,6 +2294,11 @@ function SpaceContent() {
                   />
                   <div className="ms-chat-hero-bar">
                     <div className="ms-chat-hero-tools is-minimal">
+                      {showMastraPilot && view === 'home' && (
+                        <button type="button" className="ms-chat-icon-btn ms-chat-tool-pill" disabled={routing} title="Teste de texto com o agente Mastra; não envie dados confidenciais" aria-label="Testar ClAuthor Principal" onClick={() => { setFreeText(current => /^\/agente(?:\s|$)/i.test(current) ? current : `/agente ${current}`); composerInputRef.current?.focus(); }}>
+                          <span>Agente (teste)</span>
+                        </button>
+                      )}
                       <label
                         className="ms-chat-icon-btn ms-chat-tool-pill"
                         data-tour="attach-btn"

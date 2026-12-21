@@ -39,6 +39,8 @@ jobs:
         run: bun run test src/test/estudio-launch-stress.test.ts src/test/payment-integrity.test.ts src/test/billing-confirmation.test.ts
       - name: Page routing, catalog recovery and Branding audit (mocked)
         run: bun run test src/test/app-routing.test.tsx src/test/album-loading-performance.test.ts src/test/public-album-route.test.ts src/test/branding-usability-audit.test.tsx src/test/brand-launch-e2e.test.ts src/test/solutions-flow.test.ts src/test/album-only-access.test.ts
+      - name: Mastra demo pilot security regressions (mocked)
+        run: bun run test src/test/mastra-pilot.test.ts
       - name: Full application build and artifact verification
         run: bun run build
       - name: Lovable production worker bundle build
