@@ -2772,7 +2772,7 @@ function SpaceContent() {
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">EM BREVE</span>
                           <strong>Agentes de IA</strong>
-                          <span>Assistentes especializados e automações</span>
+                          <span>Especialistas previstos para tarefas e automações</span>
                         </div>
                         <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </article>

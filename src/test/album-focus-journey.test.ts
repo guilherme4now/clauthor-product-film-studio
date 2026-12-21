@@ -213,3 +213,22 @@ describe('unboxed sidebar and explicit album navigation', () => {
     expect(route.indexOf('await askDemoAgent')).toBeLessThan(route.indexOf('if (albumRestricted)'));
   });
 });
+
+describe('honest visual specialist roadmap', () => {
+  it('has five future specialist cards with local images and no execution controls', async () => {
+    const { UPCOMING_SPECIALISTS } = await import('@/components/space/specialist-showcase');
+    expect(UPCOMING_SPECIALISTS.map(item => item.title)).toEqual(['Marketing', 'Branding', 'Influencer IA', 'Sites', 'Comercial']);
+    for (const item of UPCOMING_SPECIALISTS) expect(readFileSync('public' + item.image).length).toBeGreaterThan(0);
+    const cards = readFileSync('src/components/space/specialist-showcase.tsx', 'utf8');
+    expect(cards).toContain('Em breve');
+    expect(cards).not.toMatch(/onClick=|<button\b|<Link\b|href=/);
+    const route = readFileSync('src/routes/agentes.tsx', 'utf8');
+    expect(route).toContain('orquestração dos agentes está em teste interno');
+    expect(route).toContain('Ainda não executam tarefas para clientes');
+    expect(route).toContain('/space?view=home&create=1');
+    expect(route).not.toContain('listExecutions');
+    expect(route).toContain('/space?view=history');
+    const catalog = readFileSync('src/components/space/solutions-catalog.tsx', 'utf8');
+    expect(catalog).toContain('<SpecialistShowcase compact />');
+  });
+});

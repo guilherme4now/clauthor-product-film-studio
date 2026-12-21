@@ -1,3 +1,4 @@
+import { SpecialistShowcase } from './specialist-showcase';
 import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -83,17 +84,22 @@ export function SolutionsCatalog() {
           </div>
           <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-5 pt-4 sm:px-7">
             <button type="button" className="group flex min-h-20 w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-left transition-colors hover:border-[#e5484d] focus-visible:outline-2 focus-visible:outline-[#e5484d] sm:p-4" onClick={() => { actionStarted.current = true; setOpen(false); requestWorkspaceAction('create-album'); }}>
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--surface)] text-[#e5484d]"><Images size={20} strokeWidth={1.7} /></span>
+              {mode === 'agents' ? <img src="/images/pets/pet-bengalas-neve-cachorro.jpg" alt="" loading="lazy" decoding="async" className="h-16 w-16 shrink-0 rounded-lg object-cover" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--surface)] text-[#e5484d]"><Images size={20} strokeWidth={1.7} /></span>}
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold sm:text-base">{mode === 'agents' ? 'Time de Álbuns' : 'Estúdio de Álbuns'}</span>
-                <span className="mt-1 block text-xs leading-relaxed text-[var(--text-2)]">Pets, retratos, produtos e coleções.</span>
+                <span className="block text-sm font-semibold sm:text-base">Estúdio de Álbuns</span>
+                <span className="mt-1 block text-xs leading-relaxed text-[var(--text-2)]">Disponível · Pets, retratos, produtos e coleções.</span>
                 <span className="mt-1.5 block text-xs font-medium text-[var(--text)]">Bora! Criar álbum</span>
               </span>
               <ArrowRight size={18} className="shrink-0 text-[#e5484d] transition-transform group-hover:translate-x-0.5" />
             </button>
+            {mode === 'agents' ? <>
+              <h2 className="mb-1 mt-6 text-base font-semibold">Especialistas em breve</h2>
+              <p className="mb-3 text-xs leading-relaxed text-[var(--text-2)]">Soluções previstas, ainda não disponíveis para execução. Orquestração de agentes em teste interno.</p>
+              <SpecialistShowcase compact />
+            </> : <>
             <h2 className="mb-1 mt-6 text-xs font-medium text-[var(--text-2)]">Em breve</h2>
             <div className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
-              {(mode === 'agents' ? SOLUTIONS_ROADMAP.filter(item => ['agents','creative','video','whatsapp','crm'].includes(item.id)) : SOLUTIONS_ROADMAP.filter(item => item.id !== 'albums')).map(item => {
+              {SOLUTIONS_ROADMAP.filter(item => item.id !== 'albums').map(item => {
                 const Icon = item.icon;
                 return (
                   <article key={item.id} aria-disabled="true" className="flex min-h-14 items-center gap-3 border-b border-[var(--border)] py-2.5">
@@ -106,6 +112,7 @@ export function SolutionsCatalog() {
                 );
               })}
             </div>
+            </>}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -66,8 +66,13 @@ describe('Launch fixes: dark theme, direct chat root, chat buttons, and mobile l
     expect(spacePage).toContain('disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}');
     const showcase = spacePage.split('aria-label="Soluções principais"')[1].split('{/* Subtle minimal toggle')[0];
     expect(showcase.match(/<button\b/g)).toHaveLength(1);
-    expect(showcase.match(/<article\b/g)).toHaveLength(3);
-    expect(showcase.match(/>EM BREVE</g)).toHaveLength(3);
+    const upcoming = showcase.match(/<article\b[\s\S]*?<\/article>/g) ?? [];
+    expect(upcoming).toHaveLength(4);
+    for (const card of upcoming) {
+      expect(card).toContain('ms-visual-studio-upcoming');
+      expect(card).toContain('>EM BREVE<');
+      expect(card).not.toMatch(/onClick=|<button\b|<Link\b|href=/);
+    }
     expect(showcase).toContain('onClick={openStudioInChat}');
     expect(showcase).toContain('Logo SVG e site com um clique');
     expect(showcase).not.toContain('TESTE INTERNO');
