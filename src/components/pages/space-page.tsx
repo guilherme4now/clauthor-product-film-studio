@@ -69,6 +69,8 @@ import { ChatTeamSelector } from '@/components/space/chat-team-selector';
 import { ClauthorLivingOrb } from '@/components/space/animated-agent-icon';
 import { ChatMessageBody } from '@/components/space/chat-message-renderer';
 import { TeamsDirectoryView } from '@/components/space/teams-directory-view';
+import { moduleVisible, teamModuleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
+import { useModuleVisibility } from '@/lib/space/use-module-visibility';
 import {
   HistoryRunsView,
   mergeHistoryRuns,
@@ -277,7 +279,7 @@ function composeMessage(need: NeedConfig, values: Record<string, string>, routed
   return parts.join('\n\n');
 }
 
-function SpaceContent() {
+function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const auth = useAuthGuard('optional');
@@ -289,7 +291,9 @@ function SpaceContent() {
   const [teamSettings, setTeamSettings] = useState<TeamSetting[]>([]);
   const [teamSubs, setTeamSubs] = useState<TeamSubscription[]>([]);
   const [customTeams, setCustomTeams] = useState<TeamTemplate[]>([]);
-  const [view, setViewState] = useState<View>(() => readView(searchParams.get('view')));
+  const [requestedViewState, setViewState] = useState<View>(() => readView(searchParams.get('view')));
+  const view: View = moduleVisible(visibility, requestedViewState) ? requestedViewState : 'home';
+  const isVisible = (target: string) => moduleVisible(visibility, target);
   const readArea = (raw: string | null): 'all' | 'videos' | 'criacao' | 'financas' => {
     if (raw === 'videos' || raw === 'criacao' || raw === 'financas') return raw;
     return 'all';
@@ -315,6 +319,7 @@ function SpaceContent() {
   }, []);
 
   const setView = (v: View) => {
+    if (!isVisible(v)) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history' || v === 'propostas')) {
       setQuickAuthOpen(true);
       return;
@@ -324,6 +329,11 @@ function SpaceContent() {
   };
   useEffect(() => {
     const requestedView = readView(searchParams.get('view'));
+    if (!moduleVisible(visibility, requestedView)) {
+      setViewState('home');
+      router.replace('/space?view=home');
+      return;
+    }
     if (auth.state === 'unauthenticated' && (requestedView === 'account' || requestedView === 'activity' || requestedView === 'history' || requestedView === 'propostas')) {
       setQuickAuthOpen(true);
       setViewState('home');
@@ -331,7 +341,7 @@ function SpaceContent() {
     }
     setViewState(requestedView);
     setTemplateArea(readArea(searchParams.get('area')));
-  }, [searchParams, auth.state]);
+  }, [searchParams, auth.state, visibility, router]);
   const [selectedNeed, setSelectedNeed] = useState<NeedConfig | null>(null);
   const [briefingValues, setBriefingValues] = useState<Record<string, string>>({});
   const [routedText, setRoutedText] = useState('');
@@ -660,9 +670,10 @@ function SpaceContent() {
 
   const activeTeamId = selectedNeed?.squadId || routedTeamId;
   const allTeams = useMemo(() => [...productSquads, ...customTeams], [customTeams]);
+  const displayTeams = useMemo(() => allTeams.filter((team) => teamModuleVisible(visibility, team)), [allTeams, visibility]);
   const chatTeamsCatalog = useMemo(
-    () => buildChatTeamCatalog(allTeams, Boolean(workspaceAccess?.canTestDevelopmentFeatures), publishedAlbums),
-    [allTeams, workspaceAccess?.canTestDevelopmentFeatures, publishedAlbums],
+    () => buildChatTeamCatalog(displayTeams, Boolean(workspaceAccess?.canTestDevelopmentFeatures), publishedAlbums).filter((team) => teamModuleVisible(visibility, team)),
+    [displayTeams, workspaceAccess?.canTestDevelopmentFeatures, publishedAlbums, visibility],
   );
   const activeTeam = useMemo(() => allTeams.find((s) => s.id === activeTeamId) ?? null, [allTeams, activeTeamId]);
 
@@ -997,6 +1008,7 @@ function SpaceContent() {
   }, [sending, liveExecutionId, executionSince]);
 
   const selectNeed = (need: NeedConfig) => {
+    if (!teamModuleVisible(visibility, { id: need.squadId })) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setDisambiguation(null); setError('');
     if (need.id === 'custom') {
       setSelectedNeed(need); setBriefingValues({}); setRoutedText(''); setRoutedTeamId('');
@@ -1013,6 +1025,7 @@ function SpaceContent() {
   };
 
   const handleSelectChatTeam = (team: ChatTeamItem) => {
+    if (!teamModuleVisible(visibility, team)) return;
     setActiveChatTeamId(team.id);
     if (!teamTipDismissed) {
       setTeamTipDismissed(true);
@@ -1074,6 +1087,7 @@ function SpaceContent() {
     setFreeText('');
 
     const intent = resolveLookupFollowUp(submittedText, pendingLookup);
+    const unavailable = () => addConversationMessage('assistant', 'Esta funcionalidade não está disponível no momento. Posso ajudar com outra opção.');
     if (intent.kind === 'domain' || intent.kind === 'inpi') {
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
       setView('home');
@@ -1094,12 +1108,14 @@ function SpaceContent() {
     }
     setPendingLookup(null);
     if (intent.kind === 'logo') {
+      if (!isVisible('brand-launch')) { unavailable(); return; }
       setActiveChatTeamId('');
       if (view !== 'brand-launch') setView('brand-launch');
       setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, mode: 'logo' }));
       return;
     }
     if (intent.kind === 'album') {
+      if (!isVisible('studio')) { unavailable(); return; }
       const collection = intent.christmas ? 'christmas' : 'general';
       const eligible = scopeStudioAlbums(publishedAlbums, collection);
       const requestedAlbum = eligible.find(a => a.title.trim().length >= 4 && submittedText.toLocaleLowerCase('pt-BR').includes(a.title.toLocaleLowerCase('pt-BR')));
@@ -1142,6 +1158,7 @@ function SpaceContent() {
 
     // Conversational commands inside active Criar Marca (Brand Launch) — unless user explicitly asks for another module
     if (!explicitWeb && ((view === 'brand-launch' && !wantsOtherStudio) || wantsBrandOrNames)) {
+      if (!isVisible('brand-launch')) { unavailable(); return; }
       if (view !== 'brand-launch') {
         setActiveChatTeamId('');
         setView('brand-launch');
@@ -1158,6 +1175,7 @@ function SpaceContent() {
 
     // Conversational commands inside active Time Publicitário (only when in ad-video or home with Ad Team selected)
     if (!explicitWeb && !wantsOtherStudio && (view === 'ad-video' || (view === 'home' && activeChatTeamId === CHAT_TEAM_AD_ID))) {
+      if (!isVisible('ad-video')) { unavailable(); return; }
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       if (view !== 'ad-video') setView('ad-video');
@@ -1173,6 +1191,7 @@ function SpaceContent() {
 
     // Instant in-chat open for CRM / Funil / ERP / Financeiro
     if (!explicitWeb && /\b(abrir|ver|acessar|usar|ir\s+para)?\s*(meu\s+)?(crm|funil\s+de\s+vendas|erp|financeiro)\b/i.test(submittedText)) {
+      if (!isVisible('crm-erp')) { unavailable(); return; }
       setView('crm-erp');
       setCrmErpPrompt((current) => ({ id: current.id + 1, text: submittedText }));
       return;
@@ -1180,6 +1199,7 @@ function SpaceContent() {
 
     // 1. Instant in-chat open for Pet Album (gato ou cachorro)
     if (!explicitWeb && detectPetAlbumIntent(submittedText)) {
+      if (!isVisible('studio')) { unavailable(); return; }
       const target = isChristmasText(submittedText) ? publishedAlbums.find(a => a.id === PET_ALBUM_ID) : generalStudioAlbums.find(a => a.subjectType === 'pet');
       if (!target) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); addConversationMessage('assistant', 'Escolha um álbum publicado. Os ensaios natalinos estão na coleção especial.'); return; }
       setActiveChatTeamId(CHAT_TEAM_PET_ALBUM_ID);
@@ -1200,6 +1220,7 @@ function SpaceContent() {
 
     // 2. Instant in-chat open for Influencer IA (foto ou vídeo de influencer)
     if (!explicitWeb && detectInfluencerIntent(submittedText)) {
+      if (!isVisible('influencer')) { unavailable(); return; }
       setActiveChatTeamId('squad-influencer-ia');
       addConversationMessage(
         'assistant',
@@ -1216,6 +1237,7 @@ function SpaceContent() {
 
     // 3. Automatic intent detection for Time Publicitário inside Chat
     if (!explicitWeb && detectAdvertisingIntent(submittedText)) {
+      if (!isVisible('ad-video')) { unavailable(); return; }
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       addConversationMessage(
@@ -1233,6 +1255,7 @@ function SpaceContent() {
 
     // 4. Instant in-chat open for Reels 9:16
     if (!explicitWeb && detectReelsStudioIntent(submittedText)) {
+      if (!isVisible('reels')) { unavailable(); return; }
       setActiveChatTeamId('squad-reels-ia');
       setReelsRequest((current) => ({ id: current.id + 1, text: submittedText }));
       addConversationMessage(
@@ -1259,6 +1282,7 @@ function SpaceContent() {
       );
     });
     if (!explicitWeb && (matchedCustomAlbum || detectStudioAlbumIntent(submittedText))) {
+      if (!isVisible('studio')) { unavailable(); return; }
       const targetAlbum = matchedCustomAlbum ?? (isChristmasText(submittedText) ? publishedAlbums.find((a) => a.id === NATAL_ALBUM_ID) : generalStudioAlbums.find(a => a.subjectType === 'produto'));
       if (!targetAlbum) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); addConversationMessage('assistant', 'Escolha a coleção desejada; o Natal fica separado dos álbuns gerais.'); return; }
       setActiveStudioAlbumId(targetAlbum.id);
@@ -1423,6 +1447,7 @@ function SpaceContent() {
 
   /** Opens trial or Mercado Pago plan upgrade modal for locked teams (prompts quick auth for guests). */
   const handleInstantTeamUpgrade = async (team: TeamTemplate) => {
+    if (!teamModuleVisible(visibility, team)) return;
     if (auth.state !== 'authenticated') {
       setQuickAuthOpen(true);
       return;
@@ -1436,6 +1461,7 @@ function SpaceContent() {
   };
 
   const openTeam = (team: TeamTemplate) => {
+    if (!teamModuleVisible(visibility, team)) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     if (team.comingSoon && !hasFullAccess) return;
     addConversationMessage('user', `Quero usar ${team.name}.`);
     const need = needs.find((n) => n.squadId === team.id);
@@ -1566,6 +1592,7 @@ function SpaceContent() {
   if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
 
   const openStudioAlbumInChat = (albumId: string, label: string) => {
+    if (!isVisible('studio')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setActiveStudioAlbumId(albumId);
     setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
     setAdTeamActivatedNotice(false);
@@ -1581,8 +1608,9 @@ function SpaceContent() {
     );
     setView('studio');
   };
-  const openStudioInChat = () => { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); };
+  const openStudioInChat = () => { if (!isVisible('studio')) return; setAlbumPickerTabId('all'); setAlbumPickerOpen(true); };
   const openCreativesInChat = () => {
+    if (!isVisible('creatives')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setAdTeamActivatedNotice(false);
     addConversationMessage('user', 'Quero criar um carrossel visual com fotografia IA.');
     addConversationMessage(
@@ -1592,6 +1620,7 @@ function SpaceContent() {
     setView('creatives');
   };
   const openAdTeamInChat = () => {
+    if (!isVisible('ad-video')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setActiveChatTeamId(CHAT_TEAM_AD_ID);
     setAdTeamActivatedNotice(true);
     addConversationMessage('user', 'Quero criar um vídeo publicitário.');
@@ -1606,6 +1635,7 @@ function SpaceContent() {
     setView('ad-video');
   };
   const openInfluencerInChat = () => {
+    if (!isVisible('influencer')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setActiveChatTeamId('squad-influencer-ia');
     setAdTeamActivatedNotice(false);
     addConversationMessage('user', 'Quero criar foto ou vídeo com Influencer IA.');
@@ -1621,6 +1651,7 @@ function SpaceContent() {
     setView('influencer');
   };
   const openReelsInChat = () => {
+    if (!isVisible('reels')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setActiveChatTeamId('squad-reels-ia');
     setAdTeamActivatedNotice(false);
     addConversationMessage('user', 'Quero criar Reels 9:16.');
@@ -1835,9 +1866,10 @@ function SpaceContent() {
                         : '';
                     const guidedActions =
                       message.role === 'assistant'
-                        ? suggestChatActions(prevUserText, message.text, view)
+                        ? suggestChatActions(prevUserText, message.text, view).filter((action) => isVisible(action.target))
                         : [];
                     const runGuidedAction = (target: ChatActionTarget) => {
+                       if (!isVisible(target)) return;
                       if (target === 'studio-natal') { openStudioAlbumInChat(NATAL_ALBUM_ID, 'Álbum de Natal & Produtos'); return; }
                       if (target === 'studio-pets') { const pet = generalStudioAlbums.find(a => a.subjectType === 'pet'); if (pet) openStudioAlbumInChat(pet.id, pet.title); else openStudioInChat(); return; }
                       if (target === 'influencer') { openInfluencerInChat(); return; }
@@ -1918,7 +1950,7 @@ function SpaceContent() {
                         <p>Escolha um time abaixo ou use o seletor rápido no topo do Chat.</p>
                       </div>
                       <div className="ms-explore-grid">
-                        {allTeams.map((team) => {
+                        {displayTeams.map((team) => {
                           const need = needs.find((n) => n.squadId === team.id);
                           const isSubscribed = hasFullAccess || subscribedTeamIds.has(team.id);
                           const soon = Boolean(team.comingSoon) && !hasFullAccess;
@@ -1991,7 +2023,7 @@ function SpaceContent() {
                           embedded
                           initialAlbumId={activeStudioAlbumId ?? generalStudioAlbums[0]?.id}
                           onBackHome={() => setView('home')}
-                          onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
+                          onOpenReels={isVisible('reels') ? (reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')) : undefined}
                           onOpenAlbumOffer={(context) => { setAlbumCheckoutContext(context); setPostAlbumOfferOpen(true); }}
                           onOpenVideoCredits={() => {
                             setAccountInitialTab('tokens');
@@ -2000,7 +2032,7 @@ function SpaceContent() {
                           onActivityChange={setStudioActivity}
                           externalCommand={studioCommand}
                           onCommandReply={(reply) => addConversationMessage('assistant', reply)}
-                        /> : <div className="ds-empty"><Images size={24} /><p>Escolha um álbum publicado para começar.</p><button type="button" className="ds-btn ds-btn-primary" onClick={openStudioInChat}>Escolher álbum</button></div>}
+                        /> : <div className="ds-empty"><Images size={24} /><p>Escolha um álbum publicado para começar.</p>{isVisible('studio') && (<button type="button" className="ds-btn ds-btn-primary" onClick={openStudioInChat}>Escolher álbum</button>)}</div>}
                       </Suspense>
                     </section>
                   )}
@@ -2132,7 +2164,7 @@ function SpaceContent() {
                         <span className="ms-chat-tool-label">Foto</span>
                         <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
                       </label>
-                      <button
+                      {isVisible('studio') && (<button
                         type="button"
                         className="ms-chat-icon-btn ms-chat-tool-pill"
                         title="Escolher fotos prontas dos álbuns"
@@ -2141,7 +2173,7 @@ function SpaceContent() {
                       >
                         <Images size={15} strokeWidth={1.65} />
                         <span className="ms-chat-tool-label">Álbuns</span>
-                      </button>
+                      </button>)}
                       <button
                         type="button"
                         className="ms-chat-icon-btn"
@@ -2263,7 +2295,7 @@ function SpaceContent() {
                   </div>
                 )}
 
-                {albumPickerOpen && (
+                {isVisible('studio') && albumPickerOpen && (
                   <div
                     role="dialog"
                     aria-modal="true"
@@ -2406,7 +2438,7 @@ function SpaceContent() {
                   setFreeText(promptText);
                   window.setTimeout(() => composerInputRef.current?.focus(), 20);
                 };
-                const extraAdminAlbums = generalStudioAlbums.filter(a => a.scenes.length > 0);
+                const extraAdminAlbums = isVisible('studio') ? generalStudioAlbums.filter(a => a.scenes.length > 0) : [];
                 const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
                   { id: 'all', label: 'Essenciais' },
                   { id: 'videos', label: 'Vídeos' },
@@ -2417,7 +2449,7 @@ function SpaceContent() {
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
                     {/* Minimalist 2×2 Manus-style grid: Brand · Álbuns · Influencer · Propostas */}
                     <div className="ms-visual-studio-grid" role="group" aria-label="Soluções principais">
-                      <button
+                      {isVisible('brand-launch') && (<button
                         type="button"
                         className="ms-visual-studio-card"
                         onClick={() => setView('brand-launch')}
@@ -2437,9 +2469,9 @@ function SpaceContent() {
                           <span>Nomes, INPI, logo SVG e site</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                      </button>)}
 
-                      <button
+                      {isVisible('studio') && (<button
                         type="button"
                         className="ms-visual-studio-card"
                         onClick={openStudioInChat}
@@ -2467,9 +2499,9 @@ function SpaceContent() {
                           <span>1 foto → ensaio completo</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                      </button>)}
 
-                      <button
+                      {isVisible('influencer') && (<button
                         type="button"
                         className="ms-visual-studio-card"
                         onClick={openInfluencerInChat}
@@ -2489,9 +2521,9 @@ function SpaceContent() {
                           <span>Apresentador virtual da marca</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                      </button>)}
 
-                      <button
+                      {isVisible('propostas') && (<button
                         type="button"
                         className="ms-visual-studio-card"
                         onClick={() => setView('propostas')}
@@ -2511,7 +2543,7 @@ function SpaceContent() {
                           <span>Assinatura digital e Pix</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                      </button>)}
                     </div>
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
@@ -2548,13 +2580,13 @@ function SpaceContent() {
                     <div className="ms-mission-grid" aria-label="Sugestões rápidas">
                       {templateArea === 'all' && (
                         <>
-                          <button type="button" className="ms-mission-card" onClick={openAdTeamInChat}>
+                          {isVisible('ad-video') && (<button type="button" className="ms-mission-card" onClick={openAdTeamInChat}>
                             <span className="ms-mission-icon"><Film size={15} strokeWidth={1.65} /></span>
                             <div>
                               <strong>Time Publicitário</strong>
                               <span>Anúncios, roteiros, storyboard e vídeos comerciais</span>
                             </div>
-                          </button>
+                          </button>)}
                           <button type="button" className="ms-mission-card" onClick={() => setView('library')}>
                             <span className="ms-mission-icon"><BookOpen size={15} strokeWidth={1.65} /></span>
                             <div>
@@ -2562,7 +2594,7 @@ function SpaceContent() {
                               <span>Produtos, marcas e documentos do ClauThor</span>
                             </div>
                           </button>
-                          {reelsTeam && (
+                          {isVisible('reels') && reelsTeam && (
                             <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
                               <span className="ms-mission-icon"><Clapperboard size={15} strokeWidth={1.65} /></span>
                               <div>
@@ -2571,19 +2603,19 @@ function SpaceContent() {
                               </div>
                             </button>
                           )}
-                          <button type="button" className="ms-mission-card" onClick={openStudioInChat}>
+                          {isVisible('studio') && (<button type="button" className="ms-mission-card" onClick={openStudioInChat}>
                             <span className="ms-mission-icon"><Images size={15} strokeWidth={1.65} /></span>
                             <div>
                               <strong>Estúdio de Álbuns</strong>
                               <span>Artes de produto em Reels, Stories e Feed</span>
                             </div>
-                          </button>
+                          </button>)}
                         </>
                       )}
 
                       {templateArea === 'videos' && (
                         <>
-                          {reelsTeam && (
+                          {isVisible('reels') && reelsTeam && (
                             <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
                               <span className="ms-mission-icon"><Clapperboard size={16} /></span>
                               <div>
@@ -2593,7 +2625,7 @@ function SpaceContent() {
                               </div>
                             </button>
                           )}
-                          {influencerTeam && (
+                          {isVisible('influencer') && influencerTeam && (
                             <button type="button" className="ms-mission-card" onClick={() => openTeam(influencerTeam)}>
                               <span className="ms-mission-icon"><Video size={16} /></span>
                               <div>
@@ -2603,7 +2635,7 @@ function SpaceContent() {
                               </div>
                             </button>
                           )}
-                          <button
+                          {isVisible('reels') && (<button
                             type="button"
                             className="ms-mission-card"
                             onClick={() => applyTemplatePrompt('Crie um roteiro de vídeo hypado 9:16 (estilo TikTok/Reels UGC) com gancho de 3 segundos impossível de ignorar, cortes rápidos, prova visual e CTA de venda.')}
@@ -2614,8 +2646,8 @@ function SpaceContent() {
                               <strong>Vídeo Hypado (Hook 3 Segundos)</strong>
                               <span>Modelo UGC dinâmico focado em retenção máxima</span>
                             </div>
-                          </button>
-                          <button
+                          </button>)}
+                          {isVisible('ad-video') && (<button
                             type="button"
                             className="ms-mission-card"
                             onClick={() => applyTemplatePrompt('Crie 3 roteiros de vídeo-anúncio de alta conversão para Meta e TikTok Ads (estrutura Dor → Prova → Oferta Irresistível) com direção de cena.')}
@@ -2626,20 +2658,20 @@ function SpaceContent() {
                               <strong>Anúncio em Vídeo de Alta Conversão</strong>
                               <span>3 variações de criativo prontas para rodar</span>
                             </div>
-                          </button>
+                          </button>)}
                         </>
                       )}
 
                       {templateArea === 'criacao' && (
                         <>
-                          <button type="button" className="ms-mission-card" onClick={openStudioInChat}>
+                          {isVisible('studio') && (<button type="button" className="ms-mission-card" onClick={openStudioInChat}>
                             <span className="ms-mission-icon"><Images size={16} /></span>
                             <div>
                               <em className="ms-mission-tag">ÁLBUNS · NO CHAT</em>
                               <strong>Fotos de produto e ensaios</strong>
                               <span>1 foto dispara todos os cenários em Reels, Stories e Feed</span>
                             </div>
-                          </button>
+                          </button>)}
                           <button
                             type="button"
                             className="ms-mission-card"
@@ -2652,7 +2684,7 @@ function SpaceContent() {
                               <span>Time de Marketing Full-Stack entrega tudo pronto</span>
                             </div>
                           </button>
-                          <button
+                          {isVisible('creatives') && (<button
                             type="button"
                             className="ms-mission-card"
                             onClick={() => applyTemplatePrompt('Crie um carrossel viral minimalista de 7 slides para Instagram com capa magnética, direção visual slide a slide e legenda pronta com CTA para salvar.')}
@@ -2663,8 +2695,8 @@ function SpaceContent() {
                               <strong>Carrossel Viral Editorial (7 Slides)</strong>
                               <span>Estrutura visual limpa para salvamentos e leads</span>
                             </div>
-                          </button>
-                          <button
+                          </button>)}
+                          {isVisible('brand-launch') && (<button
                             type="button"
                             className="ms-mission-card"
                             onClick={() => applyTemplatePrompt('Crie um kit completo de posicionamento e identidade visual para minha marca: paleta minimalista, tom de voz, promessa única e bio otimizada.')}
@@ -2675,7 +2707,7 @@ function SpaceContent() {
                               <strong>Direção Visual &amp; Posicionamento</strong>
                               <span>Estética premium, paleta e mensagem de autoridade</span>
                             </div>
-                          </button>
+                          </button>)}
                         </>
                       )}
 
@@ -2768,7 +2800,7 @@ function SpaceContent() {
           {/* ── Minimalist Times de IA directory ── */}
           {view === 'agents' && (
             <TeamsDirectoryView
-              teams={allTeams}
+              teams={displayTeams}
               subscribedTeamIds={subscribedTeamIds}
               hasFullAccess={hasFullAccess}
               search={agentSearch}
@@ -2857,8 +2889,8 @@ function SpaceContent() {
                   userId={auth.userId ?? undefined}
                   section="creatives"
                   onOpenStudio={() => setView('studio')}
-                  onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
-                  onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }}
+                  onOpenReels={() => { if (isVisible('reels')) { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); } }}
+                  onOpenInfluencer={() => { if (isVisible('influencer')) { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); } }}
                 />
               ) : (
                 <HistoryRunsView
@@ -3359,6 +3391,7 @@ function SpaceContent() {
       })()}
 
       <ClauthorGuideOrb
+         moduleVisibility={visibility}
         currentView={view}
         companyName={profile.company_name ?? ''}
         lastPrompt={lastUserMessage || freeText}
@@ -3400,6 +3433,7 @@ function SpaceContent() {
         }}
       />
       <QuickBrandOnboarding
+        moduleVisibility={visibility}
         userId={auth.userId ?? undefined}
         externalOpen={segmentModalOpen}
         onExternalClose={() => setSegmentModalOpen(false)}
@@ -3460,10 +3494,11 @@ const influencerTeam = productSquads.find((s) => s.id === 'squad-influencer-ia')
 const reelsTeam = productSquads.find((s) => s.id === 'squad-reels-ia') ?? null;
 
 export default function SpacePage() {
+  const visibilityQuery = useModuleVisibility();
   return (
     <AppShell variant="user">
       <Suspense fallback={<div className="ds-empty"><p>Carregando...</p></div>}>
-        <SpaceContent />
+        {visibilityQuery.isPending ? <div className="ds-empty" role="status">Carregando módulos…</div> : <SpaceContent visibility={visibilityQuery.flags} />}
       </Suspense>
     </AppShell>
   );
