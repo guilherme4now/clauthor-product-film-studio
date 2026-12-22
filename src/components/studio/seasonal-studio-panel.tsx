@@ -3160,6 +3160,7 @@ export function SeasonalStudioPanel({
     onOpenAlbumOffer &&
       studioCredits !== null && !creditsSyncError && !studioCredits.isAdmin &&
       !isCurrentAlbumPaid &&
+      (!studioCredits.freePreviewAvailable || hasWatermarkedResults) &&
       (shouldShowPaymentPromptForAlbumView({
         isViewingPaidAlbum: isCurrentAlbumPaid,
         hasWatermarkedPreview: hasWatermarkedResults,
@@ -3360,7 +3361,7 @@ export function SeasonalStudioPanel({
               <p className="text-[11px] text-white/60">
                 {studioCredits?.isAdmin
                   ? 'Acesso administrativo ativo · 1 crédito = 1 foto gerada'
-                  : studioCredits?.freePreviewAvailable && studioCredits.photosRemaining > 0
+                  : studioCredits?.freePreviewAvailable
                     ? '1ª prévia grátis disponível · envie sua foto e clique em gerar para testar'
                     : studioCredits && studioCredits.photosRemaining > 0
                       ? `${studioCredits.photosRemaining} ${studioCredits.photosRemaining === 1 ? 'foto disponível' : 'fotos disponíveis'} · saldo sincronizado automaticamente`

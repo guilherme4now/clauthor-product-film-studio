@@ -1,3 +1,4 @@
+import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { StudioTour } from './studio-tour';
 import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -153,28 +154,35 @@ function uploadHintForSubject(subjectType: AlbumSubjectType): string {
 
 export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 
-export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }) {
+export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const ribbon = scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
   const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const runPhotoValidation = useServerFn(validateStudioPhoto);
-  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
-  const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(() => {
+  // Deep links wait for the published catalog instead of showing unrelated built-in albums.
+  const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
+  const readInitialDraft = () => {
     const draft = loadOnboardingSession().albumDraft;
+    // Don't attach a photo from another album to an explicit public link.
+    if (albumSlug && !selectPublicAlbumRoute(BUILTIN_STUDIO_ALBUMS, albumSlug).some(a => a.id === draft?.albumId)) return undefined;
+    return draft;
+  };
+  const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(() => {
+    const draft = readInitialDraft();
     return draft?.albumId || draft?.typeId || null;
   });
   const [photoDataUrl, setPhotoDataUrl] = useState<string>(
-    () => loadOnboardingSession().albumDraft?.uploadedImageDataUrl || '',
+    () => readInitialDraft()?.uploadedImageDataUrl || '',
   );
   const [photoCategory, setPhotoCategory] = useState<AlbumSubjectType | null>(() => {
-    const t = loadOnboardingSession().albumDraft?.typeId;
+    const t = readInitialDraft()?.typeId;
     return t === 'pet' || t === 'bebe' || t === 'homem' || t === 'mulher' || t === 'produto' || t === 'familia'
       ? t
       : null;
   });
   const [photoMime, setPhotoMime] = useState<string>('image/jpeg');
   const [photoName, setPhotoName] = useState<string>(
-    () => loadOnboardingSession().albumDraft?.uploadedImageName || '',
+    () => readInitialDraft()?.uploadedImageName || '',
   );
   const [photoValidation, setPhotoValidation] = useState<PhotoValidationResult | null>(null);
   const [validatingPhoto, setValidatingPhoto] = useState(false);
@@ -300,7 +308,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
     void fetchPublished({ data: { surface: 'estudio' } })
       .then((res) => {
         if (active && res.ok) {
-          setPublishedAlbums(scopeStudioAlbums(res.albums, scope));
+          setPublishedAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
         }
       })
       .catch(() => {
@@ -309,7 +317,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
     return () => {
       active = false;
     };
-  }, [fetchPublished, scope]);
+  }, [fetchPublished, scope, albumSlug]);
 
   const expressOptions = useMemo<ExpressOption[]>(() => {
     const localizedDefaults = DEFAULT_EXPRESS_OPTIONS.map((opt) => {
@@ -338,7 +346,7 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
       return opt;
     });
 
-    if (scope === 'general') return publishedAlbums.map((album) => ({
+    if (albumSlug || scope === 'general') return publishedAlbums.map((album) => ({
       id: album.id, subjectType: album.subjectType, label: album.title,
       subtitle: album.subtitle?.slice(0, 60) || `${album.scenes.length} cenários`,
       uploadHint: uploadHintForSubject(album.subjectType), thumb: album.coverSrc || album.scenes[0].src,
@@ -376,9 +384,9 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
     }));
 
     return [...baseOptions, ...customOptions];
-  }, [publishedAlbums, locale, scope]);
+  }, [publishedAlbums, locale, scope, albumSlug]);
 
-  const activeOption = expressOptions.find((o) => o.id === selectedId || o.albumId === selectedId) ?? null;
+  const activeOption = expressOptions.find((o) => o.id === selectedId || o.albumId === selectedId) ?? (albumSlug && expressOptions.length === 1 ? expressOptions[0] : null);
 
   const handleSelectOption = (opt: ExpressOption) => {
     const keepPhoto =
@@ -777,10 +785,12 @@ export function StudioHero({ scope = 'general' }: { scope?: StudioSurfaceScope }
 
           {expressOptions.length === 0 && (
             <div className="rounded-2xl border border-white/10 bg-[#07070A] p-5 text-sm text-zinc-400">
-              Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.
+              {albumSlug ? 'Este álbum não tem referências publicadas no momento. Confira as outras coleções.' : 'Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.'}
             </div>
           )}
-          {scope === 'general' ? (
+          {albumSlug ? (
+            <a href="/estudio#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-xs font-medium text-zinc-300">Ver outros álbuns</a>
+          ) : scope === 'general' ? (
             <a href="?colecao=natal#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 bg-white/[0.03] px-4 text-xs font-medium text-zinc-300 transition-colors hover:border-white/35 hover:text-white">Ver coleção especial de Natal <ArrowRight className="ml-1 h-3.5 w-3.5" /></a>
           ) : (
             <a href="?colecao=geral#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 bg-white/[0.03] px-4 text-xs font-medium text-zinc-300 transition-colors hover:border-white/35 hover:text-white">Voltar ao estúdio geral</a>

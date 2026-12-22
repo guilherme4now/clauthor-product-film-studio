@@ -60,6 +60,7 @@ let mockTokensLimit = 20 * 50_000;
 let mockTokensUsed = 0;
 let mockFailNextSwap = false;
 let mockSwapCallCount = 0;
+let mockLastSwapSession = "";
 let mockSwapDelayMs = 0;
 let mockFreePreviewAvailable = false;
 let mockCreditHistory: StudioCreditsSummary['history'] = [
@@ -208,8 +209,9 @@ vi.mock('@tanstack/react-start', async () => {
       if (fnSym === generateSceneSwap) {
         return getOrCreate(
           fnSym,
-          () => async ({ data }: { data: { sceneId?: string; sceneTitle: string; subjectImageBase64: string } }) => {
+          () => async ({ data }: { data: { sceneId?: string; sceneTitle: string; subjectImageBase64: string; albumId?: string } }) => {
             mockSwapCallCount += 1;
+            mockLastSwapSession = data.albumId ?? "";
             if (mockSwapDelayMs > 0) {
               await new Promise((r) => setTimeout(r, mockSwapDelayMs));
             }
@@ -324,6 +326,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     mockTokensUsed = 0;
     mockFailNextSwap = false;
     mockSwapCallCount = 0;
+    mockLastSwapSession = "";
     mockSwapDelayMs = 0;
     mockFreePreviewAvailable = false;
     mockCreditHistory = [
@@ -545,7 +548,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     // Wait for the batch to complete (1 failed scene + 1 succeeded scene)
     await waitFor(
       () => {
-        expect(screen.getByTestId('results-new-album-btn')).toBeTruthy();
+        expect(screen.getByTestId('results-new-album-btn')).toBeEnabled();
       },
       { timeout: 5000 },
     );
@@ -688,6 +691,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     const cta = await waitFor(() => {
       const btn = screen.getByTestId('generate-album-cta');
       expect(btn.textContent).toMatch(/Gerar 1ª prévia grátis/i);
+      expect(btn).toBeEnabled();
       return btn;
     });
 
@@ -747,7 +751,12 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     // 2. User buys a 2nd album (+15 credits) via Pix/Card
     mockPhotosRemaining = 15;
     mockTokensLimit += 15 * 50_000;
-    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved'));
+    expect(mockLastSwapSession).not.toBe('');
+    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: { albumId: 'other-album', sessionId: mockLastSwapSession } }));
+    await waitFor(() => expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 15'));
+    expect(screen.queryByTestId('new-album-ready-notice')).not.toBeInTheDocument();
+    expect(mockSwapCallCount).toBe(callsBeforeRepeatPurchase);
+    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: { albumId: TEST_ALBUM.id, sessionId: mockLastSwapSession } }));
 
     // Must show ready notice for new segment and MUST NOT auto-burn the new 15 credits on Album 1's old photo!
     await waitFor(() => {
