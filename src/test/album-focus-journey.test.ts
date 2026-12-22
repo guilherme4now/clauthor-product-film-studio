@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
-import { resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
+import { albumExportBlock, resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
 
 const empty = { hasPhoto: false, photoNeedsReview: false, generating: false, resultCount: 0, target: 'gallery' as const };
 
@@ -264,5 +264,40 @@ describe('static welcome layout', () => {
     expect(welcome).toContain('> .is-welcome-home > .ms-chat-hero {\n  position: static !important;');
     expect(welcome).toContain('order: 0 !important');
     expect(welcome).toContain('@media (max-width: 359px)');
+  });
+});
+
+
+describe('album continuity and exports during generation', () => {
+  const ready = { generating:false, saving:false, saveFailed:false };
+  it('blocks all exports during generation and final persistence, even with 14 photos ready', () => {
+    expect(albumExportBlock({...ready,generating:true})).toBe('processing');
+    expect(albumExportBlock({...ready,saving:true})).toBe('processing');
+    expect(albumExportBlock({...ready,saveFailed:true})).toBe('save_failed');
+    expect(albumExportBlock({...ready,persistedStatus:'processing'})).toBe('saved_processing');
+    expect(albumExportBlock({...ready,persistedStatus:'completed'})).toBeNull();
+    expect(albumExportBlock({...ready,persistedStatus:'partial'})).toBeNull();
+  });
+  it('retains the same owner-scoped mounted studio during internal navigation', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx','utf8');
+    expect(page).toContain('studioMountedOwner === auth.userId');
+    expect(page).toContain("(view === 'studio' || keepStudioMounted)");
+    expect(page).toContain("workspaceVisible={view === 'studio'}");
+    expect(page).toContain('resume-current-album');
+  });
+  it('serializes each checkpoint and awaits the last save before clearing processing', () => {
+    const panel = readFileSync('src/components/studio/seasonal-studio-panel.tsx','utf8');
+    expect(panel).toContain('saveQueueRef.current.then(() => persistAlbumSnapshot(params))');
+    expect(panel).toContain('sessionId: batchSessionId, artworks: [...batchArtworks]');
+    expect(panel).toContain('await persistAlbumToHistory({\n          sessionId: batchSessionId');
+    expect(panel).toContain('if (!allowAlbumExport()) return;');
+    expect(panel).toContain('beforeunload');
+    expect(panel).toContain('[...basePrev, created]');
+  });
+  it('downloads a local blob rather than navigating the studio to a remote URL', () => {
+    const source = readFileSync('src/lib/studio/format-export.ts','utf8');
+    expect(source).toContain('URL.createObjectURL(blob)');
+    expect(source).toContain("anchor.target = '_blank'");
+    expect(source).not.toContain('anchor.href = dataUrl');
   });
 });

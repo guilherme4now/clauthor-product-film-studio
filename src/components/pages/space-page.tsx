@@ -434,6 +434,16 @@ function SpaceContent() {
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
+  // Keep the same authenticated studio instance alive when the user explores other views.
+  const [studioMountedOwner, setStudioMountedOwner] = useState<string | null>(null);
+  const [studioInstanceKey, setStudioInstanceKey] = useState(0);
+  const keepStudioMounted = Boolean(auth.userId && studioMountedOwner === auth.userId);
+  useEffect(() => {
+    if (auth.userId && studioMountedOwner && studioMountedOwner !== auth.userId) { setStudioMountedOwner(null); setStudioActivity({state:'idle',activeStep:0,request:''}); }
+    if (view === 'studio' && auth.state === 'authenticated' && auth.userId) setStudioMountedOwner(auth.userId);
+    if (auth.state === 'unauthenticated') { setStudioMountedOwner(null); setStudioActivity({state:'idle',activeStep:0,request:''}); }
+  }, [view, auth.state, auth.userId, studioMountedOwner]);
+
   const [albumsRequest, setAlbumsRequest] = useState(() => searchParams.get('albums') === '1' || searchParams.get('projects') === '1' ? 1 : 0);
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' }>({ id: 0, text: '' });
@@ -792,7 +802,8 @@ function SpaceContent() {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       setViewState('ad-video');
-    } else if (albumParam) {
+    } else if (albumParam && (viewParam === 'studio' || !viewParam)) {
+      if (studioActivity.state === 'working' && keepStudioMounted) { setViewState('studio'); return; }
       const normalizedAlbumId =
         albumParam === 'album-natal' || albumParam === 'natal' ? NATAL_ALBUM_ID : albumParam;
       setActiveStudioAlbumId(normalizedAlbumId);
@@ -1221,6 +1232,7 @@ function SpaceContent() {
     if (albumRestricted) {
       const albumIntent = resolveAlbumLaunchChatIntent(submittedText, view === 'studio');
       if (albumIntent.kind === 'album') {
+        if (keepStudioMounted && studioActivity.state === 'working') { setView('studio', activeStudioAlbumId); addConversationMessage('assistant', 'Seu álbum ainda está em andamento. Continue acompanhando as fotos.'); return; }
         const eligible = scopeStudioAlbums(publishedAlbums, albumIntent.christmas ? 'christmas' : 'general');
         const named = eligible.find(a => a.title.trim().length >= 4 && submittedText.toLocaleLowerCase('pt-BR').includes(a.title.toLocaleLowerCase('pt-BR')));
         const matching = albumIntent.subject ? eligible.filter(a => a.subjectType === albumIntent.subject || a.scenes.some(scene => scene.subjectType === albumIntent.subject)) : eligible;
@@ -1743,6 +1755,16 @@ function SpaceContent() {
   }, []);
 
   const openStudioAlbumInChat = (albumId: string, label: string) => {
+    if (studioActivity.state === 'working' && keepStudioMounted) {
+      setAlbumPickerOpen(false);
+      setView('studio', activeStudioAlbumId);
+      return;
+    }
+    if (keepStudioMounted && studioActivity.state === 'done') {
+      // Explicit selection starts a new instance only after the existing album was saved.
+      setStudioInstanceKey(key => key + 1);
+      setStudioActivity({state:'idle',activeStep:0,request:''});
+    }
     if (auth.state !== 'authenticated') {
       pendingAuthAction.current = { kind: 'album', id: albumId, label };
       setQuickAuthOpen(true);
@@ -1768,7 +1790,7 @@ function SpaceContent() {
     setView('studio', albumId);
   };
   const canOpenSavedContent = () => {
-    if (routing || (view === 'studio' && studioActivity.state === 'working') || (view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) {
+    if (routing || (view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) {
       window.alert('Aguarde a criação atual terminar antes de abrir outro conteúdo.');
       return false;
     }
@@ -1794,16 +1816,13 @@ function SpaceContent() {
       if (action === 'albums') openMyAlbums();
       if (action === 'projects' || action === 'history') openSavedView(action);
       if (action === 'create-album') {
-        if (studioActivity.state === 'working' && view === 'studio') {
-          window.alert('Aguarde a geração atual terminar antes de criar outro álbum.');
-          return;
-        }
+        if (studioActivity.state === 'working' && keepStudioMounted) { setView('studio', activeStudioAlbumId); return; }
         if (!CONVERSATION_VIEWS.includes(view)) setView('home');
         setAlbumPickerTabId('all');
         setAlbumPickerOpen(true);
       }
       if (action === 'new-chat') {
-        if (routing || (view === 'studio' && studioActivity.state === 'working') || (view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) {
+        if (routing || (view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) {
           window.alert('Aguarde sua criação atual terminar antes de iniciar outro chat.');
           return;
         }
@@ -1834,7 +1853,7 @@ function SpaceContent() {
   if (error && !profile) return <div className="ds-empty"><p>{error}</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Voltar</button></div>;
   if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
 
-  const openStudioInChat = () => { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); };
+  const openStudioInChat = () => { if (studioActivity.state === 'working' && keepStudioMounted) { setView('studio', activeStudioAlbumId); return; } setAlbumPickerTabId('all'); setAlbumPickerOpen(true); };
   const openCreativesInChat = () => {
     setAdTeamActivatedNotice(false);
     addConversationMessage('user', 'Quero criar um carrossel visual com fotografia IA.');
@@ -1999,9 +2018,17 @@ function SpaceContent() {
         </div>
       )}
 
+      {keepStudioMounted && view !== 'studio' && studioActivity.state !== 'idle' && (
+        <button type="button" className="album-resume-bar" onClick={() => setView('studio', activeStudioAlbumId)} data-testid="resume-current-album">
+          {studioActivity.state === 'working' ? <LoaderCircle size={17} className="ms-spinner"/> : <Images size={17}/>}
+          <span><strong>{studioActivity.state === 'working' ? 'Seu álbum está em andamento' : 'Seu álbum está pronto'}</strong><small>{studioActivity.request}</small></span>
+          <b>Voltar ao álbum</b><ArrowRight size={16}/>
+        </button>
+      )}
       <div className="ms-content-body">
           {/* ── One persistent conversation for messages, teams, creation and approvals ── */}
-          {isConversationView && (
+          {(isConversationView || keepStudioMounted) && (
+            <div style={{ display: isConversationView ? 'contents' : 'none' }}>
             <AgentWorkspaceLayout
               state={conversationActivity.state}
               activeStep={conversationActivity.activeStep}
@@ -2082,8 +2109,8 @@ function SpaceContent() {
               ) : undefined}
             >
             <div ref={welcomeScrollRef} className={cn('ms-chat-home', isWelcomeHome ? 'is-welcome-home' : 'has-conversation')}>
-              {(conversationMessages.length > 0 || view !== 'home') && (
-                <div className="ms-conversation-thread" ref={attachThread} role={view === 'studio' ? 'region' : 'log'} aria-label={view === 'studio' ? 'Estúdio de Álbuns' : 'Conversa com os agentes'} aria-live={view === 'studio' ? 'off' : 'polite'}>
+              {(conversationMessages.length > 0 || view !== 'home' || keepStudioMounted) && (
+                <div style={view === 'home' && conversationMessages.length === 0 ? {display:'none'} : undefined} hidden={view === 'home' && conversationMessages.length === 0} className="ms-conversation-thread" ref={attachThread} role={view === 'studio' ? 'region' : 'log'} aria-label={view === 'studio' ? 'Estúdio de Álbuns' : 'Conversa com os agentes'} aria-live={view === 'studio' ? 'off' : 'polite'}>
                   {view === 'studio' && <button type="button" className="album-chat-history-toggle" aria-expanded={studioHistoryOpen} aria-controls="album-chat-history" onClick={() => setStudioHistoryOpen(v => !v)}><MessageSquare size={15} /><span>{studioHistoryOpen ? 'Recolher chat' : 'Abrir chat e ajuda'}</span><ChevronDown size={14} className={studioHistoryOpen ? 'is-open' : ''} /></button>}
                   <div id="album-chat-history" className={cn('album-chat-history', view === 'studio' && 'is-studio-history')} hidden={view === 'studio' && !studioHistoryOpen} role={view === 'studio' ? 'log' : undefined} aria-label={view === 'studio' ? 'Histórico da conversa' : undefined}>
                   {conversationMessages.map((message, idx) => {
@@ -2229,8 +2256,8 @@ function SpaceContent() {
                     </section>
                   )}
 
-                  {view === 'studio' && (
-                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio de Álbuns dentro do chat">
+                  {(view === 'studio' || keepStudioMounted) && (
+                    <section style={view !== 'studio' ? {display:'none'} : undefined} hidden={view !== 'studio'} className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio de Álbuns dentro do chat">
                       {restoredAlbumDraft && (!activeStudioAlbumId || restoredAlbumDraft.albumId === activeStudioAlbumId) && (
                         <div className="cl-continuity-banner" role="status">
                           {restoredAlbumDraft.uploadedImageDataUrl && (
@@ -2252,7 +2279,9 @@ function SpaceContent() {
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
                         {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id || (albumsRequest > 0 && auth.state === 'authenticated')) ? <SeasonalStudioPanel
+                          key={`${auth.userId ?? 'guest'}-${studioInstanceKey}`}
                           embedded
+                          workspaceVisible={view === 'studio'}
                           albumOnly={albumRestricted}
                           initialAlbumId={activeStudioAlbumId ?? allPublishedStudioAlbums[0]?.id}
                           openAlbumsRequest={albumsRequest}
@@ -2340,7 +2369,7 @@ function SpaceContent() {
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
                   <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
-                  <p>{albumRestricted ? "Crie seu álbum de fotos hoje. Conheça também as próximas soluções do seu assistente de IA." : "Escolha uma solução e transforme sua ideia em realidade no chat."}</p>
+                  <p>{albumRestricted ? "Escolha um álbum, envie sua foto e veja o resultado." : "Escolha uma solução e transforme sua ideia em realidade no chat."}</p>
                 </div>
               )}
 
@@ -2359,7 +2388,7 @@ function SpaceContent() {
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
                     <div className="ms-album-start-guide">
-                      <span>Escolha o que deseja criar</span>
+                      <span>Crie sua próxima foto</span>
                       <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('clauthor:open-tour'))}>Tour guiado</button>
                     </div>
                     {/* Vitrine de lançamento: só álbuns têm ação de criação. */}
@@ -2388,7 +2417,7 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">DISPONÍVEL AGORA</span>
+
                           <strong>Estúdio de Álbuns</strong>
                           <span>Pets, retratos, produtos e coleções temáticas</span>
                           <span>1ª prévia grátis, se disponível</span>
@@ -2397,6 +2426,9 @@ function SpaceContent() {
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>
 
+                      <details className="ms-upcoming-solutions">
+                        <summary>Outras soluções · Em breve <ChevronDown size={15}/></summary>
+                        <div className="ms-upcoming-solutions-grid">
                       <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Criar Marca · Em breve">
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
@@ -2455,16 +2487,19 @@ function SpaceContent() {
                         </div>
                         <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </article>
+                        </div>
+                      </details>
                     </div>
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
                     <div className="ms-create-dock" role="group" aria-label="Mais opções">
-                      <button type="button" className="ms-create-chip is-subtle" onClick={openCreate}>
-                        <Plus size={15} strokeWidth={1.7} /><span>Criar</span>
+                      <button type="button" className="ms-create-chip is-subtle" onClick={openMyAlbums}>
+                        <FolderOpen size={15} strokeWidth={1.7} /><span>Meus álbuns</span>
                       </button>
                       <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}>
                         <Compass size={15} strokeWidth={1.7} /><span>Explorar soluções</span>
                       </button>
+                      {!albumRestricted && (
                       <button
                         type="button"
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
@@ -2475,6 +2510,7 @@ function SpaceContent() {
                         <Plus size={13} strokeWidth={1.65} aria-hidden="true" />
                         <span>{ALBUM_LAUNCH_ONLY || albumRestricted ? 'Ver todos os álbuns' : showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
                       </button>
+                      )}
                     </div>
 
                     {!ALBUM_LAUNCH_ONLY && !albumRestricted && showMoreSuggestions && (
@@ -2940,7 +2976,7 @@ function SpaceContent() {
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
                         <div>
-                          <strong style={{ fontSize: 15, color: 'var(--text)' }}>Seletor rápido de álbuns</strong>
+                          <strong style={{ fontSize: 15, color: 'var(--text)' }}>Escolha seu álbum</strong>
                           <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
                             {albumPickerTabId === 'all' ? 'Escolha um álbum para ver suas fotos' : `${sharedSelection.albumId === albumPickerTabId ? sharedSelection.selectedSceneIds.length : 0}/15 selecionadas · depois envie sua foto`}
                           </div>
@@ -2968,7 +3004,7 @@ function SpaceContent() {
                           </button>
                         ))}
                       </div>
-                      <div className="ms-album-picker-grid" style={{ overflowY: 'auto', minHeight: 0, flex: 1, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(155px, 100%), 1fr))', gap: 12 }}>
+                      <div className="ms-album-picker-grid" style={{ overflowY: 'auto', minHeight: 0, flex: 1, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))', gap: 12 }}>
                         {albumPickerTabId === 'all' && publishedAlbums.map(album => (
                           <button key={album.id} type="button" className="ms-album-picker-cover" onClick={() => setAlbumPickerTabId(album.id)}>
                             <img src={album.coverSrc || album.scenes[0]?.src} alt="" loading="lazy" />
@@ -3039,7 +3075,7 @@ function SpaceContent() {
                             openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
                           }}
                         >
-                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Continuar com ${sharedSelection.selectedSceneIds.length} ${sharedSelection.selectedSceneIds.length === 1 ? 'foto' : 'fotos'}` : 'Continuar no chat'} <ArrowRight size={13} />
+                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Continuar com ${sharedSelection.selectedSceneIds.length} ${sharedSelection.selectedSceneIds.length === 1 ? 'foto' : 'fotos'}` : 'Escolher e enviar foto'} <ArrowRight size={13} />
                         </button>
                       </div>
                     </div>
@@ -3054,6 +3090,7 @@ function SpaceContent() {
 
             </div>
             </AgentWorkspaceLayout>
+            </div>
           )}
 
           {/* ── Propostas & Contratos nativo dentro do painel /space ── */}

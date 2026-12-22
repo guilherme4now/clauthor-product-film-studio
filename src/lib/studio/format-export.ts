@@ -131,11 +131,19 @@ export async function renderArtworkInFormat(
   });
 }
 
-export function triggerFileDownload(dataUrl: string, filename: string): void {
+/** Download a local Blob, never navigate the current app to a remote image URL. */
+export async function triggerFileDownload(dataUrl: string, filename: string): Promise<void> {
+  const response = await fetch(dataUrl);
+  if (!response.ok) throw new Error('download_unavailable');
+  const blob = await response.blob();
+  if (!blob.size) throw new Error('download_empty');
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
-  anchor.href = dataUrl;
+  anchor.href = url;
   anchor.download = filename;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
   document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
+  try { anchor.click(); }
+  finally { anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000); }
 }

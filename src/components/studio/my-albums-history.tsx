@@ -93,7 +93,7 @@ export function MyAlbumsHistory({
           </span>
           <div>
             <h3 className="text-sm font-semibold tracking-wide text-white">
-              MEUS ÁLBUNS ({albums.length})
+              Meus álbuns ({albums.length})
             </h3>
             <p className="text-[11px] text-white/60">
               Seus álbuns ficam salvos automaticamente por {ALBUM_RETENTION_DAYS} dias. Excluir um álbum não altera seus créditos.
@@ -133,6 +133,7 @@ export function MyAlbumsHistory({
       ) : albums.length > 0 ? (
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {albums.map((album) => {
+            const processing = ['creating', 'queued', 'processing'].includes(album.status);
             const isViewing = activeViewingAlbumId === album.id;
             const isDownloading = downloadingAlbumId === album.id;
             const isDeleting = deletingAlbumId === album.id;
@@ -149,7 +150,7 @@ export function MyAlbumsHistory({
                     : 'border-white/10 bg-white/[0.03] hover:border-white/20'
                 }`}
               >
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-black/50">
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/50">
                   {album.thumbnailUrl ? (
                     <img
                       src={album.thumbnailUrl}
@@ -204,10 +205,10 @@ export function MyAlbumsHistory({
                     </button>
                     <button
                       type="button"
-                      disabled={isDownloading || album.images.length === 0 || album.status === 'preview'}
+                      disabled={isDownloading || album.images.length === 0 || album.status === 'preview' || (processing && startingDisabled)}
                       onClick={() => onDownloadAlbum(album)}
                       title={
-                        album.status === 'preview'
+                        processing ? 'Baixar somente fotos já salvas se o lote foi interrompido' : album.status === 'preview'
                           ? 'Libere o álbum para baixar sem marca d’água'
                           : 'Baixar todas as imagens (.ZIP)'
                       }
@@ -218,12 +219,12 @@ export function MyAlbumsHistory({
                       ) : (
                         <Download size={12} />
                       )}
-                      Baixar
+                      {processing ? (startingDisabled ? 'Processando' : 'Fotos salvas') : 'Baixar'}
                     </button>
                     {isConfirming ? (
                       <button
                         type="button"
-                        disabled={isDeleting}
+                        disabled={isDeleting || startingDisabled || processing}
                         data-testid="confirm-delete-album-btn"
                         onClick={() => {
                           setConfirmDeleteId(null);
@@ -236,7 +237,7 @@ export function MyAlbumsHistory({
                     ) : (
                       <button
                         type="button"
-                        disabled={isDeleting}
+                        disabled={isDeleting || startingDisabled || processing}
                         onClick={() => setConfirmDeleteId(album.id)}
                         aria-label={`Excluir álbum ${album.productName}`}
                         title="Excluir álbum (não altera seus créditos)"

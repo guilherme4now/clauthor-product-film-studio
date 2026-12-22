@@ -70,8 +70,10 @@ export async function shareImageNatively(options: {
     const a = document.createElement('a');
     a.href = objectUrl;
     a.download = safeName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    try { a.click(); } finally { a.remove(); setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000); }
 
     return {
       ok: true,
