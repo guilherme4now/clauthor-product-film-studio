@@ -1,7 +1,11 @@
 import { lazy, Suspense, useState } from "react";
 import { PET_ALBUM_ID } from "@/lib/studio/albums-catalog";
 import { PostAlbumOfferModal } from "@/components/space/post-album-offer-modal";
-const AlbumPanel = lazy(() => import("@/components/studio/seasonal-studio-panel").then(m => ({ default: m.SeasonalStudioPanel })));
+const AlbumPanel = lazy(async () => {
+  await import("@/styles/workspace.css");
+  const m = await import("@/components/studio/seasonal-studio-panel");
+  return { default: m.SeasonalStudioPanel };
+});
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { getModuleVisibility } from '@/lib/space/module-visibility.functions';
 import { ClayReveal, ClayScrollProgress } from "@/components/landing/clay-motion";
