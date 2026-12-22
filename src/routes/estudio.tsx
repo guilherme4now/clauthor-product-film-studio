@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { getModuleVisibility } from '@/lib/space/module-visibility.functions';
 import { ClayReveal, ClayScrollProgress } from "@/components/landing/clay-motion";
 import { StudioNavbar } from "@/components/studio/studio-navbar";
 import { StudioHero } from "@/components/studio/studio-hero";
@@ -14,6 +15,10 @@ import { useSearchParams } from "@/lib/next-compat/navigation";
 import { readStudioSurfaceScope } from "@/lib/studio/studio-surface";
 
 export const Route = createFileRoute("/estudio")({
+  beforeLoad: async () => {
+    const visible = await getModuleVisibility().then((flags) => flags['studio']).catch(() => false);
+    if (!visible) throw redirect({ href: '/space?view=home' });
+  },
   head: () =>
     buildSimpleHead(
       "Clauthor Estúdio | Sem Prompt: 1 Foto Vira 15 Postagens Prontas",
