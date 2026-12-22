@@ -185,7 +185,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
     } else if (pickedIds.length > 0) {
       clearSharedAlbumSelection();
     }
-    const targetUrl = `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}${scope === 'christmas' ? '&colecao=natal' : ''}`;
+    const targetUrl = albumSlug === 'pets-natal' ? '/album/pets-natal?etapa=album&colecao=natal' : `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}${scope === 'christmas' ? '&colecao=natal' : ''}`;
     try {
       const { supabase } = await import('@/lib/supabase');
       const { data } = await supabase.auth.getSession();
