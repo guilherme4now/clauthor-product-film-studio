@@ -1044,7 +1044,13 @@ export function SeasonalStudioPanel({
     if (albumChanged) {
       userEditedSelectionRef.current = false;
     }
-    if (!userEditedSelectionRef.current && lastSelectionScopeRef.current !== scopeKey) {
+    if (lastSelectionScopeRef.current !== scopeKey) {
+      const validIds = new Set(filteredScenes.map(s => s.id));
+      if (userEditedSelectionRef.current && !albumChanged) {
+        lastSelectionScopeRef.current = scopeKey;
+        setSelectedSceneIds(prev => prev.filter(id => validIds.has(id)));
+        return;
+      }
       lastSelectionScopeRef.current = scopeKey;
       // Honor persistent shared selection from /estudio gallery or /space chat
       const shared = loadSharedAlbumSelection();
@@ -3131,6 +3137,13 @@ export function SeasonalStudioPanel({
           cta: 'Ir para envio da foto',
           action: () => guideTo('upload', true),
         }
+      : generatedResults.length === 0 && selectedPackCount === 0
+        ? {
+            step: 'Escolha suas fotos',
+            text: 'Sua foto está salva. Selecione os cenários antes de gerar.',
+            cta: 'Escolher cenários',
+            action: () => { setErrorMsg('Escolha pelo menos um cenário para continuar.'); },
+          }
       : generatedResults.length === 0
         ? {
             step: 'Tudo pronto · Gerar álbum',
