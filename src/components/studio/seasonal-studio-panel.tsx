@@ -2014,7 +2014,17 @@ export function SeasonalStudioPanel({
       return;
     }
     const hasPreview = generatedResultsRef.current.some((art) => art.watermarked);
-    const previewOnly = !fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview;
+    if (petCampaign && !afterConfirmedPayment && hasPreview) {
+      batchInFlightRef.current = false;
+      onOpenAlbumOffer?.();
+      return;
+    }
+    if (petCampaign && !afterConfirmedPayment && !fresh.isAdmin && !fresh.freePreviewAvailable) {
+      batchInFlightRef.current = false;
+      setErrorMsg('Sua prévia gratuita já foi utilizada. Consulte seus álbuns para recuperar o resultado.');
+      return;
+    }
+    const previewOnly = (petCampaign && !afterConfirmedPayment) || (!fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview);
     if (previewOnly) finalQueue = finalQueue.slice(0, 1);
     const creditAction = decideAlbumCreditPreflight(fresh, finalQueue.length, hasPreview);
     if (creditAction !== 'generate') {
@@ -2109,7 +2119,7 @@ export function SeasonalStudioPanel({
 
       if (!firstResult.artwork || firstResult.fatalGatewayError) {
         abortPackRef.current = true;
-      } else if (firstResult.artwork?.watermarked) {
+      } else if (previewOnly || firstResult.artwork?.watermarked) {
         stoppedAtFreePreview = true;
       } else if (finalQueue.length > 1 && !abortPackRef.current) {
         // Persist the 1st paid photo right away so progress is never lost if the user reloads mid-batch
@@ -3159,16 +3169,16 @@ export function SeasonalStudioPanel({
           }
       : generatedResults.length === 0
         ? {
-            step: 'Tudo pronto · Gerar álbum',
-            text: `Foto carregada! Clique no botão destacado para revelar ${selectedPackCount} cenas em ${activeFormatSpec.label}.`,
-            cta: `Gerar ${selectedPackCount} cenas`,
+            step: petCampaign ? 'Tudo pronto · Sua prévia' : 'Tudo pronto · Gerar álbum',
+            text: petCampaign ? 'Sua foto está salva. Gere somente uma prévia antes de comprar.' : `Foto carregada! Clique no botão destacado para revelar ${selectedPackCount} cenas em ${activeFormatSpec.label}.`,
+            cta: petCampaign ? 'Gerar minha prévia grátis' : `Gerar ${selectedPackCount} cenas`,
             action: () => {
               guideTo('launch', true);
               handleTriggerFullPack();
             },
           }
         : {
-            step: `Álbum pronto · ${generatedResults.length} foto${generatedResults.length > 1 ? 's' : ''}`,
+            step: hasWatermarkedResults ? 'Sua prévia está pronta' : `Álbum pronto · ${generatedResults.length} foto${generatedResults.length > 1 ? 's' : ''}`,
             text: 'Compare Antes/Depois no palco interativo ou baixe todas juntas em .ZIP.',
             cta: 'Ver fotos prontas',
             action: () => guideTo('results', true),
