@@ -1987,7 +1987,13 @@ export function SeasonalStudioPanel({
 
   const runBatchPack = async (base64: string, mime: string, previewUrl: string, afterConfirmedPayment = false) => {
     if (batchInFlightRef.current) return;
-    const finalQueue = selectUniqueBestScenes(resolveAlbumBatchSelection(filteredScenes, selectedSceneIds), 15);
+    if (petCampaign) {
+      const { supabase } = await import('@/lib/supabase');
+      const { data } = await supabase.auth.getSession();
+      if (!data.session?.user) { setErrorMsg('Entre na sua conta para gerar a prévia. Sua foto continua salva.'); return; }
+      if (batchInFlightRef.current) return;
+    }
+    let finalQueue = selectUniqueBestScenes(resolveAlbumBatchSelection(filteredScenes, selectedSceneIds), 15);
     if (finalQueue.length === 0) {
       setErrorMsg('Escolha pelo menos um cenário desta categoria antes de gerar. Nenhum crédito foi utilizado.');
       return;
@@ -2007,7 +2013,10 @@ export function SeasonalStudioPanel({
       setErrorMsg('Não foi possível sincronizar o saldo. Sua foto está salva. Atualize o saldo e tente novamente sem pagar.');
       return;
     }
-    const creditAction = decideAlbumCreditPreflight(fresh, finalQueue.length, generatedResultsRef.current.some((art) => art.watermarked));
+    const hasPreview = generatedResultsRef.current.some((art) => art.watermarked);
+    const previewOnly = !fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview;
+    if (previewOnly) finalQueue = finalQueue.slice(0, 1);
+    const creditAction = decideAlbumCreditPreflight(fresh, finalQueue.length, hasPreview);
     if (creditAction !== 'generate') {
       batchInFlightRef.current = false;
       if (creditAction === 'checkout' && !afterConfirmedPayment) {
@@ -2098,7 +2107,7 @@ export function SeasonalStudioPanel({
         currentTitle: firstScene.title,
       });
 
-      if (firstResult.fatalGatewayError) {
+      if (!firstResult.artwork || firstResult.fatalGatewayError) {
         abortPackRef.current = true;
       } else if (firstResult.artwork?.watermarked) {
         stoppedAtFreePreview = true;
