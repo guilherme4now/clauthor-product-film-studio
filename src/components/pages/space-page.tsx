@@ -1232,7 +1232,7 @@ function SpaceContent() {
     if (albumRestricted) {
       const albumIntent = resolveAlbumLaunchChatIntent(submittedText, view === 'studio');
       if (albumIntent.kind === 'album') {
-        if (keepStudioMounted && studioActivity.state === 'working') { setView('studio', activeStudioAlbumId); addConversationMessage('assistant', 'Seu álbum ainda está em andamento. Continue acompanhando as fotos.'); return; }
+        if (keepStudioMounted && studioActivity.state === 'working') { openStudioInChat(); addConversationMessage('assistant', 'Seu álbum ainda está em andamento. Continue acompanhando as fotos.'); return; }
         const eligible = scopeStudioAlbums(publishedAlbums, albumIntent.christmas ? 'christmas' : 'general');
         const named = eligible.find(a => a.title.trim().length >= 4 && submittedText.toLocaleLowerCase('pt-BR').includes(a.title.toLocaleLowerCase('pt-BR')));
         const matching = albumIntent.subject ? eligible.filter(a => a.subjectType === albumIntent.subject || a.scenes.some(scene => scene.subjectType === albumIntent.subject)) : eligible;
