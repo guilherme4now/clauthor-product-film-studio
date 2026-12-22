@@ -147,6 +147,7 @@ const TAB_TITLES: Record<AdminTabKey, { title: string; subtitle: string }> = {
     title: "Central Inteligente de Crescimento & Retenção",
     subtitle: "Radar de churn, 16 jornadas automáticas, campanhas, promoções, indicações e recuperação de pagamentos",
   },
+  pricing: { title: "Preços e pagamentos", subtitle: "Configure valores, testes de checkout e acompanhe pagamentos." },
   accounts: {
     title: "Clientes",
     subtitle: "Contas, e-mails, planos, assinaturas, times, tokens e créditos 360º",
@@ -919,8 +920,7 @@ function AdminContent() {
       {view === "accounts" && (
         <div className="admin-pane">
           <div className="admin-scroll-area">
-            <AdminPlansPanel />
-            <AdminPaymentsAlertsPanel mode="payments" />
+
             <AdminClientsPanel
               customers={customers}
               userSubs={userSubs}
@@ -946,6 +946,8 @@ function AdminContent() {
           </div>
         </div>
       )}
+
+      {view === "pricing" && <div className="admin-pane"><div className="admin-scroll-area"><AdminPlansPanel /><AdminPaymentsAlertsPanel mode="payments" /></div></div>}
 
       {/* ── 3. Tokens & Créditos ── */}
       {view === "tokens" && <TokenReservePanel />}
