@@ -153,18 +153,20 @@ export async function getCreditPricing(): Promise<Record<number, number>> {
     .select("pricing")
     .eq("id", "influencer_video")
     .maybeSingle();
-  if (error || !data) return CREDIT_COSTS;
+  if (error || !data) throw new Error("Preço de vídeo indisponível. Tente novamente antes de gerar.");
   const raw = (data as { pricing: Record<string, number> }).pricing;
   const result: Record<number, number> = {};
   for (const [key, val] of Object.entries(raw)) {
-    result[Number(key)] = Number(val);
+    const amount = Number(val);
+    if (Number.isSafeInteger(amount) && amount > 0) result[Number(key)] = amount;
   }
-  return Object.keys(result).length > 0 ? result : CREDIT_COSTS;
+  if (!result[8]) throw new Error("Preço de vídeo de 8 segundos não configurado.");
+  return result;
 }
 
-export async function generateVideo(campaignId: string, durationSeconds: number): Promise<{ generationId: string }> {
+export async function generateVideo(campaignId: string, durationSeconds: number, expectedCreditsCost: number): Promise<{ generationId: string }> {
   const { data, error } = await invokeFunction("generate-influencer-video", {
-    body: { campaignId, durationSeconds },
+    body: { campaignId, durationSeconds, expectedCreditsCost },
   });
   if (error) throw new Error(await readFunctionError(error));
   const response = data as { generationId?: unknown } | null;

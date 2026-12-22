@@ -98,7 +98,7 @@ async function readReferenceImage(admin: Admin, userId: string, path: string | n
   };
 }
 
-async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia, presenterImage: VeoInlineMedia | null): Promise<string> {
+async function startOmniUgcJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia, presenterImage: VeoInlineMedia | null): Promise<string> {
   const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
   const negativePrompt = INFLUENCER_VIDEO_NEGATIVE_PROMPT;
 
@@ -188,6 +188,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   if (pricingError) throw pricingError;
   const creditsCost = Number((pricingRow?.pricing as Record<string, unknown> | null)?.[String(durationSeconds)]);
   if (!Number.isInteger(creditsCost) || creditsCost < 1) return json({ error: "Preço do vídeo não configurado." }, 500);
+  if (body.expectedCreditsCost !== creditsCost) return json({ error: "O valor em créditos mudou ou não foi confirmado. Volte ao roteiro e confirme o preço atualizado antes de gerar." }, 409);
 
   const { data: profile, error: profileError } = await admin
     .from("company_profiles")
@@ -249,50 +250,31 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
       (cause instanceof GatewayError && [400,401,403,404,422,429].includes(Number(cause.httpStatus)));
   };
   try {
-    // Only Veo supports the exact paid duration and reference contract.
+    // UGC always tries Omni via Lovable first, even if direct Google Veo is primary elsewhere.
+    // Never downgrade the presenter reference or bypass rate/balance errors.
     let primaryErr: unknown = null;
-    const backupCreds = await loadBackupAICredentials();
-    const preferGoogleDirectVeo = Boolean(
-      !influencerFaceImage && backupCreds.googleGeminiKey && backupCreds.googleGeminiPriority === "primary",
-    );
-    const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
+    try {
+      operation = await startOmniUgcJob(prompt, durationSeconds, format, productImage, influencerFaceImage);
+    } catch (err) {
+      uncertainSubmission = !definiteRejection(err);
+      primaryErr = err;
+    }
 
-    if (!operation && !uncertainSubmission && preferGoogleDirectVeo) {
-      try {
+    const rejection = primaryErr instanceof Error && primaryErr.cause ? primaryErr.cause : primaryErr;
+    const mayTryDirect = rejection instanceof GatewayError && [400,404,422].includes(Number(rejection.httpStatus));
+    if (!operation && !uncertainSubmission && !influencerFaceImage && mayTryDirect) {
+      const backupCreds = await loadBackupAICredentials();
+      if (backupCreds.googleGeminiKey) {
+        // Direct Veo receives only the product image and must retain the paid duration.
+        uncertainSubmission = true;
         const directOp = await startDirectGoogleVeoJob({
           prompt,
-          aspectRatio,
+          aspectRatio: (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9",
           durationSeconds,
           productImage,
         });
-        if (directOp) operation = directOp;
-      } catch (err) {
-        console.warn("[influencer-video] Google AI Studio Direct Veo primary failed, falling back:", err);
-        uncertainSubmission = !definiteRejection(err);
-        primaryErr = err;
+        if (directOp) { operation = directOp; uncertainSubmission = false; }
       }
-    }
-
-    if (!operation && !uncertainSubmission) {
-      try {
-        operation = await startVeoJob(prompt, durationSeconds, format, productImage, influencerFaceImage);
-      } catch (err) {
-        console.warn("[influencer-video] Lovable Veo failed, trying backup video providers:", err);
-        uncertainSubmission = !definiteRejection(err);
-        primaryErr = err;
-      }
-    }
-
-    // Direct Veo accepts only one reference; avoid retrying an uncertain submission.
-    if (!operation && !uncertainSubmission && !preferGoogleDirectVeo && !influencerFaceImage) {
-      uncertainSubmission = true;
-      const directOp = await startDirectGoogleVeoJob({
-        prompt,
-        aspectRatio,
-        durationSeconds,
-        productImage,
-      });
-      if (directOp) {operation = directOp; uncertainSubmission=false;}
     }
 
     if (!operation) {

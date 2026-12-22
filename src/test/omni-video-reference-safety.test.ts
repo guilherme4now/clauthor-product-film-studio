@@ -13,7 +13,7 @@ const mockGenerate = vi.mocked(generateVideo);
 const base = { prompt: "Approved script", aspectRatio: "9:16" as const, durationSeconds: 8, imageBase64: "product", strictDuration: true };
 
 describe("Influencer video reference and paid duration", () => {
-  beforeEach(() => mockGenerate.mockReset());
+  beforeEach(() => { mockGenerate.mockReset(); });
 
   it("sends both images to Omni, in separate roles", async () => {
     mockGenerate.mockResolvedValue({ id: "job" } as Awaited<ReturnType<typeof generateVideo>>);
@@ -49,5 +49,23 @@ describe("Influencer video reference and paid duration", () => {
     expect(mockGenerate).toHaveBeenLastCalledWith(expect.objectContaining({
       parameters: expect.objectContaining({ durationSeconds: 8 }),
     }));
+  });
+});
+
+describe("UGC launch safeguards", () => {
+  it("does not invoke an alternate provider on exhausted quota", async () => {
+    const { PaymentRequiredError } = await import("@lovable.dev/ai-gateway");
+    mockGenerate.mockReset();
+    mockGenerate.mockRejectedValue(new PaymentRequiredError("limit"));
+    await expect(submitOmniFirstVideo(base)).rejects.toBeInstanceOf(PaymentRequiredError);
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+  it("requires the exact displayed credit price before reservation and submits Omni first", async () => {
+    const { readFileSync } = await import("node:fs");
+    const handler = readFileSync("src/lib/backend/handlers/generate-influencer-video.server.ts", "utf8");
+    expect(handler.indexOf("body.expectedCreditsCost !== creditsCost")).toBeGreaterThan(0);
+    expect(handler.indexOf("body.expectedCreditsCost !== creditsCost")).toBeLessThan(handler.indexOf('admin.rpc("start_video_generation"'));
+    expect(handler.indexOf("operation = await startOmniUgcJob(")).toBeLessThan(handler.indexOf("const directOp = await startDirectGoogleVeoJob("));
+    expect(handler).toContain("!influencerFaceImage && mayTryDirect");
   });
 });

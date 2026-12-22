@@ -86,9 +86,12 @@ describe("influencer-photorealism-prompt", () => {
       sceneCount: 4,
       theme: "Campanha Premium",
     });
-    expect(albumPrompt).toContain("SKIN — NATURAL MICRODETAIL");
-    expect(albumPrompt).toContain("EYES — HIGH-FIDELITY DETAIL");
-    expect(albumPrompt).toContain("plastic skin, waxy skin");
+    // Product scenes use dedicated commercial optics plus the shared stricter human/light lock.
+    expect(albumPrompt).toContain("COMMERCIAL PRODUCT OPTICS & FIDELITY");
+    expect(albumPrompt).toContain("NEVER deform the product");
+    expect(albumPrompt).toContain("MASTER 13-POINT ANATOMICAL");
+    expect(albumPrompt).toContain("EXACT natural iris/eye color");
+    expect(albumPrompt).toContain("zero plastic AI smoothing");
 
     const carouselPrompt = buildEditorialVisualPrompt({
       prompt: "Editorial lifestyle portrait holding luxury serum",
