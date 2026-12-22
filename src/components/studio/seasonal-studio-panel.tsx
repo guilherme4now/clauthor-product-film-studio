@@ -1,6 +1,6 @@
 import { canRestorePublicAlbumDraft } from '@/lib/studio/public-album-route';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { albumExportBlock, resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
+import { albumExportBlock, albumGenerationFailure, albumProgressLabel, resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
 import { useServerFn } from '@tanstack/react-start';
 import {
   ArrowDown,
@@ -187,7 +187,9 @@ type DarkroomSlot = {
 type GuidedTarget = 'gallery' | 'format' | 'upload' | 'launch' | 'darkroom' | 'results' | null;
 
 const MAX_UPLOAD_EDGE = 1600;
-const BATCH_CONCURRENCY = 2;
+// The billing RPC allows only one active reservation per user.
+const BATCH_CONCURRENCY = 1;
+type FailedAlbumScene = { scene: SceneCard; error: string; canRetry: boolean };
 
 /** Minimalist 2040 circular reload progress ring with smooth arc fill + orbiting halo. */
 function CircularProgressRing({
@@ -540,6 +542,7 @@ export function SeasonalStudioPanel({
   const launcherRef = useRef<HTMLDivElement | null>(null);
   const darkroomRef = useRef<HTMLElement | null>(null);
   const resultsRef = useRef<HTMLElement | null>(null);
+  const failedScenesRef = useRef<HTMLElement | null>(null);
   const scenesSectionRef = useRef<HTMLElement | null>(null);
   const albumBarRef = useRef<HTMLDivElement | null>(null);
   const pendingActionRef = useRef<{ type: 'single'; scene: SceneCard } | { type: 'pack' } | null>(null);
@@ -699,30 +702,18 @@ export function SeasonalStudioPanel({
   const [generatingScene, setGeneratingScene] = useState<SceneCard | null>(null);
   const [packProgress, setPackProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
   const [darkroomSlots, setDarkroomSlots] = useState<DarkroomSlot[]>([]);
-  const [failedScenes, setFailedScenes] = useState<Array<{ scene: SceneCard; error: string }>>([]);
+  const [failedScenes, setFailedScenes] = useState<FailedAlbumScene[]>([]);
   const [retryingSceneId, setRetryingSceneId] = useState<string | null>(null);
   const [batchStartedAt, setBatchStartedAt] = useState<number | null>(null);
-  const [batchElapsedSec, setBatchElapsedSec] = useState(0);
   const recordActivity = useServerFn(logUserPanelActivity);
   const [stagePreviewFormat, setStagePreviewFormat] = useState<StudioOutputFormat | null>(null);
   const [guidedTarget, setGuidedTarget] = useState<GuidedTarget>(embedded ? 'gallery' : 'upload');
-  const [renderPulseTick, setRenderPulseTick] = useState(0);
   const [activeAgentIdx, setActiveAgentIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [generatedResults, setGeneratedResults] = useState<GeneratedArtwork[]>([]);
   const generatedResultsRef = useRef<GeneratedArtwork[]>([]);
   generatedResultsRef.current = generatedResults;
 
-  useEffect(() => {
-    if (!batchStartedAt) {
-      setBatchElapsedSec(0);
-      return;
-    }
-    const tick = () => setBatchElapsedSec(Math.max(0, Math.floor((Date.now() - batchStartedAt) / 1000)));
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [batchStartedAt]);
   const [galleryView, setGalleryView] = useState<'cinema' | 'grid'>(albumOnly ? 'grid' : 'cinema');
   const [resultActionTab, setResultActionTab] = useState<'download' | 'video' | 'more'>('download');
   const [activeResultIdx, setActiveResultIdx] = useState(0);
@@ -973,17 +964,6 @@ export function SeasonalStudioPanel({
     guideTo(embedded ? 'gallery' : 'upload', false);
   }, [initialAlbumId, embedded]);
 
-  // Smooth micro-progression ticker for the circular reload ring while images are rendering
-  useEffect(() => {
-    if (darkroomSlots.length === 0) {
-      setRenderPulseTick(0);
-      return;
-    }
-    const timer = setInterval(() => {
-      setRenderPulseTick((t) => Math.min(t + 1, 90));
-    }, 650);
-    return () => clearInterval(timer);
-  }, [darkroomSlots.length]);
 
   // Sync albums dynamically with Admin-created & published albums
   useEffect(() => {
@@ -1033,7 +1013,7 @@ export function SeasonalStudioPanel({
   const currentCheckoutIdentityRef = useRef({ albumId: activeAlbum?.id, sessionId: currentAlbumSessionId, subject });
   currentCheckoutIdentityRef.current = { albumId: activeAlbum?.id, sessionId: currentAlbumSessionId, subject };
   const onOpenAlbumOffer = onRequestAlbumOffer ? () => {
-    if (batchInFlightRef.current || singleInFlightRef.current || pendingSavesRef.current || albumSaveError) { setErrorMsg('Aguarde finalizar este álbum antes de comprar novamente.'); return; }
+    if (batchInFlightRef.current || singleInFlightRef.current || pendingSavesRef.current || albumSaveError || failedScenes.length) { setErrorMsg('Conclua ou confira as fotos pendentes antes de comprar novamente.'); return; }
     const saved = viewingSavedAlbumId ? savedAlbums.find((item) => item.id === viewingSavedAlbumId) : null;
     const albumId = saved?.catalogAlbumId ?? activeAlbum?.id;
     if (albumId) onRequestAlbumOffer({ albumId, sessionId: currentAlbumSessionId, title: saved?.title ?? activeAlbum?.title ?? 'Álbum' });
@@ -1625,6 +1605,7 @@ export function SeasonalStudioPanel({
     setGeneratingScene(null);
     setPackProgress(null);
     setDarkroomSlots([]);
+    setFailedScenes([]);
     generatedResultsRef.current = [];
     setGeneratedResults([]);
     setActiveResultIdx(0);
@@ -1766,6 +1747,7 @@ export function SeasonalStudioPanel({
 
     // Keep the exact album session ID, reference path, and global visual context
     // so single-image edits/regenerations update THIS album without forcing re-upload or repurchase.
+    setFailedScenes([]);
     setCurrentAlbumSessionId(album.id);
     setViewingSavedAlbumId(album.id);
     setActiveAlbumReferencePath(album.referencePath);
@@ -1886,17 +1868,17 @@ export function SeasonalStudioPanel({
     previewUrl: string,
     formatOverride?: StudioOutputFormat,
     options?: { silentBusy?: boolean; sessionId?: string },
-  ): Promise<{ artwork: GeneratedArtwork | null; fatalGatewayError?: boolean; errorMessage?: string }> => {
+  ): Promise<{ artwork: GeneratedArtwork | null; fatalGatewayError?: boolean; errorMessage?: string; canRetry?: boolean }> => {
     const targetFormat = formatOverride ?? outputFormat;
     if (photoValidation?.status === 'blocked') {
       const msg = `${photoValidation.message} ${photoValidation.suggestion ?? ''}`.trim();
       setErrorMsg(msg);
-      return { artwork: null, fatalGatewayError: true, errorMessage: msg };
+      return { artwork: null, fatalGatewayError: true, errorMessage: msg, canRetry: true };
     }
     if (photoValidation?.status === 'needs_confirmation' && !photoValidationConfirmed) {
       const msg = 'Confirme se a foto combina com o álbum escolhido ou envie outra imagem antes de gerar.';
       setErrorMsg(msg);
-      return { artwork: null, fatalGatewayError: true, errorMessage: msg };
+      return { artwork: null, fatalGatewayError: true, errorMessage: msg, canRetry: true };
     }
     if (!options?.silentBusy) {
       if (singleInFlightRef.current || batchInFlightRef.current) {
@@ -1905,7 +1887,6 @@ export function SeasonalStudioPanel({
       singleInFlightRef.current = true;
       setGeneratingScene(scene);
       setDarkroomSlots([{ scene, status: 'rendering' }]);
-      setRenderPulseTick(0);
       guideTo('darkroom', true);
     }
     setErrorMsg('');
@@ -1914,11 +1895,7 @@ export function SeasonalStudioPanel({
       (photoValidation?.status === 'approved' || photoValidationConfirmed) &&
       photoValidation?.targetCategory === resolvedCategory;
     try {
-      const MAX_CLIENT_RETRIES = 2;
-      let res: Awaited<ReturnType<typeof runSceneSwap>> | null = null;
-      for (let attempt = 0; attempt <= MAX_CLIENT_RETRIES; attempt++) {
-        try {
-          res = await runSceneSwap({
+      const res = await runSceneSwap({
             data: {
               sceneId: scene.id,
               sceneImageUrl: scene.src,
@@ -1939,47 +1916,26 @@ export function SeasonalStudioPanel({
               visualContext: { ...resolvedAlbumVisualContext, albumId: options?.sessionId ?? currentAlbumSessionId },
             },
           });
-          if (res.ok) break;
-          const errCode: string | undefined = 'code' in res && typeof res.code === 'string' ? res.code : undefined;
-          const isTransient =
-            ('retrySafe' in res) && res.retrySafe === true && (errCode === 'rate_limited' || errCode === 'provider_error' || errCode === 'error');
-          if (!isTransient || attempt === MAX_CLIENT_RETRIES || abortPackRef.current) break;
-          await new Promise((resolve) => window.setTimeout(resolve, 1600 * (attempt + 1)));
-        } catch {
-          // A lost response may follow a successful charge; never repeat automatically.
-          throw new Error('network_error');
-        }
-      }
       if (!res || !res.ok) {
-        const msg = res?.message || 'O serviço de geração está temporariamente indisponível. Confira seu saldo antes de tentar novamente.';
+        const errCode = res && 'code' in res && typeof res.code === 'string' ? res.code : undefined;
+        const failure = albumGenerationFailure({
+          code: errCode,
+          retrySafe: Boolean(res && 'retrySafe' in res && res.retrySafe),
+          refundConfirmed: Boolean(res && 'refundConfirmed' in res && res.refundConfirmed),
+        });
+        const photoIssue = errCode === 'photo_needs_confirmation' || errCode === 'incompatible_photo';
+        const msg = photoIssue ? (res?.message || 'Confira a foto enviada.') : failure.message;
         setErrorMsg(msg);
         refreshStudioCredits(true);
-        if (!options?.silentBusy) {
-          setDarkroomSlots([]);
-        }
-        const errCode = res && 'code' in res ? res.code : undefined;
+        if (!options?.silentBusy) setDarkroomSlots([]);
         if (errCode === 'photo_needs_confirmation') {
           setPhotoValidation({
-            status: 'needs_confirmation',
-            detected: 'uncertain',
-            targetCategory: resolvedCategory,
-            confidence: 0,
-            title: 'Confirme a categoria da foto',
-            message: msg,
-            canConfirmOverride: true,
+            status: 'needs_confirmation', detected: 'uncertain', targetCategory: resolvedCategory,
+            confidence: 0, title: 'Confirme a categoria da foto', message: msg, canConfirmOverride: true,
           });
           setPhotoValidationConfirmed(false);
         }
-        // A generation failure must never open a new payment automatically.
-        // The next explicit attempt will re-read the authoritative balance.
-        return {
-          artwork: null,
-          errorMessage: msg,
-          fatalGatewayError:
-            errCode === 'payment_required' || errCode === 'quota_unavailable' ||
-            errCode === 'incompatible_photo' ||
-            errCode === 'photo_needs_confirmation',
-        };
+        return { artwork: null, errorMessage: msg, fatalGatewayError: photoIssue || failure.pause, canRetry: photoIssue || failure.canRetry };
       }
       refreshStudioCredits(true);
       const artId = `${scene.id}-${targetFormat}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -2047,12 +2003,13 @@ export function SeasonalStudioPanel({
       }
       return { artwork: created };
     } catch {
-      setErrorMsg('Não foi possível confirmar esta geração. Confira o saldo e o histórico antes de tentar novamente.');
+      const failure = albumGenerationFailure({});
+      setErrorMsg(failure.message);
       refreshStudioCredits(true);
       if (!options?.silentBusy) {
         setDarkroomSlots([]);
       }
-      return { artwork: null };
+      return { artwork: null, fatalGatewayError: true, errorMessage: failure.message, canRetry: false };
     } finally {
       if (!options?.silentBusy) {
         singleInFlightRef.current = false;
@@ -2063,6 +2020,7 @@ export function SeasonalStudioPanel({
 
   const runBatchPack = async (base64: string, mime: string, previewUrl: string, afterConfirmedPayment = false) => {
     if (batchInFlightRef.current || singleInFlightRef.current || pendingSavesRef.current || albumSaveError) return;
+    if (failedScenes.length) { failedScenesRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'}); return; }
     const sceneById = new Map(albumScenes.map((s) => [s.id, s]));
     const pickedScenes = selectedSceneIds
       .map((id) => sceneById.get(id))
@@ -2132,7 +2090,6 @@ export function SeasonalStudioPanel({
     setFailedScenes([]);
     setBatchStartedAt(Date.now());
 
-    setRenderPulseTick(0);
     setDarkroomSlots(finalQueue.map((scene) => ({ scene, status: 'queued' })));
     setPackProgress({ current: 0, total: finalQueue.length, currentTitle: finalQueue[0].title });
     guideTo('darkroom', true);
@@ -2145,7 +2102,7 @@ export function SeasonalStudioPanel({
     let succeededCount = 0;
     let stoppedAtFreePreview = false;
     const batchArtworks: GeneratedArtwork[] = [];
-    const batchFailures: Array<{ scene: SceneCard; error: string }> = [];
+    const batchFailures: FailedAlbumScene[] = [];
 
     try {
       // Step A: Always reveal the 1st scene first so unpaid users get 1 instant real watermarked
@@ -2169,7 +2126,8 @@ export function SeasonalStudioPanel({
       } else {
         batchFailures.push({
           scene: firstScene,
-          error: firstResult.errorMessage || 'Falha temporária na geração. Confira o saldo antes de tentar novamente.',
+          error: firstResult.errorMessage || 'Não foi possível confirmar a foto.',
+          canRetry: firstResult.canRetry === true,
         });
       }
       setDarkroomSlots((prev) =>
@@ -2205,7 +2163,7 @@ export function SeasonalStudioPanel({
             referencePreview: previewUrl,
           });
         }
-        // Paid account: continue revealing the remaining 14 scenes in parallel
+        // Paid account: generate sequentially, matching the single active credit reservation.
         let nextIndex = 1;
         const worker = async () => {
           while (!abortPackRef.current) {
@@ -2217,7 +2175,7 @@ export function SeasonalStudioPanel({
               prev.map((slot, idx) => (idx === myIndex ? { ...slot, status: 'rendering' } : slot)),
             );
 
-            const { artwork: created, fatalGatewayError, errorMessage } = await executeSceneSwap(
+            const { artwork: created, fatalGatewayError, errorMessage, canRetry } = await executeSceneSwap(
               scene,
               base64,
               mime,
@@ -2242,7 +2200,8 @@ export function SeasonalStudioPanel({
             } else {
               batchFailures.push({
                 scene,
-                error: errorMessage || 'Falha temporária na geração. Confira o saldo antes de tentar novamente.',
+                error: errorMessage || 'Não foi possível confirmar a foto.',
+                canRetry: canRetry === true,
               });
             }
 
@@ -2270,6 +2229,10 @@ export function SeasonalStudioPanel({
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
       }
 
+      if (abortPackRef.current && !stoppedAtFreePreview) {
+        const attempted = new Set([...batchArtworks.map(art => art.scene.id), ...batchFailures.map(f => f.scene.id)]);
+        for (const scene of finalQueue) if (!attempted.has(scene.id)) batchFailures.push({scene, error: 'Ainda não criada. Nenhum crédito foi solicitado para esta foto.', canRetry: true});
+      }
       if (batchFailures.length > 0) {
         setFailedScenes(batchFailures);
       }
@@ -2324,34 +2287,59 @@ export function SeasonalStudioPanel({
       setPackProgress(null);
       setDarkroomSlots([]);
       refreshStudioCredits(true);
+      if (batchFailures.length && workspaceVisibleRef.current) requestAnimationFrame(() => { if (workspaceVisibleRef.current) failedScenesRef.current?.scrollIntoView({behavior:'smooth',block:'start'}); });
     }
   };
 
-  const handleRetryFailedScene = async (failedItem: { scene: SceneCard; error: string }) => {
-    if (!uploadedBase64 || !uploadedMime || retryingSceneId || batchInFlightRef.current || pendingSavesRef.current || albumSaveError) return;
-    setRetryingSceneId(failedItem.scene.id);
+  const handleRetryFailedScene = async (failedItem?: FailedAlbumScene) => {
+    if (!uploadedBase64 || !uploadedMime || retryingSceneId || batchInFlightRef.current || pendingSavesRef.current || albumSaveError || failedScenes.some(item => !item.canRetry)) return;
+    const queue = failedItem ? [failedItem] : failedScenes;
+    if (!queue.length) return;
+    batchInFlightRef.current = true;
+    abortPackRef.current = false;
+    let remaining = [...failedScenes];
+    setRetryingSceneId(queue[0].scene.id);
+    setErrorMsg('');
+    setDarkroomSlots(queue.map(item => ({scene:item.scene,status:'queued'})));
+    guideTo('darkroom', true);
     try {
-      const res = await executeSceneSwap(
-        failedItem.scene,
-        uploadedBase64,
-        uploadedMime,
-        uploadedPreview || '',
-        outputFormat,
-        { silentBusy: true },
-      );
-      if (res.artwork) {
-        setFailedScenes((prev) => prev.filter((item) => item.scene.id !== failedItem.scene.id));
-        const nextResults = [res.artwork, ...generatedResults.filter((r) => r.scene.id !== failedItem.scene.id)];
-        void persistAlbumToHistory({
-          sessionId: currentAlbumSessionId,
-          artworks: nextResults,
-          expectedCount: Math.max(nextResults.length, selectedSceneIds.length),
-          status: failedScenes.length <= 1 ? 'completed' : 'partial',
+      for (const item of queue) {
+        const fresh = await readFreshStudioCredits(true);
+        if (!fresh || (!fresh.isAdmin && fresh.photosRemaining < 1 && !(fresh.freePreviewAvailable && generatedResultsRef.current.length === 0))) {
+          setErrorMsg('Não há saldo confirmado para continuar. Atualize o saldo; não faça outro pagamento se já pagou.');
+          break;
+        }
+        setRetryingSceneId(item.scene.id);
+        setDarkroomSlots(prev => prev.map(slot => slot.scene.id === item.scene.id ? {...slot,status:'rendering'} : slot));
+        const res = await executeSceneSwap(
+          item.scene, uploadedBase64, uploadedMime, uploadedPreview || '', outputFormat,
+          { silentBusy: true, sessionId: currentAlbumSessionId },
+        );
+        if (!res.artwork) {
+          remaining = remaining.map(f => f.scene.id === item.scene.id ? {...f,error:res.errorMessage || 'Não foi possível confirmar a tentativa.',canRetry:res.canRetry === true} : f);
+          setFailedScenes(remaining);
+          break;
+        }
+        remaining = remaining.filter(f => f.scene.id !== item.scene.id);
+        if (res.artwork.watermarked) remaining = [];
+        setFailedScenes(remaining);
+        const artwork = res.artwork;
+        setDarkroomSlots(prev => prev.map(slot => slot.scene.id === item.scene.id ? {...slot,status:'done',artworkId:artwork.id,imageUrl:artwork.imageUrl} : slot));
+        const nextResults = generatedResultsRef.current;
+        await persistAlbumToHistory({
+          sessionId: currentAlbumSessionId, artworks: nextResults,
+          expectedCount: artwork.watermarked ? 1 : nextResults.length + remaining.length,
+          status: artwork.watermarked ? 'preview' : remaining.length ? 'partial' : 'completed',
           referencePreview: uploadedPreview || undefined,
         });
+        // A failed checkpoint is kept in memory and must be saved before generating more.
+        if (savedSnapshotRef.current?.id !== currentAlbumSessionId || !savedSnapshotRef.current.images.some(image => image.id === artwork.id) || artwork.watermarked) break;
       }
+      guideTo('results', true);
     } finally {
+      batchInFlightRef.current = false;
       setRetryingSceneId(null);
+      setDarkroomSlots([]);
       refreshStudioCredits(true);
     }
   };
@@ -2386,6 +2374,7 @@ export function SeasonalStudioPanel({
           setAlbumSavedNotice('');
         }
 
+        setFailedScenes([]);
         setUploadedMime(mime);
         setUploadedPreview(dataUrl);
         setUploadedBase64(base64);
@@ -2836,6 +2825,7 @@ export function SeasonalStudioPanel({
 
   const handleTriggerFullPack = () => {
     if (isBusy || validatingPhoto || batchInFlightRef.current) return;
+    if (failedScenes.length) { failedScenesRef.current?.scrollIntoView({behavior:'smooth',block:'start'}); return; }
     if (!uploadedBase64) {
       pendingActionRef.current = { type: 'pack' };
       guideTo('upload', true);
@@ -3158,7 +3148,7 @@ export function SeasonalStudioPanel({
       const confirmation = (event as CustomEvent<{ albumId?: string; sessionId?: string }>).detail;
       if (!confirmation || confirmation.albumId !== activeAlbum?.id || confirmation.sessionId !== currentAlbumSessionId) return;
       setErrorMsg('');
-      if (packProgress !== null || batchInFlightRef.current || singleInFlightRef.current) return;
+      if (packProgress !== null || batchInFlightRef.current || singleInFlightRef.current || failedScenes.length) return;
 
       const currentResults = generatedResultsRef.current;
       const hasWatermarkedPreview = currentResults.some((art) => art.watermarked);
@@ -3207,7 +3197,7 @@ export function SeasonalStudioPanel({
     };
     window.addEventListener('clauthor:pix-album-approved', onPixApproved);
     return () => window.removeEventListener('clauthor:pix-album-approved', onPixApproved);
-  }, [uploadedBase64, uploadedMime, uploadedPreview, packProgress, viewingSavedAlbumId, onCommandReply, activeAlbum?.id, currentAlbumSessionId]);
+  }, [uploadedBase64, uploadedMime, uploadedPreview, packProgress, viewingSavedAlbumId, onCommandReply, activeAlbum?.id, currentAlbumSessionId, failedScenes.length]);
 
   const handleShareAllMobile = async () => {
     if (!allowAlbumExport()) return;
@@ -3260,20 +3250,8 @@ export function SeasonalStudioPanel({
   const isPetMode = subject === 'pet';
   const darkroomDoneCount = darkroomSlots.filter((s) => s.status === 'done').length;
   const darkroomTotal = darkroomSlots.length;
-  const darkroomBasePct = darkroomTotal > 0 ? (darkroomDoneCount / darkroomTotal) * 100 : 0;
-  const darkroomStepSpan = darkroomTotal > 0 ? 100 / darkroomTotal : 100;
-  const darkroomPercent =
-    darkroomTotal === 0
-      ? 0
-      : darkroomDoneCount >= darkroomTotal
-        ? 100
-        : Math.min(
-            96,
-            Math.max(
-              6,
-              Math.round(darkroomBasePct + (1 - Math.exp(-renderPulseTick / 12)) * darkroomStepSpan * 0.85),
-            ),
-          );
+  const progress = albumProgressLabel(darkroomDoneCount, darkroomTotal || packProgress?.total || 1, savingAlbumToHistory);
+  const darkroomPercent = progress.percent;
 
   const companionGuide = darkroomSlots.length > 0
     ? {
@@ -3317,7 +3295,7 @@ export function SeasonalStudioPanel({
       (!activeSavedAlbumRecord || isAlbumPaidRecord(activeSavedAlbumRecord)),
   );
   const showTopPaymentCta = Boolean(
-    !isBusy && !savingAlbumToHistory && onOpenAlbumOffer &&
+    !isBusy && !savingAlbumToHistory && !failedScenes.length && onOpenAlbumOffer &&
       studioCredits !== null && !creditsSyncError && !studioCredits.isAdmin &&
       !isCurrentAlbumPaid &&
       (!studioCredits.freePreviewAvailable || hasWatermarkedResults) &&
@@ -3350,7 +3328,7 @@ export function SeasonalStudioPanel({
       ? validatingPhoto ? 'Validando sua foto…' : photoValidation?.status === 'blocked' ? 'Confira o aviso e envie outra foto.' : photoValidation?.status === 'needs_confirmation' && !photoValidationConfirmed ? 'Confirme a foto antes de continuar.' : 'Envie uma foto para personalizar os cenários.'
       : focusStep === 2
         ? isBusy || darkroomSlots.length ? `Criando suas fotos · ${darkroomDoneCount}/${darkroomTotal || selectedPackCount}` : showTopPaymentCta ? 'Sem créditos. Libere o álbum para continuar.' : validatingPhoto ? 'Verificando sua foto…' : 'Confira o formato e gere sua prévia.'
-        : hasWatermarkedResults ? 'Sua prévia está pronta. Veja o resultado e libere o álbum.' : `${generatedResults.length} foto(s) pronta(s) · veja e baixe.`;
+        : hasWatermarkedResults ? 'Sua prévia está pronta. Veja o resultado e libere o álbum.' : failedScenes.length ? `${generatedResults.length} fotos prontas · ${failedScenes.length} pendentes.` : `${generatedResults.length} foto(s) pronta(s) · veja e baixe.`;
 
   const editorTargetArtwork = editorModalState.imageId
     ? generatedResults.find((item) => item.id === editorModalState.imageId) ?? null
@@ -3404,6 +3382,17 @@ export function SeasonalStudioPanel({
             {onBackHome && <button type="button" className="album-focus-back" onClick={onBackHome} aria-label="Voltar ao chat inicial" title="Voltar ao chat inicial"><ArrowLeft size={16} /></button>}
             <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour</Button>
           </div>
+          {isBusy || savingAlbumToHistory ? (
+            <div className="album-processing-status" role="status" aria-live="polite">
+              <div className="album-processing-heading">
+                <strong>{!darkroomTotal && packProgress ? 'Conferindo seus créditos…' : !darkroomTotal && retryingSceneId ? 'Criando a foto pendente…' : savingAlbumToHistory && !isBusy ? 'Salvando seu álbum…' : progress.title}</strong>
+                {darkroomTotal > 0 && <span>{progress.count}/{darkroomTotal} prontas</span>}
+              </div>
+              {darkroomTotal > 0 ? <progress value={progress.count} max={darkroomTotal} aria-label="Fotos prontas" /> : <progress aria-label="Preparando álbum" />}
+              <p>Mantenha esta aba aberta até terminar. Não feche nem atualize o navegador.</p>
+              {darkroomTotal > 0 && <button type="button" className="album-processing-jump" onClick={() => guideTo('darkroom', true)}>Ver fotos <ArrowDown size={13}/></button>}
+            </div>
+          ) : <>
           <nav className="album-focus-progress" aria-label="Progresso do álbum">
             {focusSteps.map((step, i) => (
               <button key={step.label} type="button" aria-current={focusStep === i ? 'step' : undefined}
@@ -3420,6 +3409,7 @@ export function SeasonalStudioPanel({
               ? <Button size="sm" onClick={onOpenAlbumOffer} data-testid="top-unlock-album-btn">Liberar álbum</Button>
               : <button type="button" className="album-focus-next-btn" onClick={() => guideTo(focusStep === 0 ? 'upload' : focusSteps[focusStep].target, true)}>{focusStep === 0 ? 'Continuar' : focusStep === 1 ? 'Enviar foto' : focusStep === 2 ? isBusy ? 'Acompanhar' : 'Ir para criação' : 'Ver fotos'} <ArrowDown size={13} /></button>}
           </div>
+          </>}
         </>}
         {!embedded && <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour do álbum</Button>}
         {showTopPaymentCta && !embedded && (
@@ -3639,7 +3629,7 @@ export function SeasonalStudioPanel({
             >
               {showCreditsHistory ? 'Ocultar extrato' : 'Meus Créditos'}
             </button>
-            {studioCredits && !studioCredits.isAdmin && onOpenAlbumOffer && (
+            {studioCredits && !studioCredits.isAdmin && onOpenAlbumOffer && !failedScenes.length && !isBusy && (
               <button
                 type="button"
                 onClick={onOpenAlbumOffer}
@@ -4588,19 +4578,10 @@ export function SeasonalStudioPanel({
             >
               <div className="seas-darkroom-head">
                 <div className="seas-darkroom-status">
-                  <CircularProgressRing percent={darkroomPercent} size={52} spinning />
                   <div>
-                    <strong>
-                      {activeAlbum?.title ?? 'Álbum'} · Revelando {darkroomTotal}{' '}
-                      {darkroomTotal === 1 ? 'cena' : 'cenas'} em {activeFormatSpec.label}
-                    </strong>
-                    <span>
-                      {darkroomDoneCount} concluída(s) · {Math.max(0, darkroomTotal - darkroomDoneCount)} pendente(s)
-                      {batchElapsedSec > 0 ? ` · Tempo: ${batchElapsedSec}s` : ''}
-                      {studioCredits && !studioCredits.isAdmin && studioCredits.photosRemaining > 0
-                        ? ` · ${Math.max(0, darkroomTotal - darkroomDoneCount)} crédito(s) reservado(s)`
-                        : ''}
-                    </span>
+                    <strong>{darkroomDoneCount} de {darkroomTotal} {darkroomTotal === 1 ? 'foto pronta' : 'fotos prontas'}</strong>
+                    <span>{darkroomDoneCount === darkroomTotal ? 'Finalizando o salvamento…' : 'Você já pode conferir as fotos prontas. Aguarde para baixar.'}</span>
+                    {!embedded && <span>Mantenha esta aba aberta. Não feche nem atualize o navegador.</span>}
                   </div>
                 </div>
                 {packProgress && (
@@ -4658,7 +4639,7 @@ export function SeasonalStudioPanel({
                         <div className="seas-darkroom-center">
                           {slot.status === 'rendering' ? (
                             <CircularProgressRing
-                              percent={Math.min(88, 18 + (renderPulseTick % 14) * 5)}
+                              percent={0}
                               size={36}
                               spinning
                               label=""
@@ -4686,11 +4667,11 @@ export function SeasonalStudioPanel({
             </section>
           )}
 
-          {errorMsg && <div className="ms-chat-error" role="alert">{errorMsg}</div>}
+          {errorMsg && !isBusy && <div className="ms-chat-error" role="alert">{errorMsg}</div>}
           {exportNotice && !generatedResults.length && <p role="status" className="album-export-notice">{exportNotice}</p>}
 
           {failedScenes.length > 0 && darkroomSlots.length === 0 && (
-            <section
+            <section ref={failedScenesRef}
               style={{
                 border: '1px solid rgba(245, 158, 11, 0.35)',
                 background: 'rgba(245, 158, 11, 0.08)',
@@ -4706,9 +4687,11 @@ export function SeasonalStudioPanel({
                     {failedScenes.length} imagem(ns) não puderam ser concluídas
                   </strong>
                   <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
-                    Confira seu saldo e tente novamente cada imagem abaixo sem perder o restante do álbum.
+                    As fotos prontas foram preservadas. Continue apenas as pendentes, sem comprar outro álbum.
                   </span>
                 </div>
+                <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={creditsRefreshing || isBusy} onClick={() => refreshStudioCredits(true)}>Atualizar saldo</button>
+                {!failedScenes.some(item => !item.canRetry) && <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={Boolean(retryingSceneId) || !uploadedBase64 || savingAlbumToHistory} onClick={() => void handleRetryFailedScene()}>Continuar fotos pendentes</button>}
               </div>
               <div style={{ display: 'grid', gap: 8 }}>
                 {failedScenes.map((item) => {
@@ -4735,7 +4718,7 @@ export function SeasonalStudioPanel({
                       <button
                         type="button"
                         className="ds-btn ds-btn-secondary ds-btn-sm"
-                        disabled={isRetrying || !uploadedBase64}
+                        disabled={Boolean(retryingSceneId) || !uploadedBase64 || failedScenes.some(f => !f.canRetry) || savingAlbumToHistory}
                         onClick={() => void handleRetryFailedScene(item)}
                       >
                         {isRetrying ? (
@@ -4743,7 +4726,7 @@ export function SeasonalStudioPanel({
                             <LoaderCircle size={13} className="ms-spinner" /> Tentando…
                           </>
                         ) : (
-                          'Tentar novamente esta imagem'
+                          item.canRetry ? 'Continuar esta foto' : 'Conferir com suporte'
                         )}
                       </button>
                     </div>

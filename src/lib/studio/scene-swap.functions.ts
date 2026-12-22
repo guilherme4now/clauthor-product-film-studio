@@ -298,7 +298,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           ok: false as const,
           code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : quota.code === 'rate_limited' ? ('rate_limited' as const) : ('quota_unavailable' as const),
           notConfigured: false,
-          retrySafe: quota.code === 'rate_limited',
+          retrySafe: quota.code === 'rate_limited' || quota.retrySafe === true,
           message: quota.message,
         };
       }
@@ -352,11 +352,12 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
               ) as ArrayBuffer;
               sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
               rememberSceneDataUrl(cacheKey, sceneDataUrl);
-            } catch (err) {
+            } catch {
               return {
                 ok: false as const,
                 notConfigured: false,
-                message: `Não foi possível carregar o cenário salvo (${err instanceof Error ? err.message : 'erro'}).`,
+                refundConfirmed: await releaseSceneReservation(),
+                message: 'Não foi possível carregar o cenário salvo.',
               };
             }
           }
@@ -369,6 +370,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
             return {
               ok: false as const,
               notConfigured: false,
+              refundConfirmed: await releaseSceneReservation(),
               message: 'URL de cenário não autorizada.',
             };
           }
@@ -390,11 +392,12 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
               }
               sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
               rememberSceneDataUrl(resolvedSceneUrl, sceneDataUrl);
-            } catch (err) {
+            } catch {
               return {
                 ok: false as const,
                 notConfigured: false,
-                message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
+                refundConfirmed: await releaseSceneReservation(),
+                message: 'Não foi possível carregar a imagem base do cenário.',
               };
             }
           }
@@ -418,7 +421,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           // Never mark a free image as paid if the reservation or entitlement cannot be read.
           // The enclosing finally releases the reservation on failure.
           if (profile.error || activeSub.error || reservation.error || !profile.data || !reservation.data) {
-            return { ok: false as const, notConfigured: false, message: 'Não foi possível validar o acesso à imagem. Atualize o saldo e tente novamente.' };
+            return { ok: false as const, code: 'quota_unavailable' as const, notConfigured: false, refundConfirmed: await releaseSceneReservation(), message: 'Não foi possível validar o acesso à imagem. Atualize o saldo e tente novamente.' };
           }
           hasCleanImageAccess = canExportCleanAlbumImage({
             privileged,
@@ -655,7 +658,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const retrySafe = refundConfirmed || quota.reservation.bypassed;
         return {
           ok: false as const,
-          code: result.code,
+          code: result.code === 'payment_required' ? ('provider_unavailable' as const) : result.code,
           notConfigured: false,
           refundConfirmed,
           retrySafe,

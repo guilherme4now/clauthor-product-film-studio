@@ -28,3 +28,21 @@ export function albumExportBlock(input: {
   if (['creating', 'queued', 'processing'].includes(input.persistedStatus ?? '')) return 'saved_processing';
   return null;
 }
+
+
+/** Only explicitly safe failures can be retried; an unknown response might have charged. */
+export function albumGenerationFailure(input: { code?: string; retrySafe?: boolean; refundConfirmed?: boolean }): { message: string; canRetry: boolean; pause: boolean } {
+  const safe = input.retrySafe === true || input.refundConfirmed === true;
+  if (input.code === 'payment_required') return { message: 'Saldo insuficiente para esta foto. Atualize seu saldo antes de continuar.', canRetry: true, pause: true };
+  if (input.code === 'rate_limited' && safe) return { message: 'A geração está com alta demanda. Aguarde um pouco. Seu crédito desta tentativa foi preservado.', canRetry: true, pause: true };
+  if (input.code === 'provider_unavailable' && safe) return { message: 'A geração está temporariamente indisponível. Seu crédito foi preservado. Não faça outro pagamento.', canRetry: true, pause: true };
+  if (input.code === 'quota_unavailable') return { message: 'Estamos conferindo seu saldo. Atualize-o antes de continuar. Não faça outro pagamento.', canRetry: safe, pause: true };
+  if (safe) return { message: 'Não conseguimos criar esta foto. Seu crédito foi preservado. Tente novamente somente esta imagem.', canRetry: true, pause: false };
+  return { message: 'Não foi possível confirmar esta tentativa. Confira o histórico e o saldo com o suporte antes de repetir ou pagar novamente.', canRetry: false, pause: true };
+}
+
+export function albumProgressLabel(ready: number, total: number, saving: boolean) {
+  const count = Math.max(0, Math.min(ready, total));
+  return { count, percent: total > 0 ? Math.floor(count / total * 100) : 0,
+    title: saving && count === total ? 'Salvando seu álbum…' : total === 1 ? 'Criando sua foto…' : 'Criando seu álbum…' };
+}

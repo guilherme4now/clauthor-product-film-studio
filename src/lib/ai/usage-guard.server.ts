@@ -44,7 +44,7 @@ export interface QuotaReservation {
 
 export type AcquireQuotaResult =
   | { ok: true; reservation: QuotaReservation }
-  | { ok: false; code: 'rate_limited' | 'quota_exceeded' | 'quota_unavailable' | 'billing_blocked'; message: string };
+  | { ok: false; code: 'rate_limited' | 'quota_exceeded' | 'quota_unavailable' | 'billing_blocked'; message: string; retrySafe?: boolean };
 
 /** In-memory per-user sliding-window timestamps (60s window) to stop bursts before touching AI APIs. */
 const rateWindows = new Map<string, number[]>();
@@ -157,7 +157,7 @@ export async function acquireAiQuota(userId: string, kind: AiQuotaKind): Promise
     if (result.error) throw new Error(result.error.message);
     const status = (result.data as { status?: string } | null)?.status;
     if (status === 'billing_blocked') return {ok:false,code:'billing_blocked',message:'Assinatura pendente ou cancelada. Se você comprou créditos avulsos e não consegue usar, contate o suporte sem pagar novamente.'};
-    if (status === 'busy') return {ok:false,code:'quota_unavailable',message:'Há créditos reservados por outra criação. Aguarde a sincronização e tente novamente, sem pagar.'};
+    if (status === 'busy') return {ok:false,code:'quota_unavailable',retrySafe:true,message:'Há créditos reservados por outra criação. Aguarde a sincronização e tente novamente, sem pagar.'};
     if (status === 'insufficient') return {ok:false,code:'quota_exceeded',message:'Saldo confirmado insuficiente. Selecione menos fotos ou recarregue apenas se desejar.'};
     if (status !== 'reserved') throw new Error('unexpected_reservation_state');
     return {ok:true,reservation:{userId,kind,reservedTokens:cfg.reserveTokens,reservationId,bypassed:false}};

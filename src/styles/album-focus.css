@@ -306,3 +306,27 @@ img[data-image-unavailable="true"] + .album-image-unavailable {
 .seas-studio.is-album-processing .seas-visual-showcase,
 .seas-studio.is-album-processing .seas-format-bar,
 .seas-studio.is-album-processing .seas-setup-grid { display:none !important; }
+
+/* Processing: factual progress, a single discreet instruction, and room for photos. */
+.album-processing-status { grid-column:1/-1; width:100%; min-width:0; display:grid; gap:7px; padding:5px 0; }
+.album-processing-heading { display:flex; align-items:baseline; justify-content:space-between; gap:10px; color:var(--text); }
+.album-processing-heading strong { font-size:15px; font-weight:650; }
+.album-processing-heading span { color:var(--text-2); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.album-processing-status progress { width:100%; height:6px; accent-color:var(--signal); border:0; border-radius:999px; overflow:hidden; background:var(--surface-2); }
+.album-processing-status progress::-webkit-progress-bar { background:var(--surface-2); }
+.album-processing-status progress::-webkit-progress-value { background:var(--signal); border-radius:999px; transition:width .25s ease; }
+.album-processing-status p { font-size:12px; color:var(--text-2); line-height:1.4; margin:0; }
+.album-processing-jump { justify-self:start; display:flex; align-items:center; gap:6px; min-height:32px; font-size:12px; color:var(--text); padding:0 4px; }
+.seas-studio.is-album-processing .seas-journey-bar { display:none!important; }
+.seas-studio.is-album-processing .seas-darkroom { padding:12px; border-radius:14px; box-shadow:none; }
+.seas-studio.is-album-processing .seas-darkroom-status span { font-family:inherit; font-size:12px; line-height:1.45; }
+@media (max-width:767px) {
+  .is-album-focus .seas-studio.is-album-processing .seas-album-actions { position:sticky; top:0; }
+  .is-album-focus .seas-studio.is-album-processing .album-focus-title > button { min-height:36px; }
+  .seas-studio.is-album-processing .seas-darkroom-grid,
+  .seas-studio.is-album-processing .seas-darkroom-grid.format-reels,
+  .seas-studio.is-album-processing .seas-darkroom-grid.format-stories { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .seas-studio.is-album-processing .seas-darkroom-card { border-radius:10px; }
+  .album-processing-jump { min-height:44px; }
+  .seas-studio.is-album-processing .seas-darkroom { scroll-margin-top:150px; }
+}

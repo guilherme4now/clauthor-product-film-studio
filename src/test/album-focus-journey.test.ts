@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
-import { albumExportBlock, resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
+import { albumExportBlock, albumGenerationFailure, albumProgressLabel, resolveAlbumFocusStep } from '@/lib/studio/album-focus-journey';
 
 const empty = { hasPhoto: false, photoNeedsReview: false, generating: false, resultCount: 0, target: 'gallery' as const };
 
@@ -299,5 +299,44 @@ describe('album continuity and exports during generation', () => {
     expect(source).toContain('URL.createObjectURL(blob)');
     expect(source).toContain("anchor.target = '_blank'");
     expect(source).not.toContain('anchor.href = dataUrl');
+  });
+});
+
+
+describe('mobile processing and safe continuation', () => {
+  it('shows actual successful photos and never an estimated percentage', () => {
+    expect(albumProgressLabel(0, 15, false).percent).toBe(0);
+    expect(albumProgressLabel(6, 15, false)).toMatchObject({count:6,percent:40});
+    expect(albumProgressLabel(15, 15, true)).toMatchObject({percent:100,title:'Salvando seu álbum…'});
+  });
+  it('pauses rate limits and provider billing failures without asking the customer to buy', () => {
+    for (const code of ['rate_limited','provider_unavailable']) {
+      const result = albumGenerationFailure({code,retrySafe:true});
+      expect(result).toMatchObject({canRetry:true,pause:true});
+      expect(result.message).toContain('preservado');
+      expect(result.message).not.toContain(code);
+    }
+  });
+  it('never promises refunds or retries after an uncertain response', () => {
+    expect(albumGenerationFailure({code:'rate_limited'})).toMatchObject({canRetry:false,pause:true});
+    expect(albumGenerationFailure({code:'provider_unavailable',refundConfirmed:false}).canRetry).toBe(false);
+    expect(albumGenerationFailure({code:'quota_unavailable',retrySafe:true}).canRetry).toBe(true);
+    expect(albumGenerationFailure({}).canRetry).toBe(false);
+    expect(albumGenerationFailure({code:'quota_unavailable'}).message).toContain('Não faça outro pagamento');
+  });
+  it('matches the single reservation and continues the same album, not a fresh paid batch', () => {
+    const panel = readFileSync('src/components/studio/seasonal-studio-panel.tsx','utf8');
+    const server = readFileSync('src/lib/studio/scene-swap.functions.ts','utf8');
+    const guard = readFileSync('src/lib/ai/usage-guard.server.ts','utf8');
+    expect(panel).toContain('const BATCH_CONCURRENCY = 1;');
+    expect(panel).not.toContain('MAX_CLIENT_RETRIES');
+    expect(panel).toContain('Mantenha esta aba aberta até terminar');
+    expect(panel).toContain('Continuar fotos pendentes');
+    expect(panel).toContain('sessionId: currentAlbumSessionId');
+    expect(panel).toContain('failedScenes.some(item => !item.canRetry)');
+    expect(panel).toContain('for (const scene of finalQueue) if (!attempted.has(scene.id))');
+    expect(server).toContain("result.code === 'payment_required' ? ('provider_unavailable' as const)");
+    expect(guard).toContain("status === 'busy'");
+    expect(guard).toContain("retrySafe:true");
   });
 });
