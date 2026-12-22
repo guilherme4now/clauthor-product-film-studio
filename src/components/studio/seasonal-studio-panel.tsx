@@ -1054,7 +1054,6 @@ export function SeasonalStudioPanel({
       lastSelectionScopeRef.current = scopeKey;
       // Honor persistent shared selection from /estudio gallery or /space chat
       const shared = loadSharedAlbumSelection();
-      const validIds = new Set(filteredScenes.map((s) => s.id));
       const preselected = shared.selectedSceneIds
         .filter((id) => validIds.has(id))
         .slice(0, 15);
