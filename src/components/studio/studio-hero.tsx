@@ -444,7 +444,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           fileName: name,
           subject: opt.subjectType,
           albumId: opt.albumId,
-          autoGenerate: true,
+          autoGenerate: !petCampaign,
           createdAt: Date.now(),
         }),
       );
@@ -603,7 +603,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     if (!activeOption || !photoDataUrl) return;
     persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', activeOption);
     const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.subjectType)}&autogen=1${scope === 'christmas' ? '&colecao=natal' : ''}`;
-    window.location.assign(targetUrl);
+    window.location.assign(petCampaign ? '/album/pets-natal?etapa=album&colecao=natal' : targetUrl);
   };
 
   const handleGenerateClick = async () => {
