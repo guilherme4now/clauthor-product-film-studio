@@ -4,14 +4,17 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { MODULES, defaultModuleVisibility, type ModuleId, type ModuleVisibility } from './module-visibility';
 
-async function readFlags(): Promise<ModuleVisibility> {
+async function readFlags(): Promise<ModuleVisibility & { configured: boolean }> {
   const { data, error } = await createServiceClient().from('workspace_module_visibility').select('module_id, is_visible');
+  // The UI can deploy before the additive migration without interrupting existing customer journeys.
+  // Only a missing table is treated as not configured; other DB errors still surface.
+  if (error?.code === '42P01' || error?.code === 'PGRST205') return { ...defaultModuleVisibility(true), configured: false };
   if (error) throw new Error('Não foi possível carregar a visibilidade dos módulos.');
   const flags = defaultModuleVisibility(true);
   for (const row of data ?? []) {
     if (MODULES.some((module) => module.id === row.module_id)) flags[row.module_id as ModuleId] = row.is_visible === true;
   }
-  return flags;
+  return { ...flags, configured: true };
 }
 
 export const getModuleVisibility = createServerFn({ method: 'GET' })
