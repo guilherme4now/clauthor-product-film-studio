@@ -14,6 +14,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { moduleVisible, type ModuleVisibility } from "@/lib/space/module-visibility";
 import { ClauthorInteractiveTour } from "./clauthor-interactive-tour";
 import { runGeneralChatAssistant } from "@/lib/chat/general-assistant.functions";
 import {
@@ -27,6 +28,7 @@ const MISSIONS_KEY = "clauthor_user_missions_v1";
 
 export interface ClauthorGuideOrbProps {
   currentView: string;
+  moduleVisibility?: ModuleVisibility;
   companyName?: string;
   lastPrompt?: string;
   hasNiche?: boolean;
@@ -200,6 +202,7 @@ function readVisitedViews(): Record<string, boolean> {
 
 export function ClauthorGuideOrb({
   currentView,
+  moduleVisibility,
   companyName,
   lastPrompt = "",
   hasNiche = false,
@@ -236,8 +239,8 @@ export function ClauthorGuideOrb({
 
   const help = VIEW_HELP[currentView] ?? VIEW_HELP.home;
   const recommendations = useMemo(
-    () => recommendSquads(`${companyName || ""} ${lastPrompt}`),
-    [companyName, lastPrompt],
+    () => recommendSquads(`${companyName || ""} ${lastPrompt}`).filter((item) => !moduleVisibility || moduleVisible(moduleVisibility, item.id)),
+    [companyName, lastPrompt, moduleVisibility],
   );
 
   // Track organic mission progress silently
@@ -304,6 +307,7 @@ export function ClauthorGuideOrb({
   };
 
   const executeGuideAction = (action: GuideAgentAction) => {
+    if (moduleVisibility && ((action.targetView && !moduleVisible(moduleVisibility, action.targetView)) || (action.samplePrompt && !moduleVisible(moduleVisibility, "ad-video")))) return;
     if (action.launchTour) {
       launchTour();
       return;
@@ -384,7 +388,7 @@ export function ClauthorGuideOrb({
     void handleAskGuideAgent(agentInput);
   };
 
-  const missions: MissionItem[] = [
+  const allMissions: MissionItem[] = [
     {
       id: "segment",
       title: "Definir segmento da marca",
@@ -428,12 +432,14 @@ export function ClauthorGuideOrb({
     },
   ];
 
+  const missions = allMissions.filter((mission) => !moduleVisibility || moduleVisible(moduleVisibility, mission.id));
   const completedMissions = missions.filter((m) => m.done).length;
   const missionPct = Math.round((completedMissions / missions.length) * 100);
 
   return (
     <>
       <ClauthorInteractiveTour
+        moduleVisibility={moduleVisibility}
         active={tourActive}
         onClose={(completed, dontShowAgain) => {
           setTourActive(false);
@@ -569,7 +575,7 @@ export function ClauthorGuideOrb({
                       )}
                       {msg.actions && msg.actions.length > 0 && (
                         <div className="cguide-agent-actions">
-                          {msg.actions.map((action) => (
+                          {msg.actions.filter((action) => !moduleVisibility || ((!action.targetView || moduleVisible(moduleVisibility, action.targetView)) && (!action.samplePrompt || moduleVisible(moduleVisibility, "ad-video")))).map((action) => (
                             <button
                               key={action.label}
                               type="button"

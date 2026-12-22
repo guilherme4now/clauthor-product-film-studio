@@ -1,3 +1,4 @@
+import { moduleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
 import { useCallback, useEffect, useId, useLayoutEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -16,11 +17,13 @@ import {
 
 export function ClauthorInteractiveTour({
   active,
+  moduleVisibility,
   onClose,
   onNavigateView,
   onTrySamplePrompt,
 }: {
   active: boolean;
+  moduleVisibility?: ModuleVisibility;
   onClose: (completed: boolean, dontShowAgain?: boolean) => void;
   onNavigateView: (view: TourTargetView) => void;
   onTrySamplePrompt?: (prompt: string) => void;
@@ -31,10 +34,11 @@ export function ClauthorInteractiveTour({
   const [rect, setRect] = useState<SpotlightRect | null>(null);
   const [viewport, setViewport] = useState({ width: 1280, height: 800 });
 
-  const totalSteps = INTERACTIVE_TOUR_STEPS.length;
-  const step = INTERACTIVE_TOUR_STEPS[stepIndex] ?? INTERACTIVE_TOUR_STEPS[0];
+  const steps = INTERACTIVE_TOUR_STEPS.filter((item) => !moduleVisibility || (moduleVisible(moduleVisibility, item.targetView) && (!(item.id === 'ad-team' || item.id === 'try-ad-video') || moduleVisibility['ad-video'])));
+  const totalSteps = steps.length;
+  const step = steps[Math.min(stepIndex, totalSteps - 1)] ?? steps[0];
   const isFirst = stepIndex === 0;
-  const isLast = stepIndex === totalSteps - 1;
+  const isLast = stepIndex >= totalSteps - 1;
 
   useEffect(() => {
     if (!active) {
@@ -182,7 +186,7 @@ export function ClauthorInteractiveTour({
       >
         {/* 7-Segment Apple Stories Progress Bar */}
         <div className="ctour-segments" role="tablist" aria-label="Progresso do tour">
-          {INTERACTIVE_TOUR_STEPS.map((s, idx) => (
+          {steps.map((s, idx) => (
             <button
               key={s.id}
               type="button"

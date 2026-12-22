@@ -1,10 +1,12 @@
 
 import { ArrowUpRight, Heart, Instagram, Linkedin, Youtube } from 'lucide-react';
 import { localizedPath } from '@/lib/i18n/config';
+import { useModuleVisibility } from '@/lib/space/use-module-visibility';
 import { useI18n } from '@/lib/i18n/provider';
 
 export function Footer() {
   const { locale, t } = useI18n();
+  const { flags } = useModuleVisibility();
   const home = localizedPath(locale, '/');
 
   return (
@@ -24,8 +26,8 @@ export function Footer() {
         </div>
         <div className="footer-col">
           <h4>{t('footer.product')}</h4>
-          <a href="/estudio">Estúdio de Fotos <ArrowUpRight size={12} /></a>
-          <a href="/propostas">Propostas &amp; Contratos <ArrowUpRight size={12} /></a>
+          {flags.studio && <a href="/estudio">Estúdio de Fotos <ArrowUpRight size={12} /></a>}
+          {flags.propostas && <a href="/propostas">Propostas &amp; Contratos <ArrowUpRight size={12} /></a>}
           <a href="/solucoes">Soluções de IA <ArrowUpRight size={12} /></a>
           <a href="/templates">Catálogo de Templates <ArrowUpRight size={12} /></a>
           <a href={`${home}#planos`}>{t('nav.plans')} <ArrowUpRight size={12} /></a>

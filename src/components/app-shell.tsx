@@ -47,6 +47,8 @@ import {
   IconOrchestStack,
 } from '@/components/studio/studio-icons';
 import { useServerFn } from '@tanstack/react-start';
+import { useModuleVisibility } from '@/lib/space/use-module-visibility';
+import { moduleVisible } from '@/lib/space/module-visibility';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
 import { supabase } from '@/lib/supabase';
@@ -63,6 +65,7 @@ type NavItem = {
 
 const adminNav: NavItem[] = [
   { label: 'Painel', href: '/admin', icon: LayoutDashboard },
+  { label: 'Módulos', href: '/admin?tab=modules', icon: Layers },
   { label: 'Crescimento & Retenção', href: '/admin?tab=growth', icon: TrendingUp },
   { label: 'Clientes', href: '/admin?tab=accounts', icon: Users },
   { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
@@ -132,6 +135,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
   if (pathname === '/admin') {
     const tabLabels: Record<string, string> = {
       dashboard: 'Painel',
+      modules: 'Módulos',
       growth: 'Crescimento & Retenção',
       accounts: 'Clientes',
       subs: 'Clientes',
@@ -217,6 +221,10 @@ export function AppShell({
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const [newsIndex, setNewsIndex] = useState(0);
+  const { flags } = useModuleVisibility();
+  const visibleNews = SIDEBAR_NEWS.filter((item) => moduleVisible(flags, new URLSearchParams(item.href.split('?')[1]).get('view') ?? ''));
+  const currentNewsIndex = visibleNews.length ? newsIndex % visibleNews.length : 0;
+  const currentNews = visibleNews[currentNewsIndex];
   const profileLoaded = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
@@ -236,7 +244,7 @@ export function AppShell({
   useEffect(() => {
     if (variant !== 'user') return;
     const timer = window.setInterval(() => {
-      setNewsIndex((prev) => (prev + 1) % SIDEBAR_NEWS.length);
+      setNewsIndex((prev) => prev + 1);
     }, 4500);
     return () => window.clearInterval(timer);
   }, [variant]);
@@ -479,35 +487,36 @@ export function AppShell({
 
         {variant === 'user' && (
           <div className="app-sidebar-news" aria-label="Destaques do estúdio">
-            <Link href={SIDEBAR_NEWS[newsIndex].href} className="app-sidebar-news-card" onClick={closeMobile}>
+            {currentNews && <><Link href={currentNews.href} className="app-sidebar-news-card" onClick={closeMobile}>
               <div className="app-sidebar-news-media">
                 <img
-                  src={SIDEBAR_NEWS[newsIndex].thumb}
-                  alt={SIDEBAR_NEWS[newsIndex].title}
+                  src={currentNews.thumb}
+                  alt={currentNews.title}
                   loading="lazy"
                 />
-                <span className="app-sidebar-news-badge">{SIDEBAR_NEWS[newsIndex].tag}</span>
+                <span className="app-sidebar-news-badge">{currentNews.tag}</span>
               </div>
               <div className="app-sidebar-news-body">
                 <div className="app-sidebar-news-top">
-                  <strong className="app-sidebar-news-title">{SIDEBAR_NEWS[newsIndex].title}</strong>
+                  <strong className="app-sidebar-news-title">{currentNews.title}</strong>
                   <ArrowUpRight size={13} className="app-sidebar-news-arrow" />
                 </div>
-                <p className="app-sidebar-news-desc">{SIDEBAR_NEWS[newsIndex].desc}</p>
+                <p className="app-sidebar-news-desc">{currentNews.desc}</p>
               </div>
             </Link>
             <div className="app-sidebar-news-dots" role="tablist" aria-label="Alternar destaque">
-              {SIDEBAR_NEWS.map((item, idx) => (
+              {visibleNews.map((item, idx) => (
                 <button
                   key={item.title}
                   type="button"
                   aria-label={item.title}
-                  aria-selected={idx === newsIndex}
-                  className={`app-sidebar-news-dot ${idx === newsIndex ? 'is-active' : ''}`}
+                  aria-selected={idx === currentNewsIndex}
+                  className={`app-sidebar-news-dot ${idx === currentNewsIndex ? 'is-active' : ''}`}
                   onClick={() => setNewsIndex(idx)}
                 />
               ))}
             </div>
+            </>}
             <Link
               href="/space?view=account"
               onClick={closeMobile}

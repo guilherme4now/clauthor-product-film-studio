@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { localizedPath } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
+import { useModuleVisibility } from '@/lib/space/use-module-visibility';
 import { LanguageSwitcher } from './language-switcher';
 
 export function Navbar() {
   const { locale, t } = useI18n();
+  const { flags } = useModuleVisibility();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const home = localizedPath(locale, '/');
@@ -33,7 +35,7 @@ export function Navbar() {
     { label: navCopy.proposals, href: '/propostas', isRoute: true, highlight: false },
     { label: navCopy.solutions, href: '/solucoes', isRoute: true, highlight: false },
     { label: navCopy.plans, href: `${home}#planos`, isRoute: false, highlight: false },
-  ];
+  ].filter((item) => (item.href !== studioHref || flags.studio) && (item.href !== '/propostas' || flags.propostas));
 
   return (
     <header className={`nav ${scrolled ? 'is-scrolled' : ''}`}>
