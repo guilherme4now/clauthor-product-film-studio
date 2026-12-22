@@ -11,7 +11,6 @@ import {
   Lock,
   Mail,
   MessageCircle,
-  Sparkles,
   X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -285,7 +284,7 @@ export function QuickAccountModal({
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="cl-quick-auth-modal">
+      <div className="cl-quick-auth-modal" style={{ maxWidth: 440, padding: "32px 24px", maxHeight: "90dvh", overflowY: "auto", borderRadius: 24 }}>
         <button
           type="button"
           className="cl-quick-auth-close"
@@ -297,7 +296,6 @@ export function QuickAccountModal({
         </button>
 
         <div className="cl-quick-auth-badge">
-          <Sparkles size={13} aria-hidden="true" />
           {isAlbumFlow
             ? albumLabel || "Estúdio de Álbuns · Clauthor"
             : selectedPlan?.planName
