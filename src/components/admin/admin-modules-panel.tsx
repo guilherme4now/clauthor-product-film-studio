@@ -32,10 +32,10 @@ export function AdminModulesPanel() {
       </div>
       <p>Oculte módulos sem apagar trabalhos, alterar créditos ou cancelar assinaturas. As permissões e recursos em desenvolvimento continuam valendo.</p>
       {query.isPending && <p role="status">Carregando módulos…</p>}
-      {query.isError && <p role="alert">Configuração indisponível. Verifique a migração do banco e tente atualizar.</p>}
+      {(query.isError || query.data?.configured === false) && <p role="alert">Configuração indisponível. Aplique a migração do banco e tente atualizar. A configuração anterior do site será mantida enquanto a tabela ainda não existir.</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {!query.isPending && !query.isError && <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}>
+      {!query.isPending && !query.isError && query.data?.configured === true && <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}>
         {MODULES.map(({ id, label }) => {
           const visible = query.flags[id];
           return <article key={id} className="ds-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
