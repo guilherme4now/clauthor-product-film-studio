@@ -1990,7 +1990,7 @@ export function SeasonalStudioPanel({
     if (petCampaign) {
       const { supabase } = await import('@/lib/supabase');
       const { data } = await supabase.auth.getSession();
-      if (!data.session?.user) { setErrorMsg('Entre na sua conta para gerar a prévia. Sua foto continua salva.'); return; }
+      if (!data.session?.user) { setErrorMsg('Entre na sua conta para comprar o álbum. Sua foto continua salva.'); return; }
       if (batchInFlightRef.current) return;
     }
     let finalQueue = selectUniqueBestScenes(resolveAlbumBatchSelection(filteredScenes, selectedSceneIds), 15);
@@ -2014,17 +2014,21 @@ export function SeasonalStudioPanel({
       return;
     }
     const hasPreview = generatedResultsRef.current.some((art) => art.watermarked);
-    if (petCampaign && !afterConfirmedPayment && (hasPreview || generatedResultsRef.current.length > 0)) {
+    if (petCampaign && !afterConfirmedPayment) {
       batchInFlightRef.current = false;
+      if (finalQueue.length !== 15) {
+        setErrorMsg('Escolha 15 cenários para comprar seu álbum completo.');
+        return;
+      }
       onOpenAlbumOffer?.();
       return;
     }
-    if (petCampaign && !afterConfirmedPayment && !fresh.isAdmin && !fresh.freePreviewAvailable) {
+    if (petCampaign && finalQueue.length !== 15) {
       batchInFlightRef.current = false;
-      setErrorMsg('Sua conta já utilizou a prévia gratuita. Abra Meus Álbuns para consultar o resultado anterior. Se desejar um novo álbum, use o botão Comprar álbum.');
+      setErrorMsg('Seu pagamento foi recebido. Não pague novamente. Precisamos recuperar os 15 cenários do pedido.');
       return;
     }
-    const previewOnly = (petCampaign && !afterConfirmedPayment) || (!fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview);
+    const previewOnly = !petCampaign && !afterConfirmedPayment && !fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview;
     if (previewOnly) finalQueue = finalQueue.slice(0, 1);
     const creditAction = decideAlbumCreditPreflight(fresh, finalQueue.length, hasPreview);
     if (creditAction !== 'generate') {
@@ -3169,9 +3173,9 @@ export function SeasonalStudioPanel({
           }
       : generatedResults.length === 0
         ? {
-            step: petCampaign ? 'Tudo pronto · Sua prévia' : 'Tudo pronto · Gerar álbum',
-            text: petCampaign ? 'Sua foto está salva. Gere somente uma prévia antes de comprar.' : `Foto carregada! Clique no botão destacado para revelar ${selectedPackCount} cenas em ${activeFormatSpec.label}.`,
-            cta: petCampaign ? 'Gerar minha prévia grátis' : `Gerar ${selectedPackCount} cenas`,
+            step: petCampaign ? 'Tudo pronto · Seu álbum' : 'Tudo pronto · Gerar álbum',
+            text: petCampaign ? 'Sua foto está salva. Confirme a compra para gerar as 15 fotos.' : `Foto carregada! Clique no botão destacado para revelar ${selectedPackCount} cenas em ${activeFormatSpec.label}.`,
+            cta: petCampaign ? 'Comprar álbum completo' : `Gerar ${selectedPackCount} cenas`,
             action: () => {
               guideTo('launch', true);
               handleTriggerFullPack();
@@ -3397,7 +3401,7 @@ export function SeasonalStudioPanel({
               <p className="text-[11px] text-white/60">
                 {studioCredits?.isAdmin
                   ? 'Acesso administrativo ativo · 1 crédito = 1 foto gerada'
-                  : studioCredits?.freePreviewAvailable
+                  : !petCampaign && studioCredits?.freePreviewAvailable
                     ? '1ª prévia grátis disponível · envie sua foto e clique em gerar para testar'
                     : studioCredits && studioCredits.photosRemaining > 0
                       ? `${studioCredits.photosRemaining} ${studioCredits.photosRemaining === 1 ? 'foto disponível' : 'fotos disponíveis'} · saldo sincronizado automaticamente`
@@ -4377,7 +4381,7 @@ export function SeasonalStudioPanel({
                     data-testid="generate-album-cta"
                   >
                     <IconFrame size={13} />
-                    {petCampaign ? (generatedResults.length > 0 ? 'Comprar álbum' : 'Gerar minha prévia grátis') : albumPrimaryAction({
+                    {petCampaign ? 'Comprar álbum completo' : albumPrimaryAction({
                       hasPhoto: Boolean(uploadedBase64),
                       hasPreview: hasWatermarkedResults,
                       photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
@@ -6148,7 +6152,7 @@ export function SeasonalStudioPanel({
                   onClick={handleTriggerFullPack}
                 >
                   <IconFrame size={13} />
-                  {petCampaign ? (generatedResults.length > 0 ? 'Comprar álbum' : 'Gerar minha prévia grátis') : albumPrimaryAction({
+                  {petCampaign ? 'Comprar álbum completo' : albumPrimaryAction({
                     hasPhoto: Boolean(uploadedBase64),
                     hasPreview: hasWatermarkedResults,
                     photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
