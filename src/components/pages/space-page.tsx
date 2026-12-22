@@ -20,7 +20,7 @@ import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, ChevronRight,
   Clapperboard, Clock, Coins, Compass, Copy,
   CreditCard, FileSignature, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
-  Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
+  Mail, Megaphone, MessageSquare, Mic, MicOff, Plug, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
   Sparkles, TrendingUp, UserRound, Video, X, Zap,
 } from 'lucide-react';
 import {
@@ -509,6 +509,30 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const isNearBottomRef = useRef(true);
   const prevMsgCountRef = useRef(0);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [dictating, setDictating] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const [appsOpen, setAppsOpen] = useState(false);
+  type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start(): void; stop(): void; abort(): void };
+  const recognitionRef = useRef<Recognition | null>(null);
+  useEffect(() => () => { recognitionRef.current?.abort(); }, []);
+  const toggleDictation = () => {
+    if (recognitionRef.current) { recognitionRef.current.stop(); return; }
+    const browser = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+    const Speech = browser.SpeechRecognition || browser.webkitSpeechRecognition;
+    if (!Speech) { setVoiceNotice('Ditado indisponível neste navegador. Você pode continuar digitando.'); return; }
+    const recognition = new Speech();
+    recognition.lang = 'pt-BR';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.onresult = event => {
+      const transcript = Array.from(event.results).map(result => result[0]?.transcript ?? '').join(' ').trim();
+      if (transcript) setFreeText(previous => [previous.trim(), transcript].filter(Boolean).join(' '));
+    };
+    recognition.onerror = () => { setVoiceNotice('Não foi possível ouvir. Confira a permissão do microfone e tente novamente.'); recognitionRef.current = null; setDictating(false); };
+    recognition.onend = () => { recognitionRef.current = null; setDictating(false); };
+    setVoiceNotice('');
+    try { recognitionRef.current = recognition; recognition.start(); setDictating(true); } catch { recognitionRef.current = null; setDictating(false); setVoiceNotice('Microfone indisponível.'); }
+  };
   const attachThread = useCallback((el: HTMLDivElement | null) => { conversationThreadRef.current = el; setThreadEl(el); }, []);
 
   useEffect(() => {
@@ -2177,8 +2201,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
                   />
+                  {voiceNotice && <p role="status" className="px-3 text-xs opacity-75">{voiceNotice}</p>}
+                  {dictating && <p role="status" className="px-3 text-xs">Ouvindo… toque no microfone para parar.</p>}
                   <div className="ms-chat-hero-bar">
                     <div className="ms-chat-hero-tools is-minimal">
+                      <button type="button" className="ms-chat-icon-btn" aria-label="Apps" aria-expanded={appsOpen} onClick={() => setAppsOpen(v => !v)}><Plug size={16}/></button>
+                      <button type="button" className="ms-chat-icon-btn" title="Ditado por voz (o navegador pode processar áudio externamente)" aria-label={dictating ? "Parar ditado" : "Ditar mensagem"} aria-pressed={dictating} disabled={routing} onClick={toggleDictation}>{dictating ? <MicOff size={16}/> : <Mic size={16}/>}</button>
                       <label
                         className="ms-chat-icon-btn ms-chat-tool-pill"
                         data-tour="attach-btn"
@@ -2232,6 +2260,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   </div>
                 </div>
 
+                {appsOpen && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><p className="mt-1 text-xs opacity-70">Integrações em preparação</p><div className="mt-3 grid grid-cols-2 gap-2">{["Higgsfield", "LoomaScale", "Canva", "ElevenLabs", "Google Drive", "WhatsApp Business", "Meta Ads", "n8n"].map(app => <div key={app} className="rounded-xl border p-3 text-sm"><strong>{app}</strong><p className="text-xs opacity-60">Em breve</p></div>)}</div></section>}
                 {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
                 {sharedSelection.selectedScenes.length > 0 && (
                   <div
