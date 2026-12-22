@@ -19,6 +19,15 @@ describe('public album links', () => {
   it('resolves pet, canonical slug and album id', () => {
     for (const slug of ['pet', 'pets', 'cachorro', 'album-pets']) expect(selectPublicAlbumRoute(all, slug)).toEqual([pets]);
   });
+  it('shows only published Christmas pet scenes on pets-natal', () => {
+    const christmasScene = { ...pets.scenes[0], id: 'pet-natal', categories: ['Natal'], src: '/pet-natal.jpg' };
+    const mixed = { ...pets, scenes: [...pets.scenes, christmasScene] };
+    const result = selectPublicAlbumRoute([mixed, products, { ...mixed, isPublished: false }], 'pets-natal');
+    expect(result).toHaveLength(1);
+    expect(result[0].scenes).toEqual([christmasScene]);
+    expect(result[0].coverSrc).toBe(christmasScene.src);
+    expect(selectPublicAlbumRoute([mixed], 'pets')[0].scenes).toEqual(pets.scenes);
+  });
   it('supports category aliases and known seasonal links', () => {
     expect(selectPublicAlbumRoute(all, 'natal')).toEqual([products]);
     expect(selectPublicAlbumRoute(all, 'bebê')).toEqual([baby]);
