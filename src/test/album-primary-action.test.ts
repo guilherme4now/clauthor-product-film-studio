@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albumPrimaryAction, decidePostPaymentStudioAction } from '@/lib/studio/album-primary-action';
+import { albumPrimaryAction, decidePostPaymentStudioAction, resolveAlbumBatchSelection } from '@/lib/studio/album-primary-action';
 
 describe('Continuação do álbum para conta comum', () => {
   it('abre o pagamento depois de consumir a prévia gratuita', () => {
@@ -69,5 +69,18 @@ describe('Continuação do álbum para conta comum', () => {
         isViewingSavedAlbum: true,
       }),
     ).toBe('reset_for_new_album');
+  });
+});
+describe('Seleção explícita do álbum', () => {
+  const scenes = [{ id: 'pet-1' }, { id: 'pet-2' }];
+  it('não preenche novamente a seleção quando o cliente escolhe limpar', () => {
+    expect(resolveAlbumBatchSelection(scenes, [])).toEqual([]);
+  });
+  it('não gera cenas de outra categoria nem repete seleções', () => {
+    expect(resolveAlbumBatchSelection(scenes, ['natal-1', 'pet-2', 'pet-2'])).toEqual([scenes[1]]);
+  });
+  it('limita a seleção a quinze cenas', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ id: String(i) }));
+    expect(resolveAlbumBatchSelection(many, many.map(({ id }) => id))).toHaveLength(15);
   });
 });

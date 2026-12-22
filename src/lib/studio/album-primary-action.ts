@@ -40,3 +40,12 @@ export function decideAlbumCreditPreflight(input: { photosRemaining: number; isA
   if (input.photosRemaining < selected) return 'reduce_selection';
   return 'generate';
 }
+
+/** Explicitly selected scenes only, scoped to the visible category. Empty means no generation. */
+export function resolveAlbumBatchSelection<T extends { id: string }>(visibleScenes: readonly T[], selectedIds: readonly string[]): T[] {
+  const byId = new Map(visibleScenes.map((scene) => [scene.id, scene]));
+  return [...new Set(selectedIds)].flatMap((id) => {
+    const scene = byId.get(id);
+    return scene ? [scene] : [];
+  }).slice(0, 15);
+}

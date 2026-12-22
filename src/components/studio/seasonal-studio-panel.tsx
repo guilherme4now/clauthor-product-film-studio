@@ -103,7 +103,7 @@ import {
 import { validateStudioPhoto } from '@/lib/studio/photo-validation.functions';
 import { Button } from '@/components/ui/button';
 import { PanelAlbumTour } from '@/components/studio/panel-album-tour';
-import { albumPrimaryAction, decidePostPaymentStudioAction, decideAlbumCreditPreflight } from '@/lib/studio/album-primary-action';
+import { albumPrimaryAction, decidePostPaymentStudioAction, decideAlbumCreditPreflight, resolveAlbumBatchSelection } from '@/lib/studio/album-primary-action';
 import {
   createAlbumSessionId,
   formatAlbumProductName,
@@ -1291,10 +1291,12 @@ export function SeasonalStudioPanel({
       return;
     }
     if (/disparar|gerar tod|pacote completo/.test(text)) {
+      const count = resolveAlbumBatchSelection(filteredScenes, selectedSceneIds).length;
+      if (!count) { onCommandReply?.('Escolha pelo menos um cenário desta categoria para gerar o álbum.'); return; }
       if (uploadedBase64) {
         void runBatchPack(uploadedBase64, uploadedMime, uploadedPreview);
         onCommandReply?.(
-          `Disparei os ${selectedSceneIds.length || albumScenes.length} prompts de "${activeAlbum?.title ?? 'Estúdio'}" em ${activeFormatSpec.label}!`,
+          `Disparei os ${count} prompts de "${activeAlbum?.title ?? 'Estúdio'}" em ${activeFormatSpec.label}!`,
         );
       } else {
         pendingActionRef.current = { type: 'pack' };
@@ -1976,15 +1978,11 @@ export function SeasonalStudioPanel({
 
   const runBatchPack = async (base64: string, mime: string, previewUrl: string, afterConfirmedPayment = false) => {
     if (batchInFlightRef.current) return;
-    const sceneById = new Map(albumScenes.map((s) => [s.id, s]));
-    const pickedScenes = selectedSceneIds
-      .map((id) => sceneById.get(id))
-      .filter((s): s is SceneCard => Boolean(s));
-    const finalQueue = selectUniqueBestScenes(
-      pickedScenes.length > 0 ? pickedScenes : filteredScenes,
-      15,
-    );
-    if (finalQueue.length === 0) return;
+    const finalQueue = selectUniqueBestScenes(resolveAlbumBatchSelection(filteredScenes, selectedSceneIds), 15);
+    if (finalQueue.length === 0) {
+      setErrorMsg('Escolha pelo menos um cenário desta categoria antes de gerar. Nenhum crédito foi utilizado.');
+      return;
+    }
 
     // Lock before awaiting the server so a double-click cannot start two batches.
     batchInFlightRef.current = true;
@@ -2730,6 +2728,10 @@ export function SeasonalStudioPanel({
 
   const handleTriggerFullPack = () => {
     if (isBusy || validatingPhoto || batchInFlightRef.current) return;
+    if (resolveAlbumBatchSelection(filteredScenes, selectedSceneIds).length === 0) {
+      setErrorMsg('Escolha pelo menos um cenário desta categoria antes de continuar.');
+      return;
+    }
     if (!uploadedBase64) {
       pendingActionRef.current = { type: 'pack' };
       guideTo('upload', true);
@@ -3094,7 +3096,7 @@ export function SeasonalStudioPanel({
     }
   };
 
-  const selectedPackCount = selectedSceneIds.length || Math.min(filteredScenes.length, 15);
+  const selectedPackCount = resolveAlbumBatchSelection(filteredScenes, selectedSceneIds).length;
   const isPetMode = subject === 'pet';
   const darkroomDoneCount = darkroomSlots.filter((s) => s.status === 'done').length;
   const darkroomTotal = darkroomSlots.length;
@@ -4333,7 +4335,7 @@ export function SeasonalStudioPanel({
                     key="generate-pack-btn"
                     type="button"
                     className="ds-btn ds-btn-primary ds-btn-sm seas-pack-cta"
-                    disabled={isBusy || validatingPhoto || albumScenes.length === 0}
+                    disabled={isBusy || validatingPhoto || selectedPackCount === 0}
                     onClick={handleTriggerFullPack}
                     data-testid="generate-album-cta"
                   >
