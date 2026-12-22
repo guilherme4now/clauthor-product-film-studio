@@ -1,5 +1,10 @@
 
-import { ArrowUpRight, Heart, Instagram, Linkedin, Youtube } from 'lucide-react';
+import { ArrowUpRight, Heart, Instagram, Linkedin, Youtube, Facebook, Music2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import { EMPTY_SOCIAL_LINKS, SOCIAL_NETWORKS, type SocialLinks } from '@/lib/site/social-links';
+import { getPublicSocialLinks } from '@/lib/site/social-links.functions';
+const SOCIAL_ICONS = { instagram: Instagram, linkedin: Linkedin, youtube: Youtube, facebook: Facebook, tiktok: Music2 };
 import { localizedPath } from '@/lib/i18n/config';
 import { useModuleVisibility } from '@/lib/space/use-module-visibility';
 import { useI18n } from '@/lib/i18n/provider';
@@ -8,6 +13,14 @@ export function Footer() {
   const { locale, t } = useI18n();
   const { flags } = useModuleVisibility();
   const home = localizedPath(locale, '/');
+  const getLinks = useServerFn(getPublicSocialLinks);
+  const [links, setLinks] = useState<SocialLinks>(EMPTY_SOCIAL_LINKS);
+  useEffect(() => {
+    let active = true;
+    getLinks().then(value => { if (active) setLinks(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [getLinks]);
+  const visibleNetworks = SOCIAL_NETWORKS.filter(({ key }) => Boolean(links[key]));
 
   return (
     <footer className="footer" id="contato">
@@ -18,11 +31,14 @@ export function Footer() {
             <span>clauthor</span>
           </a>
           <p>{t('footer.description')}</p>
-          <div className="footer-social" aria-label={t('footer.socialLabel')}>
-            <a href="https://www.linkedin.com/" target="_blank" rel="noreferrer" aria-label="LinkedIn"><Linkedin size={16} /></a>
-            <a href="https://www.instagram.com/" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={16} /></a>
-            <a href="https://www.youtube.com/" target="_blank" rel="noreferrer" aria-label="YouTube"><Youtube size={16} /></a>
-          </div>
+          {visibleNetworks.length > 0 && (
+            <div className="footer-social" aria-label={t('footer.socialLabel')}>
+              {visibleNetworks.map(({ key, label }) => {
+                const Icon = SOCIAL_ICONS[key];
+                return <a key={key} href={links[key]} target="_blank" rel="noopener noreferrer" aria-label={label}><Icon size={16} /></a>;
+              })}
+            </div>
+          )}
         </div>
         <div className="footer-col">
           <h4>{t('footer.product')}</h4>

@@ -71,6 +71,7 @@ import { ChatMessageBody } from '@/components/space/chat-message-renderer';
 import { TeamsDirectoryView } from '@/components/space/teams-directory-view';
 import { moduleVisible, teamModuleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
 import { useModuleVisibility } from '@/lib/space/use-module-visibility';
+import { teamDirectoryHref, type DirectoryAgent } from '@/lib/space/team-directory-links';
 import {
   HistoryRunsView,
   mergeHistoryRuns,
@@ -291,6 +292,8 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
   const [teamSettings, setTeamSettings] = useState<TeamSetting[]>([]);
   const [teamSubs, setTeamSubs] = useState<TeamSubscription[]>([]);
   const [customTeams, setCustomTeams] = useState<TeamTemplate[]>([]);
+  const [directoryAgents, setDirectoryAgents] = useState<DirectoryAgent[]>([]);
+  const [directoryError, setDirectoryError] = useState('');
   const [requestedViewState, setViewState] = useState<View>(() => readView(searchParams.get('view')));
   const view: View = moduleVisible(visibility, requestedViewState) ? requestedViewState : 'home';
   const isVisible = (target: string) => moduleVisible(visibility, target);
@@ -669,7 +672,7 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
   }, [teamSubs, hasFullAccess, customTeams]);
 
   const activeTeamId = selectedNeed?.squadId || routedTeamId;
-  const allTeams = useMemo(() => [...productSquads, ...customTeams], [customTeams]);
+  const allTeams = useMemo(() => [...customTeams, ...productSquads], [customTeams]);
   const displayTeams = useMemo(() => allTeams.filter((team) => teamModuleVisible(visibility, team)), [allTeams, visibility]);
   const chatTeamsCatalog = useMemo(
     () => buildChatTeamCatalog(displayTeams, Boolean(workspaceAccess?.canTestDevelopmentFeatures), publishedAlbums).filter((team) => teamModuleVisible(visibility, team)),
@@ -731,6 +734,11 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
   const loadWorkspace = useCallback(async () => {
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData.session) {
+      setCustomTeams([]);
+      setDirectoryAgents([]);
+      setDirectoryError('');
+      setTeamSubs([]);
+      setTeamSettings([]);
       setProfile({
         full_name: 'Visitante',
         company_name: 'Meu Espaço Clauthor',
@@ -788,18 +796,19 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
     );
     setTeamSettings((teamSettingsResult.data as TeamSetting[]) ?? []);
     setTeamSubs((subsResult.data as TeamSubscription[]) ?? []);
-    const { data: customRows } = await supabase
-      .from('squad_configs')
-      .select('id, name, description, objective, agents')
-      .like('id', 'squad-custom-%')
-      .eq('is_active', true);
-    const customSquads = (customRows as CustomSquadRow[] | null) ?? [];
-    const agentIds = Array.from(new Set(customSquads.flatMap((row) => row.agents)));
-    const agentNames = new Map<string, string>();
-    if (agentIds.length > 0) {
-      const { data: agentRows } = await supabase.from('agent_catalog').select('id, name').in('id', agentIds);
-      (agentRows as Array<{ id: string; name: string }> | null)?.forEach((a) => agentNames.set(a.id, a.name));
-    }
+    const [customResult, catalogResult] = await Promise.all([
+      supabase.from('squad_configs').select('id, name, description, objective, agents, coming_soon')
+        .like('id', 'squad-custom-%').eq('is_active', true),
+      supabase.from('agent_catalog').select('id, name, description, function')
+        .eq('is_active', true).order('name'),
+    ]);
+    const { data: currentSession } = await supabase.auth.getSession();
+    if (currentSession.session?.user.id !== userId) return;
+    setDirectoryError(customResult.error || catalogResult.error ? 'Não foi possível sincronizar todo o catálogo. Tente atualizar.' : '');
+    const catalog = (catalogResult.data as DirectoryAgent[] | null) ?? [];
+    const customSquads = (customResult.data as CustomSquadRow[] | null) ?? [];
+    const agentNames = new Map(catalog.map((agent) => [agent.id, agent.name]));
+    setDirectoryAgents(catalog);
     setCustomTeams(customSquads.map((row) => buildCustomTeamTemplate(row, agentNames)));
     const { data: integrationData } = await supabase.from('user_integrations').select('provider, status, display_name').eq('user_id', userId);
     if (integrationData) {
@@ -842,6 +851,13 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
     window.addEventListener('clauthor:credits-updated', onCreditsUpdated);
     return () => window.removeEventListener('clauthor:credits-updated', onCreditsUpdated);
   }, [auth.state, loadWorkspace]);
+
+  useEffect(() => {
+    if (view !== 'agents' || auth.state !== 'authenticated') return;
+    const refresh = () => { void loadWorkspace(); };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [view, auth.state, loadWorkspace]);
 
   const checkoutHandledRef = useRef('');
   useEffect(() => {
@@ -2801,6 +2817,15 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
           {view === 'agents' && (
             <TeamsDirectoryView
               teams={displayTeams}
+              catalogAgents={directoryAgents}
+              catalogError={directoryError}
+              authenticated={auth.state === 'authenticated'}
+              onRefreshCatalog={() => { void loadWorkspace(); }}
+              inspectedTeamId={searchParams.get('team')}
+              inspectedAgentId={searchParams.get('agent')}
+              onInspectTeam={(id) => router.push(teamDirectoryHref(id))}
+              onInspectAgent={(id) => router.push(teamDirectoryHref(null, id))}
+              onCloseInspector={() => router.replace(teamDirectoryHref())}
               subscribedTeamIds={subscribedTeamIds}
               hasFullAccess={hasFullAccess}
               search={agentSearch}

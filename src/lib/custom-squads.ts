@@ -7,6 +7,7 @@ export type CustomSquadRow = {
   description: string;
   objective: string;
   agents: string[];
+  coming_soon?: boolean;
 };
 
 export function buildCustomTeamTemplate(row: CustomSquadRow, agentNames: Map<string, string>): TeamTemplate {
@@ -22,6 +23,7 @@ export function buildCustomTeamTemplate(row: CustomSquadRow, agentNames: Map<str
     examples: [],
     executionSteps: ['Planejamento pelo coordenador', 'Execução por cada agente', 'Revisão final'],
     isCustom: true,
+    comingSoon: row.coming_soon === true,
     price: 0,
   };
 }

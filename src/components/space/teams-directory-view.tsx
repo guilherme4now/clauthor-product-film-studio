@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, ChevronDown, Clock, Search, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Clock, RefreshCw, Search, X } from "lucide-react";
 import type { TeamTemplate } from "@/lib/product-squads-data";
 import { cn } from "@/lib/utils";
+import { teamDirectoryHref, type DirectoryAgent } from "@/lib/space/team-directory-links";
 
 export type TeamDirectoryCategory = "all" | "active" | "creative" | "marketing" | "legal";
 
@@ -15,6 +16,15 @@ const CATEGORY_TABS: Array<{ id: TeamDirectoryCategory; label: string }> = [
 
 interface TeamsDirectoryViewProps {
   teams: TeamTemplate[];
+  catalogAgents?: DirectoryAgent[];
+  catalogError?: string;
+  authenticated?: boolean;
+  onRefreshCatalog?: () => void;
+  inspectedTeamId?: string | null;
+  inspectedAgentId?: string | null;
+  onInspectTeam?: (id: string) => void;
+  onInspectAgent?: (id: string) => void;
+  onCloseInspector?: () => void;
   subscribedTeamIds: Set<string>;
   hasFullAccess: boolean;
   search: string;
@@ -29,6 +39,8 @@ interface TeamsDirectoryViewProps {
 
 export function TeamsDirectoryView({
   teams,
+  catalogAgents = [], catalogError, authenticated, onRefreshCatalog,
+  inspectedTeamId, inspectedAgentId, onInspectTeam, onInspectAgent, onCloseInspector,
   subscribedTeamIds,
   hasFullAccess,
   search,
@@ -41,17 +53,23 @@ export function TeamsDirectoryView({
   checkoutFeedback,
 }: TeamsDirectoryViewProps) {
   const [showComingSoon, setShowComingSoon] = useState(false);
-  const [showAllActive, setShowAllActive] = useState(false);
-  const [inspectTeam, setInspectTeam] = useState<TeamTemplate | null>(null);
+  const [localInspectTeam, setLocalInspectTeam] = useState<TeamTemplate | null>(null);
+  const inspectTeam = onInspectTeam ? teams.find((team) => team.id === inspectedTeamId) ?? null : localInspectTeam;
+  const inspectAgent = catalogAgents.find((agent) => agent.id === inspectedAgentId);
+  const setInspectTeam = (team: TeamTemplate | null) => {
+    if (onInspectTeam && team) onInspectTeam(team.id);
+    else if (onCloseInspector && !team) onCloseInspector();
+    else setLocalInspectTeam(team);
+  };
 
   useEffect(() => {
-    if (!inspectTeam) return;
+    if (!inspectTeam && !inspectAgent) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setInspectTeam(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [inspectTeam]);
+  }, [inspectTeam, inspectAgent, onCloseInspector]);
 
   const isTeamSoon = (team: TeamTemplate) => Boolean(team.comingSoon) && !hasFullAccess;
   const isTeamActive = (team: TeamTemplate) =>
@@ -119,6 +137,7 @@ export function TeamsDirectoryView({
   }, [teams, subscribedTeamIds, hasFullAccess, trimmedSearch, category]);
 
   const totalVisible = activeList.length + availableList.length + comingSoonList.length;
+  const visibleAgents = catalogAgents.filter((agent) => !trimmedSearch || [agent.name, agent.description, agent.function].some((value) => value.toLowerCase().includes(trimmedSearch)));
   const shouldShowSoon = showComingSoon || Boolean(trimmedSearch);
 
   const renderCard = (team: TeamTemplate, status: "active" | "available" | "soon") => {
@@ -217,7 +236,7 @@ export function TeamsDirectoryView({
       {/* Calm, Organized Top Bar */}
       <header className="min-header">
         <div className="min-header-title">
-          <h2>Times</h2>
+          <h2>Agentes &amp; Times</h2>
           <span>{categoryCounts.active} ativos</span>
         </div>
 
@@ -243,6 +262,29 @@ export function TeamsDirectoryView({
         </div>
       </header>
 
+      {authenticated && (
+        <div className="min-section-label">
+          <button type="button" className="min-text-btn" onClick={onRefreshCatalog}>
+            <RefreshCw size={13} /> Atualizar catálogo
+          </button>
+          {catalogError && <p role="alert">{catalogError}</p>}
+        </div>
+      )}
+      {((inspectedTeamId && !inspectTeam) || (inspectedAgentId && !inspectAgent)) && !catalogError && (
+        <p role="status" className="min-section-label">Item não disponível nesta conta. <button type="button" className="min-text-btn" onClick={onCloseInspector}>Voltar ao catálogo</button></p>
+      )}
+      {inspectAgent && (
+        <section className="min-section" aria-label="Detalhes do especialista">
+          <article className="min-team-card">
+            <h3>{inspectAgent.name}</h3>
+            <p className="min-team-desc">{inspectAgent.description}</p>
+            <p className="min-team-meta">{inspectAgent.function}</p>
+            <p className="min-team-desc">Os especialistas trabalham através dos times habilitados para sua conta.</p>
+            <button type="button" className="min-text-btn" onClick={onCloseInspector}>Voltar ao catálogo</button>
+          </article>
+        </section>
+      )}
+
       {/* Clean Underline Tab Rail */}
       <nav className="min-tabs" role="tablist" aria-label="Categorias de times">
         {CATEGORY_TABS.map((tab) => {
@@ -265,7 +307,7 @@ export function TeamsDirectoryView({
 
       {totalVisible === 0 ? (
         <div className="min-empty">
-          <p>Nenhum time encontrado.</p>
+          <p>{visibleAgents.length ? "Nenhum time encontrado. Veja os especialistas abaixo." : "Nenhum time encontrado."}</p>
           <button
             type="button"
             className="min-text-btn"
@@ -279,60 +321,14 @@ export function TeamsDirectoryView({
         </div>
       ) : (
         <div className="min-sections">
-          {activeList.length > 0 &&
-            (() => {
-              const shouldCurate =
-                !trimmedSearch &&
-                (category === "all" || category === "active") &&
-                activeList.length > 6;
-              const flagshipMatcher = (team: TeamTemplate) =>
-                /influenc|produção de vídeos|reels|conteúdo|marketing|jurídico/i.test(team.name);
-              const curated = shouldCurate
-                ? [
-                    ...activeList.filter(flagshipMatcher),
-                    ...activeList.filter((t) => !flagshipMatcher(t)),
-                  ]
-                : activeList;
-              const primaryTeams = shouldCurate ? curated.slice(0, 6) : curated;
-              const moreTeams = shouldCurate ? curated.slice(6) : [];
-
-              return (
-                <section className="min-section" aria-label="Principais times">
-                  <div className="min-section-label">
-                    {shouldCurate ? "Principais times" : "Ativos"}
-                  </div>
-                  <div className="min-team-grid">
-                    {primaryTeams.map((team) => renderCard(team, "active"))}
-                  </div>
-
-                  {moreTeams.length > 0 && (
-                    <div className="min-more-wrap">
-                      <button
-                        type="button"
-                        className="min-expand-bar"
-                        aria-expanded={showAllActive}
-                        onClick={() => setShowAllActive((v) => !v)}
-                      >
-                        <span>
-                          {showAllActive
-                            ? "Recolher times adicionais"
-                            : `Explorar mais ${moreTeams.length} times especializados`}
-                        </span>
-                        <ChevronDown
-                          size={14}
-                          className={cn("min-chevron", showAllActive && "is-open")}
-                        />
-                      </button>
-                      {showAllActive && (
-                        <div className="min-team-grid" style={{ marginTop: 14 }}>
-                          {moreTeams.map((team) => renderCard(team, "active"))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
-              );
-            })()}
+          {activeList.length > 0 && (
+            <section className="min-section" aria-label="Times ativos">
+              <div className="min-section-label">Ativos</div>
+              <div className="min-team-grid">
+                {activeList.map((team) => renderCard(team, "active"))}
+              </div>
+            </section>
+          )}
 
           {availableList.length > 0 && (() => {
             const growthTeams = availableList.filter((t) => getTeamCategory(t.id) !== "legal");
@@ -383,7 +379,28 @@ export function TeamsDirectoryView({
         </div>
       )}
 
-      {/* Sleek Right-Hand Slide-Over Drawer (Linear / Apple Inspector) */}
+      {authenticated && visibleAgents.length > 0 && (
+        <section className="min-section" aria-label="Catálogo de agentes" style={{ marginTop: 24 }}>
+          <div className="min-section-label">Especialistas cadastrados</div>
+          <div className="min-team-grid">
+            {visibleAgents.map((agent) => (
+              <article className="min-team-card" key={agent.id}>
+                <div className="min-team-title-col"><h3>{agent.name}</h3></div>
+                <p className="min-team-desc">{agent.description}</p>
+                <div className="min-team-foot">
+                  <a className="min-text-btn" href={teamDirectoryHref(null, agent.id)} onClick={(event) => {
+                    if (onInspectAgent && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                      event.preventDefault(); onInspectAgent(agent.id);
+                    }
+                  }}>Ver especialista <ArrowUpRight size={13} /></a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Team details */}
       {inspectTeam && inspectStatus && (
         <div
           className="min-drawer-backdrop"
@@ -411,6 +428,7 @@ export function TeamsDirectoryView({
             </div>
 
             <div className="min-drawer-body">
+              <a className="min-text-btn" href={teamDirectoryHref(inspectTeam.id)}>Link direto do time <ArrowUpRight size={13} /></a>
               <div className="min-section-label">Especialistas ({inspectTeam.agents.length})</div>
               <ol className="min-agent-list">
                 {inspectTeam.agents.map((agent, idx) => (
