@@ -3,6 +3,7 @@ export type AdminTabKey =
   | "growth"
   | "modules"
   | "accounts"
+  | "pricing"
   | "tokens"
   | "production"
   | "albums"
@@ -21,6 +22,7 @@ export const VALID_ADMIN_TABS: readonly AdminTabKey[] = [
   "growth",
   "modules",
   "accounts",
+  "pricing",
   "tokens",
   "production",
   "albums",
@@ -37,7 +39,7 @@ export const VALID_ADMIN_TABS: readonly AdminTabKey[] = [
 
 const LEGACY_TAB_MAP: Record<string, AdminTabKey> = {
   subs: "accounts",
-  payments: "accounts",
+  payments: "pricing",
   agents: "times",
 };
 
