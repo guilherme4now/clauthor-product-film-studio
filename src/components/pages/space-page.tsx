@@ -281,7 +281,9 @@ function composeMessage(need: NeedConfig, values: Record<string, string>, routed
   return parts.join('\n\n');
 }
 
-function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
+function SpaceContent({ visibility: configuredVisibility }: { visibility: ModuleVisibility }) {
+  // Temporary Christmas launch: preserve account/history and studio, pause other creation modules.
+  const visibility = useMemo<ModuleVisibility>(() => ({ ...configuredVisibility, influencer: false, propostas: false, 'brand-launch': false, reels: false, 'ad-video': false, creatives: false, 'crm-erp': false }), [configuredVisibility]);
   const searchParams = useSearchParams();
   const router = useRouter();
   const auth = useAuthGuard('optional');
@@ -2122,8 +2124,13 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
 
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
-                  <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
-                  <p>Escolha um estúdio visual abaixo ou arraste uma foto direto na caixa de mensagem.</p>
+                  <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. vamos criar seu Natal?` : 'Vamos criar seu Natal?'}</h2>
+                  <p>Nossos agentes estão em recesso. O Estúdio de Natal continua aberto!</p>
+                  <a href="/estudio?colecao=natal" className="ds-btn ds-btn-primary">Criar álbum de Natal</a>
+                  <details className="mt-4 text-sm opacity-70">
+                    <summary>Em recesso · Voltamos em breve</summary>
+                    <p>🔒 Influencer IA · Reels · Vídeo Publicitário · Artes e Carrosséis · Branding · Propostas · CRM</p>
+                  </details>
                 </div>
               )}
 
