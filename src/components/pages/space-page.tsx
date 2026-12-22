@@ -406,6 +406,16 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       ? urlFromParam
       : onboardingSession.entrySource;
   const restoredAlbumDraft = onboardingSession.albumDraft;
+  useEffect(() => {
+    if (auth.state !== 'authenticated' || !moduleVisible(visibility, 'studio')) return;
+    const draft = loadOnboardingSession().albumDraft;
+    if (!draft?.albumId || !draft.uploadedImageDataUrl) return;
+    const requested = searchParams.get('view');
+    if (requested && requested !== 'studio') return;
+    if (searchParams.get('album')) return;
+    setViewState('studio');
+    router.replace(`/space?view=studio&album=${encodeURIComponent(draft.albumId)}&autogen=1`);
+  }, [auth.state, searchParams, visibility, router, onboardingSession]);
   const preservedPlanId = searchParams.get('plan') || onboardingSession.selectedPlan?.planId || null;
   const preservedPlanBilling =
     searchParams.get('billing') === 'monthly' || searchParams.get('billing') === 'annual'
@@ -1808,6 +1818,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   );
 
   const isStaticChatWorkspace = view === 'briefing' || view === 'preview' || view === 'execution';
+
 
   return (
     <div className={cn('app-content-wide workspace-surface', isStaticChatWorkspace && 'is-static-workspace')}>
