@@ -171,6 +171,10 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
   };
 
   const handleContinueToStudio = async (targetAlbumId?: string, label?: string) => {
+    if (albumSlug === 'pets-natal' && !loadOnboardingSession().albumDraft?.uploadedImageDataUrl) {
+      const upload = document.getElementById('etapa-sua-foto');
+      if (upload) { upload.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    }
     const resolvedAlbumId =
       targetAlbumId ||
       pickedScenes[0]?.albumId ||
@@ -416,6 +420,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                   <img
                     src={scene.src}
                     alt={scene.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover object-top"
                   />
                   <span className="absolute bottom-0.5 left-0.5 rounded bg-black/75 px-1 text-[9px] font-bold text-white">
@@ -644,6 +650,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                         key={s.id}
                         src={s.src}
                         alt={s.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-9 w-9 rounded-lg border-2 border-[#0A0A0E] object-cover"
                       />
                     ))}
