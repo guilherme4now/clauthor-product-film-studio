@@ -1,8 +1,13 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { getModuleVisibility } from '@/lib/space/module-visibility.functions';
 import { EstudioPage } from "@/routes/estudio";
 import { buildSimpleHead } from "@/lib/i18n/seo";
 
 export const Route = createFileRoute("/$lang/estudio")({
+  beforeLoad: async () => {
+    const visible = await getModuleVisibility().then((flags) => flags['studio']).catch(() => false);
+    if (!visible) throw redirect({ href: '/space?view=home' });
+  },
   head: ({ params }) =>
     params.lang === "en"
       ? buildSimpleHead(
