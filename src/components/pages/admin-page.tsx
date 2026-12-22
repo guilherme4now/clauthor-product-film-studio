@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { teamDirectoryHref } from "@/lib/space/team-directory-links";
 import { AppShell } from "@/components/app-shell";
 import { useAuthGuard } from "@/lib/auth-guard";
 import {
@@ -1021,6 +1022,7 @@ function AdminContent() {
                       <tr key={team.id}>
                         <td>
                           <strong>{team.squad_name}</strong>
+                          {team.is_active && <a className="ds-btn ds-btn-ghost ds-btn-sm" href={teamDirectoryHref(team.squad_id)}>Ver no painel <ArrowRight size={12} /></a>}
                         </td>
                         <td>
                           <code
