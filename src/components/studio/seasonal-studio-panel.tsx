@@ -491,6 +491,7 @@ type GeneratedArtwork = {
 
 export function SeasonalStudioPanel({
   embedded = false,
+  petCampaign = false,
   initialAlbumId,
   onBackHome,
   onOpenReels,
@@ -501,6 +502,7 @@ export function SeasonalStudioPanel({
   onCommandReply,
 }: {
   embedded?: boolean;
+  petCampaign?: boolean;
   initialAlbumId?: string | null;
   onBackHome?: () => void;
   onOpenReels?: () => void;
@@ -556,7 +558,7 @@ export function SeasonalStudioPanel({
   const [newAlbumReadyNotice, setNewAlbumReadyNotice] = useState<string>('');
 
   const [albums, setAlbums] = useState<StudioAlbum[]>(() =>
-    filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
+    petCampaign ? scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), 'christmas').filter(a => a.subjectType === 'pet') : filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
   );
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(
     initialAlbumId || PET_ALBUM_ID,
@@ -945,10 +947,10 @@ export function SeasonalStudioPanel({
   // Sync albums dynamically with Admin-created & published albums
   useEffect(() => {
     let active = true;
-    void fetchPublishedAlbums({ data: { surface: 'chat' } })
+    void fetchPublishedAlbums({ data: { surface: petCampaign ? 'estudio' : 'chat' } })
       .then((res) => {
         if (!active || !res.ok) return;
-        setAlbums(res.albums);
+        setAlbums(petCampaign ? scopeStudioAlbums(res.albums, 'christmas').filter(a => a.subjectType === 'pet') : res.albums);
 
       })
       .catch(() => {
@@ -957,7 +959,7 @@ export function SeasonalStudioPanel({
     return () => {
       active = false;
     };
-  }, [fetchPublishedAlbums]);
+  }, [fetchPublishedAlbums, petCampaign]);
 
   // Honor external initialAlbumId changes without overwriting a user's manual album click
   useEffect(() => {
@@ -977,8 +979,8 @@ export function SeasonalStudioPanel({
   }, [initialAlbumId, albums]);
 
   const activeAlbum = useMemo(
-    () => albums.find((a) => a.id === selectedAlbumId || a.slug === selectedAlbumId) ?? null,
-    [albums, selectedAlbumId],
+    () => albums.find((a) => a.id === selectedAlbumId || a.slug === selectedAlbumId) ?? (petCampaign ? albums[0] ?? null : null),
+    [albums, selectedAlbumId, petCampaign],
   );
 
   const currentCheckoutIdentityRef = useRef({ albumId: activeAlbum?.id, sessionId: currentAlbumSessionId, subject });
@@ -1045,11 +1047,12 @@ export function SeasonalStudioPanel({
     if (albumChanged) {
       userEditedSelectionRef.current = false;
     }
+    if (filteredScenes.length === 0) return;
     if (lastSelectionScopeRef.current !== scopeKey) {
       const validIds = new Set(filteredScenes.map(s => s.id));
       if (userEditedSelectionRef.current && !albumChanged) {
         lastSelectionScopeRef.current = scopeKey;
-        setSelectedSceneIds(prev => prev.filter(id => validIds.has(id)));
+        setSelectedSceneIds(prev => { const matching = prev.filter(id => validIds.has(id)); return matching.length ? matching : selectUniqueBestScenes(filteredScenes, 15).map(s => s.id); });
         return;
       }
       lastSelectionScopeRef.current = scopeKey;
