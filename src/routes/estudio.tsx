@@ -1,3 +1,7 @@
+import { lazy, Suspense, useState } from "react";
+import { PET_ALBUM_ID } from "@/lib/studio/albums-catalog";
+import { PostAlbumOfferModal } from "@/components/space/post-album-offer-modal";
+const AlbumPanel = lazy(() => import("@/components/studio/seasonal-studio-panel").then(m => ({ default: m.SeasonalStudioPanel })));
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { getModuleVisibility } from '@/lib/space/module-visibility.functions';
 import { ClayReveal, ClayScrollProgress } from "@/components/landing/clay-motion";
@@ -30,6 +34,10 @@ export const Route = createFileRoute("/estudio")({
 export function EstudioPage({ albumSlug }: { albumSlug?: string } = {}) {
   const search = useSearchParams();
   const scope = albumSlug ? (isChristmasText(albumSlug) ? "christmas" : "general") : readStudioSurfaceScope(search);
+  const [checkout, setCheckout] = useState<{albumId: string; sessionId: string; title: string} | null>(null);
+  if (albumSlug === "pets-natal" && search.get("etapa") === "album") return (
+    <main className="min-h-screen bg-[#07070A] text-white"><StudioNavbar /><div className="mx-auto max-w-5xl px-4 pb-12 pt-28"><h1 className="mb-4 text-2xl font-semibold">Seu álbum de Natal</h1><Suspense fallback={<p role="status">Recuperando seu álbum…</p>}><AlbumPanel initialAlbumId={PET_ALBUM_ID} onOpenAlbumOffer={setCheckout} /></Suspense></div><PostAlbumOfferModal open={Boolean(checkout)} albumId={checkout?.albumId ?? ""} albumTitle={checkout?.title} onClose={() => setCheckout(null)} onChoosePlan={() => { window.location.assign("/space?view=account&tab=subscription"); }} onPixApproved={() => { window.dispatchEvent(new CustomEvent("clauthor:credits-updated")); window.dispatchEvent(new CustomEvent("clauthor:pix-album-approved", {detail: checkout})); setCheckout(null); }} /><StudioFooter /></main>
+  );
   return (
     <main className="public-site is-clay min-h-screen scroll-smooth bg-[#07070A] text-[#F5F5F7] antialiased">
       <ClayScrollProgress />
