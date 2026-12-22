@@ -36,7 +36,7 @@ export function EstudioPage({ albumSlug }: { albumSlug?: string } = {}) {
       <StudioNavbar />
       <StudioHero key={albumSlug || scope} scope={scope} albumSlug={albumSlug} />
       <StudioGallery key={albumSlug || scope} scope={scope} albumSlug={albumSlug} />
-      <div className="border-t border-white/[0.08] bg-[#07070A] text-[#F5F5F7]">
+      {albumSlug === "pets-natal" ? <StudioFooter /> : <div className="border-t border-white/[0.08] bg-[#07070A] text-[#F5F5F7]">
         <ClayReveal y={32}>
           <StudioIdentity />
         </ClayReveal>
@@ -53,7 +53,7 @@ export function EstudioPage({ albumSlug }: { albumSlug?: string } = {}) {
           <StudioFinalCta />
         </ClayReveal>
         <StudioFooter />
-      </div>
+      </div>}
     </main>
   );
 }
