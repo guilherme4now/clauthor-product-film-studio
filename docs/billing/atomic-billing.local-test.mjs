@@ -47,7 +47,8 @@ try {
       subscription_status text default 'active',cycle_started_at timestamptz default now());
     create table public.subscription_events(id uuid primary key default gen_random_uuid(),profile_id uuid not null references company_profiles(id),
       actor_id uuid,event text not null, detail text,created_at timestamptz default now());
-    create unique index subscription_events_event_detail_idx on subscription_events(event,detail);
+    create unique index subscription_events_mp_store_once on subscription_events(event,detail)
+      where event in ('mp_token_purchase','mp_credit_purchase','mp_plan_pix','mp_plan_subscription');
     create table public.audit_logs(id uuid primary key default gen_random_uuid(), user_id uuid,event_type text, metadata jsonb default '{}');
     create table public.video_generations(id uuid primary key default gen_random_uuid(),user_id uuid, campaign_id uuid,
       provider_operation text,duration_seconds integer default 6,credits_cost integer,status text,video_url text,error_message text,
@@ -138,6 +139,57 @@ try {
   });
   const reserve=(c,u,id,amount)=>c.query("select billing_reserve_ai($1,$2,'scene_swap',$3) as result",[u,id,amount]).then(r=>r.rows[0].result.status);
   const finish=(c,u,id,act,n)=>c.query('select billing_finish_ai($1,$2,$3,$4) as result',[u,id,act,n]).then(r=>r.rows[0].result.status);
+  await test('new album customer: failed preview, simultaneous payment, 15 photos, block 16th, second purchase',async()=>{
+    const u=randomUUID();
+    await q("insert into company_profiles(id,tokens_limit,tokens_used,tokens_reserved,subscription_status) values($1,0,0,0,'trial')",[u]);
+    const preview=randomUUID();
+    assert.equal(await reserve(db,u,preview,50000),'reserved');
+    await makeReceipt(2100,u,'approved');
+    assert.equal((await delta(db,u,'mercadopago_pix_album_paid','mp:2100',750000)).verified,true);
+    // Refunding the failed free preview during a paid grant cannot create a 16th paid photo.
+    assert.equal(await finish(db,u,preview,'release',0),'released');
+    assert.equal(await finish(db,u,preview,'release',0),'released');
+    assert.equal(Number((await profile(u)).tokens_limit),750000);
+    for(let i=0;i<15;i++){
+      const id=randomUUID();
+      assert.equal(await reserve(db,u,id,50000),'reserved');
+      assert.equal(await finish(db,u,id,'settle',50000),'settled');
+    }
+    assert.equal(await reserve(db,u,randomUUID(),50000),'insufficient');
+    await makeReceipt(2101,u,'pending');
+    await assert.rejects(delta(db,u,'mercadopago_pix_album_paid','mp:2101',750000),/billing_receipt_not_confirmed/);
+    await makeReceipt(2101,u,'approved');
+    assert.equal((await delta(db,u,'mercadopago_pix_album_paid','mp:2101',750000)).verified,true);
+    assert.equal((await delta(db,u,'mercadopago_pix_album_paid','mp:2101',750000)).duplicate,true);
+    const p=await profile(u);
+    assert.equal(Number(p.tokens_limit)-Number(p.tokens_used)-Number(p.tokens_reserved),750000);
+    const failure=randomUUID();
+    assert.equal(await reserve(db,u,failure,50000),'reserved');
+    assert.equal(await finish(db,u,failure,'release',0),'released');
+    const after=await profile(u);
+    assert.equal(Number(after.tokens_limit)-Number(after.tokens_used)-Number(after.tokens_reserved),750000);
+  });
+  await test('new account can retry a failed free preview but cannot generate two successful ones',async()=>{
+    const u=randomUUID();
+    await q("insert into company_profiles(id,tokens_limit,tokens_used,tokens_reserved,subscription_status) values($1,0,0,0,'trial')",[u]);
+    const failed=randomUUID();
+    assert.equal(await reserve(db,u,failed,50000),'reserved');
+    assert.equal(await reserve(db,u,randomUUID(),50000),'busy');
+    assert.equal(await finish(db,u,failed,'release',0),'released');
+    assert.equal(Number((await profile(u)).tokens_limit),0);
+    const preview=randomUUID();
+    assert.equal(await reserve(db,u,preview,50000),'reserved');
+    assert.equal(await finish(db,u,preview,'settle',50000),'settled');
+    assert.equal(await reserve(db,u,randomUUID(),50000),'insufficient');
+    await makeReceipt(2102,u,'approved');
+    assert.equal((await delta(db,u,'mercadopago_pix_album_paid','mp:2102',750000)).verified,true);
+    for(let i=0;i<15;i++){
+      const id=randomUUID();
+      assert.equal(await reserve(db,u,id,50000),'reserved');
+      assert.equal(await finish(db,u,id,'settle',50000),'settled');
+    }
+    assert.equal(await reserve(db,u,randomUUID(),50000),'insufficient');
+  });
   await test('concurrent AI reservations cannot overspend; release is idempotent',async()=>{
     await q("update company_profiles set tokens_limit=50000,tokens_used=0,tokens_reserved=0,subscription_status='active' where id=$1",[b]);
     const ids=[randomUUID(),randomUUID()];
@@ -186,6 +238,105 @@ try {
     await up('refunded');assert.equal((await up('approved')).status,'refunded');
     await assert.rejects(value("select billing_upsert_payment('mercadopago','1000',$1)",[JSON.stringify({...record('approved'),userId:b})]),/billing_payment_owner_conflict/);
   });
+  // Stress fixtures use a disposable local database and synthetic receipts only.
+  // Bound concurrency so the CI runner itself is not overloaded.
+  const batched = async (jobs, concurrency=20) => {
+    const result=[];
+    for(let i=0;i<jobs.length;i+=concurrency) result.push(...await parallel(jobs.slice(i,i+concurrency)));
+    return result;
+  };
+  const requireAll = (results) => {
+    const errors=results.filter(r=>r.status==='rejected');
+    assert.equal(errors.length,0,errors.slice(0,3).map(e=>String(e.reason)).join('; '));
+    return results.map(r=>r.value);
+  };
+  const stressProfiles=Array.from({length:100},(_,i)=>({u:randomUUID(),pay:10000+i}));
+  await test('stress: 100 isolated customers, 300 payment callbacks, exactly 100 grants',async()=>{
+    const start=performance.now();
+    for(const {u,pay} of stressProfiles) {
+      await q("insert into company_profiles(id,tokens_limit,tokens_used,tokens_reserved,subscription_status) values($1,0,0,0,'trial')",[u]);
+      await makeReceipt(pay,u);
+    }
+    const callbacks=stressProfiles.flatMap(({u,pay})=>Array.from({length:3},()=>c=>delta(c,u,'mercadopago_pix_album_paid','mp:'+pay,750000)));
+    const results=requireAll(await batched(callbacks));
+    assert.equal(results.filter(r=>r.verified && !r.duplicate).length,100);
+    assert.equal(results.filter(r=>r.verified && r.duplicate).length,200);
+    const rows=(await q('select tokens_limit,tokens_used,tokens_reserved from company_profiles where id=any($1::uuid[])',[stressProfiles.map(x=>x.u)])).rows;
+    assert.equal(rows.length,100);
+    assert(rows.every(p=>Number(p.tokens_limit)===750000&&Number(p.tokens_used)===0&&Number(p.tokens_reserved)===0));
+    console.log(`STRESS payment: 300 callbacks, 100 grants, 200 duplicates suppressed, ${Math.round(performance.now()-start)} ms (local synthetic)`);
+  });
+  await test('stress: 100 customers, 1500 photo settlements, 100 failed reservations released, 100 sixteenth photos denied',async()=>{
+    const start=performance.now();
+    const jobs=stressProfiles.map(({u})=>async c=>{
+      const failed=randomUUID();
+      assert.equal(await reserve(c,u,failed,50000),'reserved');
+      assert.equal(await finish(c,u,failed,'release',0),'released');
+      assert.equal(await finish(c,u,failed,'release',0),'released');
+      for(let i=0;i<15;i++){
+        const id=randomUUID();
+        assert.equal(await reserve(c,u,id,50000),'reserved');
+        assert.equal(await finish(c,u,id,'settle',50000),'settled');
+      }
+      assert.equal(await reserve(c,u,randomUUID(),50000),'insufficient');
+      return true;
+    });
+    assert.equal(requireAll(await batched(jobs)).length,100);
+    const rows=(await q('select tokens_limit,tokens_used,tokens_reserved from company_profiles where id=any($1::uuid[])',[stressProfiles.map(x=>x.u)])).rows;
+    assert(rows.every(p=>Number(p.tokens_limit)===750000&&Number(p.tokens_used)===750000&&Number(p.tokens_reserved)===0));
+    console.log(`STRESS album: 1500 settled photo reservations, 100 failed reservations released exactly once, 100 sixteenth photos blocked, ${Math.round(performance.now()-start)} ms (no AI provider called)`);
+  });
+  await test('stress: 32 simultaneous duplicate callbacks and 32 contenders for last photo',async()=>{
+    const u=randomUUID();
+    await q("insert into company_profiles(id,tokens_limit,tokens_used,tokens_reserved,subscription_status) values($1,0,0,0,'trial')",[u]);
+    await makeReceipt(20000,u);
+    const r=requireAll(await parallel(Array.from({length:32},()=>c=>delta(c,u,'mercadopago_pix_album_paid','mp:20000',750000))));
+    assert.equal(r.filter(x=>x.verified&&!x.duplicate).length,1);
+    assert.equal(r.filter(x=>x.verified&&x.duplicate).length,31);
+    for(let i=0;i<14;i++){
+      const id=randomUUID();assert.equal(await reserve(db,u,id,50000),'reserved');assert.equal(await finish(db,u,id,'settle',50000),'settled');
+    }
+    const ids=Array.from({length:32},()=>randomUUID());
+    const rr=requireAll(await parallel(ids.map(id=>c=>reserve(c,u,id,50000))));
+    assert.equal(rr.filter(x=>x==='reserved').length,1);
+    assert.equal(rr.filter(x=>x==='busy'||x==='insufficient').length,31);
+    const winner=ids[rr.indexOf('reserved')];
+    assert.equal(await finish(db,u,winner,'settle',50000),'settled');
+    assert.equal(await reserve(db,u,randomUUID(),50000),'insufficient');
+    assert.equal(Number((await profile(u)).tokens_used),750000);
+    console.log('STRESS last photo: 32 simultaneous payment callbacks, 1 grant; 32 simultaneous contenders, 1 accepted, 31 blocked');
+  });
+  // Proposed isolated Mastra schema: no photo credit or payment mutation.
+  await q(await readFile('docs/agents/mastra-demo.deploy.sql','utf8'));
+  await test('Mastra demo atomic reservations, isolated context and provider-reported usage',async()=>{
+    const u=randomUUID(), other=randomUUID(), thread=randomUUID(), otherThread=randomUUID();
+    const begin=(c,user,id,t)=>c.query('select public.mastra_demo_begin($1,$2,$3) as result',[user,id,t]).then(r=>r.rows[0].result);
+    const finish=(user,id,input,output,prompt,reply,ok)=>value('select public.mastra_demo_finish($1,$2,$3,$4,$5,$6,$7)',[user,id,input,output,prompt,reply,ok]);
+    assert.equal(await value("select has_function_privilege('authenticated','public.mastra_demo_begin(uuid,uuid,uuid)','EXECUTE')"),false);
+    assert.equal(await value("select has_function_privilege('anon','public.mastra_demo_finish(uuid,uuid,bigint,bigint,text,text,boolean)','EXECUTE')"),false);
+    assert.equal(await value("select has_function_privilege('service_role','public.mastra_demo_begin(uuid,uuid,uuid)','EXECUTE')"),true);
+    const ids=Array.from({length:12},()=>randomUUID());
+    const r=requireAll(await parallel(ids.map(id=>c=>begin(c,u,id,thread))));
+    assert.equal(r.filter(x=>x.allowed).length,1);
+    const winner=ids[r.findIndex(x=>x.allowed)];
+    assert.equal(await finish(other,winner,1,1,'X','Y',true),false);
+    assert.equal(await finish(u,winner,40,10,'Meu produto é verde','Entendido',true),true);
+    assert.equal(await finish(u,winner,99,99,'fake','fake',true),false);
+    const second=randomUUID();
+    assert.deepEqual((await begin(db,u,second,thread)).history,[{role:'user',content:'Meu produto é verde'},{role:'assistant',content:'Entendido'}]);
+    assert.equal(await finish(u,second,null,null,null,null,false),true);
+    const isolated=randomUUID();
+    assert.deepEqual((await begin(db,other,isolated,thread)).history,[]);
+    await finish(other,isolated,1,1,null,null,true);
+    const third=randomUUID();
+    assert.deepEqual((await begin(db,u,third,otherThread)).history,[]);
+    await finish(u,third,5,2,null,null,true);
+    for(let i=3;i<10;i++){const id=randomUUID();assert.equal((await begin(db,u,id,null)).allowed,true);await finish(u,id,null,null,null,null,false);}
+    assert.equal((await begin(db,u,randomUUID(),thread)).allowed,false);
+    assert.equal(Number(await value('select count(*) from mastra_demo_requests where user_id=$1',[u])),10);
+    assert.equal(Number(await value('select input_tokens from mastra_demo_requests where user_id=$1 and request_id=$2',[u,winner])),40);
+    assert.equal(await value('select input_tokens from mastra_demo_requests where user_id=$1 and request_id=$2',[u,second]),null);
+  });
   console.log(`PASS ${count} PostgreSQL integration scenarios (separate connections; synthetic fixture)`);
   completed=true;
 } catch (error) {
@@ -195,3 +346,4 @@ try {
   await pg.stop().catch(()=>{});
   await rm(dir,{recursive:true,force:true});
 }
+

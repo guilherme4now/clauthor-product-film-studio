@@ -6,7 +6,6 @@ import { InfluencerPlanResult } from './influencer-plan-result';
 import { InfluencerVideoStep } from './influencer-video-step';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import {
-  CREDIT_COSTS,
   STYLE_SUGGESTIONS,
   VIDEO_DURATIONS,
   VIDEO_FORMATS,
@@ -70,7 +69,7 @@ export function InfluencerPlanStep({
   const [demoMode, setDemoMode] = useState(false);
   const [demoMessage, setDemoMessage] = useState('');
   const [creditsAvailable, setCreditsAvailable] = useState<number | null>(null);
-  const [videoPricing, setVideoPricing] = useState<Record<number, number>>(CREDIT_COSTS);
+  const [videoPricing, setVideoPricing] = useState<Record<number, number>>({});
   const [creditLoading, setCreditLoading] = useState(false);
   const [creditLoadError, setCreditLoadError] = useState('');
   const [autoStartVideo, setAutoStartVideo] = useState(false);
@@ -151,7 +150,7 @@ export function InfluencerPlanStep({
     let active = true;
     setCreditLoading(true);
     setCreditsAvailable(null);
-    setVideoPricing(CREDIT_COSTS);
+    setVideoPricing({});
     setCreditLoadError('');
     Promise.all([getUserCredits(), getCreditPricing()])
       .then(([available, prices]) => {
@@ -257,6 +256,7 @@ export function InfluencerPlanStep({
           accent={accent}
           initialDuration={campaign.brief?.durationSeconds ?? brief.durationSeconds}
           autoStart={autoStartVideo}
+          approvedCreditsCost={videoCost ?? undefined}
           onBack={() => setView('result')}
         onDone={onFinish}
         chatMode={chatMode}
@@ -282,7 +282,7 @@ export function InfluencerPlanStep({
 
       <div className="infl-preset-row" aria-label="Atalhos de direção criativa">
         {[
-          { label: 'Review UGC autêntico', style: 'UGC natural e próximo', text: `Influencer segurando ${productName || 'o produto'} em ambiente cotidiano, mostrando os resultados reais e recomendando de forma espontânea.` },
+          { label: 'Review UGC autêntico', style: 'UGC natural e próximo', text: `Influencer segurando ${productName || 'o produto'} em ambiente cotidiano, demonstrando o produto e seus detalhes de maneira espontânea, sem inventar depoimentos ou resultados.` },
           { label: 'Comercial premium', style: 'Estúdio sofisticado', text: `Apresentação elegante de ${productName || 'o produto'} com iluminação suave, close nos detalhes e chamada final sofisticada.` },
           { label: 'Unboxing dinâmico', style: 'Ritmo ágil e energético', text: `Abertura rápida revelando ${productName || 'o produto'}, destacando os 3 principais diferenciais nos primeiros segundos.` },
           { label: 'Oferta direta', style: 'Comercial focado em conversão', text: `Gancho forte logo no início apresentando ${productName || 'o produto'} como solução imediata e convite claro para ação.` },

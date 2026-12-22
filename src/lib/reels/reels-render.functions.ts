@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 
 const cloudRenderSchema = z.object({
   projectId: z.string().min(1),
@@ -31,7 +31,7 @@ export type CloudRenderResponse =
  * to the cloud worker; otherwise cleanly signals the client to use browser-native Canvas + MediaRecorder.
  */
 export const requestCloudRender = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => cloudRenderSchema.parse(input))
   .handler(async ({ data }): Promise<CloudRenderResponse> => {
     const workerUrl = process.env.REELS_CLOUD_RENDER_URL;
@@ -73,3 +73,4 @@ export const requestCloudRender = createServerFn({ method: 'POST' })
       downloadUrl: payload.downloadUrl,
     };
   });
+

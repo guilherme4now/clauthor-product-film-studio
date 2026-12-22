@@ -40,3 +40,16 @@ export function decideAlbumCreditPreflight(input: { photosRemaining: number; isA
   if (input.photosRemaining < selected) return 'reduce_selection';
   return 'generate';
 }
+
+/** An unpaid preview must never fan out to the selected 15 paid scenes. */
+export function isFreeAlbumPreviewBatch(input: { photosRemaining: number; isAdmin: boolean; freePreviewAvailable?: boolean }, hasPreview: boolean): boolean {
+  return !input.isAdmin && !hasPreview && Boolean(input.freePreviewAvailable) && input.photosRemaining <= 1;
+}
+
+/** A plan label alone is not proof of payment (new profiles can default to essential). */
+export function canExportCleanAlbumImage(input: { privileged: boolean; temporaryPreviewAllowance: number; subscriptionStatus?: string | null; activeSubscription: boolean; tokensLimit: number }): boolean {
+  if (input.privileged) return true;
+  if (input.temporaryPreviewAllowance > 0) return false;
+  const status = String(input.subscriptionStatus ?? '').toLowerCase();
+  return status === 'active' || status === 'paid' || input.activeSubscription || input.tokensLimit >= 100_000;
+}

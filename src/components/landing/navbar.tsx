@@ -1,3 +1,4 @@
+import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import Image from '@/lib/next-compat/image';
 import Link from '@/lib/next-compat/link';
 import { useEffect, useState } from 'react';
@@ -28,11 +29,12 @@ export function Navbar() {
         ? { studio: 'Estudio', proposals: 'Propuestas', solutions: 'Soluciones', plans: 'Planes' }
         : { studio: 'Estúdio', proposals: 'Propostas', solutions: 'Soluções', plans: 'Planos' };
 
+  const soon = locale === 'en' ? 'Coming soon' : locale === 'es' ? 'Próximamente' : 'Em breve';
   const links = [
     { label: navCopy.studio, href: studioHref, isRoute: true, highlight: true },
-    { label: navCopy.proposals, href: '/propostas', isRoute: true, highlight: false },
-    { label: navCopy.solutions, href: '/solucoes', isRoute: true, highlight: false },
-    { label: navCopy.plans, href: `${home}#planos`, isRoute: false, highlight: false },
+    { label: ALBUM_LAUNCH_ONLY ? `${navCopy.proposals} · ${soon}` : navCopy.proposals, href: '/propostas', isRoute: true, highlight: false },
+    { label: ALBUM_LAUNCH_ONLY ? `${navCopy.solutions} · ${soon}` : navCopy.solutions, href: '/solucoes', isRoute: true, highlight: false },
+    { label: navCopy.plans, href: `${home}?pagina=institucional#planos`, isRoute: false, highlight: false },
   ];
 
   return (

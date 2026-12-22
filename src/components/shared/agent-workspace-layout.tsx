@@ -1,5 +1,5 @@
 import '@/styles/workspace.css';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -100,6 +100,7 @@ export function AgentWorkspaceLayout({
   className,
   liveContent,
   chatOnly = false,
+  collapseAgentsOnEntry = false,
   liveMode = 'panel',
   teamName = 'Time ativo',
   headerLeft,
@@ -113,6 +114,7 @@ export function AgentWorkspaceLayout({
   className?: string;
   liveContent?: ReactNode;
   chatOnly?: boolean;
+  collapseAgentsOnEntry?: boolean;
   /** 'popover' keeps the conversation as the only column; Live action opens from a pill. */
   liveMode?: 'panel' | 'popover';
   teamName?: string;
@@ -120,8 +122,9 @@ export function AgentWorkspaceLayout({
   headerActions?: ReactNode;
 }) {
   const [liveOpen, setLiveOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(collapseAgentsOnEntry);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  useEffect(() => { if (collapseAgentsOnEntry) { setSidebarCollapsed(true); setMobileSidebarOpen(false); } }, [collapseAgentsOnEntry]);
   if (chatOnly) {
     return <div className={cn('aw-layout', 'is-chat-only', className)}><div className="aw-main">{children}</div></div>;
   }

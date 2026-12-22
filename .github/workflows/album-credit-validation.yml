@@ -1,0 +1,72 @@
+name: Isolated album credit validation
+on:
+  push:
+    branches:
+      - codex/album-credit-repair-20261220
+      - codex/consolidacao-validacao-20261220
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disposable-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test billing against disposable PostgreSQL (no production secrets)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_deps="$(mktemp -d)"
+          npm install --prefix "$test_deps" --no-audit --no-fund embedded-postgres@17.12.0-beta.19 pg@8.16.3
+          BILLING_TEST_MODULES="$test_deps" node docs/billing/atomic-billing.local-test.mjs
+  production-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Pix QR rendering regression tests (mocked, no payment)
+        run: bun run test src/test/pix-qr-image.test.tsx
+      - name: Album-first navigation and responsive regression tests
+        run: bun run test src/test/album-focus-journey.test.ts src/test/guided-studio-audit.test.tsx src/test/launch-dark-mobile-fixes.test.ts src/test/universal-intent.test.ts
+      - name: Album launch stress scenarios (mocked providers)
+        run: bun run test src/test/estudio-launch-stress.test.ts src/test/payment-integrity.test.ts src/test/billing-confirmation.test.ts
+      - name: Page routing, catalog recovery and Branding audit (mocked)
+        run: bun run test src/test/app-routing.test.tsx src/test/album-loading-performance.test.ts src/test/public-album-route.test.ts src/test/branding-usability-audit.test.tsx src/test/brand-launch-e2e.test.ts src/test/solutions-flow.test.ts src/test/album-only-access.test.ts
+      - name: Mastra demo pilot security regressions (mocked)
+        run: bun run test src/test/mastra-pilot.test.ts
+      - name: Album image fidelity and free preview regression tests (mocked)
+        run: bun run test src/test/album-image-quality.test.ts src/test/scene-direction.test.ts src/test/album-preview-entitlement.test.ts src/test/album-primary-action.test.ts
+      - name: Single-photo editing, version recovery and credit regression (mocked)
+        run: bun run test src/test/album-single-image-regeneration.test.tsx
+      - name: Full application build and artifact verification
+        run: bun run build
+      - name: Lovable production worker bundle build
+        run: LOVABLE_NITRO_PRESET=lovable-fetch-bundle bun run build
+  business-feature-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install locked dependencies
+        id: deps
+        run: bun install --frozen-lockfile
+      - name: Proposals, contracts, Pix and SaaS integrity (offline)
+        if: always() && steps.deps.outcome == 'success'
+        run: bun run test src/test/proposals-templates-share.test.ts src/test/pix-qr-image.test.tsx src/test/payment-integrity.test.ts src/test/billing-confirmation.test.ts src/test/saas-audit-flows.test.ts
+      - name: Marketing strategy, chat tools and commercial workflow (offline)
+        if: always() && steps.deps.outcome == 'success'
+        run: bun run test src/test/chat-capabilities.test.ts src/test/solutions-flow.test.ts src/test/universal-intent.test.ts src/test/knowledge-rag-ad-studio.test.ts src/test/studio-album-concept.test.ts src/test/postiz-social.test.ts src/test/chat-teams-demo-access.test.ts
+      - name: Influencer, videos, Reels, reference safety (offline)
+        if: always() && steps.deps.outcome == 'success'
+        run: bun run test src/test/influencer-photorealism-prompt.test.ts src/test/influencer-quality-rules.test.ts src/test/omni-video-reference-safety.test.ts src/test/reels-chat.test.ts src/test/reels-content.test.ts src/test/studio-video-upgrade.test.ts src/test/ux-studio-tour-reels.test.ts
+      - name: Branding, websites, logo consistency and exports (offline)
+        if: always() && steps.deps.outcome == 'success'
+        run: bun run test src/test/brand-launch.test.ts src/test/brand-launch-e2e.test.ts src/test/branding-usability-audit.test.tsx src/test/branding-naming-and-dna.test.ts src/test/brand-nano-banana-engine.test.ts src/test/brand-posts-15.test.tsx src/test/logo-consistency-and-social-15.test.ts src/test/visual-identity.test.ts src/test/domain-and-website.test.ts src/test/mockups.test.ts src/test/zip-export.test.ts

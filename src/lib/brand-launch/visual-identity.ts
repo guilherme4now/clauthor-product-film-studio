@@ -299,3 +299,8 @@ export function nextSymbolStyle(current: SymbolStyle): SymbolStyle {
   const idx = SYMBOL_STYLES.indexOf(current);
   return SYMBOL_STYLES[(idx + 1) % SYMBOL_STYLES.length];
 }
+
+/** Canonical selected logo; do not substitute a different concept in derivative assets. */
+export function resolveApprovedLogoUrl(identity: VisualIdentity | null | undefined): string | undefined {
+  return identity?.logoProposals?.find(logo => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.logoHistory?.find(logo => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl;
+}

@@ -1,3 +1,4 @@
+import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import { useEffect, useState } from 'react';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useServerFn } from '@tanstack/react-start';
@@ -67,7 +68,7 @@ function SolucoesPage() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const solParam = params.get('solucao');
-    if (solParam) {
+    if (solParam && !ALBUM_LAUNCH_ONLY) {
       setActiveSolution(getSolutionById(solParam));
     }
   }, []);
@@ -76,6 +77,7 @@ function SolucoesPage() {
   const secondarySolutions = SOLUTIONS_CATALOG.filter((s) => !s.priority);
 
   const handleStartSolution = (sol: SolutionDefinition) => {
+    if (ALBUM_LAUNCH_ONLY) return;
     setActiveSolution(sol);
     setBriefing(null);
     setPlan(null);
@@ -92,7 +94,7 @@ function SolucoesPage() {
   };
 
   const handleLaunchExecution = async (startImmediately: boolean) => {
-    if (!activeSolution || !briefing || !plan) return;
+    if (ALBUM_LAUNCH_ONLY || !activeSolution || !briefing || !plan) return;
     setExecError('');
 
     if (!startImmediately) {
@@ -283,7 +285,7 @@ function SolucoesPage() {
                 <span className="text-[#E5484D]">.</span>
               </h1>
               <p className="mt-4 text-base leading-relaxed text-zinc-400">
-                Cada solução pede no máximo 3 respostas iniciais, monta um plano transparente e solicita sua aprovação antes de qualquer ação externa.
+                {ALBUM_LAUNCH_ONLY ? 'Veja os recursos que estão em preparação. Nesta fase apenas os álbuns de fotos estão disponíveis.' : 'Cada solução pede no máximo 3 respostas iniciais, monta um plano transparente e solicita sua aprovação antes de qualquer ação externa.'}
               </p>
             </ClayReveal>
 
@@ -317,10 +319,11 @@ function SolucoesPage() {
 
                       <button
                         type="button"
+                        disabled={ALBUM_LAUNCH_ONLY}
                         onClick={() => handleStartSolution(sol)}
                         className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#07070A] shadow-sm transition-all hover:-translate-y-0.5 hover:bg-zinc-200"
                       >
-                        Começar esta solução
+                        {ALBUM_LAUNCH_ONLY ? 'Em breve' : 'Começar esta solução'}
                         <ArrowRight className="h-4 w-4" />
                       </button>
                     </div>
@@ -420,7 +423,7 @@ function SolucoesPage() {
             <section className="mt-16">
               <ClayReveal>
                 <h2 className="font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] text-white">
-                  Outras soluções disponíveis
+                  {ALBUM_LAUNCH_ONLY ? 'Outras soluções em breve' : 'Outras soluções disponíveis'}
                 </h2>
               </ClayReveal>
               <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -436,10 +439,11 @@ function SolucoesPage() {
                       </div>
                       <button
                         type="button"
+                        disabled={ALBUM_LAUNCH_ONLY}
                         onClick={() => handleStartSolution(sol)}
                         className="mt-6 inline-flex items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:border-white hover:bg-white hover:text-[#07070A]"
                       >
-                        Começar esta solução <ArrowRight className="h-3.5 w-3.5" />
+                        {ALBUM_LAUNCH_ONLY ? 'Em breve' : 'Começar esta solução'} <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </ClayReveal>

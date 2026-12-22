@@ -18,6 +18,7 @@ import { patchBrandDna, type BrandDNA } from './brand-dna';
 import type { NameTrademarkReport } from './trademark-search';
 import {
   generateVisualIdentity,
+  resolveApprovedLogoUrl,
   nextSymbolStyle,
   type SymbolStyle,
   type VisualIdentity,
@@ -311,7 +312,7 @@ export async function generateMockupsForRun(
     const gallery = process.env.VITEST
       ? baseGallery
       : await enhanceMockupsWithNanoBanana(dna, baseGallery, {
-          activeLogoUrl: identity.aiLogoShowcaseUrl,
+          activeLogoUrl: resolveApprovedLogoUrl(identity),
           userId,
         });
     const combined = [...gallery, ...preservedBoards];
@@ -356,7 +357,7 @@ export async function regenerateSingleMockupForRun(
   const enhancedList = process.env.VITEST
     ? [baseRegen]
     : await enhanceMockupsWithNanoBanana(dna, [baseRegen], {
-        activeLogoUrl: identity.aiLogoShowcaseUrl,
+        activeLogoUrl: resolveApprovedLogoUrl(identity),
         kinds: [target.kind],
         userId,
       });
@@ -468,7 +469,7 @@ export async function generateWebsiteForRun(
   await repo.updateStep(userId, runId, 'website', { status: 'processing', startedAt: now(), error: undefined });
   try {
     const site = generateWebsiteFromBrand(dna, identity, mockups, {
-      theme: opts.theme ?? prev?.theme,
+      theme: opts.theme ?? (opts.extras?.segment ? undefined : prev?.theme),
       prevVersion: prev?.version ?? 0,
       subdomain: prev?.subdomain,
       customDomain: prev?.customDomain,

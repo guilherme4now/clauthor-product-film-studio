@@ -59,6 +59,7 @@ let mockPhotosRemaining = 20;
 let mockTokensLimit = 20 * 50_000;
 let mockTokensUsed = 0;
 let mockFailNextSwap = false;
+let mockLoseNextSwapResponse = false;
 let mockSwapCallCount = 0;
 let mockSwapDelayMs = 0;
 let mockFreePreviewAvailable = false;
@@ -213,6 +214,12 @@ vi.mock('@tanstack/react-start', async () => {
             if (mockSwapDelayMs > 0) {
               await new Promise((r) => setTimeout(r, mockSwapDelayMs));
             }
+            if (mockLoseNextSwapResponse) {
+              mockLoseNextSwapResponse = false;
+              mockPhotosRemaining -= 1; // server charged but response was lost
+              mockTokensUsed += 50_000;
+              throw new Error('network response lost');
+            }
             if (mockFailNextSwap) {
               mockFailNextSwap = false;
               mockCreditHistory = [
@@ -228,6 +235,8 @@ vi.mock('@tanstack/react-start', async () => {
               return {
                 ok: false,
                 code: 'provider_error',
+                refundConfirmed: true,
+                retrySafe: true,
                 notConfigured: false,
                 message: 'Falha simulada na API de geração. Crédito estornado automaticamente.',
               };
@@ -323,6 +332,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     mockTokensLimit = 20 * 50_000;
     mockTokensUsed = 0;
     mockFailNextSwap = false;
+    mockLoseNextSwapResponse = false;
     mockSwapCallCount = 0;
     mockSwapDelayMs = 0;
     mockFreePreviewAvailable = false;
@@ -393,7 +403,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     fireEvent.click(genBtn1);
 
     await waitFor(() => {
-      expect(screen.getByTestId('results-new-album-btn')).toBeTruthy();
+      expect((screen.getByTestId('results-new-album-btn') as HTMLButtonElement).disabled).toBe(false);
       expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 18');
       expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (1)');
     });
@@ -542,10 +552,11 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     fireEvent.click(cta);
     fireEvent.click(cta);
 
-    // Wait for the batch to complete (1 failed scene + 1 succeeded scene)
+    // Results are displayed progressively; wait for all charges and the batch to finish.
     await waitFor(
       () => {
-        expect(screen.getByTestId('results-new-album-btn')).toBeTruthy();
+        expect((screen.getByTestId('results-new-album-btn') as HTMLButtonElement).disabled).toBe(false);
+        expect(mockPhotosRemaining).toBe(18);
       },
       { timeout: 5000 },
     );
@@ -572,6 +583,26 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
       { timeout: 5000 },
     );
   }, 15_000);
+
+  it('does not automatically retry an ambiguous network failure or claim a refund; other scenes continue', async () => {
+    const { container } = render(<SeasonalStudioPanel embedded initialAlbumId="album-natal-produtos" />);
+    await waitFor(() => expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 20'));
+    mockUploadFile(container, 'network-loss.jpg', 'LOSS');
+    const cta = await waitFor(() => {
+      const btn = screen.getByTestId('generate-album-cta') as HTMLButtonElement;
+      expect(btn.disabled).toBe(false);
+      expect(btn.textContent).toContain('Gerar Álbum');
+      return btn;
+    });
+    mockLoseNextSwapResponse = true;
+    fireEvent.click(cta);
+    await waitFor(() => {
+      expect(screen.getByText(/1 imagem\(ns\) não puderam ser concluídas/i)).toBeTruthy();
+      expect(mockPhotosRemaining).toBe(18);
+    }, { timeout: 5000 });
+    expect(mockSwapCallCount).toBe(2);
+    expect(screen.queryByText(/créditos devolvidos automaticamente/i)).toBeNull();
+  });
 
   it('Política de retenção de 30 dias: mantém álbuns <= 30 dias e exclui automaticamente após 30 dias', async () => {
     const baseMs = Date.parse('2026-11-01T12:00:00.000Z');
@@ -688,6 +719,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     const cta = await waitFor(() => {
       const btn = screen.getByTestId('generate-album-cta');
       expect(btn.textContent).toMatch(/Gerar 1ª prévia grátis/i);
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
       return btn;
     });
 
@@ -721,7 +753,8 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     mockTokensLimit = 2 * 50_000;
     mockTokensUsed = 0;
 
-    const { container } = render(<SeasonalStudioPanel initialAlbumId="album-natal-produtos" />);
+    const onOpenOffer = vi.fn();
+    const { container } = render(<SeasonalStudioPanel initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOpenOffer} />);
 
     // 1. User completes Album 1 (2 scenes -> uses 2 credits -> balance reaches 0)
     mockUploadFile(container, 'album-1-produto.jpg', 'ALBUM_ONE_SIG');
@@ -742,12 +775,16 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
       { timeout: 4000 },
     );
 
+    await waitFor(() => expect((screen.getByTestId('results-new-album-btn') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(await screen.findByRole('button', {name: 'Comprar créditos'}));
+    expect(onOpenOffer).toHaveBeenCalledOnce();
+    const checkoutContext = onOpenOffer.mock.calls[0][0];
     const callsBeforeRepeatPurchase = mockSwapCallCount;
 
     // 2. User buys a 2nd album (+15 credits) via Pix/Card
     mockPhotosRemaining = 15;
     mockTokensLimit += 15 * 50_000;
-    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved'));
+    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: checkoutContext }));
 
     // Must show ready notice for new segment and MUST NOT auto-burn the new 15 credits on Album 1's old photo!
     await waitFor(() => {

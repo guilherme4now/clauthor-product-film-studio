@@ -1,3 +1,4 @@
+import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
 import { useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -558,7 +559,7 @@ export function TemplatesCatalogPage() {
                   href="/space?view=brand-launch"
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#dc3b40]"
                 >
-                  <Sparkles size={12} /> Usar na minha marca
+                  <BrandMarkIcon size={12} /> Usar na minha marca
                 </a>
 
                 <button

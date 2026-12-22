@@ -41,6 +41,7 @@ import { AdminBrandingStudioPanel } from "@/components/admin/admin-branding-stud
 import { AdminReferenceLibraryPanel } from "@/components/admin/admin-reference-library-panel";
 import { ConnectorHubPanel } from "@/components/connectors/connector-hub-panel";
 import { AdminPaymentsAlertsPanel } from "@/components/admin/admin-payments-alerts-panel";
+import { AdminSocialLinksPanel } from "@/components/admin/admin-social-links-panel";
 import { AdminPlansPanel } from "@/components/admin/admin-plans-panel";
 import { AdminGrowthHub } from "@/components/admin/admin-growth-hub";
 import {
@@ -171,6 +172,7 @@ const TAB_TITLES: Record<AdminTabKey, { title: string; subtitle: string }> = {
     title: "Agentes & Times",
     subtitle: "Ative agentes, gerencie times disponíveis e crie squads personalizados",
   },
+  site_settings: { title: "Configurações do site", subtitle: "Links oficiais exibidos no rodapé" },
   apis: { title: "APIs & Integrações", subtitle: "Credenciais ativas protegidas no servidor" },
   support: { title: "Suporte", subtitle: "Chamados abertos e histórico de atendimento" },
   monitoring: {
@@ -943,6 +945,7 @@ function AdminContent() {
 
       {/* ── 3. Tokens & Créditos ── */}
       {view === "tokens" && <TokenReservePanel />}
+      {view === "site_settings" && <div className="admin-pane"><div className="admin-scroll-area"><AdminSocialLinksPanel /></div></div>}
 
       {/* ── 4. Produção & Canais (Vídeos IA, WhatsApp, Reels, Squads) ── */}
       {view === "production" && <AdminProductionPanel />}

@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, Film, LoaderCircle, X } from 'lucide-react';
 import {
-  CREDIT_COSTS,
   VIDEO_DURATIONS,
   VIDEO_STATUS_LABELS,
   generateVideo,
@@ -21,6 +20,7 @@ interface Props {
   accent: string;
   initialDuration?: number;
   autoStart?: boolean;
+  approvedCreditsCost?: number;
   onBack: () => void;
   onDone: () => void;
   chatMode?: boolean;
@@ -38,18 +38,20 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDEO_DURATIONS[0], autoStart = false, onBack, onDone, chatMode = false, onActivityChange, onCreditsChange }: Props) {
+export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDEO_DURATIONS[0], autoStart = false, approvedCreditsCost, onBack, onDone, chatMode = false, onActivityChange, onCreditsChange }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [phase, setPhase] = useState<Phase>('pick');
   const [credits, setCredits] = useState(0);
-  const [pricing, setPricing] = useState<Record<number, number>>(CREDIT_COSTS);
+  const [pricing, setPricing] = useState<Record<number, number>>({});
   const [generations, setGenerations] = useState<VideoGeneration[]>([]);
   const [duration, setDuration] = useState<number>(initialDuration);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [showWatermark, setShowWatermark] = useState(false);
   const [failure, setFailure] = useState('');
   const [timing, setTiming] = useState<Timing | null>(null);
+  const [activeGenerationId, setActiveGenerationId] = useState<string | null>(null);
+  const [pollPaused, setPollPaused] = useState(false);
   const mountedRef = useRef(true);
   const autoStartedRef = useRef(false);
   const watermarkText = loadGlobalBrandKit().handle || 'clauthor';
@@ -74,7 +76,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([getUserCredits(), getCreditPricing(), loadVideoGenerations(campaignId)])
+    Promise.all([getUserCredits(), getCreditPricing().catch(() => ({} as Record<number, number>)), loadVideoGenerations(campaignId)])
       .then(async ([userCredits, prices, gens]) => {
         if (!mountedRef.current) return;
         setCredits(userCredits);
@@ -104,14 +106,18 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
           }
         } else if (!autoStartedRef.current) {
           autoStartedRef.current = true;
-          const requiredCredits = prices[initialDuration] ?? CREDIT_COSTS[initialDuration] ?? 1;
+          const requiredCredits = prices[initialDuration];
+          if (!requiredCredits || requiredCredits !== approvedCreditsCost) {
+            setFailure('O preço mudou. Confira o valor em créditos e confirme novamente.');
+            return;
+          }
           if (userCredits < requiredCredits) {
             const now = Date.now();
             setFailure(`Saldo insuficiente: são necessários ${requiredCredits} créditos e seu saldo atual é ${userCredits}.`);
             setTiming({ startedAt: now, endedAt: now });
             setPhase('failed');
           } else {
-            void runGeneration(initialDuration);
+            void runGeneration(initialDuration, requiredCredits);
           }
         }
       })
@@ -124,15 +130,16 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     return () => {
       mountedRef.current = false;
     };
-  }, [campaignId, autoStart, initialDuration]);
+  }, [campaignId, autoStart, initialDuration, approvedCreditsCost]);
 
   const refreshHistory = async () => {
     try {
-      const [userCredits, gens] = await Promise.all([getUserCredits(), loadVideoGenerations(campaignId)]);
+      const [userCredits, gens, prices] = await Promise.all([getUserCredits(), loadVideoGenerations(campaignId), getCreditPricing().catch(() => ({} as Record<number, number>))]);
       if (!mountedRef.current) return;
       setCredits(userCredits);
       onCreditsChange?.(userCredits);
       setGenerations(gens);
+      setPricing(prices);
     } catch {
       /* the history reloads the next time the step opens */
     }
@@ -143,6 +150,8 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   };
 
   const waitForVideo = async (generationId: string) => {
+    setActiveGenerationId(generationId);
+    setPollPaused(false);
     const deadline = Date.now() + POLL_TIMEOUT_MS;
     while (mountedRef.current && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
@@ -169,21 +178,23 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       }
     }
     if (mountedRef.current) {
-      setFailure('A geração está demorando mais que o esperado. Confira o histórico em alguns minutos.');
-      setPhase('failed');
-      stopTimer();
+      // A connection timeout is not a confirmed provider failure. Keep the same job.
+      setPollPaused(true);
     }
   };
 
-  const cost = pricing[duration] ?? CREDIT_COSTS[duration] ?? 1;
-  const canGenerate = credits >= cost;
+  const cost = pricing[duration] ?? 0;
+  const canGenerate = cost > 0 && credits >= cost;
 
-  async function runGeneration(selectedDuration: number) {
+  async function runGeneration(selectedDuration: number, confirmedCost: number) {
+    if (!Number.isSafeInteger(confirmedCost) || confirmedCost < 1) return;
     setFailure('');
+    setActiveGenerationId(null);
+    setPollPaused(false);
     setTiming({ startedAt: Date.now(), endedAt: null });
     setPhase('generating');
     try {
-      const { generationId } = await generateVideo(campaignId, selectedDuration);
+      const { generationId } = await generateVideo(campaignId, selectedDuration, confirmedCost);
       await waitForVideo(generationId);
     } catch (err) {
       if (!mountedRef.current) return;
@@ -197,10 +208,10 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const handleGenerate = async () => {
     if (phase === 'generating') return;
     if (!canGenerate) {
-      setFailure(`Saldo insuficiente: são necessários ${cost} créditos e seu saldo atual é ${credits}.`);
+      setFailure(cost > 0 ? `Saldo insuficiente: são necessários ${cost} créditos e seu saldo atual é ${credits}.` : 'Preço indisponível. Volte ao roteiro e tente novamente.');
       return;
     }
-    await runGeneration(duration);
+    await runGeneration(duration, cost);
   };
 
   if (loading) {
@@ -225,9 +236,10 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     const preview = (
       <div className="infl-live-preview infl-chat-video-preview">
         <span className="infl-video-orbit"><Film size={28} /></span>
-        <strong>A IA está criando seu vídeo agora</strong>
-        <p>Estamos preservando a embalagem da foto e criando movimento, expressões e fala naturais. O player aparece aqui automaticamente.</p>
-        <span className="infl-real-status"><span /> Status real: processando · atualização a cada 5 segundos</span>
+        <strong>{pollPaused ? 'Ainda aguardamos a confirmação do vídeo' : activeGenerationId ? 'A IA está criando seu vídeo agora' : 'Enviando suas referências à IA'}</strong>
+        <p>{pollPaused ? 'Não foi possível confirmar a conclusão. Consulte a mesma geração, sem iniciar um novo vídeo ou gastar outros créditos.' : 'A geração pode levar alguns minutos, conforme a fila do motor de vídeo. O player aparece automaticamente quando estiver pronto.'}</p>
+        <span className="infl-real-status"><span /> {pollPaused ? 'Status em confirmação' : activeGenerationId ? 'Status real: processando · atualização a cada 5 segundos' : 'Preparando a solicitação'}</span>
+        {pollPaused && activeGenerationId && <button className="btn-primary" onClick={() => void waitForVideo(activeGenerationId)} style={{ background: accent }}>Consultar novamente</button>}
       </div>
     );
     return chatMode ? preview : (
@@ -331,7 +343,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
               onClick={() => setDuration(seconds)}
             >
               <strong>{seconds} segundos</strong>
-              <span>{pricing[seconds] ?? CREDIT_COSTS[seconds] ?? '?'} crédito(s)</span>
+              <span>{pricing[seconds] ?? '?'} crédito(s)</span>
             </button>
           ))}
         </div>
@@ -340,7 +352,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       <div className="infl-credit-summary">
         <div className="infl-credit-row">
           <span>Créditos necessários</span>
-          <strong>{cost}</strong>
+          <strong>{cost > 0 ? cost : 'Indisponível'}</strong>
         </div>
         <div className="infl-credit-row">
           <span>Seu saldo atual</span>
@@ -348,14 +360,15 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
         </div>
         <div className="infl-credit-row">
           <span>Saldo após a geração</span>
-          <strong style={{ color: canGenerate ? 'var(--success)' : 'var(--error)' }}>{Math.max(0, credits - cost)} créditos</strong>
+          <strong style={{ color: canGenerate ? 'var(--success)' : 'var(--error)' }}>{cost > 0 ? `${Math.max(0, credits - cost)} créditos` : '—'}</strong>
         </div>
       </div>
 
+      {failure && phase === 'pick' && <p className="infl-message" role="status">{failure}</p>}
       {!canGenerate && (
         <div className="time-exec-error" role="alert">
           <AlertCircle size={14} />
-          <p>Saldo insuficiente. Você precisa de {cost} créditos e tem {credits}.</p>
+          <p>{cost > 0 ? `Saldo insuficiente. Você precisa de ${cost} créditos e tem ${credits}.` : 'Preço de vídeo indisponível. Nenhum crédito será descontado.'}</p>
         </div>
       )}
 

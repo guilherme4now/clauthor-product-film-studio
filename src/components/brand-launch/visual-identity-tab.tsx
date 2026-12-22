@@ -9,7 +9,7 @@ import {
   Lock,
   Palette,
   RefreshCw,
-  Sparkles,
+  PenTool,
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -171,7 +171,7 @@ export function VisualIdentityTab({
             paleta principal e secundária, tipografia e exemplos de aplicação.
           </p>
           <button type="button" className={`${btnPrimary} mt-5`} disabled={busy} onClick={() => void runGenerate()}>
-            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <PenTool size={16} aria-hidden="true" />}
             Gerar identidade visual
           </button>
         </div>

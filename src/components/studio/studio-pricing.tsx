@@ -1,8 +1,9 @@
+import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowUpRight, Check, Film, Zap } from 'lucide-react';
 import Link from '@/lib/next-compat/link';
-import { CURRENCY_GUIDE, GLOBAL_PLANS } from '@/lib/billing/pricing-catalog';
+import { CURRENCY_GUIDE, GLOBAL_PLANS, SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 import { getPublicPricingCatalog } from '@/lib/billing/plans-store.functions';
 import type { DynamicPlanSpec } from '@/lib/billing/plans-store.server';
 import { useI18n } from '@/lib/i18n/provider';
@@ -19,6 +20,7 @@ const FALLBACK_STUDIO_PLANS: DynamicPlanSpec[] = GLOBAL_PLANS.map((plan, idx) =>
 export function StudioPricing() {
   const { locale } = useI18n();
   const fetchPublicCatalog = useServerFn(getPublicPricingCatalog);
+  const [albumOffer, setAlbumOffer] = useState(SINGLE_ALBUM_OFFER);
   const [plans, setPlans] = useState<DynamicPlanSpec[]>(FALLBACK_STUDIO_PLANS);
   const guide = CURRENCY_GUIDE[locale === 'en' ? 'en' : locale === 'es' ? 'es' : 'pt-BR'];
 
@@ -26,6 +28,7 @@ export function StudioPricing() {
     let mounted = true;
     void fetchPublicCatalog()
       .then((res) => {
+        if (mounted && res.ok) setAlbumOffer(res.singleAlbumOffer);
         if (mounted && res.ok && res.plans.length > 0) {
           setPlans(res.plans);
         }
@@ -37,6 +40,8 @@ export function StudioPricing() {
       mounted = false;
     };
   }, [fetchPublicCatalog]);
+
+  if (ALBUM_LAUNCH_ONLY) return <section id="pacotes" className="scroll-mt-20 px-5 py-16 text-center"><div className="mx-auto max-w-xl rounded-3xl border border-zinc-200 bg-white p-8 text-zinc-900"><h2 className="text-2xl font-semibold">{albumOffer.postsCount} fotos profissionais</h2><p className="mt-3 text-3xl font-bold">R$ {albumOffer.priceBrl}</p><p className="mt-3">Primeira prévia grátis · Pix ou cartão via Mercado Pago · Sem mensalidade</p><a href="#criar" className="mt-6 inline-flex rounded-full bg-black px-6 py-3 font-semibold text-white">Criar meu álbum</a><p className="mt-5 text-sm text-zinc-600">Branding, CRM, Influencer IA, Reels e planos de assinatura: em breve.</p></div></section>;
 
   return (
     <section id="pacotes" className="scroll-mt-20 border-t border-white/[0.06] px-5 py-24 sm:px-8 lg:py-28">

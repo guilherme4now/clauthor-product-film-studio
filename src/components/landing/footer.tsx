@@ -1,11 +1,24 @@
 
-import { ArrowUpRight, Heart, Instagram, Linkedin, Youtube } from 'lucide-react';
+import { ArrowUpRight, Heart, Instagram, Linkedin, Youtube, Facebook, Music2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import { EMPTY_SOCIAL_LINKS, SOCIAL_NETWORKS, type SocialLinks } from '@/lib/site/social-links';
+import { getPublicSocialLinks } from '@/lib/site/social-links.functions';
+const SOCIAL_ICONS = { instagram: Instagram, linkedin: Linkedin, youtube: Youtube, facebook: Facebook, tiktok: Music2 };
 import { localizedPath } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
 
 export function Footer() {
   const { locale, t } = useI18n();
   const home = localizedPath(locale, '/');
+  const getLinks = useServerFn(getPublicSocialLinks);
+  const [links, setLinks] = useState<SocialLinks>(EMPTY_SOCIAL_LINKS);
+  useEffect(() => {
+    let active = true;
+    getLinks().then(value => { if (active) setLinks(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [getLinks]);
+  const visibleNetworks = SOCIAL_NETWORKS.filter(({ key }) => Boolean(links[key]));
 
   return (
     <footer className="footer" id="contato">
@@ -16,11 +29,14 @@ export function Footer() {
             <span>clauthor</span>
           </a>
           <p>{t('footer.description')}</p>
-          <div className="footer-social" aria-label={t('footer.socialLabel')}>
-            <a href="https://www.linkedin.com/" target="_blank" rel="noreferrer" aria-label="LinkedIn"><Linkedin size={16} /></a>
-            <a href="https://www.instagram.com/" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={16} /></a>
-            <a href="https://www.youtube.com/" target="_blank" rel="noreferrer" aria-label="YouTube"><Youtube size={16} /></a>
-          </div>
+          {visibleNetworks.length > 0 && (
+            <div className="footer-social" aria-label={t('footer.socialLabel')}>
+              {visibleNetworks.map(({ key, label }) => {
+                const Icon = SOCIAL_ICONS[key];
+                return <a key={key} href={links[key]} target="_blank" rel="noopener noreferrer" aria-label={label}><Icon size={16} /></a>;
+              })}
+            </div>
+          )}
         </div>
         <div className="footer-col">
           <h4>{t('footer.product')}</h4>
@@ -28,11 +44,11 @@ export function Footer() {
           <a href="/propostas">Propostas &amp; Contratos <ArrowUpRight size={12} /></a>
           <a href="/solucoes">Soluções de IA <ArrowUpRight size={12} /></a>
           <a href="/templates">Catálogo de Templates <ArrowUpRight size={12} /></a>
-          <a href={`${home}#planos`}>{t('nav.plans')} <ArrowUpRight size={12} /></a>
+          <a href={`${home}?pagina=institucional#planos`}>{t('nav.plans')} <ArrowUpRight size={12} /></a>
         </div>
         <div className="footer-col">
           <h4>{t('footer.resources')}</h4>
-          <a href={`${home}#faq`}>{t('footer.faq')} <ArrowUpRight size={12} /></a>
+          <a href={`${home}?pagina=institucional#faq`}>{t('footer.faq')} <ArrowUpRight size={12} /></a>
           <a href={localizedPath(locale, '/login')}>{t('footer.contactAction')} <ArrowUpRight size={12} /></a>
           <a href={localizedPath(locale, '/politica-privacidade')}>{t('footer.privacy')} <ArrowUpRight size={12} /></a>
           <a href={localizedPath(locale, '/termos-uso')}>{t('footer.terms')} <ArrowUpRight size={12} /></a>

@@ -7,7 +7,7 @@ import {
   History,
   Loader2,
   RotateCcw,
-  Sparkles,
+  CircleCheck,
   X,
 } from 'lucide-react';
 import type { CostTelemetrySummary } from '@/lib/branding/generation-cache';
@@ -73,7 +73,7 @@ export function GenerationTimelinePanel({ projectId }: { projectId: string }) {
       {telemetry && (
         <div className="grid gap-3 sm:grid-cols-4">
           <Metric
-            icon={<Sparkles size={14} className="text-amber-300" />}
+            icon={<CircleCheck size={14} className="text-amber-300" />}
             label="Novas gerações"
             value={String(telemetry.newGenerationCount)}
           />

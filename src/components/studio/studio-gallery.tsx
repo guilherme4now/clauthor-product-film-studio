@@ -9,12 +9,11 @@ import {
   type GuidedAlbumSelectionDetail,
 } from '@/components/studio/guided-stepper';
 import {
-  BUILTIN_STUDIO_ALBUMS,
-  filterPublishedAlbums,
   type StudioAlbum,
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
+import { requestPublicStudioCatalog } from '@/lib/studio/public-catalog-request';
 import {
   clearSharedAlbumSelection,
   loadSharedAlbumSelection,
@@ -25,6 +24,8 @@ import {
   toggleSharedAlbumScene,
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
+import { albumSceneDisplayTitle, balancePetReferences, petCompatibilityLabel } from '@/lib/studio/album-presentation';
+import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { scopeStudioAlbums, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
 
@@ -41,7 +42,6 @@ type DisplayScene = StudioAlbumScene & {
 };
 
 const INITIAL_VISIBLE_SCENES = 12;
-const DEFAULT_ESTUDIO_ALBUMS = scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), 'general');
 
 function buildScenesByAlbum(albums: StudioAlbum[]): Map<string, DisplayScene[]> {
   const map = new Map<string, DisplayScene[]>();
@@ -86,21 +86,23 @@ function buildAllScenes(
   return [...customList, ...builtInList];
 }
 
-const DEFAULT_SCENES_BY_ALBUM = buildScenesByAlbum(DEFAULT_ESTUDIO_ALBUMS);
-const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES_BY_ALBUM);
-
-export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScope }) {
+export function StudioGallery({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
-  const [albums, setAlbums] = useState<StudioAlbum[]>(() => scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  const [albums, setAlbums] = useState<StudioAlbum[]>([]);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
-  const [, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
-  const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
-    () => loadSharedAlbumSelection().selectedScenes,
-  );
-  const pickedScenes = storedPicks.filter(pick => albums.some(album => album.id === pick.albumId && album.scenes.some(scene => scene.id === pick.id)));
+  const [, setPickedIds] = useState<string[]>([]);
+  const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>([]);
+  const pickedScenes = storedPicks.flatMap(pick => {
+    const scene = albums.find(album => album.id === pick.albumId)?.scenes.find(item => item.id === pick.id);
+    return scene ? [{ ...pick, src: scene.src.startsWith('storage:') ? pick.src : scene.src }] : [];
+  });
   const pickedIds = pickedScenes.map(scene => scene.id);
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
+  const [directGalleryEntry, setDirectGalleryEntry] = useState(false);
+  useEffect(() => { setDirectGalleryEntry(window.location.hash === '#galeria'); }, []);
   const [guidedSubjectFilter, setGuidedSubjectFilter] = useState<string | null>(null);
   const [guidedAlbumLabel, setGuidedAlbumLabel] = useState<string | null>(null);
   const [autoSelectNotice, setAutoSelectNotice] = useState<string | null>(null);
@@ -202,30 +204,27 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
 
   useEffect(() => {
     let active = true;
-    void fetchPublished({ data: { surface: 'estudio' } })
+    setCatalogStatus('loading');
+    void requestPublicStudioCatalog(albumSlug, () => fetchPublished({ data: { surface: 'estudio', albumSlug } }))
       .then((res) => {
         if (active && res.ok) {
-          setAlbums(scopeStudioAlbums(res.albums, scope));
+          setAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
+          setCatalogStatus('ready');
         }
       })
-      .catch(() => {
-        // Keep built-in fallback albums if server call fails offline
-      });
+      .catch(() => { if (active) setCatalogStatus('error'); });
     return () => {
       active = false;
     };
-  }, [fetchPublished, scope]);
+  }, [fetchPublished, scope, albumSlug, catalogRetry]);
 
   const scenesByAlbumId = useMemo(
-    () => (albums === DEFAULT_ESTUDIO_ALBUMS ? DEFAULT_SCENES_BY_ALBUM : buildScenesByAlbum(albums)),
+    () => buildScenesByAlbum(albums),
     [albums],
   );
 
   const allScenes: DisplayScene[] = useMemo(
-    () =>
-      albums === DEFAULT_ESTUDIO_ALBUMS
-        ? DEFAULT_ALL_SCENES
-        : buildAllScenes(albums, scenesByAlbumId),
+    () => buildAllScenes(albums, scenesByAlbumId),
     [albums, scenesByAlbumId],
   );
 
@@ -233,9 +232,9 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     const base = selectedAlbumId === 'all' ? allScenes : (scenesByAlbumId.get(selectedAlbumId) ?? []);
     if (guidedSubjectFilter && selectedAlbumId === 'all') {
       const matched = base.filter((item) => item.subjectType === guidedSubjectFilter);
-      return matched;
+      return balancePetReferences(matched);
     }
-    return base;
+    return balancePetReferences(base);
   }, [allScenes, scenesByAlbumId, selectedAlbumId, guidedSubjectFilter]);
 
   const displayedItems = useMemo(
@@ -291,7 +290,8 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     }
   };
 
-  const hasSavedPhoto = Boolean(loadOnboardingSession().albumDraft?.uploadedImageDataUrl);
+  const savedDraft = catalogStatus === 'ready' ? loadOnboardingSession().albumDraft : null;
+  const hasSavedPhoto = Boolean(savedDraft?.uploadedImageDataUrl && pickedScenes[0]?.albumId === savedDraft.albumId);
   const selectionProgressPct = Math.min(100, Math.round((pickedIds.length / MAX_SELECTED_ALBUM_SCENES) * 100));
 
   const handleGoToPhotoStep = () => {
@@ -302,12 +302,11 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
   };
 
   return (
-    <section id="galeria" className="scroll-mt-20 border-t border-white/[0.08] bg-[#0A0A0E] px-4 py-16 text-[#F5F5F7] sm:px-8 lg:py-24">
+    <section id="galeria" className="scroll-mt-20 border-t border-[#E7E5DF] bg-white px-4 py-16 text-[#111111] sm:px-8 lg:py-24">
       <div className="mx-auto max-w-7xl">
         {/* Guided Progress Indicator */}
-        <div className="mb-6 rounded-2xl border border-white/10 bg-[#0E0E13] px-4 py-3">
+        <div className="mb-6 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] px-4 py-3">
           <GuidedStepper
-            variant="dark"
             currentStep={pickedIds.length > 0 ? 'photo' : 'images'}
             completedSteps={pickedIds.length > 0 ? ['album', 'images'] : ['album']}
             compact
@@ -316,28 +315,28 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
 
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-400">
+            <p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-[#71717A]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" aria-hidden="true" />
               Etapa 2 · Seleção das imagens {guidedAlbumLabel ? `· ${guidedAlbumLabel}` : ''}
             </p>
-            <h2 className="mt-3 font-[family-name:var(--font-sora)] text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-white sm:text-3xl lg:text-[2.35rem]">
+            <h2 className="mt-3 font-[family-name:var(--font-sora)] text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-[#111111] sm:text-3xl lg:text-[2.35rem]">
               Agora é só escolher suas imagens favoritas!
             </h2>
           </div>
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E0E13] p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-white">
+          <div className="w-full max-w-md rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] p-4">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#111111]">
               <span>
                 {pickedIds.length} de {MAX_SELECTED_ALBUM_SCENES} imagens selecionadas
               </span>
               <span className="text-[#E5484D]">{selectionProgressPct}%</span>
             </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E7E5DF]">
               <div
                 className="h-full rounded-full bg-[#E5484D] transition-all duration-300"
                 style={{ width: `${selectionProgressPct}%` }}
               />
             </div>
-            <p className="mt-2 text-xs text-zinc-400">
+            <p className="mt-2 text-xs text-[#52525B]">
               {pickedIds.length === 0
                 ? 'Toque nas imagens abaixo para selecionar ou desmarcar. Você está cada vez mais perto de gerar suas fotos!'
                 : hasSavedPhoto
@@ -349,25 +348,25 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
 
         {/* 1-Click Automatic Selection Bar (hidden once 15/15 scenes are already selected) */}
         {visibleItems.length > 0 && pickedIds.length < MAX_SELECTED_ALBUM_SCENES && (
-          <div className="mt-6 flex flex-col justify-between gap-4 rounded-[20px] border border-white/10 bg-[#0E0E13] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
+          <div className="mt-6 flex flex-col justify-between gap-4 rounded-[20px] border border-[#E7E5DF] bg-[#FAF9F6] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
             <div className="flex items-start gap-3.5">
-              <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#07070A]">
+              <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#111111] text-white">
                 <Sparkles className="h-4 w-4 text-[#E5484D]" />
               </span>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-white sm:text-[15px]">
+                  <h3 className="text-sm font-semibold text-[#111111] sm:text-[15px]">
                     Prefere mais rapidez? Selecionamos 15 cenas para você
                   </h3>
-                  <span className="rounded-full bg-[#E5484D]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FF6B70]">
+                  <span className="rounded-full bg-[#FFF1F1] px-2 py-0.5 text-[11px] font-semibold text-[#E5484D]">
                     1 clique
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-zinc-400 sm:text-[13px]">
+                <p className="mt-0.5 text-xs text-[#52525B] sm:text-[13px]">
                   Você pode visualizar, remover ou trocar qualquer imagem depois.
                 </p>
                 {autoSelectNotice && (
-                  <p className="mt-1.5 text-xs font-semibold text-emerald-400" role="status">
+                  <p className="mt-1.5 text-xs font-semibold text-emerald-700" role="status">
                     {autoSelectNotice}
                   </p>
                 )}
@@ -376,7 +375,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
             <button
               type="button"
               onClick={handleAutoSelect15}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-xs font-semibold text-[#07070A] transition-all duration-200 hover:-translate-y-0.5 hover:bg-zinc-200 sm:text-[13px]"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-3 text-xs font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-black sm:text-[13px]"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#E5484D]" />
               Selecionar 15 cenas automaticamente
@@ -386,20 +385,20 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
 
         {/* Selected images preview strip — user can inspect, remove or replace any auto/manual pick */}
         {pickedScenes.length > 0 && (
-          <div className="mt-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+          <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-bold text-emerald-200">
+                <p className="text-sm font-bold text-emerald-900">
                   Ótimo! Suas imagens estão selecionadas. {hasSavedPhoto ? 'Confira seu resumo para gerar!' : 'Agora falta apenas sua foto!'}
                 </p>
-                <p className="mt-0.5 text-xs text-emerald-100/80">
+                <p className="mt-0.5 text-xs text-emerald-800/80">
                   {pickedScenes.length} {pickedScenes.length === 1 ? 'imagem escolhida' : 'imagens escolhidas'} · Clique no × de qualquer miniatura para remover ou toque na galeria para trocar.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleGoToPhotoStep}
-                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-5 py-2.5 text-xs font-bold text-[#07070A] transition-colors hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
               >
                 {hasSavedPhoto ? 'Ir para o resumo do pedido' : 'Avançar para enviar minha foto'}
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -409,11 +408,13 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
               {pickedScenes.map((scene, idx) => (
                 <div
                   key={scene.id}
-                  className="relative h-16 w-14 shrink-0 overflow-hidden rounded-xl border border-emerald-400/40 bg-[#07070A]"
+                  className="relative h-16 w-14 shrink-0 overflow-hidden rounded-xl border border-emerald-300 bg-white"
                 >
                   <img
                     src={scene.src}
                     alt={scene.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover object-top"
                   />
                   <span className="absolute bottom-0.5 left-0.5 rounded bg-black/75 px-1 text-[9px] font-bold text-white">
@@ -437,7 +438,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
         <div
           role="tablist"
           aria-label="Filtrar galeria por álbum"
-          className="mt-8 flex flex-wrap items-center gap-2 border-b border-white/10 pb-5"
+          className="mt-8 flex flex-wrap items-center gap-2 border-b border-[#E7E5DF] pb-5"
         >
           <button
             type="button"
@@ -449,8 +450,8 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
             }}
             className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
               selectedAlbumId === 'all'
-                ? 'border-white bg-white text-[#07070A]'
-                : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-white/35 hover:text-white'
+                ? 'border-[#111111] bg-[#111111] text-white'
+                : 'border-[#E7E5DF] bg-[#FAF9F6] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
             }`}
           >
             <span>Todos</span>
@@ -471,8 +472,8 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                 }}
                 className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
                   active
-                    ? 'border-white bg-white text-[#07070A]'
-                    : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-white/35 hover:text-white'
+                    ? 'border-[#111111] bg-[#111111] text-white'
+                    : 'border-[#E7E5DF] bg-[#FAF9F6] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
                 }`}
               >
                 {album.subjectType === 'pet' ? (
@@ -489,22 +490,22 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
 
         {/* Active album action bar */}
         {activeAlbum && (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#0E0E13] px-5 py-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E7E5DF] bg-[#FAF9F6] px-5 py-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <strong className="text-sm font-semibold text-white">{activeAlbum.title}</strong>
+                <strong className="text-sm font-semibold text-[#111111]">{activeAlbum.title}</strong>
                 {activeAlbum.badge && (
-                  <span className="rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-300">
+                  <span className="rounded-full border border-[#E7E5DF] bg-white px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
                     {activeAlbum.badge}
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-xs text-zinc-400">{activeAlbum.subtitle}</p>
+              <p className="mt-1 text-xs text-[#52525B]">{activeAlbum.subtitle}</p>
             </div>
             <button
               type="button"
               onClick={() => void handleContinueToStudio(activeAlbum.id, activeAlbum.title)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-[#07070A] transition-colors hover:bg-zinc-200"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-black"
             >
               {activeAlbum.subjectType === 'pet' ? 'Usar com meu gato ou cachorro' : 'Usar este álbum no chat'}
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -515,7 +516,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
         {displayedItems.length > 0 ? (
           <>
             <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {displayedItems.map((item) => {
+              {displayedItems.map((item, index) => {
                 const pickIndex = pickedIds.indexOf(item.id);
                 const isPicked = pickIndex !== -1;
                 return (
@@ -531,10 +532,10 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                         togglePick(item);
                       }
                     }}
-                    className={`group relative cursor-pointer overflow-hidden rounded-[24px] border bg-[#0E0E13] text-left transition-all duration-300 select-none hover:-translate-y-1 ${
+                    className={`group relative cursor-pointer overflow-hidden rounded-[24px] border bg-[#FAF9F6] text-left transition-all duration-300 select-none hover:-translate-y-1 ${
                       isPicked
                         ? 'border-[#E5484D] ring-2 ring-[#E5484D]/60 shadow-lg shadow-[#E5484D]/15'
-                        : 'border-white/10 hover:border-white/30 hover:shadow-xl hover:shadow-black/50'
+                        : 'border-[#E7E5DF] hover:border-[#111111]/40 hover:shadow-xl hover:shadow-black/10'
                     }`}
                   >
                     <div className="relative aspect-[4/5] w-full overflow-hidden">
@@ -543,7 +544,8 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                         alt={item.alt}
                         width={480}
                         height={600}
-                        loading="lazy"
+                        loading={directGalleryEntry && index < 2 ? "eager" : "lazy"}
+                        fetchPriority={directGalleryEntry && index < 2 ? "high" : "auto"}
                         decoding="async"
                         className="h-full w-full bg-zinc-900 object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                       />
@@ -569,7 +571,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                         e.stopPropagation();
                         setSelected(item);
                       }}
-                      aria-label={`Ampliar ${item.title}`}
+                      aria-label={`Ampliar ${albumSceneDisplayTitle(item.title, index)}`}
                       title="Ver foto ampliada"
                       className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-[#070708]/80 text-zinc-200 backdrop-blur-md transition-all hover:scale-105 hover:border-white/50 hover:bg-black hover:text-white"
                     >
@@ -579,8 +581,11 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                     {/* Always-visible prominent bottom Select bar */}
                     <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2.5 p-3.5 sm:p-4">
                       <span className="line-clamp-1 text-sm font-semibold text-white sm:text-[13px]">
-                        {item.title}
+                        {albumSceneDisplayTitle(item.title, index)}
                       </span>
+                      {item.subjectType === 'pet' && (
+                        <span className="text-[11px] font-medium leading-snug text-white/95">{petCompatibilityLabel(item)}</span>
+                      )}
                       <div
                         className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all sm:text-[13px] ${
                           isPicked
@@ -611,18 +616,27 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + 24)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3 text-sm font-semibold text-white transition-all hover:border-white hover:bg-white hover:text-[#07070A]"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#D6D3CB] bg-[#FAF9F6] px-6 py-3 text-sm font-semibold text-[#111111] transition-all hover:border-[#111111] hover:bg-[#111111] hover:text-white"
                 >
                   Ver mais cenários ({visibleItems.length - visibleCount} restantes)
                 </button>
               </div>
             )}
           </>
+        ) : catalogStatus === 'loading' ? (
+          <div className="mt-8" aria-busy="true">
+            <p role="status" className="mb-4 text-sm font-medium text-[#52525B]">Carregando as imagens do álbum…</p>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="motion-safe:animate-pulse aspect-[4/5] rounded-[24px] border border-[#E7E5DF] bg-[#F0EDE7]" />
+              ))}
+            </div>
+          </div>
         ) : (
-          <div className="mt-10 rounded-2xl border border-dashed border-white/15 bg-[#0E0E13] p-10 text-center">
-            <p className="text-sm font-medium text-white">Ainda não temos referências neste álbum.</p>
-            <p className="mt-1.5 text-xs text-zinc-400">Novas referências podem ser publicadas pelo painel Admin.</p>
-            {scope === 'general' && <a href="?colecao=natal#galeria" className="mt-4 inline-block rounded-full border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-200 hover:border-white/35">Coleção especial de Natal</a>}
+          <div className="mt-10 rounded-2xl border border-dashed border-[#D6D3CB] bg-[#FAF9F6] p-10 text-center">
+            <p role="status" className="text-sm font-medium text-[#111111]">{catalogStatus === 'error' ? 'Não foi possível carregar as imagens agora.' : 'Ainda não temos referências neste álbum.'}</p>
+            {catalogStatus === 'error' && <button type="button" onClick={() => setCatalogRetry(n => n + 1)} className="mt-3 rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Tentar novamente</button>}
+            {(albumSlug || scope === 'general') && <a href="/estudio?colecao=todos#galeria" className="mt-4 inline-block rounded-full border border-[#D6D3CB] px-4 py-2 text-xs font-semibold">Ver todos os álbuns publicados</a>}
           </div>
         )}
 
@@ -642,6 +656,8 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                         key={s.id}
                         src={s.src}
                         alt={s.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-9 w-9 rounded-lg border-2 border-[#0A0A0E] object-cover"
                       />
                     ))}
@@ -667,7 +683,11 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleContinueToStudio(resolvedTargetAlbumId)}
+                  onClick={() => {
+                    // Explicit album links follow the public photo-first journey.
+                    if (albumSlug && document.getElementById('etapa-sua-foto')) handleGoToPhotoStep();
+                    else void handleContinueToStudio(resolvedTargetAlbumId);
+                  }}
                   className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
                 >
                   Continuar com {pickedIds.length} {pickedIds.length === 1 ? 'foto' : 'fotos'}
@@ -690,7 +710,7 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
                   </DialogTitle>
                   <p className="mt-1 text-xs text-zinc-400">
                     {selected.albumTitle}
-                    {selected.subjectType === 'pet' ? ' · Prompt pronto para substituir por gato ou cachorro' : ''}
+                    {selected.subjectType === 'pet' ? ` · ${petCompatibilityLabel(selected)}` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -755,3 +775,5 @@ export function StudioGallery({ scope = 'general' }: { scope?: StudioSurfaceScop
     </section>
   );
 }
+
+

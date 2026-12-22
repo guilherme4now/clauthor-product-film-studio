@@ -102,6 +102,7 @@ export interface StorageProvider {
   downloadBinary(path: string): Promise<{ bytes: Uint8Array; contentType: string } | null>;
   removeFiles(paths: string[]): Promise<void>;
   createSignedUrl(path: string, expiresInSeconds?: number): Promise<string | null>;
+  createSignedUrls?(paths: string[], expiresInSeconds?: number): Promise<Map<string, string>>;
 }
 
 const TEXT_MODEL = 'google/gemini-3.8-flash';
@@ -667,6 +668,18 @@ export const storageProvider: StorageProvider = {
     const { data, error } = await admin.storage.from(STORAGE_BUCKET).createSignedUrl(path, expiresInSeconds);
     if (error || !data?.signedUrl) return null;
     return data.signedUrl;
+  },
+
+  async createSignedUrls(paths: string[], expiresInSeconds = 3600): Promise<Map<string, string>> {
+    if (!paths.length) return new Map();
+    const admin = createServiceClient();
+    const { data, error } = await admin.storage.from(STORAGE_BUCKET).createSignedUrls(paths, expiresInSeconds);
+    if (error || !data) return new Map();
+    const result = new Map<string, string>();
+    for (const item of data) {
+      if (item.path && item.signedUrl && !item.error) result.set(item.path, item.signedUrl);
+    }
+    return result;
   },
 };
 

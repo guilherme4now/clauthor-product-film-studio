@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { TOKENS_PER_ALBUM_PHOTO } from '@/lib/billing/pricing-catalog';
 import { resolveServerWorkspaceAccess } from '@/lib/auth/tester-access.server';
+import { ensureCompanyProfileRow } from '@/lib/account/ensure-profile.server';
 
 export interface StudioCreditHistoryItem {
   id: string;
@@ -65,13 +66,14 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
     const admin = createServiceClient();
 
-    const [access, profileRes, logsRes, operationsRes] = await Promise.all([
+    // Signup/album handoff can race profile provisioning. Initialize only missing
+    // rows before reading access or billing; never reset an existing balance.
+    const profile = await ensureCompanyProfileRow(
+      admin, userId, claimsEmail, 'tokens_limit, tokens_used, tokens_reserved, subscription_status',
+    ) as unknown as { tokens_limit: number; tokens_used: number; tokens_reserved: number; subscription_status: string };
+
+    const [access, logsRes, operationsRes] = await Promise.all([
       resolveServerWorkspaceAccess(userId, claimsEmail).catch(() => null),
-      admin
-        .from('company_profiles')
-        .select('tokens_limit, tokens_used, tokens_reserved, subscription_status')
-        .eq('id', userId)
-        .maybeSingle(),
       admin
         .from('audit_logs')
         .select('id, event_type, metadata, created_at')
@@ -83,17 +85,14 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     ]);
 
     const isAdmin = Boolean(access?.isAdmin);
-    const tokensLimit = Math.max(0, Number(profileRes.data?.tokens_limit ?? 0));
-    const tokensUsed = Math.max(0, Number(profileRes.data?.tokens_used ?? 0));
-    const tokensReserved = Math.max(0, Number(profileRes.data?.tokens_reserved ?? 0));
-    const subscriptionStatus = String(profileRes.data?.subscription_status ?? '').toLowerCase();
+    const tokensLimit = Math.max(0, Number(profile.tokens_limit ?? 0));
+    const tokensUsed = Math.max(0, Number(profile.tokens_used ?? 0));
+    const tokensReserved = Math.max(0, Number(profile.tokens_reserved ?? 0));
+    const subscriptionStatus = String(profile.subscription_status ?? '').toLowerCase();
     const isDelinquent =
       subscriptionStatus === 'past_due' ||
       subscriptionStatus === 'unpaid' ||
       subscriptionStatus === 'canceled';
-
-    // Reading a balance must not overwrite a payment that arrived concurrently.
-    if (profileRes.error || !profileRes.data) throw new Error('Não foi possível sincronizar o saldo.');
 
     const remainingTokens = Math.max(0, tokensLimit - tokensUsed - tokensReserved);
     const photosRemaining = Math.floor(remainingTokens / TOKENS_PER_ALBUM_PHOTO);
@@ -146,7 +145,11 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     });
 
     // Durable transaction journal is the canonical fallback when a secondary audit log was not written.
-    if (operationsRes.error) throw new Error('Não foi possível sincronizar o extrato de créditos.');
+    if (operationsRes.error) {
+      // Missing schema/privileges or a service error is not proof of a zero balance.
+      console.error('[studio-credits] credit journal unavailable', operationsRes.error.code);
+      throw new Error('Não foi possível sincronizar o extrato de créditos. Não realize outro pagamento.');
+    }
     const references = new Set(rows.map(row => {
       const meta = row.metadata as Record<string,unknown> | null;
       return typeof meta?.referenceId === 'string' ? meta.referenceId : '';
@@ -174,3 +177,4 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
       history,
     };
   });
+

@@ -1,3 +1,4 @@
+import { customerImageMessage } from '@/lib/ai/customer-image-message';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
@@ -22,7 +23,7 @@ import {
   Shirt,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
+  PenTool,
   Wand2,
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
@@ -441,7 +442,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         await refreshRun(runId);
         setNotice(`Template alterado para ${WEBSITE_THEME_LABELS[theme]} em 1 clique!`);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Erro ao trocar template do site.');
+        setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro ao trocar template do site.');
       } finally {
         setSiteEditBusy(false);
       }
@@ -462,7 +463,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         await refreshRun(runId);
         setNotice(res.summary || 'Site atualizado ao vivo!');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Não foi possível editar o site agora.');
+        setError(err instanceof Error ? customerImageMessage(err.message) : 'Não foi possível editar o site agora.');
       } finally {
         setSiteEditBusy(false);
       }
@@ -528,7 +529,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         });
         await refreshRun(runId);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Erro ao gerar novas opções.');
+        setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro ao gerar novas opções.');
       } finally {
         setBusyLabel(null);
       }
@@ -602,7 +603,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       await approveName({ data: { runId, nameId } });
       await buildAllAssetsForRun(runId, nameLabel);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro durante a criação automática da marca.');
+      setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro durante a criação automática da marca.');
     } finally {
       setBusyLabel(null);
     }
@@ -615,7 +616,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       await checkDomains({ data: { runId, nameId } });
       await refreshRun(runId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível verificar domínios agora.');
+      setError(err instanceof Error ? customerImageMessage(err.message) : 'Não foi possível verificar domínios agora.');
     } finally {
       setCheckingDomainId(null);
     }
@@ -646,7 +647,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       }));
       await refreshRun(runId);
     } catch (err) {
-      setInpiModalError(err instanceof Error ? err.message : 'Não foi possível consultar o INPI agora.');
+      setInpiModalError(err instanceof Error ? customerImageMessage(err.message) : 'Não foi possível consultar o INPI agora.');
     } finally {
       setInpiModalLoading(false);
     }
@@ -667,10 +668,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         },
       });
       setMaterial3DGenerated((prev) => ({ ...prev, [item.id]: res.url }));
-      setNotice(`${item.title} gerado em 3D com a sua marca (${res.engine})!`);
+      setNotice(`${item.title} gerado em 3D com a sua marca !`);
       window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Erro ao gerar ${item.title} com a sua marca.`);
+      setError(err instanceof Error ? customerImageMessage(err.message) : `Erro ao gerar ${item.title} com a sua marca.`);
     } finally {
       setGeneratingMaterial3DId(null);
     }
@@ -686,7 +687,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       await refreshRun(runId);
       setNotice(`Site publicado ao vivo em /site/${pub.subdomain} (${publishedSiteUrl(pub.subdomain, pub.customDomain)})`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao publicar.');
+      setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro ao publicar.');
     } finally {
       setBusyLabel(null);
     }
@@ -808,7 +809,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
             <p className="text-sm text-white">Crie propostas de logo para esta marca, sem gerar os demais materiais.</p>
             <button type="button" className="mt-3 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black" onClick={() => {
               setError('');
-              void generateLogoOnly(data.run.id, data.run.projectId, Boolean(data.brandDna), directSegment).catch(err => setError(err instanceof Error ? err.message : 'Não foi possível gerar o logo.')).finally(() => setBusyLabel(null));
+              void generateLogoOnly(data.run.id, data.run.projectId, Boolean(data.brandDna), directSegment).catch(err => setError(err instanceof Error ? customerImageMessage(err.message) : 'Não foi possível gerar o logo.')).finally(() => setBusyLabel(null));
             }}>Gerar somente logo</button>
           </div>
         )}
@@ -1209,7 +1210,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           await regenNames({ data: { id: runId, mode } });
                           await refreshRun(runId);
                         } catch (err) {
-                          setError(err instanceof Error ? err.message : 'Não foi possível gerar mais nomes agora.');
+                          setError(err instanceof Error ? customerImageMessage(err.message) : 'Não foi possível gerar mais nomes agora.');
                         } finally {
                           setBusyLabel(null);
                         }
@@ -1289,7 +1290,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           }
                           className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90"
                         >
-                          <Sparkles size={11} /> Editor Visual
+                          <PenTool size={11} /> Editor Visual
                         </button>
                       )}
                       <button
@@ -1400,7 +1401,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       {data.visualIdentity.aiLogoShowcaseUrl ? (
                         <div className="relative flex h-60 items-center justify-center overflow-hidden rounded-[18px] bg-[#0B0B0E] p-3 ring-1 ring-white/[0.12]">
                           <span className="absolute left-3 top-2.5 z-10 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-medium text-white/90 backdrop-blur-md">
-                            {data.visualIdentity.aiLogoEngine ?? 'Nano Banana IA'}
+                            Gerado por IA
                           </span>
                           <img
                             src={data.visualIdentity.aiLogoShowcaseUrl}
@@ -1457,7 +1458,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                     </div>
                     {!data.visualIdentity.aiLogoShowcaseUrl && data.visualIdentity.aiLogoNotice && (
                       <p className="rounded-2xl bg-amber-500/10 px-3.5 py-2 text-[11px] text-amber-200/90 ring-1 ring-amber-400/20">
-                        Nano Banana (Google AI Studio): {data.visualIdentity.aiLogoNotice}
+                        {customerImageMessage(data.visualIdentity.aiLogoNotice)}
                       </p>
                     )}
 
@@ -1763,7 +1764,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                                       {isApplying ? (
                                         <Loader2 size={11} className="animate-spin" />
                                       ) : (
-                                        <Sparkles size={11} />
+                                        <PenTool size={11} />
                                       )}
                                       {savedBoard ? `Regerar ${brandLabel}` : `Aplicar ${brandLabel}`}
                                     </button>
@@ -1852,7 +1853,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                               await refreshRun(runId);
                               setNotice('Mockups atualizados com sucesso!');
                             } catch (err) {
-                              setError(err instanceof Error ? err.message : 'Erro ao gerar mockups.');
+                              setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro ao gerar mockups.');
                             } finally {
                               setBusyLabel(null);
                             }
@@ -1887,7 +1888,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             <div className="relative overflow-hidden">
                               {m.aiImageUrl && (
                                 <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
-                                  Nano Banana
+                                  Gerado por IA
                                 </span>
                               )}
                               <img
@@ -1949,7 +1950,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                                           : prev,
                                       );
                                     } catch (err) {
-                                      setError(err instanceof Error ? err.message : 'Erro ao regenerar mockup.');
+                                      setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro ao regenerar mockup.');
                                     } finally {
                                       setRegenMockupId(null);
                                     }
@@ -1993,7 +1994,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                     <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div>
                       <p className="text-[11px] font-medium tracking-wide text-white/45">
-                        Artes Digitais &amp; Campanhas · Nano Banana
+                        Artes Digitais &amp; Campanhas
                       </p>
                       <h3 className="text-[15px] font-semibold text-white">
                         Gere artes para Instagram, Stories e Anúncios com a identidade de {data.brandDna.name}
@@ -2040,7 +2041,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           setDigitalArts((prev) => [res, ...prev]);
                           setArtPrompt('');
                         } catch (err) {
-                          setError(err instanceof Error ? err.message : 'Erro ao gerar arte digital.');
+                          setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro ao gerar arte digital.');
                         } finally {
                           setArtBusy(false);
                         }
@@ -2058,8 +2059,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         disabled={artBusy || artPrompt.trim().length < 3}
                         className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                       >
-                        {artBusy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                        {artBusy ? 'Gerando arte…' : 'Gerar arte com Nano Banana'}
+                        {artBusy ? <Loader2 size={12} className="animate-spin" /> : <PenTool size={12} />}
+                        {artBusy ? 'Gerando arte…' : 'Gerar arte'}
                       </button>
                     </form>
 
@@ -2073,7 +2074,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                             <img src={art.url} alt={art.instruction} className="aspect-square w-full bg-black/30 object-contain" />
                             <div className="space-y-2 p-3">
                               <span className="inline-block rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] text-white/75">
-                                {art.engine}
+                                Gerado por IA
                               </span>
                               <p className="line-clamp-2 text-[11px] text-white/65">{art.instruction}</p>
                               <div className="flex gap-1.5">
@@ -2137,14 +2138,14 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           await refreshRun(runId);
                           setNotice('Site montado com sucesso!');
                         } catch (err) {
-                          setError(err instanceof Error ? err.message : 'Erro ao montar o site.');
+                          setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro ao montar o site.');
                         } finally {
                           setBusyLabel(null);
                         }
                       }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                     >
-                      <Sparkles size={13} />
+                      <PenTool size={13} />
                       Montar site agora
                     </button>
                   </div>
@@ -2306,7 +2307,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                           const updated = await updateSite({ data: { id: runId, blocks: nextBlocks } });
                           setData((prev) => (prev ? { ...prev, website: updated } : prev));
                         } catch (err) {
-                          setError(err instanceof Error ? err.message : 'Erro ao salvar seção do site.');
+                          setError(err instanceof Error ? customerImageMessage(err.message) : 'Erro ao salvar seção do site.');
                         } finally {
                           setSiteEditBusy(false);
                         }

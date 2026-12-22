@@ -1,4 +1,5 @@
 import '@/styles/workspace.css';
+import '@/styles/mobile-app-experience.css';
 import Image from '@/lib/next-compat/image';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -351,7 +352,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
   }
 
   return (
-    <main className="flex min-h-[100dvh] w-full items-center justify-center bg-[#09090b] px-4 py-8 text-white">
+    <main className="cl-auth-entry flex min-h-[100dvh] w-full items-center justify-center bg-[#09090b] px-4 py-8 text-white">
       <div className="w-full max-w-[392px]">
         <div className="mb-6 flex justify-center">
           <a href="/" className="inline-flex items-center opacity-95 transition hover:opacity-100">
@@ -392,11 +393,11 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
                       minLength={6}
                       required
                       autoComplete="new-password"
-                      className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                      className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-12 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
                     />
                     <button
                       type="button"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+                      className="cl-auth-password-eye absolute right-1 top-1/2 -translate-y-1/2 text-white/70 hover:text-white"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                     >
@@ -592,11 +593,11 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
                     minLength={6}
                     required
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
+                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-12 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
                   />
                   <button
                     type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+                    className="cl-auth-password-eye absolute right-1 top-1/2 -translate-y-1/2 text-white/70 hover:text-white"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                   >

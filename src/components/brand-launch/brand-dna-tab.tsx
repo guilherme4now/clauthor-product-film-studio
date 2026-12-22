@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { Check, Copy, History, Loader2, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, Copy, History, Loader2, RefreshCw, RotateCcw, Fingerprint } from 'lucide-react';
 import {
   toStructuredBrandDnaJson,
   type BrandDNA,
@@ -86,7 +86,7 @@ export function BrandDnaTab({
   if (!approvedName) {
     return (
       <div className={`${card} p-8 text-center`}>
-        <Sparkles className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
+        <Fingerprint className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
         <h2 className="text-base font-semibold">Aprove um nome primeiro</h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
           Vá até a aba <strong>Nomes</strong>, escolha o nome da sua marca e clique em “Aprovar este nome”. Depois
@@ -99,14 +99,14 @@ export function BrandDnaTab({
   if (!dna) {
     return (
       <div className={`${card} p-8 text-center`}>
-        <Sparkles className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
+        <Fingerprint className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
         <h2 className="text-lg font-semibold">Pronto para criar o DNA da marca {approvedName.name}</h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-white/65">
           Vamos estruturar posicionamento, valores, palavras-chave, tom de voz, arquétipo, slogan, manifesto, paleta,
           tipografia e regras de uso para reutilizar em todas as criações futuras.
         </p>
         <button type="button" className={`${btnPrimary} mt-5`} disabled={busy} onClick={() => void handleGenerate()}>
-          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Fingerprint size={16} aria-hidden="true" />}
           Gerar DNA da marca
         </button>
       </div>

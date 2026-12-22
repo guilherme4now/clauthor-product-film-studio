@@ -1,3 +1,6 @@
+import { resolveMastraPilotMessage } from '@/lib/chat/mastra-pilot-intent';
+import { openSolutionsCatalog, openCreate, openAgents, WORKSPACE_ACTION_EVENT, type WorkspaceNavigationAction } from '@/components/space/solutions-catalog';
+import { albumSceneDisplayTitle } from '@/lib/studio/album-presentation';
 
 import { invokeFunction } from '@/lib/backend/invoke';
 import { useServerFn } from '@tanstack/react-start';
@@ -11,17 +14,19 @@ import {
   verifyVideoCreditsCheckoutAndCredit,
 } from '@/lib/billing/stripe-tokens.functions';
 import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { REELS_AGENTS } from '@/lib/reels/reels-types';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
-import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
+import { mergeWorkspaceAlbums, pickWorkspaceAlbum, workspaceViewHref } from '@/lib/studio/workspace-album-navigation';
+import { useSearchParams, useRouter, usePathname } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, ChevronRight,
   Clapperboard, Clock, Coins, Compass, Copy,
-  CreditCard, FileSignature, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
+  CreditCard, FileSignature, FileText, Film, Flame, FolderOpen, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
-  Sparkles, TrendingUp, UserRound, Video, X, Zap,
+  Sparkles, TrendingUp, Video, X, Zap,
 } from 'lucide-react';
 import {
   IconContactSheet,
@@ -54,7 +59,6 @@ import {
   buildCloudContinuityPayload,
   hydrateOnboardingFromCloud,
   loadOnboardingSession,
-  shouldAutoStartGuidedTour,
   syncUnifiedConversation,
   type OnboardingEntrySource,
 } from '@/lib/onboarding/unified-session';
@@ -96,7 +100,7 @@ import {
   filterPublishedAlbums,
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
-import { scopeStudioAlbums, isChristmasText, isChristmasScene, STUDIO_MARKETING_IMAGES, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
+import { scopeStudioAlbums, isChristmasText, isChristmasScene, isChristmasAlbum, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   clearSharedAlbumSelection,
@@ -106,15 +110,17 @@ import {
   toggleSharedAlbumScene,
   type SharedAlbumSelectionState,
 } from '@/lib/studio/album-selection-store';
-import { resolveLookupFollowUp } from '@/lib/chat/universal-intent';
+import { resolveLookupFollowUp, resolveAlbumLaunchChatIntent } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
+import { askMastraPilot } from '@/lib/chat/mastra-pilot.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
 import { suggestChatActions, type ChatActionTarget } from '@/lib/chat/chat-action-suggestions';
 import { evaluateUserCreditStatus } from '@/lib/alerts/credit-alerts';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
+import { constrainAlbumOnlyView, ALBUM_LAUNCH_MESSAGE, ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
 
 const SeasonalStudioPanel = lazy(() =>
@@ -172,6 +178,7 @@ type View =
   | 'account'
   | 'agents'
   | 'history'
+  | 'projects'
   | 'activity';
 
 type UserIntegration = { provider: string; status: 'connected' | 'disconnected' | 'error'; display_name: string | null };
@@ -214,6 +221,7 @@ const VIEWS: View[] = [
   'account',
   'agents',
   'history',
+  'projects',
   'activity',
 ];
 const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch', 'crm-erp'];
@@ -280,8 +288,15 @@ function composeMessage(need: NeedConfig, values: Record<string, string>, routed
 function SpaceContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const pathname = usePathname();
+  const workspacePath = pathname === '/' || pathname === '/app' ? pathname : '/space';
   const auth = useAuthGuard('optional');
   const [quickAuthOpen, setQuickAuthOpen] = useState(false);
+  const [quickAuthCompleted, setQuickAuthCompleted] = useState(false);
+  const pendingAuthAction = useRef<
+    { kind: 'message'; text: string } | { kind: 'album'; id: string; label: string } |
+    { kind: 'files'; files: File[] } | { kind: 'view'; view: View } | { kind: 'albums' } | null
+  >(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
@@ -289,7 +304,11 @@ function SpaceContent() {
   const [teamSettings, setTeamSettings] = useState<TeamSetting[]>([]);
   const [teamSubs, setTeamSubs] = useState<TeamSubscription[]>([]);
   const [customTeams, setCustomTeams] = useState<TeamTemplate[]>([]);
-  const [view, setViewState] = useState<View>(() => readView(searchParams.get('view')));
+  const [workspaceAccess, setWorkspaceAccess] = useState<WorkspaceCapabilities | null>(null);
+  // Fail closed while permissions load or cannot be verified; the home is always safe to display.
+  const albumRestricted = workspaceAccess?.albumOnly !== false;
+  const [requestedView, setViewState] = useState<View>(() => readView(searchParams.get('view')));
+  const view: View = constrainAlbumOnlyView(requestedView, albumRestricted);
   const readArea = (raw: string | null): 'all' | 'videos' | 'criacao' | 'financas' => {
     if (raw === 'videos' || raw === 'criacao' || raw === 'financas') return raw;
     return 'all';
@@ -314,22 +333,33 @@ function SpaceContent() {
     return () => window.removeEventListener('clauthor:open-quick-auth', onOpenQuickAuth);
   }, []);
 
-  const setView = (v: View) => {
-    if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history' || v === 'propostas')) {
+  const setView = (v: View, albumId?: string) => {
+    if (auth.state === 'unauthenticated' && (v === 'account' || v === 'activity' || v === 'history' || v === 'projects' || v === 'propostas')) {
+      pendingAuthAction.current = { kind: 'view', view: v };
       setQuickAuthOpen(true);
       return;
     }
-    setViewState(v);
-    router.replace(`/space?view=${v}`);
+    const requested = constrainAlbumOnlyView(v, albumRestricted);
+    setViewState(requested);
+    router.replace(workspaceViewHref(pathname, requested, albumId || activeStudioAlbumId));
   };
   useEffect(() => {
     const requestedView = readView(searchParams.get('view'));
-    if (auth.state === 'unauthenticated' && (requestedView === 'account' || requestedView === 'activity' || requestedView === 'history' || requestedView === 'propostas')) {
+    if (auth.state === 'unauthenticated' && (requestedView === 'account' || requestedView === 'activity' || requestedView === 'history' || requestedView === 'projects' || requestedView === 'propostas')) {
+      pendingAuthAction.current = { kind: 'view', view: requestedView };
       setQuickAuthOpen(true);
       setViewState('home');
       return;
     }
     setViewState(requestedView);
+    const wantsAlbums = requestedView === 'studio' && (searchParams.get('albums') === '1' || searchParams.get('projects') === '1');
+    if (wantsAlbums && auth.state === 'unauthenticated') {
+      pendingAuthAction.current = { kind: 'albums' };
+      setQuickAuthOpen(true);
+      setViewState('home');
+    }
+    if (wantsAlbums && auth.state === 'authenticated') setAlbumsRequest(count => count || 1);
+    else setAlbumsRequest(0);
     setTemplateArea(readArea(searchParams.get('area')));
   }, [searchParams, auth.state]);
   const [selectedNeed, setSelectedNeed] = useState<NeedConfig | null>(null);
@@ -358,7 +388,6 @@ function SpaceContent() {
   const [agentSearch, setAgentSearch] = useState('');
   const [agentCategory, setAgentCategory] = useState<AgentCategory>('all');
   const [historySearch, setHistorySearch] = useState('');
-  const [historyTab, setHistoryTab] = useState<'conversations' | 'creatives'>('conversations');
   const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
   const [executionSince, setExecutionSince] = useState<{ teamId: string; since: string } | null>(null);
   const [liveTasks, setLiveTasks] = useState<Array<{ agent_name: string; status: string; description: string; output_data: string | null }>>([]);
@@ -405,6 +434,17 @@ function SpaceContent() {
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
+  // Keep the same authenticated studio instance alive when the user explores other views.
+  const [studioMountedOwner, setStudioMountedOwner] = useState<string | null>(null);
+  const [studioInstanceKey, setStudioInstanceKey] = useState(0);
+  const keepStudioMounted = Boolean(auth.userId && studioMountedOwner === auth.userId);
+  useEffect(() => {
+    if (auth.userId && studioMountedOwner && studioMountedOwner !== auth.userId) { setStudioMountedOwner(null); setStudioActivity({state:'idle',activeStep:0,request:''}); }
+    if (view === 'studio' && auth.state === 'authenticated' && auth.userId) setStudioMountedOwner(auth.userId);
+    if (auth.state === 'unauthenticated') { setStudioMountedOwner(null); setStudioActivity({state:'idle',activeStep:0,request:''}); }
+  }, [view, auth.state, auth.userId, studioMountedOwner]);
+
+  const [albumsRequest, setAlbumsRequest] = useState(() => searchParams.get('albums') === '1' || searchParams.get('projects') === '1' ? 1 : 0);
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' }>({ id: 0, text: '' });
   const [pendingLookup, setPendingLookup] = useState<'domain' | 'inpi' | null>(null);
@@ -452,13 +492,14 @@ function SpaceContent() {
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() =>
     filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
   );
+  const allPublishedStudioAlbums = useMemo(() => scopeStudioAlbums(publishedAlbums, 'all'), [publishedAlbums]);
   const generalStudioAlbums = useMemo(() => scopeStudioAlbums(publishedAlbums, 'general'), [publishedAlbums]);
   const [sharedSelection, setSharedSelection] = useState<SharedAlbumSelectionState>(() =>
     loadSharedAlbumSelection(),
   );
-  const [albumPickerOpen, setAlbumPickerOpen] = useState(false);
+  const [albumPickerOpen, setAlbumPickerOpen] = useState(() => searchParams.get('create') === '1');
   const [albumPickerTabId, setAlbumPickerTabId] = useState<string>('all');
-  const pickerTargetId = albumPickerTabId !== 'all' ? albumPickerTabId : (generalStudioAlbums.find(album => album.id === sharedSelection.albumId)?.id ?? generalStudioAlbums[0]?.id);
+  const pickerTargetId = albumPickerTabId !== 'all' ? albumPickerTabId : undefined;
 
   useEffect(() => {
     setSharedSelection(loadSharedAlbumSelection());
@@ -470,7 +511,34 @@ function SpaceContent() {
   const [adPreselect, setAdPreselect] = useState<{ productId: string | null; brandId: string | null }>({ productId: null, brandId: null });
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
   const askGeneralAssistant = useServerFn(runGeneralChatAssistant);
-  const [workspaceAccess, setWorkspaceAccess] = useState<WorkspaceCapabilities | null>(null);
+  const askDemoAgent = useServerFn(askMastraPilot);
+  // UI hint only. The server independently verifies the confirmed demo account.
+  const [pilotSession, setPilotSession] = useState<{ id: string; email?: string } | null>(null);
+  useEffect(() => {
+    let current = true;
+    setPilotSession(null);
+    if (auth.state === 'authenticated') void supabase.auth.getSession().then(({ data }) => {
+      if (current && data.session?.user.id === auth.userId) setPilotSession({ id: data.session.user.id, email: data.session.user.email });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [auth.state, auth.userId]);
+  const showMastraPilot = auth.state === 'authenticated' && (
+    pilotSession?.id === auth.userId && pilotSession?.email?.trim().toLowerCase() === 'demo@clauthor.com'
+  );
+  // The authorized demo can converse naturally; customers remain in the album-only launch.
+  const [mastraModeUserId, setMastraModeUserId] = useState<string | null>(null);
+  const [mastraThreadId, setMastraThreadId] = useState<string | undefined>();
+  const mastraOwnerRef = useRef(auth.userId);
+  mastraOwnerRef.current = auth.userId;
+  const [mastraUsage, setMastraUsage] = useState<{ inputTokens: number | null; outputTokens: number | null } | null>(null);
+  const mastraMode = showMastraPilot && view === 'home' && Boolean(auth.userId) && mastraModeUserId === auth.userId;
+  useEffect(() => {
+    if (!showMastraPilot || view !== 'home' || (mastraModeUserId !== null && mastraModeUserId !== auth.userId)) {
+      setMastraModeUserId(null);
+      setMastraThreadId(undefined);
+      setMastraUsage(null);
+    }
+  }, [showMastraPilot, view, auth.userId, mastraModeUserId]);
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
     searchParams.get('team') === CHAT_TEAM_AD_ID || searchParams.get('view') === 'ad-video'
       ? CHAT_TEAM_AD_ID
@@ -488,6 +556,18 @@ function SpaceContent() {
     }
   });
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
+  const [studioHistoryOpen, setStudioHistoryOpen] = useState(false);
+  const studioComposerCollapsed = view === 'studio' && !studioHistoryOpen;
+  const isWelcomeHome = view === 'home' && conversationMessages.length === 0;
+  const welcomeScrollRef = useRef<HTMLDivElement | null>(null);
+  const [welcomeSelectionExpanded, setWelcomeSelectionExpanded] = useState(false);
+  useEffect(() => {
+    if (!isWelcomeHome || loading) return;
+    if (welcomeScrollRef.current) welcomeScrollRef.current.scrollTop = 0;
+    setWelcomeSelectionExpanded(false);
+  }, [isWelcomeHome, loading, auth.userId]);
+
+  useEffect(() => { if (view !== 'studio') setStudioHistoryOpen(false); }, [view]);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
   const prevMsgCountRef = useRef(0);
@@ -496,13 +576,18 @@ function SpaceContent() {
 
   useEffect(() => {
     let active = true;
-    void fetchPublishedAlbums({ data: { surface: 'chat' } })
-      .then((res) => {
-        if (active && res.ok && res.albums.length > 0) setPublishedAlbums(res.albums);
+    void Promise.allSettled([fetchPublishedAlbums({ data: { surface: 'chat' } }), fetchPublishedAlbums({ data: { surface: 'estudio' } })])
+      .then(([chat, studio]) => {
+        if (!active) return;
+        const chatAlbums = chat.status === 'fulfilled' && chat.value.ok ? chat.value.albums : [];
+        const studioAlbums = studio.status === 'fulfilled' && studio.value.ok ? studio.value.albums : [];
+        if (albumRestricted ? studio.status === 'fulfilled' && studio.value.ok : chat.status === 'fulfilled' && chat.value.ok || studio.status === 'fulfilled' && studio.value.ok) {
+          setPublishedAlbums(mergeWorkspaceAlbums(albumRestricted ? [] : chatAlbums, studioAlbums));
+        }
       })
       .catch(() => {});
     return () => { active = false; };
-  }, [fetchPublishedAlbums]);
+  }, [fetchPublishedAlbums, albumRestricted]);
 
   useEffect(() => {
     const thread = threadEl;
@@ -517,11 +602,17 @@ function SpaceContent() {
   }, [threadEl]);
 
   useEffect(() => {
+    if (view !== 'studio') return;
+    setStudioHistoryOpen(false);
+    conversationThreadRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [view]);
+
+  useEffect(() => {
     const el = composerInputRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
-  }, [freeText]);
+    el.style.height = `${Math.min(el.scrollHeight, view === 'studio' ? 72 : 180)}px`;
+  }, [freeText, view]);
 
   useEffect(() => {
     const thread = conversationThreadRef.current;
@@ -529,6 +620,8 @@ function SpaceContent() {
     const hasNewMsg = conversationMessages.length > prevMsgCountRef.current;
     prevMsgCountRef.current = conversationMessages.length;
 
+    // Studio actions manage their own scroll; a chat reply must not yank the gallery away.
+    if (view === 'studio') return;
     if (view === 'home' || view === 'reels') {
       if (hasNewMsg || isNearBottomRef.current) {
         requestAnimationFrame(() => {
@@ -596,7 +689,17 @@ function SpaceContent() {
 
   const handleHomeFileUpload = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
+    if (mastraMode) {
+      setHomeUploadError('O agente de teste recebe somente texto. Desative o modo Agente para enviar arquivos.');
+      return;
+    }
+    if (albumRestricted) {
+      setHomeUploadError('Escolha um álbum e envie a foto diretamente no estúdio.');
+      setAlbumPickerTabId('all'); setAlbumPickerOpen(true);
+      return;
+    }
     const allFiles = Array.from(files);
+    if (auth.state !== 'authenticated') { pendingAuthAction.current = { kind: 'files', files: allFiles }; setQuickAuthOpen(true); return; }
     if (view === 'ad-video') {
       const imageFiles = allFiles.filter((file) => file.type.startsWith('image/'));
       const otherFiles = allFiles.filter((file) => !file.type.startsWith('image/'));
@@ -667,6 +770,9 @@ function SpaceContent() {
   const activeTeam = useMemo(() => allTeams.find((s) => s.id === activeTeamId) ?? null, [allTeams, activeTeamId]);
 
   const resetChatHome = useCallback(() => {
+    setMastraModeUserId(null);
+    setMastraThreadId(undefined);
+    setMastraUsage(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
     setConversationMessages([]);
@@ -677,8 +783,8 @@ function SpaceContent() {
     setDisambiguation(null);
     setError('');
     setViewState('home');
-    router.replace('/space?view=home');
-  }, [router]);
+    router.replace(`${workspacePath}?view=home`);
+  }, [router, workspacePath]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -696,7 +802,8 @@ function SpaceContent() {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       setViewState('ad-video');
-    } else if (albumParam) {
+    } else if (albumParam && (viewParam === 'studio' || !viewParam)) {
+      if (studioActivity.state === 'working' && keepStudioMounted) { setViewState('studio'); return; }
       const normalizedAlbumId =
         albumParam === 'album-natal' || albumParam === 'natal' ? NATAL_ALBUM_ID : albumParam;
       setActiveStudioAlbumId(normalizedAlbumId);
@@ -720,6 +827,7 @@ function SpaceContent() {
   const loadWorkspace = useCallback(async () => {
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData.session) {
+      setWorkspaceAccess(null);
       setProfile({
         full_name: 'Visitante',
         company_name: 'Meu Espaço Clauthor',
@@ -744,7 +852,7 @@ function SpaceContent() {
       supabase.from('whatsapp_connections').select('status').eq('user_id', userId).maybeSingle(),
       fetchWorkspaceAccess().catch(() => null),
     ]);
-    if (accessResult) setWorkspaceAccess(accessResult);
+    setWorkspaceAccess(accessResult);
     let resolvedProfile = profileResult.data as Profile | null;
     if (!resolvedProfile && !profileResult.error) {
       try {
@@ -824,13 +932,14 @@ function SpaceContent() {
               }
             : prev,
         );
+        if (auth.state === 'authenticated') void fetchWorkspaceAccess().then(setWorkspaceAccess).catch(() => setWorkspaceAccess(null));
       } else if (auth.state === 'authenticated') {
         void loadWorkspace();
       }
     };
     window.addEventListener('clauthor:credits-updated', onCreditsUpdated);
     return () => window.removeEventListener('clauthor:credits-updated', onCreditsUpdated);
-  }, [auth.state, loadWorkspace]);
+  }, [auth.state, loadWorkspace, fetchWorkspaceAccess]);
 
   const checkoutHandledRef = useRef('');
   useEffect(() => {
@@ -1013,6 +1122,9 @@ function SpaceContent() {
   };
 
   const handleSelectChatTeam = (team: ChatTeamItem) => {
+    setMastraModeUserId(null);
+    setMastraThreadId(undefined);
+    setMastraUsage(null);
     setActiveChatTeamId(team.id);
     if (!teamTipDismissed) {
       setTeamTipDismissed(true);
@@ -1042,9 +1154,10 @@ function SpaceContent() {
     }
     if (team.mode === 'studio') {
       if (!team.albumId) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); return; }
+      if (auth.state !== 'authenticated') { pendingAuthAction.current = { kind: 'album', id: team.albumId, label: team.name }; setQuickAuthOpen(true); return; }
       setActiveStudioAlbumId(team.albumId);
       addConversationMessage('assistant', arrival);
-      setView('studio');
+      setView('studio', team.albumId);
       return;
     }
     if (team.mode === 'influencer') {
@@ -1064,6 +1177,7 @@ function SpaceContent() {
     const rawTrimmed = text.trim();
     if ((!rawTrimmed && homeAttachments.length === 0) || routing) return;
     if (auth.state !== 'authenticated') {
+      pendingAuthAction.current = { kind: 'message', text };
       setQuickAuthOpen(true);
       return;
     }
@@ -1073,6 +1187,85 @@ function SpaceContent() {
     addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
 
+    // Demo text routes naturally even when the optional agent toggle was never selected.
+    // Resolve the current session on submission if the UI identity is still loading.
+    // Server-side authorization remains mandatory, including for explicit /agente commands.
+    let demoHome = showMastraPilot && view === 'home';
+    const candidate = !/^\/agente(?:\s|$)/i.test(rawTrimmed) && view === 'home' && resolveMastraPilotMessage(rawTrimmed, false, true, homeAttachments.length > 0) !== null;
+    if (!demoHome && candidate) {
+      setRouting(true);
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (mastraOwnerRef.current !== auth.userId) return;
+        const user = data.session?.user;
+        if (user && user.id === auth.userId) {
+          setPilotSession({ id: user.id, email: user.email });
+          demoHome = user.email?.trim().toLowerCase() === 'demo@clauthor.com';
+        }
+      } catch { /* No session hint: keep existing restricted routing. */ }
+      finally { setRouting(false); }
+    }
+    const prompt = resolveMastraPilotMessage(rawTrimmed, mastraMode, demoHome, homeAttachments.length > 0);
+    if (prompt !== null) {
+      setView('home');
+      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+      if (homeAttachments.length || !prompt || prompt.length > 2000) {
+        addConversationMessage('assistant', 'Teste do agente: envie apenas texto (até 2.000 caracteres), sem anexos ou informações confidenciais.');
+        return;
+      }
+      setRouting(true);
+      try {
+        const standalone = /^\/agente(?:\s|$)/i.test(rawTrimmed) && !mastraMode;
+        const threadId = !standalone && (demoHome || mastraMode) ? mastraThreadId ?? crypto.randomUUID() : undefined;
+        if (threadId) setMastraThreadId(threadId);
+        const result = await askDemoAgent({ data: { message: prompt, ...(threadId ? {threadId} : {}) } });
+        if (mastraOwnerRef.current !== auth.userId) return;
+        setMastraUsage(result.ok ? result.usage : null);
+        addConversationMessage('assistant', result.ok ? `ClAuthor Principal · Teste\n\n${result.reply}` : result.error);
+      } catch {
+        if (mastraOwnerRef.current !== auth.userId) return;
+        addConversationMessage('assistant', 'O teste não conseguiu acessar o servidor do ClAuthor. Confira sua sessão e se a versão de validação foi publicada. (DEMO_RPC)');
+      } finally { setRouting(false); }
+      return;
+    }
+
+    if (albumRestricted) {
+      const albumIntent = resolveAlbumLaunchChatIntent(submittedText, view === 'studio');
+      if (albumIntent.kind === 'album') {
+        if (keepStudioMounted && studioActivity.state === 'working') { openStudioInChat(); addConversationMessage('assistant', 'Seu álbum ainda está em andamento. Continue acompanhando as fotos.'); return; }
+        const eligible = scopeStudioAlbums(publishedAlbums, albumIntent.christmas ? 'christmas' : 'general');
+        const named = eligible.find(a => a.title.trim().length >= 4 && submittedText.toLocaleLowerCase('pt-BR').includes(a.title.toLocaleLowerCase('pt-BR')));
+        const matching = albumIntent.subject ? eligible.filter(a => a.subjectType === albumIntent.subject || a.scenes.some(scene => scene.subjectType === albumIntent.subject)) : eligible;
+        const suggested = named ?? (matching.length === 1 ? matching[0] : undefined);
+        setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+        if (view !== 'home') setView('home');
+        setAlbumPickerTabId(suggested?.id ?? 'all');
+        setAlbumPickerOpen(true);
+        addConversationMessage('assistant', suggested
+          ? 'Encontrei ' + suggested.title + '. Escolha os cenários para continuar.'
+          : 'Escolha o álbum e os cenários que você quer criar. Você decide quando abrir o Estúdio.');
+        return;
+      }
+      if (albumIntent.kind === 'studio-edit') {
+        setStudioHistoryOpen(true);
+        setStudioCommand(current => ({ id: current.id + 1, text: submittedText }));
+        return;
+      }
+      // No fallback navigation, generation, or external AI call for a normal chat message.
+      if (albumIntent.kind === 'price') {
+        addConversationMessage('assistant', 'Você pode explorar os álbuns sem cobrança. A primeira prévia é grátis se estiver disponível; o valor do pacote e os créditos ficam visíveis antes da compra.');
+      } else if (albumIntent.kind === 'greeting') {
+        addConversationMessage('assistant', 'Olá! Como posso ajudar?' + (showMastraPilot ? ' O ClAuthor Principal está disponível para testes nesta conta.' : ' Posso ajudar você a escolher um álbum e conhecer as soluções do ClAuthor.'));
+      } else if (showMastraPilot) {
+        if (rawTrimmed && !homeAttachments.length) setFreeText(rawTrimmed);
+        addConversationMessage('assistant', 'Envie apenas texto no chat inicial ou use /agente seguido do seu pedido para testar o ClAuthor Principal.');
+      } else if (albumIntent.kind === 'coming-soon') {
+        addConversationMessage('assistant', ALBUM_LAUNCH_MESSAGE);
+      } else {
+        addConversationMessage('assistant', 'Entendi. Por enquanto posso orientar você na criação de álbuns. O assistente geral e as demais soluções estão em preparação. Não vou abrir nenhum álbum sem você pedir.');
+      }
+      return;
+    }
     const intent = resolveLookupFollowUp(submittedText, pendingLookup);
     if (intent.kind === 'domain' || intent.kind === 'inpi') {
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -1103,11 +1296,11 @@ function SpaceContent() {
       const collection = intent.christmas ? 'christmas' : 'general';
       const eligible = scopeStudioAlbums(publishedAlbums, collection);
       const requestedAlbum = eligible.find(a => a.title.trim().length >= 4 && submittedText.toLocaleLowerCase('pt-BR').includes(a.title.toLocaleLowerCase('pt-BR')));
-      const target = requestedAlbum ?? (intent.subject ? pickScopedStudioAlbum(publishedAlbums, intent.subject, collection) : intent.christmas ? eligible.find(a => a.id === NATAL_ALBUM_ID) ?? eligible[0] : undefined);
+      const target = requestedAlbum ?? (intent.subject ? pickWorkspaceAlbum(publishedAlbums, intent.subject, intent.christmas) : intent.christmas ? eligible.find(a => a.id === NATAL_ALBUM_ID) ?? eligible[0] : undefined);
       setActiveChatTeamId('');
       if (target) {
         setActiveStudioAlbumId(target.id);
-        setView('studio');
+        setView('studio', target.id);
         setStudioCommand(current => ({ id: current.id + 1, text: intent.subject && target.subjectType !== intent.subject ? submittedText : '' }));
         addConversationMessage('assistant', 'Álbum ' + target.title + ' aberto. Escolha as cenas e envie sua foto.');
       } else {
@@ -1167,6 +1360,7 @@ function SpaceContent() {
 
     // Conversational commands inside active Estúdio / Álbuns (Natal / Pets)
     if (!explicitWeb && !wantsOtherStudio && view === 'studio') {
+      setStudioHistoryOpen(true);
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
@@ -1180,7 +1374,7 @@ function SpaceContent() {
 
     // 1. Instant in-chat open for Pet Album (gato ou cachorro)
     if (!explicitWeb && detectPetAlbumIntent(submittedText)) {
-      const target = isChristmasText(submittedText) ? publishedAlbums.find(a => a.id === PET_ALBUM_ID) : generalStudioAlbums.find(a => a.subjectType === 'pet');
+      const target = pickWorkspaceAlbum(publishedAlbums, 'pet', isChristmasText(submittedText));
       if (!target) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); addConversationMessage('assistant', 'Escolha um álbum publicado. Os ensaios natalinos estão na coleção especial.'); return; }
       setActiveChatTeamId(CHAT_TEAM_PET_ALBUM_ID);
       setActiveStudioAlbumId(target.id);
@@ -1193,7 +1387,7 @@ function SpaceContent() {
           albumId: target.id,
         }),
       );
-      setView('studio');
+      setView('studio', target.id);
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
@@ -1271,7 +1465,7 @@ function SpaceContent() {
           albumId: targetAlbum.id,
         }),
       );
-      setView('studio');
+      setView('studio', targetAlbum.id);
       setStudioCommand((current) => ({ id: current.id + 1, text: submittedText }));
       return;
     }
@@ -1560,28 +1754,106 @@ function SpaceContent() {
     });
   }, []);
 
+  const openStudioAlbumInChat = (albumId: string, label: string) => {
+    if (studioActivity.state === 'working' && keepStudioMounted) {
+      setAlbumPickerOpen(false);
+      setView('studio', activeStudioAlbumId);
+      return;
+    }
+    if (keepStudioMounted && studioActivity.state === 'done') {
+      // Explicit selection starts a new instance only after the existing album was saved.
+      setStudioInstanceKey(key => key + 1);
+      setStudioActivity({state:'idle',activeStep:0,request:''});
+    }
+    if (auth.state !== 'authenticated') {
+      pendingAuthAction.current = { kind: 'album', id: albumId, label };
+      setQuickAuthOpen(true);
+      return;
+    }
+    setAlbumsRequest(0);
+    setActiveStudioAlbumId(albumId);
+    setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
+    setAdTeamActivatedNotice(false);
+    const arrivalText = buildTeamArrivalMessage({
+      name: label,
+      specialty: albumId === PET_ALBUM_ID ? 'Gato e cachorro' : 'Álbuns prontos',
+      mode: 'studio',
+      albumId,
+    });
+    const requestText = `Quero criar no ${label}.`;
+    setConversationMessages(current => {
+      const request = current[current.length - 2];
+      const reply = current[current.length - 1];
+      if (request?.role === 'user' && request.text === requestText && reply?.role === 'assistant' && reply.text === arrivalText) return current;
+      return appendConversationMessage(appendConversationMessage(current, 'user', requestText), 'assistant', arrivalText);
+    });
+    setView('studio', albumId);
+  };
+  const canOpenSavedContent = () => {
+    if (routing || (view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) {
+      window.alert('Aguarde a criação atual terminar antes de abrir outro conteúdo.');
+      return false;
+    }
+    return true;
+  };
+  const openMyAlbums = () => {
+    if (!canOpenSavedContent()) return;
+    if (auth.state !== 'authenticated') {
+      pendingAuthAction.current = { kind: 'albums' };
+      setQuickAuthOpen(true);
+      return;
+    }
+    setViewState('studio');
+    router.replace(workspaceViewHref(pathname, 'studio', activeStudioAlbumId) + '&albums=1');
+    setAlbumsRequest(count => count + 1);
+  };
+  const openSavedView = (target: 'projects' | 'history') => {
+    if (canOpenSavedContent()) setView(target);
+  };
+  useEffect(() => {
+    const navigateWorkspace = (event: Event) => {
+      const action = (event as CustomEvent<WorkspaceNavigationAction>).detail;
+      if (action === 'albums') openMyAlbums();
+      if (action === 'projects' || action === 'history') openSavedView(action);
+      if (action === 'create-album') {
+        if (studioActivity.state === 'working' && keepStudioMounted) { setView('studio', activeStudioAlbumId); return; }
+        if (!CONVERSATION_VIEWS.includes(view)) setView('home');
+        setAlbumPickerTabId('all');
+        setAlbumPickerOpen(true);
+      }
+      if (action === 'new-chat') {
+        if (routing || (view === 'reels' && reelsActivity.state === 'working') || (view === 'ad-video' && adVideoActivity.state === 'working') || (view === 'influencer' && influencerActivity.state === 'working')) {
+          window.alert('Aguarde sua criação atual terminar antes de iniciar outro chat.');
+          return;
+        }
+        if ((conversationMessages.length || view === 'studio') && !window.confirm('Iniciar um novo chat? A conversa atual será limpa desta tela. Seus álbuns salvos continuam disponíveis em Meus álbuns.')) return;
+        resetChatHome();
+      }
+    };
+    window.addEventListener(WORKSPACE_ACTION_EVENT, navigateWorkspace);
+    return () => window.removeEventListener(WORKSPACE_ACTION_EVENT, navigateWorkspace);
+  }, [view, auth.state, loading, studioActivity.state, adVideoActivity.state, reelsActivity.state, influencerActivity.state, routing, conversationMessages.length, albumRestricted, activeStudioAlbumId, resetChatHome]);
+
+  // Continue the exact action only after the real session has been established.
+  useEffect(() => {
+    if (!quickAuthCompleted || auth.state !== 'authenticated' || loading) return;
+    const action = pendingAuthAction.current;
+    pendingAuthAction.current = null;
+    setQuickAuthCompleted(false);
+    if (!action) return;
+    if (action.kind === 'album') openStudioAlbumInChat(action.id, action.label);
+    else if (action.kind === 'message') void routeFreeText(action.text);
+    else if (action.kind === 'files') void handleHomeFileUpload(action.files);
+    else if (action.kind === 'albums') openMyAlbums();
+    else setView(action.view);
+  }, [quickAuthCompleted, auth.state, loading]);
+
   if (auth.state === 'loading') return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
   if (loading) return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
   if (error && !profile) return <div className="ds-empty"><p>{error}</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Voltar</button></div>;
   if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
 
-  const openStudioAlbumInChat = (albumId: string, label: string) => {
-    setActiveStudioAlbumId(albumId);
-    setActiveChatTeamId(albumId === PET_ALBUM_ID ? CHAT_TEAM_PET_ALBUM_ID : 'squad-seasonal-studio');
-    setAdTeamActivatedNotice(false);
-    addConversationMessage('user', `Quero criar no ${label}.`);
-    addConversationMessage(
-      'assistant',
-      buildTeamArrivalMessage({
-        name: label,
-        specialty: albumId === PET_ALBUM_ID ? 'Gato e cachorro' : 'Álbuns prontos',
-        mode: 'studio',
-        albumId,
-      }),
-    );
-    setView('studio');
-  };
-  const openStudioInChat = () => { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); };
+  const openStudioInChat = () => { if (studioActivity.state === 'working' && keepStudioMounted) { setView('studio', activeStudioAlbumId); return; } setAlbumPickerTabId('all'); setAlbumPickerOpen(true); };
   const openCreativesInChat = () => {
     setAdTeamActivatedNotice(false);
     addConversationMessage('user', 'Quero criar um carrossel visual com fotografia IA.');
@@ -1606,6 +1878,7 @@ function SpaceContent() {
     setView('ad-video');
   };
   const openInfluencerInChat = () => {
+    if (albumRestricted) return;
     setActiveChatTeamId('squad-influencer-ia');
     setAdTeamActivatedNotice(false);
     addConversationMessage('user', 'Quero criar foto ou vídeo com Influencer IA.');
@@ -1685,7 +1958,8 @@ function SpaceContent() {
     integrations: 'Integrações',
     account: 'Conta & Brand Kit',
     agents: 'Times',
-    history: 'Histórico',
+    history: 'Histórico de conversas',
+    projects: 'Meus projetos',
     activity: 'Acompanhamento',
   };
 
@@ -1710,7 +1984,7 @@ function SpaceContent() {
         <Coins size={12} strokeWidth={1.7} />
         <span>FOTOS: {studioPhotoCreditsRemaining}</span>
       </button>
-      <button
+      {!albumRestricted && <button
         type="button"
         className="ms-credit-chip"
         style={{ cursor: 'pointer' }}
@@ -1722,7 +1996,7 @@ function SpaceContent() {
       >
         <Film size={12} strokeWidth={1.7} />
         <span>VÍDEOS: {profile.credits} cr.</span>
-      </button>
+      </button>}
       <div className={cn('ms-token-chip', tokenPercent >= 80 && 'is-warning', tokenPercent >= 95 && 'is-critical')} title={TOKEN_TOOLTIP}>
         <Zap size={11} />
         <span className="ms-token-chip-label">{formatTokensCompact(profile.tokens_used)}<i>/</i>{formatTokensCompact(profile.tokens_limit)} tokens</span>
@@ -1744,15 +2018,24 @@ function SpaceContent() {
         </div>
       )}
 
+      {keepStudioMounted && view !== 'studio' && studioActivity.state !== 'idle' && (
+        <button type="button" className="album-resume-bar" onClick={() => setView('studio', activeStudioAlbumId)} data-testid="resume-current-album">
+          {studioActivity.state === 'working' ? <LoaderCircle size={17} className="ms-spinner"/> : <Images size={17}/>}
+          <span><strong>{studioActivity.state === 'working' ? 'Seu álbum está em andamento' : 'Seu álbum está pronto'}</strong><small>{studioActivity.request}</small></span>
+          <b>Voltar ao álbum</b><ArrowRight size={16}/>
+        </button>
+      )}
       <div className="ms-content-body">
           {/* ── One persistent conversation for messages, teams, creation and approvals ── */}
-          {isConversationView && (
+          {(isConversationView || keepStudioMounted) && (
+            <div style={{ display: isConversationView ? 'contents' : 'none' }}>
             <AgentWorkspaceLayout
               state={conversationActivity.state}
               activeStep={conversationActivity.activeStep}
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
-              className="ms-home-workspace"
+              className={cn('ms-home-workspace', view === 'studio' && 'is-album-focus')}
+              collapseAgentsOnEntry={view === 'studio'}
               liveMode="popover"
               teamName={
                 view === 'ad-video'
@@ -1769,7 +2052,7 @@ function SpaceContent() {
               }
               headerLeft={
                 <div className="cts-header-group">
-                  {(view !== 'home' || conversationMessages.length > 0 || activeChatTeamId !== CHAT_TEAM_GENERAL_ID) && (
+                  {!albumRestricted && (view !== 'home' || conversationMessages.length > 0 || activeChatTeamId !== CHAT_TEAM_GENERAL_ID) && (
                     <button
                       type="button"
                       className="cts-trigger is-compact"
@@ -1781,17 +2064,21 @@ function SpaceContent() {
                       <span className="cts-trigger-name">Outros times</span>
                     </button>
                   )}
-                  <ChatTeamSelector
+                  {albumRestricted ? (view === 'studio' ? null : <span className="cts-inline-tip">Crie seu álbum de fotos com IA</span>) : <ChatTeamSelector
                     teams={chatTeamsCatalog}
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
-                  />
+                  />}
+                  <button type="button" className="cts-trigger is-compact cl-solutions-trigger" onClick={openSolutionsCatalog} title="Conhecer todas as soluções ClauThor" aria-label="Conhecer todas as soluções">
+                    <LayoutGrid size={15} strokeWidth={1.7} />
+                    <span className="cts-trigger-name">Explorar</span>
+                  </button>
                   {workspaceAccess?.isDemoTester && (
                     <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo aos times e isolamento por usuário">
                       Modo Teste
                     </span>
                   )}
-                  {!teamTipDismissed && conversationMessages.length === 0 && view === 'home' && (
+                  {!albumRestricted && !teamTipDismissed && conversationMessages.length === 0 && view === 'home' && (
                     <span className="cts-inline-tip" role="note">
                       Troque de time ou deixe no automático
                       <button
@@ -1821,9 +2108,11 @@ function SpaceContent() {
                 </div>
               ) : undefined}
             >
-            <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
-              {(conversationMessages.length > 0 || view !== 'home') && (
-                <div className="ms-conversation-thread" ref={attachThread} role="log" aria-label="Conversa com os agentes" aria-live="polite">
+            <div ref={welcomeScrollRef} className={cn('ms-chat-home', isWelcomeHome ? 'is-welcome-home' : 'has-conversation')}>
+              {(conversationMessages.length > 0 || view !== 'home' || keepStudioMounted) && (
+                <div style={view === 'home' && conversationMessages.length === 0 ? {display:'none'} : undefined} hidden={view === 'home' && conversationMessages.length === 0} className="ms-conversation-thread" ref={attachThread} role={view === 'studio' ? 'region' : 'log'} aria-label={view === 'studio' ? 'Estúdio de Álbuns' : 'Conversa com os agentes'} aria-live={view === 'studio' ? 'off' : 'polite'}>
+                  {view === 'studio' && <button type="button" className="album-chat-history-toggle" aria-expanded={studioHistoryOpen} aria-controls="album-chat-history" onClick={() => setStudioHistoryOpen(v => !v)}><MessageSquare size={15} /><span>{studioHistoryOpen ? 'Recolher chat' : 'Abrir chat e ajuda'}</span><ChevronDown size={14} className={studioHistoryOpen ? 'is-open' : ''} /></button>}
+                  <div id="album-chat-history" className={cn('album-chat-history', view === 'studio' && 'is-studio-history')} hidden={view === 'studio' && !studioHistoryOpen} role={view === 'studio' ? 'log' : undefined} aria-label={view === 'studio' ? 'Histórico da conversa' : undefined}>
                   {conversationMessages.map((message, idx) => {
                     const isLatestAssistant =
                       message.role === 'assistant' &&
@@ -1910,6 +2199,8 @@ function SpaceContent() {
                     </div>
                   )}
 
+                  </div>
+
                   {view === 'explore' && (
                     <section className="ms-conversation-card ms-conversation-explore" aria-label="Times disponíveis dentro do chat">
                       <div className="ms-conversation-card-heading">
@@ -1965,9 +2256,9 @@ function SpaceContent() {
                     </section>
                   )}
 
-                  {view === 'studio' && (
-                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio de Álbuns dentro do chat">
-                      {restoredAlbumDraft && (
+                  {(view === 'studio' || keepStudioMounted) && (
+                    <section style={view !== 'studio' ? {display:'none'} : undefined} hidden={view !== 'studio'} className="ms-conversation-card ms-conversation-tool" aria-label="Estúdio de Álbuns dentro do chat">
+                      {restoredAlbumDraft && (!activeStudioAlbumId || restoredAlbumDraft.albumId === activeStudioAlbumId) && (
                         <div className="cl-continuity-banner" role="status">
                           {restoredAlbumDraft.uploadedImageDataUrl && (
                             <img
@@ -1987,13 +2278,18 @@ function SpaceContent() {
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Estúdio…</p></div>}>
-                        {(activeStudioAlbumId || generalStudioAlbums[0]?.id) ? <SeasonalStudioPanel
+                        {(activeStudioAlbumId || allPublishedStudioAlbums[0]?.id || (albumsRequest > 0 && auth.state === 'authenticated')) ? <SeasonalStudioPanel
+                          key={`${auth.userId ?? 'guest'}-${studioInstanceKey}`}
                           embedded
-                          initialAlbumId={activeStudioAlbumId ?? generalStudioAlbums[0]?.id}
+                          workspaceVisible={view === 'studio'}
+                          albumOnly={albumRestricted}
+                          initialAlbumId={activeStudioAlbumId ?? allPublishedStudioAlbums[0]?.id}
+                          openAlbumsRequest={albumsRequest}
+                          onCloseAlbumHistory={() => { setAlbumsRequest(0); setView('studio'); }}
                           onBackHome={() => setView('home')}
-                          onOpenReels={reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
+                          onOpenReels={albumRestricted ? undefined : reelsTeam ? () => openTeam(reelsTeam) : () => setView('reels')}
                           onOpenAlbumOffer={(context) => { setAlbumCheckoutContext(context); setPostAlbumOfferOpen(true); }}
-                          onOpenVideoCredits={() => {
+                          onOpenVideoCredits={albumRestricted ? undefined : () => {
                             setAccountInitialTab('tokens');
                             setView('account');
                           }}
@@ -2073,333 +2369,9 @@ function SpaceContent() {
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
                   <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
-                  <p>Escolha um estúdio visual abaixo ou arraste uma foto direto na caixa de mensagem.</p>
+                  <p>{albumRestricted ? "Escolha um álbum, envie sua foto e veja o resultado." : "Escolha uma solução e transforme sua ideia em realidade no chat."}</p>
                 </div>
               )}
-
-              {/* Clean, minimalist chat input */}
-              <div className="ms-chat-hero" data-tour="composer">
-                <div
-                  className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
-                  onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
-                  onDragLeave={() => setHomeDragOver(false)}
-                  onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
-                >
-                  {homeAttachments.length > 0 && (
-                    <div className="ms-composer-attachments">
-                      {homeAttachments.map((att) => (
-                        <div key={att.path} className="ms-composer-att" title={att.name}>
-                          {att.kind === 'image' && att.preview ? <img src={att.preview} alt={att.name} />
-                            : att.kind === 'video' && att.preview ? <video src={att.preview} muted playsInline />
-                            : <span className="ms-composer-att-file"><FileText size={14} strokeWidth={1.65} /><span>{att.name}</span></span>}
-                          <button type="button" aria-label={`Remover ${att.name}`} onClick={() => removeHomeAttachment(att)}><X size={11} /></button>
-                        </div>
-                      ))}
-                      {homeUploading && <div className="ms-composer-att ms-composer-att-loading"><LoaderCircle size={14} className="ms-spinner" /></div>}
-                    </div>
-                  )}
-                  <textarea
-                    ref={composerInputRef}
-                    onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); handleHomeFileUpload(files); } }}
-                    className="ms-chat-hero-input"
-                    value={freeText}
-                    onChange={(e) => setFreeText(e.target.value)}
-                    placeholder={
-                      view === 'brand-launch'
-                        ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
-                        : view === 'crm-erp'
-                          ? 'Digite no chat: "lead Maria 11999998888 1500", "receita Consultoria 2000" ou "pagar para criar página"…'
-                          : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
-                            ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
-                            : view === 'studio'
-                              ? 'Peça no chat: "álbum de pets", "stories" ou envie sua foto…'
-                              : 'Peça algo ou envie uma foto…'
-                    }
-                    rows={1}
-                    disabled={routing}
-                    autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
-                  />
-                  <div className="ms-chat-hero-bar">
-                    <div className="ms-chat-hero-tools is-minimal">
-                      <label
-                        className="ms-chat-icon-btn ms-chat-tool-pill"
-                        data-tour="attach-btn"
-                        title="Enviar foto do produto, documento, imagem ou vídeo"
-                        aria-label="Anexar foto ou arquivo"
-                      >
-                        {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
-                        <span className="ms-chat-tool-label">Foto</span>
-                        <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
-                      </label>
-                      <button
-                        type="button"
-                        className="ms-chat-icon-btn ms-chat-tool-pill"
-                        title="Escolher fotos prontas dos álbuns"
-                        aria-label="Escolher fotos do álbum"
-                        onClick={() => setAlbumPickerOpen(true)}
-                      >
-                        <Images size={15} strokeWidth={1.65} />
-                        <span className="ms-chat-tool-label">Álbuns</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="ms-chat-icon-btn"
-                        data-tour="library-btn"
-                        title="Abrir Biblioteca de Conhecimento"
-                        aria-label="Abrir Biblioteca"
-                        onClick={() => setView('library')}
-                      >
-                        <BookOpen size={15} strokeWidth={1.65} />
-                      </button>
-                      <button
-                        type="button"
-                        className="ms-chat-icon-btn"
-                        title={activeNiche ? `Segmento: ${activeNiche} (clique para alterar)` : 'Definir segmento da empresa'}
-                        aria-label="Configurar segmento da empresa"
-                        onClick={() => setSegmentModalOpen(true)}
-                      >
-                        <Compass size={15} strokeWidth={1.65} />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className="ms-chat-hero-send"
-                      onClick={() => routeFreeText(freeText)}
-                      disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}
-                      title="Enviar mensagem (Enter)"
-                      aria-label="Enviar mensagem"
-                    >
-                      {routing ? <LoaderCircle size={15} className="ms-spinner" /> : <ArrowUp size={16} strokeWidth={1.85} />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
-                {sharedSelection.selectedScenes.length > 0 && (
-                  <div
-                    role="region"
-                    aria-label="Fotos selecionadas do álbum"
-                    style={{
-                      marginTop: 10,
-                      borderRadius: 16,
-                      border: '1px solid var(--border)',
-                      background: 'var(--surface-2)',
-                      padding: '10px 12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
-                        {sharedSelection.selectedScenes.length} {sharedSelection.selectedScenes.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} do álbum
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className="ds-btn ds-btn-ghost ds-btn-sm"
-                          onClick={() => setAlbumPickerOpen(true)}
-                        >
-                          <Plus size={12} /> Alterar fotos
-                        </button>
-                        <button
-                          type="button"
-                          className="ds-btn ds-btn-primary ds-btn-sm"
-                          onClick={() => {
-                            const targetAlbumId = sharedSelection.albumId || sharedSelection.selectedScenes[0]?.albumId;
-                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
-                            if (targetAlbumId && targetAlbum) openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
-                          }}
-                        >
-                          Criar com estas fotos <ArrowRight size={12} />
-                        </button>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
-                      {sharedSelection.selectedScenes.map((scene) => (
-                        <div
-                          key={scene.id}
-                          style={{
-                            position: 'relative',
-                            width: 54,
-                            height: 68,
-                            flexShrink: 0,
-                            borderRadius: 10,
-                            overflow: 'hidden',
-                            border: '1px solid var(--border)',
-                          }}
-                        >
-                          <img
-                            src={scene.src}
-                            alt={scene.title}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                          <button
-                            type="button"
-                            aria-label={`Remover ${scene.title}`}
-                            onClick={() => removeSharedAlbumScene(scene.id)}
-                            style={{
-                              position: 'absolute',
-                              top: 2,
-                              right: 2,
-                              width: 18,
-                              height: 18,
-                              borderRadius: 999,
-                              background: 'rgba(0,0,0,0.75)',
-                              color: '#fff',
-                              border: 'none',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <X size={11} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {albumPickerOpen && (
-                  <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Selecionar fotos dos álbuns"
-                    onClick={(e) => {
-                      if (e.target === e.currentTarget) setAlbumPickerOpen(false);
-                    }}
-                    style={{
-                      position: 'fixed',
-                      inset: 0,
-                      zIndex: 110,
-                      background: 'rgba(0,0,0,0.72)',
-                      backdropFilter: 'blur(6px)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: 12,
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: '100%',
-                        maxWidth: 880,
-                        maxHeight: '88dvh',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        borderRadius: 22,
-                        border: '1px solid var(--border-2)',
-                        background: 'var(--surface)',
-                        boxShadow: '0 24px 64px rgba(0,0,0,0.65)',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
-                        <div>
-                          <strong style={{ fontSize: 15, color: 'var(--text)' }}>Seletor rápido de álbuns</strong>
-                          <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
-                            {sharedSelection.selectedSceneIds.length}/15 selecionadas · sincronizado com o Estúdio e o Chat
-                          </div>
-                        </div>
-                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setAlbumPickerOpen(false)} aria-label="Fechar seletor">
-                          <X size={16} />
-                        </button>
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '10px 18px', borderBottom: '1px solid var(--border)' }}>
-                        <button
-                          type="button"
-                          className={`ds-btn ds-btn-sm ${albumPickerTabId === 'all' ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
-                          onClick={() => setAlbumPickerTabId('all')}
-                        >
-                          Álbuns gerais
-                        </button>
-                        {publishedAlbums.map((alb) => (
-                          <button
-                            key={alb.id}
-                            type="button"
-                            className={`ds-btn ds-btn-sm ${albumPickerTabId === alb.id ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
-                            onClick={() => setAlbumPickerTabId(alb.id)}
-                          >
-                            {alb.scenes.every(isChristmasScene) && !isChristmasText(alb.title) ? `${alb.title} · Natal` : alb.title} ({alb.scenes.length})
-                          </button>
-                        ))}
-                      </div>
-                      {albumPickerTabId === 'all' && generalStudioAlbums.length === 0 && <p style={{ padding: '12px 18px', fontSize: 13 }}>Nenhum álbum geral publicado ainda. Selecione uma coleção específica acima.</p>}
-                      <div style={{ overflowY: 'auto', padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: 12 }}>
-                        {(albumPickerTabId === 'all'
-                          ? generalStudioAlbums.flatMap((alb) => alb.scenes.map((s) => ({ ...s, albumId: alb.id })))
-                          : (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId }))
-                        ).slice(0, 60).map((scene) => {
-                          const picked = sharedSelection.selectedSceneIds.includes(scene.id);
-                          return (
-                            <button
-                              key={`${scene.albumId}-${scene.id}`}
-                              type="button"
-                              onClick={() => {
-                                if (sharedSelection.selectedScenes.some(s => s.albumId !== scene.albumId || s.subjectType !== scene.subjectType)) clearSharedAlbumSelection();
-                                toggleSharedAlbumScene({
-                                  id: scene.id,
-                                  albumId: scene.albumId,
-                                  title: scene.title,
-                                  src: scene.src,
-                                  storagePath: scene.storagePath,
-                                  subjectType: scene.subjectType,
-                                });
-                              }}
-                              style={{
-                                position: 'relative',
-                                aspectRatio: '4/5',
-                                borderRadius: 14,
-                                overflow: 'hidden',
-                                border: picked ? '2px solid #E5484D' : '1px solid var(--border)',
-                                padding: 0,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                                background: '#111',
-                              }}
-                            >
-                              <img src={scene.src} alt={scene.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
-                              {picked && (
-                                <span style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 999, background: '#E5484D', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <Check size={13} />
-                                </span>
-                              )}
-                              <div style={{ position: 'absolute', insetInline: 0, bottom: 0, padding: '18px 8px 6px', background: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)', color: '#fff', fontSize: 11, fontWeight: 600 }}>
-                                {scene.title}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border)', gap: 8, flexWrap: 'wrap' }}>
-                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => clearSharedAlbumSelection()}>
-                          Limpar seleção
-                        </button>
-                        <button
-                          type="button"
-                          className="ds-btn ds-btn-primary ds-btn-sm"
-                          disabled={!pickerTargetId}
-                          onClick={() => {
-                            const targetAlbumId = pickerTargetId;
-                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
-                            if (!targetAlbumId || !targetAlbum) return;
-                            setAlbumPickerOpen(false);
-                            openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
-                          }}
-                        >
-                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Usar ${sharedSelection.selectedSceneIds.length} fotos` : 'Abrir álbum'} no Estúdio <ArrowRight size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
-                {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
-              </div>
 
               {view === 'home' && conversationMessages.length === 0 && (() => {
                 const applyTemplatePrompt = (promptText: string) => {
@@ -2415,14 +2387,49 @@ function SpaceContent() {
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
-                    {/* Minimalist 2×2 Manus-style grid: Brand · Álbuns · Influencer · Propostas */}
-                    <div className="ms-visual-studio-grid" role="group" aria-label="Soluções principais">
+                    <div className="ms-album-start-guide">
+                      <span>Crie sua próxima foto</span>
+                      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('clauthor:open-tour'))}>Tour guiado</button>
+                    </div>
+                    {/* Vitrine de lançamento: só álbuns têm ação de criação. */}
+                    <div className="ms-visual-studio-grid ms-album-first-grid" role="group" aria-label="Soluções principais">
                       <button
                         type="button"
-                        className="ms-visual-studio-card"
-                        onClick={() => setView('brand-launch')}
-                        title="Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique"
+                        className="ms-visual-studio-card ms-album-feature-card"
+                        data-tour="featured-albums"
+                        onClick={openStudioInChat}
+                        title="Escolha um álbum e envie sua foto para criar em 2K"
                       >
+                        <div className="ms-photo-fan" aria-hidden="true">
+                          <img
+                            src="/images/pets/pet-bengalas-neve-cachorro.jpg"
+                            alt=""
+                            className="ms-photo-fan-back"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                          <img
+                            src="/images/pets/pet-rena-neve-gato.jpg"
+                            alt=""
+                            className="ms-photo-fan-front"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </div>
+                        <div className="ms-visual-studio-meta">
+
+                          <strong>Estúdio de Álbuns</strong>
+                          <span>Pets, retratos, produtos e coleções temáticas</span>
+                          <span>1ª prévia grátis, se disponível</span>
+                          <span className="ms-album-bora-cta">Bora! Escolher álbum</span>
+                        </div>
+                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </button>
+
+                      <details className="ms-upcoming-solutions">
+                        <summary>Outras soluções · Em breve <ChevronDown size={15}/></summary>
+                        <div className="ms-upcoming-solutions-grid">
+                      <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Criar Marca · Em breve">
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
                             src="/brand-mockups/board-01.jpg"
@@ -2432,49 +2439,14 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">NOVIDADE</span>
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
                           <strong>Criar Marca</strong>
-                          <span>Nomes, INPI, logo SVG e site</span>
+                          <span>Logo SVG e site com um clique</span>
                         </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </article>
 
-                      <button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={openStudioInChat}
-                        title="Escolha um álbum e envie sua foto para criar em 2K"
-                      >
-                        <div className="ms-photo-fan" aria-hidden="true">
-                          <img
-                            src={STUDIO_MARKETING_IMAGES[1].src}
-                            alt=""
-                            className="ms-photo-fan-back"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                          <img
-                            src={STUDIO_MARKETING_IMAGES[0].src}
-                            alt=""
-                            className="ms-photo-fan-front"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        </div>
-                        <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">ÁLBUNS 2K</span>
-                          <strong>Estúdio de Álbuns</strong>
-                          <span>1 foto → ensaio completo</span>
-                        </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
-
-                      <button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={openInfluencerInChat}
-                        title="Criar vídeo e fotos comerciais com Influencer de IA segurando seu produto"
-                      >
+                      <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Influencer IA · Em breve">
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
                             src="/images/influencer/influencer-destaque.png"
@@ -2484,19 +2456,14 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">VÍDEO IA</span>
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
                           <strong>Influencer IA</strong>
                           <span>Apresentador virtual da marca</span>
                         </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </article>
 
-                      <button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={() => setView('propostas')}
-                        title="Criar proposta comercial e contrato com assinatura digital e Pix direto"
-                      >
+                      <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Propostas &amp; Contratos · Em breve">
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
                             src="/images/carousel/carousel-ad-authority-card.jpg"
@@ -2506,29 +2473,47 @@ function SpaceContent() {
                           />
                         </div>
                         <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">COMERCIAL</span>
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
                           <strong>Propostas &amp; Contratos</strong>
                           <span>Assinatura digital e Pix</span>
                         </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </article>
+                      <article className="ms-visual-studio-card ms-visual-studio-upcoming" aria-label="Agentes de IA · Em breve">
+                        <div className="ms-visual-studio-meta">
+                          <span className="ms-visual-studio-kicker">EM BREVE</span>
+                          <strong>Agentes de IA</strong>
+                          <span>Especialistas previstos para tarefas e automações</span>
+                        </div>
+                        <Clock size={14} className="ms-visual-studio-arrow" aria-hidden="true" />
+                      </article>
+                        </div>
+                      </details>
                     </div>
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
                     <div className="ms-create-dock" role="group" aria-label="Mais opções">
+                      <button type="button" className="ms-create-chip is-subtle" onClick={openMyAlbums}>
+                        <FolderOpen size={15} strokeWidth={1.7} /><span>Meus álbuns</span>
+                      </button>
+                      <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}>
+                        <Compass size={15} strokeWidth={1.7} /><span>Explorar soluções</span>
+                      </button>
+                      {!albumRestricted && (
                       <button
                         type="button"
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
-                        onClick={() => setShowMoreSuggestions((prev) => !prev)}
-                        aria-expanded={showMoreSuggestions}
+                        onClick={ALBUM_LAUNCH_ONLY || albumRestricted ? openStudioInChat : () => setShowMoreSuggestions((prev) => !prev)}
+                        aria-expanded={ALBUM_LAUNCH_ONLY || albumRestricted ? undefined : showMoreSuggestions}
                         title="Ver outros álbuns e modelos"
                       >
                         <Plus size={13} strokeWidth={1.65} aria-hidden="true" />
-                        <span>{showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
+                        <span>{ALBUM_LAUNCH_ONLY || albumRestricted ? 'Ver todos os álbuns' : showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
                       </button>
+                      )}
                     </div>
 
-                    {showMoreSuggestions && (
+                    {!ALBUM_LAUNCH_ONLY && !albumRestricted && showMoreSuggestions && (
                       <>
                     <div className="ms-template-tabs" role="tablist" aria-label="Categorias de sugestões">
                       {areaTabs.map((tab) => (
@@ -2736,8 +2721,376 @@ function SpaceContent() {
                 );
               })()}
 
+              {view === 'home' && (conversationMessages.length > 0 || showMastraPilot) && (
+                <div className="ms-create-dock ms-chat-roadmap" role="group" aria-label="Soluções e testes">
+                  {conversationMessages.length > 0 && <>
+                    {!mastraMode && <button type="button" className="ms-create-chip" onClick={openStudioInChat}><Images size={16} /><span>Bora! Criar álbum</span></button>}
+                    <button type="button" className="ms-create-chip is-subtle" onClick={openSolutionsCatalog}><span>Influencer IA · Em breve</span></button>
+                    <button type="button" className="ms-create-chip is-subtle" onClick={openAgents}><span>Agentes · Em breve</span></button>
+                  </>}
+                  {showMastraPilot && <button type="button" className={cn('ms-create-chip ms-mastra-toggle', mastraMode && 'is-selected')} disabled={routing || homeUploading} aria-pressed={mastraMode} title="Ativar ou desativar o teste do ClAuthor Principal" aria-label="Testar ClAuthor Principal" onClick={() => {
+                    setMastraModeUserId(mastraMode ? null : auth.userId);
+                    setMastraThreadId(mastraMode ? undefined : crypto.randomUUID());
+                    setMastraUsage(null);
+                    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+                    setHomeUploadError('');
+                    composerInputRef.current?.focus();
+                  }}>{mastraMode ? 'ClAuthor Principal · Modo teste' : 'Agente (teste)'}</button>}
+                  {showMastraPilot && <>
+                    <button type="button" className="ms-create-chip" disabled={routing || homeUploading || homeAttachments.length > 0} onClick={() => void routeFreeText('/agente Responda somente: ClAuthor conectado.')}>Testar conexão</button>
+                    <p role="status" className="ms-mastra-mode-info">Piloto de texto Mastra (somente demo). Pedidos de texto seguem para o agente; álbuns continuam no estúdio. Não envie dados confidenciais.{mastraUsage && <> · Última resposta: {mastraUsage.inputTokens ?? '—'} tokens de entrada, {mastraUsage.outputTokens ?? '—'} de saída.</>}</p>
+                  </>}
+                </div>
+              )}
+
+              {/* Clean, minimalist chat input */}
+              <div className="ms-chat-hero" data-tour="composer" hidden={studioComposerCollapsed}>
+                {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
+                {view !== 'studio' && sharedSelection.selectedScenes.length > 0 && (
+                  <div
+                    role="region"
+                    aria-label="Fotos selecionadas do álbum"
+                    className="ms-shared-album-selection"
+                    style={{
+                      marginTop: 0,
+                      borderRadius: 16,
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-2)',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
+                        {sharedSelection.selectedScenes.length} {sharedSelection.selectedScenes.length === 1 ? 'foto selecionada' : 'fotos selecionadas'} do álbum
+                      </span>
+                      <div className="ms-shared-album-actions" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {isWelcomeHome && <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" aria-expanded={welcomeSelectionExpanded} aria-controls={welcomeSelectionExpanded ? "welcome-album-thumbnails" : undefined} onClick={() => setWelcomeSelectionExpanded(value => !value)}>{welcomeSelectionExpanded ? 'Recolher fotos' : 'Ver fotos'} <ChevronDown size={12} /></button>}
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-ghost ds-btn-sm"
+                          onClick={() => setAlbumPickerOpen(true)}
+                        >
+                          <Plus size={12} /> Alterar fotos
+                        </button>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-primary ds-btn-sm"
+                          onClick={() => {
+                            const targetAlbumId = sharedSelection.albumId || sharedSelection.selectedScenes[0]?.albumId;
+                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
+                            if (targetAlbumId && targetAlbum) openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
+                          }}
+                        >
+                          Criar com estas fotos <ArrowRight size={12} />
+                        </button>
+                      </div>
+                    </div>
+                    {(!isWelcomeHome || welcomeSelectionExpanded) && <div id="welcome-album-thumbnails" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
+                      {sharedSelection.selectedScenes.map((scene, idx) => (
+                        <div
+                          key={scene.id}
+                          style={{
+                            position: 'relative',
+                            width: 54,
+                            height: 68,
+                            flexShrink: 0,
+                            borderRadius: 10,
+                            overflow: 'hidden',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          <img
+                            src={scene.src}
+                            alt={albumSceneDisplayTitle(scene.title, idx)}
+                            onError={(event) => { event.currentTarget.dataset.imageUnavailable = 'true'; }}
+                            onLoad={(event) => { delete event.currentTarget.dataset.imageUnavailable; }}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                          <span className="album-image-unavailable is-thumbnail">Sem prévia</span>
+                          <button
+                            type="button"
+                            aria-label={`Remover ${albumSceneDisplayTitle(scene.title, idx)}`}
+                            onClick={() => removeSharedAlbumScene(scene.id)}
+                            style={{
+                              position: 'absolute',
+                              top: 2,
+                              right: 2,
+                              width: 18,
+                              height: 18,
+                              borderRadius: 999,
+                              background: 'rgba(0,0,0,0.75)',
+                              color: '#fff',
+                              border: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>}
+                  </div>
+                )}
+
+                <div
+                  className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
+                  onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
+                  onDragLeave={() => setHomeDragOver(false)}
+                  onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
+                >
+                  {homeAttachments.length > 0 && (
+                    <div className="ms-composer-attachments">
+                      {homeAttachments.map((att) => (
+                        <div key={att.path} className="ms-composer-att" title={att.name}>
+                          {att.kind === 'image' && att.preview ? <img src={att.preview} alt={att.name} />
+                            : att.kind === 'video' && att.preview ? <video src={att.preview} muted playsInline />
+                            : <span className="ms-composer-att-file"><FileText size={14} strokeWidth={1.65} /><span>{att.name}</span></span>}
+                          <button type="button" aria-label={`Remover ${att.name}`} onClick={() => removeHomeAttachment(att)}><X size={11} /></button>
+                        </div>
+                      ))}
+                      {homeUploading && <div className="ms-composer-att ms-composer-att-loading"><LoaderCircle size={14} className="ms-spinner" /></div>}
+                    </div>
+                  )}
+                  <textarea
+                    ref={composerInputRef}
+                    onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); handleHomeFileUpload(files); } }}
+                    className="ms-chat-hero-input"
+                    value={freeText}
+                    onChange={(e) => setFreeText(e.target.value)}
+                    placeholder={
+                      (mastraMode || (showMastraPilot && view === 'home'))
+                        ? 'Converse com o ClAuthor Principal…'
+                        : view === 'brand-launch'
+                        ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
+                        : view === 'crm-erp'
+                          ? 'Digite no chat: "lead Maria 11999998888 1500", "receita Consultoria 2000" ou "pagar para criar página"…'
+                          : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
+                            ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
+                            : view === 'studio'
+                              ? 'Peça no chat: "álbum de pets", "stories" ou envie sua foto…'
+                              : 'Peça algo ou envie uma foto…'
+                    }
+                    rows={1}
+                    disabled={routing}
+                    autoFocus={!isWelcomeHome && view !== 'studio' && typeof window !== 'undefined' && window.innerWidth >= 768}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
+                  />
+                  <div className="ms-chat-hero-bar">
+                    <div className="ms-chat-hero-tools is-minimal">
+                      <label
+                        className="ms-chat-icon-btn ms-chat-tool-pill"
+                        data-tour="attach-btn"
+                        onClick={mastraMode ? (event) => { event.preventDefault(); setHomeUploadError('Desative o modo Agente para enviar arquivos.'); } : albumRestricted ? (event) => { event.preventDefault(); if (view === 'studio') { document.querySelector<HTMLElement>('[data-album-tour="photo"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else openStudioInChat(); } : undefined}
+                        title="Enviar foto do produto, documento, imagem ou vídeo"
+                        aria-label="Anexar foto ou arquivo"
+                      >
+                        {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
+                        <span className="ms-chat-tool-label">Foto</span>
+                        <input type="file" disabled={albumRestricted || mastraMode} hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
+                      </label>
+                      <button
+                        type="button"
+                        className="ms-chat-icon-btn ms-chat-tool-pill"
+                        title="Escolher fotos prontas dos álbuns"
+                        aria-label="Escolher fotos do álbum"
+                        onClick={() => setAlbumPickerOpen(true)}
+                      >
+                        <Images size={15} strokeWidth={1.65} />
+                        <span className="ms-chat-tool-label">Álbuns</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ms-chat-icon-btn"
+                        data-tour="library-btn"
+                        title={albumRestricted ? 'Biblioteca · Em breve' : 'Abrir Biblioteca de Conhecimento'}
+                        aria-label="Abrir Biblioteca"
+                        disabled={albumRestricted}
+                        onClick={() => setView('library')}
+                      >
+                        <BookOpen size={15} strokeWidth={1.65} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ms-chat-icon-btn"
+                        title={activeNiche ? `Segmento: ${activeNiche} (clique para alterar)` : 'Definir segmento da empresa'}
+                        aria-label="Configurar segmento da empresa"
+                        disabled={albumRestricted}
+                        onClick={() => setSegmentModalOpen(true)}
+                      >
+                        <Compass size={15} strokeWidth={1.65} />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="ms-chat-hero-send"
+                      onClick={() => routeFreeText(freeText)}
+                      disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}
+                      title="Enviar mensagem (Enter)"
+                      aria-label="Enviar mensagem"
+                    >
+                      {routing ? <LoaderCircle size={15} className="ms-spinner" /> : <ArrowUp size={16} strokeWidth={1.85} />}
+                    </button>
+                  </div>
+                </div>
+
+                {albumPickerOpen && createPortal(
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Selecionar fotos dos álbuns"
+                    className="ms-album-picker-backdrop"
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) setAlbumPickerOpen(false);
+                    }}
+                    style={{
+                      position: 'fixed',
+                      inset: 0,
+                      zIndex: 160,
+                      background: 'rgba(0,0,0,0.72)',
+                      backdropFilter: 'blur(6px)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 12,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '100%',
+                        maxWidth: 880,
+                        maxHeight: '92dvh',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        borderRadius: 22,
+                        border: '1px solid var(--border-2)',
+                        background: 'var(--surface)',
+                        boxShadow: '0 24px 64px rgba(0,0,0,0.65)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
+                        <div>
+                          <strong style={{ fontSize: 15, color: 'var(--text)' }}>Escolha seu álbum</strong>
+                          <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
+                            {albumPickerTabId === 'all' ? 'Escolha um álbum para ver suas fotos' : `${sharedSelection.albumId === albumPickerTabId ? sharedSelection.selectedSceneIds.length : 0}/15 selecionadas · depois envie sua foto`}
+                          </div>
+                        </div>
+                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setAlbumPickerOpen(false)} aria-label="Fechar seletor">
+                          <X size={16} />
+                        </button>
+                      </div>
+                      <div className="ms-album-picker-tabs" style={{ display: 'flex', gap: 6, padding: '10px 18px', borderBottom: '1px solid var(--border)' }}>
+                        <button
+                          type="button"
+                          className={`ds-btn ds-btn-sm ${albumPickerTabId === 'all' ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
+                          onClick={() => setAlbumPickerTabId('all')}
+                        >
+                          Todos os álbuns
+                        </button>
+                        {publishedAlbums.map((alb) => (
+                          <button
+                            key={alb.id}
+                            type="button"
+                            className={`ds-btn ds-btn-sm ${albumPickerTabId === alb.id ? 'ds-btn-primary' : 'ds-btn-ghost'}`}
+                            onClick={() => setAlbumPickerTabId(alb.id)}
+                          >
+                            {alb.scenes.every(isChristmasScene) && !isChristmasText(alb.title) ? `${alb.title} · Natal` : alb.title} ({alb.scenes.length})
+                          </button>
+                        ))}
+                      </div>
+                      <div className="ms-album-picker-grid" style={{ overflowY: 'auto', minHeight: 0, flex: 1, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))', gap: 12 }}>
+                        {albumPickerTabId === 'all' && publishedAlbums.map(album => (
+                          <button key={album.id} type="button" className="ms-album-picker-cover" onClick={() => setAlbumPickerTabId(album.id)}>
+                            <img src={album.coverSrc || album.scenes[0]?.src} alt="" loading="lazy" />
+                            <strong>{album.title}</strong>
+                            <span>{album.scenes.length} cenários · Ver fotos</span>
+                          </button>
+                        ))}
+                        {albumPickerTabId === 'all' && publishedAlbums.length === 0 && <p>Nenhum álbum publicado disponível agora.</p>}
+                        {albumPickerTabId !== 'all' && (publishedAlbums.find((a) => a.id === albumPickerTabId)?.scenes ?? []).map((s) => ({ ...s, albumId: albumPickerTabId })).map((scene) => {
+                          const picked = sharedSelection.selectedSceneIds.includes(scene.id);
+                          return (
+                            <button
+                              key={`${scene.albumId}-${scene.id}`}
+                              type="button"
+                              aria-pressed={picked}
+                              onClick={() => {
+                                if (sharedSelection.selectedScenes.some(s => s.albumId !== scene.albumId || s.subjectType !== scene.subjectType)) clearSharedAlbumSelection();
+                                toggleSharedAlbumScene({
+                                  id: scene.id,
+                                  albumId: scene.albumId,
+                                  title: scene.title,
+                                  src: scene.src,
+                                  storagePath: scene.storagePath,
+                                  subjectType: scene.subjectType,
+                                });
+                              }}
+                              style={{
+                                position: 'relative',
+                                width: '100%',
+                                minWidth: 0,
+                                minHeight: 0,
+                                aspectRatio: '4/5',
+                                borderRadius: 14,
+                                overflow: 'hidden',
+                                border: picked ? '2px solid #E5484D' : '1px solid var(--border)',
+                                padding: 0,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                                background: '#111',
+                              }}
+                            >
+                              <img src={scene.src} alt={scene.title} loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
+                              {picked && (
+                                <span style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 999, background: '#E5484D', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                  <Check size={13} />
+                                </span>
+                              )}
+                              <div style={{ position: 'absolute', insetInline: 0, bottom: 0, padding: '18px 8px 6px', background: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)', color: '#fff', fontSize: 11, fontWeight: 600 }}>
+                                {scene.title}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderTop: '1px solid var(--border)', gap: 8, flexWrap: 'wrap' }}>
+                        <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => clearSharedAlbumSelection()} disabled={!sharedSelection.selectedSceneIds.length}>
+                          Limpar seleção
+                        </button>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-primary ds-btn-sm"
+                          disabled={!pickerTargetId}
+                          onClick={() => {
+                            const targetAlbumId = pickerTargetId;
+                            const targetAlbum = publishedAlbums.find((a) => a.id === targetAlbumId);
+                            if (!targetAlbumId || !targetAlbum) return;
+                            setAlbumPickerOpen(false);
+                            openStudioAlbumInChat(targetAlbumId, targetAlbum.title);
+                          }}
+                        >
+                          {sharedSelection.albumId === pickerTargetId && sharedSelection.selectedSceneIds.length ? `Continuar com ${sharedSelection.selectedSceneIds.length} ${sharedSelection.selectedSceneIds.length === 1 ? 'foto' : 'fotos'}` : 'Escolher e enviar foto'} <ArrowRight size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>, document.body
+                )}
+
+                {homeUploadError && <div className="ms-chat-error" style={{ marginTop: 8 }}><AlertCircle size={13} /> {homeUploadError}</div>}
+                {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
+              </div>
+
+
+
             </div>
             </AgentWorkspaceLayout>
+            </div>
           )}
 
           {/* ── Propostas & Contratos nativo dentro do painel /space ── */}
@@ -2782,96 +3135,43 @@ function SpaceContent() {
             />
           )}
 
-          {/* ── History + Unified Creatives Library & Global Brand Kit view ── */}
-          {view === 'history' && (
-            <div className="ms-history-view">
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-                <div style={{ display: 'inline-flex', padding: 4, borderRadius: 999, border: '1px solid var(--border)', background: 'var(--surface)' }} role="tablist" aria-label="Abas do histórico">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={historyTab === 'conversations'}
-                    onClick={() => setHistoryTab('conversations')}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      border: 0,
-                      cursor: 'pointer',
-                      background: historyTab === 'conversations' ? 'var(--text)' : 'transparent',
-                      color: historyTab === 'conversations' ? 'var(--bg)' : 'var(--text-2)',
-                    }}
-                  >
-                    Conversas ({runs.length})
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={historyTab === 'creatives'}
-                    onClick={() => setHistoryTab('creatives')}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      border: 0,
-                      cursor: 'pointer',
-                      background: historyTab === 'creatives' ? 'var(--text)' : 'transparent',
-                      color: historyTab === 'creatives' ? 'var(--bg)' : 'var(--text-2)',
-                    }}
-                  >
-                    Criativos salvos
-                  </button>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-secondary ds-btn-sm"
-                    onClick={() => router.push('/space?view=activity&tab=albums')}
-                    style={{ fontSize: 12 }}
-                  >
-                    <Images size={13} /> Meus Álbuns
-                  </button>
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-secondary ds-btn-sm"
-                    onClick={() => setView('activity')}
-                    style={{ fontSize: 12 }}
-                  >
-                    <BarChart3 size={13} /> Painel &amp; Créditos
-                  </button>
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-ghost ds-btn-sm"
-                    onClick={() => setView('account')}
-                    style={{ fontSize: 12 }}
-                  >
-                    Configurar Brand Kit em Minha Conta
-                  </button>
-                </div>
+          {/* Saved projects and conversations are separate from album history. */}
+          {view === 'projects' && auth.state === 'authenticated' && (
+            <div className="cl-saved-workspace">
+              <div className="cl-saved-card">
+                <div className="cl-saved-card-icon"><Images size={24} /></div>
+                <div className="cl-saved-card-copy"><h2>Meus álbuns</h2><p>Visualize, continue e baixe suas fotos salvas.</p></div>
+                <button type="button" className="ds-btn ds-btn-secondary" onClick={openMyAlbums}>Abrir álbuns <ArrowRight size={16} /></button>
               </div>
-
-              {historyTab === 'creatives' ? (
-                <CreativesLibraryPanel
-                  userId={auth.userId ?? undefined}
-                  section="creatives"
-                  onOpenStudio={() => setView('studio')}
-                  onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
-                  onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }}
-                />
+              {albumRestricted ? (
+                <div className="ds-empty cl-saved-empty"><FolderOpen size={28} /><h2>Outros projetos em breve</h2><p>Quando novas soluções forem disponibilizadas, seus projetos aparecerão aqui.</p><button type="button" className="ds-btn ds-btn-secondary" onClick={openSolutionsCatalog}>Explorar soluções</button></div>
               ) : (
-                <HistoryRunsView
-                  runs={runs}
-                  search={historySearch}
-                  onSearchChange={setHistorySearch}
-                  allTeams={allTeams}
-                  needs={needs}
-                  subscribedTeamIds={subscribedTeamIds}
-                  onOpenTeam={openTeam}
-                  onSelectNeed={selectNeed}
-                  onGoToChat={() => setView('home')}
-                />
+                <CreativesLibraryPanel userId={auth.userId ?? undefined} section="creatives"
+                  onOpenStudio={() => setView('creatives')}
+                  onOpenReels={() => { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); }}
+                  onOpenInfluencer={() => { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); }} />
+              )}
+            </div>
+          )}
+          {view === 'history' && auth.state === 'authenticated' && (
+            <div className="ms-history-view cl-saved-workspace">
+              {conversationMessages.length > 0 && <div className="cl-saved-card">
+                <div className="cl-saved-card-icon"><MessageSquare size={24} /></div>
+                <div className="cl-saved-card-copy"><h2>Conversa atual</h2><p>{lastUserMessage || 'Retome de onde parou.'}</p></div>
+                <button type="button" className="ds-btn ds-btn-secondary" onClick={() => { if (activeStudioAlbumId) { setStudioHistoryOpen(true); setView('studio'); } else setView('home'); }}>Continuar conversa <ArrowRight size={16} /></button>
+              </div>}
+              {albumRestricted ? (
+                <div className="cl-saved-run-list">
+                  <h2>Atividades anteriores</h2>
+                  {runs.length ? runs.map(run => <details key={run.source + '-' + run.id} className="cl-saved-run">
+                    <summary>{run.input_preview || 'Atividade anterior'} <span>{new Date(run.created_at).toLocaleDateString('pt-BR')}</span></summary>
+                    <p>{run.output_text || run.error_message || 'Nenhum resultado registrado.'}</p>
+                  </details>) : <div className="ds-empty"><MessageSquare size={24} /><p>Nenhuma atividade anterior registrada.</p><button type="button" className="ds-btn ds-btn-secondary" onClick={() => setView('home')}>Abrir chat</button></div>}
+                </div>
+              ) : (
+                <HistoryRunsView runs={runs} search={historySearch} onSearchChange={setHistorySearch}
+                  allTeams={allTeams} needs={needs} subscribedTeamIds={subscribedTeamIds}
+                  onOpenTeam={openTeam} onSelectNeed={selectNeed} onGoToChat={() => setView('home')} />
               )}
             </div>
           )}
@@ -3213,6 +3513,8 @@ function SpaceContent() {
               })()}
               <AccountCenter
                 initialTab={accountInitialTab}
+                albumOnly={albumRestricted}
+                onOpenAlbums={() => { setView('studio'); openStudioInChat(); }}
                 checkoutFeedback={checkoutFeedback}
                 buyingPackId={buyingPackId}
                 buyingCreditPackId={buyingCreditPackId}
@@ -3322,7 +3624,7 @@ function SpaceContent() {
           tokenPercent,
           credits: profile.credits,
         });
-        if (auth.state !== 'authenticated' || softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account') {
+        if (auth.state !== 'authenticated' || softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account' || view === 'studio' || albumRestricted) {
           return null;
         }
         return (
@@ -3365,7 +3667,7 @@ function SpaceContent() {
         hasNiche={Boolean(activeNiche)}
         hasSentMessage={conversationMessages.some((m) => m.role === 'user')}
         suppressAutoInvite={entrySource === 'album'}
-        autoStartTour={shouldAutoStartGuidedTour(entrySource)}
+        autoStartTour={false}
         onSelectView={(next) => setView(next)}
         onTrySamplePrompt={(prompt) => {
           setActiveChatTeamId(CHAT_TEAM_AD_ID);
@@ -3380,6 +3682,7 @@ function SpaceContent() {
         open={postAlbumOfferOpen && Boolean(albumCheckoutContext)}
         albumId={albumCheckoutContext?.albumId ?? ''}
         albumTitle={albumCheckoutContext?.title ?? 'o seu álbum'}
+        launchRestricted={albumRestricted}
         onClose={() => setPostAlbumOfferOpen(false)}
         onChoosePlan={() => {
           setPostAlbumOfferOpen(false);
@@ -3401,54 +3704,29 @@ function SpaceContent() {
       />
       <QuickBrandOnboarding
         userId={auth.userId ?? undefined}
-        externalOpen={segmentModalOpen}
+        externalOpen={!albumRestricted && segmentModalOpen}
         onExternalClose={() => setSegmentModalOpen(false)}
         onSaved={(savedNiche) => setActiveNiche(savedNiche)}
         onNavigateFeature={(target) => setView(target)}
       />
 
       {/* Native-feeling Mobile Bottom Navigation Dock (visible <= 768px) */}
-      <nav className="cl-mobile-app-dock" aria-label="Navegação rápida mobile">
-        <button
-          type="button"
-          className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`}
-          onClick={() => setView('home')}
-        >
-          <Home size={19} />
-          <span>Chat</span>
-        </button>
-        <button
-          type="button"
-          className={`cl-mobile-dock-item${view === 'library' ? ' is-active' : ''}`}
-          onClick={() => setView('library')}
-        >
-          <BookOpen size={19} />
-          <span>Biblioteca</span>
-        </button>
-        <button
-          type="button"
-          className={`cl-mobile-dock-item${view === 'agents' ? ' is-active' : ''}`}
-          onClick={() => setView('agents')}
-        >
-          <Compass size={19} />
-          <span>Times</span>
-        </button>
-        <button
-          type="button"
-          className={`cl-mobile-dock-item${view === 'account' ? ' is-active' : ''}`}
-          onClick={() => setView('account')}
-        >
-          <UserRound size={19} />
-          <span>Conta</span>
-        </button>
+      <nav className="cl-mobile-app-dock cl-workspace-dock" aria-label="Navegação rápida mobile">
+        <button type="button" className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`} onClick={() => setView('home')}><MessageSquare size={19} /><span>Chat</span></button>
+        <button type="button" className="cl-mobile-dock-item" onClick={openSolutionsCatalog}><Compass size={19} /><span>Explorar</span></button>
+        <button type="button" className="cl-mobile-dock-item cl-dock-create" onClick={openCreate}><span className="cl-dock-plus"><Plus size={20} /></span><span>Criar</span></button>
+        <button type="button" className={`cl-mobile-dock-item${view === 'studio' && albumsRequest > 0 ? ' is-active' : ''}`} onClick={openMyAlbums} aria-label="Meus álbuns"><Images size={19} /><span>Álbuns</span></button>
+        <button type="button" className={`cl-mobile-dock-item${view === 'projects' ? ' is-active' : ''}`} onClick={() => openSavedView('projects')} aria-label="Meus projetos"><FolderOpen size={19} /><span>Projetos</span></button>
       </nav>
 
       <QuickAccountModal
         open={quickAuthOpen}
+        initialMode="login"
         source="site"
-        onClose={() => setQuickAuthOpen(false)}
+        onClose={() => { const pending = pendingAuthAction.current; pendingAuthAction.current = null; setQuickAuthOpen(false); if (pending?.kind === 'album') { setAlbumPickerTabId(pending.id); setAlbumPickerOpen(true); } }}
         onSuccess={() => {
           setQuickAuthOpen(false);
+          setQuickAuthCompleted(true);
           void loadWorkspace();
         }}
       />
@@ -3468,4 +3746,3 @@ export default function SpacePage() {
     </AppShell>
   );
 }
-

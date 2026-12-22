@@ -1,3 +1,6 @@
+import { isStandardAlbumTestEmail } from '@/lib/billing/album-test-pricing';
+import { isAlbumLaunchRestricted, ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
+import { readAlbumOnlyAccess } from '@/lib/billing/album-only-access.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
 
 export type WorkspaceAccessRole = 'admin' | 'demo_tester' | 'member';
@@ -5,6 +8,7 @@ export type WorkspaceAccessRole = 'admin' | 'demo_tester' | 'member';
 export type WorkspaceCapabilities = {
   role: WorkspaceAccessRole;
   isAdmin: boolean;
+  albumOnly: boolean;
   isDemoTester: boolean;
   canAccessChat: boolean;
   canAccessAllTeams: boolean;
@@ -30,8 +34,22 @@ function getConfiguredDemoEmails(): Set<string> {
 
 /** Pure server check for whether an authenticated email holds demo tester privileges. */
 export function isDemoTesterEmail(email?: string | null): boolean {
-  if (!email) return false;
+  // These identities simulate ordinary public customers even if an operator
+  // also lists them in DEMO_TESTER_EMAILS: they get pricing only, not privileges.
+  if (!email || isStandardAlbumTestEmail(email)) return false;
   return getConfiguredDemoEmails().has(email.trim().toLowerCase());
+}
+
+/** Server-authoritative launch restriction. Never trust browser flags or profile roles. */
+export async function readAlbumLaunchRestricted(userId: string): Promise<boolean> {
+  if (!ALBUM_LAUNCH_ONLY) return false;
+  const db = createServiceClient();
+  const [roles, user] = await Promise.all([
+    db.from('user_roles').select('role').eq('user_id', userId).eq('role', 'admin').limit(1),
+    db.auth.admin.getUserById(userId),
+  ]);
+  if (roles.error || user.error || !user.data?.user) throw new Error('Não foi possível verificar seu acesso.');
+  return isAlbumLaunchRestricted(Boolean(roles.data?.length), isDemoTesterEmail(user.data.user.email));
 }
 
 /** Builds explicit capability flags while preserving strict per-user data isolation. */
@@ -49,6 +67,7 @@ export function buildWorkspaceCapabilities(params: {
   return {
     role,
     isAdmin: params.isAdmin,
+    albumOnly: false,
     isDemoTester,
     canAccessChat: true,
     canAccessAllTeams: params.isAdmin || isDemoTester,
@@ -88,6 +107,17 @@ export async function resolveServerWorkspaceAccess(
 
   const isAdmin = Array.isArray(roleRows) && roleRows.length > 0;
   const capabilities = buildWorkspaceCapabilities({ email, isAdmin });
+
+  if (!capabilities.isAdmin && !capabilities.isDemoTester) {
+    capabilities.albumOnly = isAlbumLaunchRestricted(capabilities.isAdmin, capabilities.isDemoTester) || await readAlbumOnlyAccess(userId);
+    if (capabilities.albumOnly) {
+      capabilities.canAccessChat = false;
+      capabilities.canSearchTeams = false;
+      capabilities.canUseAdTeam = false;
+      capabilities.canAccessLibrary = false;
+      capabilities.canManageLibrary = false;
+    }
+  }
 
   if (capabilities.isDemoTester) {
     // Auditable server-side record (throttled to avoid noisy duplicate logs within 12h)

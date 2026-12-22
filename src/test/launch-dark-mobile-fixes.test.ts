@@ -17,7 +17,8 @@ describe('Launch fixes: dark theme, direct chat root, chat buttons, and mobile l
 
     expect(landingCss).toContain('.public-site.is-clay');
     expect(landingCss).toContain('--bg: #07070a;');
-    expect(landingCss).not.toContain('#faf9f6');
+    expect(landingCss).toMatch(/\.public-site\.is-clay\.album-public-surface\s*\{[^}]*--bg: #faf9f6;/);
+    expect(landingCss.match(/\.public-site\.is-clay\s*\{[^}]*\}/)?.[0]).not.toContain('#faf9f6');
   });
 
   it('routes root (/) and /app straight into the user panel without login wall or forced admin redirect', () => {
@@ -59,10 +60,23 @@ describe('Launch fixes: dark theme, direct chat root, chat buttons, and mobile l
     expect(appCss).toMatch(/@media \(max-width:768px\)\s*\{[\s\S]*?\.aw-live-pillbar\s*\{[^}]*overflow:visible;/);
   });
 
-  it('allows sending chat messages with attachments only and enables all 4 home studio cards', () => {
+  it('allows sending chat messages with attachments only and only enables the album card in the launch showcase', () => {
     const spacePage = read('src/components/pages/space-page.tsx');
 
     expect(spacePage).toContain('disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}');
-    expect(spacePage).not.toContain('className="ms-visual-studio-card is-soon"');
+    const showcase = spacePage.split('aria-label="Soluções principais"')[1].split('{/* Subtle minimal toggle')[0];
+    expect(showcase.match(/<button\b/g)).toHaveLength(1);
+    const upcoming = showcase.match(/<article\b[\s\S]*?<\/article>/g) ?? [];
+    expect(upcoming).toHaveLength(4);
+    for (const card of upcoming) {
+      expect(card).toContain('ms-visual-studio-upcoming');
+      expect(card).toContain('>EM BREVE<');
+      expect(card).not.toMatch(/onClick=|<button\b|<Link\b|href=/);
+    }
+    expect(showcase).toContain('onClick={openStudioInChat}');
+    expect(showcase).toContain('Logo SVG e site com um clique');
+    expect(showcase).not.toContain('TESTE INTERNO');
+    expect(showcase).not.toContain('COMERCIAL');
+    expect(spacePage).toContain('!ALBUM_LAUNCH_ONLY && !albumRestricted && showMoreSuggestions');
   });
 });

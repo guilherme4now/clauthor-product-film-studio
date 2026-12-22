@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { requireFullWorkspaceAuth } from '@/lib/auth/full-workspace-middleware';
 import { clauthorKnowledgeService } from './knowledge-service.server';
 
 const permissionsSchema = z
@@ -13,13 +13,13 @@ const permissionsSchema = z
   .optional();
 
 export const getKnowledgeWorkspace = createServerFn({ method: 'GET' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .handler(async ({ context }) => {
     return clauthorKnowledgeService.getWorkspace(context.userId);
   });
 
 export const ingestKnowledgeDocument = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -43,7 +43,7 @@ export const ingestKnowledgeDocument = createServerFn({ method: 'POST' })
   });
 
 export const updateKnowledgeDocument = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -78,14 +78,14 @@ export const updateKnowledgeDocument = createServerFn({ method: 'POST' })
   });
 
 export const deleteKnowledgeDocument = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ documentId: z.string().min(1) }).parse(input))
   .handler(async ({ context, data }) => {
     return { ok: await clauthorKnowledgeService.deleteDocument(context.userId, data.documentId) };
   });
 
 export const saveKnowledgeProduct = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -123,14 +123,14 @@ export const saveKnowledgeProduct = createServerFn({ method: 'POST' })
   });
 
 export const deleteKnowledgeProduct = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ productId: z.string().min(1) }).parse(input))
   .handler(async ({ context, data }) => {
     return { ok: await clauthorKnowledgeService.deleteProduct(context.userId, data.productId) };
   });
 
 export const saveKnowledgeBrand = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -164,14 +164,14 @@ export const saveKnowledgeBrand = createServerFn({ method: 'POST' })
   });
 
 export const deleteKnowledgeBrand = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) => z.object({ brandId: z.string().min(1) }).parse(input))
   .handler(async ({ context, data }) => {
     return { ok: await clauthorKnowledgeService.deleteBrand(context.userId, data.brandId) };
   });
 
 export const addCustomKnowledgeCategory = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z.object({ label: z.string().min(2).max(60), description: z.string().max(180).default('') }).parse(input),
   )
@@ -180,7 +180,7 @@ export const addCustomKnowledgeCategory = createServerFn({ method: 'POST' })
   });
 
 export const queryKnowledgeBase = createServerFn({ method: 'POST' })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFullWorkspaceAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -197,3 +197,4 @@ export const queryKnowledgeBase = createServerFn({ method: 'POST' })
   .handler(async ({ context, data }) => {
     return clauthorKnowledgeService.queryKnowledge(context.userId, data);
   });
+

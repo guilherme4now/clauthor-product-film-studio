@@ -62,7 +62,7 @@ export function ProposalContractCrossSell({
             </div>
             <strong className="mt-2.5 block text-xs font-semibold text-white">Marca, Logo IA &amp; Site no Ar</strong>
             <p className="mt-1 text-[11px] leading-relaxed text-white/50">
-              Crie logotipo com Nano Banana, mockups editáveis e site com domínio próprio em minutos.
+              Crie logotipo com IA, mockups editáveis e site com domínio próprio em minutos.
             </p>
           </div>
           <span className="mt-3 inline-flex items-center gap-0.5 text-[11px] font-medium text-white/80 group-hover:text-white">

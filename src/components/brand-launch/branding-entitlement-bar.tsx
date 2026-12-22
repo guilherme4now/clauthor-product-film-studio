@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { Coins, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { Coins, Lock, ShieldCheck, BadgeCheck } from 'lucide-react';
 import {
   TRIAL_FREE_CREDITS,
   TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE,
@@ -139,7 +139,7 @@ export function BrandingEntitlementBar({
             href="/pricing"
             className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-semibold text-black hover:bg-amber-300"
           >
-            <Sparkles size={11} aria-hidden="true" />
+            <BadgeCheck size={11} aria-hidden="true" />
             {entitlement.availableCredits === 0
               ? 'Créditos esgotados — Assinar plano'
               : 'Assinar plano para baixar arquivos'}

@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Clauthor",
+    "slug": "clauthor-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "clauthor",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.clauthor.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.clauthor.mobile",
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+    },
+    "plugins": [
+      ["expo-image-picker", {
+        "photosPermission": "Permita escolher uma foto para seu álbum Clauthor.",
+        "cameraPermission": "Permita tirar uma foto para seu álbum Clauthor.",
+        "microphonePermission": false
+      }],
+      "expo-notifications"
+    ]
+  }
+}

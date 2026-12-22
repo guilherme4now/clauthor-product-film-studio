@@ -119,3 +119,14 @@ describe('Stress Test de Lançamento — /estudio → Pix → 15 Fotos → Baixa
     if (!res.ok) expect(res.unsupported).toBe(true);
   });
 });
+
+it('opens native share immediately on the final tap with prepared photos', async () => {
+  const { sharePreparedAlbumFiles } = await import('@/lib/studio/native-share');
+  const share = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+  Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+  const files = [new File(['photo'], 'pet.png', { type: 'image/png' })];
+  const pending = sharePreparedAlbumFiles({ files, title: 'Pets' });
+  expect(share).toHaveBeenCalledWith({ files, title: 'Pets', text: undefined });
+  expect((await pending).ok).toBe(true);
+});

@@ -1,3 +1,5 @@
+import { PixQrImage } from "@/components/billing/pix-qr-image";
+import { ALBUM_LAUNCH_ONLY } from "@/lib/billing/album-only-access";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
@@ -17,8 +19,8 @@ import {
   chargeSingleAlbumCardInPopup,
   checkSingleAlbumPixStatus,
   createSingleAlbumPixCheckout,
-  getMercadoPagoInstallments,
-  getMercadoPagoPublicConfig,
+  getAuthenticatedAlbumInstallments,
+  getAuthenticatedAlbumPaymentConfig,
   type MercadoPagoInstallmentOption,
 } from "@/lib/billing/pix-album.functions";
 import { patchOnboardingSession, setPostAlbumOfferState } from "@/lib/onboarding/unified-session";
@@ -78,6 +80,7 @@ export interface PostAlbumOfferModalProps {
   open: boolean;
   albumId: string;
   albumTitle?: string;
+  launchRestricted?: boolean;
   onClose: () => void;
   onChoosePlan: (planId: GlobalPlanId) => void;
   onPixApproved?: () => void;
@@ -104,23 +107,11 @@ function formatBrl(value: number): string {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-function resolveQrImageSrc(localQr: string | null, qrCodeBase64?: string, pixCode?: string, fallbackToUrl?: boolean): string | null {
-  if (localQr) return localQr;
-  if (!fallbackToUrl && qrCodeBase64 && qrCodeBase64.trim().length > 20) {
-    const clean = qrCodeBase64.trim();
-    if (clean.startsWith("data:image/")) return clean;
-    return `data:image/png;base64,${clean.replace(/\s+/g, "")}`;
-  }
-  if (pixCode && pixCode.trim().length > 10) {
-    return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&ecc=M&data=${encodeURIComponent(pixCode.trim())}`;
-  }
-  return null;
-}
-
 export function PostAlbumOfferModal({
   open,
   albumId,
   albumTitle = "seu álbum",
+  launchRestricted = ALBUM_LAUNCH_ONLY,
   onClose,
   onChoosePlan,
   onPixApproved,
@@ -128,13 +119,15 @@ export function PostAlbumOfferModal({
   const requestPixCheckout = useServerFn(createSingleAlbumPixCheckout);
   const chargeCardInPopup = useServerFn(chargeSingleAlbumCardInPopup);
   const pollPixStatus = useServerFn(checkSingleAlbumPixStatus);
-  const fetchInstallments = useServerFn(getMercadoPagoInstallments);
-  const fetchMpPublicConfig = useServerFn(getMercadoPagoPublicConfig);
+  const fetchInstallments = useServerFn(getAuthenticatedAlbumInstallments);
+  const fetchMpPublicConfig = useServerFn(getAuthenticatedAlbumPaymentConfig);
 
   const [mode, setMode] = useState<"pix" | "subscription">("pix");
   const [singlePayMethod, setSinglePayMethod] = useState<"pix" | "card">("pix");
   const [mpPublicKey, setMpPublicKey] = useState<string | null>(null);
   const [liveAmountBrl, setLiveAmountBrl] = useState<number>(SINGLE_ALBUM_OFFER.priceBrl);
+  const [quoteReady, setQuoteReady] = useState(false);
+  const [maxInstallments, setMaxInstallments] = useState(1);
   const [livePostsCount, setLivePostsCount] = useState<number>(SINGLE_ALBUM_OFFER.postsCount);
   const [installmentOptions, setInstallmentOptions] = useState<MercadoPagoInstallmentOption[]>([]);
   const [selectedInstallmentCount, setSelectedInstallmentCount] = useState<number>(5);
@@ -168,21 +161,7 @@ export function PostAlbumOfferModal({
     pixCode?: string;
     qrCodeBase64?: string;
   } | null>(null);
-  const [qrImgFallback, setQrImgFallback] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
-  const [localQr, setLocalQr] = useState<string | null>(null);
-  // Draw the QR locally from the Pix "copia e cola" code so it never depends on an external image service
-  useEffect(() => {
-    const code = pixFeedback?.pixCode?.trim();
-    setLocalQr(null);
-    if (!code) return;
-    let active = true;
-    void import('qrcode')
-      .then((m) => m.toDataURL(code, { width: 480, margin: 1, errorCorrectionLevel: 'M' }))
-      .then((url) => { if (active) setLocalQr(url); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [pixFeedback?.pixCode]);
 
   const isPixQrReady =
     pixFeedback?.type === "success" && Boolean(pixFeedback.pixCode || pixFeedback.qrCodeBase64);
@@ -195,21 +174,24 @@ export function PostAlbumOfferModal({
     if (!(pendingAlbumRef.current === albumId && isPaymentPending)) {
       setPixApproved(false);
       setPixFeedback(null);
-      setLocalQr(null);
     }
     setCopiedPix(false);
-    setQrImgFallback(false);
     setPixLoading(false);
 
     let active = true;
+    setQuoteReady(false);
+    setInstallmentOptions([]);
     void fetchMpPublicConfig()
       .then((cfg) => {
         if (!active || !cfg?.ok) return;
         setMpPublicKey(cfg.publicKey);
         setLiveAmountBrl(cfg.amountBrl);
         setLivePostsCount(cfg.postsCount);
+        setMaxInstallments(cfg.maxInstallments);
+        setSelectedInstallmentCount(1);
+        setQuoteReady(true);
       })
-      .catch(() => {});
+      .catch(() => { if (active) setPixFeedback({type:'error',text:'Não foi possível consultar o preço atualizado. Feche e abra novamente antes de pagar.'}); });
 
     void fetchInstallments()
       .then((res) => {
@@ -316,10 +298,6 @@ export function PostAlbumOfferModal({
 
   if (!open) return null;
 
-  const qrSrc = isPixQrReady
-    ? resolveQrImageSrc(localQr, pixFeedback?.qrCodeBase64, pixFeedback?.pixCode, qrImgFallback)
-    : null;
-
   const selectedPlan = GLOBAL_PLANS.find((p) => p.id === selectedPlanId) ?? GLOBAL_PLANS[1];
   const activeInstallment =
     installmentOptions.find((o) => o.installments === selectedInstallmentCount) ??
@@ -332,6 +310,7 @@ export function PostAlbumOfferModal({
   };
 
   const handleChooseSubscription = () => {
+    if (launchRestricted) return;
     setPostAlbumOfferState("chose_plan");
     patchOnboardingSession(() => ({
       selectedPlan: {
@@ -344,7 +323,7 @@ export function PostAlbumOfferModal({
   };
 
   const handleBuySingleAlbum = async () => {
-    if (paymentInFlightRef.current || isPaymentPending || pixApproved) return;
+    if (!quoteReady || paymentInFlightRef.current || isPaymentPending || pixApproved) return;
     paymentInFlightRef.current = true;
     const requestKey = albumId+':'+singlePayMethod;
     const requestId = requestIdsRef.current.get(requestKey) ?? crypto.randomUUID();
@@ -352,7 +331,6 @@ export function PostAlbumOfferModal({
     setPixLoading(true);
     setPixFeedback(null);
     setPixApproved(false);
-    setQrImgFallback(false);
     try {
       const fiscalPayload = wantsInvoice
         ? fiscalType === "pf"
@@ -439,10 +417,12 @@ export function PostAlbumOfferModal({
           data: {
             albumId,
             requestId,
+            expectedPriceCents: Math.round(liveAmountBrl * 100),
+            expectedPosts: livePostsCount,
             token: tokenRes.id,
             paymentMethodId,
             issuerId,
-            installments: selectedInstallmentCount,
+            installments: Math.min(selectedInstallmentCount, maxInstallments),
             payerCpf: rawCpf,
             payerEmail: fiscalEmail.trim() || undefined,
             fiscal: fiscalPayload,
@@ -486,6 +466,8 @@ export function PostAlbumOfferModal({
         data: {
           albumId,
           requestId,
+          expectedPriceCents: Math.round(liveAmountBrl * 100),
+          expectedPosts: livePostsCount,
           returnOrigin: typeof window !== "undefined" ? window.location.origin : "",
           payerCpf: payerCpf.replace(/\D/g, ""),
           paymentMethod: "pix",
@@ -545,11 +527,11 @@ export function PostAlbumOfferModal({
   };
 
   const livePriceLabel = formatBrl(liveAmountBrl);
-  const isPixMode = mode === "pix";
+  const isPixMode = launchRestricted || mode === "pix";
   const isCardSelected = isPixMode && singlePayMethod === "card";
   const cardInstallmentSummary = activeInstallment
     ? `${activeInstallment.installments}x de ${formatBrl(activeInstallment.installmentAmount)}${activeInstallment.installmentRate > 0 ? " (com juros)" : ""}`
-    : `Até 5x no cartão`;
+    : maxInstallments === 1 ? 'Cartão à vista' : `Até ${maxInstallments}x no cartão`;
   const summaryPrice = isPixMode
     ? livePriceLabel
     : `R$ ${selectedPlan.monthlyPriceBrl},00`;
@@ -596,7 +578,7 @@ export function PostAlbumOfferModal({
 
         <div className="space-y-4 p-5">
           {/* Clear 2-option switcher: Single Album Avulso vs Subscription Plan (Better Value) */}
-          {!isPixQrReady && !pixApproved && (
+          {!launchRestricted && !isPixQrReady && !pixApproved && (
             <div
               role="tablist"
               aria-label="Tipo de liberação"
@@ -696,23 +678,12 @@ export function PostAlbumOfferModal({
 
                 {!pixIsExpiredOrCancelled && (
                   <div className="mx-auto flex w-fit flex-col items-center rounded-2xl border border-[#EAEAEF] bg-[#FAFAFC] p-4">
-                    {qrSrc ? (
-                      <img
-                        src={qrSrc}
-                        alt="QR Code Pix"
-                        className="h-48 w-48 rounded-lg bg-white p-1.5"
-                        onError={() => {
-                          if (!qrImgFallback && pixFeedback?.pixCode) {
-                            setQrImgFallback(true);
-                          }
-                        }}
-                      />
-                    ) : (
-                      <div className="flex h-48 w-48 flex-col items-center justify-center gap-2 text-xs text-[#71717A]">
-                        <QrCode className="h-10 w-10" />
-                        <span>Use o botão copiar abaixo</span>
-                      </div>
-                    )}
+                    <PixQrImage
+                      paymentId={pixFeedback?.paymentId}
+                      code={pixFeedback?.pixCode}
+                      base64={pixFeedback?.qrCodeBase64}
+                      className="h-48 w-48 rounded-lg bg-white p-1.5"
+                    />
                     <div className="mt-2.5 flex items-center gap-3 text-[11px] text-[#71717A]">
                       <span>
                         Pedido{" "}
@@ -825,7 +796,7 @@ export function PostAlbumOfferModal({
                     }`}
                   >
                     <CreditCard className="h-3.5 w-3.5" />
-                    Cartão · até 5x
+                    Cartão · {maxInstallments === 1 ? 'à vista' : `até ${maxInstallments}x`}
                   </button>
                 </div>
 
@@ -960,11 +931,11 @@ export function PostAlbumOfferModal({
                 {/* Primary Action Button */}
                 <button
                   type="button"
-                  disabled={pixLoading || pixApproved || isPaymentPending}
+                  disabled={!quoteReady || pixLoading || pixApproved || isPaymentPending}
                   onClick={handleBuySingleAlbum}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-4 text-sm font-bold text-white shadow-sm transition-all hover:bg-black disabled:opacity-60"
                 >
-                  {isPaymentPending ? "Aguardando confirmação do pagamento…" : pixLoading ? (
+                  {isPaymentPending ? "Aguardando confirmação do pagamento…" : !quoteReady ? "Consultando valor do álbum…" : pixLoading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
                       {isCardSelected ? "Processando cartão…" : "Gerando QR Code Pix…"}
@@ -1067,7 +1038,7 @@ export function PostAlbumOfferModal({
                 </div>
 
                 {/* Compact Subscription vs Avulso Value Callout */}
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-left">
+                {!launchRestricted && <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-left">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1">
                       <p className="text-[11px] font-bold text-emerald-950">
@@ -1088,7 +1059,7 @@ export function PostAlbumOfferModal({
                   >
                     Comparar planos e benefícios →
                   </button>
-                </div>
+                </div>}
               </div>
             )
           ) : (
@@ -1185,7 +1156,7 @@ export function PostAlbumOfferModal({
             <span className="inline-flex items-center gap-1">
               <Lock className="h-3 w-3" /> Pagamento seguro
             </span>
-            <button
+            {!launchRestricted && <button
               type="button"
               onClick={() => {
                 setPixFeedback(null);
@@ -1194,7 +1165,7 @@ export function PostAlbumOfferModal({
               className="font-medium text-[#52525B] underline underline-offset-2 hover:text-[#111111]"
             >
               {isPixMode ? "Assinatura mensal" : "Pagar só 1 álbum"}
-            </button>
+            </button>}
           </div>
         </div>
       </div>

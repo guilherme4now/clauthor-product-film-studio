@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { getStudioFormatSpec } from '@/lib/studio/format-export';
+import { canExportCleanAlbumImage } from '@/lib/studio/album-primary-action';
 import { storageProvider } from '@/lib/ai/providers.server';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
@@ -9,6 +10,7 @@ import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-
 import { resolveServerWorkspaceAccess } from '@/lib/auth/tester-access.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { BUILTIN_STUDIO_ALBUMS } from '@/lib/studio/albums-catalog';
+import { verifyAlbumImage } from '@/lib/studio/album-image-quality.server';
 import { adaptScenePromptForSubjectFirst } from '@/lib/studio/scene-direction';
 import {
   MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
@@ -195,7 +197,10 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       let persistedOriginalPrompt: string | undefined;
       let nextVariationNumber: number | undefined;
 
-      if (data.isRegeneration && data.albumId && (data.imageId || data.sceneId)) {
+      if (data.isRegeneration && (!data.albumId || !data.imageId)) {
+        return { ok: false as const, code: 'album_not_saved' as const, notConfigured: false, message: 'Salve o álbum antes de editar uma foto.' };
+      }
+      if (data.isRegeneration && data.albumId && data.imageId) {
         const allowance = await checkImageVariationAllowanceServer(
           context.userId,
           data.albumId,
@@ -210,13 +215,13 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
             message: allowance.message,
           };
         }
+        if (!allowance.album || !allowance.image || allowance.image.id !== data.imageId || allowance.image.watermarked) {
+          return { ok: false as const, code: 'album_not_saved' as const, notConfigured: false, message: 'Abra uma foto paga do álbum salvo para editar.' };
+        }
         nextVariationNumber = allowance.nextVariationNumber;
-        if (!persistedAlbumReferencePath && allowance.album?.referencePath) {
-          persistedAlbumReferencePath = allowance.album.referencePath;
-        }
-        if (!persistedVisualContext && allowance.album?.visualContext) {
-          persistedVisualContext = allowance.album.visualContext;
-        }
+        // The saved album is authoritative, not a reference from a different album in the browser.
+        persistedAlbumReferencePath = allowance.album.referencePath;
+        persistedVisualContext = allowance.album.visualContext ?? data.visualContext;
         if (allowance.image?.originalPrompt) {
           persistedOriginalPrompt = allowance.image.originalPrompt;
         }
@@ -224,7 +229,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
       // 2. Resolve customer product/subject photo (either sent directly or loaded from owner-scoped saved album storage)
       let subjectDataUrl = '';
-      if (data.subjectImageBase64 && data.subjectImageBase64.trim().length >= 20) {
+      if (!data.isRegeneration && data.subjectImageBase64 && data.subjectImageBase64.trim().length >= 20) {
         const subjectMime = normalizeImageMime(data.subjectMimeType, 'subject');
         subjectDataUrl = data.subjectImageBase64.startsWith('data:image/')
           ? data.subjectImageBase64
@@ -296,11 +301,36 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           ok: false as const,
           code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : quota.code === 'rate_limited' ? ('rate_limited' as const) : ('quota_unavailable' as const),
           notConfigured: false,
+          retrySafe: quota.code === 'rate_limited' || quota.retrySafe === true,
           message: quota.message,
         };
       }
 
       let settled = false;
+      let releaseAttempted = false;
+      const releaseSceneReservation = async (): Promise<boolean> => {
+        releaseAttempted = true;
+        const released = await releaseAiQuota(quota.reservation);
+        if (released) {
+          try {
+            await createServiceClient().from('audit_logs').insert({
+              user_id: context.userId,
+              event_type: 'studio_photo_refunded',
+              metadata: {
+                detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
+                sceneTitle: data.sceneTitle,
+                category: data.subjectCategory,
+                albumId: data.albumId,
+                imageId: data.imageId,
+                isRegeneration: Boolean(data.isRegeneration),
+              },
+            });
+          } catch {
+            // non-blocking refund audit log
+          }
+        }
+        return released;
+      };
       try {
         let sceneDataUrl = '';
 
@@ -325,11 +355,12 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
               ) as ArrayBuffer;
               sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
               rememberSceneDataUrl(cacheKey, sceneDataUrl);
-            } catch (err) {
+            } catch {
               return {
                 ok: false as const,
                 notConfigured: false,
-                message: `Não foi possível carregar o cenário salvo (${err instanceof Error ? err.message : 'erro'}).`,
+                refundConfirmed: await releaseSceneReservation(),
+                message: 'Não foi possível carregar o cenário salvo.',
               };
             }
           }
@@ -342,6 +373,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
             return {
               ok: false as const,
               notConfigured: false,
+              refundConfirmed: await releaseSceneReservation(),
               message: 'URL de cenário não autorizada.',
             };
           }
@@ -363,11 +395,12 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
               }
               sceneDataUrl = `data:${sceneMime};base64,${arrayBufferToBase64(ab)}`;
               rememberSceneDataUrl(resolvedSceneUrl, sceneDataUrl);
-            } catch (err) {
+            } catch {
               return {
                 ok: false as const,
                 notConfigured: false,
-                message: `Não foi possível carregar a imagem base do cenário (${err instanceof Error ? err.message : 'erro'}).`,
+                refundConfirmed: await releaseSceneReservation(),
+                message: 'Não foi possível carregar a imagem base do cenário.',
               };
             }
           }
@@ -379,42 +412,33 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
         const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
         const workspaceAccess = await resolveServerWorkspaceAccess(context.userId, claimsEmail).catch(() => null);
-        let hasCleanImageAccess = Boolean(workspaceAccess?.isAdmin || workspaceAccess?.isDemoTester);
-
-        if (!hasCleanImageAccess) {
-          try {
-            const admin = createServiceClient();
-            const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
-              admin
-                .from('company_profiles')
-                .select('plan, subscription_status, credits, tokens_limit')
-                .eq('id', context.userId)
-                .maybeSingle(),
-              admin
-                .from('user_squad_subscriptions')
-                .select('id')
-                .eq('user_id', context.userId)
-                .eq('status', 'active')
-                .limit(1)
-                .maybeSingle(),
-            ]);
-            const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
-            const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
-            const tokensLimit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
-            const hasPaidPlan =
-              plan === 'essential' ||
-              plan === 'scale' ||
-              plan === 'enterprise' ||
-              plan === 'pro' ||
-              plan === 'starter';
-            const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
-            const hasPaidTokenBalance = tokensLimit >= 100_000;
-            hasCleanImageAccess = hasPaidPlan || hasActiveBilling || hasPaidTokenBalance;
-          } catch {
-            hasCleanImageAccess = false;
+        const privileged = Boolean(quota.reservation.bypassed || workspaceAccess?.isAdmin || workspaceAccess?.isDemoTester);
+        let hasCleanImageAccess = privileged;
+        if (!privileged) {
+          const admin = createServiceClient();
+          const [profile, activeSub, reservation] = await Promise.all([
+            admin.from('company_profiles').select('subscription_status, tokens_limit').eq('id', context.userId).maybeSingle(),
+            admin.from('user_squad_subscriptions').select('id').eq('user_id', context.userId).eq('status', 'active').limit(1).maybeSingle(),
+            admin.from('billing_ai_reservations').select('preview_allowance').eq('id', quota.reservation.reservationId!).eq('profile_id', context.userId).maybeSingle(),
+          ]);
+          // Never mark a free image as paid if the reservation or entitlement cannot be read.
+          // The enclosing finally releases the reservation on failure.
+          if (profile.error || activeSub.error || reservation.error || !profile.data || !reservation.data) {
+            return { ok: false as const, code: 'quota_unavailable' as const, notConfigured: false, refundConfirmed: await releaseSceneReservation(), message: 'Não foi possível validar o acesso à imagem. Atualize o saldo e tente novamente.' };
           }
+          hasCleanImageAccess = canExportCleanAlbumImage({
+            privileged,
+            temporaryPreviewAllowance: Number(reservation.data.preview_allowance ?? 0),
+            subscriptionStatus: profile.data.subscription_status,
+            activeSubscription: Boolean(activeSub.data),
+            tokensLimit: Number(profile.data.tokens_limit ?? 0),
+          });
         }
 
+        if (data.isRegeneration && !hasCleanImageAccess) {
+          const refundConfirmed = await releaseSceneReservation();
+          return {ok:false as const,code:'variation_requires_credit' as const,notConfigured:false,refundConfirmed,retrySafe:refundConfirmed || quota.reservation.bypassed,message:'Você precisa de um crédito pago para editar esta foto.'};
+        }
         const watermarkDirective = hasCleanImageAccess
           ? 'Do NOT add any watermarks, text overlays, or logos. Deliver a clean, museum-grade studio photograph.'
           : 'PREVIEW WATERMARK (UNPAID ACCOUNT): Place ONE small, clean, semi-transparent white label reading "CLAUTHOR PRÉVIA" ONLY in the bottom-right margin (at ~35% opacity). CRITICAL: NEVER place watermark text over the subject’s face, eyes, hair, or main lighting area.';
@@ -429,6 +453,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
         const baseScenePrompt =
           serverSceneMeta?.swapPrompt ||
+          persistedOriginalPrompt ||
           data.scenePrompt?.trim() ||
           `Place the exact subject from Image 2 into the studio scene and lighting of "${data.sceneTitle}" from Image 1.`;
 
@@ -439,7 +464,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const isSubjectFirst = effectiveCategory !== 'produto';
 
         const resolvedScenePrompt = isSubjectFirst
-          ? adaptScenePromptForSubjectFirst(rawScenePrompt)
+          ? adaptScenePromptForSubjectFirst(rawScenePrompt, effectiveCategory)
           : rawScenePrompt;
 
         const resolvedVisualContext: AlbumVisualContext =
@@ -464,17 +489,23 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const photorealismBlock =
           effectiveCategory === 'produto'
             ? PRODUCT_COMMERCIAL_PHOTOREALISM_RULE
-            : UNIVERSAL_PHOTOREALISM_DIRECTIVE;
+            : effectiveCategory === 'pet'
+              ? 'Photorealistic animal photography, natural coat or bare skin texture, accurate animal anatomy, real contact shadows and natural lighting.'
+              : UNIVERSAL_PHOTOREALISM_DIRECTIVE;
 
         const prompt = [
           effectiveCategory === 'produto'
             ? 'You are a world-class commercial product photographer and studio lighting director.'
             : 'You are a world-class editorial portrait photographer, studio lighting director, and forensic biometric identity specialist.',
           formatAlbumVisualContextForPrompt(resolvedVisualContext),
-          isSubjectFirst
+          effectiveCategory === 'pet'
+            ? 'PRIMARY SUBJECT (IMAGE 1): Reproduce the actual customer animal, including hairlessness if present. Never invent fur, replace the breed, or copy the animal from the template.'
+            : isSubjectFirst
             ? `PRIMARY SUBJECT (IMAGE 1 — ABSOLUTE SOURCE OF TRUTH): The REAL customer shown in Image 1. Reproduce 100% of their exact face, facial traits, nose, mouth, lips, natural smile/teeth, eyes & iris color, eyebrows, eyelashes, hair/beard, hands & fingers, real body WEIGHT (peso), real HEIGHT (altura), and full BODY silhouette from Image 1 with ZERO beautification and ZERO slimming.`
             : `SCENE TEMPLATE (IMAGE 1): "${data.sceneTitle}". Keep its studio set, lighting, and camera angle, removing the old placeholder product.`,
-          isSubjectFirst
+          effectiveCategory === 'pet'
+            ? 'IMAGE 2: set, lighting and accessories only. Remove the entire template animal, even if it looks similar to the reference.'
+            : isSubjectFirst
             ? `TARGET STUDIO SET & LIGHTING (IMAGE 2 — SET & OUTFIT REFERENCE ONLY): "${data.sceneTitle}". Completely ERASE the template person/pet (their face, hair, hands, skinny body, weight, height, and pose silhouette) from Image 2. Borrow ONLY the studio set, props, lighting direction, color grading, and outfit design, tailored naturally onto Image 1’s real body.`
             : `REAL CUSTOMER PRODUCT (IMAGE 2): Copy this exact product 1:1 into Image 1 preserving shape, proportions, label, typography, logo, and colors.`,
           CATEGORY_DIRECTIVE[effectiveCategory],
@@ -483,7 +514,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
             ? `TARGETED SINGLE-IMAGE CORRECTION (apply ONLY the requested adjustment while preserving 100% product/subject identity and the exact album global visual context): ${data.regenerationFeedback.trim()}`
             : '',
           babyGenderDirective,
-          MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
+          effectiveCategory === 'pet' ? 'Match the animal’s coat or skin, eyes, and shadows to the actual scene lighting without altering its anatomy.' : MASTER_8K_SCENE_LIGHT_HARMONIZATION_RULE,
           photorealismBlock,
           `ASPECT RATIO: Output MUST natively fill ${aspectRatio} (${formatSpec.label}, ${formatSpec.width}x${formatSpec.height}) edge-to-edge without black bars or borders. ${formatSpec.promptDirective}`,
           data.customNote?.trim() ? `Extra client instruction: ${data.customNote.trim()}` : '',
@@ -522,13 +553,32 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           referenceImageDataUrls,
           referenceImageLabels,
           aspectRatio,
+          strictGoogleNanoBanana: true,
           previewFastMode: !hasCleanImageAccess,
         });
 
         if (result.ok) {
-          settled = true;
-          await settleAiQuota(quota.reservation);
-
+          const quality = verifyAlbumImage({
+            customer: subjectDataUrl,
+            template: sceneDataUrl,
+            output: result.imageDataUrl,
+            category: effectiveCategory,
+          });
+          if (quality !== 'pass') {
+            const refundConfirmed = await releaseSceneReservation();
+            const retrySafe = refundConfirmed || quota.reservation.bypassed;
+            return {
+              ok: false as const,
+              code: 'image_quality_failed' as const,
+              notConfigured: false,
+              refundConfirmed,
+              retrySafe,
+              message: retrySafe
+                ? 'A imagem retornada não foi transformada corretamente. Nenhum crédito foi consumido. Tente novamente.'
+                : 'Não foi possível confirmar a devolução do crédito. Atualize o saldo antes de tentar novamente.',
+            };
+          }
+          // Persist the result before finalizing its credit. Failed storage must never be reported as success.
           // Persist single-image variation atomically on the server so variationCount & history survive reload
           let recordedVariation:
             | {
@@ -536,6 +586,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
                 newVersionId?: string;
                 newVersionImageUrl?: string;
                 newVersionStoragePath?: string;
+                updatedAlbum: import('@/lib/studio/user-albums').UserAlbumRecord;
               }
             | undefined;
 
@@ -552,15 +603,25 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
               activateImmediately: false,
               creditsCharged: 1,
             });
+            if (!recorded.ok) {
+              const refundConfirmed = await releaseSceneReservation();
+              return { ok: false as const, code: 'variation_save_failed' as const, notConfigured: false, refundConfirmed,
+                retrySafe: refundConfirmed || quota.reservation.bypassed,
+                message: refundConfirmed || quota.reservation.bypassed ? 'Não foi possível salvar a nova versão. A foto anterior foi preservada.' : 'Não foi possível confirmar a devolução do crédito. Confira o saldo antes de repetir.' };
+            }
             if (recorded.ok) {
               recordedVariation = {
                 variationCount: recorded.variationCount,
                 newVersionId: recorded.newVersion.id,
                 newVersionImageUrl: recorded.newVersion.imageUrl ?? result.imageDataUrl,
                 newVersionStoragePath: recorded.newVersion.storagePath,
+                updatedAlbum: recorded.album,
               };
             }
           }
+
+          settled = true;
+          await settleAiQuota(quota.reservation);
 
           try {
             const adminLog = createServiceClient();
@@ -596,6 +657,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
             variationCount: recordedVariation?.variationCount,
             newVersionId: recordedVariation?.newVersionId,
             newVersionStoragePath: recordedVariation?.newVersionStoragePath,
+            updatedAlbum: recordedVariation?.updatedAlbum,
           };
         }
 
@@ -610,35 +672,20 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           errorCode: result.code,
         });
 
+        const refundConfirmed = await releaseSceneReservation();
+        const retrySafe = refundConfirmed || quota.reservation.bypassed;
         return {
           ok: false as const,
-          code: result.code,
+          code: result.code === 'payment_required' ? ('provider_unavailable' as const) : result.code,
           notConfigured: false,
-          message: result.error,
+          refundConfirmed,
+          retrySafe,
+          message: retrySafe
+            ? result.error
+            : 'Não foi possível confirmar a devolução do crédito. Atualize o saldo antes de tentar novamente.',
         };
       } finally {
-        if (!settled) {
-          const released = await releaseAiQuota(quota.reservation);
-          if (released) {
-            try {
-              const adminLog = createServiceClient();
-              await adminLog.from('audit_logs').insert({
-                user_id: context.userId,
-                event_type: 'studio_photo_refunded',
-                metadata: {
-                  detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
-                  sceneTitle: data.sceneTitle,
-                  category: data.subjectCategory,
-                  albumId: data.albumId,
-                  imageId: data.imageId,
-                  isRegeneration: Boolean(data.isRegeneration),
-                },
-              });
-            } catch {
-              // non-blocking refund audit log
-            }
-          }
-        }
+        if (!settled && !releaseAttempted) await releaseSceneReservation();
       }
     } finally {
       for (const key of lockKeys) inFlightSwapLocks.delete(key);

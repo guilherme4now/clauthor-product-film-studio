@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
+import { isConfirmedPayment, isStripeCustomer } from '@/lib/billing/mercadopago-finance';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
@@ -53,7 +54,7 @@ export type StripePaymentItem = {
   amountCents: number;
   currency: string;
   method: string;
-  status: 'paid' | 'pending' | 'failed' | 'refunded' | 'canceled';
+  status: 'paid' | 'pending' | 'failed' | 'refunded' | 'canceled' | 'review';
   receiptUrl: string | null;
 };
 
@@ -237,7 +238,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         .maybeSingle()
         .then((r) => r, () => ({ data: null, error: null })),
       loadStripeSecretKey(),
-      listPaymentLedgerRecords().catch(() => []),
+      listPaymentLedgerRecords().catch(() => null),
     ]);
 
     const authUser = authUserRes.data?.user;
@@ -273,25 +274,21 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
     };
 
     // Real Stripe Financial Sync (if Stripe is configured)
-    let stripeConfigured = Boolean(stripeKey);
-    let stripeCustomerId: string | null = profile?.payment_customer_id ?? null;
+    const stripeCustomerId = isStripeCustomer(profile?.payment_provider, profile?.payment_customer_id) ? profile!.payment_customer_id! : null;
+    const stripeConfigured = Boolean(stripeKey && stripeCustomerId);
+    const isMpSubscription = profile?.payment_provider === 'mercadopago_subscription';
+    const mpSubscription = isMpSubscription
+      ? await import('@/lib/billing/mercadopago-finance.server').then(m => m.readMpSubscription(userId, profile?.payment_provider, profile?.payment_customer_id)).catch(() => null)
+      : null;
     let payments: StripePaymentItem[] = [];
     let invoices: StripeInvoiceItem[] = [];
     let paymentMethods: StripePaymentMethodItem[] = [];
     let nextBillingDate: string | null = null;
     let nextBillingAmountCents: number | null = null;
-    let billingInterval: 'month' | 'year' = 'month';
+    let billingInterval: 'month' | 'year' | null = null;
     let cancelAtPeriodEnd = false;
 
-    if (stripeKey) {
-      if (!stripeCustomerId && authUser?.email) {
-        const customers = await stripeGet<{ data?: Array<{ id: string }> }>(
-          stripeKey,
-          `/customers?email=${encodeURIComponent(authUser.email)}&limit=1`,
-        );
-        stripeCustomerId = customers?.data?.[0]?.id ?? null;
-      }
-
+    if (stripeKey && stripeCustomerId) {
       if (stripeCustomerId) {
         const [chargesRes, invoicesRes, pmRes, subsRes, customerRes] = await Promise.all([
           stripeGet<{
@@ -411,14 +408,20 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
       }
     }
 
+    if (mpSubscription) {
+      nextBillingDate = mpSubscription.date;
+      nextBillingAmountCents = mpSubscription.amountCents;
+      billingInterval = mpSubscription.interval;
+    }
+
     // Merge Mercado Pago (and persisted ledger) payments so Financeiro reflects ALL real purchases, not just Stripe
     const stripePaymentIds = new Set(payments.map((p) => p.id));
-    for (const rec of ledgerRecords) {
+    for (const rec of ledgerRecords ?? []) {
       if (rec.userId !== userId) continue;
-      if (stripePaymentIds.has(rec.externalId)) continue;
+      if (rec.provider === 'stripe' && stripePaymentIds.has(rec.externalId)) continue;
       const mappedStatus: StripePaymentItem['status'] =
         rec.status === 'approved'
-          ? 'paid'
+          ? (isConfirmedPayment(rec) ? 'paid' : 'review')
           : rec.status === 'refunded'
             ? 'refunded'
             : rec.status === 'pending' || rec.status === 'in_process'
@@ -587,11 +590,15 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         tokens_reserved: profile?.tokens_reserved ?? 0,
         credits: profile?.credits ?? 0,
         cycle_started_at: profile?.cycle_started_at ?? profile?.created_at ?? null,
-        payment_provider: profile?.payment_provider ?? (stripeConfigured ? 'stripe' : null),
+        payment_provider: profile?.payment_provider ?? null,
       },
       details,
       financial: {
         stripeConfigured,
+        isMpSubscription,
+        mpSubscription,
+        paymentHistoryAvailable: ledgerRecords !== null,
+        reviewCount: payments.filter(p => p.status === 'review').length,
         hasStripeCustomer: Boolean(stripeCustomerId),
         totalInvestedCents,
         approvedCount: paidPayments.length,
@@ -740,51 +747,10 @@ export const createStripeBillingPortalSession = createServerFn({ method: 'POST' 
     }
 
     const admin = createServiceClient();
-    const [{ data: profile }, { data: authData }] = await Promise.all([
-      admin.from('company_profiles').select('payment_customer_id, full_name').eq('id', userId).maybeSingle(),
-      admin.auth.admin.getUserById(userId),
-    ]);
-
-    let customerId = profile?.payment_customer_id ?? null;
-    const email = authData?.user?.email;
-
-    if (!customerId && email) {
-      const existing = await stripeGet<{ data?: Array<{ id: string }> }>(
-        secretKey,
-        `/customers?email=${encodeURIComponent(email)}&limit=1`,
-      );
-      customerId = existing?.data?.[0]?.id ?? null;
-
-      if (!customerId) {
-        const createResp = await fetch('https://api.stripe.com/v1/customers', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${secretKey}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            email,
-            name: profile?.full_name ?? email,
-            'metadata[user_id]': userId,
-          }).toString(),
-          signal: AbortSignal.timeout(10000),
-        });
-        if (createResp.ok) {
-          const created = (await createResp.json()) as { id?: string };
-          customerId = created.id ?? null;
-        }
-      }
-
-      if (customerId) {
-        await admin
-          .from('company_profiles')
-          .update({ payment_customer_id: customerId, payment_provider: 'stripe' })
-          .eq('id', userId);
-      }
-    }
-
-    if (!customerId) {
-      return { ok: false as const, message: 'Não foi possível localizar ou criar seu cadastro financeiro no Stripe.' };
+    const { data: profile } = await admin.from('company_profiles').select('payment_customer_id, payment_provider').eq('id', userId).maybeSingle();
+    const customerId = profile?.payment_customer_id;
+    if (!isStripeCustomer(profile?.payment_provider, customerId)) {
+      return { ok: false as const, message: 'O portal Stripe está disponível somente para assinaturas antigas do Stripe.' };
     }
 
     const origin = sanitizeReturnOrigin(data.returnOrigin);
@@ -825,6 +791,10 @@ export const createPlanUpgradeCheckoutSession = createServerFn({ method: 'POST' 
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => planCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { readAlbumLaunchRestricted } = await import('@/lib/auth/tester-access.server');
+    if (await readAlbumLaunchRestricted(context.userId)) return {ok:false as const,message:'Novas assinaturas em breve.'};
+    const { readAlbumOnlyAccess } = await import('@/lib/billing/album-only-access.server');
+    if (await readAlbumOnlyAccess(context.userId)) return {ok:false as const,message:'Use Mercado Pago para contratar seu plano.'};
     const {readDynamicPricingCatalog}=await import('@/lib/billing/plans-store.server');
     const catalog=await readDynamicPricingCatalog(true);
     if(catalog.paymentConfig.officialGateway!=='stripe'&&!catalog.paymentConfig.stripeFallbackEnabled) return {ok:false as const,message:'Use Mercado Pago para contratar seu plano.'};
@@ -981,3 +951,4 @@ export const createAccountSupportTicket = createServerFn({ method: 'POST' })
     }
     return { ok: true as const, ticket: inserted };
   });
+

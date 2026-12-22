@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Eye, Loader2, Sparkles, Wand2, X } from 'lucide-react';
+import { Download, Eye, Loader2, Box, Wand2, X } from 'lucide-react';
 import {
   GRAPHIC_MATERIALS_3D_SHOWCASE,
   GRAPHIC_MATERIAL_CATEGORY_LABELS,
@@ -47,7 +47,7 @@ export function GraphicMaterials3DShowcase({
           </h3>
           <p className="mt-0.5 text-[11.5px] text-white/55">
             {brandName && onGenerateWithBrand
-              ? `Exemplos em 3D de alta qualidade prontos como referência visual. Clique em qualquer material para gerar com a logo e as cores de ${brandName} via Nano Banana.`
+              ? `Exemplos em 3D de alta qualidade prontos como referência visual. Clique em qualquer material para gerar com a logo e as cores de ${brandName}.`
               : 'Cartão de visita, copo térmico estilo Stanley, caneca, mochila, boné, embalagem, papelaria e fachada — prontos como referência visual para a sua marca.'}
           </p>
         </div>
@@ -91,7 +91,7 @@ export function GraphicMaterials3DShowcase({
                       : 'bg-black/65 text-white/90 ring-1 ring-white/15'
                   }`}
                 >
-                  {customUrl && !showingRef ? `Sua marca · Nano Banana` : item.badge}
+                  {customUrl && !showingRef ? `Sua marca` : item.badge}
                 </span>
                 <button
                   type="button"
@@ -111,7 +111,7 @@ export function GraphicMaterials3DShowcase({
                   <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/70 px-4 text-center backdrop-blur-sm">
                     <Loader2 size={20} className="animate-spin text-emerald-400" />
                     <span className="text-[11px] font-medium text-white">
-                      Aplicando {brandName ?? 'sua marca'} em 3D via Nano Banana…
+                      Aplicando {brandName ?? 'sua marca'} em 3D…
                     </span>
                   </div>
                 )}
@@ -222,7 +222,7 @@ export function LogoReferencesShowcase({
           </h3>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-white/75 ring-1 ring-white/10">
-          <Sparkles size={11} className="text-emerald-300" />
+          <Box size={11} className="text-emerald-300" />
           Referência oficial Clauthor
         </span>
       </div>
@@ -256,7 +256,7 @@ export function LogoReferencesShowcase({
                   onClick={() => onSelectDirection(item)}
                   className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-white/90 ring-1 ring-white/12 transition hover:bg-white/[0.15]"
                 >
-                  <Sparkles size={11} />
+                  <Box size={11} />
                   Explorar este estilo (Logo 2 Fases)
                 </button>
               )}

@@ -128,8 +128,9 @@ describe('CLauthor End-to-End Platform Journey (Brand Launch → Visual Website 
       item: { kind: 'ecosystem_addon', packId: 'site-publish-49' },
     });
     expect(
-      isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', transaction_amount: 49 }, grant!),
+      isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', transaction_amount: 49, payment_method_id: 'pix' }, grant!),
     ).toBe(true);
+    expect(isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', transaction_amount: 49 }, grant!)).toBe(false);
 
     // 7. SignuDoc SHA-256 hash-chained contract seal integrity
     const docHash = await sha256Hex(`Contrato de Marca ${dna.name} · v1`);

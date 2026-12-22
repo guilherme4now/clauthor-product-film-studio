@@ -12,7 +12,7 @@ import {
   Rocket,
   Save,
   Smartphone,
-  Sparkles,
+  LayoutTemplate,
   Tablet,
 } from 'lucide-react';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
@@ -358,7 +358,7 @@ export function WebsiteTab({
               {busy === 'gen' ? (
                 <Loader2 size={16} className="animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles size={16} aria-hidden="true" />
+                <LayoutTemplate size={16} aria-hidden="true" />
               )}
               Montar site adaptado para {activeProfile.label}
             </button>
@@ -468,7 +468,7 @@ export function WebsiteTab({
             {busy === 'enhance' ? (
               <Loader2 size={12} className="animate-spin" aria-hidden="true" />
             ) : (
-              <Sparkles size={12} aria-hidden="true" />
+              <LayoutTemplate size={12} aria-hidden="true" />
             )}
             Aprimorar textos com IA
           </button>

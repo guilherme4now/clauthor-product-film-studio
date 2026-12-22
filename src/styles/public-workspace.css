@@ -1,0 +1,28 @@
+/* Scoped to the public chat only. Public album landing pages retain their existing light theme. */
+.cl-public-workspace {
+  --pw-bg: hsl(240 12% 3%);
+  --pw-sidebar: hsl(240 10% 5.5%);
+  --pw-surface: hsl(240 10% 5.5%);
+  --pw-surface-2: hsl(240 7% 9.2%);
+  --pw-text: hsl(0 0% 97%);
+  --pw-muted: hsl(240 5% 74%);
+  --pw-border: hsl(0 0% 100% / .12);
+  color-scheme: dark;
+}
+.cl-public-workspace-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(0 0% 100% / .18) transparent;
+  overscroll-behavior-y: contain;
+}
+.cl-public-workspace-scroll::-webkit-scrollbar { width: 5px; }
+.cl-public-workspace-scroll::-webkit-scrollbar-track { background: transparent; }
+.cl-public-workspace-scroll::-webkit-scrollbar-thumb { background: hsl(0 0% 100% / .18); border-radius: 8px; }
+.cl-public-workspace-scroll::-webkit-scrollbar-button { display: none; }
+.cl-public-workspace button:focus-visible, .cl-public-workspace a:focus-visible {
+  outline: 2px solid #ff686f;
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .cl-public-workspace-scroll { scrollbar-width: none; }
+  .cl-public-workspace-scroll::-webkit-scrollbar { display: none; }
+}

@@ -1,3 +1,5 @@
+import { getPublicPricingCatalog } from '@/lib/billing/plans-store.functions';
+import { getAuthenticatedAlbumPaymentConfig } from '@/lib/billing/pix-album.functions';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { MercadoPagoPurchaseDialog, useMercadoPagoReturn, type MpPurchaseRequest } from '@/components/billing/mercadopago-purchase-dialog';
@@ -48,7 +50,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
-import { TOKEN_PACKS, VIDEO_CREDIT_PACKS, type TokenPack, type VideoCreditPack } from '@/lib/billing/token-packs';
+import { TOKEN_PACKS as DEFAULT_TOKEN_PACKS, VIDEO_CREDIT_PACKS as DEFAULT_VIDEO_CREDIT_PACKS, type TokenPack, type VideoCreditPack } from '@/lib/billing/token-packs';
 import { CURRENCY_GUIDE } from '@/lib/billing/pricing-catalog';
 import { formatTokensFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -146,6 +148,7 @@ const PAYMENT_STATUS_LABEL: Record<StripePaymentItem['status'], string> = {
   failed: 'Recusado',
   refunded: 'Reembolsado',
   canceled: 'Cancelado',
+  review: 'A conferir',
 };
 
 function formatBrl(cents: number): string {
@@ -171,6 +174,8 @@ function relationshipDuration(createdAt: string): string {
 
 export function AccountCenter({
   initialTab,
+  albumOnly = false,
+  onOpenAlbums,
   checkoutFeedback,
   buyingPackId,
   buyingCreditPackId,
@@ -182,6 +187,8 @@ export function AccountCenter({
   onProfileRefresh,
 }: {
   initialTab?: AccountTab;
+  albumOnly?: boolean;
+  onOpenAlbums?: () => void;
   checkoutFeedback: { type: 'success' | 'error'; text: string } | null;
   buyingPackId: string | null;
   buyingCreditPackId: string | null;
@@ -193,6 +200,18 @@ export function AccountCenter({
   onProfileRefresh: () => void;
 }) {
   const fetchOverview = useServerFn(getAccountCenterOverview);
+  const fetchPrices = useServerFn(getPublicPricingCatalog);
+  const fetchAlbumPrice = useServerFn(getAuthenticatedAlbumPaymentConfig);
+  const [livePackPrices, setLivePackPrices] = useState<Record<string, number>>({});
+  const [albumOffer, setAlbumOffer] = useState<{amountBrl:number;postsCount:number} | null>(null);
+  useEffect(() => {
+    let active = true;
+    void fetchPrices().then(res => { if (active && res.ok) setLivePackPrices(res.packPrices); }).catch(() => {});
+    void fetchAlbumPrice().then(res => { if (active && res.ok) setAlbumOffer(res); }).catch(() => {});
+    return () => { active = false; };
+  }, [fetchPrices, fetchAlbumPrice]);
+  const TOKEN_PACKS = DEFAULT_TOKEN_PACKS.map(p => ({ ...p, priceBrl: livePackPrices[p.id] ?? p.priceBrl, pricePerMillionBrl: Math.round((livePackPrices[p.id] ?? p.priceBrl) / (p.tokens / 1000000) * 100) / 100, badge: undefined }));
+  const VIDEO_CREDIT_PACKS = DEFAULT_VIDEO_CREDIT_PACKS.map(p => ({ ...p, priceBrl: livePackPrices[p.id] ?? p.priceBrl, pricePerCreditBrl: ((livePackPrices[p.id] ?? p.priceBrl) / p.credits).toFixed(2).replace('.', ','), badge: undefined }));
   const saveProfileFn = useServerFn(updateAccountProfile);
   const openBillingPortalFn = useServerFn(createStripeBillingPortalSession);
   const startPlanCheckoutFn = useServerFn(createPlanUpgradeCheckoutSession);
@@ -620,7 +639,9 @@ export function AccountCenter({
   }
 
   const subStatus = SUB_STATUS_LABEL[data.profile.subscription_status] ?? SUB_STATUS_LABEL.inactive;
-  const isPaidPlan = data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan);
+  const isPaidPlan = data.financial.isMpSubscription || data.financial.hasStripeCustomer && data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan);
+  const mpSub = data.financial.mpSubscription;
+  const mpStatus = mpSub ? ({ authorized: 'Autorizada no Mercado Pago', pending: 'Pendente', paused: 'Pausada', cancelled: 'Cancelada', unknown: 'A conferir' }[mpSub.status] ?? 'A conferir') : 'Consulta indisponível';
   const currentPlan = SAAS_PLANS.find((p) => p.id === data.profile.plan) ?? SAAS_PLANS[0];
   const tokensRemainingExact = Math.max(
     0,
@@ -710,9 +731,9 @@ export function AccountCenter({
         </nav>
 
         <div className="ac-nav-footer">
-          <button type="button" className="ac-nav-item" onClick={onOpenIntegrations}>
+          <button type="button" className="ac-nav-item" onClick={albumOnly ? () => setTab('subscription') : onOpenIntegrations}>
             <Link2 size={15} />
-            <span>Integrações &amp; WhatsApp</span>
+            <span>Integrações &amp; WhatsApp{albumOnly ? ' · Em breve' : ''}</span>
           </button>
           {data.profile.role === 'admin' && (
             <button type="button" className="ac-nav-item" onClick={onOpenAdmin}>
@@ -770,11 +791,11 @@ export function AccountCenter({
                 </div>
               </div>
               <div className="ac-hero-actions">
-                <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => setTab('tokens')}>
-                  <Zap size={13} /> Comprar tokens
+                <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={albumOnly ? onOpenAlbums : () => setTab('tokens')}>
+                  <Zap size={13} /> {albumOnly ? 'Comprar outro álbum' : 'Comprar tokens'}
                 </button>
                 <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => setTab('subscription')}>
-                  <Crown size={13} /> Gerenciar plano
+                  <Crown size={13} /> {albumOnly ? 'Planos · Em breve' : 'Gerenciar plano'}
                 </button>
               </div>
             </div>
@@ -790,15 +811,13 @@ export function AccountCenter({
                 <strong className="ac-kpi-value">
                   {data.financial.nextBillingAmountCents
                     ? formatBrl(data.financial.nextBillingAmountCents)
-                    : isPaidPlan && data.profile.subscription_status === 'active'
-                      ? `R$ ${currentPlan.monthlyPriceBrl}`
-                      : 'R$ 0,00'}
+                    : isPaidPlan ? 'A consultar' : '—'}
                 </strong>
                 <span className="ac-kpi-sub">
                   {data.financial.nextBillingDate
                     ? `Em ${formatDate(data.financial.nextBillingDate)}`
-                    : isPaidPlan && data.profile.subscription_status === 'active'
-                      ? 'Recorrência ativa'
+                    : isPaidPlan
+                      ? 'Data não confirmada'
                       : 'Sem assinatura mensal ativa'}
                 </span>
               </div>
@@ -822,7 +841,7 @@ export function AccountCenter({
             </div>
 
             {/* Highlighted Token Store right on Overview for instant conversion */}
-            <section className="ms-account-section ms-account-tokens-hero">
+            {!albumOnly && <section className="ms-account-section ms-account-tokens-hero">
               <div className="ms-account-tokens-header">
                 <div>
                   <span className="ms-account-tokens-kicker"><Zap size={12} /> RECARGA INSTANTÂNEA · PIX OU CARTÃO</span>
@@ -852,18 +871,24 @@ export function AccountCenter({
                         disabled={buyingPackId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
-                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar agora</>}
+                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo pagamento…</> : <><CreditCard size={13} /> Comprar agora</>}
                       </button>
                     </div>
                   );
                 })}
               </div>
-            </section>
+            </section>}
           </div>
         )}
 
         {/* ── 2. TOKENS & CRÉDITOS ── */}
-        {tab === 'tokens' && (() => {
+        {tab === 'tokens' && albumOnly && <section className="ms-account-section">
+          <h3>Créditos dos seus álbuns</h3>
+          <p>Escolha outro álbum publicado e libere {albumOffer ? `mais ${albumOffer.postsCount} fotos por R$ ${albumOffer.amountBrl.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : "mais fotos pelo preço atualizado no checkout"}. Os créditos disponíveis continuam na sua conta.</p>
+          <button type="button" className="ds-btn ds-btn-primary" onClick={onOpenAlbums}>Escolher álbum</button>
+          <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab('subscription')}>Planos · Em breve</button>
+        </section>}
+        {tab === 'tokens' && !albumOnly && (() => {
           const guide = CURRENCY_GUIDE['pt-BR'];
           return (
           <div className="ac-stack">
@@ -926,7 +951,7 @@ export function AccountCenter({
                         disabled={buyingCreditPackId !== null || buyingPackId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'credit_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
-                        {buyingCreditPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><Video size={13} /> Comprar créditos</>}
+                        {buyingCreditPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo pagamento…</> : <><Video size={13} /> Comprar créditos</>}
                       </button>
                     </div>
                   );
@@ -964,7 +989,7 @@ export function AccountCenter({
                         disabled={buyingPackId !== null || buyingCreditPackId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
-                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar tokens</>}
+                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo pagamento…</> : <><CreditCard size={13} /> Comprar tokens</>}
                       </button>
                     </div>
                   );
@@ -1089,16 +1114,16 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <span className="ms-account-label">
-                    {isPaidPlan ? 'Assinatura ativa' : 'Conta avulsa (sem mensalidade)'}
+                    {isPaidPlan ? 'Assinatura' : 'Conta avulsa (sem mensalidade)'}
                   </span>
                   <h3>{isPaidPlan ? `Plano ${currentPlan.name}` : 'Sem assinatura mensal ativa'}</h3>
                   <p>
                     {isPaidPlan
                       ? currentPlan.description
-                      : 'Você pode comprar álbuns avulsos quantas vezes quiser — ou assinar um plano abaixo para pagar menos por foto, ganhar vídeos IA e somar aos créditos que já possui.'}
+                      : albumOnly ? 'Você pode comprar álbuns avulsos quantas vezes quiser. Novas assinaturas estão em breve.' : 'Você pode comprar álbuns avulsos quantas vezes quiser — ou assinar um plano abaixo para pagar menos por foto, ganhar vídeos IA e somar aos créditos que já possui.'}
                   </p>
                 </div>
-                {isPaidPlan && (
+                {isPaidPlan && data.financial.hasStripeCustomer && (
                   <div className="ac-inline-actions">
                     <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={openingPortal} onClick={() => void handleOpenStripePortal()}>
                       {openingPortal ? <LoaderCircle size={13} className="ms-spinner" /> : <ExternalLink size={13} />}
@@ -1111,12 +1136,12 @@ export function AccountCenter({
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Status</span>
                   <strong className="ac-kpi-value" style={{ fontSize: 18 }}>
-                    {isPaidPlan ? subStatus.label : 'Avulso'}
+                    {data.financial.isMpSubscription ? mpStatus : isPaidPlan ? subStatus.label : 'Avulso'}
                   </strong>
                   <span className="ac-kpi-sub">
                     {!isPaidPlan
                       ? 'Sem cobrança recorrente'
-                      : data.financial.cancelAtPeriodEnd
+                      : data.financial.isMpSubscription ? 'Autorização não comprova pagamento' : data.financial.cancelAtPeriodEnd
                         ? 'Cancelamento agendado no fim do ciclo'
                         : 'Renovação ativa'}
                   </span>
@@ -1124,7 +1149,7 @@ export function AccountCenter({
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Periodicidade</span>
                   <strong className="ac-kpi-value" style={{ fontSize: 18 }}>
-                    {!isPaidPlan ? 'Por álbum' : data.financial.billingInterval === 'year' ? 'Anual' : 'Mensal'}
+                    {!isPaidPlan ? 'Por álbum' : data.financial.billingInterval === 'year' ? 'Anual' : data.financial.billingInterval === 'month' ? 'Mensal' : 'A consultar'}
                   </strong>
                   <span className="ac-kpi-sub">
                     {isPaidPlan ? `Contratado em ${formatDate(data.profile.cycle_started_at)}` : 'Seus álbuns pagos ficam salvos'}
@@ -1136,7 +1161,7 @@ export function AccountCenter({
                     {isPaidPlan ? formatDate(data.financial.nextBillingDate) : '—'}
                   </strong>
                   <span className="ac-kpi-sub">
-                    {isPaidPlan ? `Via ${data.profile.payment_provider?.toUpperCase() || 'Stripe'}` : 'Nenhuma renovação automática'}
+                    {isPaidPlan ? `Via ${data.financial.isMpSubscription ? 'Mercado Pago' : 'Stripe (legado)'}` : 'Nenhuma renovação automática'}
                   </span>
                 </div>
                 <div className="ac-kpi">
@@ -1148,7 +1173,7 @@ export function AccountCenter({
             </section>
 
             {/* Plan Comparison */}
-            <section className="ms-account-section">
+            {albumOnly ? <section className="ms-account-section"><h3>Planos e novos recursos · Em breve</h3><p>Branding, CRM, Influencer IA e Reels estão em preparação. Nesta fase você pode comprar álbuns avulsos.</p><button type="button" className="ds-btn ds-btn-primary" onClick={onOpenAlbums}>Escolher álbum</button></section> : <section className="ms-account-section">
               <div className="ac-section-head">
                 <div>
                   <h3>Comparar planos e fazer upgrade</h3>
@@ -1161,7 +1186,7 @@ export function AccountCenter({
               </div>
               <div className="ac-plans-grid">
                 {SAAS_PLANS.map((plan) => {
-                  const isCurrent = plan.id === data.profile.plan;
+                  const isCurrent = !albumOnly && plan.id === data.profile.plan;
                   const price = planInterval === 'year' ? plan.annualPriceBrl : plan.monthlyPriceBrl;
                   return (
                     <div key={plan.id} className={cn('ac-plan-card', plan.highlighted && 'is-featured', isCurrent && 'is-current')}>
@@ -1184,13 +1209,13 @@ export function AccountCenter({
                         disabled={isCurrent || upgradingPlanId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'plan', planId: plan.id, interval: planInterval }, title: `Plano ${plan.name} (${planInterval === 'year' ? 'Anual' : 'Mensal'})`, amountBrl: planInterval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl })}
                       >
-                        {isCurrent ? 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo Stripe…' : `Assinar ${plan.name}`}
+                        {isCurrent ? 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo pagamento…' : `Assinar ${plan.name}`}
                       </button>
                     </div>
                   );
                 })}
               </div>
-            </section>
+            </section>}
 
             {/* Active Squad Subscriptions */}
             <section className="ms-account-section">
@@ -1251,15 +1276,15 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <h3>Métodos de pagamento</h3>
-                  <p>Cartões e meios de pagamento são tokenizados diretamente no Stripe — nunca armazenamos número completo ou CVV.</p>
+                  <p>Pagamentos novos são processados pelo Mercado Pago. Não exibimos número completo nem CVV do cartão.</p>
                 </div>
-                <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={openingPortal} onClick={() => void handleOpenStripePortal()}>
+                {data.financial.hasStripeCustomer && <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={openingPortal} onClick={() => void handleOpenStripePortal()}>
                   {openingPortal ? <LoaderCircle size={13} className="ms-spinner" /> : <CreditCard size={13} />}
-                  Adicionar / Gerenciar cartões
-                </button>
+                  Gerenciar cartões antigos (Stripe)
+                </button>}
               </div>
               {data.financial.paymentMethods.length === 0 ? (
-                <p className="ac-muted">Nenhum cartão salvo no Stripe ainda. Ao concluir um pagamento ou abrir o Portal Stripe, seus cartões aparecerão aqui com os 4 últimos dígitos.</p>
+                <p className="ac-muted">{mpSub?.method ? `Método da assinatura no Mercado Pago: ${mpSub.method}` : 'O método é escolhido no checkout do Mercado Pago. Cartões antigos do Stripe aparecem apenas se houver cadastro legado.'}</p>
               ) : (
                 <div className="ac-pm-grid">
                   {data.financial.paymentMethods.map((pm) => (
@@ -1281,9 +1306,10 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <h3>Histórico de pagamentos</h3>
-                  <p>Todas as transações sincronizadas diretamente com o Stripe.</p>
+                  <p>Histórico registrado pelo Clauthor; pagamentos sem confirmação ficam a conferir. {data.financial.reviewCount > 0 && `${data.financial.reviewCount} registro(s) a conferir.`}</p>
                 </div>
               </div>
+              {!data.financial.paymentHistoryAvailable && <p className="ac-muted">Histórico temporariamente indisponível. Os totais podem estar incompletos.</p>}
               <div className="ac-filters-bar">
                 <div className="ac-search-box">
                   <Search size={14} />
@@ -1300,6 +1326,7 @@ export function AccountCenter({
                   <option value="pending">Pendente</option>
                   <option value="failed">Recusado</option>
                   <option value="refunded">Reembolsado</option>
+                  <option value="review">A conferir</option>
                 </select>
               </div>
               {pagedPayments.length === 0 ? (
@@ -1362,7 +1389,7 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <h3>Faturas e comprovantes</h3>
-                  <p>Baixe faturas oficiais em PDF geradas pelo Stripe.</p>
+                  <p>Notas fiscais disponíveis aparecem no histórico de pagamentos. Faturas antigas do Stripe continuam acessíveis aqui.</p>
                 </div>
               </div>
               {data.financial.invoices.length === 0 ? (
@@ -1906,3 +1933,4 @@ export function AccountCenter({
     </div>
   );
 }
+

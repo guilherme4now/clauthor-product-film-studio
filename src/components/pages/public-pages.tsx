@@ -1,4 +1,6 @@
 import { lazy, Suspense } from 'react';
+import { PublicAlbumChat } from '@/components/pages/public-album-chat';
+import { useSearchParams } from '@/lib/next-compat/navigation';
 import { Navbar } from '@/components/landing/navbar';
 import {
   GovernanceTrustSection,
@@ -20,6 +22,11 @@ const LazyAuthPanel = lazy(() =>
 );
 
 export function HomePage() {
+  const search = useSearchParams();
+  return search.get('pagina') === 'institucional' ? <InstitutionalHomePage /> : <PublicAlbumChat />;
+}
+
+function InstitutionalHomePage() {
   return (
     <div className="public-site is-clay">
       <ClayScrollProgress />

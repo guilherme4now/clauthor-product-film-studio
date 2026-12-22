@@ -61,6 +61,20 @@ describe("influencer-photorealism-prompt", () => {
     expect(INFLUENCER_VIDEO_NEGATIVE_PROMPT).toContain(INFLUENCER_PHOTOREALISM_NEGATIVE_PROMPT);
   });
 
+  it("keeps the approved dialogue and reusable UGC direction in the video prompt", () => {
+    const prompt = buildInfluencerVideoPrompt({
+      plan: { roteiro: { cenas: [{ fala: "Conheça nossas fotos de Natal!", acao: "Sorrir", expressao: "natural" }] } },
+      brief: { format: "vertical", description: "x".repeat(4000) },
+      durationSeconds: 8,
+      hasInfluencerReference: true,
+    });
+    expect(prompt).toContain("PREMIUM AUTHENTIC UGC");
+    expect(prompt).toContain("Conheça nossas fotos de Natal!");
+    expect(prompt).toContain("do not copy the example presenter");
+    expect(prompt).toContain("PRODUCT FIDELITY IS THE HIGHEST PRIORITY");
+    expect(prompt.length).toBeLessThanOrEqual(3800);
+  });
+
   it("applies universal photorealism directives across Album photos, Carousels, and Album videos", async () => {
     const { buildAlbumScenePrompt } = await import("@/lib/studio/album-image");
     const { buildEditorialVisualPrompt } = await import("@/lib/studio/carousel-ai");
@@ -72,9 +86,12 @@ describe("influencer-photorealism-prompt", () => {
       sceneCount: 4,
       theme: "Campanha Premium",
     });
-    expect(albumPrompt).toContain("SKIN — NATURAL MICRODETAIL");
-    expect(albumPrompt).toContain("EYES — HIGH-FIDELITY DETAIL");
-    expect(albumPrompt).toContain("plastic skin, waxy skin");
+    // Product scenes use dedicated commercial optics plus the shared stricter human/light lock.
+    expect(albumPrompt).toContain("COMMERCIAL PRODUCT OPTICS & FIDELITY");
+    expect(albumPrompt).toContain("NEVER deform the product");
+    expect(albumPrompt).toContain("MASTER 13-POINT ANATOMICAL");
+    expect(albumPrompt).toContain("EXACT natural iris/eye color");
+    expect(albumPrompt).toContain("zero plastic AI smoothing");
 
     const carouselPrompt = buildEditorialVisualPrompt({
       prompt: "Editorial lifestyle portrait holding luxury serum",

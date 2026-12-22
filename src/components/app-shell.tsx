@@ -1,3 +1,6 @@
+import { BrandMarkIcon } from '@/components/brand-launch/brand-mark-icon';
+import { SolutionsCatalog, openExplore, openCreate, openAgents, requestWorkspaceAction } from '@/components/space/solutions-catalog';
+import { InstallClauthor } from '@/components/mobile/install-clauthor';
 import '@/styles/workspace.css';
 import { useState, useEffect, useRef, useCallback, type ComponentType } from 'react';
 import Link from '@/lib/next-compat/link';
@@ -39,13 +42,15 @@ import {
   BookOpen,
   TrendingUp,
   Layers,
-  Sparkles,
+  Plus, FolderOpen, SquarePlus,
 } from 'lucide-react';
 import {
   IconDialogue,
   IconIdentityMark,
   IconOrchestStack,
 } from '@/components/studio/studio-icons';
+import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
+import { ALBUM_LAUNCH_MESSAGE } from '@/lib/billing/album-only-access';
 import { useServerFn } from '@tanstack/react-start';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
@@ -68,9 +73,10 @@ const adminNav: NavItem[] = [
   { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
   { label: 'Produção & Canais', href: '/admin?tab=production', icon: Clapperboard },
   { label: 'Álbuns & Estúdio', href: '/admin?tab=albums', icon: Images },
-  { label: 'Branding & Artes', href: '/admin?tab=branding_studio', icon: Sparkles },
+  { label: 'Branding & Artes', href: '/admin?tab=branding_studio', icon: BrandMarkIcon },
   { label: 'Referências & Grades', href: '/admin?tab=references', icon: Layers },
   { label: 'Agentes & Times', href: '/admin?tab=times', icon: CircleUserRound },
+  { label: 'Configurações do site', href: '/admin?tab=site_settings', icon: Settings },
   { label: 'APIs', href: '/admin?tab=apis', icon: Plug },
   { label: 'Suporte', href: '/admin?tab=support', icon: Ticket },
   { label: 'Monitoramento', href: '/admin?tab=monitoring', icon: Radio },
@@ -79,10 +85,6 @@ const adminNav: NavItem[] = [
 ];
 
 const userNav: NavItem[] = [
-  { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-  { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
-  { label: 'Histórico', href: '/space?view=history', icon: History },
   { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
 
@@ -144,6 +146,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       agents: 'Agentes & Times',
       times: 'Agentes & Times',
       support: 'Suporte',
+      site_settings: 'Configurações do site',
       apis: 'APIs',
       audit: 'Auditoria',
       assistant: 'Assistente IA',
@@ -160,9 +163,11 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',
+      albums: 'Meus álbuns',
       creatives: 'Carrossel & Artes IA',
       agents: 'Times',
-      history: 'Histórico',
+      history: 'Histórico de conversas',
+      projects: 'Meus projetos',
       activity: 'Acompanhamento',
       influencer: 'Influencer IA',
       reels: 'Reels 9:16',
@@ -221,8 +226,36 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nav = variant === 'admin' ? adminNav : userNav;
-  const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
+  const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
+  const [albumOnly, setAlbumOnly] = useState(variant === 'user');
+  const nav: NavItem[] = variant === 'admin' ? adminNav : userNav;
+  useEffect(() => {
+    if (variant !== 'user') return;
+    let alive = true;
+    let refreshVersion = 0;
+    const refresh = async () => {
+      const version = ++refreshVersion;
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) {
+          if (alive && version === refreshVersion) setAlbumOnly(true);
+          return;
+        }
+        const access = await fetchWorkspaceAccess();
+        if (alive && version === refreshVersion) setAlbumOnly(access.albumOnly);
+      } catch { /* keep last known restriction on temporary failures */ }
+    };
+    void refresh();
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') { refreshVersion++; setAlbumOnly(true); }
+      if (event === 'SIGNED_IN' || event === 'USER_UPDATED') window.setTimeout(() => { if (alive) void refresh(); }, 0);
+    });
+    window.addEventListener('clauthor:credits-updated', refresh);
+    return () => { alive = false; authListener.subscription.unsubscribe(); window.removeEventListener('clauthor:credits-updated', refresh); };
+  }, [variant, fetchWorkspaceAccess]);
+  const workspaceHref = (href: string) => variant === 'user' && (pathname === '/' || pathname === '/app') && href.startsWith('/space?') ? pathname + href.slice('/space'.length) : href;
+  const browsingAlbums = searchParams.get('view') === 'studio' && (searchParams.get('albums') === '1' || searchParams.get('projects') === '1');
+  const crumbs = getBreadcrumbs(pathname, browsingAlbums ? 'albums' : searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
 
   useEffect(() => {
     const saved = localStorage.getItem('sidebar-collapsed');
@@ -388,6 +421,7 @@ export function AppShell({
 
   return (
     <div className={`app-shell ${variant === 'admin' ? 'is-admin' : ''}`}>
+      {variant === 'user' && <SolutionsCatalog />}
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
@@ -406,14 +440,9 @@ export function AppShell({
       <aside className={`app-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="app-sidebar-brand">
           <Link
-            href={variant === 'admin' ? '/admin' : '/space?view=home'}
+            href={variant === 'admin' ? '/admin' : workspaceHref('/space?view=home')}
             style={{ display: 'flex', alignItems: 'center', gap: 10 }}
-            onClick={() => {
-              closeMobile();
-              if (variant !== 'admin' && typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
-              }
-            }}
+            onClick={closeMobile}
           >
             {!logoError ? (
               <>
@@ -433,9 +462,44 @@ export function AppShell({
 
         <nav className="app-sidebar-nav">
           <div className="app-sidebar-section-label">{variant === 'admin' ? 'Administração' : 'Espaço de trabalho'}</div>
+          {variant === 'user' && (
+            <>
+              <Link href={workspaceHref('/space?view=home')} className={`app-sidebar-item ${isActive('/space?view=home') ? 'is-active' : ''}`} title="Chat" aria-label="Chat" aria-current={isActive('/space?view=home') ? 'page' : undefined} onClick={closeMobile}>
+                <IconDialogue size={18} strokeWidth={1.5} /><span>Chat</span>
+              </Link>
+              <button type="button" className="app-sidebar-item app-workspace-new-chat w-full text-left" title="Novo chat" aria-label="Novo chat" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('new-chat'); else router.push('/space?view=home'); }}>
+                <Plus size={18} strokeWidth={1.8} /><span>Novo chat</span>
+              </button>
+              <button type="button" className="app-sidebar-item w-full text-left" title="Explorar" aria-label="Explorar" onClick={() => { closeMobile(); openExplore(); }}>
+                <Compass size={18} strokeWidth={1.5} /><span>Explorar</span>
+              </button>
+              <button type="button" className="app-sidebar-item w-full text-left" title="Criar" aria-label="Criar" onClick={() => { closeMobile(); openCreate(); }}>
+                <SquarePlus size={18} strokeWidth={1.5} /><span>Criar</span>
+              </button>
+              {albumOnly ? <button type="button" className="app-sidebar-item w-full text-left" title="Agentes de IA · Em breve" aria-label="Agentes de IA" onClick={() => { closeMobile(); openAgents(); }}>
+                <IconOrchestStack size={18} strokeWidth={1.5} /><span>Agentes de IA</span>
+              </button> : <Link href={workspaceHref('/space?view=agents')} className={`app-sidebar-item ${isActive('/space?view=agents') ? 'is-active' : ''}`} title="Agentes de IA" onClick={closeMobile}>
+                <IconOrchestStack size={18} strokeWidth={1.5} /><span>Agentes de IA</span>
+              </Link>}
+              {albumOnly ? <div className="app-sidebar-item is-coming-soon" aria-disabled="true" title="Biblioteca · Em breve">
+                <BookOpen size={18} strokeWidth={1.5} /><span>Biblioteca</span><span className="app-sidebar-item-badge">Em breve</span>
+              </div> : <Link href={workspaceHref('/space?view=library')} className={`app-sidebar-item ${isActive('/space?view=library') ? 'is-active' : ''}`} title="Biblioteca" aria-label="Biblioteca" onClick={closeMobile}>
+                <BookOpen size={18} strokeWidth={1.5} /><span>Biblioteca</span>
+              </Link>}
+              <button type="button" className={`app-sidebar-item w-full text-left${searchParams.get('view') === 'studio' && (searchParams.get('albums') === '1' || searchParams.get('projects') === '1') ? ' is-active' : ''}`} title="Meus álbuns" aria-label="Meus álbuns" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('albums'); else router.push('/space?view=studio&albums=1'); }}>
+                <Images size={18} strokeWidth={1.5} /><span>Meus álbuns</span>
+              </button>
+              <button type="button" className={`app-sidebar-item w-full text-left${searchParams.get('view') === 'projects' ? ' is-active' : ''}`} title="Meus projetos" aria-label="Meus projetos" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('projects'); else router.push('/space?view=projects'); }}>
+                <FolderOpen size={18} strokeWidth={1.5} /><span>Meus projetos</span>
+              </button>
+              <button type="button" className={`app-sidebar-item w-full text-left${searchParams.get('view') === 'history' ? ' is-active' : ''}`} title="Histórico de conversas" aria-label="Histórico de conversas" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) requestWorkspaceAction('history'); else router.push('/space?view=history'); }}>
+                <History size={18} strokeWidth={1.5} /><span>Histórico de conversas</span>
+              </button>
+            </>
+          )}
           {nav.map((item) => {
             const Icon = item.icon;
-            const active = isActive(item.href);
+            const active = !item.comingSoon && item.badge !== 'Upgrade' && isActive(item.href);
             if (item.comingSoon) return (
               <div key={item.label} className="app-sidebar-item is-coming-soon" aria-disabled="true" title={`${item.label} · Em breve`}>
                 <Icon size={18} strokeWidth={1.5} />
@@ -445,15 +509,11 @@ export function AppShell({
             );
             return (
               <Link
-                key={item.href}
-                href={item.href}
+                key={item.label}
+                href={workspaceHref(item.href)}
+                title={item.badge === 'Upgrade' ? `${item.label} · exige upgrade` : undefined}
                 className={`app-sidebar-item ${active ? 'is-active' : ''}`}
-                onClick={() => {
-                  closeMobile();
-                  if (item.href === '/space?view=home' && typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
-                  }
-                }}
+                onClick={closeMobile}
               >
                 <Icon size={18} strokeWidth={1.5} />
                 <span>{item.label}</span>
@@ -477,7 +537,7 @@ export function AppShell({
           )}
         </nav>
 
-        {variant === 'user' && (
+        {variant === 'user' && !albumOnly && (
           <div className="app-sidebar-news" aria-label="Destaques do estúdio">
             <Link href={SIDEBAR_NEWS[newsIndex].href} className="app-sidebar-news-card" onClick={closeMobile}>
               <div className="app-sidebar-news-media">
@@ -519,8 +579,9 @@ export function AppShell({
           </div>
         )}
 
+        {variant === "user" && !collapsed && <div className="px-3 py-2 text-xs"><InstallClauthor /></div>}
         <div className="app-sidebar-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <button className="app-sidebar-collapse-btn" onClick={toggleCollapse} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
+          <button type="button" className="app-sidebar-collapse-btn" onClick={toggleCollapse} title={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'} aria-expanded={!collapsed} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
           {variant === 'admin' && !collapsed && (
@@ -814,9 +875,12 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="app-content">{children}</main>
-        {variant === 'user' && isSignedIn && <TokenLimitGate />}
+        <main className="app-content">{variant === 'user' && albumOnly && !['/', '/app', '/space'].includes(pathname)
+          ? <div className="ds-empty"><p>{ALBUM_LAUNCH_MESSAGE}</p><Link className="ds-btn ds-btn-primary" href={workspaceHref("/space?view=studio")}>Voltar aos meus álbuns</Link></div>
+          : children}</main>
+        {variant === 'user' && isSignedIn && !albumOnly && searchParams.get('view') !== 'studio' && <TokenLimitGate />}
       </div>
     </div>
   );
 }
+

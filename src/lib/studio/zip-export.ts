@@ -130,9 +130,11 @@ export function downloadZipArchive(entries: ZipEntry[], archiveFilename: string)
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
   a.download = archiveFilename.endsWith('.zip') ? archiveFilename : `${archiveFilename}.zip`;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -1,0 +1,352 @@
+/* Album-first workspace — scoped to embedded studio, leaving public albums untouched. */
+.album-chat-history:not(.is-studio-history) { display: contents; }
+.is-album-focus .album-chat-history[hidden],
+.is-album-focus .seas-header[hidden],
+.is-album-focus .cl-studio-back-row[hidden] { display: none !important; }
+.is-album-focus .album-chat-history.is-studio-history:not([hidden]) {
+  display: flex; flex-direction: column; gap: 12px; max-height: 240px;
+  overflow: auto; overscroll-behavior: contain; padding: 8px 4px;
+}
+.is-album-focus .album-chat-history-toggle {
+  display: flex; align-items: center; gap: 8px; align-self: flex-end;
+  min-height: 36px; padding: 5px 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface); color: var(--text-2);
+  font-size: 12px; cursor: pointer;
+}
+.album-chat-history-toggle .is-open { transform: rotate(180deg); }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-conversation-thread {
+  padding: 4px clamp(8px, 1.4vw, 20px) 16px !important;
+  gap: 6px; scroll-padding-top: 142px;
+}
+.is-album-focus .ms-conversation-tool { overflow: visible !important; min-width: 0; }
+.is-album-focus .seas-studio.is-embedded { gap: 10px; min-width: 0; }
+.is-album-focus .seas-album-actions.is-focus-journey {
+  position: sticky; top: 0; z-index: 35; flex-direction: column;
+  gap: 6px; padding: 8px 10px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.album-focus-title { display:flex; justify-content:space-between; align-items:center; gap:8px; min-width:0; }
+.album-focus-title > div { min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; }
+.album-focus-title > div > span { font-size:11px; color:var(--text-2); }
+.album-focus-title strong { font-size:15px; line-height:1.2; color:var(--text); overflow-wrap:anywhere; }
+.album-focus-progress { display:grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap:4px; }
+.album-focus-progress button {
+  display:flex; align-items:center; justify-content:center; min-width:0; min-height:36px;
+  gap:6px; border:1px solid var(--border); border-radius:8px; background:transparent;
+  color:var(--text-2); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;
+}
+.album-focus-progress button:disabled { color:var(--text-3); cursor:default; }
+.album-focus-dot { display:grid; place-items:center; flex:0 0 20px; width:20px; height:20px; border-radius:50%; border:1px solid var(--border); font-size:11px; }
+.album-focus-progress button.is-current { color:var(--text); border-color:var(--signal); background:color-mix(in srgb,var(--signal) 12%,var(--surface)); }
+.album-focus-progress button.is-current .album-focus-dot { color:white; border-color:var(--signal); background:var(--signal); }
+.album-focus-progress button.is-done .album-focus-dot { color:#34d399; border-color:#34d399; }
+.album-focus-next { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.album-focus-next > span { font-size:12px; color:var(--text-2); line-height:1.3; }
+.album-focus-next-btn { display:inline-flex; align-items:center; justify-content:center; gap:4px; flex-shrink:0; min-height:34px; padding:5px 12px; border-radius:8px; background:var(--text); color:var(--bg); font-size:12px; font-weight:650; cursor:pointer; }
+.is-album-focus .seas-visual-showcase { padding:12px !important; margin:0; border-radius:14px; }
+.is-album-focus .seas-showcase-head { gap:6px; margin-bottom:8px; }
+.is-album-focus .seas-showcase-head h3 { font-size:clamp(15px,2vw,21px); margin:2px 0; }
+.is-album-focus .seas-showcase-track { padding:4px 40px 8px !important; gap:10px !important; }
+.is-album-focus .seas-showcase-card { flex:0 0 clamp(220px,29%,360px) !important; min-width:0 !important; max-width:none !important; height:auto !important; scroll-snap-align:start !important; }
+.is-album-focus .seas-showcase-img-wrap { aspect-ratio: 3/4; height:auto; max-height:54dvh; }
+.is-album-focus .seas-showcase-img-wrap img { object-fit:contain; }
+.is-album-focus .seas-showcase-card:hover .seas-showcase-img-wrap img { transform:none; }
+.is-album-focus .seas-showcase-card:focus-visible, .album-focus-progress button:focus-visible, .album-focus-next-btn:focus-visible { outline:2px solid var(--signal); outline-offset:2px; }
+.is-album-focus [data-testid="studio-credits-bar"] { margin-bottom:0 !important; padding:8px 10px !important; }
+.is-album-focus .seas-cinema-stage { padding:12px; }
+.is-album-focus .seas-cinema-layout { grid-template-columns:minmax(0,1.4fr) minmax(200px,1fr); gap:18px; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-chat-hero { padding:3px 8px 6px !important; margin:0; flex-shrink:0; gap:3px !important; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-chat-hero-box { padding:4px 8px !important; gap:2px !important; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-chat-hero-input { min-height:32px !important; max-height:72px !important; padding:4px 2px !important; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-chat-hero-bar { min-height:32px; }
+@media (max-width: 767px) {
+  .ms-home-workspace.is-live-popover.is-album-focus .ms-conversation-thread { padding-inline:4px !important; scroll-padding-top:160px; }
+  .is-album-focus .seas-album-actions.is-focus-journey { padding:6px; gap:5px; }
+  .album-focus-title strong { font-size:13px; }
+  .album-focus-title > div { display:grid; gap:2px; }
+  .album-focus-progress button { gap:3px; font-size:11px; min-height:44px; }
+  .album-focus-dot { flex-basis:17px; width:17px; height:17px; font-size:10px; }
+  .album-focus-next-btn { min-height:44px; padding-inline:9px; }
+  .album-focus-next > span { font-size:11px; }
+  .is-album-focus .seas-visual-showcase { padding:8px !important; }
+  .is-album-focus .seas-showcase-track { padding:4px 8px 8px !important; }
+  .is-album-focus .seas-showcase-card { flex:0 0 85% !important; max-width:360px !important; scroll-snap-align:center !important; }
+  .is-album-focus .seas-showcase-img-wrap { max-height:49dvh; }
+  .is-album-focus .seas-showcase-zoom-btn { width:44px !important; height:44px !important; }
+  .is-album-focus .seas-cinema-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .is-album-focus .seas-cinema-stage { padding:8px; }
+  .is-album-focus .album-chat-history-toggle { min-height:44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-album-focus *, .is-album-focus *::before, .is-album-focus *::after { scroll-behavior:auto !important; animation-duration:0.01ms !important; }
+}
+.album-focus-title > div { flex:1; }
+.album-focus-back { display:grid; place-items:center; flex:0 0 auto; width:36px; min-height:36px; border:1px solid var(--border); border-radius:8px; color:var(--text); }
+@media(max-width:767px) { .album-focus-back { width:44px; min-height:44px; } }
+
+/* Keep the gallery above the fold; the full guide remains accessible without
+   a tall sticky overlay, and the composer expands only on explicit request. */
+.is-album-focus .ms-chat-hero[hidden] { display: none !important; }
+.is-album-focus .seas-album-actions.is-focus-journey {
+  position: static; box-shadow: none; padding: 7px 10px; gap: 5px;
+}
+.is-album-focus .album-focus-next .ds-btn,
+.is-album-focus .album-focus-next button { width: auto; flex-shrink: 0; }
+.is-album-focus .album-focus-next > span { min-width: 0; }
+.is-album-focus .album-focus-progress button { min-height: 32px; }
+.ms-home-workspace.is-live-popover.is-album-focus .ms-conversation-thread { scroll-padding-top: 8px; }
+.is-album-focus .cl-continuity-banner { padding: 5px 9px; margin: 0 0 6px; gap: 8px; }
+.is-album-focus .cl-continuity-thumb { width: 30px; height: 30px; border-radius: 6px; }
+.is-album-focus .cl-continuity-copy { gap: 0; }
+.is-album-focus .cl-continuity-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-album-focus .seas-album-bar { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 0; padding-bottom: 3px; scrollbar-width: thin; gap: 6px; }
+.is-album-focus .seas-album-pill { flex: 0 0 auto; white-space: nowrap; }
+.is-album-focus .seas-visual-showcase .seas-baby-gender-bar { margin: 0 0 6px; padding: 5px 8px; }
+.is-album-focus .seas-visual-showcase .seas-baby-gender-copy { gap: 6px; }
+.is-album-focus .seas-visual-showcase .seas-baby-gender-copy span { display: none; }
+.is-album-focus .seas-visual-showcase .seas-step-label { display: none; }
+.is-album-focus .seas-showcase-head { margin-bottom: 6px; }
+.is-album-focus .seas-showcase-track { padding-block: 4px !important; }
+.album-image-unavailable { display: none; }
+img[data-image-unavailable="true"] { visibility: hidden; }
+img[data-image-unavailable="true"] + .album-image-unavailable {
+  display: grid; position: absolute; inset: 0; place-content: center;
+  padding: 12px; text-align: center; font-size: 12px; color: #c1c1c8;
+}
+@media (min-width: 1024px) {
+  .ms-home-workspace.is-live-popover.is-album-focus .ms-conversation-thread { scroll-padding-top: 100px; }
+  .is-album-focus .seas-album-actions.is-focus-journey { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .is-album-focus .album-focus-title { grid-column: 1; }
+  .is-album-focus .album-focus-progress { grid-column: 1 / -1; grid-row: 2; }
+  .is-album-focus .album-focus-next { grid-column: 2; grid-row: 1; }
+  .is-album-focus .album-focus-next > span { max-width: 230px; }
+}
+@media (max-width: 767px) {
+  .cl-mobile-app-dock.is-album-only { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .is-album-focus .album-focus-progress button { min-height: 44px; }
+  .is-album-focus .album-focus-next button { min-height: 44px; }
+  .is-album-focus .seas-showcase-card {
+    flex-basis: calc((100% - 10px) / 2) !important;
+    max-width: none !important; min-width: 0 !important; scroll-snap-align: start !important;
+  }
+  .is-album-focus .seas-showcase-img-wrap { max-height: 49dvh; }
+  .is-album-focus .seas-showcase-arrow { display: none; }
+  .is-album-focus .seas-showcase-caption { padding-inline: 6px; }
+  .is-album-focus .seas-showcase-caption strong { white-space: normal; line-height: 1.25; }
+  .is-album-focus .seas-showcase-pick-badge { padding: 4px 6px !important; font-size: 10px !important; }
+  .is-album-focus .seas-showcase-zoom-btn { width: 44px !important; height: 44px !important; }
+  .is-album-focus .seas-showcase-head h3 { font-size: 17px; }
+  .is-album-focus .seas-visual-showcase .seas-baby-gender-copy strong { font-size: 11px; }
+  .is-album-focus [data-testid="studio-credits-bar"] button { min-height: 40px; }
+  .is-album-focus .album-chat-history-toggle { align-self: stretch; justify-content: center; }
+}
+
+.album-image-unavailable.is-thumbnail { font-size: 10px !important; padding: 3px !important; }
+
+@media (max-width: 767px) {
+  .cts-trigger.cl-solutions-trigger { min-height: 44px; }
+}
+
+.app-sidebar-item.app-workspace-new-chat {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+  font-weight: 500;
+  margin-bottom: 9px;
+}
+.cl-projects-anchor { scroll-margin-top: 120px; }
+@media (max-width: 768px) {
+  .cl-mobile-app-dock.cl-workspace-dock { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .cl-workspace-dock .cl-dock-plus { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 10px; background: #e5484d; color: white; }
+  .cl-workspace-dock .cl-dock-create { color: white; }
+  .cl-workspace-dock .cl-mobile-dock-item { min-height: 48px; }
+  .cl-projects-anchor { scroll-margin-top: 76px; }
+}
+
+/* Dedicated saved work surfaces, shared by desktop and mobile. */
+.cl-saved-workspace { width: min(100%, 1100px); margin-inline: auto; display: grid; gap: 20px; min-width: 0; }
+.cl-saved-card { display: flex; align-items: center; gap: 16px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); min-width: 0; }
+.cl-saved-card-icon { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border-radius: 12px; background: var(--surface-2); color: var(--text); }
+.cl-saved-card-copy { flex: 1; min-width: 0; }
+.cl-saved-card-copy h2, .cl-saved-run-list h2, .cl-saved-empty h2 { font-size: 16px; font-weight: 650; margin: 0 0 5px; color: var(--text); }
+.cl-saved-card-copy p { margin: 0; color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cl-saved-card .ds-btn { min-height: 44px; flex-shrink: 0; }
+.cl-saved-empty { border: 1px solid var(--border); border-radius: 16px; padding: 32px 20px; }
+.cl-saved-run { border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-top: 10px; overflow-wrap: anywhere; }
+.cl-saved-run summary { cursor: pointer; min-height: 44px; font-weight: 550; }
+.cl-saved-run summary span { display: block; color: var(--text-2); font-size: 12px; font-weight: 400; }
+.cl-saved-run p { white-space: pre-wrap; color: var(--text-2); }
+@media (max-width: 768px) {
+  .cl-saved-workspace { gap: 12px; padding-bottom: 12px; }
+  .cl-saved-card { padding: 14px; gap: 12px; flex-wrap: wrap; }
+  .cl-saved-card .ds-btn { flex: 0 0 100%; justify-content: center; }
+}
+
+
+/* Welcome state is a single, static reading/scroll flow. Only the live
+   conversation retains a pinned composer. Avoid browser focus-driven scroll on entry. */
+.ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home.is-welcome-home {
+  justify-content: flex-start !important;
+  align-items: center;
+  gap: 10px !important;
+  padding: 12px clamp(12px, 2vw, 24px) max(16px, env(safe-area-inset-bottom, 0px)) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden;
+  scroll-padding: 12px;
+}
+.ms-home-workspace.is-live-popover > .aw-main > .is-welcome-home > * {
+  flex: 0 0 auto;
+  order: 0 !important;
+  min-width: 0;
+  width: 100%;
+  max-width: 820px;
+  margin-inline: auto;
+}
+.ms-home-workspace.is-live-popover > .aw-main > .is-welcome-home > .ms-chat-hero {
+  position: static !important;
+  inset: auto !important;
+  width: 100%;
+  max-width: 820px;
+  z-index: auto;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  background: transparent !important;
+  gap: 8px;
+}
+.is-welcome-home .ms-welcome-header h2 { font-size: clamp(20px, 2.2vw, 27px); }
+.is-welcome-home .ms-welcome-header p { margin-top: 3px; }
+.is-welcome-home .ms-welcome-templates { gap: 8px; }
+.is-welcome-home .ms-album-start-guide { width: 100%; max-width: none; margin: 0; }
+.is-welcome-home .ms-album-start-guide button { min-height: 36px; padding: 5px 10px; }
+.is-welcome-home .ms-visual-studio-grid { max-width: none; gap: 8px; }
+.is-welcome-home .ms-visual-studio-card { padding: 9px 12px; border-radius: 12px; gap: 10px; min-height: 0; }
+.is-welcome-home .ms-album-first-grid .ms-album-feature-card .ms-photo-fan { width: 100px; height: 86px; }
+.is-welcome-home .ms-album-first-grid .ms-album-feature-card .ms-photo-fan img { width: 60px; height: 74px; }
+.is-welcome-home .ms-album-first-grid .ms-album-feature-card .ms-photo-fan-front { left: 30px; }
+.is-welcome-home .ms-photo-portrait { width: 46px; height: 46px; border-radius: 8px; }
+.is-welcome-home .ms-create-dock { gap: 6px; max-width: none; }
+.is-welcome-home .ms-create-chip { padding: 7px 11px; }
+.is-welcome-home .ms-chat-hero-box { padding: 9px 12px !important; gap: 3px !important; }
+.is-welcome-home .ms-chat-hero-input { min-height: 32px !important; }
+.is-welcome-home .ms-shared-album-selection { min-width: 0; }
+.is-welcome-home .ms-chat-roadmap { padding: 0; }
+
+@media (max-width: 767px) {
+  .ms-home-workspace.is-live-popover > .aw-main > .ms-chat-home.is-welcome-home {
+    padding: 10px 10px max(16px, env(safe-area-inset-bottom, 0px)) !important;
+    gap: 8px !important;
+  }
+  .is-welcome-home .ms-album-first-grid .ms-visual-studio-card {
+    flex-direction: row !important;
+    align-items: center !important;
+    min-height: 0;
+    padding: 8px !important;
+    gap: 7px !important;
+  }
+  .is-welcome-home .ms-album-first-grid .ms-album-feature-card .ms-photo-fan {
+    width: 86px !important; height: 78px !important;
+    flex: 0 0 86px;
+  }
+  .is-welcome-home .ms-album-first-grid .ms-album-feature-card .ms-photo-fan img {
+    width: 100% !important; height: 100% !important;
+    display: block !important;
+  }
+  .is-welcome-home .ms-album-first-grid .ms-visual-studio-card .ms-photo-portrait {
+    width: 36px !important; height: 44px !important;
+    flex: 0 0 36px;
+  }
+  .is-welcome-home .ms-visual-studio-upcoming .ms-visual-studio-arrow { display: none; }
+  .is-welcome-home .ms-visual-studio-meta { overflow-wrap: anywhere; }
+  .is-welcome-home .ms-album-start-guide button,
+  .is-welcome-home .ms-create-chip,
+  .is-welcome-home .ms-shared-album-actions button { min-height: 44px; }
+  .is-welcome-home .ms-shared-album-actions { width: 100%; }
+}
+@media (max-width: 359px) {
+  .is-welcome-home .ms-album-first-grid { grid-template-columns: 1fr !important; }
+}
+
+/* Album-first: one clear choice on entry; upcoming capabilities stay disclosed. */
+.ms-upcoming-solutions { grid-column: 1 / -1; min-width: 0; }
+.ms-upcoming-solutions > summary { display:flex; min-height:44px; align-items:center; justify-content:space-between; gap:8px; cursor:pointer; color:var(--text-2); font-size:13px; padding:6px 12px; list-style:none; }
+.ms-upcoming-solutions > summary::-webkit-details-marker { display:none; }
+.ms-upcoming-solutions[open] > summary svg { transform:rotate(180deg); }
+.ms-upcoming-solutions-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.album-resume-bar { display:flex; align-items:center; gap:12px; width:100%; padding:10px 16px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); text-align:left; color:var(--text); flex-shrink:0; }
+.album-resume-bar span { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.album-resume-bar small { font-size:12px; color:var(--text-2); overflow-wrap:anywhere; }
+.album-resume-bar b { font-size:12px; font-weight:600; white-space:nowrap; }
+.album-export-notice { border:1px solid var(--border); border-radius:12px; background:var(--surface-2); padding:12px; color:var(--text); font-size:13px; line-height:1.45; margin:8px 0; }
+.is-simple-album-card { overflow:hidden; min-width:0; }
+.album-result-photo { display:block; position:relative; width:100%; padding:0; border:0; background:#101014; aspect-ratio:4/5; cursor:zoom-in; overflow:hidden; }
+.album-result-photo img { width:100%; height:100%; object-fit:contain; display:block; }
+.album-result-photo > span,.album-result-photo > svg { position:absolute; bottom:9px; left:9px; border-radius:999px; background:#111b; color:white; padding:5px 8px; }
+.album-result-photo > svg { box-sizing:content-box; bottom:auto; left:auto; top:9px; right:9px; padding:7px; }
+.album-result-quick-actions { display:flex; align-items:center; justify-content:center; gap:4px; padding:4px; }
+.album-result-quick-actions button { display:flex; align-items:center; justify-content:center; gap:6px; flex:1; min-height:44px; color:var(--text); font-size:12px; border-radius:8px; border:0; background:transparent; }
+.album-result-quick-actions button:hover { background:var(--surface-2); }
+.album-result-quick-actions button:focus-visible,.album-result-photo:focus-visible { outline:2px solid var(--signal); outline-offset:-2px; }
+@media (max-width:767px) {
+  .is-welcome-home .ms-album-first-grid .ms-album-feature-card { padding:12px !important; flex-direction:column !important; align-items:stretch !important; }
+  .is-welcome-home .ms-album-first-grid .ms-album-feature-card .ms-photo-fan { width:100% !important; height:clamp(150px,44vw,235px) !important; flex:none; display:grid !important; grid-template-columns:1fr 1fr; gap:6px; }
+  .is-welcome-home .ms-album-first-grid .ms-album-feature-card .ms-photo-fan img { position:static !important; width:100% !important; height:100% !important; transform:none !important; object-fit:cover; }
+  .ms-upcoming-solutions-grid { grid-template-columns:1fr; }
+  .ms-album-picker-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .ms-album-picker-cover strong { font-size:15px; }
+  .album-resume-bar { padding:9px 10px; gap:8px; }
+  .album-resume-bar b { white-space:normal; max-width:90px; }
+  .is-album-focus .seas-results-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:9px; }
+  .is-album-focus .seas-lightbox-bar { flex-wrap:wrap; gap:8px; }
+  .is-album-focus .seas-lightbox-bar > div { flex:1 0 100%; }
+  .is-album-focus .seas-lightbox-bar > button { flex:1; min-height:44px; justify-content:center; }
+}
+/* During processing, avoid showing inputs that can replace the active album. */
+.seas-studio.is-album-processing .seas-album-bar,
+.seas-studio.is-album-processing .seas-visual-showcase,
+.seas-studio.is-album-processing .seas-format-bar,
+.seas-studio.is-album-processing .seas-setup-grid { display:none !important; }
+
+/* Processing: factual progress, a single discreet instruction, and room for photos. */
+.album-processing-status { grid-column:1/-1; width:100%; min-width:0; display:grid; gap:7px; padding:5px 0; }
+.album-processing-heading { display:flex; align-items:baseline; justify-content:space-between; gap:10px; color:var(--text); }
+.album-processing-heading strong { font-size:15px; font-weight:650; }
+.album-processing-heading span { color:var(--text-2); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.album-processing-status progress { width:100%; height:6px; accent-color:var(--signal); border:0; border-radius:999px; overflow:hidden; background:var(--surface-2); }
+.album-processing-status progress::-webkit-progress-bar { background:var(--surface-2); }
+.album-processing-status progress::-webkit-progress-value { background:var(--signal); border-radius:999px; transition:width .25s ease; }
+.album-processing-status p { font-size:12px; color:var(--text-2); line-height:1.4; margin:0; }
+.album-processing-jump { justify-self:start; display:flex; align-items:center; gap:6px; min-height:32px; font-size:12px; color:var(--text); padding:0 4px; }
+.seas-studio.is-album-processing .seas-journey-bar { display:none!important; }
+.seas-studio.is-album-processing .seas-darkroom { padding:12px; border-radius:14px; box-shadow:none; }
+.seas-studio.is-album-processing .seas-darkroom-status span { font-family:inherit; font-size:12px; line-height:1.45; }
+@media (max-width:767px) {
+  .is-album-focus .seas-studio.is-album-processing .seas-album-actions { position:sticky; top:0; }
+  .is-album-focus .seas-studio.is-album-processing .album-focus-title > button { min-height:36px; }
+  .seas-studio.is-album-processing .seas-darkroom-grid,
+  .seas-studio.is-album-processing .seas-darkroom-grid.format-reels,
+  .seas-studio.is-album-processing .seas-darkroom-grid.format-stories { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .seas-studio.is-album-processing .seas-darkroom-card { border-radius:10px; }
+  .album-processing-jump { min-height:44px; }
+  .seas-studio.is-album-processing .seas-darkroom { scroll-margin-top:150px; }
+}
+
+/* Focus the current album step, not the legacy duplicate scene browser. */
+.seas-studio[data-album-stage] .seas-scenes { display:none !important; }
+.seas-studio[data-album-stage="results"] .seas-visual-showcase,
+.seas-studio[data-album-stage="results"] .seas-format-bar,
+.seas-studio[data-album-stage="results"] .seas-setup-grid { display:none !important; }
+.seas-studio[data-album-stage] .seas-picker-jump-btn { display:none; }
+.seas-studio[data-album-stage] .seas-format-bar,
+.seas-studio[data-album-stage] .seas-setup-grid,
+.seas-studio[data-album-stage] .seas-visual-showcase,
+.seas-studio[data-album-stage] .seas-results { scroll-margin-top:112px; }
+@media (max-width:767px) {
+  .album-edit-shell { max-height:94dvh; }
+  .album-edit-shell .album-edit-preview { max-height:24dvh; aspect-ratio:auto; }
+  .album-edit-shell textarea { font-size:16px; }
+  .album-edit-shell button { min-height:40px; }
+  .seas-studio[data-album-stage] .seas-format-bar,
+  .seas-studio[data-album-stage] .seas-setup-grid,
+  .seas-studio[data-album-stage] .seas-results { scroll-margin-top:12px; }
+}

@@ -10,7 +10,7 @@ import {
   Loader2,
   RefreshCw,
   Share2,
-  Sparkles,
+  ImagePlus,
   X,
 } from 'lucide-react';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
@@ -206,7 +206,7 @@ export function MockupsTab({
           renderização vetorial controlada para manter a logo e os textos nítidos.
         </p>
         <button type="button" className={`${btnPrimary} mt-5`} disabled={busy !== null} onClick={() => void handleGenerateAll()}>
-          {busy === 'all' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+          {busy === 'all' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <ImagePlus size={16} aria-hidden="true" />}
           Gerar 8 mockups
         </button>
       </div>
@@ -250,7 +250,7 @@ export function MockupsTab({
               />
               {m.aiImageUrl && (
                 <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-2 py-0.5 text-[10px] font-semibold text-black">
-                  <Sparkles size={10} aria-hidden="true" /> Nano Banana
+                  <ImagePlus size={10} aria-hidden="true" /> Gerado por IA
                 </span>
               )}
               <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">

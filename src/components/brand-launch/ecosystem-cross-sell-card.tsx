@@ -1,4 +1,4 @@
-import { Layers, MessageSquare, Sparkles, TrendingUp } from 'lucide-react';
+import { Layers, MessageSquare, TrendingUp } from 'lucide-react';
 
 type EcosystemUpgrade = {
   id: string;
@@ -66,7 +66,7 @@ export function EcosystemCrossSellCard({ brandName, subdomain }: { brandName: st
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white/80 ring-1 ring-white/[0.12]">
-          <Sparkles size={13} strokeWidth={1.8} aria-hidden="true" />
+          <Layers size={13} strokeWidth={1.8} aria-hidden="true" />
           Em breve · R$ 79/mês cada
         </span>
       </div>

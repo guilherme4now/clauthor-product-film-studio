@@ -166,6 +166,10 @@ create table if not exists public.billing_ai_reservations (
     check(state in ('reserved','settled','released')),
   created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
+-- Track only the temporary allowance introduced by this reservation. Existing
+-- balances and legacy reservation rows are intentionally left unchanged.
+alter table public.billing_ai_reservations
+  add column if not exists preview_allowance bigint not null default 0 check(preview_allowance>=0);
 alter table public.billing_ai_reservations enable row level security;
 revoke all on public.billing_ai_reservations from public, anon, authenticated;
 grant select, insert, update on public.billing_ai_reservations to service_role;
@@ -176,6 +180,7 @@ returns jsonb language plpgsql security invoker set search_path='' as $$
 declare r public.company_profiles%rowtype;
 prior public.billing_ai_reservations%rowtype;
 available bigint;
+preview_allowance bigint := 0;
 is_delinquent boolean;
 begin
   if p_tokens is null or p_tokens<=0 or p_tokens>1000000 or p_user is null or p_reservation is null or p_kind not in ('scene_swap','album_image','editorial_visual','carousel_copy','general_chat','album_concept','reels_ai','influencer_plan','brand_launch') then raise exception 'invalid_reservation'; end if;
@@ -198,14 +203,15 @@ begin
   if available<p_tokens and p_kind in ('scene_swap','album_image') and not is_delinquent
     and coalesce(r.tokens_used,0)<10000 and coalesce(r.tokens_limit,0)<100000 and coalesce(r.tokens_reserved,0)=0
     and coalesce(r.subscription_status,'') not in ('active','paid') then
-    update public.company_profiles set tokens_limit=greatest(coalesce(tokens_limit,0),coalesce(tokens_used,0)+p_tokens) where id=p_user returning * into r;
+    preview_allowance := greatest(0,coalesce(r.tokens_used,0)+p_tokens-coalesce(r.tokens_limit,0));
+    update public.company_profiles set tokens_limit=coalesce(tokens_limit,0)+preview_allowance where id=p_user returning * into r;
     available:=coalesce(r.tokens_limit,0)-coalesce(r.tokens_used,0)-coalesce(r.tokens_reserved,0);
   end if;
   if available<p_tokens then
     return jsonb_build_object('status',case when coalesce(r.tokens_reserved,0)>0 then 'busy' else 'insufficient' end);
   end if;
   update public.company_profiles set tokens_reserved=coalesce(tokens_reserved,0)+p_tokens where id=p_user;
-  insert into public.billing_ai_reservations(id,profile_id,kind,reserved_tokens) values(p_reservation,p_user,p_kind,p_tokens);
+  insert into public.billing_ai_reservations(id,profile_id,kind,reserved_tokens,preview_allowance) values(p_reservation,p_user,p_kind,p_tokens,preview_allowance);
   return jsonb_build_object('status','reserved');
 end $$;
 revoke all on function public.billing_reserve_ai(uuid,uuid,text,bigint) from public,anon,authenticated;
@@ -228,7 +234,13 @@ begin
     return jsonb_build_object('status',prior.state);
   end if;
   if p_actual>prior.reserved_tokens or (p_action='release' and p_actual<>0) or coalesce(r.tokens_reserved,0)<prior.reserved_tokens then raise exception 'reservation_balance_inconsistent'; end if;
+  -- If a free generation fails, remove only its own temporary allowance.
+  -- A purchase received while the preview was in flight must remain intact.
+  if p_action='release' and coalesce(r.tokens_limit,0)<prior.preview_allowance then
+    raise exception 'preview_allowance_balance_inconsistent';
+  end if;
   update public.company_profiles set tokens_reserved=coalesce(tokens_reserved,0)-prior.reserved_tokens,
+    tokens_limit=case when p_action='release' then coalesce(tokens_limit,0)-prior.preview_allowance else tokens_limit end,
     tokens_used=coalesce(tokens_used,0)+p_actual where id=p_user;
   update public.billing_ai_reservations set state=target_state,actual_tokens=p_actual,updated_at=now() where id=p_reservation;
   return jsonb_build_object('status',target_state);
@@ -269,3 +281,4 @@ begin
 end $$;
 revoke all on function public.billing_fail_album_video(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.billing_fail_album_video(uuid,text,text) to service_role;
+

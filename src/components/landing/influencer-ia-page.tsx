@@ -8,12 +8,13 @@ import {
   Eye,
   Palette,
   Play,
-  Quote,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   WandSparkles,
 } from 'lucide-react';
+
+import { ALBUM_LAUNCH_ONLY } from '@/lib/billing/album-only-access';
 
 const ACCENT = '#ea580c';
 const ACCENT_SOFT = '#fb923c';
@@ -93,15 +94,9 @@ const faqItems = [
   { q: 'A publicação nas redes é automática?', a: 'Não. O Clauthor não publica automaticamente. Você pré-visualiza, baixa o vídeo e publica quando e onde quiser.' },
 ];
 
-const testimonials = [
-  { quote: 'Criei uma influencer para minha marca de skincare em minutos. O roteiro veio pronto e o vídeo saiu no formato certo para o Reels.', author: 'Camila R.', role: 'Skincare · São Paulo/SP' },
-  { quote: 'Gostei de poder revisar tudo antes de gerar. Nada de preço inventado — só o que eu confirmei entrou no roteiro.', author: 'Bruno M.', role: 'E-commerce · Porto Alegre/RS' },
-  { quote: 'A prévia me ajudou a entender exatamente o que ia configurar. Ficou claro que a personagem é de IA desde o início.', author: 'Aline F.', role: 'Moda feminina · Belo Horizonte/MG' },
-];
-
 const stats = [
   { value: '9:16', label: 'Formato vertical' },
-  { value: '4-8s', label: 'Duração do vídeo' },
+  { value: '8s', label: 'Duração do vídeo' },
   { value: '5', label: 'Agentes especializados' },
   { value: 'PT-BR', label: 'Idioma do roteiro' },
 ];
@@ -169,12 +164,12 @@ export function InfluencerIaPage() {
           </div>
 
           <div className="infl-price-block">
-            <div className="infl-price"><small>R$</small><strong>49,00</strong><small>/mês</small></div>
+            <div className="infl-price">{ALBUM_LAUNCH_ONLY && <small>Preço previsto · </small>}<small>R$</small><strong>49,00</strong><small>/mês</small></div>
             <p className="infl-price-note">As gerações de vídeo consomem créditos Clauthor, comprados à parte. Você vê o custo em créditos antes de gerar.</p>
           </div>
           <div className="infl-actions">
             <button className="btn-primary infl-subscribe" onClick={() => scrollToId('demonstracao')}>Conhecer a demonstração <ArrowRight size={16} /></button>
-            <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>
+            {ALBUM_LAUNCH_ONLY ? <span className="infl-price-note">Em breve · contratação em preparação</span> : <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>}
           </div>
           <button className="infl-credits-link" onClick={() => scrollToId('creditos')}>Como funcionam os créditos →</button>
         </div>
@@ -327,26 +322,6 @@ export function InfluencerIaPage() {
         <p className="infl-credits-disclaimer">Os valores e limites reais de créditos seguem a configuração do Clauthor. Se ainda não houver regras configuradas, a página informa até que estejam disponíveis.</p>
       </section>
 
-      {/* DEPOIMENTOS */}
-      <section className="infl-section infl-testimonials">
-        <div className="infl-section-heading">
-          <span className="section-eyebrow">Depoimentos</span>
-          <h2>Quem já criou com o Time de Influencer IA.</h2>
-        </div>
-        <div className="infl-testimonials-grid">
-          {testimonials.map((item) => (
-            <article className="infl-testimonial" key={item.author}>
-              <Quote size={22} />
-              <p>{item.quote}</p>
-              <div className="infl-testimonial-author">
-                <strong>{item.author}</strong>
-                <small>{item.role}</small>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
       {/* FAQ */}
       <section className="infl-section infl-faq-section" id="faq">
         <div className="infl-section-heading">
@@ -375,10 +350,10 @@ export function InfluencerIaPage() {
         <div className="infl-final-content">
           <span className="section-eyebrow">Pronto para começar?</span>
           <h2>Crie sua influencer virtual e transforme seu produto em vídeos.</h2>
-          <p>A partir de R$ 49,00/mês. Créditos para geração de vídeo comprados à parte, com confirmação de custo antes de cada geração.</p>
+          <p>{ALBUM_LAUNCH_ONLY ? "O plano está em preparação. " : ""}A partir de R$ 49,00/mês. Créditos para geração de vídeo comprados à parte, com confirmação de custo antes de cada geração.</p>
           <div className="infl-final-actions">
             <button className="btn-primary" onClick={() => scrollToId('demonstracao')}>Conhecer a demonstração <ArrowRight size={16} /></button>
-            <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>
+            {ALBUM_LAUNCH_ONLY ? <span className="infl-price-note">Em breve · contratação em preparação</span> : <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>}
           </div>
         </div>
         <div className="infl-final-mark"><Clapperboard size={34} /><span>Clauthor<br />Influencer IA</span></div>

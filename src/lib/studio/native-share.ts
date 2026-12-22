@@ -47,8 +47,6 @@ export async function shareImageNatively(options: {
     const safeName = options.filename.endsWith(`.${ext}`) ? options.filename : `${options.filename}.${ext}`;
     const file = new File([blob], safeName, { type: mime });
 
-    const captionCopied = await copyCaptionSilently(options.caption);
-
     const nav = navigator as Navigator & {
       canShare?: (data?: ShareData) => boolean;
     };
@@ -62,19 +60,20 @@ export async function shareImageNatively(options: {
       return {
         ok: true,
         mode: 'native',
-        message: captionCopied
-          ? 'Compartilhado! A legenda também foi copiada para colar no Instagram.'
-          : 'Pronto para postar no Instagram ou WhatsApp!',
+        message: 'Compartilhamento concluído pelo sistema.',
       };
     }
 
+    const captionCopied = await copyCaptionSilently(options.caption);
     // Desktop fallback: download HD image + copy caption
     const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = objectUrl;
     a.download = safeName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    try { a.click(); } finally { a.remove(); setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000); }
 
     return {
       ok: true,
@@ -98,59 +97,52 @@ export type NativeShareAlbumResult =
   | { ok: true; count: number; message: string }
   | { ok: false; unsupported?: boolean; cancelled?: boolean; message: string };
 
-/**
- * Shares or saves an entire album (up to 15 HD photos) in one tap on iOS Safari & Android Chrome
- * using the browser's native multi-file Web Share API (e.g. "Save 15 Images" to Camera Roll or WhatsApp).
- * Returns `{ ok: false, unsupported: true }` on desktop browsers so the caller can fall back to `.ZIP`.
- */
+/** Prepare before the final tap, so native sharing retains browser user activation. */
+export async function prepareAlbumShareFiles(items: Array<{ imageUrl: string; filename: string }>): Promise<File[]> {
+  const files: File[] = [];
+  for (const item of items) {
+    const blob = await imageUrlToBlob(item.imageUrl);
+    const mime = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/png';
+    const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : 'png';
+    const safeName = item.filename.endsWith(`.${ext}`) ? item.filename : `${item.filename}.${ext}`;
+    files.push(new File([blob], safeName, { type: mime }));
+  }
+  return files;
+}
+
+export async function sharePreparedAlbumFiles(options: {
+  files: File[];
+  title: string;
+  text?: string;
+}): Promise<NativeShareAlbumResult> {
+  try {
+    const { files } = options;
+    if (!files.length) return { ok: false, message: 'Nenhuma foto disponível para compartilhar.' };
+    const nav = navigator;
+    if (typeof nav.share !== 'function' || (nav.canShare && !nav.canShare({ files }))) {
+      return { ok: false, unsupported: true, message: 'Compartilhamento de fotos indisponível neste navegador.' };
+    }
+    // No asynchronous preparation before share — call directly from the user's tap.
+    await nav.share({ title: options.title, text: options.text?.trim() || undefined, files });
+    return { ok: true, count: files.length, message: 'Compartilhamento concluído pelo sistema.' };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { ok: false, cancelled: true, message: 'Compartilhamento cancelado.' };
+    }
+    return { ok: false, message: err instanceof Error ? err.message : 'Não foi possível compartilhar o álbum agora.' };
+  }
+}
+
 export async function shareAlbumNatively(options: {
   items: Array<{ imageUrl: string; filename: string }>;
   title: string;
   text?: string;
 }): Promise<NativeShareAlbumResult> {
+  if (!options.items.length) return { ok: false, message: 'Nenhuma foto disponível para compartilhar.' };
+  if (typeof navigator.share !== 'function') return { ok: false, unsupported: true, message: 'Compartilhamento nativo indisponível neste dispositivo.' };
   try {
-    if (options.items.length === 0) {
-      return { ok: false, message: 'Nenhuma foto disponível para compartilhar.' };
-    }
-
-    const nav = navigator as Navigator & {
-      canShare?: (data?: ShareData) => boolean;
-    };
-    if (typeof nav.share !== 'function') {
-      return { ok: false, unsupported: true, message: 'Compartilhamento nativo indisponível neste dispositivo.' };
-    }
-
-    const files: File[] = [];
-    for (const item of options.items) {
-      const blob = await imageUrlToBlob(item.imageUrl);
-      const mime = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/png';
-      const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : 'png';
-      const safeName = item.filename.endsWith(`.${ext}`) ? item.filename : `${item.filename}.${ext}`;
-      files.push(new File([blob], safeName, { type: mime }));
-    }
-
-    if (nav.canShare && !nav.canShare({ files })) {
-      return { ok: false, unsupported: true, message: 'Este navegador não suporta compartilhar várias fotos juntas.' };
-    }
-
-    await nav.share({
-      title: options.title,
-      text: options.text?.trim() || undefined,
-      files,
-    });
-
-    return {
-      ok: true,
-      count: files.length,
-      message: `${files.length} fotos enviadas para a Galeria / WhatsApp!`,
-    };
+    return await sharePreparedAlbumFiles({ ...options, files: await prepareAlbumShareFiles(options.items) });
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      return { ok: false, cancelled: true, message: 'Compartilhamento cancelado.' };
-    }
-    return {
-      ok: false,
-      message: err instanceof Error ? err.message : 'Não foi possível compartilhar o álbum agora.',
-    };
+    return { ok: false, message: err instanceof Error ? err.message : 'Não foi possível preparar as fotos.' };
   }
 }

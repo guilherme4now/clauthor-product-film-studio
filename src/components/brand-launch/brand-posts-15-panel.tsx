@@ -1,3 +1,4 @@
+import { customerImageMessage } from '@/lib/ai/customer-image-message';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -10,7 +11,6 @@ import {
   Loader2,
   Plus,
   RefreshCw,
-  Sparkles,
   Square,
   Wallet,
   X,
@@ -285,10 +285,10 @@ export function BrandPosts15Panel({
         if (res.ok) {
           workingSlots[idx] = { post, status: 'done', imageUrl: res.imageUrl };
         } else {
-          workingSlots[idx] = { post, status: 'error', error: res.message };
+          workingSlots[idx] = { post, status: 'error', error: customerImageMessage(res.message) };
           if (res.fatal) {
             abortRef.current = true;
-            setErrorMsg(res.message);
+            setErrorMsg(customerImageMessage(res.message));
           }
         }
         setSlots([...workingSlots]);
@@ -303,8 +303,8 @@ export function BrandPosts15Panel({
         data: {
           action: completedCount > 0 ? 'generation_completed' : 'generation_failed',
           albumId: activeSessionId,
-          title: `15 Posts Nano Banana · ${brandName}`,
-          description: `${completedCount} de 15 postagens geradas no Nano Banana.`,
+          title: `15 Posts · ${brandName}`,
+          description: `${completedCount} de 15 postagens geradas no ClAuthor.`,
         },
       }).catch(() => undefined);
     } finally {
@@ -331,7 +331,7 @@ export function BrandPosts15Panel({
           s.post.id === slot.post.id
             ? res.ok
               ? { post: s.post, status: 'done', imageUrl: res.imageUrl }
-              : { post: s.post, status: 'error', error: res.message }
+              : { post: s.post, status: 'error', error: customerImageMessage(res.message) }
             : s,
         );
         return updatedSnapshot;
@@ -339,7 +339,7 @@ export function BrandPosts15Panel({
       if (res.ok) {
         await persistGeneratedPack(sessionId, updatedSnapshot, format);
       } else {
-        setErrorMsg(res.message);
+        setErrorMsg(customerImageMessage(res.message));
       }
     } finally {
       setRetryingId(null);
@@ -423,8 +423,8 @@ export function BrandPosts15Panel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FCA5A5]">
-            <Sparkles size={12} aria-hidden="true" />
-            <span>Pacote Completo · Nano Banana 2K</span>
+            <ImagePlus size={12} aria-hidden="true" />
+            <span>Pacote Completo · Alta resolução</span>
           </div>
           <h3 className="mt-1 text-base font-semibold text-white">
             Gerar 15 Postagens Profissionais para {brandName}
@@ -552,8 +552,8 @@ export function BrandPosts15Panel({
             onClick={() => void handleGenerateAll15()}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#dc3b40]"
           >
-            <Sparkles size={13} />
-            Gerar 15 Postagens no Nano Banana
+            <ImagePlus size={13} />
+            Gerar 15 postagens
           </button>
         )}
 
@@ -584,7 +584,7 @@ export function BrandPosts15Panel({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <strong className="text-white">
               {running
-                ? `Gerando no Nano Banana: ${doneSlots.length}/15 concluídas`
+                ? `Gerando imagens: ${doneSlots.length}/15 concluídas`
                 : `Pacote: ${doneSlots.length}/15 postagens prontas`}
             </strong>
             <span className="text-white/60">
@@ -635,7 +635,7 @@ export function BrandPosts15Panel({
                   {slot.status === 'generating' ? (
                     <>
                       <Loader2 size={22} className="animate-spin text-[#E5484D]" />
-                      <span className="mt-2 text-xs font-semibold text-white">Gerando no Nano Banana…</span>
+                      <span className="mt-2 text-xs font-semibold text-white">Gerando imagens…</span>
                     </>
                   ) : slot.status === 'queued' ? (
                     <span className="text-xs text-white/55">Na fila…</span>

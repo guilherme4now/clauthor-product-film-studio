@@ -19,6 +19,9 @@ import {
 interface MyAlbumsHistoryProps {
   albums: UserAlbumRecord[];
   loading: boolean;
+  loadError?: boolean;
+  onRetry?: () => void;
+  startingDisabled?: boolean;
   activeViewingAlbumId: string | null;
   downloadingAlbumId: string | null;
   deletingAlbumId: string | null;
@@ -63,6 +66,9 @@ function statusBadgeClass(status: UserAlbumRecord['status']): string {
 export function MyAlbumsHistory({
   albums,
   loading,
+  loadError = false,
+  onRetry,
+  startingDisabled = false,
   activeViewingAlbumId,
   downloadingAlbumId,
   deletingAlbumId,
@@ -87,7 +93,7 @@ export function MyAlbumsHistory({
           </span>
           <div>
             <h3 className="text-sm font-semibold tracking-wide text-white">
-              MEUS ÁLBUNS ({albums.length})
+              Meus álbuns ({albums.length})
             </h3>
             <p className="text-[11px] text-white/60">
               Seus álbuns ficam salvos automaticamente por {ALBUM_RETENTION_DAYS} dias. Excluir um álbum não altera seus créditos.
@@ -97,19 +103,26 @@ export function MyAlbumsHistory({
         <button
           type="button"
           onClick={onStartNewAlbum}
+          disabled={startingDisabled}
           className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-white/90"
         >
           <Plus size={13} />
-          + NOVO ÁLBUM
+          Novo álbum
         </button>
       </div>
 
+      {loadError && !loading && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+          <span>Não foi possível atualizar seus álbuns. Nenhum álbum foi apagado por esta consulta.</span>
+          {onRetry && <button type="button" className="min-h-11 rounded-lg border border-white/20 px-3 font-medium" onClick={onRetry}>Tentar novamente</button>}
+        </div>
+      )}
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-8 text-xs text-white/65">
           <LoaderCircle size={15} className="animate-spin" />
           Carregando seus álbuns salvos…
         </div>
-      ) : albums.length === 0 ? (
+      ) : albums.length === 0 && !loadError ? (
         <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
           <ImageIcon size={22} className="text-white/35" />
           <p className="text-xs font-medium text-white/75">Nenhum álbum salvo ainda.</p>
@@ -117,9 +130,10 @@ export function MyAlbumsHistory({
             Assim que você gerar seu primeiro álbum, ele aparecerá automaticamente aqui por {ALBUM_RETENTION_DAYS} dias para visualizar ou baixar quando quiser.
           </p>
         </div>
-      ) : (
+      ) : albums.length > 0 ? (
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {albums.map((album) => {
+            const processing = ['creating', 'queued', 'processing'].includes(album.status);
             const isViewing = activeViewingAlbumId === album.id;
             const isDownloading = downloadingAlbumId === album.id;
             const isDeleting = deletingAlbumId === album.id;
@@ -136,7 +150,7 @@ export function MyAlbumsHistory({
                     : 'border-white/10 bg-white/[0.03] hover:border-white/20'
                 }`}
               >
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-black/50">
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/50">
                   {album.thumbnailUrl ? (
                     <img
                       src={album.thumbnailUrl}
@@ -191,10 +205,10 @@ export function MyAlbumsHistory({
                     </button>
                     <button
                       type="button"
-                      disabled={isDownloading || album.images.length === 0 || album.status === 'preview'}
+                      disabled={isDownloading || album.images.length === 0 || album.status === 'preview' || (processing && startingDisabled)}
                       onClick={() => onDownloadAlbum(album)}
                       title={
-                        album.status === 'preview'
+                        processing ? 'Baixar somente fotos já salvas se o lote foi interrompido' : album.status === 'preview'
                           ? 'Libere o álbum para baixar sem marca d’água'
                           : 'Baixar todas as imagens (.ZIP)'
                       }
@@ -205,12 +219,12 @@ export function MyAlbumsHistory({
                       ) : (
                         <Download size={12} />
                       )}
-                      Baixar
+                      {processing ? (startingDisabled ? 'Processando' : 'Fotos salvas') : 'Baixar'}
                     </button>
                     {isConfirming ? (
                       <button
                         type="button"
-                        disabled={isDeleting}
+                        disabled={isDeleting || startingDisabled || processing}
                         data-testid="confirm-delete-album-btn"
                         onClick={() => {
                           setConfirmDeleteId(null);
@@ -223,7 +237,7 @@ export function MyAlbumsHistory({
                     ) : (
                       <button
                         type="button"
-                        disabled={isDeleting}
+                        disabled={isDeleting || startingDisabled || processing}
                         onClick={() => setConfirmDeleteId(album.id)}
                         aria-label={`Excluir álbum ${album.productName}`}
                         title="Excluir álbum (não altera seus créditos)"
@@ -238,7 +252,7 @@ export function MyAlbumsHistory({
             );
           })}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

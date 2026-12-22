@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StudioAlbum, StudioAlbumScene } from '@/lib/studio/albums-catalog';
-import { isChristmasText, pickScopedStudioAlbum, readStudioSurfaceScope, scopeStudioAlbums } from '@/lib/studio/studio-surface';
+import { isChristmasText, pickScopedStudioAlbum, readStudioSurfaceScope, readPublicStudioSurfaceScope, scopeStudioAlbums } from '@/lib/studio/studio-surface';
 
 function scene(id: string, subjectType: StudioAlbumScene['subjectType'], categories: string[] = []): StudioAlbumScene {
   return { id, title: id, alt: id, src: '/' + id + '.jpg', subjectType, categories, swapPrompt: '' };
@@ -22,6 +22,12 @@ describe('studio collection isolation', () => {
   });
   it('retains Christmas collections on their dedicated surface', () => {
     expect(scopeStudioAlbums(fixture, 'christmas').map(a => a.scenes.map(s => s.id))).toEqual([['produto'], ['pet-dog']]);
+  });
+  it('shows every published collection by default at the public launch entry', () => {
+    expect(readPublicStudioSurfaceScope(new URLSearchParams())).toBe('all');
+    expect(readPublicStudioSurfaceScope(new URLSearchParams('colecao=geral'))).toBe('general');
+    expect(readPublicStudioSurfaceScope(new URLSearchParams('colecao=natal'))).toBe('christmas');
+    expect(scopeStudioAlbums(fixture, 'all').map(a => a.scenes.map(s => s.id))).toEqual([['produto'], ['pet-dog', 'pet-lifestyle']]);
   });
   it('never routes a generic product search to Christmas', () => {
     expect(pickScopedStudioAlbum(fixture, 'produto', 'general')).toBeUndefined();
