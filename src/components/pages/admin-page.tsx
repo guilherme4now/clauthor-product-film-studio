@@ -43,6 +43,7 @@ import { ConnectorHubPanel } from "@/components/connectors/connector-hub-panel";
 import { AdminPaymentsAlertsPanel } from "@/components/admin/admin-payments-alerts-panel";
 import { AdminPlansPanel } from "@/components/admin/admin-plans-panel";
 import { AdminGrowthHub } from "@/components/admin/admin-growth-hub";
+import { AdminModulesPanel } from "@/components/admin/admin-modules-panel";
 import {
   adjustUserVideoCredits,
   generateAdminPasswordReset,
@@ -139,6 +140,7 @@ const TAB_TITLES: Record<AdminTabKey, { title: string; subtitle: string }> = {
     title: "Painel Executivo",
     subtitle: "KPIs em tempo real · receita, clientes, produção IA e saúde",
   },
+  modules: { title: "Módulos", subtitle: "Escolha quais funcionalidades aparecem no painel dos clientes." },
   growth: {
     title: "Central Inteligente de Crescimento & Retenção",
     subtitle: "Radar de churn, 16 jornadas automáticas, campanhas, promoções, indicações e recuperação de pagamentos",
@@ -908,6 +910,7 @@ function AdminContent() {
 
       {/* ── 1b. Growth, Retention & Automation Hub ── */}
       {view === "growth" && <AdminGrowthHub />}
+      {view === "modules" && <AdminModulesPanel />}
 
       {/* ── 2. Unified Clientes (Users + Subs + Payments + 360° Drawer) ── */}
       {view === "accounts" && (
