@@ -155,12 +155,12 @@ function uploadHintForSubject(subjectType: AlbumSubjectType): string {
 export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 
 export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
-  const ribbon = scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
   const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const runPhotoValidation = useServerFn(validateStudioPhoto);
   // Deep links wait for the published catalog instead of showing unrelated built-in albums.
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
+  const ribbon = albumSlug ? publishedAlbums.flatMap(album => album.scenes).slice(0, 12).map(scene => ({ src: scene.src, label: scene.title })) : scope === 'christmas' ? CHRISTMAS_GALLERY_RIBBON : STUDIO_MARKETING_IMAGES;
   const readInitialDraft = () => {
     const draft = loadOnboardingSession().albumDraft;
     // Don't attach a photo from another album to an explicit public link.
