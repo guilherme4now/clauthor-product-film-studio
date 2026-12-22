@@ -275,6 +275,7 @@ vi.mock('@tanstack/react-start', async () => {
               return {
                 ok: false,
                 code: 'provider_error',
+                retrySafe: true,
                 message: 'Erro técnico simulado. Nenhum crédito ou variação foi consumido.',
               };
             }
@@ -319,6 +320,7 @@ vi.mock('@tanstack/react-start', async () => {
                   variationCount: recorded.variationCount,
                   newVersionId: recorded.newVersion.id,
                   newVersionStoragePath: recorded.newVersion.storagePath,
+                  updatedAlbum: recorded.album,
                 };
               }
             }
@@ -597,6 +599,7 @@ describe('Sistema de regeneração individual, limite de 2 variações, contexto
     if (!var1.ok) return;
     expect(var1.variationCount).toBe(1);
     expect(var1.newVersion.label).toBe('Variação 1 de 2');
+    expect(var1.newVersion.storagePath).not.toBe(originalImg1Path);
     expect(var1.album.creditsUsed).toBe(4); // 3 initial + 1 variation
     // Previous version preserved as active until accepted, and other images 100% untouched!
     expect(var1.album.images[0].storagePath).toBe(originalImg1Path);
@@ -625,6 +628,7 @@ describe('Sistema de regeneração individual, limite de 2 variações, contexto
     if (!var2.ok) return;
     expect(var2.variationCount).toBe(2);
     expect(var2.newVersion.label).toBe('Variação 2 de 2');
+    expect(var2.newVersion.storagePath).not.toBe(var1.newVersion.storagePath);
     expect(var2.album.images[0].versions).toHaveLength(3);
     expect(var2.album.images[0].activeVersionId).toBe(var2.newVersion.id);
     expect(var2.album.creditsUsed).toBe(5);
@@ -721,11 +725,13 @@ describe('Sistema de regeneração individual, limite de 2 variações, contexto
     fireEvent.change(screen.getByTestId('regen-feedback-input'), {
       target: { value: 'Deixar a luz mais suave no rótulo' },
     });
+    fireEvent.click(screen.getByTestId('editor-advanced-toggle'));
     fireEvent.change(screen.getByTestId('regen-prompt-input'), {
       target: { value: 'Place the exact perfume bottle centered on gold marble pedestal with soft diffused lighting' },
     });
 
     // Prompt transparency: original, changes made, and final prompt with visualContext
+    fireEvent.click(screen.getByTestId('editor-prompt-details-toggle'));
     expect(screen.getByTestId('prompt-preview-original').textContent).toContain('gold marble pedestal');
     expect(screen.getByTestId('prompt-preview-changes').textContent).toContain('Deixar a luz mais suave no rótulo');
     expect(screen.getByTestId('prompt-preview-final').textContent).toContain('ALBUM GLOBAL VISUAL CONTEXT');
@@ -740,7 +746,6 @@ describe('Sistema de regeneração individual, limite de 2 variações, contexto
 
     // 3. Simulate a technical failure first -> MUST NOT consume variation or credit!
     mockFailNextRegen = true;
-    fireEvent.click(screen.getByTestId('open-confirm-regen-btn'));
     fireEvent.click(screen.getByTestId('confirm-regen-submit-btn'));
 
     await waitFor(() => {
@@ -799,11 +804,12 @@ describe('Sistema de regeneração individual, limite de 2 variações, contexto
 
     // User clicks "Voltar para a anterior" (0 credits) then closes
     fireEvent.click(screen.getByTestId('revert-previous-version-btn'));
+    await waitFor(() => expect(screen.queryByTestId('regen-status-completed')).toBeNull());
     fireEvent.click(screen.getByTestId('editor-tab-edit'));
     await waitFor(() => {
       expect(screen.getByTestId('variation-limit-banner').textContent).toContain(VARIATION_LIMIT_MESSAGE);
     });
-    const confirmBtnAfterLimit = screen.getByTestId('open-confirm-regen-btn') as HTMLButtonElement;
+    const confirmBtnAfterLimit = screen.getByTestId('confirm-regen-submit-btn') as HTMLButtonElement;
     expect(confirmBtnAfterLimit.disabled).toBe(true);
 
     // Close modal -> Cinema stage disables "Refazer imagem" and shows exact limit message
@@ -834,4 +840,29 @@ describe('Sistema de regeneração individual, limite de 2 variações, contexto
     expect((screen.getByTestId('cinema-regen-image-btn') as HTMLButtonElement).disabled).toBe(true);
     expect(onOpenOffer).not.toHaveBeenCalled();
   }, 20_000);
+});
+
+
+describe('Regressões críticas de edição', () => {
+  it('usa caminhos distintos mesmo para IDs de foto que excedem o limite de segmento', async () => {
+    const storage = createInMemoryStorage();
+    const album = await seedPaidSavedAlbum(storage);
+    const longId = 'imagem-' + 'a'.repeat(110);
+    const copy = await saveUserAlbumServer(USER_ID, {
+      albumId: 'alb-long', title: 'Teste', productName: 'Produto', catalogAlbumId: album.catalogAlbumId,
+      format: 'reels', category: 'produto', status: 'completed', isPaid:true, expectedCount:1, creditsUsed:1,
+      referenceDataUrl: 'data:image/jpeg;base64,' + btoa('REFERENCIA'),
+      images: [{id:longId,sceneId:'scene-long',sceneTitle:'Foto',sceneSrc:'/scene.jpg',seasonTag:'Natal',category:'produto',format:'reels',watermarked:false,imageUrl:'data:image/jpeg;base64,'+btoa('ORIGINAL')}],
+    }, {storage});
+    const originalPath = copy.images[0].storagePath;
+    const originalBytes = storage.files.get(originalPath);
+    const input = {albumId:copy.id,imageId:longId,originalPrompt:'Original',finalPrompt:'Nova versão',activateImmediately:false,newImageDataUrl:'data:image/jpeg;base64,'+btoa('VERSAO 1')};
+    const first = await recordAlbumImageVariationServer(USER_ID,input,{storage});
+    const second = await recordAlbumImageVariationServer(USER_ID,{...input,newImageDataUrl:'data:image/jpeg;base64,'+btoa('VERSAO 2')},{storage});
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect(new Set([originalPath,first.newVersion.storagePath,second.newVersion.storagePath]).size).toBe(3);
+    expect(storage.files.get(originalPath)).toEqual(originalBytes);
+    expect(second.album.images[0].storagePath).toBe(originalPath);
+  });
 });

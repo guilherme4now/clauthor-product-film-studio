@@ -43,6 +43,8 @@ jobs:
         run: bun run test src/test/mastra-pilot.test.ts
       - name: Album image fidelity and free preview regression tests (mocked)
         run: bun run test src/test/album-image-quality.test.ts src/test/scene-direction.test.ts src/test/album-preview-entitlement.test.ts src/test/album-primary-action.test.ts
+      - name: Single-photo editing, version recovery and credit regression (mocked)
+        run: bun run test src/test/album-single-image-regeneration.test.tsx
       - name: Full application build and artifact verification
         run: bun run build
       - name: Lovable production worker bundle build

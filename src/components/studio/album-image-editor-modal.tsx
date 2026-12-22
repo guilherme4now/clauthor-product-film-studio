@@ -9,7 +9,6 @@ import {
   History,
   LoaderCircle,
   Pencil,
-  RefreshCw,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -59,6 +58,7 @@ export type RegenerateImageOutcome =
       ok: false;
       code?: string;
       message: string;
+      retrySafe?: boolean;
     };
 
 export interface AlbumImageEditorModalProps {
@@ -77,12 +77,10 @@ export interface AlbumImageEditorModalProps {
 }
 
 const QUICK_FEEDBACK_CHIPS = [
-  'Iluminação muito forte ou escura',
-  'Enquadramento muito fechado/longe',
-  'Produto deslocado ou inclinado',
-  'Fundo com elementos em excesso',
-  'Reflexos ou sombras artificiais',
-  'Rótulo ou cores precisam ficar mais fiéis',
+  'Ajustar a iluminação',
+  'Melhorar o enquadramento',
+  'Simplificar o fundo',
+  'Preservar melhor a aparência original',
 ] as const;
 
 function formatVersionTime(iso: string): string {
@@ -113,12 +111,16 @@ export function AlbumImageEditorModal({
   const [activeTab, setActiveTab] = useState<'editor' | 'compare'>('editor');
   const [feedback, setFeedback] = useState('');
   const [editedPrompt, setEditedPrompt] = useState('');
-  const [showPromptDetails, setShowPromptDetails] = useState(true);
+  const [showPromptDetails, setShowPromptDetails] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showVisualContext, setShowVisualContext] = useState(false);
-  const [confirmStepOpen, setConfirmStepOpen] = useState(false);
 
   const [genStatus, setGenStatus] = useState<'idle' | 'generating' | 'completed' | 'failed'>('idle');
   const [genError, setGenError] = useState('');
+  const [retryBlocked, setRetryBlocked] = useState(false);
+  const [selectionError, setSelectionError] = useState('');
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const selectingRef = useRef(false);
   const [pendingCandidateVersion, setPendingCandidateVersion] = useState<AlbumImageVersion | null>(null);
   const [previousVersionBeforeGen, setPreviousVersionBeforeGen] = useState<AlbumImageVersion | null>(null);
   const [compareMode, setCompareMode] = useState<'side-by-side' | 'slider'>('side-by-side');
@@ -136,10 +138,12 @@ export function AlbumImageEditorModal({
     setEditedPrompt(image.originalPrompt || image.sceneTitle);
     setGenStatus('idle');
     setGenError('');
+    setRetryBlocked(false);
+    setSelectionError('');
+    setAdvancedOpen(false);
     setPendingCandidateVersion(null);
     setPreviousVersionBeforeGen(null);
-    setConfirmStepOpen(initialMode === 'regenerate');
-    setShowPromptDetails(true);
+    setShowPromptDetails(false);
     setActiveTab('editor');
     const versions = image.versions;
     if (versions.length >= 2) {
@@ -154,7 +158,7 @@ export function AlbumImageEditorModal({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && genStatus !== 'generating') {
+      if (e.key === 'Escape' && genStatus !== 'generating' && !selectingRef.current && !submittingRef.current) {
         onClose();
       }
     };
@@ -188,6 +192,10 @@ export function AlbumImageEditorModal({
     });
   }, [image, editedPrompt, feedback, visualContext]);
 
+  useEffect(() => {
+    if (open) scrollRef.current?.scrollTo?.({top:0,behavior:'auto'});
+  }, [open, activeTab, genStatus === 'completed']);
+
   if (!open || !image || typeof document === 'undefined') return null;
 
   const versions = image.versions;
@@ -205,7 +213,7 @@ export function AlbumImageEditorModal({
     currentActiveVersion;
 
   const handleConfirmRegenerate = async () => {
-    if (submittingRef.current || genStatus === 'generating') return;
+    if (submittingRef.current || selectingRef.current || retryBlocked || genStatus === 'generating' || pendingCandidateVersion) return;
     if (variationState.limitReached) {
       setGenError(VARIATION_LIMIT_MESSAGE);
       return;
@@ -214,7 +222,7 @@ export function AlbumImageEditorModal({
       setGenError('Sem créditos suficientes para gerar esta variação (custo: 1 crédito).');
       return;
     }
-    if (!promptPreview) return;
+    if (!promptPreview || feedback.length > 600 || (editedPrompt !== image.originalPrompt && editedPrompt.length > 2400)) return;
 
     submittingRef.current = true;
     setGenStatus('generating');
@@ -222,7 +230,7 @@ export function AlbumImageEditorModal({
     setPreviousVersionBeforeGen(currentActiveVersion ?? null);
 
     try {
-      const idempotencyKey = `regen_${image.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const idempotencyKey = `regen_${crypto.randomUUID()}`;
       const res = await onRegenerate({
         imageId: image.id,
         originalPrompt: promptPreview.originalPrompt,
@@ -237,44 +245,42 @@ export function AlbumImageEditorModal({
         setCompareLeftId(currentActiveVersion?.id ?? versions[0]?.id ?? '');
         setCompareRightId(res.newVersion.id);
         setGenStatus('completed');
-        setConfirmStepOpen(false);
         setActiveTab('compare');
       } else {
         setGenStatus('failed');
-        setGenError(res.message || 'Falha técnica ao gerar a nova imagem. Nenhum crédito ou variação foi consumido.');
+        setRetryBlocked(res.retrySafe !== true);
+        setGenError(res.message || 'Não foi possível confirmar a edição. Confira o saldo e o histórico antes de repetir.');
       }
     } catch {
       setGenStatus('failed');
-      setGenError('Erro técnico temporário ao regenerar esta imagem. Nenhum crédito foi descontado e nenhuma variação foi consumida.');
+      setRetryBlocked(true);
+      setGenError('Não foi possível confirmar a edição. Confira o saldo e o histórico antes de repetir.');
     } finally {
       submittingRef.current = false;
     }
   };
 
-  const handleAcceptVersion = async (versionId: string) => {
+  const chooseVersion = async (versionId: string, close: boolean) => {
+    if (selectingRef.current || submittingRef.current) return;
+    selectingRef.current = true;
     setSelectingVersionId(versionId);
+    setSelectionError('');
     try {
       await onSelectVersion(image.id, versionId);
       setPendingCandidateVersion(null);
       setPreviousVersionBeforeGen(null);
-      onClose();
+      if (close) onClose();
+    } catch {
+      setSelectionError('Não foi possível confirmar a escolha. Tente novamente; nenhuma nova geração será iniciada.');
     } finally {
+      selectingRef.current = false;
       setSelectingVersionId(null);
     }
   };
-
-  const handleRevertToPrevious = async () => {
-    const prevId = previousVersionBeforeGen?.id ?? versions[0]?.id;
-    if (prevId) {
-      setSelectingVersionId(prevId);
-      try {
-        await onSelectVersion(image.id, prevId);
-      } finally {
-        setSelectingVersionId(null);
-      }
-    }
-    setPendingCandidateVersion(null);
-    setPreviousVersionBeforeGen(null);
+  const handleAcceptVersion = (versionId: string) => chooseVersion(versionId, true);
+  const handleRevertToPrevious = () => {
+    const prevId = previousVersionBeforeGen?.id ?? currentActiveVersion?.id;
+    if (prevId) return chooseVersion(prevId, false);
   };
 
   const handleCancelDecision = () => {
@@ -286,7 +292,7 @@ export function AlbumImageEditorModal({
   const canTriggerRegen =
     !variationState.limitReached &&
     creditPreview.hasEnoughCredits &&
-    genStatus !== 'generating';
+    genStatus !== 'generating' && !pendingCandidateVersion && !retryBlocked && !selectingVersionId && feedback.length <= 600 && (editedPrompt === image.originalPrompt || editedPrompt.length <= 2400);
 
   return createPortal(
     <div
@@ -296,11 +302,11 @@ export function AlbumImageEditorModal({
       aria-labelledby="album-image-editor-title"
       data-testid="album-image-editor-modal"
       onClick={() => {
-        if (genStatus !== 'generating') onClose();
+        if (genStatus !== 'generating' && !selectingRef.current && !submittingRef.current) onClose();
       }}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0c0c10] text-white shadow-2xl"
+        className="album-edit-shell flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0c0c10] text-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -338,7 +344,7 @@ export function AlbumImageEditorModal({
           </div>
           <button
             type="button"
-            disabled={genStatus === 'generating'}
+            disabled={genStatus === 'generating' || selectingVersionId !== null}
             onClick={onClose}
             aria-label="Fechar editor da imagem"
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 disabled:opacity-40"
@@ -353,6 +359,7 @@ export function AlbumImageEditorModal({
             type="button"
             role="tab"
             aria-selected={activeTab === 'editor'}
+            disabled={genStatus === 'generating' || selectingVersionId !== null || Boolean(pendingCandidateVersion)}
             onClick={() => setActiveTab('editor')}
             data-testid="editor-tab-edit"
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
@@ -361,12 +368,13 @@ export function AlbumImageEditorModal({
                 : 'border border-white/15 bg-white/5 text-white/80 hover:bg-white/10'
             }`}
           >
-            <Pencil size={12} /> Editar &amp; Refazer
+            <Pencil size={12} /> Editar foto
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'compare'}
+            disabled={genStatus === 'generating' || selectingVersionId !== null}
             onClick={() => setActiveTab('compare')}
             data-testid="editor-tab-compare"
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
@@ -375,12 +383,12 @@ export function AlbumImageEditorModal({
                 : 'border border-white/15 bg-white/5 text-white/80 hover:bg-white/10'
             }`}
           >
-            <History size={12} /> Comparar &amp; Histórico ({versions.length})
+            <History size={12} /> Versões ({versions.length})
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-5">
           {activeTab === 'editor' ? (
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
               {/* Left Column: Current Active Image Preview + Inherited Album Context */}
@@ -389,7 +397,7 @@ export function AlbumImageEditorModal({
                   <img
                     src={currentActiveVersion?.imageUrl || image.imageUrl}
                     alt={image.sceneTitle}
-                    className="aspect-[4/5] w-full object-cover"
+                    className="album-edit-preview aspect-[4/5] w-full object-contain"
                   />
                   <div className="flex items-center justify-between border-t border-white/10 px-3 py-2 text-[11px] text-white/75">
                     <span>{currentActiveVersion?.label || 'Original'}</span>
@@ -398,7 +406,7 @@ export function AlbumImageEditorModal({
                 </div>
 
                 {/* Inherited Global Album Visual Context */}
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px]">
+                <div className="hidden rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] lg:block">
                   <button
                     type="button"
                     onClick={() => setShowVisualContext((v) => !v)}
@@ -477,7 +485,7 @@ export function AlbumImageEditorModal({
                         Gerando {variationState.nextVariationLabel || 'nova variação'} somente para esta imagem…
                       </strong>
                       <span className="text-sky-100/75">
-                        As outras imagens do álbum permanecem intactas. A versão anterior será preservada para comparação.
+                        Mantenha esta aba aberta. A foto original e as outras imagens continuam intactas.
                       </span>
                     </div>
                   </div>
@@ -492,7 +500,7 @@ export function AlbumImageEditorModal({
                   >
                     <AlertCircle size={15} className="mt-0.5 shrink-0 text-red-300" />
                     <div>
-                      <strong className="block">Falha na geração — nenhuma cobrança ou variação foi aplicada</strong>
+                      <strong className="block">Não foi possível concluir a edição</strong>
                       <p className="mt-0.5 text-red-100/85">{genError}</p>
                     </div>
                   </div>
@@ -501,10 +509,10 @@ export function AlbumImageEditorModal({
                 {/* Feedback: What did you dislike? */}
                 <div>
                   <label htmlFor="regen-feedback-input" className="block text-xs font-semibold text-white">
-                    O que você não gostou nesta imagem?
+                    O que deseja mudar?
                   </label>
                   <p className="mt-0.5 text-[11px] text-white/55">
-                    Descreva o ajuste desejado somente para esta foto (editar texto não consome créditos).
+                    Descreva a mudança para esta foto.
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {QUICK_FEEDBACK_CHIPS.map((chip) => {
@@ -536,16 +544,19 @@ export function AlbumImageEditorModal({
                   </div>
                   <textarea
                     id="regen-feedback-input"
+                    maxLength={600}
                     data-testid="regen-feedback-input"
                     rows={2}
                     disabled={variationState.limitReached || genStatus === 'generating'}
                     value={feedback}
                     onChange={(e) => setFeedback(e.target.value)}
-                    placeholder="Ex.: Deixar o produto um pouco maior no centro, suavizar a luz na tampa e remover o brilho excessivo no fundo..."
+                    placeholder="Ex.: Suavize a luz e deixe o fundo mais natural."
                     className="mt-2 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none disabled:opacity-50"
                   />
                 </div>
 
+                <button type="button" className="text-xs text-white/70 underline" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(prev => !prev)} data-testid="editor-advanced-toggle">{advancedOpen ? 'Ocultar opções avançadas' : 'Opções avançadas'}</button>
+                {advancedOpen && <>
                 {/* Per-image Editable Prompt */}
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -564,6 +575,7 @@ export function AlbumImageEditorModal({
                   </div>
                   <textarea
                     id="regen-prompt-input"
+                    maxLength={2400}
                     data-testid="regen-prompt-input"
                     rows={3}
                     disabled={variationState.limitReached || genStatus === 'generating'}
@@ -579,6 +591,7 @@ export function AlbumImageEditorModal({
                     <button
                       type="button"
                       onClick={() => setShowPromptDetails((v) => !v)}
+                      data-testid="editor-prompt-details-toggle"
                       className="flex w-full items-center justify-between font-semibold text-white/90"
                     >
                       <span className="inline-flex items-center gap-1.5">
@@ -637,6 +650,7 @@ export function AlbumImageEditorModal({
                   </div>
                 )}
 
+                </>}
                 {/* Credit Transparency & Explicit Confirmation Box */}
                 <div
                   data-testid="regen-credit-summary"
@@ -693,7 +707,7 @@ export function AlbumImageEditorModal({
                       {onOpenAddCredits && (
                         <button
                           type="button"
-                          onClick={onOpenAddCredits}
+                          onClick={() => { onClose(); onOpenAddCredits(); }}
                           className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-black hover:bg-white/90"
                         >
                           Adicionar créditos
@@ -702,31 +716,17 @@ export function AlbumImageEditorModal({
                     </div>
                   )}
 
-                  {/* Two-step confirmation before consuming credits */}
+                  {/* The price is shown directly above the explicit generation action. */}
                   <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                     <button
                       type="button"
-                      disabled={genStatus === 'generating'}
+                      disabled={genStatus === 'generating' || selectingVersionId !== null}
                       onClick={onClose}
                       className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-white/85 hover:bg-white/10 disabled:opacity-40"
                     >
                       Cancelar
                     </button>
 
-                    {!confirmStepOpen ? (
-                      <button
-                        type="button"
-                        data-testid="open-confirm-regen-btn"
-                        disabled={!canTriggerRegen}
-                        onClick={() => setConfirmStepOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-black hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <RefreshCw size={13} />
-                        {variationState.limitReached
-                          ? 'Limite de 2 variações atingido'
-                          : `Refazer imagem (${variationState.nextVariationLabel})`}
-                      </button>
-                    ) : (
                       <button
                         type="button"
                         data-testid="confirm-regen-submit-btn"
@@ -740,12 +740,11 @@ export function AlbumImageEditorModal({
                           </>
                         ) : (
                           <>
-                            <Check size={13} /> Confirmar e gerar ({variationState.nextVariationLabel} ·{' '}
-                            {creditPreview.isAdmin ? 'Admin' : '1 crédito'})
+                            <Check size={13} /> Gerar nova versão ·{' '}
+                            {creditPreview.isAdmin ? 'sem custo' : '1 crédito'}
                           </>
                         )}
                       </button>
-                    )}
                   </div>
                 </div>
               </div>
@@ -753,6 +752,7 @@ export function AlbumImageEditorModal({
           ) : (
             /* TAB 2: COMPARE & VERSION HISTORY */
             <div className="space-y-4">
+              {selectionError && <p role="alert" className="rounded-lg bg-red-500/15 p-3 text-sm text-red-100">{selectionError}</p>}
               {pendingCandidateVersion && (
                 <div
                   role="status"
@@ -789,6 +789,7 @@ export function AlbumImageEditorModal({
                     <button
                       type="button"
                       data-testid="cancel-version-decision-btn"
+                      disabled={selectingVersionId !== null}
                       onClick={handleCancelDecision}
                       className="rounded-full border border-white/15 px-3 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
                     >
@@ -832,7 +833,7 @@ export function AlbumImageEditorModal({
 
               {/* Comparator Visual Area */}
               {compareMode === 'side-by-side' ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="version-compare-side-by-side">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3" data-testid="version-compare-side-by-side">
                   <div className="overflow-hidden rounded-xl border border-white/15 bg-black">
                     <div className="flex items-center justify-between border-b border-white/10 px-3 py-2 text-[11px]">
                       <strong className="text-white">Versão anterior · {leftCompareVersion?.label}</strong>

@@ -197,7 +197,10 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       let persistedOriginalPrompt: string | undefined;
       let nextVariationNumber: number | undefined;
 
-      if (data.isRegeneration && data.albumId && (data.imageId || data.sceneId)) {
+      if (data.isRegeneration && (!data.albumId || !data.imageId)) {
+        return { ok: false as const, code: 'album_not_saved' as const, notConfigured: false, message: 'Salve o álbum antes de editar uma foto.' };
+      }
+      if (data.isRegeneration && data.albumId && data.imageId) {
         const allowance = await checkImageVariationAllowanceServer(
           context.userId,
           data.albumId,
@@ -212,13 +215,13 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
             message: allowance.message,
           };
         }
+        if (!allowance.album || !allowance.image || allowance.image.id !== data.imageId || allowance.image.watermarked) {
+          return { ok: false as const, code: 'album_not_saved' as const, notConfigured: false, message: 'Abra uma foto paga do álbum salvo para editar.' };
+        }
         nextVariationNumber = allowance.nextVariationNumber;
-        if (!persistedAlbumReferencePath && allowance.album?.referencePath) {
-          persistedAlbumReferencePath = allowance.album.referencePath;
-        }
-        if (!persistedVisualContext && allowance.album?.visualContext) {
-          persistedVisualContext = allowance.album.visualContext;
-        }
+        // The saved album is authoritative, not a reference from a different album in the browser.
+        persistedAlbumReferencePath = allowance.album.referencePath;
+        persistedVisualContext = allowance.album.visualContext ?? data.visualContext;
         if (allowance.image?.originalPrompt) {
           persistedOriginalPrompt = allowance.image.originalPrompt;
         }
@@ -226,7 +229,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
       // 2. Resolve customer product/subject photo (either sent directly or loaded from owner-scoped saved album storage)
       let subjectDataUrl = '';
-      if (data.subjectImageBase64 && data.subjectImageBase64.trim().length >= 20) {
+      if (!data.isRegeneration && data.subjectImageBase64 && data.subjectImageBase64.trim().length >= 20) {
         const subjectMime = normalizeImageMime(data.subjectMimeType, 'subject');
         subjectDataUrl = data.subjectImageBase64.startsWith('data:image/')
           ? data.subjectImageBase64
@@ -432,6 +435,10 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           });
         }
 
+        if (data.isRegeneration && !hasCleanImageAccess) {
+          const refundConfirmed = await releaseSceneReservation();
+          return {ok:false as const,code:'variation_requires_credit' as const,notConfigured:false,refundConfirmed,retrySafe:refundConfirmed || quota.reservation.bypassed,message:'Você precisa de um crédito pago para editar esta foto.'};
+        }
         const watermarkDirective = hasCleanImageAccess
           ? 'Do NOT add any watermarks, text overlays, or logos. Deliver a clean, museum-grade studio photograph.'
           : 'PREVIEW WATERMARK (UNPAID ACCOUNT): Place ONE small, clean, semi-transparent white label reading "CLAUTHOR PRÉVIA" ONLY in the bottom-right margin (at ~35% opacity). CRITICAL: NEVER place watermark text over the subject’s face, eyes, hair, or main lighting area.';
@@ -446,6 +453,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
         const baseScenePrompt =
           serverSceneMeta?.swapPrompt ||
+          persistedOriginalPrompt ||
           data.scenePrompt?.trim() ||
           `Place the exact subject from Image 2 into the studio scene and lighting of "${data.sceneTitle}" from Image 1.`;
 
@@ -570,9 +578,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
                 : 'Não foi possível confirmar a devolução do crédito. Atualize o saldo antes de tentar novamente.',
             };
           }
-          settled = true;
-          await settleAiQuota(quota.reservation);
-
+          // Persist the result before finalizing its credit. Failed storage must never be reported as success.
           // Persist single-image variation atomically on the server so variationCount & history survive reload
           let recordedVariation:
             | {
@@ -580,6 +586,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
                 newVersionId?: string;
                 newVersionImageUrl?: string;
                 newVersionStoragePath?: string;
+                updatedAlbum: import('@/lib/studio/user-albums').UserAlbumRecord;
               }
             | undefined;
 
@@ -596,15 +603,25 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
               activateImmediately: false,
               creditsCharged: 1,
             });
+            if (!recorded.ok) {
+              const refundConfirmed = await releaseSceneReservation();
+              return { ok: false as const, code: 'variation_save_failed' as const, notConfigured: false, refundConfirmed,
+                retrySafe: refundConfirmed || quota.reservation.bypassed,
+                message: refundConfirmed || quota.reservation.bypassed ? 'Não foi possível salvar a nova versão. A foto anterior foi preservada.' : 'Não foi possível confirmar a devolução do crédito. Confira o saldo antes de repetir.' };
+            }
             if (recorded.ok) {
               recordedVariation = {
                 variationCount: recorded.variationCount,
                 newVersionId: recorded.newVersion.id,
                 newVersionImageUrl: recorded.newVersion.imageUrl ?? result.imageDataUrl,
                 newVersionStoragePath: recorded.newVersion.storagePath,
+                updatedAlbum: recorded.album,
               };
             }
           }
+
+          settled = true;
+          await settleAiQuota(quota.reservation);
 
           try {
             const adminLog = createServiceClient();
@@ -640,6 +657,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
             variationCount: recordedVariation?.variationCount,
             newVersionId: recordedVariation?.newVersionId,
             newVersionStoragePath: recordedVariation?.newVersionStoragePath,
+            updatedAlbum: recordedVariation?.updatedAlbum,
           };
         }
 

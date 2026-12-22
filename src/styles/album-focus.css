@@ -330,3 +330,23 @@ img[data-image-unavailable="true"] + .album-image-unavailable {
   .album-processing-jump { min-height:44px; }
   .seas-studio.is-album-processing .seas-darkroom { scroll-margin-top:150px; }
 }
+
+/* Focus the current album step, not the legacy duplicate scene browser. */
+.seas-studio[data-album-stage] .seas-scenes { display:none !important; }
+.seas-studio[data-album-stage="results"] .seas-visual-showcase,
+.seas-studio[data-album-stage="results"] .seas-format-bar,
+.seas-studio[data-album-stage="results"] .seas-setup-grid { display:none !important; }
+.seas-studio[data-album-stage] .seas-picker-jump-btn { display:none; }
+.seas-studio[data-album-stage] .seas-format-bar,
+.seas-studio[data-album-stage] .seas-setup-grid,
+.seas-studio[data-album-stage] .seas-visual-showcase,
+.seas-studio[data-album-stage] .seas-results { scroll-margin-top:112px; }
+@media (max-width:767px) {
+  .album-edit-shell { max-height:94dvh; }
+  .album-edit-shell .album-edit-preview { max-height:24dvh; aspect-ratio:auto; }
+  .album-edit-shell textarea { font-size:16px; }
+  .album-edit-shell button { min-height:40px; }
+  .seas-studio[data-album-stage] .seas-format-bar,
+  .seas-studio[data-album-stage] .seas-setup-grid,
+  .seas-studio[data-album-stage] .seas-results { scroll-margin-top:12px; }
+}

@@ -589,7 +589,8 @@ export async function recordAlbumImageVariationServer(
   }
 
   const nextVariationNumber = currentVariationCount + 1;
-  const newVersionId = `${target.id}_v${nextVariationNumber}_${nowMs}`;
+  // Prefix-independent IDs keep the version suffix from being truncated by sanitizeSegment.
+  const newVersionId = `variation-${crypto.randomUUID()}`;
   const versionStoragePath = userAlbumImagePath(userId, album.id, newVersionId, parsed.ext);
   await storage.uploadBinary(versionStoragePath, parsed.bytes, parsed.mime);
 
