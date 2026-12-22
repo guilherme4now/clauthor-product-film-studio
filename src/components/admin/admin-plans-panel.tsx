@@ -288,7 +288,7 @@ export function AdminPlansPanel() {
     try {
       const res = await saveAlbumFn({
         data: {
-          priceBrl: Math.max(1, Number(albumPrice) || 50),
+          priceBrl: Math.max(0.01, Number(albumPrice) || 50),
           postsCount: Math.max(1, Math.round(Number(albumPosts) || 15)),
           installmentsCount: Math.max(1, Math.min(12, Math.round(Number(albumInstallments) || 5))),
         },
@@ -949,19 +949,23 @@ export function AdminPlansPanel() {
         <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
           <Sparkles size={14} /> Álbum Avulso (Mercado Pago Pix + Cartão)
         </div>
+        {Number(albumPrice) < 50 && <p role="status" style={{ color: 'var(--text-2)', marginBottom: 10 }}>Atenção: ao salvar, este preço de teste será público e poderá gerar cobranças reais. Restaure R$ 50,00 antes de anunciar.</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
             Preço à vista (R$)
             <input
               type="number"
-              min={1}
-              step="1"
+              min={0.01}
+              step="0.01"
               className="ds-input"
               style={{ width: 120 }}
               value={albumPrice}
               onChange={(e) => setAlbumPrice(e.target.value)}
             />
           </label>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {[0.5, 1, 50].map(price => <button key={price} type="button" className="ds-btn ds-btn-sm" onClick={() => { setAlbumPrice(String(price)); setAlbumInstallments(price < 50 ? '1' : '5'); }}>{price === 50 ? 'Restaurar R$ 50,00' : 'Teste R$ ' + price.toFixed(2).replace('.', ',')}</button>)}
+          </div>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
             Qtd. de fotos/postagens
             <input
