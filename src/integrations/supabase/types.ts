@@ -429,6 +429,150 @@ export type Database = {
         }
         Relationships: []
       }
+      billing_ai_reservations: {
+        Row: {
+          actual_tokens: number
+          created_at: string
+          id: string
+          kind: string
+          preview_allowance: number
+          profile_id: string
+          reserved_tokens: number
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_tokens?: number
+          created_at?: string
+          id: string
+          kind: string
+          preview_allowance?: number
+          profile_id: string
+          reserved_tokens: number
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          actual_tokens?: number
+          created_at?: string
+          id?: string
+          kind?: string
+          preview_allowance?: number
+          profile_id?: string
+          reserved_tokens?: number
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_ai_reservations_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "company_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_checkout_intents: {
+        Row: {
+          created_at: string
+          grant_data: NonNullable<Json>
+          id: string
+          profile_id: string
+          request_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          grant_data: NonNullable<Json>
+          id: string
+          profile_id: string
+          request_key: string
+        }
+        Update: {
+          created_at?: string
+          grant_data?: NonNullable<Json>
+          id?: string
+          profile_id?: string
+          request_key?: string
+        }
+        Relationships: []
+      }
+      billing_credit_operations: {
+        Row: {
+          created_at: string
+          detail: string
+          event: string
+          profile_id: string
+          tokens_delta: number
+          video_delta: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          detail: string
+          event: string
+          profile_id: string
+          tokens_delta: number
+          video_delta: number
+        }
+        Update: {
+          created_at?: string
+          detail?: string
+          event?: string
+          profile_id?: string
+          tokens_delta?: number
+          video_delta?: number
+        }
+        Relationships: []
+      }
+      billing_payment_records: {
+        Row: {
+          external_id: string
+          provider: string
+          record: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          external_id: string
+          provider: string
+          record: NonNullable<Json>
+        }
+        Update: {
+          external_id?: string
+          provider?: string
+          record?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      billing_subscription_bindings: {
+        Row: {
+          event_at: number
+          profile_id: string
+          subscription_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_at: number
+          profile_id: string
+          subscription_id: string
+        }
+        Update: {
+          event_at?: number
+          profile_id?: string
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_subscription_bindings_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
+            referencedRelation: "company_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaigns: {
         Row: {
           completed_at: string | null
@@ -558,24 +702,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
-      }
-      billing_credit_operations: {
-        Row: { event:string;detail:string;profile_id:string;tokens_delta:number;video_delta:number;created_at:string };
-        Insert: { event:string;detail:string;profile_id:string;tokens_delta:number;video_delta:number;created_at?:string };
-        Update: { event?:string;detail?:string;profile_id?:string;tokens_delta?:number;video_delta?:number;created_at?:string };
-        Relationships: [];
-      }
-      billing_checkout_intents: {
-        Row: { id:string; request_key:string; profile_id:string; grant_data:Json; created_at:string };
-        Insert: { id:string; request_key:string; profile_id:string; grant_data:Json; created_at?:string };
-        Update: { id?:string; request_key?:string; profile_id?:string; grant_data?:Json; created_at?:string };
-        Relationships: [];
-      }
-      billing_payment_records: {
-        Row: { provider:string; external_id:string; record:Json };
-        Insert: { provider:string; external_id:string; record:Json };
-        Update: { provider?:string; external_id?:string; record?:Json };
-        Relationships: [];
       }
       company_profiles: {
         Row: {
@@ -2133,17 +2259,56 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      billing_reserve_ai: { Args: { p_user:string; p_reservation:string; p_kind:string; p_tokens:number }; Returns: Json }
-      billing_fail_album_video: { Args: { p_user:string; p_job:string; p_error:string }; Returns: Json }
-      billing_finish_ai: { Args: { p_user:string; p_reservation:string; p_action:string; p_actual?:number }; Returns: Json }
-      billing_apply_delta: { Args: { p_user:string; p_actor:string; p_event:string; p_detail:string; p_tokens?:number; p_credits?:number; p_plan?:string; p_provider?:string; p_customer?:string; p_activate?:boolean; p_subscription?:string; p_event_at?:number; p_status?:string }; Returns: Json }
-      billing_upsert_payment: { Args: { p_provider:string; p_external_id:string; p_record:Json }; Returns: Json }
       admin_get_daily_token_usage: { Args: { p_days?: number }; Returns: Json }
       admin_get_token_overview: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
       admin_set_token_reserve: { Args: { p_total: number }; Returns: undefined }
+      billing_apply_delta: {
+        Args: {
+          p_activate?: boolean
+          p_actor: string
+          p_credits?: number
+          p_customer?: string
+          p_detail: string
+          p_event: string
+          p_event_at?: number
+          p_plan?: string
+          p_provider?: string
+          p_status?: string
+          p_subscription?: string
+          p_tokens?: number
+          p_user: string
+        }
+        Returns: Json
+      }
+      billing_fail_album_video: {
+        Args: { p_error: string; p_job: string; p_user: string }
+        Returns: Json
+      }
+      billing_finish_ai: {
+        Args: {
+          p_action: string
+          p_actual?: number
+          p_reservation: string
+          p_user: string
+        }
+        Returns: Json
+      }
+      billing_reserve_ai: {
+        Args: {
+          p_kind: string
+          p_reservation: string
+          p_tokens: number
+          p_user: string
+        }
+        Returns: Json
+      }
+      billing_upsert_payment: {
+        Args: { p_external_id: string; p_provider: string; p_record: Json }
+        Returns: Json
+      }
       clear_integration_config: { Args: { p_id: string }; Returns: undefined }
       create_custom_squad: {
         Args: {
