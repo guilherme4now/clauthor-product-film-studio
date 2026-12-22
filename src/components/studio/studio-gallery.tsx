@@ -324,6 +324,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
             <h2 className="mt-3 font-[family-name:var(--font-sora)] text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-white sm:text-3xl lg:text-[2.35rem]">
               Agora é só escolher suas imagens favoritas!
             </h2>
+            {albumSlug === "pets-natal" && <p className="mt-3 text-sm leading-relaxed text-zinc-300">Todos os cenários funcionam para cães e gatos, independentemente do pet da foto de exemplo. Escolha seu favorito e envie uma foto do seu próprio pet.</p>}
           </div>
           <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E0E13] p-4">
             <div className="flex items-center justify-between text-xs font-semibold text-white">
