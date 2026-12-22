@@ -640,7 +640,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       className={`relative overflow-x-clip bg-[#07070A] text-[#F5F5F7] ${petCampaign ? "pt-24 pb-8" : "pt-28 pb-20 sm:pt-32 lg:pb-24"}`}
     >
       {!petCampaign && <StudioTour />}
-      {activeOption && pickedScenes.length === 0 && (() => {
+      {!petCampaign && activeOption && pickedScenes.length === 0 && (() => {
         const next = !photoDataUrl
           ? { href: '#galeria', step: '2', label: 'Escolha as imagens do álbum' }
           : { href: '#etapa-sua-foto', step: '4', label: 'Gere o seu álbum' };
@@ -686,8 +686,15 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
         </motion.div>
       </div>
 
-      {/* Continuous Scroll-Scrubbed 2K Museum Editorial Ribbon */}
-      <div className="mt-10">
+      {/* Campaign: static, lightweight examples instead of animated ribbon. */}
+      {petCampaign ? <div className="mx-auto mt-6 max-w-xl px-4">
+        <div className="grid grid-cols-2 gap-3">
+          {([publishedAlbums.flatMap(a => a.scenes).find(s => s.referenceSpecies === "dog"), publishedAlbums.flatMap(a => a.scenes).find(s => s.referenceSpecies === "cat")]).map((scene, i) => <div key={i} className="overflow-hidden rounded-2xl bg-[#16161D]"><div className="aspect-[4/5]">{scene && <img src={scene.src} alt={i === 0 ? "Exemplo de ensaio de cachorro" : "Exemplo de ensaio de gato"} decoding="async" className="h-full w-full object-cover" />}</div><p className="p-2 text-center text-sm">{i === 0 ? "Cachorros" : "Gatos"}</p></div>)}
+        </div>
+        <a href="#galeria" className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-white px-5 font-semibold text-[#07070A]">Escolher minhas fotos <ArrowRight className="ml-2 h-4 w-4" /></a>
+        <p className="mt-3 text-center text-xs text-zinc-400">Escolha os cenários · Envie sua foto · Experimente grátis</p>
+        <a href="#etapa-sua-foto" className="mt-2 block text-center text-sm text-zinc-300 underline">Já escolhi, quero enviar minha foto</a>
+      </div> : <div className="mt-10">
         <ClayScrollTrack direction="left" distance={190} className="flex w-max gap-4 px-5">
           {[...ribbon, ...ribbon].map((item, idx) => (
             <div
@@ -710,11 +717,11 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
             </div>
           ))}
         </ClayScrollTrack>
-      </div>
+      </div>}
 
       <div id="criar" className="relative mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
         {/* Callout strip above the Studio Dock */}
-        <motion.div
+        {!petCampaign && <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
@@ -739,7 +746,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
             {copy.calloutCta}
             <ArrowRight className="h-3.5 w-3.5" />
           </a>
-        </motion.div>
+        </motion.div>}
 
         {/* Sculptural Dark Studio Dock */}
         <motion.div
@@ -832,7 +839,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                     <img
                       src={opt.thumb}
                       alt={opt.label}
-                      loading="eager"
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
