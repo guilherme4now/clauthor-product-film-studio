@@ -83,7 +83,7 @@ const paymentConfigSchema = z.object({
 });
 
 const singleAlbumSchema = z.object({
-  priceBrl: z.number().min(1).max(50_000),
+  priceBrl: z.number().min(0.01).max(50_000),
   postsCount: z.number().int().min(1).max(200),
   installmentsCount: z.number().int().min(1).max(12),
   title: z.string().max(120).optional(),
