@@ -414,7 +414,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (requested && requested !== 'studio') return;
     if (searchParams.get('album')) return;
     setViewState('studio');
-    router.replace(`/space?view=studio&album=${encodeURIComponent(draft.albumId)}&autogen=1`);
+    router.replace(`/space?view=studio&album=${encodeURIComponent(draft.albumId)}&autogen=1${draft.albumId === PET_ALBUM_ID ? '&colecao=natal' : ''}`);
   }, [auth.state, searchParams, visibility, router, onboardingSession]);
   const preservedPlanId = searchParams.get('plan') || onboardingSession.selectedPlan?.planId || null;
   const preservedPlanBilling =
