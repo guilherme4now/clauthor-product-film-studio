@@ -835,14 +835,14 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       : 'border-white/10 bg-[#07070A] hover:border-white/30 hover:bg-[#14141B]'
                   }`}
                 >
-                  <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#16161D]">
-                    <img
+                  <div className={`relative w-full overflow-hidden bg-[#16161D] ${petCampaign ? "aspect-[8/5]" : "aspect-[4/5]"}`}>
+                    {petCampaign ? <div className="grid h-full grid-cols-2 gap-1">{(["dog", "cat"] as const).map(species => { const scene = publishedAlbums.flatMap(a => a.scenes).find(s => s.referenceSpecies === species); return <div key={species} className="relative overflow-hidden">{scene && <img src={scene.src} alt={species === "dog" ? "Cachorro" : "Gato"} loading="lazy" decoding="async" className="h-full w-full object-cover" />}<span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 text-xs text-white">{species === "dog" ? "Cachorros" : "Gatos"}</span></div>; })}</div> : <img
                       src={opt.thumb}
                       alt={opt.label}
                       loading="lazy"
                       decoding="async"
                       className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
-                    />
+                    />}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
                     {isSelected && (
                       <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#E5484D] text-white shadow-md">
