@@ -48,13 +48,25 @@ describe('isolated Mastra text pilot', () => {
   });
 });
 
-describe('explicit opt-in natural-language pilot', () => {
+describe('demo-only natural-language pilot', () => {
   it('does not route ordinary chats or album requests to Mastra by default', () => {
     expect(resolveMastraPilotMessage('Olá', false)).toBeNull();
     expect(resolveMastraPilotMessage('Quero um álbum de pets', false)).toBeNull();
     expect(resolveMastraPilotMessage('/agentes', false)).toBeNull();
   });
-  it('accepts a natural message only after mode selection, or the explicit one-shot command', () => {
+  it('routes natural marketing requests in the demo home without any toggle', () => {
+    for (const text of ['estrategia de marketiing', 'Estratégia de marketing', 'Crie um plano de marketing em cinco etapas', 'Olá', 'Pode detalhar a segunda etapa?']) {
+      expect(resolveMastraPilotMessage(text, false, true)).toBe(text);
+      expect(resolveMastraPilotMessage(text, false, false)).toBeNull();
+    }
+  });
+  it('does not intercept album creation, pricing, attachments or unrelated slash commands', () => {
+    for (const text of ['Quero um álbum de pets', 'Quanto custa o álbum?', 'Pix', '/agentes']) {
+      expect(resolveMastraPilotMessage(text, false, true)).toBeNull();
+    }
+    expect(resolveMastraPilotMessage('Plano de marketing', false, true, true)).toBeNull();
+  });
+  it('accepts a natural message after mode selection, or the explicit one-shot command', () => {
     expect(resolveMastraPilotMessage('Olá', true)).toBe('Olá');
     expect(resolveMastraPilotMessage(' /AGENTE Crie um plano ', false)).toBe('Crie um plano');
     expect(resolveMastraPilotMessage('/agente', false)).toBe('');

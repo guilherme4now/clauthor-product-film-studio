@@ -152,11 +152,15 @@ describe('chat launch navigation and explicit agent routing', () => {
   });
   it('routes explicit /agente commands ahead of album intent without a client role gate', () => {
     const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
-    const route = page.slice(page.indexOf('const routeFreeText ='), page.indexOf('const routeFreeText =') + 3500);
+    const route = page.slice(page.indexOf('const routeFreeText ='), page.indexOf('if (albumRestricted)', page.indexOf('const routeFreeText =')) + 30);
     expect(route).not.toContain('if (showMastraPilot &&');
     expect(route.indexOf('await askDemoAgent')).toBeGreaterThan(0);
     expect(route.indexOf('await askDemoAgent')).toBeLessThan(route.indexOf('if (albumRestricted)'));
     expect(route).toContain('result.error');
+    expect(route).toContain('await supabase.auth.getSession()');
+    expect(route).toContain("user.id === auth.userId");
+    expect(route).toContain("user.email?.trim().toLowerCase() === 'demo@clauthor.com'");
+    expect(route).toContain('resolveMastraPilotMessage(rawTrimmed, mastraMode, demoHome, homeAttachments.length > 0)');
   });
 });
 

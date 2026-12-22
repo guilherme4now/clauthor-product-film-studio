@@ -513,10 +513,9 @@ function SpaceContent() {
     return () => { current = false; };
   }, [auth.state, auth.userId]);
   const showMastraPilot = auth.state === 'authenticated' && (
-    workspaceAccess?.email?.trim().toLowerCase() === 'demo@clauthor.com' ||
-    (pilotSession?.id === auth.userId && pilotSession?.email?.trim().toLowerCase() === 'demo@clauthor.com')
+    pilotSession?.id === auth.userId && pilotSession?.email?.trim().toLowerCase() === 'demo@clauthor.com'
   );
-  // Opt-in, user-scoped and temporary: never silently forward ordinary customer chat.
+  // The authorized demo can converse naturally; customers remain in the album-only launch.
   const [mastraModeUserId, setMastraModeUserId] = useState<string | null>(null);
   const [mastraThreadId, setMastraThreadId] = useState<string | undefined>();
   const mastraOwnerRef = useRef(auth.userId);
@@ -524,7 +523,7 @@ function SpaceContent() {
   const [mastraUsage, setMastraUsage] = useState<{ inputTokens: number | null; outputTokens: number | null } | null>(null);
   const mastraMode = showMastraPilot && view === 'home' && Boolean(auth.userId) && mastraModeUserId === auth.userId;
   useEffect(() => {
-    if (!showMastraPilot || view !== 'home' || mastraModeUserId !== auth.userId) {
+    if (!showMastraPilot || view !== 'home' || (mastraModeUserId !== null && mastraModeUserId !== auth.userId)) {
       setMastraModeUserId(null);
       setMastraThreadId(undefined);
       setMastraUsage(null);
@@ -1177,9 +1176,25 @@ function SpaceContent() {
     addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
 
-    // The selected demo mode supports natural messages, while /agente remains a one-shot shortcut.
-    // No UI-derived identity grants access: askMastraPilot verifies the actual user server-side.
-    const prompt = resolveMastraPilotMessage(rawTrimmed, mastraMode);
+    // Demo text routes naturally even when the optional agent toggle was never selected.
+    // Resolve the current session on submission if the UI identity is still loading.
+    // Server-side authorization remains mandatory, including for explicit /agente commands.
+    let demoHome = showMastraPilot && view === 'home';
+    const candidate = !/^\/agente(?:\s|$)/i.test(rawTrimmed) && view === 'home' && resolveMastraPilotMessage(rawTrimmed, false, true, homeAttachments.length > 0) !== null;
+    if (!demoHome && candidate) {
+      setRouting(true);
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (mastraOwnerRef.current !== auth.userId) return;
+        const user = data.session?.user;
+        if (user && user.id === auth.userId) {
+          setPilotSession({ id: user.id, email: user.email });
+          demoHome = user.email?.trim().toLowerCase() === 'demo@clauthor.com';
+        }
+      } catch { /* No session hint: keep existing restricted routing. */ }
+      finally { setRouting(false); }
+    }
+    const prompt = resolveMastraPilotMessage(rawTrimmed, mastraMode, demoHome, homeAttachments.length > 0);
     if (prompt !== null) {
       setView('home');
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -1189,7 +1204,10 @@ function SpaceContent() {
       }
       setRouting(true);
       try {
-        const result = await askDemoAgent({ data: { message: prompt, ...(mastraMode && mastraThreadId ? {threadId: mastraThreadId} : {}) } });
+        const standalone = /^\/agente(?:\s|$)/i.test(rawTrimmed) && !mastraMode;
+        const threadId = !standalone && (demoHome || mastraMode) ? mastraThreadId ?? crypto.randomUUID() : undefined;
+        if (threadId) setMastraThreadId(threadId);
+        const result = await askDemoAgent({ data: { message: prompt, ...(threadId ? {threadId} : {}) } });
         if (mastraOwnerRef.current !== auth.userId) return;
         setMastraUsage(result.ok ? result.usage : null);
         addConversationMessage('assistant', result.ok ? `ClAuthor Principal · Teste\n\n${result.reply}` : result.error);
@@ -1225,10 +1243,10 @@ function SpaceContent() {
       if (albumIntent.kind === 'price') {
         addConversationMessage('assistant', 'Você pode explorar os álbuns sem cobrança. A primeira prévia é grátis se estiver disponível; o valor do pacote e os créditos ficam visíveis antes da compra.');
       } else if (albumIntent.kind === 'greeting') {
-        addConversationMessage('assistant', 'Olá! Como posso ajudar?' + (showMastraPilot ? ' Para conversar com o ClAuthor Principal, selecione Agente (teste).' : ' Posso ajudar você a escolher um álbum e conhecer as soluções do ClAuthor.'));
+        addConversationMessage('assistant', 'Olá! Como posso ajudar?' + (showMastraPilot ? ' O ClAuthor Principal está disponível para testes nesta conta.' : ' Posso ajudar você a escolher um álbum e conhecer as soluções do ClAuthor.'));
       } else if (showMastraPilot) {
         if (rawTrimmed && !homeAttachments.length) setFreeText(rawTrimmed);
-        addConversationMessage('assistant', 'Para esse pedido, selecione Agente (teste) e envie sua mensagem. Assim você conversa com o ClAuthor Principal sem sair do chat.');
+        addConversationMessage('assistant', 'Envie apenas texto no chat inicial ou use /agente seguido do seu pedido para testar o ClAuthor Principal.');
       } else if (albumIntent.kind === 'coming-soon') {
         addConversationMessage('assistant', ALBUM_LAUNCH_MESSAGE);
       } else {
@@ -2682,9 +2700,9 @@ function SpaceContent() {
                     setHomeUploadError('');
                     composerInputRef.current?.focus();
                   }}>{mastraMode ? 'ClAuthor Principal · Modo teste' : 'Agente (teste)'}</button>}
-                  {mastraMode && <>
+                  {showMastraPilot && <>
                     <button type="button" className="ms-create-chip" disabled={routing || homeUploading || homeAttachments.length > 0} onClick={() => void routeFreeText('/agente Responda somente: ClAuthor conectado.')}>Testar conexão</button>
-                    <p role="status" className="ms-mastra-mode-info">Teste de texto via Mastra. Sem anexos ou dados confidenciais.{mastraUsage && <> · Última resposta: {mastraUsage.inputTokens ?? '—'} tokens de entrada, {mastraUsage.outputTokens ?? '—'} de saída.</>}</p>
+                    <p role="status" className="ms-mastra-mode-info">Piloto de texto Mastra (somente demo). Pedidos de texto seguem para o agente; álbuns continuam no estúdio. Não envie dados confidenciais.{mastraUsage && <> · Última resposta: {mastraUsage.inputTokens ?? '—'} tokens de entrada, {mastraUsage.outputTokens ?? '—'} de saída.</>}</p>
                   </>}
                 </div>
               )}
@@ -2810,7 +2828,7 @@ function SpaceContent() {
                     value={freeText}
                     onChange={(e) => setFreeText(e.target.value)}
                     placeholder={
-                      mastraMode
+                      (mastraMode || (showMastraPilot && view === 'home'))
                         ? 'Converse com o ClAuthor Principal…'
                         : view === 'brand-launch'
                         ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
