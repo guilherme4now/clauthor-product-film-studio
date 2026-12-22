@@ -2014,14 +2014,14 @@ export function SeasonalStudioPanel({
       return;
     }
     const hasPreview = generatedResultsRef.current.some((art) => art.watermarked);
-    if (petCampaign && !afterConfirmedPayment && hasPreview) {
+    if (petCampaign && !afterConfirmedPayment && (hasPreview || generatedResultsRef.current.length > 0)) {
       batchInFlightRef.current = false;
       onOpenAlbumOffer?.();
       return;
     }
     if (petCampaign && !afterConfirmedPayment && !fresh.isAdmin && !fresh.freePreviewAvailable) {
       batchInFlightRef.current = false;
-      setErrorMsg('Sua prévia gratuita já foi utilizada. Consulte seus álbuns para recuperar o resultado.');
+      setErrorMsg('Sua conta já utilizou a prévia gratuita. Abra Meus Álbuns para consultar o resultado anterior. Se desejar um novo álbum, use o botão Comprar álbum.');
       return;
     }
     const previewOnly = (petCampaign && !afterConfirmedPayment) || (!fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview);
@@ -4173,8 +4173,8 @@ export function SeasonalStudioPanel({
           </div>
 
           {/* Step 2: Subject + Upload + 1-Click Batch Launcher */}
-          <div className="seas-setup-grid">
-            <div className="seas-card">
+          <div className="seas-setup-grid" style={petCampaign ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}>
+            {!petCampaign && <div className="seas-card">
               <span className="seas-step-label">2. QUEM VAI PROTAGONIZAR AS CENAS?</span>
               <div className="seas-subject-grid">
                 {SUBJECT_OPTIONS.map((opt) => {
@@ -4221,7 +4221,7 @@ export function SeasonalStudioPanel({
                   }
                 />
               </label>
-            </div>
+            </div>}
 
             <div
               ref={uploadCardRef}
@@ -4377,7 +4377,7 @@ export function SeasonalStudioPanel({
                     data-testid="generate-album-cta"
                   >
                     <IconFrame size={13} />
-                    {albumPrimaryAction({
+                    {petCampaign ? (generatedResults.length > 0 ? 'Comprar álbum' : 'Gerar minha prévia grátis') : albumPrimaryAction({
                       hasPhoto: Boolean(uploadedBase64),
                       hasPreview: hasWatermarkedResults,
                       photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
@@ -4394,6 +4394,7 @@ export function SeasonalStudioPanel({
                           : `Enviar foto e gerar ${selectedPackCount} artes`}
                   </button>
                 )}
+                {petCampaign && studioCredits && !studioCredits.freePreviewAvailable && !studioCredits.isAdmin && generatedResults.length === 0 && !packProgress && onOpenAlbumOffer && <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={onOpenAlbumOffer}>Comprar álbum</button>}
               </div>
             </div>
           </div>
@@ -6147,7 +6148,7 @@ export function SeasonalStudioPanel({
                   onClick={handleTriggerFullPack}
                 >
                   <IconFrame size={13} />
-                  {albumPrimaryAction({
+                  {petCampaign ? (generatedResults.length > 0 ? 'Comprar álbum' : 'Gerar minha prévia grátis') : albumPrimaryAction({
                     hasPhoto: Boolean(uploadedBase64),
                     hasPreview: hasWatermarkedResults,
                     photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
