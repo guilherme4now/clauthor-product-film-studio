@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, Film, Layers, Sparkles, X } from 'lucide-react';
+import { moduleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
 import { loadGlobalBrandKit, saveGlobalBrandKit } from '@/lib/brand-kit-store';
 
 const ONBOARDING_DONE_KEY = 'clauthor_onboarding_v1_done';
@@ -21,12 +22,14 @@ const COLORS = ['#E5484D', '#e11d48', '#f97316', '#eab308', '#10b981', '#3b82f6'
 
 export function QuickBrandOnboarding({
   userId,
+  moduleVisibility,
   externalOpen = false,
   onExternalClose,
   onSaved,
   onNavigateFeature,
 }: {
   userId?: string;
+  moduleVisibility?: ModuleVisibility;
   externalOpen?: boolean;
   onExternalClose?: () => void;
   onSaved?: (niche: string, handle: string) => void;
@@ -158,7 +161,7 @@ export function QuickBrandOnboarding({
               <p>Seu @, segmento e cor principal já estão aplicados em todo o Clauthor.</p>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8, textAlign: 'left' }}>
-              <button
+              {(!moduleVisibility || moduleVisible(moduleVisibility, 'reels')) && (<button
                 type="button"
                 className="btn-primary"
                 style={{ justifyContent: 'space-between', padding: '12px 14px', width: '100%' }}
@@ -168,8 +171,8 @@ export function QuickBrandOnboarding({
                   <Film size={15} /> Criar Reels prontos com minha marca
                 </span>
                 <ArrowRight size={14} />
-              </button>
-              <button
+              </button>)}
+              {(!moduleVisibility || moduleVisible(moduleVisibility, 'creatives')) && (<button
                 type="button"
                 className="btn-ghost"
                 style={{ justifyContent: 'space-between', padding: '12px 14px', width: '100%', border: '1px solid rgba(255,255,255,0.12)' }}
@@ -179,7 +182,7 @@ export function QuickBrandOnboarding({
                   <Layers size={15} /> Criar Carrossel editorial
                 </span>
                 <ArrowRight size={14} />
-              </button>
+              </button>)}
               <button
                 type="button"
                 className="btn-ghost"
