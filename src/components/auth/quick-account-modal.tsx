@@ -12,7 +12,6 @@ import {
   Mail,
   MessageCircle,
   Sparkles,
-  User,
   X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -95,7 +94,7 @@ export function QuickAccountModal({
   const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
+  const fullName = "";
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -406,33 +405,17 @@ export function QuickAccountModal({
             </div>
           </label>
 
-          {mode === "signup" && (
-            <label className="cl-quick-auth-field" htmlFor="quick-auth-name">
-              <span>
-                Nome <small>(opcional)</small>
-              </span>
-              <div className="cl-quick-auth-input-wrap">
-                <User size={15} className="cl-quick-auth-icon" aria-hidden="true" />
-                <input
-                  id="quick-auth-name"
-                  name="name"
-                  type="text"
-                  autoComplete="name"
-                  placeholder="Como podemos te chamar?"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                />
-              </div>
-            </label>
-          )}
 
           <label
             style={{
               display: "flex",
               alignItems: "center",
               gap: 8,
-              fontSize: 12,
-              color: "#a1a1aa",
+              fontSize: 14,
+              color: "#f5f5f5",
+              padding: "12px",
+              border: "1px solid #52525b",
+              borderRadius: 12,
               cursor: "pointer",
               userSelect: "none",
             }}
@@ -441,7 +424,7 @@ export function QuickAccountModal({
               type="checkbox"
               checked={keepSignedIn}
               onChange={(e) => setKeepSignedIn(e.target.checked)}
-              style={{ width: 15, height: 15, accentColor: "#E5484D" }}
+              style={{ width: 20, height: 20, accentColor: "#E5484D" }}
             />
             <span>Permanecer conectado neste dispositivo</span>
           </label>
