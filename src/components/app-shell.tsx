@@ -70,6 +70,7 @@ const adminNav: NavItem[] = [
   { label: 'Módulos', href: '/admin?tab=modules', icon: Layers },
   { label: 'Crescimento & Retenção', href: '/admin?tab=growth', icon: TrendingUp },
   { label: 'Clientes', href: '/admin?tab=accounts', icon: Users },
+  { label: 'Preços e pagamentos', href: '/admin?tab=pricing', icon: CreditCard },
   { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
   { label: 'Produção & Canais', href: '/admin?tab=production', icon: Clapperboard },
   { label: 'Álbuns & Estúdio', href: '/admin?tab=albums', icon: Images },
@@ -106,7 +107,8 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       growth: 'Crescimento & Retenção',
       accounts: 'Clientes',
       subs: 'Clientes',
-      payments: 'Clientes',
+      payments: 'Preços e pagamentos',
+      pricing: 'Preços e pagamentos',
       tokens: 'Tokens & Créditos',
       production: 'Produção & Canais',
       albums: 'Álbuns & Estúdio',
@@ -195,7 +197,9 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nav = variant === 'admin' ? adminNav : userNav;
+  const [showAdminAdvanced, setShowAdminAdvanced] = useState(false);
+  const primaryAdminLinks = ['/admin', '/admin?tab=pricing', '/admin?tab=albums', '/admin?tab=accounts', '/admin?tab=modules', '/admin?tab=tokens', '/admin?tab=monitoring'];
+  const nav = variant === 'admin' ? [...primaryAdminLinks.map(href => adminNav.find(item => item.href === href)!).filter(Boolean), ...adminNav.filter(item => !primaryAdminLinks.includes(item.href) && (showAdminAdvanced || item.href.endsWith(`tab=${searchParams.get('tab')}`)))] : userNav;
   const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
 
   useEffect(() => {
@@ -447,6 +451,7 @@ export function AppShell({
             return link;
           })}
 
+          {variant === 'admin' && <button type="button" className="app-sidebar-item" aria-expanded={showAdminAdvanced} onClick={() => setShowAdminAdvanced(v => !v)}><Settings size={18} strokeWidth={1.5} /><span>{showAdminAdvanced ? 'Menos opções' : 'Mais ferramentas'}</span></button>}
           {variant === 'user' && isAdmin && (
             <>
               <div className="app-sidebar-section-label">Conta</div>
