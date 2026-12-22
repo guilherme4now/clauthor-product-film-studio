@@ -2829,6 +2829,7 @@ export function SeasonalStudioPanel({
         }
       }
 
+      if (window.location.pathname === '/album/pets-natal') autoGenerate = false;
       if (!dataUrl) return;
       const commaIdx = dataUrl.indexOf(',');
       if (commaIdx < 0) return;
