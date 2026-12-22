@@ -168,6 +168,14 @@ export function ActivityDashboard({
       ? initialTabParam
       : 'overview',
   );
+  useEffect(() => {
+    const tab = searchParams.get('tab') as PanelTab | null;
+    if (tab && ['overview', 'wallet', 'albums', 'activities', 'notifications', 'channels'].includes(tab)) setActiveTab(tab);
+  }, [searchParams]);
+  const navigateTab = (tab: PanelTab) => {
+    setActiveTab(tab);
+    router.replace('/space?view=activity&tab=' + tab);
+  };
   const [period, setPeriod] = useState<DashboardPeriod>('30d');
   const [snapshot, setSnapshot] = useState<UserPanelSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -412,7 +420,7 @@ export function ActivityDashboard({
           {/* Prominent Live Credits Pill */}
           <button
             type="button"
-            onClick={() => setActiveTab('wallet')}
+            onClick={() => navigateTab('wallet')}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -521,7 +529,7 @@ export function ActivityDashboard({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => navigateTab(tab.id)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',

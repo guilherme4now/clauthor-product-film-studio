@@ -40,6 +40,7 @@ import {
   TrendingUp,
   Layers,
   Sparkles,
+  Plus, FolderOpen,
 } from 'lucide-react';
 import {
   IconDialogue,
@@ -48,7 +49,8 @@ import {
 } from '@/components/studio/studio-icons';
 import { useServerFn } from '@tanstack/react-start';
 import { useModuleVisibility } from '@/lib/space/use-module-visibility';
-import { moduleVisible } from '@/lib/space/module-visibility';
+import { OPEN_CREATE_MENU_EVENT, visibleCreationItems, workspaceNavActive } from '@/lib/space/workspace-navigation';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ThemeToggle } from './theme-toggle';
 import { TokenLimitGate } from './space/token-limit-modal';
 import { supabase } from '@/lib/supabase';
@@ -84,48 +86,12 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
+  { label: 'Agentes de IA', href: '/space?view=agents', icon: IconOrchestStack },
   { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Times', href: '/space?view=agents', icon: IconOrchestStack },
-  { label: 'Histórico', href: '/space?view=history', icon: History },
-  { label: 'Conta', href: '/space?view=account', icon: IconIdentityMark },
-];
-
-const SIDEBAR_NEWS = [
-  {
-    tag: 'NOVIDADE',
-    title: 'Criar Marca (1 clique)',
-    desc: 'Jogue sua ideia no chat: nomes, domínios, INPI, logo SVG, mockups e site.',
-    href: '/space?view=brand-launch',
-    thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
-  },
-  {
-    tag: 'VENDAS & ERP',
-    title: 'CRM & Financeiro',
-    desc: 'Funil Kanban e caixa direto no chat; ao ativar no Pix, cria sua página dedicada.',
-    href: '/space?view=crm-erp',
-    thumb: '/images/gallery/Embalagem_Funko_Casal_Natalino.webp',
-  },
-  {
-    tag: 'NATAL',
-    title: 'Álbum de Natal',
-    desc: 'Cenários exclusivos 2K para substituir pela sua foto em 1 clique.',
-    href: '/space?view=studio&album=album-natal-produtos',
-    thumb: '/images/christmas/natal-produto-globo-cristal-neve.jpg',
-  },
-  {
-    tag: 'PETS',
-    title: 'Álbum de Pets',
-    desc: 'Seu gato ou cachorro em cenários exclusivos de estúdio.',
-    href: '/space?view=studio&album=album-pets',
-    thumb: '/images/pets/pet-bengalas-neve-cachorro.jpg',
-  },
-  {
-    tag: 'BEBÊS',
-    title: 'Bebê · Meu Primeiro Natal',
-    desc: 'Ensaios infantis delicados para menino ou menina em 2K.',
-    href: '/space?view=studio&album=album-natal-bebe',
-    thumb: '/images/christmas/natal-bebe-negro-meu-primeiro-natal.jpg',
-  },
+  { label: 'Meus álbuns', href: '/space?view=activity&tab=albums', icon: Images },
+  { label: 'Meus projetos', href: '/space?view=history&tab=creatives', icon: FolderOpen },
+  { label: 'Histórico de conversas', href: '/space?view=history', icon: History },
+  { label: 'Minha conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
 
 function isWorkspacePath(pathname: string): boolean {
@@ -167,12 +133,12 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',
       creatives: 'Carrossel & Artes IA',
-      agents: 'Times',
-      history: 'Histórico',
-      activity: 'Acompanhamento',
+      agents: 'Agentes de IA',
+      history: tab === 'creatives' ? 'Meus projetos' : 'Histórico de conversas',
+      activity: tab === 'albums' ? 'Meus álbuns' : 'Acompanhamento',
       influencer: 'Influencer IA',
       reels: 'Reels 9:16',
-      explore: 'Times',
+      explore: 'Agentes de IA',
       integrations: 'Integrações',
       account: 'Conta & Brand Kit',
       briefing: 'Briefing',
@@ -222,11 +188,9 @@ export function AppShell({
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [logoError, setLogoError] = useState(false);
-  const [newsIndex, setNewsIndex] = useState(0);
-  const { flags } = useModuleVisibility();
-  const visibleNews = SIDEBAR_NEWS.filter((item) => moduleVisible(flags, new URLSearchParams(item.href.split('?')[1]).get('view') ?? ''));
-  const currentNewsIndex = visibleNews.length ? newsIndex % visibleNews.length : 0;
-  const currentNews = visibleNews[currentNewsIndex];
+  const [createOpen, setCreateOpen] = useState(false);
+  const { flags, isLoading: loadingModules } = useModuleVisibility();
+  const creationItems = visibleCreationItems(flags);
   const profileLoaded = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
@@ -245,10 +209,9 @@ export function AppShell({
 
   useEffect(() => {
     if (variant !== 'user') return;
-    const timer = window.setInterval(() => {
-      setNewsIndex((prev) => prev + 1);
-    }, 4500);
-    return () => window.clearInterval(timer);
+    const open = () => setCreateOpen(true);
+    window.addEventListener(OPEN_CREATE_MENU_EVENT, open);
+    return () => window.removeEventListener(OPEN_CREATE_MENU_EVENT, open);
   }, [variant]);
 
   useEffect(() => {
@@ -374,6 +337,7 @@ export function AppShell({
     if (href.includes('?')) {
       const [basePath, query] = href.split('?');
       const params = new URLSearchParams(query);
+      if (variant === 'user' && basePath === '/space' && isWorkspacePath(pathname)) return workspaceNavActive(href, searchParams);
       const tab = params.get('tab');
       const view = params.get('view');
       const area = params.get('area');
@@ -398,6 +362,16 @@ export function AppShell({
 
   return (
     <div className={`app-shell ${variant === 'admin' ? 'is-admin' : ''}`}>
+      {variant === 'user' && <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="app-create-dialog sm:max-w-md" style={{ zIndex: 110, width: 'calc(100% - 2rem)' }}>
+          <DialogTitle>O que você quer criar?</DialogTitle>
+          <DialogDescription>Escolha uma ferramenta para começar.</DialogDescription>
+          <div className="app-create-options">
+            {creationItems.map(({ view, label }) => <Link key={view} href={'/space?view=' + view} className="app-create-option" onClick={() => setCreateOpen(false)}>{label}<ChevronRight size={16} /></Link>)}
+            {!creationItems.length && <p role="status">{loadingModules ? 'Carregando ferramentas…' : 'Nenhuma ferramenta de criação disponível no momento.'}</p>}
+          </div>
+        </DialogContent>
+      </Dialog>}
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
@@ -418,12 +392,7 @@ export function AppShell({
           <Link
             href={variant === 'admin' ? '/admin' : '/space?view=home'}
             style={{ display: 'flex', alignItems: 'center', gap: 10 }}
-            onClick={() => {
-              closeMobile();
-              if (variant !== 'admin' && typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
-              }
-            }}
+            onClick={closeMobile}
           >
             {!logoError ? (
               <>
@@ -453,23 +422,29 @@ export function AppShell({
                 <span className="app-sidebar-item-badge">{item.badge}</span>
               </div>
             );
-            return (
+            const link = (
               <Link
                 key={item.href}
                 href={item.href}
                 className={`app-sidebar-item ${active ? 'is-active' : ''}`}
-                onClick={() => {
-                  closeMobile();
-                  if (item.href === '/space?view=home' && typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home'));
-                  }
-                }}
+                title={item.label}
+                aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
+                onClick={closeMobile}
               >
                 <Icon size={18} strokeWidth={1.5} />
                 <span>{item.label}</span>
                 {item.badge && <span className="app-sidebar-item-badge">{item.badge}</span>}
               </Link>
             );
+            if (variant === 'user' && item.href === '/space?view=home') return (
+              <div key={item.href} className="app-sidebar-chat-actions">
+                {link}
+                <button type="button" className="app-sidebar-item app-sidebar-action" title="Novo chat" aria-label="Novo chat" onClick={() => { closeMobile(); if (isWorkspacePath(pathname)) window.dispatchEvent(new CustomEvent('clauthor:reset-chat-home')); else router.push('/space?view=home'); }}><Plus size={18} strokeWidth={1.5} /><span>Novo chat</span></button>
+                <button type="button" className="app-sidebar-item app-sidebar-action" title="Criar" aria-label="Criar" onClick={() => { closeMobile(); setCreateOpen(true); }}><LayoutDashboard size={18} strokeWidth={1.5} /><span>Criar</span></button>
+              </div>
+            );
+            return link;
           })}
 
           {variant === 'user' && isAdmin && (
@@ -488,50 +463,15 @@ export function AppShell({
         </nav>
 
         {variant === 'user' && (
-          <div className="app-sidebar-news" aria-label="Destaques do estúdio">
-            {currentNews && <><Link href={currentNews.href} className="app-sidebar-news-card" onClick={closeMobile}>
-              <div className="app-sidebar-news-media">
-                <img
-                  src={currentNews.thumb}
-                  alt={currentNews.title}
-                  loading="lazy"
-                />
-                <span className="app-sidebar-news-badge">{currentNews.tag}</span>
-              </div>
-              <div className="app-sidebar-news-body">
-                <div className="app-sidebar-news-top">
-                  <strong className="app-sidebar-news-title">{currentNews.title}</strong>
-                  <ArrowUpRight size={13} className="app-sidebar-news-arrow" />
-                </div>
-                <p className="app-sidebar-news-desc">{currentNews.desc}</p>
-              </div>
-            </Link>
-            <div className="app-sidebar-news-dots" role="tablist" aria-label="Alternar destaque">
-              {visibleNews.map((item, idx) => (
-                <button
-                  key={item.title}
-                  type="button"
-                  aria-label={item.title}
-                  aria-selected={idx === currentNewsIndex}
-                  className={`app-sidebar-news-dot ${idx === currentNewsIndex ? 'is-active' : ''}`}
-                  onClick={() => setNewsIndex(idx)}
-                />
-              ))}
-            </div>
-            </>}
-            <Link
-              href="/space?view=account"
-              onClick={closeMobile}
-              className="app-sidebar-plan-cta"
-            >
-              <span>Planos &amp; Créditos</span>
-              <ArrowUpRight size={12} />
+          <div className="app-sidebar-credits">
+            <Link href="/space?view=account&tab=tokens" title="Planos e créditos" aria-label="Planos e créditos" onClick={closeMobile} className="app-sidebar-item">
+              <Coins size={18} strokeWidth={1.5} /><span>Planos e créditos</span>
             </Link>
           </div>
         )}
 
         <div className="app-sidebar-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <button className="app-sidebar-collapse-btn" onClick={toggleCollapse} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
+          <button type="button" className="app-sidebar-collapse-btn" onClick={toggleCollapse} aria-expanded={!collapsed} title={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'} aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}>
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
           {variant === 'admin' && !collapsed && (

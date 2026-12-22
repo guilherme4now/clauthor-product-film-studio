@@ -3485,3 +3485,14 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace .ms-chat-home.has-conversation .ms-chat-hero-input { min-height:40px; }
   .ms-home-workspace .ms-chat-hero-box { padding:10px 12px; }
 }
+
+/* Workspace navigation: consistent buttons, accessible targets and compact spacing. */
+.app-shell:not(.is-admin) .app-sidebar-item { min-height: 40px; }
+.app-sidebar-action { width: 100%; background: transparent; cursor: pointer; text-align: left; }
+.app-sidebar-credits { padding: 4px 12px 8px; border-top: 1px solid var(--border); }
+.app-sidebar.collapsed .app-sidebar-credits { padding: 4px 7px; }
+.app-sidebar-item:focus-visible, .app-create-option:focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; }
+.app-create-dialog { max-height: 85dvh; overflow-y: auto; border-radius: 16px; }
+.app-create-options { display: grid; gap: 6px; }
+.app-create-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); text-decoration: none; }
+.app-create-option:hover { background: var(--surface-2); }

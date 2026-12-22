@@ -40,6 +40,7 @@ import { integrations, recentActivity, paymentIntegrations, type Integration } f
 import { cn } from '@/lib/utils';
 import { formatTokensCompact, tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { AppShell } from '@/components/app-shell';
+import { OPEN_CREATE_MENU_EVENT } from '@/lib/space/workspace-navigation';
 import { QuickAccountModal } from '@/components/auth/quick-account-modal';
 import { BriefingWorkspace } from '@/components/space/briefing-workspace';
 import { ChatWorkspace } from '@/components/space/chat-workspace';
@@ -371,7 +372,8 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
   const [agentSearch, setAgentSearch] = useState('');
   const [agentCategory, setAgentCategory] = useState<AgentCategory>('all');
   const [historySearch, setHistorySearch] = useState('');
-  const [historyTab, setHistoryTab] = useState<'conversations' | 'creatives'>('conversations');
+  const historyTab = searchParams.get('tab') === 'creatives' ? 'creatives' : 'conversations';
+  const setHistoryTab = (next: 'conversations' | 'creatives') => router.replace(next === 'creatives' ? '/space?view=history&tab=creatives' : '/space?view=history');
   const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
   const [executionSince, setExecutionSince] = useState<{ teamId: string; since: string } | null>(null);
   const [liveTasks, setLiveTasks] = useState<Array<{ agent_name: string; status: string; description: string; output_data: string | null }>>([]);
@@ -1728,12 +1730,12 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
     briefing: selectedNeed?.title ?? 'Briefing',
     preview: 'Revisar antes de começar',
     execution: PHASE_TEXT[executionPhase],
-    explore: 'Times',
+    explore: 'Agentes de IA',
     integrations: 'Integrações',
     account: 'Conta & Brand Kit',
-    agents: 'Times',
-    history: 'Histórico',
-    activity: 'Acompanhamento',
+    agents: 'Agentes de IA',
+    history: historyTab === 'creatives' ? 'Meus projetos' : 'Histórico de conversas',
+    activity: searchParams.get('tab') === 'albums' ? 'Meus álbuns' : 'Acompanhamento',
   };
 
   const studioTokensAvailable = Math.max(
@@ -2953,7 +2955,7 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
 
           {/* ── Briefing view ── */}
           {view === 'briefing' && !selectedNeed && (
-            <div className="ds-empty"><p>Escolha um time de agentes para começar o briefing.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('agents')}>Ver Times de IA</button></div>
+            <div className="ds-empty"><p>Escolha um time de agentes para começar o briefing.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('agents')}>Ver agentes de IA</button></div>
           )}
           {view === 'briefing' && selectedNeed && (
             <BriefingWorkspace
@@ -3478,11 +3480,11 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
         </button>
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === 'library' ? ' is-active' : ''}`}
-          onClick={() => setView('library')}
+          className="cl-mobile-dock-item"
+          onClick={() => window.dispatchEvent(new CustomEvent(OPEN_CREATE_MENU_EVENT))}
         >
-          <BookOpen size={19} />
-          <span>Biblioteca</span>
+          <Plus size={19} />
+          <span>Criar</span>
         </button>
         <button
           type="button"
@@ -3490,7 +3492,7 @@ function SpaceContent({ visibility }: { visibility: ModuleVisibility }) {
           onClick={() => setView('agents')}
         >
           <Compass size={19} />
-          <span>Times</span>
+          <span>Agentes</span>
         </button>
         <button
           type="button"
