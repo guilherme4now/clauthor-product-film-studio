@@ -1,0 +1,22 @@
+name: Paid album validation
+on:
+  push:
+    branches: [fix/natal-paid-only]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install
+        id: install
+        run: bun install --frozen-lockfile
+      - name: Regression and existing stress suite
+        run: bun run test
+      - name: Build
+        if: always() && steps.install.outcome == 'success'
+        run: bun run build

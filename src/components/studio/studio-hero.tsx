@@ -677,9 +677,9 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           </h1>
 
           <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-zinc-400 sm:text-[16.5px]">
-            {petCampaign ? 'Experimente ' : copy.subtitlePre}
-            <strong className="font-medium text-white">{petCampaign ? 'uma foto grátis' : copy.subtitleStrong1}</strong>
-            {petCampaign ? ' e leve 15 fotos por ' : copy.subtitleMid}
+            {petCampaign ? 'Transforme a foto do seu pet em ' : copy.subtitlePre}
+            <strong className="font-medium text-white">{petCampaign ? '15 fotos de Natal' : copy.subtitleStrong1}</strong>
+            {petCampaign ? ' por apenas ' : copy.subtitleMid}
             <strong className="font-medium text-white">{petCampaign ? `R$ ${offerPrice}` : copy.subtitleStrong2}</strong>
             {petCampaign ? '. Sem assinatura.' : copy.subtitleEnd}
           </p>
@@ -692,7 +692,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           {([publishedAlbums.flatMap(a => a.scenes).find(s => s.referenceSpecies === "dog"), publishedAlbums.flatMap(a => a.scenes).find(s => s.referenceSpecies === "cat")]).map((scene, i) => <div key={i} className="overflow-hidden rounded-2xl bg-[#16161D]"><div className="aspect-[4/5]">{scene && <img src={scene.src} alt={i === 0 ? "Exemplo de ensaio de cachorro" : "Exemplo de ensaio de gato"} decoding="async" className="h-full w-full object-cover" />}</div><p className="p-2 text-center text-sm">{i === 0 ? "Cachorros" : "Gatos"}</p></div>)}
         </div>
         <a href="#galeria" className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-white px-5 font-semibold text-[#07070A]">Escolher minhas fotos <ArrowRight className="ml-2 h-4 w-4" /></a>
-        <p className="mt-3 text-center text-xs text-zinc-400">Escolha os cenários · Envie sua foto · Experimente grátis</p>
+        <p className="mt-3 text-center text-xs text-zinc-400">Escolha os cenários · Envie sua foto · Pagamento único</p>
         <a href="#etapa-sua-foto" className="mt-2 block text-center text-sm text-zinc-300 underline">Já escolhi, quero enviar minha foto</a>
       </div> : <div className="mt-10">
         <ClayScrollTrack direction="left" distance={190} className="flex w-max gap-4 px-5">
@@ -1100,7 +1100,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       </div>
                     ) : (
                       <p className="text-xs leading-relaxed text-zinc-400">
-                        Pode clicar direto em <strong className="font-medium text-white">{copy.generateCta}</strong> se preferir — selecionamos automaticamente as 15 melhores cenas do álbum {activeOption.label}.
+                        Pode clicar direto em <strong className="font-medium text-white">{petCampaign ? 'Continuar para compra' : copy.generateCta}</strong> se preferir — selecionamos automaticamente as 15 melhores cenas do álbum {activeOption.label}.
                       </p>
                     )}
                   </div>
@@ -1273,7 +1273,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       ) : (
                         <Sparkles className="h-4 w-4 text-[#E5484D]" />
                       )}
-                      {copy.generateCta}
+                      {petCampaign ? 'Continuar para compra' : copy.generateCta}
                       <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </button>
 
@@ -1294,7 +1294,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-zinc-400 sm:text-sm">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <span className="inline-flex items-center gap-2 font-medium text-white">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" /> {copy.trustMain}
+                <ShieldCheck className="h-4 w-4 text-emerald-400" /> {petCampaign ? `15 fotos · R$ ${offerPrice} · Pagamento único` : copy.trustMain}
               </span>
               <span className="hidden sm:inline">·</span>
               <span>{copy.trustNoSub}</span>
