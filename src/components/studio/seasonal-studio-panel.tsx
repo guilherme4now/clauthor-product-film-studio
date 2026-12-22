@@ -995,7 +995,8 @@ export function SeasonalStudioPanel({
     const general = scopeStudioAlbums([activeAlbum], 'general')[0];
     const christmas = scopeStudioAlbums([activeAlbum], 'christmas')[0];
     const pickedChristmas = shared.albumId === activeAlbum.id && christmas?.scenes.some(scene => shared.selectedSceneIds.includes(scene.id));
-    const current = (!general || pickedChristmas) ? christmas : general;
+    const explicitChristmas = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('colecao') === 'natal';
+    const current = (explicitChristmas || !general || pickedChristmas) ? (christmas ?? general) : (general ?? christmas);
     return (current?.scenes ?? []).map((scene) => ({
       ...scene,
       albumId: activeAlbum.id,
@@ -1006,7 +1007,7 @@ export function SeasonalStudioPanel({
   const filteredScenes = useMemo(() => {
     if (activeAlbum?.subjectType === 'pet') {
       if (petFilter === 'all') return albumScenes;
-      return albumScenes.filter((scene) => !scene.referenceSpecies || scene.referenceSpecies === petFilter);
+      return albumScenes.filter((scene) => scene.petSpecies === 'both' || !scene.referenceSpecies || scene.referenceSpecies === petFilter);
     }
     if (activeAlbum?.id === NATAL_ALBUM_ID) {
       if (natalFilter === 'all') return albumScenes;
