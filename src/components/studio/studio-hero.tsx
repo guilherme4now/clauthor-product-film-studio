@@ -212,6 +212,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     .toFixed(2)
     .replace('.', ',');
 
+  const petCampaign = albumSlug === 'pets-natal';
   const copy =
     locale === 'en'
       ? {
@@ -636,9 +637,9 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   return (
     <section
       id="topo"
-      className="relative overflow-x-clip bg-[#07070A] pt-28 pb-20 text-[#F5F5F7] sm:pt-32 lg:pb-24"
+      className={`relative overflow-x-clip bg-[#07070A] text-[#F5F5F7] ${petCampaign ? "pt-24 pb-8" : "pt-28 pb-20 sm:pt-32 lg:pb-24"}`}
     >
-      <StudioTour />
+      {!petCampaign && <StudioTour />}
       {activeOption && pickedScenes.length === 0 && (() => {
         const next = !photoDataUrl
           ? { href: '#galeria', step: '2', label: 'Escolha as imagens do álbum' }
@@ -667,20 +668,20 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
         >
           <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-zinc-300">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
-            {copy.eyebrow}
+            {petCampaign ? 'Ensaio de Natal' : copy.eyebrow}
           </span>
 
           <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-[2.75rem] lg:text-[3.25rem]">
-            {copy.title}
+            {petCampaign ? 'O Natal do seu pet' : copy.title}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
           <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-zinc-400 sm:text-[16.5px]">
-            {copy.subtitlePre}
-            <strong className="font-medium text-white">{copy.subtitleStrong1}</strong>
-            {copy.subtitleMid}
-            <strong className="font-medium text-white">{copy.subtitleStrong2}</strong>
-            {copy.subtitleEnd}
+            {petCampaign ? 'Experimente ' : copy.subtitlePre}
+            <strong className="font-medium text-white">{petCampaign ? 'uma foto grátis' : copy.subtitleStrong1}</strong>
+            {petCampaign ? ' e leve 15 fotos por ' : copy.subtitleMid}
+            <strong className="font-medium text-white">{petCampaign ? `R$ ${offerPrice}` : copy.subtitleStrong2}</strong>
+            {petCampaign ? '. Sem assinatura.' : copy.subtitleEnd}
           </p>
         </motion.div>
       </div>
@@ -773,7 +774,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                 01
               </span>
               <span className="font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.02em] text-white sm:text-lg lg:text-xl">
-                {copy.step1Title}
+                {petCampaign ? 'Escolha seu álbum' : copy.step1Title}
               </span>
             </div>
             {activeOption && (
@@ -788,7 +789,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
               {albumSlug ? 'Este álbum não tem referências publicadas no momento. Confira as outras coleções.' : 'Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.'}
             </div>
           )}
-          {albumSlug ? (
+          {petCampaign ? null : albumSlug ? (
             <a href="/estudio#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-xs font-medium text-zinc-300">Ver outros álbuns</a>
           ) : scope === 'general' ? (
             <a href="?colecao=natal#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 bg-white/[0.03] px-4 text-xs font-medium text-zinc-300 transition-colors hover:border-white/35 hover:text-white">Ver coleção especial de Natal <ArrowRight className="ml-1 h-3.5 w-3.5" /></a>
@@ -797,8 +798,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           )}
           <div
             data-tour="album-options"
-            className={`grid grid-cols-2 gap-4 lg:gap-5 ${!activeOption ? 'guide-led rounded-[28px] p-2 sm:p-3' : ''} ${
-              expressOptions.length <= 5
+            className={`grid ${petCampaign ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2'} gap-4 lg:gap-5 ${!activeOption ? 'guide-led rounded-[28px] p-2 sm:p-3' : ''} ${
+              petCampaign ? 'md:grid-cols-2' : expressOptions.length <= 5
                 ? 'md:grid-cols-5'
                 : expressOptions.length === 6
                   ? 'md:grid-cols-3 lg:grid-cols-6'
@@ -820,7 +821,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                   onClick={() => handleSelectOption(opt)}
                   aria-pressed={isSelected}
                   className={`group relative flex flex-col overflow-hidden rounded-[24px] border text-left transition-all duration-200 ${
-                    isFullRowMobile ? 'col-span-2 md:col-span-1' : ''
+                    isFullRowMobile && !petCampaign ? 'col-span-2 md:col-span-1' : ''
                   } ${
                     isSelected
                       ? 'border-[#E5484D] bg-[#E5484D]/10 ring-2 ring-[#E5484D]/40 shadow-md'
