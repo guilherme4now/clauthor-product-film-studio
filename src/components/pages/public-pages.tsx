@@ -1,13 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Navbar } from '@/components/landing/navbar';
-import {
-  GovernanceTrustSection,
-  OutcomeHero,
-  RealExecutionDemoSection,
-  WhatToSolveSection,
-} from '@/components/landing/solutions-home-sections';
+import { LaunchHome } from '@/components/landing/launch-home';
 import { Pricing } from '@/components/landing/pricing';
-import { CallToAction } from '@/components/landing/call-to-action';
 import { Footer } from '@/components/landing/footer';
 import { FAQ } from '@/components/landing/faq';
 import { LegalDocument } from '@/components/landing/legal-document';
@@ -24,13 +18,11 @@ export function HomePage() {
     <div className="public-site is-clay">
       <ClayScrollProgress />
       <Navbar />
-      <OutcomeHero />
-      <WhatToSolveSection />
-      <RealExecutionDemoSection />
-      <GovernanceTrustSection />
-      <FAQ />
-      <Pricing />
-      <CallToAction />
+      <main>
+        <LaunchHome />
+        <Pricing />
+        <FAQ />
+      </main>
       <Footer />
     </div>
   );

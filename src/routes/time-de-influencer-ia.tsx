@@ -11,7 +11,7 @@ export const Route = createFileRoute("/time-de-influencer-ia")({
   head: () =>
     buildSimpleHead(
       "Time de Influencer IA | Clauthor",
-      "Crie uma influencer virtual para sua marca e transforme seu produto em vídeos para TikTok e Instagram. A partir de R$ 49,00/mês.",
+      "Crie uma influencer virtual para sua marca e transforme seu produto em vídeos para TikTok e Instagram. Confira os planos e créditos disponíveis.",
     ),
   component: InfluencerIaPage,
 });
