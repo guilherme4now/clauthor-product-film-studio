@@ -187,7 +187,6 @@ export function AppShell({
   const [notifLoading, setNotifLoading] = useState(false);
   const [userEmail, setUserEmail] = useState('');
   const [userName, setUserName] = useState('');
-  const [isAdmin, setIsAdmin] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -242,17 +241,15 @@ export function AppShell({
         setUserEmail(data.session.user.email || '');
         const { data: profile } = await supabase
           .from('company_profiles')
-          .select('role, full_name')
+          .select('full_name')
           .eq('id', data.session.user.id)
           .maybeSingle();
         if (!active) return;
         setUserName(profile?.full_name || data.session.user.email?.split('@')[0] || '');
-        setIsAdmin(profile?.role === 'admin');
       } else {
         setIsSignedIn(false);
         setUserEmail('');
         setUserName('');
-        setIsAdmin(false);
       }
     };
     if (!profileLoaded.current) {
@@ -452,19 +449,6 @@ export function AppShell({
           })}
 
           {variant === 'admin' && <button type="button" className="app-sidebar-item" aria-expanded={showAdminAdvanced} onClick={() => setShowAdminAdvanced(v => !v)}><Settings size={18} strokeWidth={1.5} /><span>{showAdminAdvanced ? 'Menos opções' : 'Mais ferramentas'}</span></button>}
-          {variant === 'user' && isAdmin && (
-            <>
-              <div className="app-sidebar-section-label">Conta</div>
-              <Link
-                href="/admin"
-                className="app-sidebar-item"
-                onClick={closeMobile}
-              >
-                <Settings size={18} />
-                <span>Admin</span>
-              </Link>
-            </>
-          )}
         </nav>
 
         {variant === 'user' && (
@@ -725,25 +709,6 @@ export function AppShell({
                       <User size={15} />
                       Minha conta
                     </Link>
-                    {isAdmin && variant === 'user' && (
-                      <Link
-                        href="/admin"
-                        onClick={() => setProfileOpen(false)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          padding: '9px 12px',
-                          borderRadius: 8,
-                          fontSize: 13,
-                          color: 'hsl(var(--scheme-muted-foreground))',
-                        }}
-                        className="hover:bg-accent"
-                      >
-                        <ShieldCheck size={15} />
-                        Painel Admin
-                      </Link>
-                    )}
                     <button
                       onClick={handleLogout}
                       style={{
