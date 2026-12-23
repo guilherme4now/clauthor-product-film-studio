@@ -2020,6 +2020,7 @@ export function SeasonalStudioPanel({
         setErrorMsg('Escolha 15 cenários para comprar seu álbum completo.');
         return;
       }
+      saveSharedAlbumSelection({ albumId: activeAlbum?.id ?? null, selectedSceneIds: finalQueue.map(scene => scene.id), selectedScenes: finalQueue.map(scene => ({ id: scene.id, albumId: scene.albumId, title: scene.title, src: scene.src, storagePath: scene.storagePath, subjectType: scene.subjectType })) });
       onOpenAlbumOffer?.();
       return;
     }
@@ -2035,7 +2036,7 @@ export function SeasonalStudioPanel({
       batchInFlightRef.current = false;
       if (creditAction === 'checkout' && !afterConfirmedPayment) {
         onOpenAlbumOffer?.();
-      } else if (creditAction === 'reduce_selection') {
+      } else if (creditAction === 'reduce_selection' && !petCampaign) {
         setErrorMsg(`Você tem ${fresh.photosRemaining} crédito(s) para fotos e escolheu ${finalQueue.length} cenas. Selecione até ${fresh.photosRemaining} cenas para usar seu saldo, ou recarregue somente se quiser mais fotos.`);
         guideTo('launch', true);
       } else {
@@ -2196,6 +2197,15 @@ export function SeasonalStudioPanel({
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
       }
 
+      if (petCampaign && afterConfirmedPayment) {
+        const finished = new Set(batchArtworks.map(art => art.scene.id));
+        const failed = new Set(batchFailures.map(item => item.scene.id));
+        for (const scene of finalQueue) {
+          if (!finished.has(scene.id) && !failed.has(scene.id)) {
+            batchFailures.push({ scene, error: 'Geração interrompida. Continue este álbum sem comprar novamente.' });
+          }
+        }
+      }
       if (batchFailures.length > 0) {
         setFailedScenes(batchFailures);
       }
@@ -2263,7 +2273,7 @@ export function SeasonalStudioPanel({
         uploadedMime,
         uploadedPreview || '',
         outputFormat,
-        { silentBusy: true },
+        { silentBusy: true, sessionId: currentAlbumSessionId },
       );
       if (res.artwork) {
         setFailedScenes((prev) => prev.filter((item) => item.scene.id !== failedItem.scene.id));
@@ -2271,8 +2281,8 @@ export function SeasonalStudioPanel({
         void persistAlbumToHistory({
           sessionId: currentAlbumSessionId,
           artworks: nextResults,
-          expectedCount: Math.max(nextResults.length, selectedSceneIds.length),
-          status: failedScenes.length <= 1 ? 'completed' : 'partial',
+          expectedCount: petCampaign ? 15 : Math.max(nextResults.length, selectedSceneIds.length),
+          status: (petCampaign ? nextResults.length >= 15 : failedScenes.length <= 1) ? 'completed' : 'partial',
           referencePreview: uploadedPreview || undefined,
         });
       }
