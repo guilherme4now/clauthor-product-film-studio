@@ -256,7 +256,7 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
       const key = typeof cfg.api_key === 'string' ? cfg.api_key.trim() : '';
 
       if (row.id === 'google_gemini') {
-        if (key && !creds.googleGeminiKey) {
+        if (key) {
           creds.googleGeminiKey = key;
         }
         const routingMode = typeof cfg.routing_mode === 'string' ? cfg.routing_mode.trim().toLowerCase() : '';
@@ -623,6 +623,19 @@ async function tryGoogleGeminiDirectImage(
         }
       }
 
+      if (!resp.ok) {
+        const httpStatus = resp.status;
+        const reason = httpStatus === 403 || httpStatus === 401 ? 'permission_denied' : httpStatus === 402 ? 'payment_required' : httpStatus === 429 ? 'rate_limited' : 'provider_error';
+        void import('@/lib/admin/admin-notifications.server').then(({ pushAdminNotification }) => pushAdminNotification({
+          category: 'api_failure', severity: 'error', feature: 'Google AI Studio',
+          message: `Google AI Studio · ${model} · HTTP ${httpStatus} · ${reason}`,
+          errorCode: reason,
+        })).catch(() => {});
+        if (httpStatus === 403 || httpStatus === 401) {
+          state.lastError = `Google AI Studio (${model} HTTP ${httpStatus}): permissão negada`;
+          continue;
+        }
+      }
       if (isQuotaStatus(resp.status)) {
         const errTxt = await resp.text().catch(() => '');
         if (resp.status === 429) {
