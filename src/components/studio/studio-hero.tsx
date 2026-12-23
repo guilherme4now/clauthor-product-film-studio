@@ -1161,10 +1161,10 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                             : '15 cenas (seleção automática)'}
                         </dd>
                       </div>
-                      <div className="flex items-center justify-between gap-2">
+                      {!petCampaign && (<div className="flex items-center justify-between gap-2">
                         <dt className="text-zinc-400">1ª prévia</dt>
                         <dd className="font-semibold text-emerald-400">Grátis</dd>
-                      </div>
+                      </div>)}
                     </dl>
 
                     <div className="mt-4 flex items-baseline justify-between border-t border-white/10 pt-4">
