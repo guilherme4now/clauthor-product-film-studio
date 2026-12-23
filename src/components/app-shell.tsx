@@ -87,10 +87,10 @@ const adminNav: NavItem[] = [
 
 const userNav: NavItem[] = [
   { label: 'Chat', href: '/space?view=home', icon: IconDialogue },
-  { label: 'Agentes de IA', href: '/space?view=agents', icon: IconOrchestStack },
-  { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
-  { label: 'Meus álbuns', href: '/space?view=activity&tab=albums', icon: Images },
   { label: 'Meus projetos', href: '/space?view=history&tab=creatives', icon: FolderOpen },
+  { label: 'Agentes de IA', href: '/space?view=agents', icon: IconOrchestStack },
+  { label: 'Meus álbuns', href: '/space?view=activity&tab=albums', icon: Images },
+  { label: 'Biblioteca', href: '/space?view=library', icon: BookOpen },
   { label: 'Histórico de conversas', href: '/space?view=history', icon: History },
   { label: 'Minha conta', href: '/space?view=account', icon: IconIdentityMark },
 ];
@@ -198,7 +198,7 @@ export function AppShell({
   const searchParams = useSearchParams();
   const [showAdminAdvanced, setShowAdminAdvanced] = useState(false);
   const primaryAdminLinks = ['/admin', '/admin?tab=pricing', '/admin?tab=albums', '/admin?tab=accounts', '/admin?tab=modules', '/admin?tab=tokens', '/admin?tab=monitoring'];
-  const nav = variant === 'admin' ? [...primaryAdminLinks.map(href => adminNav.find(item => item.href === href)!).filter(Boolean), ...adminNav.filter(item => !primaryAdminLinks.includes(item.href) && (showAdminAdvanced || item.href.endsWith(`tab=${searchParams.get('tab')}`)))] : userNav;
+  const nav = variant === 'admin' ? [...primaryAdminLinks.map(href => adminNav.find(item => item.href === href)!).filter(Boolean), ...adminNav.filter(item => !primaryAdminLinks.includes(item.href) && (showAdminAdvanced || item.href.endsWith(`tab=${searchParams.get('tab')}`)))] : userNav.filter(item => item.href !== '/space?view=account');
   const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
 
   useEffect(() => {
@@ -453,6 +453,7 @@ export function AppShell({
 
         {variant === 'user' && (
           <div className="app-sidebar-credits">
+            <Link href="/space?view=account" title="Minha conta" aria-label="Minha conta" aria-current={isActive('/space?view=account') ? 'page' : undefined} onClick={closeMobile} className={`app-sidebar-item ${isActive('/space?view=account') ? 'is-active' : ''}`}><IconIdentityMark size={18} strokeWidth={1.5} /><span>Minha conta</span></Link>
             <Link href="/space?view=account&tab=tokens" title="Planos e créditos" aria-label="Planos e créditos" onClick={closeMobile} className="app-sidebar-item">
               <Coins size={18} strokeWidth={1.5} /><span>Planos e créditos</span>
             </Link>
