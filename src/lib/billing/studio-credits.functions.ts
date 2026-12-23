@@ -65,7 +65,7 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
     const admin = createServiceClient();
 
-    const [access, profileRes, logsRes, operationsRes] = await Promise.all([
+    const [access, profileRes, logsRes, operationsRes, reservationsRes] = await Promise.all([
       resolveServerWorkspaceAccess(userId, claimsEmail).catch(() => null),
       admin
         .from('company_profiles')
@@ -80,6 +80,7 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
         .order('created_at', { ascending: false })
         .limit(50),
       admin.from('billing_credit_operations').select('event,detail,tokens_delta,created_at').eq('profile_id',userId).gt('tokens_delta',0).order('created_at',{ascending:false}).limit(50),
+      admin.from('billing_ai_reservations').select('id,kind,reserved_tokens,state,updated_at').eq('profile_id',userId).in('kind',['scene_swap','album_image']).eq('state','released').order('updated_at',{ascending:false}).limit(50),
     ]);
 
     const isAdmin = Boolean(access?.isAdmin);
@@ -155,6 +156,29 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
       if (references.has(op.detail)) continue;
       const photos = Math.floor(Number(op.tokens_delta)/TOKENS_PER_ALBUM_PHOTO);
       history.push({id:op.event+':'+op.detail,kind:'purchase',label:op.event==='admin_token_grant'?'Crédito administrativo confirmado':'Recarga confirmada',deltaPhotos:photos,createdAt:op.created_at});
+    }
+    // Canonical release row survives a failed secondary audit-log insert.
+    // Prefer exact reservation IDs; correlate legacy logs once by close timestamps.
+    if (!reservationsRes.error) {
+      const refunds = rows.filter(row => row.event_type === 'studio_photo_refunded');
+      const usedLegacy = new Set<string>();
+      for (const release of reservationsRes.data ?? []) {
+        const exact = refunds.find(row => {
+          const meta = row.metadata as Record<string,unknown> | null;
+          return meta?.reservationId === release.id;
+        });
+        if (exact) continue;
+        const legacy = refunds.find(row => {
+          const meta = row.metadata as Record<string,unknown> | null;
+          return !meta?.reservationId && !usedLegacy.has(String(row.id))
+            && Math.abs(Date.parse(row.created_at)-Date.parse(release.updated_at)) < 10000;
+        });
+        if (legacy) { usedLegacy.add(String(legacy.id)); continue; }
+        const photos = Math.floor(Number(release.reserved_tokens)/TOKENS_PER_ALBUM_PHOTO);
+        if (photos > 0) history.push({id:'released:'+release.id,kind:'refund',label:'Reserva devolvida · falha na geração',deltaPhotos:photos,createdAt:release.updated_at});
+      }
+    } else {
+      console.warn('[studio-credits] release journal unavailable',reservationsRes.error.message);
     }
     history.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
     const totalAddedPhotos = Math.floor(tokensLimit / TOKENS_PER_ALBUM_PHOTO);

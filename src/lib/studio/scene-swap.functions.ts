@@ -1,3 +1,6 @@
+import { protectStudioPreview } from './protected-preview.server';
+import { recordStudioGenerationProof } from './album-generation-proof.server';
+import { safeAdminScenePath } from './album-asset-security';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
@@ -128,7 +131,7 @@ function isTrustedSceneUrl(rawUrl: string): boolean {
 }
 
 function isAllowedAdminScenePath(path: string | undefined): path is string {
-  return Boolean(path && path.startsWith('system/studio-albums/images/') && !path.includes('..'));
+  return safeAdminScenePath(path);
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -384,32 +387,14 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         if (!hasCleanImageAccess) {
           try {
             const admin = createServiceClient();
-            const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
-              admin
-                .from('company_profiles')
-                .select('plan, subscription_status, credits, tokens_limit')
-                .eq('id', context.userId)
-                .maybeSingle(),
-              admin
-                .from('user_squad_subscriptions')
-                .select('id')
-                .eq('user_id', context.userId)
-                .eq('status', 'active')
-                .limit(1)
-                .maybeSingle(),
+            // A plan label or an unverified authorization is not payment evidence.
+            const grantEvents=['mercadopago_pix_album_paid','mp_token_purchase','mp_credit_purchase','mp_plan_pix','mp_plan_subscription','mp_addon_purchase','admin_token_grant'];
+            const [grants,legacy] = await Promise.all([
+              admin.from('billing_credit_operations').select('detail').eq('profile_id',context.userId).in('event',grantEvents).gt('tokens_delta',0).limit(1),
+              admin.from('audit_logs').select('metadata').eq('user_id',context.userId).in('event_type',['mercadopago_pix_album_paid','mp_token_purchase','mp_plan_pix','mp_addon_purchase']).limit(100),
             ]);
-            const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
-            const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
-            const tokensLimit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
-            const hasPaidPlan =
-              plan === 'essential' ||
-              plan === 'scale' ||
-              plan === 'enterprise' ||
-              plan === 'pro' ||
-              plan === 'starter';
-            const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
-            const hasPaidTokenBalance = tokensLimit >= 100_000;
-            hasCleanImageAccess = hasPaidPlan || hasActiveBilling || hasPaidTokenBalance;
+            if (grants.error || legacy.error) throw new Error('billing_proof_unavailable');
+            hasCleanImageAccess = Boolean(grants.data?.length || legacy.data?.some(row=>typeof row.metadata?.referenceId==='string' && row.metadata.referenceId.trim()));
           } catch {
             hasCleanImageAccess = false;
           }
@@ -417,7 +402,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
         const watermarkDirective = hasCleanImageAccess
           ? 'Do NOT add any watermarks, text overlays, or logos. Deliver a clean, museum-grade studio photograph.'
-          : 'PREVIEW WATERMARK (UNPAID ACCOUNT): Place ONE small, clean, semi-transparent white label reading "CLAUTHOR PRÉVIA" ONLY in the bottom-right margin (at ~35% opacity). CRITICAL: NEVER place watermark text over the subject’s face, eyes, hair, or main lighting area.';
+          : 'Deliver a clean photograph; preview protection is applied by the server after generation.';
 
         const serverSceneMeta = data.sceneId ? SERVER_BUILTIN_SCENE_PROMPTS.get(data.sceneId) : undefined;
         const validCategories = ['produto', 'mulher', 'homem', 'familia', 'bebe', 'pet'] as const;
@@ -526,8 +511,19 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         });
 
         if (result.ok) {
-          settled = true;
+          let deliveredImage = result.imageDataUrl;
+          try {
+            if (!hasCleanImageAccess) deliveredImage = protectStudioPreview(deliveredImage);
+            await recordStudioGenerationProof(context.userId,deliveredImage,hasCleanImageAccess);
+          } catch (error) {
+            console.error('[scene-swap] protected delivery failed',error);
+            return {ok:false as const,code:'provider_unavailable' as const,notConfigured:false,message:'Não foi possível preparar a imagem protegida. Consulte o extrato antes de tentar novamente.'};
+          }
           await settleAiQuota(quota.reservation);
+          settled = true;
+          if (!quota.reservation.bypassed && !quota.reservation.settled) {
+            return {ok:false as const,code:'quota_unavailable' as const,notConfigured:false,message:'Não foi possível confirmar os créditos da geração. Consulte seu saldo antes de tentar novamente.'};
+          }
 
           // Persist single-image variation atomically on the server so variationCount & history survive reload
           let recordedVariation:
@@ -544,7 +540,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
               albumId: data.albumId,
               imageId: data.imageId,
               sceneId: data.sceneId,
-              newImageDataUrl: result.imageDataUrl,
+              newImageDataUrl: deliveredImage,
               originalPrompt: persistedOriginalPrompt || baseScenePrompt,
               editedPrompt: editedScenePrompt || undefined,
               feedback: data.regenerationFeedback?.trim() || undefined,
@@ -556,7 +552,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
               recordedVariation = {
                 variationCount: recorded.variationCount,
                 newVersionId: recorded.newVersion.id,
-                newVersionImageUrl: recorded.newVersion.imageUrl ?? result.imageDataUrl,
+                newVersionImageUrl: recorded.newVersion.imageUrl ?? deliveredImage,
                 newVersionStoragePath: recorded.newVersion.storagePath,
               };
             }
@@ -589,7 +585,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
 
           return {
             ok: true as const,
-            imageDataUrl: result.imageDataUrl,
+            imageDataUrl: deliveredImage,
             format: formatSpec.id,
             watermarked: !hasCleanImageAccess,
             appliedPrompt: prompt,
@@ -632,6 +628,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
                   albumId: data.albumId,
                   imageId: data.imageId,
                   isRegeneration: Boolean(data.isRegeneration),
+                  reservationId: quota.reservation.reservationId,
                 },
               });
             } catch {
