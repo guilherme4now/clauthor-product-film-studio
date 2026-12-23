@@ -93,7 +93,7 @@ function AgentRail({ publicMode }: { publicMode: boolean }) {
     ? DEMO_AGENTS
     : workflowFlow.map((id) => {
         const agent = agents[id];
-        return { name: agent.name, role: agent.role, icon: CircleDot, color: agent.color, status: 'working' as AgentStatus };
+        return { name: agent.name, role: agent.role, icon: CircleDot, color: agent.color, status: 'idle' as AgentStatus };
       });
 
   return (
