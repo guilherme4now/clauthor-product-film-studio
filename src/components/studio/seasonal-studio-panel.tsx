@@ -1993,7 +1993,17 @@ export function SeasonalStudioPanel({
       if (!data.session?.user) { setErrorMsg('Entre na sua conta para comprar o álbum. Sua foto continua salva.'); return; }
       if (batchInFlightRef.current) return;
     }
-    let finalQueue = selectUniqueBestScenes(resolveAlbumBatchSelection(filteredScenes, selectedSceneIds), 15);
+    const paidSelection = petCampaign && afterConfirmedPayment ? loadSharedAlbumSelection() : null;
+    const paidIds = paidSelection?.albumId === activeAlbum?.id ? paidSelection?.selectedSceneIds ?? [] : [];
+    const paidScenes = paidIds.map(id => albumScenes.find(scene => scene.id === id)).filter((scene): scene is SceneCard => Boolean(scene));
+    let finalQueue = petCampaign && afterConfirmedPayment
+      ? paidScenes
+      : selectUniqueBestScenes(resolveAlbumBatchSelection(filteredScenes, selectedSceneIds), 15);
+    if (petCampaign && afterConfirmedPayment && paidScenes.length !== 15) {
+      setErrorMsg('Pagamento confirmado. Não pague novamente. Não foi possível recuperar os 15 cenários originais.');
+      return;
+    }
+    if (petCampaign && afterConfirmedPayment) setSelectedSceneIds(paidIds);
     if (finalQueue.length === 0) {
       setErrorMsg('Escolha pelo menos um cenário desta categoria antes de gerar. Nenhum crédito foi utilizado.');
       return;
