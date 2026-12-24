@@ -1,4 +1,4 @@
-import { getPublicAlbumCampaign, matchesPublicAlbumDraft, publicAlbumOrderHref, selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
+import { getPublicAlbumCampaign, matchesPublicAlbumDraft, publicAlbumOrderHref } from '@/lib/studio/public-album-route';
 import { StudioTour } from './studio-tour';
 import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -321,7 +321,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       .then((res) => {
         if (active) setCatalogStatus(res.ok ? 'ready' : 'error');
         if (active && res.ok) {
-          setPublishedAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
+          setPublishedAlbums(res.albums);
         }
       })
       .catch(() => {
@@ -718,7 +718,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       {publicCampaign ? <div className="mx-auto mt-6 max-w-xl px-4">
         {heroExamples.length > 0 && <>
           <div className="grid grid-cols-2 gap-3">
-            {heroExamples.map(scene => <div key={scene.id} className="overflow-hidden rounded-2xl bg-[#16161D]"><div className="aspect-[4/5]"><img src={scene.src} alt={scene.alt || scene.label} decoding="async" className="h-full w-full object-cover" /></div><p className="p-2 text-center text-sm">{scene.label}</p></div>)}
+            {heroExamples.map((scene, index) => <div key={scene.id} className="overflow-hidden rounded-2xl bg-[#16161D]"><div className="aspect-[4/5]"><img src={scene.src} alt={scene.alt || scene.label} fetchPriority={index === 0 ? 'high' : 'auto'} decoding="async" className="h-full w-full object-cover" /></div><p className="p-2 text-center text-sm">{scene.label}</p></div>)}
           </div>
           <a href="#galeria" className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-white px-5 font-semibold text-[#07070A]">Escolher minhas fotos <ArrowRight className="ml-2 h-4 w-4" /></a>
           <p className="mt-3 text-center text-xs text-zinc-400">Escolha os cenários · Envie sua foto · Pagamento único</p>
@@ -1337,7 +1337,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
               href="#galeria"
               className="font-semibold text-white underline underline-offset-4 transition-colors hover:text-[#E5484D]"
             >
-              {copy.exploreScenes}
+              {catalogStatus === 'loading' ? 'Carregando cenários…' : campaignExamples.length ? `Explorar ${campaignExamples.length} cenários ↓` : 'Ver disponibilidade ↓'}
             </a>
           </div>
         </motion.div>
