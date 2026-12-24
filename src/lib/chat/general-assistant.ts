@@ -22,6 +22,7 @@ export const generalChatRequestSchema = z.object({
     .optional(),
   attachmentNames: z.array(z.string().max(160)).max(8).optional(),
   attachments: z.array(generalChatAttachmentSchema).max(6).optional(),
+  imagePaths: z.array(z.string().min(1).max(512)).max(3).optional(),
   webSearch: z.boolean().optional(),
 });
 
