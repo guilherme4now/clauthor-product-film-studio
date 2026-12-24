@@ -1,13 +1,14 @@
 import type { StudioAlbum } from './albums-catalog';
 
 type CatalogResponse = { ok: boolean; albums: StudioAlbum[] };
-let pending: Promise<CatalogResponse> | undefined;
+const pending = new Map<string, Promise<CatalogResponse>>();
 
 // Only coalesce simultaneous browser requests; do not retain stale published data.
-export function sharePublicCatalogRequest(fetcher: () => Promise<CatalogResponse>): Promise<CatalogResponse> {
+export function sharePublicCatalogRequest(key: string, fetcher: () => Promise<CatalogResponse>): Promise<CatalogResponse> {
   if (typeof window === 'undefined') return fetcher();
-  if (!pending) {
-    pending = Promise.resolve().then(fetcher).finally(() => { pending = undefined; });
-  }
-  return pending;
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const request = Promise.resolve().then(fetcher).finally(() => { pending.delete(key); });
+  pending.set(key, request);
+  return request;
 }
