@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { getModuleVisibility } from '@/lib/space/module-visibility.functions';
+import { getPublicAlbumCampaign } from '@/lib/studio/public-album-route';
 import { EstudioPage } from './estudio';
 import { buildSimpleHead } from '@/lib/i18n/seo';
 
@@ -8,7 +9,7 @@ export const Route = createFileRoute('/album/$slug')({
     const visible = await getModuleVisibility().then((flags) => flags.studio).catch(() => false);
     if (!visible) throw redirect({ href: '/space?view=home' });
   },
-  head: () => buildSimpleHead('Álbum de Estúdio | Clauthor', 'Escolha suas cenas e crie 15 postagens com sua foto.'),
+  head: ({ params }) => buildSimpleHead(`${getPublicAlbumCampaign(params.slug)?.title ?? 'Álbum de Estúdio'} | Clauthor`, 'Escolha os cenários, envie sua foto e crie seu álbum de estúdio.'),
   component: AlbumPage,
 });
 

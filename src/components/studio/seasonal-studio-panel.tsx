@@ -58,6 +58,7 @@ import {
   type StudioAlbum,
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
+import { getPublicAlbumCampaign, matchesPublicAlbumDraft, selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { isChristmasText, scopeStudioAlbums, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
@@ -492,6 +493,7 @@ type GeneratedArtwork = {
 export function SeasonalStudioPanel({
   embedded = false,
   petCampaign = false,
+  publicAlbumSlug,
   initialAlbumId,
   onBackHome,
   onOpenReels,
@@ -503,6 +505,7 @@ export function SeasonalStudioPanel({
 }: {
   embedded?: boolean;
   petCampaign?: boolean;
+  publicAlbumSlug?: string;
   initialAlbumId?: string | null;
   onBackHome?: () => void;
   onOpenReels?: () => void;
@@ -512,6 +515,9 @@ export function SeasonalStudioPanel({
   externalCommand?: { id: number; text: string };
   onCommandReply?: (reply: string) => void;
 }) {
+  const campaignSlug = publicAlbumSlug ?? (petCampaign ? 'pets-natal' : undefined);
+  const publicCampaign = Boolean(campaignSlug);
+  const campaign = campaignSlug ? getPublicAlbumCampaign(campaignSlug) : undefined;
   const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const runSceneSwap = useServerFn(generateSceneSwap);
   const fetchVideoBalance = useServerFn(getAlbumVideoBalance);
@@ -540,7 +546,7 @@ export function SeasonalStudioPanel({
   const lastCommandIdRef = useRef(0);
 
   const [currentAlbumSessionId, setCurrentAlbumSessionId] = useState<string>(() => createAlbumSessionId());
-  const [savedAlbums, setSavedAlbums] = useState<UserAlbumRecord[]>([]);
+  const [allSavedAlbums, setSavedAlbums] = useState<UserAlbumRecord[]>([]);
   const [loadingSavedAlbums, setLoadingSavedAlbums] = useState(false);
   const [showMyAlbums, setShowMyAlbums] = useState(false);
   const [viewingSavedAlbumId, setViewingSavedAlbumId] = useState<string | null>(null);
@@ -558,13 +564,16 @@ export function SeasonalStudioPanel({
   const [newAlbumReadyNotice, setNewAlbumReadyNotice] = useState<string>('');
 
   const [albums, setAlbums] = useState<StudioAlbum[]>(() =>
-    petCampaign ? scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), 'christmas').filter(a => a.subjectType === 'pet') : filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
+    publicCampaign ? [] : filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
   );
+  const savedAlbums = publicCampaign
+    ? allSavedAlbums.filter(record => albums.some(album => album.id === record.catalogAlbumId && album.subjectType === record.category && record.images.every(image => album.scenes.some(scene => scene.id === image.sceneId))))
+    : allSavedAlbums;
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(
-    initialAlbumId || PET_ALBUM_ID,
+    initialAlbumId || (publicCampaign ? '' : PET_ALBUM_ID),
   );
   const [subject, setSubject] = useState<SubjectCategory>(
-    initialAlbumId === NATAL_ALBUM_ID ? 'produto' : 'pet',
+    campaign?.subject ?? (initialAlbumId === NATAL_ALBUM_ID ? 'produto' : 'pet'),
   );
   const [petFilter, setPetFilter] = useState<'all' | 'dog' | 'cat'>('all');
   const [natalFilter, setNatalFilter] = useState<'produto' | 'mulher' | 'homem' | 'bebe' | 'familia' | 'all'>('produto');
@@ -947,10 +956,10 @@ export function SeasonalStudioPanel({
   // Sync albums dynamically with Admin-created & published albums
   useEffect(() => {
     let active = true;
-    void fetchPublishedAlbums({ data: { surface: petCampaign ? 'estudio' : 'chat' } })
+    void fetchPublishedAlbums({ data: { surface: publicCampaign ? 'estudio' : 'chat' } })
       .then((res) => {
         if (!active || !res.ok) return;
-        setAlbums(petCampaign ? scopeStudioAlbums(res.albums, 'christmas').filter(a => a.subjectType === 'pet') : res.albums);
+        setAlbums(campaignSlug ? selectPublicAlbumRoute(res.albums, campaignSlug) : res.albums);
 
       })
       .catch(() => {
@@ -959,7 +968,7 @@ export function SeasonalStudioPanel({
     return () => {
       active = false;
     };
-  }, [fetchPublishedAlbums, petCampaign]);
+  }, [fetchPublishedAlbums, publicCampaign, campaignSlug]);
 
   // Honor external initialAlbumId changes without overwriting a user's manual album click
   useEffect(() => {
@@ -968,19 +977,22 @@ export function SeasonalStudioPanel({
       lastInitialAlbumIdRef.current = initialAlbumId;
       userSelectedAlbumRef.current = false;
     }
-    if (!initialAlbumId || userSelectedAlbumRef.current) return;
-    const match = albums.find((a) => a.id === initialAlbumId || a.slug === initialAlbumId);
+    if (userSelectedAlbumRef.current) return;
+    const draft = loadOnboardingSession().albumDraft;
+    const desiredId = initialAlbumId || (campaignSlug && matchesPublicAlbumDraft(draft, campaignSlug) ? draft?.albumId : undefined);
+    if (!desiredId && !publicCampaign) return;
+    const match = albums.find((a) => a.id === desiredId || a.slug === desiredId) ?? (publicCampaign && !desiredId ? albums[0] : undefined);
     if (match) {
       setSelectedAlbumId(match.id);
       setSubject(match.subjectType);
       if (match.subjectType !== 'pet') setNatalFilter(match.subjectType);
       setPetFilter('all');
     }
-  }, [initialAlbumId, albums]);
+  }, [initialAlbumId, albums, campaignSlug, publicCampaign]);
 
   const activeAlbum = useMemo(
-    () => albums.find((a) => a.id === selectedAlbumId || a.slug === selectedAlbumId) ?? (petCampaign ? albums[0] ?? null : null),
-    [albums, selectedAlbumId, petCampaign],
+    () => albums.find((a) => a.id === selectedAlbumId || a.slug === selectedAlbumId) ?? (publicCampaign && !selectedAlbumId ? albums[0] ?? null : null),
+    [albums, selectedAlbumId, publicCampaign],
   );
 
   const currentCheckoutIdentityRef = useRef({ albumId: activeAlbum?.id, sessionId: currentAlbumSessionId, subject });
@@ -988,11 +1000,12 @@ export function SeasonalStudioPanel({
   const onOpenAlbumOffer = onRequestAlbumOffer ? () => {
     const saved = viewingSavedAlbumId ? savedAlbums.find((item) => item.id === viewingSavedAlbumId) : null;
     const albumId = saved?.catalogAlbumId ?? activeAlbum?.id;
-    if (albumId) onRequestAlbumOffer({ albumId, sessionId: currentAlbumSessionId, title: saved?.title ?? activeAlbum?.title ?? 'Álbum' });
+    if (albumId && (!publicCampaign || (activeAlbum?.scenes.length ?? 0) >= 15)) onRequestAlbumOffer({ albumId, sessionId: currentAlbumSessionId, title: saved?.title ?? activeAlbum?.title ?? 'Álbum' });
   } : undefined;
 
   const albumScenes: SceneCard[] = useMemo(() => {
     if (!activeAlbum) return [];
+    if (publicCampaign) return activeAlbum.scenes.map(scene => ({ ...scene, albumId: activeAlbum.id, seasonTag: activeAlbum.theme }));
     const shared = loadSharedAlbumSelection();
     const general = scopeStudioAlbums([activeAlbum], 'general')[0];
     const christmas = scopeStudioAlbums([activeAlbum], 'christmas')[0];
@@ -1004,9 +1017,10 @@ export function SeasonalStudioPanel({
       albumId: activeAlbum.id,
       seasonTag: scene.subjectType === 'pet' ? 'Gato & Cachorro' : activeAlbum.theme,
     }));
-  }, [activeAlbum]);
+  }, [activeAlbum, publicCampaign]);
 
   const filteredScenes = useMemo(() => {
+    if (publicCampaign) return albumScenes;
     if (activeAlbum?.subjectType === 'pet') {
       if (petFilter === 'all') return albumScenes;
       return albumScenes.filter((scene) => scene.petSpecies === 'both' || !scene.referenceSpecies || scene.referenceSpecies === petFilter);
@@ -1016,7 +1030,7 @@ export function SeasonalStudioPanel({
       return albumScenes.filter((scene) => scene.subjectType === natalFilter);
     }
     return albumScenes;
-  }, [activeAlbum?.id, activeAlbum?.subjectType, albumScenes, natalFilter, petFilter]);
+  }, [activeAlbum?.id, activeAlbum?.subjectType, albumScenes, natalFilter, petFilter, publicCampaign]);
 
   useEffect(() => {
     if (refLightboxIdx === null || filteredScenes.length === 0) return;
@@ -1058,7 +1072,7 @@ export function SeasonalStudioPanel({
       lastSelectionScopeRef.current = scopeKey;
       // Honor persistent shared selection from /estudio gallery or /space chat
       const shared = loadSharedAlbumSelection();
-      const preselected = shared.selectedSceneIds
+      const preselected = (publicCampaign && shared.albumId !== activeAlbum?.id ? [] : shared.selectedSceneIds)
         .filter((id) => validIds.has(id))
         .slice(0, 15);
 
@@ -1728,7 +1742,7 @@ export function SeasonalStudioPanel({
     if (album.images.length === 0) return;
     if (album.status === 'preview' || album.images.some((img) => img.watermarked)) {
       setErrorMsg('Esta é uma prévia protegida. Libere o álbum para baixar em 2K sem marca d’água.');
-      onOpenAlbumOffer?.();
+      if (!publicCampaign) onOpenAlbumOffer?.();
       return;
     }
     setDownloadingSavedAlbumId(album.id);
@@ -1987,23 +2001,23 @@ export function SeasonalStudioPanel({
 
   const runBatchPack = async (base64: string, mime: string, previewUrl: string, afterConfirmedPayment = false) => {
     if (batchInFlightRef.current) return;
-    if (petCampaign) {
+    if (publicCampaign) {
       const { supabase } = await import('@/lib/supabase');
       const { data } = await supabase.auth.getSession();
       if (!data.session?.user) { setErrorMsg('Entre na sua conta para comprar o álbum. Sua foto continua salva.'); return; }
       if (batchInFlightRef.current) return;
     }
-    const paidSelection = petCampaign && afterConfirmedPayment ? loadSharedAlbumSelection() : null;
+    const paidSelection = publicCampaign && afterConfirmedPayment ? loadSharedAlbumSelection() : null;
     const paidIds = paidSelection?.albumId === activeAlbum?.id ? paidSelection?.selectedSceneIds ?? [] : [];
     const paidScenes = paidIds.map(id => albumScenes.find(scene => scene.id === id)).filter((scene): scene is SceneCard => Boolean(scene));
-    let finalQueue = petCampaign && afterConfirmedPayment
+    let finalQueue = publicCampaign && afterConfirmedPayment
       ? paidScenes
       : selectUniqueBestScenes(resolveAlbumBatchSelection(filteredScenes, selectedSceneIds), 15);
-    if (petCampaign && afterConfirmedPayment && paidScenes.length !== 15) {
+    if (publicCampaign && afterConfirmedPayment && paidScenes.length !== 15) {
       setErrorMsg('Pagamento confirmado. Não pague novamente. Não foi possível recuperar os 15 cenários originais.');
       return;
     }
-    if (petCampaign && afterConfirmedPayment) setSelectedSceneIds(paidIds);
+    if (publicCampaign && afterConfirmedPayment) setSelectedSceneIds(paidIds);
     if (finalQueue.length === 0) {
       setErrorMsg('Escolha pelo menos um cenário desta categoria antes de gerar. Nenhum crédito foi utilizado.');
       return;
@@ -2024,29 +2038,32 @@ export function SeasonalStudioPanel({
       return;
     }
     const hasPreview = generatedResultsRef.current.some((art) => art.watermarked);
-    if (petCampaign && !afterConfirmedPayment) {
-      batchInFlightRef.current = false;
+    if (publicCampaign && !afterConfirmedPayment) {
       if (finalQueue.length !== 15) {
+        batchInFlightRef.current = false;
         setErrorMsg('Escolha 15 cenários para comprar seu álbum completo.');
         return;
       }
       saveSharedAlbumSelection({ albumId: activeAlbum?.id ?? null, selectedSceneIds: finalQueue.map(scene => scene.id), selectedScenes: finalQueue.map(scene => ({ id: scene.id, albumId: scene.albumId, title: scene.title, src: scene.src, storagePath: scene.storagePath, subjectType: scene.subjectType })) });
-      onOpenAlbumOffer?.();
-      return;
+      if (!fresh.isAdmin && fresh.photosRemaining < finalQueue.length) {
+        batchInFlightRef.current = false;
+        onOpenAlbumOffer?.();
+        return;
+      }
     }
-    if (petCampaign && finalQueue.length !== 15) {
+    if (publicCampaign && finalQueue.length !== 15) {
       batchInFlightRef.current = false;
       setErrorMsg('Seu pagamento foi recebido. Não pague novamente. Precisamos recuperar os 15 cenários do pedido.');
       return;
     }
-    const previewOnly = !petCampaign && !afterConfirmedPayment && !fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview;
+    const previewOnly = !publicCampaign && !afterConfirmedPayment && !fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview;
     if (previewOnly) finalQueue = finalQueue.slice(0, 1);
-    const creditAction = decideAlbumCreditPreflight(fresh, finalQueue.length, hasPreview);
+    const creditAction = decideAlbumCreditPreflight(publicCampaign ? { ...fresh, freePreviewAvailable: false } : fresh, finalQueue.length, hasPreview);
     if (creditAction !== 'generate') {
       batchInFlightRef.current = false;
       if (creditAction === 'checkout' && !afterConfirmedPayment) {
         onOpenAlbumOffer?.();
-      } else if (creditAction === 'reduce_selection' && !petCampaign) {
+      } else if (creditAction === 'reduce_selection' && !publicCampaign) {
         setErrorMsg(`Você tem ${fresh.photosRemaining} crédito(s) para fotos e escolheu ${finalQueue.length} cenas. Selecione até ${fresh.photosRemaining} cenas para usar seu saldo, ou recarregue somente se quiser mais fotos.`);
         guideTo('launch', true);
       } else {
@@ -2207,7 +2224,7 @@ export function SeasonalStudioPanel({
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
       }
 
-      if (petCampaign && afterConfirmedPayment) {
+      if (publicCampaign && afterConfirmedPayment) {
         const finished = new Set(batchArtworks.map(art => art.scene.id));
         const failed = new Set(batchFailures.map(item => item.scene.id));
         for (const scene of finalQueue) {
@@ -2291,8 +2308,8 @@ export function SeasonalStudioPanel({
         void persistAlbumToHistory({
           sessionId: currentAlbumSessionId,
           artworks: nextResults,
-          expectedCount: petCampaign ? 15 : Math.max(nextResults.length, selectedSceneIds.length),
-          status: (petCampaign ? nextResults.length >= 15 : failedScenes.length <= 1) ? 'completed' : 'partial',
+          expectedCount: publicCampaign ? 15 : Math.max(nextResults.length, selectedSceneIds.length),
+          status: (publicCampaign ? nextResults.length >= 15 : failedScenes.length <= 1) ? 'completed' : 'partial',
           referencePreview: uploadedPreview || undefined,
         });
       }
@@ -2780,6 +2797,7 @@ export function SeasonalStudioPanel({
 
   const handleTriggerFullPack = () => {
     if (isBusy || validatingPhoto || batchInFlightRef.current) return;
+    if (publicCampaign && filteredScenes.length < 15) { setErrorMsg('Este álbum ainda não tem 15 cenários publicados. Nenhum pagamento será solicitado.'); return; }
     if (resolveAlbumBatchSelection(filteredScenes, selectedSceneIds).length === 0) {
       setErrorMsg('Escolha pelo menos um cenário desta categoria antes de continuar.');
       return;
@@ -2823,8 +2841,9 @@ export function SeasonalStudioPanel({
           subject?: SubjectCategory;
           albumId?: string;
           autoGenerate?: boolean;
+          publicAlbumSlug?: string;
         };
-        if (parsed.dataUrl && parsed.dataUrl.startsWith('data:image/')) {
+        if (parsed.dataUrl && parsed.dataUrl.startsWith('data:image/') && (!campaignSlug || matchesPublicAlbumDraft({ albumId: parsed.albumId, typeId: parsed.subject, publicAlbumSlug: parsed.publicAlbumSlug }, campaignSlug, initialAlbumId))) {
           dataUrl = parsed.dataUrl;
           mime = parsed.mime || 'image/jpeg';
           fileName = parsed.fileName;
@@ -2837,7 +2856,7 @@ export function SeasonalStudioPanel({
       // Fallback to persistent localStorage draft so photo survives email confirmation, new tabs, or remounts
       if (!dataUrl) {
         const draft = loadOnboardingSession().albumDraft;
-        if (draft?.uploadedImageDataUrl && draft.uploadedImageDataUrl.startsWith('data:image/')) {
+        if (draft?.uploadedImageDataUrl && draft.uploadedImageDataUrl.startsWith('data:image/') && (!campaignSlug || matchesPublicAlbumDraft(draft, campaignSlug, initialAlbumId))) {
           dataUrl = draft.uploadedImageDataUrl;
           const mimeMatch = /^data:([^;]+);base64,/.exec(dataUrl);
           mime = mimeMatch?.[1] || 'image/jpeg';
@@ -2875,7 +2894,7 @@ export function SeasonalStudioPanel({
         }
       }
 
-      if (window.location.pathname === '/album/pets-natal') autoGenerate = false;
+      if (publicCampaign) autoGenerate = false;
       if (!dataUrl) return;
       const commaIdx = dataUrl.indexOf(',');
       if (commaIdx < 0) return;
@@ -3193,9 +3212,9 @@ export function SeasonalStudioPanel({
           }
       : generatedResults.length === 0
         ? {
-            step: petCampaign ? 'Tudo pronto · Seu álbum' : 'Tudo pronto · Gerar álbum',
-            text: petCampaign ? 'Sua foto está salva. Confirme a compra para gerar as 15 fotos.' : `Foto carregada! Clique no botão destacado para revelar ${selectedPackCount} cenas em ${activeFormatSpec.label}.`,
-            cta: petCampaign ? 'Comprar álbum completo' : `Gerar ${selectedPackCount} cenas`,
+            step: publicCampaign ? 'Tudo pronto · Seu álbum' : 'Tudo pronto · Gerar álbum',
+            text: publicCampaign ? 'Sua foto está salva. Confirme os 15 cenários para gerar com seu saldo ou comprar o álbum.' : `Foto carregada! Clique no botão destacado para revelar ${selectedPackCount} cenas em ${activeFormatSpec.label}.`,
+            cta: publicCampaign ? 'Continuar para meu álbum' : `Gerar ${selectedPackCount} cenas`,
             action: () => {
               guideTo('launch', true);
               handleTriggerFullPack();
@@ -3217,7 +3236,7 @@ export function SeasonalStudioPanel({
       (!activeSavedAlbumRecord || isAlbumPaidRecord(activeSavedAlbumRecord)),
   );
   const showTopPaymentCta = Boolean(
-    onOpenAlbumOffer &&
+    !publicCampaign && onOpenAlbumOffer &&
       studioCredits !== null && !creditsSyncError && !studioCredits.isAdmin &&
       !isCurrentAlbumPaid &&
       (!studioCredits.freePreviewAvailable || hasWatermarkedResults) &&
@@ -3273,7 +3292,7 @@ export function SeasonalStudioPanel({
         onClose={() => setEditorModalState((prev) => ({ ...prev, open: false }))}
         onRegenerate={handleRegenerateSingleImage}
         onSelectVersion={handleSelectImageVersion}
-        onOpenAddCredits={onOpenAlbumOffer ?? onOpenVideoCredits}
+        onOpenAddCredits={publicCampaign ? undefined : onOpenAlbumOffer ?? onOpenVideoCredits}
       />
       <div className="seas-album-actions" data-album-tour="continue">
         <Button variant="ghost" size="sm" onClick={() => setAlbumTourOpen(true)}>Tour do álbum</Button>
@@ -3308,7 +3327,7 @@ export function SeasonalStudioPanel({
           }}
         >
           <ArrowLeft size={14} />
-          <span>Voltar para Home</span>
+          <span>{publicCampaign ? 'Voltar para o álbum' : 'Voltar para Home'}</span>
         </button>
         <span className="cl-studio-back-hint">
           {activeAlbum ? activeAlbum.title : 'Estúdio de Álbuns'}
@@ -3324,7 +3343,7 @@ export function SeasonalStudioPanel({
           </span>
           <h2>
             {isPetMode
-              ? 'Envie 1 foto do seu gato ou cachorro e crie o álbum inteiro.'
+              ? campaign?.species === 'dog' ? 'Envie 1 foto do seu cachorro e crie o álbum inteiro.' : campaign?.species === 'cat' ? 'Envie 1 foto do seu gato e crie o álbum inteiro.' : 'Envie 1 foto do seu gato ou cachorro e crie o álbum inteiro.'
               : 'Envie 1 foto e gere o álbum inteiro pronto para postar.'}
           </h2>
           <p>
@@ -3421,7 +3440,7 @@ export function SeasonalStudioPanel({
               <p className="text-[11px] text-white/60">
                 {studioCredits?.isAdmin
                   ? 'Acesso administrativo ativo · 1 crédito = 1 foto gerada'
-                  : !petCampaign && studioCredits?.freePreviewAvailable
+                  : !publicCampaign && studioCredits?.freePreviewAvailable
                     ? '1ª prévia grátis disponível · envie sua foto e clique em gerar para testar'
                     : studioCredits && studioCredits.photosRemaining > 0
                       ? `${studioCredits.photosRemaining} ${studioCredits.photosRemaining === 1 ? 'foto disponível' : 'fotos disponíveis'} · saldo sincronizado automaticamente`
@@ -3496,7 +3515,7 @@ export function SeasonalStudioPanel({
             >
               {showCreditsHistory ? 'Ocultar extrato' : 'Meus Créditos'}
             </button>
-            {studioCredits && !studioCredits.isAdmin && onOpenAlbumOffer && (
+            {!publicCampaign && studioCredits && !studioCredits.isAdmin && onOpenAlbumOffer && (
               <button
                 type="button"
                 onClick={onOpenAlbumOffer}
@@ -3828,7 +3847,7 @@ export function SeasonalStudioPanel({
               </div>
 
               {/* Inline category filters right above the big gallery */}
-              {activeAlbum?.id === NATAL_ALBUM_ID && (
+              {!publicCampaign && activeAlbum?.id === NATAL_ALBUM_ID && (
                 <>
                   <div className="seas-filter-row" role="tablist" aria-label="Filtrar vitrine do Álbum de Natal">
                     {(
@@ -3924,7 +3943,7 @@ export function SeasonalStudioPanel({
                 </>
               )}
 
-              {activeAlbum?.subjectType === 'pet' && (
+              {!publicCampaign && activeAlbum?.subjectType === 'pet' && (
                 <>
                   <div className="seas-filter-row" role="tablist" aria-label="Filtrar vitrine do Álbum de Pets">
                     {(
@@ -4197,8 +4216,8 @@ export function SeasonalStudioPanel({
           </div>
 
           {/* Step 2: Subject + Upload + 1-Click Batch Launcher */}
-          <div className="seas-setup-grid" style={petCampaign ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}>
-            {!petCampaign && <div className="seas-card">
+          <div className="seas-setup-grid" style={publicCampaign ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}>
+            {!publicCampaign && <div className="seas-card">
               <span className="seas-step-label">2. QUEM VAI PROTAGONIZAR AS CENAS?</span>
               <div className="seas-subject-grid">
                 {SUBJECT_OPTIONS.map((opt) => {
@@ -4267,7 +4286,7 @@ export function SeasonalStudioPanel({
                 </div>
               )}
               <span className="seas-step-label">
-                {isPetMode ? '3. FOTO DO SEU PET (GATO OU CACHORRO)' : '3. FOTO DE REFERÊNCIA · DISPARO EM LOTE'}
+                {isPetMode ? campaign?.species === 'dog' ? '3. FOTO DO SEU CACHORRO' : campaign?.species === 'cat' ? '3. FOTO DO SEU GATO' : '3. FOTO DO SEU PET (GATO OU CACHORRO)' : '3. FOTO DE REFERÊNCIA · DISPARO EM LOTE'}
               </span>
               {uploadedPreview ? (
                 <div className="seas-upload-preview">
@@ -4401,7 +4420,7 @@ export function SeasonalStudioPanel({
                     data-testid="generate-album-cta"
                   >
                     <IconFrame size={13} />
-                    {petCampaign ? 'Comprar álbum completo' : albumPrimaryAction({
+                    {publicCampaign ? (!uploadedBase64 ? 'Enviar minha foto' : studioCredits && (studioCredits.isAdmin || studioCredits.photosRemaining >= 15) ? 'Gerar meu álbum' : 'Continuar para meu álbum') : albumPrimaryAction({
                       hasPhoto: Boolean(uploadedBase64),
                       hasPreview: hasWatermarkedResults,
                       photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
@@ -4418,7 +4437,6 @@ export function SeasonalStudioPanel({
                           : `Enviar foto e gerar ${selectedPackCount} artes`}
                   </button>
                 )}
-                {petCampaign && studioCredits && !studioCredits.freePreviewAvailable && !studioCredits.isAdmin && generatedResults.length === 0 && !packProgress && onOpenAlbumOffer && <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={onOpenAlbumOffer}>Comprar álbum</button>}
               </div>
             </div>
           </div>
@@ -5984,7 +6002,7 @@ export function SeasonalStudioPanel({
                     : 'Clique nas imagens para marcar ou desmarcar os criativos que deseja gerar'}
                 </h3>
               </div>
-              {activeAlbum?.subjectType === 'pet' && (
+              {!publicCampaign && activeAlbum?.subjectType === 'pet' && (
                 <div className="seas-filter-row" role="tablist" aria-label="Filtrar referência visual de pets">
                   {(
                     [
@@ -6006,7 +6024,7 @@ export function SeasonalStudioPanel({
                   ))}
                 </div>
               )}
-              {activeAlbum?.id === NATAL_ALBUM_ID && (
+              {!publicCampaign && activeAlbum?.id === NATAL_ALBUM_ID && (
                 <div className="seas-filter-row" role="tablist" aria-label="Filtrar cenários do Álbum de Natal">
                   {(
                     [
@@ -6172,7 +6190,7 @@ export function SeasonalStudioPanel({
                   onClick={handleTriggerFullPack}
                 >
                   <IconFrame size={13} />
-                  {petCampaign ? 'Comprar álbum completo' : albumPrimaryAction({
+                  {publicCampaign ? (!uploadedBase64 ? 'Enviar minha foto' : studioCredits && (studioCredits.isAdmin || studioCredits.photosRemaining >= 15) ? 'Gerar meu álbum' : 'Continuar para meu álbum') : albumPrimaryAction({
                     hasPhoto: Boolean(uploadedBase64),
                     hasPreview: hasWatermarkedResults,
                     photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,

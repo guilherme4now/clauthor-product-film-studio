@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { IconContactSheet, IconPetMark } from '@/components/studio/studio-icons';
 import {
   GuidedStepper,
+  emitGuidedAlbumSelection,
   GUIDED_ALBUM_SELECT_EVENT,
   type GuidedAlbumSelectionDetail,
 } from '@/components/studio/guided-stepper';
@@ -25,7 +26,7 @@ import {
   toggleSharedAlbumScene,
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
-import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
+import { getPublicAlbumCampaign, matchesPublicAlbumDraft, selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { scopeStudioAlbums, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
 
@@ -171,10 +172,6 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
   };
 
   const handleContinueToStudio = async (targetAlbumId?: string, label?: string) => {
-    if (albumSlug === 'pets-natal' && !loadOnboardingSession().albumDraft?.uploadedImageDataUrl) {
-      const upload = document.getElementById('etapa-sua-foto');
-      if (upload) { upload.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    }
     const resolvedAlbumId =
       targetAlbumId ||
       pickedScenes[0]?.albumId ||
@@ -185,7 +182,17 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
     } else if (pickedIds.length > 0) {
       clearSharedAlbumSelection();
     }
-    const targetUrl = albumSlug === 'pets-natal' ? '/album/pets-natal?etapa=album&colecao=natal' : `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}${scope === 'christmas' ? '&colecao=natal' : ''}`;
+    if (albumSlug) {
+      const album = albums.find(a => a.id === resolvedAlbumId);
+      if (!album) return;
+      emitGuidedAlbumSelection({ albumId: album.id, subjectType: album.subjectType, label: album.title });
+      window.setTimeout(() => {
+        const anchor = document.getElementById('etapa-sua-foto') ?? document.getElementById('criar');
+        anchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+      return;
+    }
+    const targetUrl = `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}${scope === 'christmas' ? '&colecao=natal' : ''}`;
     try {
       const { supabase } = await import('@/lib/supabase');
       const { data } = await supabase.auth.getSession();
@@ -296,7 +303,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
     }
   };
 
-  const hasSavedPhoto = Boolean(loadOnboardingSession().albumDraft?.uploadedImageDataUrl);
+  const draft = loadOnboardingSession().albumDraft;
+  const hasSavedPhoto = Boolean(draft?.uploadedImageDataUrl && (!albumSlug || matchesPublicAlbumDraft(draft, albumSlug, pickedScenes[0]?.albumId)));
   const selectionProgressPct = Math.min(100, Math.round((pickedIds.length / MAX_SELECTED_ALBUM_SCENES) * 100));
 
   const handleGoToPhotoStep = () => {
@@ -328,7 +336,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
             <h2 className="mt-3 font-[family-name:var(--font-sora)] text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-white sm:text-3xl lg:text-[2.35rem]">
               Agora é só escolher suas imagens favoritas!
             </h2>
-            {albumSlug === "pets-natal" && <p className="mt-3 text-sm leading-relaxed text-zinc-300">Todos os cenários funcionam para cães e gatos, independentemente do pet da foto de exemplo. Escolha seu favorito e envie uma foto do seu próprio pet.</p>}
+            {albumSlug && getPublicAlbumCampaign(albumSlug)?.subject === "pet" && !getPublicAlbumCampaign(albumSlug)?.species && <p className="mt-3 text-sm leading-relaxed text-zinc-300">Todos os cenários funcionam para cães e gatos, independentemente do pet da foto de exemplo. Escolha seu favorito e envie uma foto do seu próprio pet.</p>}
           </div>
           <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E0E13] p-4">
             <div className="flex items-center justify-between text-xs font-semibold text-white">
@@ -637,8 +645,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
         {/* Sticky selection bar — shows selected thumbnails and opens QuickAccountModal if logged out */}
         {pickedIds.length > 0 && (() => {
           const resolvedTargetAlbumId =
-            activeAlbum?.id ??
             pickedScenes[0]?.albumId ??
+            activeAlbum?.id ??
             allScenes.find((s) => s.id === pickedIds[0])?.albumId;
           return (
             <div className="sticky bottom-20 sm:bottom-6 z-30 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/40 bg-[#0A0A0E]/95 px-4 py-3.5 sm:pr-56 shadow-2xl backdrop-blur-xl">
@@ -679,8 +687,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                   type="button"
                   onClick={() => {
                     // Explicit album links follow the public photo-first journey.
-                    if (albumSlug && document.getElementById('etapa-sua-foto')) handleGoToPhotoStep();
-                    else void handleContinueToStudio(resolvedTargetAlbumId);
+                    void handleContinueToStudio(resolvedTargetAlbumId);
                   }}
                   className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
                 >

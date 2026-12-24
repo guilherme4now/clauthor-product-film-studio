@@ -14,7 +14,9 @@ import {
   selectAlbumImageVersionServer,
 } from '@/lib/studio/user-albums.server';
 import type { StorageProvider } from '@/lib/ai/providers.server';
-import type { StudioAlbum } from '@/lib/studio/albums-catalog';
+import { BUILTIN_STUDIO_ALBUMS, type StudioAlbum } from '@/lib/studio/albums-catalog';
+import { saveStudioAlbumDraft } from '@/lib/onboarding/unified-session';
+import { loadSharedAlbumSelection } from '@/lib/studio/album-selection-store';
 import type { StudioCreditsSummary } from '@/lib/billing/studio-credits.functions';
 
 // ── In-memory StorageProvider backing real user-albums.server.ts logic ──
@@ -110,6 +112,9 @@ const TEST_ALBUM: StudioAlbum = {
   ],
 };
 
+let mockCatalog = [TEST_ALBUM];
+let mockSwapSceneIds: string[] = [];
+
 // Mock server function modules with symbols so useServerFn can dispatch cleanly
 vi.mock('@/lib/studio/albums-catalog.functions', () => ({
   getPublishedStudioAlbums: Symbol('getPublishedStudioAlbums'),
@@ -176,7 +181,7 @@ vi.mock('@tanstack/react-start', async () => {
   return {
     useServerFn: (fnSym: unknown) => {
       if (fnSym === getPublishedStudioAlbums) {
-        return getOrCreate(fnSym, () => async () => ({ ok: true, albums: [TEST_ALBUM] }));
+        return getOrCreate(fnSym, () => async () => ({ ok: true, albums: mockCatalog }));
       }
       if (fnSym === getAlbumVideoBalance) {
         return getOrCreate(fnSym, () => async () => ({ ok: true, credits: 0, isAdmin: false }));
@@ -211,6 +216,7 @@ vi.mock('@tanstack/react-start', async () => {
           fnSym,
           () => async ({ data }: { data: { sceneId?: string; sceneTitle: string; subjectImageBase64: string; albumId?: string } }) => {
             mockSwapCallCount += 1;
+            if (data.sceneId) mockSwapSceneIds.push(data.sceneId);
             mockLastSwapSession = data.albumId ?? "";
             if (mockSwapDelayMs > 0) {
               await new Promise((r) => setTimeout(r, mockSwapDelayMs));
@@ -321,6 +327,8 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     window.sessionStorage.clear();
     window.localStorage.setItem('clauthor-panel-album-tour-seen', '1');
     mockStorage = createInMemoryStorage();
+    mockCatalog = [TEST_ALBUM];
+    mockSwapSceneIds = [];
     mockPhotosRemaining = 20;
     mockTokensLimit = 20 * 50_000;
     mockTokensUsed = 0;
@@ -374,6 +382,71 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     cleanup();
     globalThis.FileReader = OriginalFileReader;
     globalThis.Image = OriginalImage;
+  });
+
+  it('public product page restores its own draft, generates 15 using the existing balance and does not open checkout', async () => {
+    mockCatalog = BUILTIN_STUDIO_ALBUMS;
+    const onOffer = vi.fn();
+    saveStudioAlbumDraft({ albumId: 'album-natal-produtos', publicAlbumSlug: 'produto-no-natal', typeId: 'produto',
+      uploadedImageDataUrl: 'data:image/jpeg;base64,UFJPRFVDVA==', uploadedImageName: 'produto-publico.jpg' });
+    render(<SeasonalStudioPanel embedded publicAlbumSlug="produto-no-natal" initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOffer} />);
+    const btn = await waitFor(() => {
+      const button = screen.getByTestId('generate-album-cta');
+      expect(button.textContent).toContain('Gerar meu álbum');
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+      return button;
+    });
+    fireEvent.click(btn);
+    await waitFor(() => expect(mockSwapCallCount).toBe(15), { timeout: 7000 });
+    expect(onOffer).not.toHaveBeenCalled();
+    expect(mockPhotosRemaining).toBe(5);
+    const productIds = new Set(BUILTIN_STUDIO_ALBUMS.flatMap(a => a.scenes).filter(s => s.subjectType === 'produto').map(s => s.id));
+    expect(mockSwapSceneIds.every(id => productIds.has(id))).toBe(true);
+  }, 10000);
+
+  it('public woman page opens only its own checkout, then generates the exact 15 selected scenes on approved payment', async () => {
+    mockCatalog = BUILTIN_STUDIO_ALBUMS;
+    mockPhotosRemaining = 0;
+    mockTokensLimit = 0;
+    const onOffer = vi.fn();
+    saveStudioAlbumDraft({ albumId: 'album-natal-mulher', publicAlbumSlug: 'mulher-no-natal', typeId: 'mulher',
+      uploadedImageDataUrl: 'data:image/jpeg;base64,V09NQU4=', uploadedImageName: 'retrato-publico.jpg' });
+    render(<SeasonalStudioPanel embedded publicAlbumSlug="mulher-no-natal" initialAlbumId="album-natal-mulher" onOpenAlbumOffer={onOffer} />);
+    const btn = await waitFor(() => {
+      const button = screen.getByTestId('generate-album-cta');
+      expect(button.textContent).toContain('Continuar para meu álbum');
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+      return button;
+    });
+    fireEvent.click(btn);
+    await waitFor(() => expect(onOffer).toHaveBeenCalledTimes(1));
+    expect(onOffer.mock.calls[0][0].albumId).toBe('album-natal-mulher');
+    const ids = loadSharedAlbumSelection().selectedSceneIds;
+    expect(ids).toHaveLength(15);
+    expect(mockSwapCallCount).toBe(0);
+    mockPhotosRemaining = 15;
+    mockTokensLimit = 15 * 50_000;
+    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: onOffer.mock.calls[0][0] }));
+    await waitFor(() => expect(mockSwapCallCount).toBe(15), { timeout: 7000 });
+    expect(new Set(mockSwapSceneIds)).toEqual(new Set(ids));
+    expect(mockPhotosRemaining).toBe(0);
+  }, 10000);
+
+  it('cat-only public page cannot charge for 15 scenes when only 3 are published and does not restore a dog draft', async () => {
+    mockCatalog = BUILTIN_STUDIO_ALBUMS;
+    const onOffer = vi.fn();
+    saveStudioAlbumDraft({ albumId: 'album-pets', publicAlbumSlug: 'cachorro-no-natal', typeId: 'pet',
+      uploadedImageDataUrl: 'data:image/jpeg;base64,RE9H', uploadedImageName: 'wrong-dog.jpg' });
+    render(<SeasonalStudioPanel embedded publicAlbumSlug="gato-no-natal" initialAlbumId="album-pets" onOpenAlbumOffer={onOffer} />);
+    const button = await waitFor(() => {
+      const btn = screen.getByTestId('generate-album-cta');
+      expect(btn.textContent).toContain('Enviar minha foto');
+      return btn;
+    });
+    expect(screen.queryByText('wrong-dog.jpg')).toBeNull();
+    fireEvent.click(button);
+    expect(onOffer).not.toHaveBeenCalled();
+    expect(mockSwapCallCount).toBe(0);
   });
 
   it('TESTES 1, 2, 3, 4, 5, 6 e 7: 3 gerações consecutivas sem reload, histórico preservado, créditos, exclusão e persistência após logout/login', async () => {

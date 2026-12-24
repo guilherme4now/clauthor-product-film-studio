@@ -13,6 +13,7 @@ export interface SelectedPlanDraft {
 
 export interface StudioAlbumDraftSnapshot {
   albumId: string;
+  publicAlbumSlug?: string;
   stage?: "config" | "result" | "checkout";
   step?: string;
   typeId?: string | null;
@@ -333,6 +334,7 @@ export function buildCloudContinuityPayload(
   const compactDraft = session.albumDraft
     ? {
         albumId: session.albumDraft.albumId,
+        publicAlbumSlug: session.albumDraft.publicAlbumSlug,
         stage: session.albumDraft.stage,
         step: session.albumDraft.step,
         typeId: session.albumDraft.typeId,

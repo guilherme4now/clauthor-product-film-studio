@@ -115,6 +115,7 @@ export function saveSharedAlbumSelection(
         entrySource: current.entrySource ?? 'album',
         albumDraft: {
           ...current.albumDraft,
+          ...(current.albumDraft?.albumId !== next.albumId ? { uploadedImageDataUrl: undefined, uploadedImageName: undefined, publicAlbumSlug: undefined } : {}),
           albumId: next.albumId!,
           imageCount: Math.max(1, next.selectedSceneIds.length || 15),
           updatedAt: next.updatedAt,

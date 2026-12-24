@@ -1,4 +1,4 @@
-import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
+import { getPublicAlbumCampaign, matchesPublicAlbumDraft, publicAlbumOrderHref, selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import { StudioTour } from './studio-tour';
 import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -42,6 +42,8 @@ import {
 } from '@/lib/studio/album-selection-store';
 import {
   emitGuidedAlbumSelection,
+  GUIDED_ALBUM_SELECT_EVENT,
+  type GuidedAlbumSelectionDetail,
   getAlbumConfirmationMessage,
   GuidedStepper,
   type GuidedJourneyStepId,
@@ -164,7 +166,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   const readInitialDraft = () => {
     const draft = loadOnboardingSession().albumDraft;
     // Don't attach a photo from another album to an explicit public link.
-    if (albumSlug && !selectPublicAlbumRoute(BUILTIN_STUDIO_ALBUMS, albumSlug).some(a => a.id === draft?.albumId)) return undefined;
+    if (albumSlug && !matchesPublicAlbumDraft(draft, albumSlug)) return undefined;
     return draft;
   };
   const [selectedId, setSelectedId] = useState<ExpressSubjectId | null>(() => {
@@ -212,7 +214,13 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     .toFixed(2)
     .replace('.', ',');
 
-  const petCampaign = albumSlug === 'pets-natal';
+  const campaign = albumSlug ? getPublicAlbumCampaign(albumSlug) : undefined;
+  const publicCampaign = Boolean(albumSlug);
+  const petCampaign = campaign?.subject === 'pet' && !campaign.species;
+  const campaignExamples = publishedAlbums.flatMap(a => a.scenes);
+  const campaignReady = publishedAlbums.some(a => a.scenes.length >= MAX_SELECTED_ALBUM_SCENES);
+  const speciesExamples = petCampaign ? (['dog', 'cat'] as const).flatMap(species => { const scene = campaignExamples.find(s => s.referenceSpecies === species); return scene ? [{ ...scene, label: species === 'dog' ? 'Cachorros' : 'Gatos' }] : []; }) : [];
+  const heroExamples = speciesExamples.length === 2 ? speciesExamples : campaignExamples.slice(0, 2).map(scene => ({ ...scene, label: scene.title }));
   const copy =
     locale === 'en'
       ? {
@@ -387,7 +395,18 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     return [...baseOptions, ...customOptions];
   }, [publishedAlbums, locale, scope, albumSlug]);
 
-  const activeOption = expressOptions.find((o) => o.id === selectedId || o.albumId === selectedId) ?? (albumSlug && expressOptions.length === 1 ? expressOptions[0] : null);
+  const activeOption = (albumSlug && pickedScenes.length ? expressOptions.find(o => o.albumId === pickedScenes[0].albumId) : undefined) ?? expressOptions.find((o) => o.id === selectedId || o.albumId === selectedId) ?? (albumSlug && expressOptions.length === 1 ? expressOptions[0] : null);
+  useEffect(() => {
+    if (!albumSlug) return;
+    const syncAlbumFromGallery = (event: Event) => {
+      const detail = (event as CustomEvent<GuidedAlbumSelectionDetail>).detail;
+      const option = expressOptions.find(item => item.albumId === detail?.albumId);
+      if (option) setSelectedId(option.id);
+    };
+    window.addEventListener(GUIDED_ALBUM_SELECT_EVENT, syncAlbumFromGallery);
+    return () => window.removeEventListener(GUIDED_ALBUM_SELECT_EVENT, syncAlbumFromGallery);
+  }, [albumSlug, expressOptions]);
+  const hasCompleteOffer = !publicCampaign || (publishedAlbums.find(a => a.id === activeOption?.albumId)?.scenes.length ?? 0) >= MAX_SELECTED_ALBUM_SCENES;
 
   const handleSelectOption = (opt: ExpressOption) => {
     const keepPhoto =
@@ -421,6 +440,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     });
     saveStudioAlbumDraft({
       albumId: opt.albumId,
+      publicAlbumSlug: albumSlug,
       stage: 'config',
       typeId: opt.subjectType,
       typeTitle: opt.label,
@@ -444,7 +464,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           fileName: name,
           subject: opt.subjectType,
           albumId: opt.albumId,
-          autoGenerate: !petCampaign,
+          autoGenerate: !publicCampaign,
+          publicAlbumSlug: albumSlug,
           createdAt: Date.now(),
         }),
       );
@@ -454,6 +475,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
     saveStudioAlbumDraft({
       albumId: opt.albumId,
+      publicAlbumSlug: albumSlug,
       stage: 'config',
       typeId: opt.subjectType,
       typeTitle: opt.label,
@@ -603,11 +625,12 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     if (!activeOption || !photoDataUrl) return;
     persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', activeOption);
     const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.subjectType)}&autogen=1${scope === 'christmas' ? '&colecao=natal' : ''}`;
-    window.location.assign(petCampaign ? '/album/pets-natal?etapa=album&colecao=natal' : targetUrl);
+    window.location.assign(albumSlug ? publicAlbumOrderHref(albumSlug, activeOption.albumId) : targetUrl);
   };
 
   const handleGenerateClick = async () => {
     if (!activeOption || !photoDataUrl) return;
+    if (!hasCompleteOffer) { setUploadError('Este álbum ainda não tem 15 cenários publicados. Nenhum pagamento será solicitado.'); return; }
     if (isPhotoBlocked) {
       setUploadError(photoValidation?.message || 'Envie uma foto compatível com o álbum escolhido.');
       return;
@@ -637,10 +660,10 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   return (
     <section
       id="topo"
-      className={`relative overflow-x-clip bg-[#07070A] text-[#F5F5F7] ${petCampaign ? "pt-24 pb-8" : "pt-28 pb-20 sm:pt-32 lg:pb-24"}`}
+      className={`relative overflow-x-clip bg-[#07070A] text-[#F5F5F7] ${publicCampaign ? "pt-24 pb-8" : "pt-28 pb-20 sm:pt-32 lg:pb-24"}`}
     >
-      {!petCampaign && <StudioTour />}
-      {!petCampaign && activeOption && pickedScenes.length === 0 && (() => {
+      {!publicCampaign && <StudioTour />}
+      {!publicCampaign && activeOption && pickedScenes.length === 0 && (() => {
         const next = !photoDataUrl
           ? { href: '#galeria', step: '2', label: 'Escolha as imagens do álbum' }
           : { href: '#etapa-sua-foto', step: '4', label: 'Gere o seu álbum' };
@@ -668,32 +691,36 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
         >
           <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-zinc-300">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
-            {petCampaign ? 'Ensaio de Natal' : copy.eyebrow}
+            {publicCampaign ? (scope === 'christmas' ? 'Ensaio de Natal' : 'Ensaio de estúdio') : copy.eyebrow}
           </span>
 
           <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-[2.75rem] lg:text-[3.25rem]">
-            {petCampaign ? 'O Natal do seu pet' : copy.title}
+            {publicCampaign ? campaign?.title ?? publishedAlbums[0]?.title ?? 'Seu álbum de estúdio' : copy.title}
             <span className="text-[#E5484D]">.</span>
           </h1>
 
           <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-zinc-400 sm:text-[16.5px]">
-            {petCampaign ? 'Transforme a foto do seu pet em ' : copy.subtitlePre}
-            <strong className="font-medium text-white">{petCampaign ? '15 fotos de Natal' : copy.subtitleStrong1}</strong>
-            {petCampaign ? ' por apenas ' : copy.subtitleMid}
-            <strong className="font-medium text-white">{petCampaign ? `R$ ${offerPrice}` : copy.subtitleStrong2}</strong>
-            {petCampaign ? '. Sem assinatura.' : copy.subtitleEnd}
+            {publicCampaign && !campaignReady ? 'Veja os cenários disponíveis nesta coleção.' : <>
+            {publicCampaign ? 'Transforme uma foto sua em ' : copy.subtitlePre}
+            <strong className="font-medium text-white">{publicCampaign ? (scope === 'christmas' ? '15 fotos de Natal' : '15 fotos de estúdio') : copy.subtitleStrong1}</strong>
+            {publicCampaign ? ' por apenas ' : copy.subtitleMid}
+            <strong className="font-medium text-white">{publicCampaign ? `R$ ${offerPrice}` : copy.subtitleStrong2}</strong>
+            {publicCampaign ? '. Sem assinatura.' : copy.subtitleEnd}</>}
           </p>
         </motion.div>
       </div>
 
       {/* Campaign: static, lightweight examples instead of animated ribbon. */}
-      {petCampaign ? <div className="mx-auto mt-6 max-w-xl px-4">
-        <div className="grid grid-cols-2 gap-3">
-          {([publishedAlbums.flatMap(a => a.scenes).find(s => s.referenceSpecies === "dog"), publishedAlbums.flatMap(a => a.scenes).find(s => s.referenceSpecies === "cat")]).map((scene, i) => <div key={i} className="overflow-hidden rounded-2xl bg-[#16161D]"><div className="aspect-[4/5]">{scene && <img src={scene.src} alt={i === 0 ? "Exemplo de ensaio de cachorro" : "Exemplo de ensaio de gato"} decoding="async" className="h-full w-full object-cover" />}</div><p className="p-2 text-center text-sm">{i === 0 ? "Cachorros" : "Gatos"}</p></div>)}
-        </div>
-        <a href="#galeria" className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-white px-5 font-semibold text-[#07070A]">Escolher minhas fotos <ArrowRight className="ml-2 h-4 w-4" /></a>
-        <p className="mt-3 text-center text-xs text-zinc-400">Escolha os cenários · Envie sua foto · Pagamento único</p>
-        <a href="#etapa-sua-foto" className="mt-2 block text-center text-sm text-zinc-300 underline">Já escolhi, quero enviar minha foto</a>
+      {publicCampaign ? <div className="mx-auto mt-6 max-w-xl px-4">
+        {heroExamples.length > 0 && <>
+          <div className="grid grid-cols-2 gap-3">
+            {heroExamples.map(scene => <div key={scene.id} className="overflow-hidden rounded-2xl bg-[#16161D]"><div className="aspect-[4/5]"><img src={scene.src} alt={scene.alt || scene.label} decoding="async" className="h-full w-full object-cover" /></div><p className="p-2 text-center text-sm">{scene.label}</p></div>)}
+          </div>
+          <a href="#galeria" className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-white px-5 font-semibold text-[#07070A]">Escolher minhas fotos <ArrowRight className="ml-2 h-4 w-4" /></a>
+          <p className="mt-3 text-center text-xs text-zinc-400">Escolha os cenários · Envie sua foto · Pagamento único</p>
+          <a href={activeOption ? "#etapa-sua-foto" : "#criar"} className="mt-2 block text-center text-sm text-zinc-300 underline">Já escolhi, quero enviar minha foto</a>
+        </>}
+        {heroExamples.length === 0 && campaign?.scope === 'general' && <a href={`/album/${campaign.seasonalSlug}`} className="mt-4 flex min-h-12 items-center justify-center rounded-full border border-white/15 px-5 text-sm font-medium">Ver coleção de Natal de {campaign.label}</a>}
       </div> : <div className="mt-10">
         <ClayScrollTrack direction="left" distance={190} className="flex w-max gap-4 px-5">
           {[...ribbon, ...ribbon].map((item, idx) => (
@@ -721,7 +748,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
       <div id="criar" className="relative mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
         {/* Callout strip above the Studio Dock */}
-        {!petCampaign && <motion.div
+        {!publicCampaign && <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
@@ -781,7 +808,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                 01
               </span>
               <span className="font-[family-name:var(--font-sora)] text-base font-semibold tracking-[-0.02em] text-white sm:text-lg lg:text-xl">
-                {petCampaign ? 'Escolha seu álbum' : copy.step1Title}
+                {publicCampaign ? 'Escolha seu álbum' : copy.step1Title}
               </span>
             </div>
             {activeOption && (
@@ -796,7 +823,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
               {albumSlug ? 'Este álbum não tem referências publicadas no momento. Confira as outras coleções.' : 'Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.'}
             </div>
           )}
-          {petCampaign ? null : albumSlug ? (
+          {publicCampaign ? null : albumSlug ? (
             <a href="/estudio#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-xs font-medium text-zinc-300">Ver outros álbuns</a>
           ) : scope === 'general' ? (
             <a href="?colecao=natal#criar" className="mb-4 inline-flex min-h-10 items-center rounded-full border border-white/15 bg-white/[0.03] px-4 text-xs font-medium text-zinc-300 transition-colors hover:border-white/35 hover:text-white">Ver coleção especial de Natal <ArrowRight className="ml-1 h-3.5 w-3.5" /></a>
@@ -805,8 +832,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           )}
           <div
             data-tour="album-options"
-            className={`grid ${petCampaign ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2'} gap-4 lg:gap-5 ${!activeOption ? 'guide-led rounded-[28px] p-2 sm:p-3' : ''} ${
-              petCampaign ? 'md:grid-cols-2' : expressOptions.length <= 5
+            className={`grid ${publicCampaign ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2'} gap-4 lg:gap-5 ${!activeOption ? 'guide-led rounded-[28px] p-2 sm:p-3' : ''} ${
+              publicCampaign ? 'md:grid-cols-2' : expressOptions.length <= 5
                 ? 'md:grid-cols-5'
                 : expressOptions.length === 6
                   ? 'md:grid-cols-3 lg:grid-cols-6'
@@ -828,15 +855,15 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                   onClick={() => handleSelectOption(opt)}
                   aria-pressed={isSelected}
                   className={`group relative flex flex-col overflow-hidden rounded-[24px] border text-left transition-all duration-200 ${
-                    isFullRowMobile && !petCampaign ? 'col-span-2 md:col-span-1' : ''
+                    isFullRowMobile && !publicCampaign ? 'col-span-2 md:col-span-1' : ''
                   } ${
                     isSelected
                       ? 'border-[#E5484D] bg-[#E5484D]/10 ring-2 ring-[#E5484D]/40 shadow-md'
                       : 'border-white/10 bg-[#07070A] hover:border-white/30 hover:bg-[#14141B]'
                   }`}
                 >
-                  <div className={`relative w-full overflow-hidden bg-[#16161D] ${petCampaign ? "aspect-[8/5]" : "aspect-[4/5]"}`}>
-                    {petCampaign ? <div className="grid h-full grid-cols-2 gap-1">{(["dog", "cat"] as const).map(species => { const scene = publishedAlbums.flatMap(a => a.scenes).find(s => s.referenceSpecies === species); return <div key={species} className="relative overflow-hidden">{scene && <img src={scene.src} alt={species === "dog" ? "Cachorro" : "Gato"} loading="lazy" decoding="async" className="h-full w-full object-cover" />}<span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 text-xs text-white">{species === "dog" ? "Cachorros" : "Gatos"}</span></div>; })}</div> : <img
+                  <div className={`relative w-full overflow-hidden bg-[#16161D] ${publicCampaign ? "aspect-[8/5]" : "aspect-[4/5]"}`}>
+                    {petCampaign && publishedAlbums.find(a => a.id === opt.albumId)?.scenes.some(s => s.referenceSpecies === 'cat') && publishedAlbums.find(a => a.id === opt.albumId)?.scenes.some(s => s.referenceSpecies === 'dog') ? <div className="grid h-full grid-cols-2 gap-1">{(["dog", "cat"] as const).map(species => { const scene = publishedAlbums.find(a => a.id === opt.albumId)?.scenes.find(s => s.referenceSpecies === species); return <div key={species} className="relative overflow-hidden">{scene && <img src={scene.src} alt={species === "dog" ? "Cachorro" : "Gato"} loading="lazy" decoding="async" className="h-full w-full object-cover" />}<span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 text-xs text-white">{species === "dog" ? "Cachorros" : "Gatos"}</span></div>; })}</div> : <img
                       src={opt.thumb}
                       alt={opt.label}
                       loading="lazy"
@@ -1100,7 +1127,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       </div>
                     ) : (
                       <p className="text-xs leading-relaxed text-zinc-400">
-                        Pode clicar direto em <strong className="font-medium text-white">{petCampaign ? 'Continuar para compra' : copy.generateCta}</strong> se preferir — selecionamos automaticamente as 15 melhores cenas do álbum {activeOption.label}.
+                        Pode clicar direto em <strong className="font-medium text-white">{publicCampaign ? 'Continuar para meu álbum' : copy.generateCta}</strong> se preferir — selecionamos automaticamente as 15 melhores cenas do álbum {activeOption.label}.
                       </p>
                     )}
                   </div>
@@ -1161,7 +1188,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                             : '15 cenas (seleção automática)'}
                         </dd>
                       </div>
-                      {!petCampaign && (<div className="flex items-center justify-between gap-2">
+                      {!publicCampaign && (<div className="flex items-center justify-between gap-2">
                         <dt className="text-zinc-400">1ª prévia</dt>
                         <dd className="font-semibold text-emerald-400">Grátis</dd>
                       </div>)}
@@ -1262,9 +1289,10 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       </div>
                     )}
 
+                    {!hasCompleteOffer && <p role="status" className="mt-4 text-sm text-amber-200">Este álbum ainda não tem 15 cenários disponíveis para compra.</p>}
                     <button
                       type="button"
-                      disabled={preparing || validatingPhoto || isPhotoBlocked || needsPhotoConfirmation}
+                      disabled={preparing || validatingPhoto || isPhotoBlocked || needsPhotoConfirmation || !hasCompleteOffer}
                       onClick={() => void handleGenerateClick()}
                       className="group mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-6 py-4 text-sm font-semibold text-[#07070A] shadow-[0_12px_28px_-12px_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[15px]"
                     >
@@ -1273,7 +1301,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       ) : (
                         <Sparkles className="h-4 w-4 text-[#E5484D]" />
                       )}
-                      {petCampaign ? 'Continuar para compra' : copy.generateCta}
+                      {publicCampaign ? 'Continuar para meu álbum' : copy.generateCta}
                       <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </button>
 
@@ -1294,7 +1322,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-zinc-400 sm:text-sm">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <span className="inline-flex items-center gap-2 font-medium text-white">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" /> {petCampaign ? `15 fotos · R$ ${offerPrice} · Pagamento único` : copy.trustMain}
+                <ShieldCheck className="h-4 w-4 text-emerald-400" /> {publicCampaign ? (campaignReady ? `15 fotos · R$ ${offerPrice} · Pagamento único` : 'Coleção em preparação') : copy.trustMain}
               </span>
               <span className="hidden sm:inline">·</span>
               <span>{copy.trustNoSub}</span>
