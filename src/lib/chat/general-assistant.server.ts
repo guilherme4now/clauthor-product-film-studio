@@ -1,4 +1,4 @@
-import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
+import { generateChatWithFailover, generateGeminiVisionChat } from '@/lib/ai/ai-failover.server';
 import { gatherLiveWebContext } from '@/lib/ai/web-search.server';
 import type { GeneralChatRequest, GeneralChatResult } from './general-assistant';
 
@@ -89,12 +89,13 @@ function buildSystemPrompt(req: GeneralChatRequest, webRequestedWithoutSources: 
 
 export async function runGeneralChatAssistantServer(
   req: GeneralChatRequest,
+  images: Array<{ mimeType: string; data: string }> = [],
 ): Promise<GeneralChatResult> {
   const category = detectDeliverableCategory(req.message);
   const webContext = await gatherLiveWebContext(req.message, {
     forceWebSearch: req.webSearch,
   });
-  const systemPrompt = buildSystemPrompt(req, webContext.requested && !webContext.sources.length);
+  const systemPrompt = buildSystemPrompt(req, webContext.requested && !webContext.sources.length) + (images.length ? '\nAs imagens efetivamente anexadas nesta requisição estão disponíveis para análise visual. Descreva apenas o que puder observar.' : '');
 
   const historyMessages = (req.history ?? [])
     .slice(-10)
@@ -115,7 +116,7 @@ export async function runGeneralChatAssistantServer(
     ...(webContext.contextBlock ? [{ role: 'user' as const, content: webContext.contextBlock }] : []),
   ];
 
-  const res = await generateChatWithFailover({ messages });
+  const res = images.length ? await generateGeminiVisionChat(messages, images) : await generateChatWithFailover({ messages });
   if (res.ok) {
     const sources = webContext.sources.map((s) => ({ title: s.title, url: s.url }));
     let reply = res.text;
