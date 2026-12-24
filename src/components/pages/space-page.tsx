@@ -360,6 +360,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [executionError, setExecutionError] = useState('');
   const [executionNotice, setExecutionNotice] = useState<{ scope: string; limitations: string } | null>(null);
   const [pendingApproval, setPendingApproval] = useState<string | null>(null);
+  const approvalLock = useRef(false);
+  const [approvalBusy, setApprovalBusy] = useState(false);
   const [composedBriefing, setComposedBriefing] = useState('');
   const [hiringTeam, setHiringTeam] = useState<TeamTemplate | null>(null);
   const [hiring, setHiring] = useState(false);
@@ -1476,7 +1478,10 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
 
   const handleApproval = async (action: 'approve' | 'reject' | 'request_changes') => {
-    if (!pendingApproval) return;
+    if (!pendingApproval || approvalLock.current) return;
+    approvalLock.current = true;
+    setApprovalBusy(true);
+    setExecutionError('');
     try {
       const { data, error: invokeError } = await invokeFunction('approve-execution', { body: { executionId: pendingApproval, action } });
       if (invokeError) throw new Error(invokeError.message);
@@ -1485,6 +1490,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setExecutionResult((prev) => (prev ? { ...prev, status: data.status } : prev));
       setExecutionNotice({ scope: data.message ?? '', limitations: '' });
     } catch (err) { setExecutionError(err instanceof Error ? err.message : 'Erro ao processar aprovação.'); }
+    finally { approvalLock.current = false; setApprovalBusy(false); }
   };
 
   const handleHireTeam = async () => {
@@ -3067,11 +3073,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               footer={
                 pendingApproval ? (
                   <>
-                    <p className="bw-footer-caption">Aprove para o time seguir com o próximo passo.</p>
+                    <p className="bw-footer-caption">{approvalBusy ? 'Registrando sua decisão…' : 'Revise o resultado acima antes de autorizar o próximo passo.'}</p>
                     <div className="bw-actions">
-                      <button type="button" className="bw-ghost" onClick={() => handleApproval('request_changes')}><RefreshCw size={13} /> Pedir ajustes</button>
-                      <button type="button" className="bw-ghost" onClick={() => handleApproval('reject')}><X size={13} /> Rejeitar</button>
-                      <button type="button" className="bw-send" onClick={() => handleApproval('approve')}><Check size={13} /> Aprovar</button>
+                      <button type="button" className="bw-ghost" disabled={approvalBusy} onClick={() => handleApproval('request_changes')}><RefreshCw size={13} /> Pedir ajustes</button>
+                      <button type="button" className="bw-ghost" disabled={approvalBusy} onClick={() => handleApproval('reject')}><X size={13} /> Rejeitar</button>
+                      <button type="button" className="bw-send" disabled={approvalBusy} onClick={() => handleApproval('approve')}><Check size={13} /> Aprovar</button>
                     </div>
                   </>
                 ) : effectiveFinalOutput ? (
