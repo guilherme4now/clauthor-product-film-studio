@@ -361,6 +361,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [executionNotice, setExecutionNotice] = useState<{ scope: string; limitations: string } | null>(null);
   const [pendingApproval, setPendingApproval] = useState<string | null>(null);
   const approvalLock = useRef(false);
+  const [approvalText, setApprovalText] = useState('');
+  const [approvalHint, setApprovalHint] = useState('');
+  useEffect(() => { setApprovalText(''); setApprovalHint(''); }, [pendingApproval]);
   const [approvalBusy, setApprovalBusy] = useState(false);
   const [composedBriefing, setComposedBriefing] = useState('');
   const [hiringTeam, setHiringTeam] = useState<TeamTemplate | null>(null);
@@ -528,7 +531,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start(): void; stop(): void; abort(): void };
   const recognitionRef = useRef<Recognition | null>(null);
   useEffect(() => () => { recognitionRef.current?.abort(); }, []);
-  const toggleDictation = () => {
+  const toggleDictation = (forApproval = false) => {
     if (recognitionRef.current) { recognitionRef.current.stop(); return; }
     const browser = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
     const Speech = browser.SpeechRecognition || browser.webkitSpeechRecognition;
@@ -539,7 +542,10 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     recognition.interimResults = false;
     recognition.onresult = event => {
       const transcript = Array.from(event.results).map(result => result[0]?.transcript ?? '').join(' ').trim();
-      if (transcript) setFreeText(previous => [previous.trim(), transcript].filter(Boolean).join(' '));
+      if (transcript) {
+        const setter = forApproval ? setApprovalText : setFreeText;
+        setter(previous => [previous.trim(), transcript].filter(Boolean).join(' '));
+      }
     };
     recognition.onerror = () => { setVoiceNotice('Não foi possível ouvir. Confira a permissão do microfone e tente novamente.'); recognitionRef.current = null; setDictating(false); };
     recognition.onend = () => { recognitionRef.current = null; setDictating(false); };
@@ -1493,6 +1499,17 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     finally { approvalLock.current = false; setApprovalBusy(false); }
   };
 
+  const submitApprovalText = () => {
+    if (!pendingApproval || approvalLock.current || dictating) return;
+    const command = approvalText.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.!?]+$/g, '').trim();
+    const action = ['aprovar', 'aprovado', 'aprovo', 'aprovar proposta'].includes(command) ? 'approve'
+      : ['rejeitar', 'rejeito', 'rejeitar proposta'].includes(command) ? 'reject'
+      : ['pedir ajustes', 'solicitar ajustes'].includes(command) ? 'request_changes' : null;
+    if (!action) { setApprovalHint('Use Aprovar, Rejeitar ou Pedir ajustes para decidir sobre esta proposta.'); return; }
+    setApprovalHint('');
+    void handleApproval(action);
+  };
+
   const handleHireTeam = async () => {
     if (!hiringTeam) return;
     setHiring(true);
@@ -2225,7 +2242,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   <div className="ms-chat-hero-bar">
                     <div className="ms-chat-hero-tools is-minimal" data-mobile-expanded={mobileToolsOpen}>
                       <button type="button" className="ms-chat-icon-btn ms-mobile-tools-toggle" aria-label="Mais ferramentas" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen(v => !v)}><Plus size={20}/></button>
-                      <button type="button" className="ms-chat-icon-btn ms-mobile-voice" title="Ditado por voz (o navegador pode processar áudio externamente)" aria-label={dictating ? "Parar ditado" : "Ditar mensagem"} aria-pressed={dictating} disabled={routing} onClick={toggleDictation}>{dictating ? <MicOff size={16}/> : <Mic size={16}/>}</button>
+                      <button type="button" className="ms-chat-icon-btn ms-mobile-voice" title="Ditado por voz (o navegador pode processar áudio externamente)" aria-label={dictating ? "Parar ditado" : "Ditar mensagem"} aria-pressed={dictating} disabled={routing} onClick={() => toggleDictation()}>{dictating ? <MicOff size={16}/> : <Mic size={16}/>}</button>
                       <button type="button" className="ms-chat-icon-btn" aria-label="Apps" aria-expanded={appsOpen} onClick={() => setAppsOpen(v => !v)}><Plug size={16}/></button>
                       
                       <label
@@ -3074,6 +3091,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                 pendingApproval ? (
                   <>
                     <p className="bw-footer-caption">{approvalBusy ? 'Registrando sua decisão…' : 'Revise o resultado acima antes de autorizar o próximo passo.'}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input className="min-w-0 flex-1 rounded-md border bg-transparent px-3 py-2 text-sm" aria-label="Decisão sobre a proposta pendente" placeholder="Digite ou dite: Aprovar" value={approvalText} disabled={approvalBusy} onChange={e => setApprovalText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitApprovalText(); } }} />
+                      <button type="button" className="bw-ghost" aria-label={dictating ? 'Parar ditado' : 'Ditar decisão'} disabled={approvalBusy} onClick={() => toggleDictation(true)}>{dictating ? <MicOff size={16} /> : <Mic size={16} />}</button>
+                      <button type="button" className="bw-ghost" disabled={approvalBusy || dictating || !approvalText.trim()} onClick={submitApprovalText}>Enviar decisão</button>
+                    </div>
+                    {(approvalHint || voiceNotice) && <p role="status" className="bw-footer-caption">{approvalHint || voiceNotice}</p>}
                     <div className="bw-actions">
                       <button type="button" className="bw-ghost" disabled={approvalBusy} onClick={() => handleApproval('request_changes')}><RefreshCw size={13} /> Pedir ajustes</button>
                       <button type="button" className="bw-ghost" disabled={approvalBusy} onClick={() => handleApproval('reject')}><X size={13} /> Rejeitar</button>
