@@ -49,6 +49,7 @@ function buildSystemPrompt(req: GeneralChatRequest, webRequestedWithoutSources: 
   const brandLines = [
     req.brandContext?.brandName ? `Marca do usuário: ${req.brandContext.brandName}` : '',
     req.brandContext?.instagramHandle ? `Assinatura/Instagram: ${req.brandContext.instagramHandle}` : '',
+    req.brandContext?.primaryColor ? `Cor principal cadastrada: ${req.brandContext.primaryColor}` : '',
     req.brandContext?.defaultCta ? `CTA padrão: ${req.brandContext.defaultCta}` : '',
   ]
     .filter(Boolean)
