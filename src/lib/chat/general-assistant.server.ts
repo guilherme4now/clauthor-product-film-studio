@@ -23,7 +23,7 @@ function buildAttachmentsBlock(req: GeneralChatRequest): string {
     return `\nARQUIVOS ANEXADOS COM CONTEÚDO EXTRAÍDO (ANALISE O TEXTO REAL ABAIXO):\n${sections.join('\n\n')}`;
   }
   if (req.attachmentNames && req.attachmentNames.length > 0) {
-    return `\nARQUIVOS ANEXADOS NESTA CONVERSA:\n${req.attachmentNames.map((n) => `- ${n}`).join('\n')}`;
+    return `\nARQUIVOS ANEXADOS NESTA CONVERSA (somente nomes; conteúdo visual não disponível. Não descreva imagens como se as tivesse visto):\n${req.attachmentNames.map((n) => `- ${n}`).join('\n')}`;
   }
   return '';
 }
