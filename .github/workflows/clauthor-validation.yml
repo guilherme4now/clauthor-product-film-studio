@@ -17,10 +17,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-      - run: npm ci
+      - uses: oven-sh/setup-bun@v2
+      - id: install
+        run: bun install --frozen-lockfile
       - name: Build
-        run: npm run build
+        run: bun run build
       - name: Tests
-        if: ${{ !cancelled() }}
-        run: npm test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run test
