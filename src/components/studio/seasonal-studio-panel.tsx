@@ -2017,7 +2017,16 @@ export function SeasonalStudioPanel({
       setErrorMsg('Pagamento confirmado. Não pague novamente. Não foi possível recuperar os 15 cenários originais.');
       return;
     }
-    if (publicCampaign && afterConfirmedPayment) setSelectedSceneIds(paidIds);
+    if (publicCampaign && afterConfirmedPayment) {
+      setSelectedSceneIds(paidIds);
+      const completed = new Set(generatedResultsRef.current.filter(art => !art.watermarked).map(art => art.scene.id));
+      if (completed.size > 0) {
+        const missing = paidScenes.filter(scene => !completed.has(scene.id));
+        setFailedScenes(missing.map(scene => ({ scene, error: 'Continue este álbum sem comprar novamente.' })));
+        guideTo('results', true);
+        return;
+      }
+    }
     if (finalQueue.length === 0) {
       setErrorMsg('Escolha pelo menos um cenário desta categoria antes de gerar. Nenhum crédito foi utilizado.');
       return;
