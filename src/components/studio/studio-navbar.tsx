@@ -6,7 +6,7 @@ import { localizedPath } from '@/lib/i18n/config';
 import { useI18n } from '@/lib/i18n/provider';
 import { LanguageSwitcher } from '@/components/landing/language-switcher';
 
-export function StudioNavbar() {
+export function StudioNavbar({ campaignHref, order = false }: { campaignHref?: string; order?: boolean } = {}) {
   const { locale } = useI18n();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -49,13 +49,16 @@ export function StudioNavbar() {
             closeMenu: 'Fechar menu',
           };
 
-  const navLinks = [
+  const navLinks = campaignHref ? [{ label: copy.scenes, href: order ? `${campaignHref}#galeria` : "#galeria", isRoute: order }] : [
     { label: copy.home, href: homeHref, isRoute: true },
     { label: copy.proposals, href: '/propostas', isRoute: true },
     { label: copy.solutions, href: '/solucoes', isRoute: true },
     { label: copy.scenes, href: '#galeria', isRoute: false },
     { label: copy.plans, href: '#pacotes', isRoute: false },
   ];
+
+  const ctaHref = campaignHref && order ? campaignHref : "#criar";
+  const ctaLabel = campaignHref && order ? "Voltar ao álbum" : copy.cta;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
@@ -74,7 +77,7 @@ export function StudioNavbar() {
     >
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
         <div className="flex items-center gap-3">
-          <Link href={homeHref} className="group flex items-center gap-2.5" aria-label="Clauthor">
+          <Link href={campaignHref ?? homeHref} className="group flex items-center gap-2.5" aria-label="Clauthor">
             <Image
               src="/Clauthor_Logo_with_Red_Dot.png"
               alt="Clauthor"
@@ -113,14 +116,14 @@ export function StudioNavbar() {
         </ul>
 
         <div className="flex items-center gap-2.5">
-          <div className="hidden sm:block">
+          {!campaignHref && <div className="hidden sm:block">
             <LanguageSwitcher />
-          </div>
+          </div>}
           <a
-            href="#criar"
+            href={ctaHref}
             className="hidden items-center justify-center rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-[#07070A] transition-all duration-200 hover:-translate-y-px hover:bg-zinc-200 sm:inline-flex"
           >
-            {copy.cta}
+            {ctaLabel}
           </a>
           <button
             type="button"
@@ -160,15 +163,15 @@ export function StudioNavbar() {
               </li>
             ))}
           </ul>
-          <div className="mt-3 pt-2">
+          {!campaignHref && <div className="mt-3 pt-2">
             <LanguageSwitcher variant="inline" />
-          </div>
+          </div>}
           <a
-            href="#criar"
+            href={ctaHref}
             onClick={() => setOpen(false)}
             className="mt-4 flex w-full items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#07070A]"
           >
-            {copy.cta}
+            {ctaLabel}
           </a>
         </div>
       ) : null}

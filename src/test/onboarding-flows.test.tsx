@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   appendUnifiedConversation,
   loadOnboardingSession,
@@ -13,6 +13,8 @@ import {
   UNIFIED_SESSION_KEY,
 } from "@/lib/onboarding/unified-session";
 import { GLOBAL_PLANS, SINGLE_ALBUM_OFFER } from "@/lib/billing/pricing-catalog";
+import { supabase } from "@/lib/supabase";
+import { publicAlbumOrderHref } from "@/lib/studio/public-album-route";
 import { QuickAccountModal } from "@/components/auth/quick-account-modal";
 import { UnifiedStudioChat } from "@/components/studio/unified-studio-chat";
 
@@ -112,6 +114,29 @@ describe("Clauthor Unified Onboarding & Conversion Flows", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Já tenho uma conta/i }));
     expect(screen.getByRole("button", { name: /Entrar e continuar/i })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["pets-natal", "album-pets"],
+    ["mulher-no-natal", "album-natal-mulher"],
+    ["homem-no-natal", "album-natal-homem"],
+    ["produto-no-natal", "album-natal-produtos"],
+    ["bebe-primeiro-natal", "album-natal-bebe"],
+  ])("public %s account has no free-preview promise and confirms email back to the same campaign", async (slug, albumId) => {
+    const signup = vi.mocked(supabase.auth.signUp);
+    signup.mockResolvedValueOnce({ data: { user: { id: "user-test" }, session: null }, error: null } as Awaited<ReturnType<typeof supabase.auth.signUp>>);
+    const onSuccess = vi.fn();
+    render(<QuickAccountModal open source="album" publicAlbum={{ slug, albumId }} onClose={vi.fn()} onSuccess={onSuccess} />);
+    expect(screen.getByText("Crie sua conta para continuar com seu álbum")).toBeInTheDocument();
+    expect(screen.queryByText(/prévia grátis/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("voce@suaempresa.com"), { target: { value: "teste@example.invalid" } });
+    fireEvent.change(screen.getByPlaceholderText("Mínimo de 6 caracteres"), { target: { value: "test-only-123" } });
+    fireEvent.click(screen.getByRole("button", { name: /Criar minha conta e continuar/i }));
+    await waitFor(() => expect(signup).toHaveBeenLastCalledWith(expect.objectContaining({
+      options: expect.objectContaining({ emailRedirectTo: window.location.origin + publicAlbumOrderHref(slug, albumId) }),
+    })));
+    expect(await screen.findByText(/Confirme o link enviado ao seu e-mail para continuar neste álbum/i)).toBeInTheDocument();
+    expect(onSuccess).not.toHaveBeenCalled();
   });
 
   it("UnifiedStudioChat persists messages into unified session for seamless dashboard continuity", () => {

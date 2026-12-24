@@ -2427,6 +2427,8 @@ export function SeasonalStudioPanel({
   };
 
   const handleGenerateOneClick = (scene: SceneCard) => {
+    // Campaigns always use the paid 15-scene path, never the free single-image path.
+    if (publicCampaign) return;
     if (isBusy || validatingPhoto || batchInFlightRef.current || singleInFlightRef.current) return;
     if (!uploadedBase64) {
       pendingActionRef.current = { type: 'single', scene };
@@ -6153,7 +6155,7 @@ export function SeasonalStudioPanel({
                     <div className="seas-scene-body">
                       <strong>{scene.title}</strong>
                       <p>{scene.alt}</p>
-                      <button
+                      {!publicCampaign && <button
                         type="button"
                         className="ds-btn ds-btn-secondary ds-btn-sm"
                         disabled={isBusy}
@@ -6169,7 +6171,7 @@ export function SeasonalStudioPanel({
                             {isPetMode ? 'Colocar meu pet aqui' : `Gerar só esta (${activeFormatSpec.shortLabel})`}
                           </>
                         )}
-                      </button>
+                      </button>}
                     </div>
                   </article>
                 );

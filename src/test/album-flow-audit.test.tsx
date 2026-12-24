@@ -406,8 +406,9 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
 
   it('public woman page opens only its own checkout, then generates the exact 15 selected scenes on approved payment', async () => {
     mockCatalog = BUILTIN_STUDIO_ALBUMS;
-    mockPhotosRemaining = 0;
-    mockTokensLimit = 0;
+    mockPhotosRemaining = 1;
+    mockTokensLimit = 50_000;
+    mockFreePreviewAvailable = true;
     const onOffer = vi.fn();
     saveStudioAlbumDraft({ albumId: 'album-natal-mulher', publicAlbumSlug: 'mulher-no-natal', typeId: 'mulher',
       uploadedImageDataUrl: 'data:image/jpeg;base64,V09NQU4=', uploadedImageName: 'retrato-publico.jpg' });
@@ -418,6 +419,8 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
       expect((button as HTMLButtonElement).disabled).toBe(false);
       return button;
     });
+    expect(screen.queryByText(/1ª prévia grátis/i)).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /Gerar só esta|Colocar meu pet aqui/i })).toHaveLength(0);
     fireEvent.click(btn);
     await waitFor(() => expect(onOffer).toHaveBeenCalledTimes(1));
     expect(onOffer.mock.calls[0][0].albumId).toBe('album-natal-mulher');
@@ -426,6 +429,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     expect(mockSwapCallCount).toBe(0);
     mockPhotosRemaining = 15;
     mockTokensLimit = 15 * 50_000;
+    mockFreePreviewAvailable = false;
     window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: onOffer.mock.calls[0][0] }));
     await waitFor(() => expect(mockSwapCallCount).toBe(15), { timeout: 7000 });
     expect(new Set(mockSwapSceneIds)).toEqual(new Set(ids));

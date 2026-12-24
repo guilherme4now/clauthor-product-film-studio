@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { ensureUserProfile } from "@/lib/account/ensure-profile.functions";
+import { publicAlbumOrderHref } from "@/lib/studio/public-album-route";
 import { normalizeWhatsappDigits, whatsappPseudoEmail } from "@/lib/whatsapp-auth";
 import {
   buildCloudContinuityPayload,
@@ -38,6 +39,8 @@ export interface QuickAccountModalProps {
   source: OnboardingEntrySource;
   selectedPlan?: SelectedPlanDraft | null;
   albumLabel?: string;
+  /** Public campaign accounts resume in their dedicated paid album, never the workspace. */
+  publicAlbum?: { slug: string; albumId: string };
   onClose: () => void;
   onSuccess: (payload: QuickAccountSuccessPayload) => void;
 }
@@ -84,6 +87,7 @@ export function QuickAccountModal({
   source,
   selectedPlan,
   albumLabel,
+  publicAlbum,
   onClose,
   onSuccess,
 }: QuickAccountModalProps) {
@@ -123,13 +127,13 @@ export function QuickAccountModal({
     mode === "login"
       ? "Que bom ter você de volta"
       : isAlbumFlow
-        ? "Crie sua conta rápida para ver sua 1ª prévia grátis"
+        ? publicAlbum ? "Crie sua conta para continuar com seu álbum" : "Crie sua conta rápida para ver sua 1ª prévia grátis"
         : "Crie sua conta em segundos";
 
   const subtitle =
     mode === "login"
       ? isAlbumFlow
-        ? "Entre para abrir o painel exatamente com as fotos que você selecionou."
+        ? publicAlbum ? "Entre para continuar seu álbum com as fotos que você selecionou." : "Entre para abrir o painel exatamente com as fotos que você selecionou."
         : "Entre na sua conta para continuar com o plano escolhido."
       : isAlbumFlow
         ? "Informe seu e-mail e crie uma senha. Suas fotos selecionadas ficam salvas."
@@ -178,9 +182,11 @@ export function QuickAccountModal({
         selected_billing: selectedPlan?.billing ?? undefined,
       };
 
-      const redirectTarget = isAlbumFlow
-        ? `${window.location.origin}/space?view=studio`
-        : `${window.location.origin}/space`;
+      const redirectTarget = publicAlbum
+        ? `${window.location.origin}${publicAlbumOrderHref(publicAlbum.slug, publicAlbum.albumId)}`
+        : isAlbumFlow
+          ? `${window.location.origin}/space?view=studio`
+          : `${window.location.origin}/space`;
 
       const result =
         mode === "signup"
@@ -249,7 +255,7 @@ export function QuickAccountModal({
           return;
         }
         setInfoMessage(
-          "Conta criada! Confirme o link enviado ao seu e-mail para entrar direto no Estúdio com suas fotos selecionadas.",
+          publicAlbum ? "Conta criada! Confirme o link enviado ao seu e-mail para continuar neste álbum com suas fotos selecionadas." : "Conta criada! Confirme o link enviado ao seu e-mail para entrar direto no Estúdio com suas fotos selecionadas.",
         );
         setSubmitting(false);
         return;

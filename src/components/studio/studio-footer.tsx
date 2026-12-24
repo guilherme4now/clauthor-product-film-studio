@@ -8,10 +8,11 @@ const FOOTER_LINKS = [
   { label: 'Política de privacidade', href: '/politica-privacidade' },
 ];
 
-export function StudioFooter() {
+export function StudioFooter({ campaignHref, order = false }: { campaignHref?: string; order?: boolean } = {}) {
+  const links = campaignHref ? FOOTER_LINKS.filter(link => link.href !== "#como-funciona").map(link => link.href === "#galeria" && order ? { ...link, href: `${campaignHref}#galeria` } : link) : FOOTER_LINKS;
   return (
     <footer className="border-t border-white/[0.06] bg-[#070708] px-5 py-14 sm:px-8">
-      <div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.5fr_1fr_1fr]">
+      <div className={`mx-auto grid max-w-7xl gap-10 ${campaignHref ? "md:grid-cols-2" : "md:grid-cols-[1.5fr_1fr_1fr]"}`}>
         <div>
           <Image
             src="/Logo_clauthor_em_preto_com_ponto_vermelho.png"
@@ -29,7 +30,7 @@ export function StudioFooter() {
         <div>
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">Navegação</h3>
           <ul className="mt-4 flex flex-col gap-2.5">
-            {FOOTER_LINKS.map((link) => (
+            {links.map((link) => (
               <li key={link.href}>
                 <a href={link.href} className="text-sm text-zinc-400 transition-colors hover:text-white">
                   {link.label}
@@ -39,7 +40,7 @@ export function StudioFooter() {
           </ul>
         </div>
 
-        <div>
+        {!campaignHref && <div>
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">Plataforma</h3>
           <ul className="mt-4 flex flex-col gap-2.5">
             <li>
@@ -53,7 +54,7 @@ export function StudioFooter() {
               </Link>
             </li>
           </ul>
-        </div>
+        </div>}
       </div>
 
       <div className="mx-auto mt-12 flex max-w-7xl flex-col gap-2 border-t border-white/[0.06] pt-6 text-xs text-zinc-600 sm:flex-row sm:justify-between">

@@ -1345,6 +1345,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           <LazyQuickAccountModal
             open
             source="album"
+            publicAlbum={albumSlug && activeOption ? { slug: albumSlug, albumId: activeOption.albumId } : undefined}
             albumLabel={activeOption ? `Álbum de Estúdio · ${activeOption.label} (15 postagens)` : 'Álbum de Estúdio (15 postagens)'}
             onClose={() => setShowAuthModal(false)}
             onSuccess={() => {
