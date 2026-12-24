@@ -3496,3 +3496,72 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
 .app-create-options { display: grid; gap: 6px; }
 .app-create-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); text-decoration: none; }
 .app-create-option:hover { background: var(--surface-2); }
+
+
+/* Compact attachment composer: keep preview, prompt and actions in one surface. */
+.ms-home-workspace .ms-chat-hero-box:has(> .ms-composer-attachments) {
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:stretch !important;
+  justify-content:flex-start !important;
+  flex-wrap:nowrap !important;
+  gap:8px !important;
+  height:auto !important;
+  min-height:0 !important;
+  max-height:none !important;
+  padding:12px !important;
+  border:1px solid var(--border) !important;
+  border-radius:20px !important;
+  background:var(--surface) !important;
+  box-sizing:border-box;
+}
+.ms-home-workspace .ms-chat-hero-box:has(> .ms-composer-attachments) > .ms-composer-attachments {
+  display:flex !important;
+  flex:0 0 auto !important;
+  align-items:flex-start;
+  align-content:flex-start;
+  flex-wrap:wrap;
+  gap:8px;
+  width:100%;
+  height:auto !important;
+  min-height:0 !important;
+  max-height:none !important;
+  padding:0 !important;
+  margin:0 !important;
+  background:transparent !important;
+  border:0 !important;
+}
+.ms-home-workspace .ms-composer-attachments > .ms-composer-att {
+  flex:0 0 72px;
+  width:72px;
+  height:72px;
+}
+.ms-home-workspace .ms-chat-hero-box:has(> .ms-composer-attachments) > .ms-chat-hero-input {
+  order:0;
+  flex:0 0 auto !important;
+  display:block;
+  width:100%;
+  box-sizing:border-box;
+  height:auto !important;
+  min-height:36px !important;
+  max-height:140px !important;
+  field-sizing:content;
+  padding:6px 2px !important;
+  margin:0 !important;
+  resize:none;
+}
+.ms-home-workspace .ms-chat-hero-box:has(> .ms-composer-attachments) > .ms-chat-hero-bar {
+  display:flex !important;
+  order:1;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  width:100%;
+  margin:0;
+  padding:0;
+}
+.ms-home-workspace .ms-chat-hero-box:has(> .ms-composer-attachments) > p { order:0; margin:0; }
+@media (max-width:767px) {
+  .ms-home-workspace .ms-chat-hero-box:has(> .ms-composer-attachments) { padding:10px !important; }
+  .ms-home-workspace .ms-composer-attachments > .ms-composer-att { flex-basis:64px; width:64px; height:64px; }
+}
