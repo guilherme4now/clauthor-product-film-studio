@@ -1,74 +1,32 @@
 import { createServerFn } from '@tanstack/react-start';
 
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { albumImageRequestSchema } from './album-image';
 import { createAlbumImage } from './album-image.server';
 
-const inFlightAlbumImageKeys = new Set<string>();
 
 /** Signed-in customers only: creates one album scene from the uploaded product photo with token quota, idempotency & refund guard. */
 export const generateAlbumImage = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => albumImageRequestSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const lockKey = data.idempotencyKey ? `${context.userId}:${data.idempotencyKey}` : null;
-    if (lockKey && inFlightAlbumImageKeys.has(lockKey)) {
-      return {
-        ok: false as const,
-        error: 'Esta imagem já está sendo gerada. Aguarde a conclusão para evitar cobrança duplicada.',
-      };
-    }
-    if (lockKey) inFlightAlbumImageKeys.add(lockKey);
-
+    const {claimAlbumPhoto,finishAlbumPhoto,resumeClaimedPhoto,deliveryRpc}=await import('./album-delivery.server');
+    let delivery: Awaited<ReturnType<typeof claimAlbumPhoto>>;
     try {
-      const quota = await acquireAiQuota(context.userId, 'album_image');
-      if (!quota.ok) return { ok: false as const, error: quota.message };
-      let settled = false;
-      try {
-        const res = await createAlbumImage(data);
-        if (res.ok) {
-          settled = true;
-          await settleAiQuota(quota.reservation);
-          try {
-            const { createServiceClient } = await import('@/lib/backend/clients.server');
-            const admin = createServiceClient();
-            await admin.from('audit_logs').insert({
-              user_id: context.userId,
-              event_type: 'studio_photo_generated',
-              metadata: {
-                sceneTitle: data.theme ? `Foto de produto (${data.theme})` : 'Foto de produto',
-                tokensUsed: quota.reservation.reservedTokens,
-                detail: `Foto de produto gerada${data.theme ? ` (${data.theme})` : ''} · -1 crédito de foto`,
-              },
-            });
-          } catch {
-            // non-blocking history log
-          }
-        }
-        return res;
-      } finally {
-        if (!settled) {
-          const released = await releaseAiQuota(quota.reservation);
-          if (released) {
-            try {
-              const { createServiceClient } = await import('@/lib/backend/clients.server');
-              const admin = createServiceClient();
-              await admin.from('audit_logs').insert({
-                user_id: context.userId,
-                event_type: 'studio_photo_refunded',
-                metadata: {
-                  sceneTitle: data.theme ? `Foto de produto (${data.theme})` : 'Foto de produto',
-                  detail: `Estorno automático (${data.theme || 'Foto de produto'}) · +1 crédito devolvido`,
-                },
-              });
-            } catch {
-              // non-blocking refund audit log
-            }
-          }
-        }
+      delivery=await claimAlbumPhoto(context.userId,data.sessionId,data.sceneId,data.productImage);
+      if (!delivery.fresh) {
+        const image=await resumeClaimedPhoto(context.userId,data.sessionId!,data.sceneId!,delivery);
+        return image ? {ok:true as const,image} : {ok:false as const,error:'Esta foto está em processamento ou reconciliação. Não pague novamente.'};
       }
-    } finally {
-      if (lockKey) inFlightAlbumImageKeys.delete(lockKey);
+    } catch {
+      return {ok:false as const,error:'É necessário o Pix confirmado da sessão de 15 referências antes de gerar.'};
     }
+    const res = await createAlbumImage({...data,sceneHint:delivery.scene.title,editedPrompt:delivery.scene.prompt,feedback:undefined});
+    if (res.ok) {
+      await finishAlbumPhoto(context.userId,data.sessionId!,data.sceneId!,delivery,res.image,{format:data.outputFormat??'feed-4-5'});
+    } else {
+      await deliveryRpc('album_delivery_finish',{p_user:context.userId,p_session:data.sessionId!,p_scene:data.sceneId!,p_attempt:delivery.attempt_id,p_path:'',p_metadata:{},p_failed:true});
+    }
+    // A thrown/unknown provider or upload outcome deliberately retains its persisted claim.
+    return res;
   });

@@ -1,5 +1,9 @@
 # Roadmap
 
+- [ ] Álbum pago: validar sessão de 15 referências, Pix R$ 50 e posições de entrega atômicas em PostgreSQL isolado.
+- [ ] Álbum pago: integrar checkout, confirmação e geração existentes; persistir e recuperar cada foto sem usar saldo anterior ou privilégios administrativos.
+- [ ] Álbum pago: executar regressão, concorrência, recuperação e build; aplicar migração compatível somente após teste isolado e publicar somente após validação.
+
 - [ ] Integrar PR #16 (`guilherme4now/clauthor-product-film-studio`, head `05454567ede5566305e97ce177f4d7e0e80ae426`) sem substituir atualizações da main — acesso confirmado; aguarda ambiente isolado de teste.
 - [x] Executar testes puros do PR em cópia temporária: 22 testes passaram (billing-confirmation: 3, natal-credit-sync: 6, mp-store-catalog: 6, album-primary-action: 7). Não comprova concorrência SQL, reservas ou estornos reais.
 - [ ] Validar e aplicar `docs/billing/atomic-billing.deploy.sql` primeiro em teste; executar concorrência, pagamentos, reservas e estornos; somente depois integrar e publicar. Não alterar saldos existentes nem reprocessar pagamentos históricos. SQL inspecionado, não aplicado; inclui BEGIN/COMMIT, incompatíveis com o contrato da ferramenta de migração sem ajuste explícito do arquivo de origem.
@@ -27,7 +31,7 @@
 - [ ] Import existing data and users — waiting on exports
 - [x] Estúdio: after "Criar", show simulated images → pick one → simulated video preview (10s/14s/20s) → upgrade checkout
 - [x] Video upgrade price: R$ 42,00 for any length
-- [ ] Turn on payments for plans, credits and upgrades — Stripe recommended; activation awaits user go-ahead after the confirmation was skipped.
+- [ ] Validar pagamentos de planos, créditos e upgrades exclusivamente pelo Mercado Pago; sem habilitar Stripe.
 - [x] WhatsApp: agents receive messages and reply (text + images), with "who the agents answer" choice
 - [ ] WhatsApp live test — blocked: Evolution server address has no valid HTTPS certificate / route (shows "404 page not found"); needs fixing on the server side
 - [ ] Evolution global key and Gemini key — waiting on user (secure forms)

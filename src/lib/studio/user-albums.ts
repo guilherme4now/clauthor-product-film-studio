@@ -61,6 +61,8 @@ export interface StoredUserAlbumImage {
 }
 
 export interface UserAlbumRecord {
+  /** Frozen references for a server-confirmed paid session, including unfinished positions. */
+  deliveryScenes?: Array<{id:string;title:string;src:string;storagePath?:string}>;
   id: string;
   ownerUserId: string;
   title: string;

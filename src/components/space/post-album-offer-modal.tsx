@@ -77,6 +77,7 @@ function formatExpiryInput(raw: string): string {
 export interface PostAlbumOfferModalProps {
   open: boolean;
   albumId: string;
+  sessionId?: string;
   albumTitle?: string;
   onClose: () => void;
   onChoosePlan?: (planId: GlobalPlanId) => void;
@@ -121,6 +122,7 @@ function resolveQrImageSrc(localQr: string | null, qrCodeBase64?: string, pixCod
 export function PostAlbumOfferModal({
   open,
   albumId,
+  sessionId,
   albumTitle = "seu álbum",
   onClose,
   onChoosePlan,
@@ -257,7 +259,7 @@ export function PostAlbumOfferModal({
           setPixFeedback((prev) => (prev ? { ...prev, pixStatus: "expired" } : prev));
           return;
         }
-        const res = await pollPixStatus({ data: { paymentId: pixFeedback?.paymentId, albumId } });
+        const res = await pollPixStatus({ data: { paymentId: pixFeedback?.paymentId, albumId, sessionId } });
         if (!active || settled || !res) return;
         if (res.status === "cancelled" || res.status === "expired" || res.status === "rejected") {
           settled = true;
@@ -488,6 +490,7 @@ export function PostAlbumOfferModal({
       const res = await requestPixCheckout({
         data: {
           albumId,
+          sessionId,
           requestId,
           returnOrigin: typeof window !== "undefined" ? window.location.origin : "",
           payerCpf: payerCpf.replace(/\D/g, ""),
@@ -817,6 +820,7 @@ export function PostAlbumOfferModal({
                     type="button"
                     role="tab"
                     aria-selected={singlePayMethod === "card"}
+                    disabled={Boolean(sessionId)}
                     onClick={() => {
                       setSinglePayMethod("card");
                       setPixFeedback(null);

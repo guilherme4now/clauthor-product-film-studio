@@ -4,9 +4,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { getStudioFormatSpec } from '@/lib/studio/format-export';
 import { storageProvider } from '@/lib/ai/providers.server';
 import { generateImageWithFailover } from '@/lib/ai/ai-failover.server';
-import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
-import { resolveServerWorkspaceAccess } from '@/lib/auth/tester-access.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { BUILTIN_STUDIO_ALBUMS } from '@/lib/studio/albums-catalog';
 import { adaptScenePromptForSubjectFirst } from '@/lib/studio/scene-direction';
@@ -155,7 +153,6 @@ const sceneDataUrlCache = new Map<string, string>();
 const MAX_SCENE_CACHE = 32;
 
 /** In-flight regeneration/idempotency lock preventing duplicate clicks from double-charging or double-counting variations. */
-const inFlightSwapLocks = new Set<string>();
 
 function rememberSceneDataUrl(key: string, value: string): void {
   if (sceneDataUrlCache.size >= MAX_SCENE_CACHE) {
@@ -169,25 +166,24 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => sceneSwapSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const lockKeys: string[] = [];
-    if (data.isRegeneration && data.albumId && (data.imageId || data.sceneId)) {
-      lockKeys.push(`regen:${context.userId}:${data.albumId}:${data.imageId || data.sceneId}`);
-    }
-    if (data.idempotencyKey) {
-      lockKeys.push(`idem:${context.userId}:${data.idempotencyKey}`);
-    }
-    for (const key of lockKeys) {
-      if (inFlightSwapLocks.has(key)) {
-        return {
-          ok: false as const,
-          code: 'duplicate_request' as const,
-          notConfigured: false,
-          message: 'Esta imagem já está sendo regenerada. Aguarde a conclusão para evitar cobrança duplicada.',
-        };
+    const {claimAlbumPhoto,finishAlbumPhoto,resumeClaimedPhoto,deliveryRpc}=await import('./album-delivery.server');
+    let delivery: Awaited<ReturnType<typeof claimAlbumPhoto>>;
+    try {
+      delivery=await claimAlbumPhoto(context.userId,data.albumId,data.sceneId,`data:${data.subjectMimeType};base64,${data.subjectImageBase64}`);
+      data.sceneImageUrl=delivery.scene.src;
+      data.sceneStoragePath=delivery.scene.storagePath;
+      data.sceneTitle=delivery.scene.title;
+      data.scenePrompt=delivery.scene.prompt;
+      Object.assign(data,{editedPrompt:undefined});
+      if (!delivery.fresh) {
+        const image=await resumeClaimedPhoto(context.userId,data.albumId!,data.sceneId!,delivery);
+        if (image) return {ok:true as const,imageDataUrl:image,format:data.outputFormat ?? 'feed-4-5',watermarked:false,appliedPrompt:''};
+        return {ok:false as const,code:'duplicate_request' as const,notConfigured:false,message:'Esta foto está em processamento ou reconciliação. Não pague novamente.'};
       }
+    } catch {
+      return {ok:false as const,code:'payment_required' as const,notConfigured:false,message:'É necessário o Pix confirmado desta sessão e destas 15 referências. Saldo anterior e acesso administrativo não liberam este álbum.'};
     }
-    for (const key of lockKeys) inFlightSwapLocks.add(key);
-
+    let providerStarted=false;
     try {
       // 1. Backend validation of the 2-variation limit BEFORE touching credits or AI
       let persistedAlbumReferencePath: string | undefined = data.referenceStoragePath;
@@ -290,16 +286,6 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
       }
 
       // 3. Reserve 1 photo credit (50,000 tokens) — automatically refunded on any failure
-      const quota = await acquireAiQuota(context.userId, 'scene_swap');
-      if (!quota.ok) {
-        return {
-          ok: false as const,
-          code: quota.code === 'quota_exceeded' ? ('payment_required' as const) : quota.code === 'rate_limited' ? ('rate_limited' as const) : ('quota_unavailable' as const),
-          notConfigured: false,
-          message: quota.message,
-        };
-      }
-
       let settled = false;
       try {
         let sceneDataUrl = '';
@@ -378,43 +364,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         const aspectRatio = FORMAT_TO_ASPECT[targetFormat];
 
         const claimsEmail = typeof context.claims?.email === 'string' ? context.claims.email : null;
-        const workspaceAccess = await resolveServerWorkspaceAccess(context.userId, claimsEmail).catch(() => null);
-        let hasCleanImageAccess = Boolean(workspaceAccess?.isAdmin || workspaceAccess?.isDemoTester);
-
-        if (!hasCleanImageAccess) {
-          try {
-            const admin = createServiceClient();
-            const [{ data: profileRow }, { data: activeSub }] = await Promise.all([
-              admin
-                .from('company_profiles')
-                .select('plan, subscription_status, credits, tokens_limit')
-                .eq('id', context.userId)
-                .maybeSingle(),
-              admin
-                .from('user_squad_subscriptions')
-                .select('id')
-                .eq('user_id', context.userId)
-                .eq('status', 'active')
-                .limit(1)
-                .maybeSingle(),
-            ]);
-            const plan = String((profileRow as { plan?: string | null } | null)?.plan ?? '').toLowerCase();
-            const subStatus = String((profileRow as { subscription_status?: string | null } | null)?.subscription_status ?? '').toLowerCase();
-            const tokensLimit = Number((profileRow as { tokens_limit?: number | null } | null)?.tokens_limit ?? 0);
-            const hasPaidPlan =
-              plan === 'essential' ||
-              plan === 'scale' ||
-              plan === 'enterprise' ||
-              plan === 'pro' ||
-              plan === 'starter';
-            const hasActiveBilling = subStatus === 'active' || subStatus === 'paid' || Boolean(activeSub);
-            const hasPaidTokenBalance = tokensLimit >= 100_000;
-            hasCleanImageAccess = hasPaidPlan || hasActiveBilling || hasPaidTokenBalance;
-          } catch {
-            hasCleanImageAccess = false;
-          }
-        }
-
+        const hasCleanImageAccess = true;
         const watermarkDirective = hasCleanImageAccess
           ? 'Do NOT add any watermarks, text overlays, or logos. Deliver a clean, museum-grade studio photograph.'
           : 'PREVIEW WATERMARK (UNPAID ACCOUNT): Place ONE small, clean, semi-transparent white label reading "CLAUTHOR PRÉVIA" ONLY in the bottom-right margin (at ~35% opacity). CRITICAL: NEVER place watermark text over the subject’s face, eyes, hair, or main lighting area.';
@@ -517,6 +467,7 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
                 '=== IMAGE 2 (REAL CUSTOMER PRODUCT): COPY THIS EXACT PRODUCT, LABEL, TYPOGRAPHY, LOGO AND COLORS 1:1 ===',
               ];
 
+        providerStarted=true;
         const result = await generateImageWithFailover({
           prompt,
           referenceImageDataUrls,
@@ -526,8 +477,8 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
         });
 
         if (result.ok) {
+          await finishAlbumPhoto(context.userId,data.albumId!,data.sceneId!,delivery,result.imageDataUrl,{sceneTitle:data.sceneTitle,format:targetFormat,category:effectiveCategory,appliedPrompt:prompt});
           settled = true;
-          await settleAiQuota(quota.reservation);
 
           // Persist single-image variation atomically on the server so variationCount & history survive reload
           let recordedVariation:
@@ -599,6 +550,8 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           };
         }
 
+        await deliveryRpc('album_delivery_finish',{p_user:context.userId,p_session:data.albumId!,p_scene:data.sceneId!,p_attempt:delivery.attempt_id,p_path:'',p_metadata:{},p_failed:true});
+        settled=true;
         const { pushAdminNotification } = await import('@/lib/admin/admin-notifications.server');
         void pushAdminNotification({
           category: result.code === 'payment_required' ? 'api_failure' : 'generation_error',
@@ -617,30 +570,9 @@ export const generateSceneSwap = createServerFn({ method: 'POST' })
           message: result.error,
         };
       } finally {
-        if (!settled) {
-          const released = await releaseAiQuota(quota.reservation);
-          if (released) {
-            try {
-              const adminLog = createServiceClient();
-              await adminLog.from('audit_logs').insert({
-                user_id: context.userId,
-                event_type: 'studio_photo_refunded',
-                metadata: {
-                  detail: `Estorno automático (${data.sceneTitle}) · +1 crédito devolvido`,
-                  sceneTitle: data.sceneTitle,
-                  category: data.subjectCategory,
-                  albumId: data.albumId,
-                  imageId: data.imageId,
-                  isRegeneration: Boolean(data.isRegeneration),
-                },
-              });
-            } catch {
-              // non-blocking refund audit log
-            }
-          }
-        }
+        // An unknown provider/upload outcome remains claimed for storage reconciliation.
       }
     } finally {
-      for (const key of lockKeys) inFlightSwapLocks.delete(key);
+      if (!providerStarted) await deliveryRpc('album_delivery_finish',{p_user:context.userId,p_session:data.albumId!,p_scene:data.sceneId!,p_attempt:delivery.attempt_id,p_path:'',p_metadata:{},p_failed:true});
     }
   });

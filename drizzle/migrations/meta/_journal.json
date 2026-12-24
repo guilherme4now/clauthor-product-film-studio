@@ -43,6 +43,13 @@
       "when": 1797024657370,
       "tag": "0005_mp_store_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798145907428,
+      "tag": "0006_album_delivery_sessions",
+      "breakpoints": true
     }
   ]
 }

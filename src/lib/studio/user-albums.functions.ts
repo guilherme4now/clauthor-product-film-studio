@@ -104,7 +104,10 @@ export const listMyStudioAlbums = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const res = await listUserAlbumsServer(context.userId);
-    return { ok: true as const, albums: res.albums, prunedCount: res.prunedCount };
+    const {listDeliveredAlbums}=await import('./album-delivery.server');
+    const delivered=await listDeliveredAlbums(context.userId);
+    const ids=new Set(delivered.map(a=>a.id));
+    return { ok: true as const, albums: [...delivered,...res.albums.filter(a=>!ids.has(a.id))], prunedCount: res.prunedCount };
   });
 
 export const saveMyStudioAlbum = createServerFn({ method: 'POST' })

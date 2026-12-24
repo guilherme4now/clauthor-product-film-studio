@@ -107,7 +107,7 @@ export async function handler(req: Request): Promise<Response> {
     return Response.json({ error: "Store payment processing failed" }, { status: 500 });
   }
 
-  if (!paymentId || (eventType && eventType !== "payment")) {
+  if (!/^\d+$/.test(paymentId) || (eventType && eventType !== "payment")) {
     return Response.json({ received: true, skipped: true }, { status: 200 });
   }
 
@@ -127,6 +127,16 @@ export async function handler(req: Request): Promise<Response> {
     payment = (await verifyRes.json()) as MercadoPagoPayment;
   } catch {
     return Response.json({ error: "Network error verifying Mercado Pago payment" }, { status: 502 });
+  }
+
+  if (payment.external_reference?.startsWith('album15|')) {
+    try {
+      const {confirmAlbumDeliveryPayment}=await import('@/lib/studio/album-delivery.server');
+      const result=await confirmAlbumDeliveryPayment(payment as unknown as Record<string,unknown>);
+      return Response.json({received:true,...result},{status:200});
+    } catch {
+      return Response.json({error:'Album confirmation requires retry'},{status:500});
+    }
   }
 
   const extParts = typeof payment.external_reference === "string" ? payment.external_reference.split(":") : [];

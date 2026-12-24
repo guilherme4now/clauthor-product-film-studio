@@ -13,9 +13,11 @@ import {
 export const MAX_PRODUCT_DATA_URL = 7_000_000;
 
 export const albumImageRequestSchema = z.object({
+  sessionId: z.string().max(120).optional(),
+  sceneId: z.string().max(180).optional(),
   productImage: z.string().startsWith('data:image/').max(MAX_PRODUCT_DATA_URL),
-  sceneIndex: z.number().int().min(0).max(11),
-  sceneCount: z.number().int().min(1).max(12),
+  sceneIndex: z.number().int().min(0).max(14),
+  sceneCount: z.number().int().min(1).max(15),
   theme: z.string().max(120).optional(),
   style: z.string().max(60).optional(),
   instruction: z.string().max(600).optional(),

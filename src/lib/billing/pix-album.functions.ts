@@ -154,6 +154,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
   .inputValidator(
     (input: {
       albumId: string;
+      sessionId?: string;
       returnOrigin?: string;
       payerCpf?: string;
       paymentMethod?: "pix" | "card";
@@ -171,6 +172,7 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
       const fiscalCheck = input?.fiscal ? validateFiscalCustomerData(input.fiscal) : { valid: false };
       return {
         albumId,
+        sessionId: typeof input?.sessionId === 'string' ? input.sessionId : '',
         requestId: typeof input?.requestId === 'string' && /^[0-9a-f-]{36}$/i.test(input.requestId) ? input.requestId : '',
         returnOrigin,
         payerCpf,
@@ -193,6 +195,18 @@ export const createSingleAlbumPixCheckout = createServerFn({ method: "POST" })
     }
 
     if (!data.albumId) return {ok:false,amountBrl:SINGLE_ALBUM_OFFER.priceBrl,postsCount:SINGLE_ALBUM_OFFER.postsCount,albumId:'',message:'Escolha um álbum antes de pagar.'};
+    if (data.sessionId) {
+      if (data.paymentMethod !== 'pix') return {ok:false,amountBrl:50,postsCount:15,albumId:data.albumId,message:'Este álbum é liberado pelo Pix de R$ 50,00.'};
+      const token = await resolveMercadoPagoToken();
+      if (!token || !user.email) return {ok:false,notConfigured:true,amountBrl:50,postsCount:15,albumId:data.albumId,message:'O Pix ainda não está disponível. Nenhuma cobrança foi iniciada.'};
+      try {
+        const { startAlbumDeliveryPix } = await import('@/lib/studio/album-delivery.server');
+        const origin = stagingBillingOrigin(process.env.BILLING_ENVIRONMENT,process.env.BILLING_STAGING_ORIGIN) ?? pickMpReturnOrigin(data.returnOrigin);
+        return await startAlbumDeliveryPix(user.id,data.sessionId,user.email,token,`${origin}/api/public/mercadopago/webhook`) as unknown as SingleAlbumPixResult;
+      } catch {
+        return {ok:false,amountBrl:50,postsCount:15,albumId:data.albumId,message:'Não foi possível confirmar a criação deste Pix. Não faça outra cobrança; tente consultar esta mesma sessão.'};
+      }
+    }
     const catalog = await readDynamicPricingCatalog(true);
     if (!isBillingCutoverConfigured(process.env.BILLING_CREDIT_CUTOVER_AT) || catalog.paymentConfig.officialGateway !== 'mercado_pago' ||
       (data.paymentMethod === 'pix' ? !catalog.paymentConfig.pixEnabled : !catalog.paymentConfig.cardEnabled)) {
@@ -566,9 +580,10 @@ async function creditApprovedMercadoPagoPayment(
  */
 export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { paymentId?: string; albumId?: string }) => ({
+  .inputValidator((input: { paymentId?: string; albumId?: string; sessionId?: string }) => ({
     paymentId: typeof input?.paymentId === "string" ? input.paymentId.trim() : "",
     albumId: typeof input?.albumId === "string" ? input.albumId.trim() : "",
+    sessionId: typeof input?.sessionId === 'string' ? input.sessionId : '',
   }))
   .handler(async ({ data, context }) => {
     const userId = context.userId;
@@ -589,6 +604,13 @@ export const checkSingleAlbumPixStatus = createServerFn({ method: "POST" })
             );
             if (verifyRes.ok) {
               const payment = (await verifyRes.json().catch(() => ({}))) as MercadoPagoReceipt;
+              if (data.sessionId) {
+                const {confirmAlbumDeliveryPayment}=await import('@/lib/studio/album-delivery.server');
+                const metadata=(payment as unknown as {metadata?:{session_id?:string;user_id?:string}}).metadata;
+                if (metadata?.session_id!==data.sessionId || metadata.user_id!==userId) return {ok:true as const,paid:false,status:'pending'};
+                const confirmed=await confirmAlbumDeliveryPayment(payment as unknown as Record<string,unknown>);
+                return {ok:true as const,...confirmed};
+              }
               if (verifiedAlbumPayment(payment,{userId,albumId:data.albumId,paymentId:data.paymentId})) {
                 await creditApprovedMercadoPagoPayment(
                   admin,

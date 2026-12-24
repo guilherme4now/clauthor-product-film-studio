@@ -62,6 +62,7 @@ import { getPublicAlbumCampaign, matchesPublicAlbumDraft, selectPublicAlbumRoute
 import { isChristmasText, scopeStudioAlbums, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import { generateSceneSwap } from '@/lib/studio/scene-swap.functions';
+import { preparePaidAlbum } from '@/lib/studio/album-delivery.functions';
 import {
   clearSharedAlbumSelection,
   loadSharedAlbumSelection,
@@ -520,6 +521,7 @@ export function SeasonalStudioPanel({
   const campaign = campaignSlug ? getPublicAlbumCampaign(campaignSlug) : undefined;
   const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const runSceneSwap = useServerFn(generateSceneSwap);
+  const prepareDelivery = useServerFn(preparePaidAlbum);
   const fetchVideoBalance = useServerFn(getAlbumVideoBalance);
   const fetchStudioCredits = useServerFn(getStudioCreditsSummary);
   const runPhotoValidation = useServerFn(validateStudioPhoto);
@@ -546,6 +548,7 @@ export function SeasonalStudioPanel({
   const lastCommandIdRef = useRef(0);
 
   const [currentAlbumSessionId, setCurrentAlbumSessionId] = useState<string>(() => createAlbumSessionId());
+  const [deliveryPaidSessionId, setDeliveryPaidSessionId] = useState<string | null>(null);
   const [allSavedAlbums, setSavedAlbums] = useState<UserAlbumRecord[]>([]);
   const [loadingSavedAlbums, setLoadingSavedAlbums] = useState(false);
   const [showMyAlbums, setShowMyAlbums] = useState(false);
@@ -997,10 +1000,17 @@ export function SeasonalStudioPanel({
 
   const currentCheckoutIdentityRef = useRef({ albumId: activeAlbum?.id, sessionId: currentAlbumSessionId, subject });
   currentCheckoutIdentityRef.current = { albumId: activeAlbum?.id, sessionId: currentAlbumSessionId, subject };
-  const onOpenAlbumOffer = onRequestAlbumOffer ? () => {
+  const onOpenAlbumOffer = onRequestAlbumOffer ? async () => {
     const saved = viewingSavedAlbumId ? savedAlbums.find((item) => item.id === viewingSavedAlbumId) : null;
     const albumId = saved?.catalogAlbumId ?? activeAlbum?.id;
-    if (albumId && (!publicCampaign || (activeAlbum?.scenes.length ?? 0) >= 15)) onRequestAlbumOffer({ albumId, sessionId: currentAlbumSessionId, title: saved?.title ?? activeAlbum?.title ?? 'Álbum' });
+    const selected=albumScenes.filter(scene=>selectedSceneIds.includes(scene.id));
+    if (!albumId || selected.length!==15 || !uploadedBase64) {setErrorMsg('Selecione exatamente 15 referências e envie sua foto antes de pagar.');return;}
+    try {
+      const session=await prepareDelivery({data:{sessionId:currentAlbumSessionId,catalogAlbumId:albumId,scenes:selected.map(scene=>({id:scene.id,title:scene.title,src:scene.src,...(scene.storagePath?{storagePath:scene.storagePath}:{})})),photo:`data:${uploadedMime||'image/jpeg'};base64,${uploadedBase64}`,title:activeAlbum?.title??'Álbum',category:subject,format:outputFormat}});
+      if (['paid','completed'].includes(session.status)) {setDeliveryPaidSessionId(currentAlbumSessionId);setErrorMsg('Este álbum já está pago. Continue as fotos faltantes sem outra cobrança.');return;}
+      saveSharedAlbumSelection({albumId,selectedSceneIds:selected.map(s=>s.id),selectedScenes:selected.map(scene=>({id:scene.id,albumId,title:scene.title,src:scene.src,storagePath:scene.storagePath,subjectType:scene.subjectType}))});
+      onRequestAlbumOffer({ albumId, sessionId: currentAlbumSessionId, title: saved?.title ?? activeAlbum?.title ?? 'Álbum' });
+    } catch {setErrorMsg('Entre na conta e confirme as 15 referências antes do Pix. Nenhuma cobrança foi criada.');}
   } : undefined;
 
   const albumScenes: SceneCard[] = useMemo(() => {
@@ -1644,7 +1654,7 @@ export function SeasonalStudioPanel({
     );
   };
 
-  const handleViewSavedAlbum = (album: UserAlbumRecord) => {
+  const handleViewSavedAlbum = async (album: UserAlbumRecord) => {
     const catalogScenesMap = new Map(
       albums.flatMap((a) => a.scenes.map((s) => [s.id, s])),
     );
@@ -1709,6 +1719,21 @@ export function SeasonalStudioPanel({
     // Keep the exact album session ID, reference path, and global visual context
     // so single-image edits/regenerations update THIS album without forcing re-upload or repurchase.
     setCurrentAlbumSessionId(album.id);
+    if (album.deliveryScenes && album.isPaid) setDeliveryPaidSessionId(album.id);
+    if (album.deliveryScenes) {
+      const completed=new Set(album.images.map(image=>image.sceneId));
+      setSelectedSceneIds(album.deliveryScenes.map(scene=>scene.id));
+      setFailedScenes(album.deliveryScenes.filter(scene=>!completed.has(scene.id)).map(scene=>({scene:{id:scene.id,albumId:album.catalogAlbumId,title:scene.title,alt:scene.title,src:scene.src,storagePath:scene.storagePath,subjectType:album.category,categories:[album.category],seasonTag:album.title,swapPrompt:catalogScenesMap.get(scene.id)?.swapPrompt??scene.title},error:'Continue este álbum sem comprar novamente.'})));
+      if (album.referenceUrl) {
+        try {
+          const response=await fetch(album.referenceUrl);
+          if (!response.ok) throw new Error('reference_unavailable');
+          const blob=await response.blob();
+          const photo=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
+          setUploadedBase64(photo.slice(photo.indexOf(',')+1));setUploadedMime(blob.type);setUploadedPreview(photo);
+        } catch {setErrorMsg('Não foi possível recuperar a foto original agora. Não faça outro pagamento.');}
+      }
+    }
     setViewingSavedAlbumId(album.id);
     setActiveAlbumReferencePath(album.referencePath);
     setActiveAlbumVisualContext(
@@ -1914,7 +1939,7 @@ export function SeasonalStudioPanel({
           artwork: null,
           errorMessage: msg,
           fatalGatewayError:
-            errCode === 'payment_required' || errCode === 'quota_unavailable' ||
+            errCode === 'payment_required' ||
             errCode === 'incompatible_photo' ||
             errCode === 'photo_needs_confirmation',
         };
@@ -2032,59 +2057,17 @@ export function SeasonalStudioPanel({
       return;
     }
 
+    if (finalQueue.length!==15) {setErrorMsg('Selecione exatamente 15 referências para este álbum.');return;}
+    try {
+      const session=await prepareDelivery({data:{sessionId:currentAlbumSessionId,catalogAlbumId:activeAlbum?.id??'',scenes:finalQueue.map(scene=>({id:scene.id,title:scene.title,src:scene.src,...(scene.storagePath?{storagePath:scene.storagePath}:{})})),photo:`data:${mime};base64,${base64}`,title:activeAlbum?.title??'Álbum',category:subject,format:outputFormat}});
+      if (!['paid','completed'].includes(session.status)) {await onOpenAlbumOffer?.();return;}
+      setDeliveryPaidSessionId(currentAlbumSessionId);
+    } catch {setErrorMsg('Não foi possível confirmar a sessão paga. Sua seleção foi preservada; não pague novamente.');return;}
+
     // Lock before awaiting the server so a double-click cannot start two batches.
     batchInFlightRef.current = true;
-    const requestedIdentity = currentCheckoutIdentityRef.current;
-    const fresh = await readFreshStudioCredits(true);
-    const latestIdentity = currentCheckoutIdentityRef.current;
-    if (requestedIdentity.albumId !== latestIdentity.albumId || requestedIdentity.sessionId !== latestIdentity.sessionId || requestedIdentity.subject !== latestIdentity.subject) {
-      batchInFlightRef.current = false;
-      return;
-    }
-    if (!fresh) {
-      batchInFlightRef.current = false;
-      setErrorMsg('Não foi possível sincronizar o saldo. Sua foto está salva. Atualize o saldo e tente novamente sem pagar.');
-      return;
-    }
-    const hasPreview = generatedResultsRef.current.some((art) => art.watermarked);
-    if (publicCampaign && !afterConfirmedPayment) {
-      if (finalQueue.length !== 15) {
-        batchInFlightRef.current = false;
-        setErrorMsg('Escolha 15 cenários para comprar seu álbum completo.');
-        return;
-      }
-      saveSharedAlbumSelection({ albumId: activeAlbum?.id ?? null, selectedSceneIds: finalQueue.map(scene => scene.id), selectedScenes: finalQueue.map(scene => ({ id: scene.id, albumId: scene.albumId, title: scene.title, src: scene.src, storagePath: scene.storagePath, subjectType: scene.subjectType })) });
-      // A new commercial album always requires its own checkout, regardless of account balance.
-      batchInFlightRef.current = false;
-      onOpenAlbumOffer?.();
-      return;
-    }
-    if (publicCampaign && finalQueue.length !== 15) {
-      batchInFlightRef.current = false;
-      setErrorMsg('Seu pagamento foi recebido. Não pague novamente. Precisamos recuperar os 15 cenários do pedido.');
-      return;
-    }
-    const previewOnly = !publicCampaign && !afterConfirmedPayment && !fresh.isAdmin && Boolean(fresh.freePreviewAvailable) && !hasPreview;
-    if (previewOnly) finalQueue = finalQueue.slice(0, 1);
-    const creditAction = decideAlbumCreditPreflight(publicCampaign ? { ...fresh, freePreviewAvailable: false } : fresh, finalQueue.length, hasPreview);
-    if (creditAction !== 'generate') {
-      batchInFlightRef.current = false;
-      if (creditAction === 'checkout' && !afterConfirmedPayment) {
-        onOpenAlbumOffer?.();
-      } else if (creditAction === 'reduce_selection' && !publicCampaign) {
-        setErrorMsg(`Você tem ${fresh.photosRemaining} crédito(s) para fotos e escolheu ${finalQueue.length} cenas. Selecione até ${fresh.photosRemaining} cenas para usar seu saldo, ou recarregue somente se quiser mais fotos.`);
-        guideTo('launch', true);
-      } else {
-        setErrorMsg('Pagamento recebido. Estamos aguardando a sincronização do saldo. Clique em Atualizar saldo; não faça outro pagamento.');
-      }
-      return;
-    }
-    const batchSessionId =
-      publicCampaign && afterConfirmedPayment
-        ? currentAlbumSessionId
-        : viewingSavedAlbumId || generatedResults.some((art) => !art.watermarked)
-          ? createAlbumSessionId()
-          : currentAlbumSessionId;
+    const previewOnly = false; // Every original photo now requires the session-specific Pix.
+    const batchSessionId = currentAlbumSessionId;
     setCurrentAlbumSessionId(batchSessionId);
     setViewingSavedAlbumId(null);
     setAlbumSavedNotice('');
@@ -3243,9 +3226,9 @@ export function SeasonalStudioPanel({
     ? savedAlbums.find((a) => a.id === viewingSavedAlbumId) ?? null
     : null;
   const isCurrentAlbumPaid = Boolean(
-    generatedResults.length > 0 &&
+    deliveryPaidSessionId === currentAlbumSessionId || (generatedResults.length > 0 &&
       !hasWatermarkedResults &&
-      (!activeSavedAlbumRecord || isAlbumPaidRecord(activeSavedAlbumRecord)),
+      (!activeSavedAlbumRecord || isAlbumPaidRecord(activeSavedAlbumRecord))),
   );
   const showTopPaymentCta = Boolean(
     !publicCampaign && onOpenAlbumOffer &&
@@ -4432,10 +4415,11 @@ export function SeasonalStudioPanel({
                     data-testid="generate-album-cta"
                   >
                     <IconFrame size={13} />
-                    {publicCampaign ? (!uploadedBase64 ? 'Enviar minha foto' : studioCredits && (studioCredits.isAdmin || studioCredits.photosRemaining >= 15) ? 'Gerar meu álbum' : 'Continuar para meu álbum') : albumPrimaryAction({
+                    {publicCampaign ? (!uploadedBase64 ? 'Enviar minha foto' : isCurrentAlbumPaid ? 'Gerar meu álbum' : 'Continuar para meu álbum') : albumPrimaryAction({
                       hasPhoto: Boolean(uploadedBase64),
                       hasPreview: hasWatermarkedResults,
                       photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+                    hasPaidSession: isCurrentAlbumPaid,
                       freePreviewAvailable: Boolean(studioCredits?.freePreviewAvailable),
                       busy: false,
                     }) === 'checkout'
@@ -6202,10 +6186,11 @@ export function SeasonalStudioPanel({
                   onClick={handleTriggerFullPack}
                 >
                   <IconFrame size={13} />
-                  {publicCampaign ? (!uploadedBase64 ? 'Enviar minha foto' : studioCredits && (studioCredits.isAdmin || studioCredits.photosRemaining >= 15) ? 'Gerar meu álbum' : 'Continuar para meu álbum') : albumPrimaryAction({
+                  {publicCampaign ? (!uploadedBase64 ? 'Enviar minha foto' : isCurrentAlbumPaid ? 'Gerar meu álbum' : 'Continuar para meu álbum') : albumPrimaryAction({
                     hasPhoto: Boolean(uploadedBase64),
                     hasPreview: hasWatermarkedResults,
                     photosRemaining: studioCredits?.isAdmin ? null : studioCredits?.photosRemaining ?? null,
+                    hasPaidSession: isCurrentAlbumPaid,
                     freePreviewAvailable: Boolean(studioCredits?.freePreviewAvailable),
                     busy: isBusy || validatingPhoto,
                   }) === 'checkout'

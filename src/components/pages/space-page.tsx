@@ -3569,6 +3569,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       <PostAlbumOfferModal
         open={postAlbumOfferOpen && Boolean(albumCheckoutContext)}
         albumId={albumCheckoutContext?.albumId ?? ''}
+        sessionId={albumCheckoutContext?.sessionId}
         albumTitle={albumCheckoutContext?.title ?? 'o seu álbum'}
         onClose={() => setPostAlbumOfferOpen(false)}
         onChoosePlan={() => {

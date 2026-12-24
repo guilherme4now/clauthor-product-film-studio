@@ -213,6 +213,130 @@ export type Database = {
         }
         Relationships: []
       }
+      album_delivery_attempts: {
+        Row: {
+          created_at: string
+          id: string
+          payment_id: string | null
+          response: Json | null
+          session_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          payment_id?: string | null
+          response?: Json | null
+          session_id: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          payment_id?: string | null
+          response?: Json | null
+          session_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "album_delivery_attempts_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: true
+            referencedRelation: "album_delivery_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      album_delivery_photos: {
+        Row: {
+          attempt_id: string | null
+          metadata: NonNullable<Json>
+          ordinal: number
+          scene_id: string
+          session_id: string
+          state: string
+          storage_path: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id?: string | null
+          metadata?: NonNullable<Json>
+          ordinal: number
+          scene_id: string
+          session_id: string
+          state?: string
+          storage_path?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attempt_id?: string | null
+          metadata?: NonNullable<Json>
+          ordinal?: number
+          scene_id?: string
+          session_id?: string
+          state?: string
+          storage_path?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "album_delivery_photos_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "album_delivery_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      album_delivery_sessions: {
+        Row: {
+          catalog_album_id: string
+          created_at: string
+          id: string
+          payment_id: string | null
+          presentation: NonNullable<Json>
+          reference_hash: string
+          reference_path: string
+          selection: NonNullable<Json>
+          selection_hash: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          catalog_album_id: string
+          created_at?: string
+          id: string
+          payment_id?: string | null
+          presentation?: NonNullable<Json>
+          reference_hash: string
+          reference_path: string
+          selection: NonNullable<Json>
+          selection_hash: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          catalog_album_id?: string
+          created_at?: string
+          id?: string
+          payment_id?: string | null
+          presentation?: NonNullable<Json>
+          reference_hash?: string
+          reference_path?: string
+          selection?: NonNullable<Json>
+          selection_hash?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       api_keys_config: {
         Row: {
           category: string | null
@@ -2265,6 +2389,48 @@ export type Database = {
         Returns: Json
       }
       admin_set_token_reserve: { Args: { p_total: number }; Returns: undefined }
+      album_delivery_checkout: {
+        Args: { p_session: string; p_user: string }
+        Returns: Json
+      }
+      album_delivery_claim: {
+        Args: {
+          p_reference_hash: string
+          p_scene: string
+          p_session: string
+          p_user: string
+        }
+        Returns: Json
+      }
+      album_delivery_confirm: {
+        Args: { p_receipt: Json; p_session: string; p_user: string }
+        Returns: Json
+      }
+      album_delivery_create: {
+        Args: {
+          p_catalog: string
+          p_id: string
+          p_presentation: Json
+          p_reference_hash: string
+          p_reference_path: string
+          p_selection: Json
+          p_selection_hash: string
+          p_user: string
+        }
+        Returns: Json
+      }
+      album_delivery_finish: {
+        Args: {
+          p_attempt: string
+          p_failed?: boolean
+          p_metadata: Json
+          p_path: string
+          p_scene: string
+          p_session: string
+          p_user: string
+        }
+        Returns: Json
+      }
       billing_apply_delta: {
         Args: {
           p_activate?: boolean

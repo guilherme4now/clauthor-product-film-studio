@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { albumPrimaryAction, decidePostPaymentStudioAction, resolveAlbumBatchSelection } from '@/lib/studio/album-primary-action';
 
 describe('Continuação do álbum para conta comum', () => {
+  it('exige pagamento da sessão mesmo com saldo anterior ou prévia gratuita',()=>{
+    expect(albumPrimaryAction({hasPhoto:true,hasPreview:false,photosRemaining:100,busy:false,freePreviewAvailable:true,hasPaidSession:false})).toBe('checkout');
+  });
+  it('permite retomar a sessão paga sem depender do saldo geral',()=>{
+    expect(albumPrimaryAction({hasPhoto:true,hasPreview:false,photosRemaining:0,busy:false,hasPaidSession:true})).toBe('generate');
+  });
   it('abre o pagamento depois de consumir a prévia gratuita', () => {
     expect(albumPrimaryAction({ hasPhoto: true, hasPreview: true, photosRemaining: 0, busy: false })).toBe('checkout');
   });

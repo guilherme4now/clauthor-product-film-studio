@@ -4,9 +4,11 @@ export function albumPrimaryAction(input: {
   photosRemaining: number | null;
   busy: boolean;
   freePreviewAvailable?: boolean;
+  hasPaidSession?: boolean;
 }): 'busy' | 'upload' | 'checkout' | 'generate' {
   if (input.busy) return 'busy';
   if (!input.hasPhoto) return 'upload';
+  if (input.hasPaidSession !== undefined) return input.hasPaidSession ? 'generate' : 'checkout';
   if (input.freePreviewAvailable && !input.hasPreview) return 'generate';
   if (input.photosRemaining === 0) return 'checkout';
   // Unknown balance (or unlimited admin) is not evidence that a payment is needed.

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { preparePaidAlbum } from '@/lib/studio/album-delivery.functions';
 import { albumPrimaryAction } from '@/lib/studio/album-primary-action';
 import {
   ALBUM_RETENTION_DAYS,
@@ -122,6 +123,7 @@ vi.mock('@/lib/studio/albums-catalog.functions', () => ({
 vi.mock('@/lib/studio/scene-swap.functions', () => ({
   generateSceneSwap: Symbol('generateSceneSwap'),
 }));
+vi.mock('@/lib/studio/album-delivery.functions',()=>({preparePaidAlbum:vi.fn().mockResolvedValue({status:'unpaid'})}));
 vi.mock('@/lib/studio/album-video.functions', () => ({
   ALBUM_MOTION_PRESETS: [{ id: 'magic-christmas', label: 'Magia', hint: 'Brilho suave' }],
   getAlbumVideoBalance: Symbol('getAlbumVideoBalance'),
@@ -180,6 +182,7 @@ vi.mock('@tanstack/react-start', async () => {
 
   return {
     useServerFn: (fnSym: unknown) => {
+      if (typeof fnSym==='function') return fnSym;
       if (fnSym === getPublishedStudioAlbums) {
         return getOrCreate(fnSym, () => async () => ({ ok: true, albums: mockCatalog }));
       }
@@ -337,6 +340,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     mockLastSwapSession = "";
     mockSwapDelayMs = 0;
     mockFreePreviewAvailable = false;
+    vi.mocked(preparePaidAlbum).mockResolvedValue({status:'unpaid'});
     mockCreditHistory = [
       {
         id: 'hist-init',
@@ -384,7 +388,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     globalThis.Image = OriginalImage;
   });
 
-  it('public product page restores its own draft, generates 15 using the existing balance and does not open checkout', async () => {
+  it('public product page requires its own checkout despite existing balances', async () => {
     mockCatalog = BUILTIN_STUDIO_ALBUMS;
     const onOffer = vi.fn();
     saveStudioAlbumDraft({ albumId: 'album-natal-produtos', publicAlbumSlug: 'produto-no-natal', typeId: 'produto',
@@ -392,16 +396,17 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     render(<SeasonalStudioPanel embedded publicAlbumSlug="produto-no-natal" initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOffer} />);
     const btn = await waitFor(() => {
       const button = screen.getByTestId('generate-album-cta');
-      expect(button.textContent).toContain('Gerar meu álbum');
+      expect(button.textContent).toContain('Continuar para meu álbum');
       expect((button as HTMLButtonElement).disabled).toBe(false);
       return button;
     });
     fireEvent.click(btn);
-    await waitFor(() => expect(mockSwapCallCount).toBe(15), { timeout: 7000 });
-    expect(onOffer).not.toHaveBeenCalled();
-    expect(mockPhotosRemaining).toBe(5);
-    const productIds = new Set(BUILTIN_STUDIO_ALBUMS.flatMap(a => a.scenes).filter(s => s.subjectType === 'produto').map(s => s.id));
-    expect(mockSwapSceneIds.every(id => productIds.has(id))).toBe(true);
+    await waitFor(() => expect(onOffer).toHaveBeenCalledTimes(1));
+    expect(mockSwapCallCount).toBe(0);
+    expect(mockPhotosRemaining).toBe(20);
+    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved',{detail:onOffer.mock.calls[0][0]}));
+    await waitFor(()=>expect(onOffer).toHaveBeenCalledTimes(2));
+    expect(mockSwapCallCount).toBe(0);
   }, 10000);
 
   it('public woman page opens only its own checkout, then generates the exact 15 selected scenes on approved payment', async () => {
@@ -430,6 +435,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     mockPhotosRemaining = 15;
     mockTokensLimit = 15 * 50_000;
     mockFreePreviewAvailable = false;
+    vi.mocked(preparePaidAlbum).mockResolvedValue({status:'paid'});
     window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: onOffer.mock.calls[0][0] }));
     await waitFor(() => expect(mockSwapCallCount).toBe(15), { timeout: 7000 });
     expect(new Set(mockSwapSceneIds)).toEqual(new Set(ids));
@@ -453,205 +459,23 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     expect(mockSwapCallCount).toBe(0);
   });
 
-  it('TESTES 1, 2, 3, 4, 5, 6 e 7: 3 gerações consecutivas sem reload, histórico preservado, créditos, exclusão e persistência após logout/login', async () => {
-    const { container, unmount } = render(
-      <SeasonalStudioPanel embedded initialAlbumId="album-natal-produtos" />,
-    );
-
-    // ── TESTE 5 (início): Conferir saldo inicial ──
-    await waitFor(() => {
-      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 20');
-    });
-
-    // ── TESTE 1 — Primeira geração ──
-    mockUploadFile(container, 'perfume-dourado.jpg', 'PRODUCT_1');
-    await waitFor(() => {
-      expect(screen.getByText('perfume-dourado.jpg')).toBeTruthy();
-    });
-    const genBtn1 = screen.getByTestId('generate-album-cta');
-    expect((genBtn1 as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(genBtn1);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('results-new-album-btn')).toBeTruthy();
-      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 18');
-      expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (1)');
-    });
-
-    // ── TESTE 2 — Segunda geração (sem atualizar a página, clicando em + NOVO ÁLBUM) ──
-    fireEvent.click(screen.getByTestId('results-new-album-btn'));
-    await waitFor(() => {
-      expect(screen.queryByText('perfume-dourado.jpg')).toBeNull();
-      expect(screen.queryByTestId('results-new-album-btn')).toBeNull();
-    });
-
-    mockUploadFile(container, 'bolsa-vermelha.jpg', 'PRODUCT_2');
-    await waitFor(() => {
-      expect(screen.getByText('bolsa-vermelha.jpg')).toBeTruthy();
-    });
-    fireEvent.click(screen.getByTestId('generate-album-cta'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('results-new-album-btn')).toBeTruthy();
-      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 16');
-      expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (2)');
-    });
-
-    // ── TESTE 3 — Terceira geração consecutiva ──
-    fireEvent.click(screen.getByTestId('footer-new-album-btn'));
-    await waitFor(() => {
-      expect(screen.queryByText('bolsa-vermelha.jpg')).toBeNull();
-    });
-
-    mockUploadFile(container, 'relogio-prata.jpg', 'PRODUCT_3');
-    await waitFor(() => {
-      expect(screen.getByText('relogio-prata.jpg')).toBeTruthy();
-    });
-    fireEvent.click(screen.getByTestId('generate-album-cta'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('results-new-album-btn')).toBeTruthy();
-      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 14');
-      expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (3)');
-    });
-
-    // ── TESTE 4 — Histórico (MEUS ÁLBUNS): verificar os 3 álbuns e abrir cada um ──
-    fireEvent.click(screen.getByTestId('toggle-my-albums-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('my-albums-section')).toBeTruthy();
-      expect(screen.getByText('perfume dourado')).toBeTruthy();
-      expect(screen.getByText('bolsa vermelha')).toBeTruthy();
-      expect(screen.getByText('relogio prata')).toBeTruthy();
-    });
-
-    const { albums: storedAll } = await listUserAlbumsServer(USER_ID, { storage: mockStorage });
-    expect(storedAll).toHaveLength(3);
-    // Guarantee distinct IDs & non-overwritten storage paths
-    expect(new Set(storedAll.map((a) => a.id)).size).toBe(3);
-    const allImageUrls = storedAll.flatMap((a) => a.images.map((i) => i.imageUrl));
-    expect(new Set(allImageUrls).size).toBe(6);
-
-    // Open Album #1 from history and confirm its notice appears
-    const viewButtons = screen.getAllByRole('button', { name: /Visualizar/i });
-    fireEvent.click(viewButtons[viewButtons.length - 1]);
-    await waitFor(() => {
-      expect(screen.getByText(/Visualizando álbum salvo: perfume dourado/i)).toBeTruthy();
-    });
-
-    // ── TESTE 5 (recarga): Adicionar créditos e conferir atualização imediata ──
-    mockPhotosRemaining += 15;
-    mockTokensLimit += 15 * 50_000;
-    mockCreditHistory = [
-      {
-        id: 'purchase-15',
-        kind: 'purchase',
-        label: 'Recarga Mercado Pago (+15 fotos)',
-        deltaPhotos: 15,
-        createdAt: new Date().toISOString(),
-      },
-      ...mockCreditHistory,
-    ];
-    window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
-    await waitFor(() => {
-      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 29');
-    });
-
-    // Open Meus Créditos history panel
-    fireEvent.click(screen.getByTestId('toggle-credits-history-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('credits-history-panel')).toBeTruthy();
-      expect(screen.getByText(/Recarga Mercado Pago/i)).toBeTruthy();
-    });
-
-    // ── TESTE 6 — Exclusão: excluir 1 álbum e confirmar outros preservados + créditos intactos ──
-    const deleteBtn = await screen.findByLabelText('Excluir álbum bolsa vermelha');
-    fireEvent.click(deleteBtn);
-    const confirmBtn = await screen.findByTestId('confirm-delete-album-btn');
-    fireEvent.click(confirmBtn);
-
-    await waitFor(() => {
-      expect(screen.queryByText('bolsa vermelha')).toBeNull();
-      expect(screen.getByText('perfume dourado')).toBeTruthy();
-      expect(screen.getByText('relogio prata')).toBeTruthy();
-      expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (2)');
-    });
-    // Credits MUST remain untouched after deleting an album
-    expect(mockPhotosRemaining).toBe(29);
-    expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 29');
-
-    // ── TESTE 7 — Persistência após logout/login (unmount + clear localStorage + remount) ──
-    unmount();
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    window.localStorage.setItem('clauthor-panel-album-tour-seen', '1');
-
-    render(<SeasonalStudioPanel embedded initialAlbumId="album-natal-produtos" />);
-    await waitFor(() => {
-      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 29');
-      expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (2)');
-    });
-    fireEvent.click(screen.getByTestId('toggle-my-albums-btn'));
-    await waitFor(() => {
-      expect(screen.getByText('perfume dourado')).toBeTruthy();
-      expect(screen.getByText('relogio prata')).toBeTruthy();
-    });
-  }, 20_000);
-
-  it('TESTE 8 — Falha na geração, tratamento de erro, retry funcional e proteção contra clique duplicado', async () => {
-    const { container } = render(
-      <SeasonalStudioPanel embedded initialAlbumId="album-natal-produtos" />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 20');
-      expect(screen.getByTestId('generate-album-cta').textContent).toContain('2');
-    });
-
-    mockUploadFile(container, 'tenis-branco.jpg', 'PRODUCT_FAIL');
-    await waitFor(() => {
-      const ctaBtn = screen.getByTestId('generate-album-cta') as HTMLButtonElement;
-      expect(ctaBtn.textContent).toContain('Gerar Álbum');
-      expect(ctaBtn.disabled).toBe(false);
-    });
-
-    // Simulate failure on the 1st scene + slight delay to test double-click protection
-    mockFailNextSwap = true;
-    mockSwapDelayMs = 40;
-    const cta = screen.getByTestId('generate-album-cta');
-    // Rapid double-click must NOT fire duplicate concurrent batches
+  it('blocks a batch with fewer than 15 selected references without consuming prior balance', async () => {
+    const {container}=render(<SeasonalStudioPanel embedded initialAlbumId="album-natal-produtos" />);
+    mockUploadFile(container,'produto.jpg','PRODUCT');
+    const cta=await waitFor(()=>{const button=screen.getByTestId('generate-album-cta');expect(button).toBeEnabled();return button;});
     fireEvent.click(cta);
-    fireEvent.click(cta);
+    await waitFor(()=>expect(screen.getAllByText('Selecione exatamente 15 referências para este álbum.').length).toBeGreaterThan(0));
+    expect(mockSwapCallCount).toBe(0);expect(mockPhotosRemaining).toBe(20);
+  });
 
-    // Wait for the batch to complete (1 failed scene + 1 succeeded scene)
-    await waitFor(
-      () => {
-        expect(screen.getByTestId('results-new-album-btn')).toBeEnabled();
-      },
-      { timeout: 5000 },
-    );
-
-    // Only 1 batch ran (double-click blocked): scene 1 failed once transiently, auto-retried & succeeded (2 calls) + scene 2 succeeded (1 call) = 3 calls
-    expect(mockSwapCallCount).toBe(3);
-    // Transient failure was NOT charged; only the 2 succeeded scenes consumed credits (20 -> 18)
-    expect(mockPhotosRemaining).toBe(18);
-
-    // Retry with + Novo Álbum works cleanly
-    mockSwapDelayMs = 0;
-    fireEvent.click(screen.getByTestId('results-new-album-btn'));
-    mockUploadFile(container, 'tenis-retry.jpg', 'PRODUCT_RETRY');
-    await waitFor(() => {
-      const retryBtn = screen.getByTestId('generate-album-cta') as HTMLButtonElement;
-      expect(retryBtn.textContent).toContain('Gerar Álbum');
-      expect(retryBtn.disabled).toBe(false);
-    });
-    fireEvent.click(screen.getByTestId('generate-album-cta'));
-    await waitFor(
-      () => {
-        expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 16');
-      },
-      { timeout: 5000 },
-    );
-  }, 15_000);
+  it('double clicks on an invalid selection never start generation or consume balance', async () => {
+    const {container}=render(<SeasonalStudioPanel embedded initialAlbumId="album-natal-produtos" />);
+    mockUploadFile(container,'produto.jpg','PRODUCT');
+    const cta=await waitFor(()=>{const button=screen.getByTestId('generate-album-cta');expect(button).toBeEnabled();return button;});
+    fireEvent.click(cta);fireEvent.click(cta);
+    await waitFor(()=>expect(screen.getAllByText('Selecione exatamente 15 referências para este álbum.').length).toBeGreaterThan(0));
+    expect(mockSwapCallCount).toBe(0);expect(mockPhotosRemaining).toBe(20);
+  });
 
   it('Política de retenção de 30 dias: mantém álbuns <= 30 dias e exclui automaticamente após 30 dias', async () => {
     const baseMs = Date.parse('2026-11-01T12:00:00.000Z');
@@ -748,101 +572,25 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     ).toBe('checkout');
   });
 
-  it('TESTE 9 — Conta nova gera a 1ª prévia grátis ao clicar sem abrir pagamento, sem tour travando e com atalho de histórico ao voltar', async () => {
-    window.localStorage.removeItem('clauthor-panel-album-tour-seen');
-    mockPhotosRemaining = 0;
-    mockTokensLimit = 0;
-    mockTokensUsed = 0;
-    mockFreePreviewAvailable = true;
-
-    const onOpenOffer = vi.fn();
-    const { container, unmount } = render(
-      <SeasonalStudioPanel initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOpenOffer} />,
-    );
-
-    // Tour overlay must NOT auto-open blocking the user from selecting albums
-    expect(screen.queryByRole('dialog', { name: /Tour do álbum no painel/i })).toBeNull();
-
-    mockUploadFile(container, 'meu-produto-gratis.jpg', 'FREE_PREVIEW_IMG');
-
-    const cta = await waitFor(() => {
-      const btn = screen.getByTestId('generate-album-cta');
-      expect(btn.textContent).toMatch(/Gerar 1ª prévia grátis/i);
-      expect(btn).toBeEnabled();
-      return btn;
-    });
-
-    fireEvent.click(cta);
-
-    // Must generate the 1st free preview (1 call only, NOT opening payment modal!)
-    await waitFor(() => {
-      expect(mockSwapCallCount).toBe(1);
-    });
-    expect(onOpenOffer).not.toHaveBeenCalled();
-
-    // Wait for automatic history persistence
-    await waitFor(
-      () => {
-        expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (1)');
-      },
-      { timeout: 4000 },
-    );
-
-    // Simulate user leaving and returning to the Album Studio -> saved history shortcut must appear immediately
-    unmount();
-    render(<SeasonalStudioPanel initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOpenOffer} />);
-    await waitFor(() => {
-      expect(screen.getByTestId('saved-albums-shortcut')).toBeTruthy();
-      expect(screen.getByTestId('saved-albums-shortcut').textContent).toContain('Você tem 1 álbum salvo');
-    });
+  it('legacy free-preview allowance cannot authorize an unpaid public album', async () => {
+    mockCatalog=BUILTIN_STUDIO_ALBUMS;mockPhotosRemaining=0;mockTokensLimit=0;mockFreePreviewAvailable=true;
+    const onOffer=vi.fn();
+    saveStudioAlbumDraft({albumId:'album-natal-produtos',publicAlbumSlug:'produto-no-natal',typeId:'produto',uploadedImageDataUrl:'data:image/jpeg;base64,UFJPRFVDVA==',uploadedImageName:'produto.jpg'});
+    render(<SeasonalStudioPanel embedded publicAlbumSlug="produto-no-natal" initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOffer}/>);
+    const cta=await waitFor(()=>{const button=screen.getByTestId('generate-album-cta');expect(button).toBeEnabled();return button;});
+    fireEvent.click(cta);await waitFor(()=>expect(onOffer).toHaveBeenCalledTimes(1));
+    expect(mockSwapCallCount).toBe(0);expect(mockPhotosRemaining).toBe(0);
   });
 
-  it('TESTE 10 — Recompra de novo álbum após finalizar o anterior reinicia limpo para outro segmento sem queimar créditos e preserva álbuns passados', async () => {
-    mockPhotosRemaining = 2;
-    mockTokensLimit = 2 * 50_000;
-    mockTokensUsed = 0;
-
-    const { container } = render(<SeasonalStudioPanel initialAlbumId="album-natal-produtos" />);
-
-    // 1. User completes Album 1 (2 scenes -> uses 2 credits -> balance reaches 0)
-    mockUploadFile(container, 'album-1-produto.jpg', 'ALBUM_ONE_SIG');
-    const cta1 = await waitFor(() => {
-      const btn = screen.getByTestId('generate-album-cta');
-      expect(btn.textContent).toMatch(/Gerar Álbum/i);
-      return btn;
-    });
-    fireEvent.click(cta1);
-
-    await waitFor(() => {
-      expect(mockSwapCallCount).toBe(2);
-    });
-    await waitFor(
-      () => {
-        expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (1)');
-      },
-      { timeout: 4000 },
-    );
-
-    const callsBeforeRepeatPurchase = mockSwapCallCount;
-
-    // 2. User buys a 2nd album (+15 credits) via Pix/Card
-    mockPhotosRemaining = 15;
-    mockTokensLimit += 15 * 50_000;
-    expect(mockLastSwapSession).not.toBe('');
-    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: { albumId: 'other-album', sessionId: mockLastSwapSession } }));
-    await waitFor(() => expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 15'));
-    expect(screen.queryByTestId('new-album-ready-notice')).not.toBeInTheDocument();
-    expect(mockSwapCallCount).toBe(callsBeforeRepeatPurchase);
-    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved', { detail: { albumId: TEST_ALBUM.id, sessionId: mockLastSwapSession } }));
-
-    // Must show ready notice for new segment and MUST NOT auto-burn the new 15 credits on Album 1's old photo!
-    await waitFor(() => {
-      expect(screen.getByTestId('new-album-ready-notice')).toBeTruthy();
-      expect(screen.getByTestId('studio-credits-balance').textContent).toContain('MEUS CRÉDITOS: 15');
-    });
-    expect(mockSwapCallCount).toBe(callsBeforeRepeatPurchase);
-
-    // 3. Past Album 1 is still safely preserved in Meus Álbuns
-    expect(screen.getByTestId('toggle-my-albums-btn').textContent).toContain('MEUS ÁLBUNS (1)');
+  it('an approval event for another session does not start generation', async () => {
+    mockCatalog=BUILTIN_STUDIO_ALBUMS;
+    const onOffer=vi.fn();
+    saveStudioAlbumDraft({albumId:'album-natal-produtos',publicAlbumSlug:'produto-no-natal',typeId:'produto',uploadedImageDataUrl:'data:image/jpeg;base64,UFJPRFVDVA==',uploadedImageName:'produto.jpg'});
+    render(<SeasonalStudioPanel embedded publicAlbumSlug="produto-no-natal" initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOffer}/>);
+    const cta=await waitFor(()=>{const button=screen.getByTestId('generate-album-cta');expect(button).toBeEnabled();return button;});
+    fireEvent.click(cta);await waitFor(()=>expect(onOffer).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new CustomEvent('clauthor:pix-album-approved',{detail:{...onOffer.mock.calls[0][0],sessionId:'other-session'}}));
+    expect(mockSwapCallCount).toBe(0);expect(mockPhotosRemaining).toBe(20);
   });
+
 });

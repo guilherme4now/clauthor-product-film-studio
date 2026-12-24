@@ -15,6 +15,7 @@ import {
   shouldShowPaymentPromptForAlbumView,
 } from '@/lib/studio/album-visual-context';
 import { buildAlbumScenePrompt } from '@/lib/studio/album-image';
+vi.mock('@/lib/studio/album-delivery.functions',()=>({preparePaidAlbum:vi.fn().mockResolvedValue({status:'paid'})}));
 import {
   checkImageVariationAllowanceServer,
   listUserAlbumsServer,
