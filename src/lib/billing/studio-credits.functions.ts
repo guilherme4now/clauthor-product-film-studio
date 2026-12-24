@@ -87,24 +87,14 @@ export const getStudioCreditsSummary = createServerFn({ method: 'GET' })
     const tokensUsed = Math.max(0, Number(profileRes.data?.tokens_used ?? 0));
     const tokensReserved = Math.max(0, Number(profileRes.data?.tokens_reserved ?? 0));
     const subscriptionStatus = String(profileRes.data?.subscription_status ?? '').toLowerCase();
-    const isDelinquent =
-      subscriptionStatus === 'past_due' ||
-      subscriptionStatus === 'unpaid' ||
-      subscriptionStatus === 'canceled';
 
     // Reading a balance must not overwrite a payment that arrived concurrently.
     if (profileRes.error || !profileRes.data) throw new Error('Não foi possível sincronizar o saldo.');
 
     const remainingTokens = Math.max(0, tokensLimit - tokensUsed - tokensReserved);
     const photosRemaining = Math.floor(remainingTokens / TOKENS_PER_ALBUM_PHOTO);
-    const freePreviewAvailable =
-      !isAdmin &&
-      !isDelinquent &&
-      tokensUsed < 10_000 &&
-      tokensLimit < 100_000 &&
-      tokensReserved === 0 &&
-      subscriptionStatus !== 'active' &&
-      subscriptionStatus !== 'paid';
+    // Commercial studio albums never grant an unpaid AI preview.
+    const freePreviewAvailable = false;
 
     const rows = Array.isArray(logsRes.data) ? logsRes.data : [];
     const history: StudioCreditHistoryItem[] = rows.map((row) => {
