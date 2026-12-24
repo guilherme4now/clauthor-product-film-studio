@@ -388,6 +388,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [homeDragOver, setHomeDragOver] = useState(false);
   const [homeAttachments, setHomeAttachments] = useState<Array<{ name: string; path: string; size: number; preview?: string; kind?: 'image' | 'video' | 'file'; extractedText?: string }>>([]);
   const [homeUploading, setHomeUploading] = useState(false);
+  const homeUploadLock = useRef(false);
   const [homeUploadError, setHomeUploadError] = useState('');
   const [hiringError, setHiringError] = useState('');
   const [softCreditAlertDismissed, setSoftCreditAlertDismissed] = useState(false);
@@ -655,8 +656,15 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const HOME_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
   const handleHomeFileUpload = async (files: FileList | File[] | null) => {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || homeUploadLock.current || routing) return;
     const allFiles = Array.from(files);
+    if (homeAttachments.length + allFiles.length > 6) {
+      setHomeUploadError('Anexe até 6 arquivos por mensagem.');
+      return;
+    }
+    homeUploadLock.current = true;
+    setHomeUploading(true);
+    try {
     if (view === 'ad-video') {
       const imageFiles = allFiles.filter((file) => file.type.startsWith('image/'));
       const otherFiles = allFiles.filter((file) => !file.type.startsWith('image/'));
@@ -667,6 +675,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       return;
     }
     for (const file of allFiles) await uploadHomeFile(file);
+    } finally {
+      homeUploadLock.current = false;
+      setHomeUploading(false);
+      composerInputRef.current?.focus();
+    }
   };
 
   const uploadHomeFile = async (file: File) => {
@@ -681,7 +694,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setHomeUploadError('O arquivo deve ter no máximo 10MB.');
       return;
     }
-    setHomeUploading(true); setHomeUploadError('');
+    setHomeUploadError('');
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       if (!sessionData.session) {
@@ -698,8 +711,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setHomeAttachments((prev) => [...prev, { name: file.name, path, size: file.size, kind, preview: kind === 'file' ? undefined : URL.createObjectURL(file), extractedText: extractedText || undefined }]);
     } catch (err) {
       setHomeUploadError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
-    } finally {
-      setHomeUploading(false);
     }
   };
 
@@ -1141,7 +1152,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
   const routeFreeText = async (text: string) => {
     const rawTrimmed = text.trim();
-    if ((!rawTrimmed && homeAttachments.length === 0) || routing || homeUploading) return;
+    if ((!rawTrimmed && homeAttachments.length === 0) || routing || homeUploading || homeUploadLock.current) return;
     if (auth.state !== 'authenticated') {
       setQuickAuthOpen(true);
       return;
@@ -1417,16 +1428,19 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         },
       });
       if (res.ok && res.reply) {
-        setHomeAttachments([]);
+        setHomeAttachments((prev) => prev.filter((a) => !homeAttachments.some((sent) => sent.path === a.path)));
+        homeAttachments.forEach((a) => { if (a.preview) URL.revokeObjectURL(a.preview); });
         addConversationMessage('assistant', res.reply);
         return;
       }
       const errMsg = !res.ok ? res.error : 'Não foi possível gerar a resposta agora.';
       setError(errMsg);
+      setFreeText((current) => current || rawTrimmed);
       addConversationMessage('assistant', `Não consegui concluir agora: ${errMsg}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Não foi possível processar sua solicitação agora.';
       setError(message);
+      setFreeText((current) => current || rawTrimmed);
       addConversationMessage('assistant', `Não consegui concluir agora: ${message}`);
     } finally {
       setRouting(false);
