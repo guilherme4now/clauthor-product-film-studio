@@ -27,7 +27,7 @@ import {
   toggleSharedAlbumScene,
   type SelectedAlbumSceneRef,
 } from '@/lib/studio/album-selection-store';
-import { getPublicAlbumCampaign, matchesPublicAlbumDraft, selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
+import { getPublicAlbumCampaign, matchesPublicAlbumDraft } from '@/lib/studio/public-album-route';
 import { scopeStudioAlbums, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { loadOnboardingSession } from '@/lib/onboarding/unified-session';
 
@@ -221,7 +221,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
       .then((res) => {
         if (active) setCatalogStatus(res.ok ? 'ready' : 'error');
         if (active && res.ok) {
-          setAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
+          setAlbums(res.albums);
         }
       })
       .catch(() => {
