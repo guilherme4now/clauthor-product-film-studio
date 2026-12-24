@@ -47,7 +47,8 @@ function segmentDirection(req: GeneralChatRequest): string {
 
 function buildSystemPrompt(req: GeneralChatRequest, webRequestedWithoutSources: boolean, hasImages = false): string {
   const brandLines = [
-    req.brandContext?.brandName ? `Marca do usuário: ${req.brandContext.brandName}` : '',
+    req.brandContext?.brandName ? `Marca cadastrada (não comprova aprovação visual): ${req.brandContext.brandName}` : '',
+    req.brandContext?.brandName ? 'Use os dados cadastrados como referência de rascunho. Não declare identidade aprovada nem logotipo aplicado sem confirmação e ativo correspondente.' : '',
     req.brandContext?.instagramHandle ? `Assinatura/Instagram: ${req.brandContext.instagramHandle}` : '',
     req.brandContext?.primaryColor ? `Cor principal cadastrada: ${req.brandContext.primaryColor}` : '',
     req.brandContext?.defaultCta ? `CTA padrão: ${req.brandContext.defaultCta}` : '',
