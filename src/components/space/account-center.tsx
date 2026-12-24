@@ -140,6 +140,16 @@ const SUB_STATUS_LABEL: Record<string, { label: string; tone: 'success' | 'warni
   none: { label: 'Sem assinatura', tone: 'neutral' },
 };
 
+const ACCOUNT_SECTION_LABELS = {
+  details: 'dados complementares',
+  financial: 'histórico financeiro',
+  subscriptions: 'assinaturas de times',
+  usage: 'histórico de consumo',
+  timeline: 'linha do tempo',
+  support: 'chamados de suporte',
+  legal: 'aceites legais',
+} as const;
+
 const PAYMENT_STATUS_LABEL: Record<StripePaymentItem['status'], string> = {
   paid: 'Pago',
   pending: 'Pendente',
@@ -281,7 +291,6 @@ export function AccountCenter({
     setError('');
     try {
       const res = await fetchOverview();
-      setData(res);
       setForm({
         full_name: res.profile.full_name,
         company_name: res.profile.company_name,
@@ -306,8 +315,10 @@ export function AccountCenter({
       });
       setPrefs(res.details.preferences);
       setNewEmail(res.user.email);
+      setData(res);
     } catch {
-      setError('Não foi possível carregar os dados da sua conta agora.');
+      setData(null);
+      setError('Não foi possível consultar sua conta com segurança. Tente novamente em instantes.');
     } finally {
       setLoading(false);
     }
@@ -360,6 +371,10 @@ export function AccountCenter({
 
   const handleSaveProfile = async (e?: FormEvent, overridePrefs?: AccountPreferences) => {
     if (e) e.preventDefault();
+    if (!data || data.unavailableSections?.includes('details')) {
+      setNotice({ type: 'error', text: 'Atualize os dados da conta antes de salvar alterações.' });
+      return;
+    }
     setSavingProfile(true);
     setNotice(null);
     try {
@@ -619,6 +634,11 @@ export function AccountCenter({
     );
   }
 
+  const unavailable = data.unavailableSections ?? [];
+  const financialUnavailable = unavailable.includes('financial');
+  const detailsUnavailable = unavailable.includes('details');
+  const usageUnavailable = unavailable.includes('usage');
+  const stripeAvailable = data.financial.stripeConfigured;
   const subStatus = SUB_STATUS_LABEL[data.profile.subscription_status] ?? SUB_STATUS_LABEL.inactive;
   const isPaidPlan = data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan);
   const currentPlan = SAAS_PLANS.find((p) => p.id === data.profile.plan) ?? SAAS_PLANS[0];
@@ -740,6 +760,18 @@ export function AccountCenter({
           </div>
         )}
 
+        {unavailable.length > 0 && (
+          <div className="ms-account-section" role="status">
+            <p className="ac-muted"><AlertCircle size={14} className="inline mr-1" />
+              Não foi possível consultar: {unavailable.map((section) => ACCOUNT_SECTION_LABELS[section]).join(', ')}.
+              Esses dados podem estar incompletos. O saldo exibido vem do seu perfil confirmado.
+            </p>
+            <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => void loadOverview()}>
+              <RefreshCw size={13} /> Atualizar dados
+            </button>
+          </div>
+        )}
+
         {/* ── 1. VISÃO GERAL ── */}
         {tab === 'overview' && (
           <div className="ac-stack">
@@ -782,24 +814,20 @@ export function AccountCenter({
             <div className="ac-kpi-grid-4">
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Total investido</span>
-                <strong className="ac-kpi-value">{formatBrl(data.financial.totalInvestedCents)}</strong>
-                <span className="ac-kpi-sub">{data.financial.approvedCount} pagamento(s) confirmado(s)</span>
+                <strong className="ac-kpi-value">{financialUnavailable ? '—' : formatBrl(data.financial.totalInvestedCents)}</strong>
+                <span className="ac-kpi-sub">{financialUnavailable ? 'Histórico temporariamente indisponível' : `${data.financial.approvedCount} pagamento(s) confirmado(s)`}</span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Próxima cobrança</span>
                 <strong className="ac-kpi-value">
-                  {data.financial.nextBillingAmountCents
+                  {data.financial.nextBillingAmountCents !== null
                     ? formatBrl(data.financial.nextBillingAmountCents)
-                    : isPaidPlan && data.profile.subscription_status === 'active'
-                      ? `R$ ${currentPlan.monthlyPriceBrl}`
-                      : 'R$ 0,00'}
+                    : isPaidPlan ? '—' : 'R$ 0,00'}
                 </strong>
                 <span className="ac-kpi-sub">
                   {data.financial.nextBillingDate
                     ? `Em ${formatDate(data.financial.nextBillingDate)}`
-                    : isPaidPlan && data.profile.subscription_status === 'active'
-                      ? 'Recorrência ativa'
-                      : 'Sem assinatura mensal ativa'}
+                    : isPaidPlan ? 'Data ainda não confirmada' : 'Sem assinatura mensal ativa'}
                 </span>
               </div>
               <div className="ac-kpi">
@@ -817,7 +845,7 @@ export function AccountCenter({
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Créditos de vídeo</span>
                 <strong className="ac-kpi-value">{data.profile.credits}</strong>
-                <span className="ac-kpi-sub">{data.usage.totalVideos} vídeo(s) gerado(s)</span>
+                <span className="ac-kpi-sub">{usageUnavailable ? 'Histórico de vídeos indisponível' : `${data.usage.totalVideos} vídeo(s) gerado(s)`}</span>
               </div>
             </div>
 
@@ -852,7 +880,7 @@ export function AccountCenter({
                         disabled={buyingPackId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
-                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar agora</>}
+                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo pagamento…</> : <><CreditCard size={13} /> Comprar agora</>}
                       </button>
                     </div>
                   );
@@ -926,7 +954,7 @@ export function AccountCenter({
                         disabled={buyingCreditPackId !== null || buyingPackId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'credit_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
-                        {buyingCreditPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><Video size={13} /> Comprar créditos</>}
+                        {buyingCreditPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo pagamento…</> : <><Video size={13} /> Comprar créditos</>}
                       </button>
                     </div>
                   );
@@ -964,7 +992,7 @@ export function AccountCenter({
                         disabled={buyingPackId !== null || buyingCreditPackId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'token_pack', packId: pack.id }, title: pack.label, amountBrl: pack.priceBrl })}
                       >
-                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo Stripe…</> : <><CreditCard size={13} /> Comprar tokens</>}
+                        {buyingPackId === pack.id ? <><LoaderCircle size={13} className="ms-spinner" /> Abrindo pagamento…</> : <><CreditCard size={13} /> Comprar tokens</>}
                       </button>
                     </div>
                   );
@@ -986,7 +1014,7 @@ export function AccountCenter({
                   <h3>Dados pessoais e da empresa</h3>
                   <p>Mantenha seus dados atualizados para emissão de faturas e personalização dos agentes.</p>
                 </div>
-                <button type="submit" className="ds-btn ds-btn-primary ds-btn-sm" disabled={savingProfile}>
+                <button type="submit" className="ds-btn ds-btn-primary ds-btn-sm" disabled={savingProfile || detailsUnavailable}>
                   {savingProfile ? <><LoaderCircle size={13} className="ms-spinner" /> Salvando…</> : <><Check size={13} /> Salvar alterações</>}
                 </button>
               </div>
@@ -1098,7 +1126,7 @@ export function AccountCenter({
                       : 'Você pode comprar álbuns avulsos quantas vezes quiser — ou assinar um plano abaixo para pagar menos por foto, ganhar vídeos IA e somar aos créditos que já possui.'}
                   </p>
                 </div>
-                {isPaidPlan && (
+                {isPaidPlan && stripeAvailable && (
                   <div className="ac-inline-actions">
                     <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={openingPortal} onClick={() => void handleOpenStripePortal()}>
                       {openingPortal ? <LoaderCircle size={13} className="ms-spinner" /> : <ExternalLink size={13} />}
@@ -1118,13 +1146,13 @@ export function AccountCenter({
                       ? 'Sem cobrança recorrente'
                       : data.financial.cancelAtPeriodEnd
                         ? 'Cancelamento agendado no fim do ciclo'
-                        : 'Renovação ativa'}
+                        : !stripeAvailable || financialUnavailable ? 'Renovação não confirmada' : 'Renovação ativa'}
                   </span>
                 </div>
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Periodicidade</span>
                   <strong className="ac-kpi-value" style={{ fontSize: 18 }}>
-                    {!isPaidPlan ? 'Por álbum' : data.financial.billingInterval === 'year' ? 'Anual' : 'Mensal'}
+                    {!isPaidPlan ? 'Por álbum' : !stripeAvailable || financialUnavailable ? 'Não confirmada' : data.financial.billingInterval === 'year' ? 'Anual' : 'Mensal'}
                   </strong>
                   <span className="ac-kpi-sub">
                     {isPaidPlan ? `Contratado em ${formatDate(data.profile.cycle_started_at)}` : 'Seus álbuns pagos ficam salvos'}
@@ -1136,12 +1164,12 @@ export function AccountCenter({
                     {isPaidPlan ? formatDate(data.financial.nextBillingDate) : '—'}
                   </strong>
                   <span className="ac-kpi-sub">
-                    {isPaidPlan ? `Via ${data.profile.payment_provider?.toUpperCase() || 'Stripe'}` : 'Nenhuma renovação automática'}
+                    {isPaidPlan ? `Via ${data.profile.payment_provider?.toUpperCase() || 'Provedor não confirmado'}` : 'Nenhuma renovação automática'}
                   </span>
                 </div>
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Times contratados</span>
-                  <strong className="ac-kpi-value" style={{ fontSize: 18 }}>{data.squadSubscriptions.filter((s) => s.status === 'active' || s.status === 'trialing').length}</strong>
+                  <strong className="ac-kpi-value" style={{ fontSize: 18 }}>{unavailable.includes('subscriptions') ? '—' : data.squadSubscriptions.filter((s) => s.status === 'active' || s.status === 'trialing').length}</strong>
                   <span className="ac-kpi-sub">Ativos no seu workspace</span>
                 </div>
               </div>
@@ -1184,7 +1212,7 @@ export function AccountCenter({
                         disabled={isCurrent || upgradingPlanId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'plan', planId: plan.id, interval: planInterval }, title: `Plano ${plan.name} (${planInterval === 'year' ? 'Anual' : 'Mensal'})`, amountBrl: planInterval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl })}
                       >
-                        {isCurrent ? 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo Stripe…' : `Assinar ${plan.name}`}
+                        {isCurrent ? 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo pagamento…' : `Assinar ${plan.name}`}
                       </button>
                     </div>
                   );
@@ -1196,7 +1224,7 @@ export function AccountCenter({
             <section className="ms-account-section">
               <h3>Times de IA assinados</h3>
               {data.squadSubscriptions.length === 0 ? (
-                <p className="ac-muted">Nenhum time avulso contratado além dos recursos incluídos no plano.</p>
+                <p className="ac-muted">{unavailable.includes('subscriptions') ? 'Não foi possível consultar os times assinados.' : 'Nenhum time avulso contratado além dos recursos incluídos no plano.'}</p>
               ) : (
                 <div className="ds-table-wrap">
                   <table className="ds-table">
@@ -1226,22 +1254,22 @@ export function AccountCenter({
             <div className="ac-kpi-grid-4">
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Total gasto</span>
-                <strong className="ac-kpi-value">{formatBrl(data.financial.totalInvestedCents)}</strong>
+                <strong className="ac-kpi-value">{financialUnavailable ? '—' : formatBrl(data.financial.totalInvestedCents)}</strong>
                 <span className="ac-kpi-sub">Pagamentos confirmados</span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Aprovados</span>
-                <strong className="ac-kpi-value">{data.financial.approvedCount}</strong>
+                <strong className="ac-kpi-value">{financialUnavailable ? '—' : data.financial.approvedCount}</strong>
                 <span className="ac-kpi-sub">Transações pagas</span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Pendentes</span>
-                <strong className="ac-kpi-value">{data.financial.pendingCount}</strong>
+                <strong className="ac-kpi-value">{financialUnavailable ? '—' : data.financial.pendingCount}</strong>
                 <span className="ac-kpi-sub">Aguardando compensação</span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Recusados</span>
-                <strong className="ac-kpi-value">{data.financial.failedCount}</strong>
+                <strong className="ac-kpi-value">{financialUnavailable ? '—' : data.financial.failedCount}</strong>
                 <span className="ac-kpi-sub">Falhas de cobrança</span>
               </div>
             </div>
@@ -1251,15 +1279,15 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <h3>Métodos de pagamento</h3>
-                  <p>Cartões e meios de pagamento são tokenizados diretamente no Stripe — nunca armazenamos número completo ou CVV.</p>
+                  <p>Os meios de pagamento são processados pelo provedor — nunca armazenamos número completo ou CVV.</p>
                 </div>
-                <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={openingPortal} onClick={() => void handleOpenStripePortal()}>
+                {stripeAvailable && <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={openingPortal} onClick={() => void handleOpenStripePortal()}>
                   {openingPortal ? <LoaderCircle size={13} className="ms-spinner" /> : <CreditCard size={13} />}
                   Adicionar / Gerenciar cartões
-                </button>
+                </button>}
               </div>
               {data.financial.paymentMethods.length === 0 ? (
-                <p className="ac-muted">Nenhum cartão salvo no Stripe ainda. Ao concluir um pagamento ou abrir o Portal Stripe, seus cartões aparecerão aqui com os 4 últimos dígitos.</p>
+                <p className="ac-muted">{stripeAvailable ? (financialUnavailable ? 'Consulta de cartões temporariamente indisponível.' : 'Nenhum cartão salvo no Stripe ainda.') : 'Pix e cartão são gerenciados pelo Mercado Pago no checkout.'}</p>
               ) : (
                 <div className="ac-pm-grid">
                   {data.financial.paymentMethods.map((pm) => (
@@ -1281,7 +1309,7 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <h3>Histórico de pagamentos</h3>
-                  <p>Todas as transações sincronizadas diretamente com o Stripe.</p>
+                  <p>Pagamentos registrados pelos provedores de pagamento.</p>
                 </div>
               </div>
               <div className="ac-filters-bar">
@@ -1305,7 +1333,7 @@ export function AccountCenter({
               {pagedPayments.length === 0 ? (
                 <div className="ds-empty" style={{ padding: 32 }}>
                   <CreditCard size={24} />
-                  <p>Nenhuma transação encontrada no gateway para sua conta.</p>
+                  <p>{financialUnavailable ? 'O histórico está temporariamente indisponível. Atualize os dados antes de consultar seus pagamentos.' : 'Nenhuma transação encontrada para sua conta.'}</p>
                 </div>
               ) : (
                 <>
@@ -1362,13 +1390,13 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <h3>Faturas e comprovantes</h3>
-                  <p>Baixe faturas oficiais em PDF geradas pelo Stripe.</p>
+                  <p>Baixe os documentos fiscais disponíveis para sua conta.</p>
                 </div>
               </div>
               {data.financial.invoices.length === 0 ? (
                 <div className="ds-empty" style={{ padding: 32 }}>
                   <Receipt size={24} />
-                  <p>Nenhuma fatura emitida até o momento.</p>
+                  <p>{financialUnavailable ? 'Não foi possível consultar as faturas agora.' : 'Nenhuma fatura disponível nesta consulta.'}</p>
                 </div>
               ) : (
                 <div className="ds-table-wrap">
@@ -1412,7 +1440,7 @@ export function AccountCenter({
                   <h3>Dados fiscais de faturamento</h3>
                   <p>Informações usadas em recibos, faturas e notas fiscais.</p>
                 </div>
-                <button type="submit" className="ds-btn ds-btn-primary ds-btn-sm" disabled={savingProfile}>
+                <button type="submit" className="ds-btn ds-btn-primary ds-btn-sm" disabled={savingProfile || detailsUnavailable}>
                   {savingProfile ? 'Salvando…' : 'Salvar dados fiscais'}
                 </button>
               </div>
@@ -1469,13 +1497,13 @@ export function AccountCenter({
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Execuções de IA</span>
-                <strong className="ac-kpi-value">{data.usage.totalRuns}</strong>
+                <strong className="ac-kpi-value">{usageUnavailable ? '—' : data.usage.totalRuns}</strong>
                 <span className="ac-kpi-sub">Registros reais de agentes e estúdio</span>
               </div>
               <div className="ac-kpi">
                 <span className="ac-kpi-label">Vídeos gerados</span>
-                <strong className="ac-kpi-value">{data.usage.totalVideos}</strong>
-                <span className="ac-kpi-sub">{data.usage.videosCreditsSpent} crédito(s) consumido(s)</span>
+                <strong className="ac-kpi-value">{usageUnavailable ? '—' : data.usage.totalVideos}</strong>
+                <span className="ac-kpi-sub">{usageUnavailable ? 'Histórico indisponível' : `${data.usage.videosCreditsSpent} crédito(s) consumido(s)`}</span>
               </div>
             </div>
 
@@ -1486,7 +1514,7 @@ export function AccountCenter({
               </div>
             )}
 
-            <div className="ds-grid-2">
+            {!usageUnavailable && <div className="ds-grid-2">
               <div className="ms-account-section">
                 <h3>Consumo diário (últimos 14 dias)</h3>
                 <ResponsiveContainer width="100%" height={220}>
@@ -1512,7 +1540,7 @@ export function AccountCenter({
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
+            </div>}
           </div>
         )}
 
@@ -1620,6 +1648,7 @@ export function AccountCenter({
                     <input
                       type="checkbox"
                       checked={prefs[key]}
+                      disabled={detailsUnavailable || savingProfile}
                       onChange={(e) => {
                         const next = { ...prefs, [key]: e.target.checked };
                         setPrefs(next);
@@ -1721,7 +1750,7 @@ export function AccountCenter({
           <section className="ms-account-section">
             <h3>Linha do tempo da conta</h3>
             {data.timeline.length === 0 ? (
-              <p className="ac-muted">Nenhum evento registrado ainda.</p>
+              <p className="ac-muted">{unavailable.includes('timeline') ? 'Histórico temporariamente indisponível.' : 'Nenhum evento registrado ainda.'}</p>
             ) : (
               <div className="ac-timeline">
                 {data.timeline.map((ev) => (
@@ -1848,9 +1877,9 @@ export function AccountCenter({
             </form>
 
             <section className="ms-account-section">
-              <h3>Meus chamados ({data.tickets.length})</h3>
+              <h3>Meus chamados{unavailable.includes('support') ? '' : ` (${data.tickets.length})`}</h3>
               {data.tickets.length === 0 ? (
-                <p className="ac-muted">Você ainda não abriu nenhum chamado.</p>
+                <p className="ac-muted">{unavailable.includes('support') ? 'Não foi possível consultar os chamados agora.' : 'Você ainda não abriu nenhum chamado.'}</p>
               ) : (
                 <div className="ac-stack">
                   {data.tickets.map((t) => (

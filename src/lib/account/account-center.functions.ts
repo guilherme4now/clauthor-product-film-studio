@@ -154,97 +154,120 @@ function buildReferralCode(userId: string): string {
   return `CL-${userId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 }
 
+type AccountSection = 'details' | 'financial' | 'subscriptions' | 'usage' | 'timeline' | 'support' | 'legal';
+
+async function withReadDeadline<T>(read: () => PromiseLike<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(read),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('account_read_timeout')), timeoutMs); }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export const getAccountCenterOverview = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const userId = context.userId;
-    const admin = createServiceClient();
+    // Core identity and balances are read under the authenticated user's RLS,
+    // just as in the workspace. Never manufacture a zero balance on a failed read.
+    const [authUserRes, profileRes] = await Promise.all([
+      withReadDeadline(() => context.supabase.auth.getUser(), 10_000),
+      withReadDeadline(() => context.supabase.from('company_profiles').select('id, full_name, company_name, company_segment, company_size, company_website, role, plan, subscription_status, tokens_limit, tokens_used, tokens_reserved, credits, cycle_started_at, created_at, payment_customer_id, payment_provider').eq('id', userId).maybeSingle(), 10_000),
+    ]);
+    const authUser = authUserRes.data?.user;
+    const profile = profileRes.data;
+    if (authUserRes.error || !authUser || authUser.id !== userId) {
+      console.warn('[account-center] authenticated identity unavailable');
+      throw new Error('account_identity_unavailable');
+    }
+    if (profileRes.error || !profile || profile.id !== userId ||
+        ![profile.tokens_limit, profile.tokens_used, profile.tokens_reserved, profile.credits].every(Number.isFinite)) {
+      console.warn('[account-center] account profile or balance unavailable');
+      throw new Error('account_profile_unavailable');
+    }
 
-    const { listPaymentLedgerRecords } = await import('@/lib/billing/payments-ledger.server');
+    const unavailable = new Set<AccountSection>();
+    const markUnavailable = (section: AccountSection) => {
+      unavailable.add(section);
+      // Log only a fixed section name, never IDs, metadata or provider credentials.
+      console.warn('[account-center] optional section unavailable:', section);
+    };
+    const optional = async <T,>(section: AccountSection, read: () => PromiseLike<T>): Promise<T | null> => {
+      try {
+        return await withReadDeadline(read, 6_000);
+      } catch {
+        markUnavailable(section);
+        return null;
+      }
+    };
+    const optionalQuery = <T,>(
+      section: AccountSection,
+      read: () => PromiseLike<{ data: T | null; error: unknown }>,
+      allowMissingTable = false,
+    ) => optional(section, async () => {
+      const result = await read();
+      if (result.error) {
+        // The optional legacy account-details table may not be deployed.
+        // Auth metadata is the existing compatibility source in that case.
+        const code = (result.error as { code?: string }).code;
+        if (allowMissingTable && (code === '42P01' || code === 'PGRST205')) return null;
+        throw new Error('account_section_read_failed');
+      }
+      return result.data;
+    });
 
+    // A missing/slow auxiliary service must not block the profile or Brand Kit.
+    // Scope every privileged query to the middleware-verified user.
+    const admin = () => createServiceClient();
+    const stripeAccount = profile.payment_provider === 'stripe' ||
+      (!profile.payment_provider && Boolean(profile.payment_customer_id?.startsWith('cus_')));
     const [
-      authUserRes,
-      profileRes,
-      squadSubsRes,
-      subEventsRes,
-      auditLogsRes,
-      runsRes,
-      squadRunsRes,
-      videosRes,
-      ticketsRes,
-      legalRes,
-      detailsRes,
+      squadSubs,
+      subEvents,
+      auditLogs,
+      runsData,
+      squadRunsData,
+      videos,
+      tickets,
+      legal,
+      dbDetailsData,
       stripeKey,
       ledgerRecords,
     ] = await Promise.all([
-      admin.auth.admin.getUserById(userId),
-      admin
-        .from('company_profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle(),
-      admin
-        .from('user_squad_subscriptions')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false }),
-      admin
-        .from('subscription_events')
-        .select('id, event, detail, created_at')
-        .eq('profile_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(50),
-      admin
-        .from('audit_logs')
-        .select('id, event_type, metadata, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(200),
-      admin
-        .from('agent_runs')
-        .select('id, agent_slug, status, tokens_used, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(500),
-      admin
-        .from('squad_runs')
-        .select('id, total_tokens, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(300),
-      admin
-        .from('video_generations')
-        .select('id, status, credits_cost, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(100),
-      admin
-        .from('support_tickets')
-        .select('id, subject, message, status, priority, response, responded_at, created_at, updated_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(30),
-      admin
-        .from('legal_acceptances')
-        .select('id, document_type, document_version, accepted_at')
-        .eq('user_id', userId)
-        .order('accepted_at', { ascending: false })
-        .limit(20),
-      admin
-        .from('user_account_details' as never)
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle()
-        .then((r) => r, () => ({ data: null, error: null })),
-      loadStripeSecretKey(),
-      listPaymentLedgerRecords().catch(() => []),
+      optionalQuery('subscriptions', () => admin().from('user_squad_subscriptions').select('*')
+        .eq('user_id', userId).order('created_at', { ascending: false })),
+      optionalQuery('timeline', () => admin().from('subscription_events').select('id, event, detail, created_at')
+        .eq('profile_id', userId).order('created_at', { ascending: false }).limit(50)),
+      optionalQuery('usage', () => admin().from('audit_logs').select('id, event_type, metadata, created_at')
+        .eq('user_id', userId).order('created_at', { ascending: false }).limit(200)),
+      optionalQuery('usage', () => admin().from('agent_runs').select('id, agent_slug, status, tokens_used, created_at')
+        .eq('user_id', userId).order('created_at', { ascending: false }).limit(500)),
+      optionalQuery('usage', () => admin().from('squad_runs').select('id, total_tokens, created_at')
+        .eq('user_id', userId).order('created_at', { ascending: false }).limit(300)),
+      optionalQuery('usage', () => admin().from('video_generations').select('id, status, credits_cost, created_at')
+        .eq('user_id', userId).order('created_at', { ascending: false }).limit(100)),
+      optionalQuery('support', () => admin().from('support_tickets').select('id, subject, message, status, priority, response, responded_at, created_at, updated_at')
+        .eq('user_id', userId).order('created_at', { ascending: false }).limit(30)),
+      optionalQuery('legal', () => admin().from('legal_acceptances').select('id, document_type, document_version, accepted_at')
+        .eq('user_id', userId).order('accepted_at', { ascending: false }).limit(20)),
+      optionalQuery('details', () => context.supabase.from('user_account_details' as never).select('*')
+        .eq('user_id', userId).maybeSingle(), true),
+      stripeAccount ? optional('financial', loadStripeSecretKey) : Promise.resolve(null),
+      optional('financial', async () => {
+        const { listPaymentLedgerRecords } = await import('@/lib/billing/payments-ledger.server');
+        return (await listPaymentLedgerRecords()).filter((record) => record?.userId === userId);
+      }),
     ]);
 
-    const authUser = authUserRes.data?.user;
-    const profile = profileRes.data;
+    if (!auditLogs) unavailable.add('timeline');
+    if (stripeAccount && !stripeKey) unavailable.add('financial');
     const meta = ((authUser?.user_metadata ?? {}) as Record<string, unknown>);
     const metaExtended = ((meta.account_details ?? {}) as Partial<AccountExtendedDetails>);
-    const dbDetails = (detailsRes?.data ?? null) as Partial<AccountExtendedDetails> | null;
+    const dbDetails = (dbDetailsData ?? null) as Partial<AccountExtendedDetails> | null;
 
     const mergedPrefs: AccountPreferences = {
       ...DEFAULT_ACCOUNT_PREFERENCES,
@@ -273,8 +296,8 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
     };
 
     // Real Stripe Financial Sync (if Stripe is configured)
-    let stripeConfigured = Boolean(stripeKey);
-    let stripeCustomerId: string | null = profile?.payment_customer_id ?? null;
+    const stripeConfigured = Boolean(stripeKey);
+    let stripeCustomerId: string | null = stripeAccount && profile.payment_customer_id?.startsWith('cus_') ? profile.payment_customer_id : null;
     let payments: StripePaymentItem[] = [];
     let invoices: StripeInvoiceItem[] = [];
     let paymentMethods: StripePaymentMethodItem[] = [];
@@ -284,137 +307,149 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
     let cancelAtPeriodEnd = false;
 
     if (stripeKey) {
-      if (!stripeCustomerId && authUser?.email) {
-        const customers = await stripeGet<{ data?: Array<{ id: string }> }>(
-          stripeKey,
-          `/customers?email=${encodeURIComponent(authUser.email)}&limit=1`,
-        );
-        stripeCustomerId = customers?.data?.[0]?.id ?? null;
-      }
-
-      if (stripeCustomerId) {
-        const [chargesRes, invoicesRes, pmRes, subsRes, customerRes] = await Promise.all([
-          stripeGet<{
-            data?: Array<{
-              id: string;
-              amount: number;
-              currency: string;
-              status: string;
-              refunded?: boolean;
-              description?: string | null;
-              created: number;
-              receipt_url?: string | null;
-              payment_method_details?: { type?: string; card?: { brand?: string; last4?: string } };
-            }>;
-          }>(stripeKey, `/charges?customer=${encodeURIComponent(stripeCustomerId)}&limit=50`),
-          stripeGet<{
-            data?: Array<{
-              id: string;
-              number?: string | null;
-              created: number;
-              amount_paid: number;
-              amount_due: number;
-              currency: string;
-              status?: string | null;
-              invoice_pdf?: string | null;
-              hosted_invoice_url?: string | null;
-              lines?: { data?: Array<{ description?: string | null }> };
-            }>;
-          }>(stripeKey, `/invoices?customer=${encodeURIComponent(stripeCustomerId)}&limit=30`),
-          stripeGet<{
-            data?: Array<{
-              id: string;
-              card?: { brand?: string; last4?: string; exp_month?: number; exp_year?: number };
-            }>;
-          }>(stripeKey, `/payment_methods?customer=${encodeURIComponent(stripeCustomerId)}&type=card`),
-          stripeGet<{
-            data?: Array<{
-              status: string;
-              current_period_end?: number;
-              cancel_at_period_end?: boolean;
-              items?: {
-                data?: Array<{
-                  price?: { unit_amount?: number | null; recurring?: { interval?: string } };
-                }>;
-              };
-            }>;
-          }>(stripeKey, `/subscriptions?customer=${encodeURIComponent(stripeCustomerId)}&limit=5`),
-          stripeGet<{ invoice_settings?: { default_payment_method?: string | null } }>(
+      try {
+        if (!stripeCustomerId && authUser?.email) {
+          const customers = await stripeGet<{ data?: Array<{ id: string }> }>(
             stripeKey,
-            `/customers/${encodeURIComponent(stripeCustomerId)}`,
-          ),
-        ]);
+            `/customers?email=${encodeURIComponent(authUser.email)}&limit=1`,
+          );
+          if (!customers) markUnavailable('financial');
+          stripeCustomerId = customers?.data?.[0]?.id ?? null;
+        }
 
-        const defaultPmId = customerRes?.invoice_settings?.default_payment_method ?? null;
+        if (stripeCustomerId) {
+          const [chargesRes, invoicesRes, pmRes, subsRes, customerRes] = await Promise.all([
+            stripeGet<{
+              data?: Array<{
+                id: string;
+                amount: number;
+                currency: string;
+                status: string;
+                refunded?: boolean;
+                description?: string | null;
+                created: number;
+                receipt_url?: string | null;
+                payment_method_details?: { type?: string; card?: { brand?: string; last4?: string } };
+              }>;
+            }>(stripeKey, `/charges?customer=${encodeURIComponent(stripeCustomerId)}&limit=50`),
+            stripeGet<{
+              data?: Array<{
+                id: string;
+                number?: string | null;
+                created: number;
+                amount_paid: number;
+                amount_due: number;
+                currency: string;
+                status?: string | null;
+                invoice_pdf?: string | null;
+                hosted_invoice_url?: string | null;
+                lines?: { data?: Array<{ description?: string | null }> };
+              }>;
+            }>(stripeKey, `/invoices?customer=${encodeURIComponent(stripeCustomerId)}&limit=30`),
+            stripeGet<{
+              data?: Array<{
+                id: string;
+                card?: { brand?: string; last4?: string; exp_month?: number; exp_year?: number };
+              }>;
+            }>(stripeKey, `/payment_methods?customer=${encodeURIComponent(stripeCustomerId)}&type=card`),
+            stripeGet<{
+              data?: Array<{
+                status: string;
+                current_period_end?: number;
+                cancel_at_period_end?: boolean;
+                items?: {
+                  data?: Array<{
+                    price?: { unit_amount?: number | null; recurring?: { interval?: string } };
+                  }>;
+                };
+              }>;
+            }>(stripeKey, `/subscriptions?customer=${encodeURIComponent(stripeCustomerId)}&limit=5`),
+            stripeGet<{ invoice_settings?: { default_payment_method?: string | null } }>(
+              stripeKey,
+              `/customers/${encodeURIComponent(stripeCustomerId)}`,
+            ),
+          ]);
 
-        payments = (chargesRes?.data ?? []).map((c) => {
-          const card = c.payment_method_details?.card;
-          const type = c.payment_method_details?.type;
-          const method = card
-            ? `${(card.brand ?? 'Cartão').toUpperCase()} •••• ${card.last4 ?? '****'}`
-            : type === 'pix'
-              ? 'PIX'
-              : (type ?? 'Stripe').toUpperCase();
-          const status: StripePaymentItem['status'] = c.refunded
-            ? 'refunded'
-            : c.status === 'succeeded'
-              ? 'paid'
-              : c.status === 'pending'
-                ? 'pending'
-                : 'failed';
-          return {
-            id: c.id,
-            description: c.description || 'Pagamento Clauthor',
-            planName: profile?.plan ?? 'essential',
-            createdAt: new Date(c.created * 1000).toISOString(),
-            amountCents: c.amount,
-            currency: (c.currency ?? 'brl').toUpperCase(),
-            method,
-            status,
-            receiptUrl: c.receipt_url ?? null,
-          };
-        });
+          if ([chargesRes, invoicesRes, pmRes, subsRes, customerRes].some((result) => result === null)) {
+            markUnavailable('financial');
+          }
+          const defaultPmId = customerRes?.invoice_settings?.default_payment_method ?? null;
 
-        invoices = (invoicesRes?.data ?? []).map((inv) => ({
-          id: inv.id,
-          number: inv.number ?? inv.id.slice(-8).toUpperCase(),
-          createdAt: new Date(inv.created * 1000).toISOString(),
-          amountCents: inv.amount_paid || inv.amount_due || 0,
-          currency: (inv.currency ?? 'brl').toUpperCase(),
-          status: inv.status ?? 'open',
-          invoicePdf: inv.invoice_pdf ?? null,
-          hostedInvoiceUrl: inv.hosted_invoice_url ?? null,
-          description: inv.lines?.data?.[0]?.description ?? 'Fatura Clauthor',
-        }));
+          payments = (chargesRes?.data ?? []).map((c) => {
+            const card = c.payment_method_details?.card;
+            const type = c.payment_method_details?.type;
+            const method = card
+              ? `${(card.brand ?? 'Cartão').toUpperCase()} •••• ${card.last4 ?? '****'}`
+              : type === 'pix'
+                ? 'PIX'
+                : (type ?? 'Stripe').toUpperCase();
+            const status: StripePaymentItem['status'] = c.refunded
+              ? 'refunded'
+              : c.status === 'succeeded'
+                ? 'paid'
+                : c.status === 'pending'
+                  ? 'pending'
+                  : 'failed';
+            return {
+              id: c.id,
+              description: c.description || 'Pagamento Clauthor',
+              planName: profile?.plan ?? 'essential',
+              createdAt: new Date(c.created * 1000).toISOString(),
+              amountCents: c.amount,
+              currency: (c.currency ?? 'brl').toUpperCase(),
+              method,
+              status,
+              receiptUrl: c.receipt_url ?? null,
+            };
+          });
 
-        paymentMethods = (pmRes?.data ?? [])
-          .filter((pm) => pm.card)
-          .map((pm) => ({
-            id: pm.id,
-            brand: (pm.card?.brand ?? 'card').toUpperCase(),
-            last4: pm.card?.last4 ?? '****',
-            expMonth: pm.card?.exp_month ?? 0,
-            expYear: pm.card?.exp_year ?? 0,
-            isDefault: pm.id === defaultPmId,
+          invoices = (invoicesRes?.data ?? []).map((inv) => ({
+            id: inv.id,
+            number: inv.number ?? inv.id.slice(-8).toUpperCase(),
+            createdAt: new Date(inv.created * 1000).toISOString(),
+            amountCents: inv.amount_paid || inv.amount_due || 0,
+            currency: (inv.currency ?? 'brl').toUpperCase(),
+            status: inv.status ?? 'open',
+            invoicePdf: inv.invoice_pdf ?? null,
+            hostedInvoiceUrl: inv.hosted_invoice_url ?? null,
+            description: inv.lines?.data?.[0]?.description ?? 'Fatura Clauthor',
           }));
 
-        const activeSub = (subsRes?.data ?? []).find((s) => s.status === 'active' || s.status === 'trialing');
-        if (activeSub) {
-          if (activeSub.current_period_end) {
-            nextBillingDate = new Date(activeSub.current_period_end * 1000).toISOString();
+          paymentMethods = (pmRes?.data ?? [])
+            .filter((pm) => pm.card)
+            .map((pm) => ({
+              id: pm.id,
+              brand: (pm.card?.brand ?? 'card').toUpperCase(),
+              last4: pm.card?.last4 ?? '****',
+              expMonth: pm.card?.exp_month ?? 0,
+              expYear: pm.card?.exp_year ?? 0,
+              isDefault: pm.id === defaultPmId,
+            }));
+
+          const activeSub = (subsRes?.data ?? []).find((s) => s.status === 'active' || s.status === 'trialing');
+          if (activeSub) {
+            if (activeSub.current_period_end) {
+              nextBillingDate = new Date(activeSub.current_period_end * 1000).toISOString();
+            }
+            const firstItem = activeSub.items?.data?.[0];
+            nextBillingAmountCents = firstItem?.price?.unit_amount ?? null;
+            billingInterval = firstItem?.price?.recurring?.interval === 'year' ? 'year' : 'month';
+            cancelAtPeriodEnd = Boolean(activeSub.cancel_at_period_end);
           }
-          const firstItem = activeSub.items?.data?.[0];
-          nextBillingAmountCents = firstItem?.price?.unit_amount ?? null;
-          billingInterval = firstItem?.price?.recurring?.interval === 'year' ? 'year' : 'month';
-          cancelAtPeriodEnd = Boolean(activeSub.cancel_at_period_end);
         }
+      } catch {
+        markUnavailable('financial');
       }
     }
 
     // Merge Mercado Pago (and persisted ledger) payments so Financeiro reflects ALL real purchases, not just Stripe
     const stripePaymentIds = new Set(payments.map((p) => p.id));
-    for (const rec of ledgerRecords) {
-      if (rec.userId !== userId) continue;
+    for (const rec of ledgerRecords ?? []) {
+      if (!rec || rec.userId !== userId) continue;
+      if (typeof rec.createdAt !== 'string' || typeof (rec.externalId || rec.id) !== 'string') {
+        markUnavailable('financial');
+        continue;
+      }
       if (stripePaymentIds.has(rec.externalId)) continue;
       const mappedStatus: StripePaymentItem['status'] =
         rec.status === 'approved'
@@ -426,7 +461,8 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
               : rec.status === 'cancelled'
                 ? 'canceled'
                 : 'failed';
-      const amountBrl = Number(rec.totalPaidBrl ?? rec.amountBrl ?? 0);
+      const amountBrl = Number(rec.totalPaidBrl ?? rec.amountBrl);
+      if (!Number.isFinite(amountBrl)) { markUnavailable('financial'); continue; }
       payments.push({
         id: rec.externalId || rec.id,
         description: rec.albumTitle || `Pagamento ${rec.provider === 'mercadopago' ? 'Mercado Pago' : 'Stripe'}`,
@@ -442,9 +478,9 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
     payments.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
     // Build real usage history (daily last 14 days + monthly last 6 months) from agent_runs + squad_runs + studio audit_logs
-    const runs = runsRes.data ?? [];
-    const squadRuns = squadRunsRes.data ?? [];
-    const photoAuditEvents = (auditLogsRes.data ?? []).filter((l) => l.event_type === 'studio_photo_generated');
+    const runs = runsData ?? [];
+    const squadRuns = squadRunsData ?? [];
+    const photoAuditEvents = (auditLogs ?? []).filter((l) => l.event_type === 'studio_photo_generated');
 
     const usageEvents: Array<{ createdAt: string; tokens: number }> = [
       ...runs.map((r) => ({ createdAt: r.created_at, tokens: Number(r.tokens_used ?? 0) })),
@@ -463,7 +499,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
     for (let i = 13; i >= 0; i--) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
       const key = d.toISOString().slice(0, 10);
-      const dayEvents = usageEvents.filter((e) => e.createdAt.slice(0, 10) === key);
+      const dayEvents = usageEvents.filter((e) => String(e.createdAt ?? '').slice(0, 10) === key);
       dailyUsage.push({
         label: `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`,
         tokens: dayEvents.reduce((sum, e) => sum + e.tokens, 0),
@@ -476,7 +512,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
     for (let i = 5; i >= 0; i--) {
       const target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
       const prefix = `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, '0')}`;
-      const mEvents = usageEvents.filter((e) => e.createdAt.startsWith(prefix));
+      const mEvents = usageEvents.filter((e) => String(e.createdAt ?? '').startsWith(prefix));
       monthlyUsage.push({
         label: `${monthNames[target.getUTCMonth()]}/${String(target.getUTCFullYear()).slice(-2)}`,
         tokens: mEvents.reduce((sum, e) => sum + e.tokens, 0),
@@ -504,7 +540,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         createdAt: authUser.last_sign_in_at,
       });
     }
-    for (const ev of subEventsRes.data ?? []) {
+    for (const ev of subEvents ?? []) {
       const labelMap: Record<string, string> = {
         plan_changed: 'Plano alterado',
         mercadopago_pix_album_paid: 'Álbum liberado via Mercado Pago',
@@ -537,7 +573,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         createdAt: ev.created_at,
       });
     }
-    for (const log of (auditLogsRes.data ?? []).slice(0, 15)) {
+    for (const log of (auditLogs ?? []).slice(0, 15)) {
       const meta =
         log.metadata && typeof log.metadata === 'object' && !Array.isArray(log.metadata)
           ? (log.metadata as Record<string, unknown>)
@@ -582,14 +618,15 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         role: profile?.role ?? 'member',
         plan: normalizedPlan,
         subscription_status: profile?.subscription_status ?? 'inactive',
-        tokens_used: profile?.tokens_used ?? 0,
-        tokens_limit: profile?.tokens_limit ?? 0,
-        tokens_reserved: profile?.tokens_reserved ?? 0,
-        credits: profile?.credits ?? 0,
+        tokens_used: profile.tokens_used,
+        tokens_limit: profile.tokens_limit,
+        tokens_reserved: profile.tokens_reserved,
+        credits: profile.credits,
         cycle_started_at: profile?.cycle_started_at ?? profile?.created_at ?? null,
         payment_provider: profile?.payment_provider ?? (stripeConfigured ? 'stripe' : null),
       },
       details,
+      unavailableSections: [...unavailable],
       financial: {
         stripeConfigured,
         hasStripeCustomer: Boolean(stripeCustomerId),
@@ -606,16 +643,16 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         invoices,
         paymentMethods,
       },
-      squadSubscriptions: squadSubsRes.data ?? [],
+      squadSubscriptions: squadSubs ?? [],
       usage: {
         daily: dailyUsage,
         monthly: monthlyUsage,
         totalRuns: runs.length + squadRuns.length + photoAuditEvents.length,
-        totalVideos: (videosRes.data ?? []).length,
-        videosCreditsSpent: (videosRes.data ?? []).reduce((sum, v) => sum + Number((v as { credits_cost?: number }).credits_cost ?? 0), 0),
+        totalVideos: (videos ?? []).length,
+        videosCreditsSpent: (videos ?? []).reduce((sum, v) => sum + Number((v as { credits_cost?: number }).credits_cost ?? 0), 0),
       },
-      tickets: ticketsRes.data ?? [],
-      legalAcceptances: legalRes.data ?? [],
+      tickets: tickets ?? [],
+      legalAcceptances: legal ?? [],
       timeline: timeline.slice(0, 40),
     };
   });
