@@ -1999,6 +1999,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                             {message.role === 'user' ? 'Você' : 'Clauthor'}
                           </span>
                           <ChatMessageBody text={message.text} role={message.role} />
+                          {message.role === 'assistant' && idx === conversationMessages.length - 1 && view === 'home' &&
+                            /\b(aprova[cç][aã]o|aprovar|aprova|aprovo|valida[cç][aã]o)\b/i.test(message.text) && (
+                            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Revisar proposta do chat">
+                              <button type="button" className="bw-ghost" disabled={routing || homeUploading} onClick={() => { setFreeText('Solicito ajustes nesta proposta: '); composerInputRef.current?.focus(); }}><RefreshCw size={13} /> Pedir ajustes</button>
+                              <button type="button" className="bw-ghost" disabled={routing || homeUploading} onClick={() => { void routeFreeText('Rejeito a proposta anterior. Não execute nem publique nada.'); }}><X size={13} /> Rejeitar</button>
+                              <button type="button" className="bw-send" disabled={routing || homeUploading} onClick={() => { void routeFreeText('Aprovo a proposta anterior apenas como rascunho. Continue a preparação sem publicar, enviar ou gastar.'); }}><Check size={13} /> Aprovar rascunho</button>
+                            </div>
+                          )}
                           {guidedActions.length > 0 && (
                             <div className="ms-guided-actions" role="group" aria-label="Caminho recomendado">
                               <span className="ms-guided-actions-kicker">Ir direto para</span>
