@@ -264,6 +264,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
   useEffect(() => {
     const onMsg = (ev: MessageEvent) => {
+      if (ev.source !== siteIframeRef.current?.contentWindow) return;
       if (ev.data && typeof ev.data === 'object' && ev.data.type === 'clauthor:select-block' && typeof ev.data.blockId === 'string') {
         setSelectedSiteBlockId(ev.data.blockId);
       }
@@ -316,44 +317,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
     }
   }, [approvedIdForScroll, busyLabel]);
 
-  /** Builds DNA → Logos (Nano Banana + SVG) → 8 Mockups → Website for an approved run with per-step resilience. */
+  /** Prepare identity only; downstream assets require separate user actions. */
   const buildAllAssetsForRun = useCallback(
     async (targetRunId: string, nameLabel: string) => {
-      const warnings: string[] = [];
-      setBusyLabel(`Etapa 1/4 · Criando Brand DNA de ${nameLabel}…`);
+      setBusyLabel(`Preparando Brand DNA de ${nameLabel}…`);
       await genDna({ data: { id: targetRunId } });
       await refreshRun(targetRunId);
-
-      try {
-        setBusyLabel(`Etapa 2/4 · Criando propostas de logo e vetores para ${nameLabel}…`);
-        await genIdentity({ data: { id: targetRunId } });
-        await refreshRun(targetRunId);
-      } catch (e) {
-        warnings.push(`Logos: ${e instanceof Error ? e.message : 'tente gerar novamente na aba Marca & Logos'}`);
-      }
-
-      try {
-        setBusyLabel(`Etapa 3/4 · Gerando mockups de ${nameLabel}…`);
-        await genMockups({ data: { id: targetRunId } });
-        await refreshRun(targetRunId);
-      } catch (e) {
-        warnings.push(`Mockups: ${e instanceof Error ? e.message : 'tente gerar novamente na aba Mockups'}`);
-      }
-
-      try {
-        setBusyLabel(`Etapa 4/4 · Montando o site de ${nameLabel}…`);
-        await genWebsite({ data: { id: targetRunId } });
-        await refreshRun(targetRunId);
-      } catch (e) {
-        warnings.push(`Website: ${e instanceof Error ? e.message : 'tente montar novamente na aba Website'}`);
-      }
-
-      if (warnings.length > 0) {
-        setError(warnings.join(' · '));
-      }
+      setBusyLabel(`Criando propostas de identidade de ${nameLabel}…`);
+      await genIdentity({ data: { id: targetRunId } });
+      await refreshRun(targetRunId);
+      setStudioCategory('marca');
+      setNotice('Identidade preparada. Revise as propostas antes de solicitar mockups ou site.');
       void loadHistory();
     },
-    [genDna, genIdentity, genMockups, genWebsite, loadHistory, refreshRun],
+    [genDna, genIdentity, loadHistory, refreshRun],
   );
 
   const generateLogoOnly = useCallback(async (targetRunId: string, projectId: string, hasDna: boolean, instruction?: string) => {
@@ -2285,7 +2262,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ref={siteIframeRef}
                         title={`Preview do site ${data.brandDna?.name ?? approved.name}`}
                         srcDoc={sitePreviewHtml}
-                        sandbox="allow-scripts allow-same-origin"
+                        sandbox="allow-scripts"
                         className={`h-[620px] rounded-[16px] bg-white ring-1 ring-white/[0.1] transition-all duration-300 ${
                           sitePreviewDevice === 'mobile' ? 'w-[375px]' : 'w-full'
                         }`}
