@@ -1,3 +1,5 @@
+import { selectPublicAlbumRoute } from './public-album-route';
+import { scopeStudioAlbums, type StudioSurfaceScope } from './studio-surface';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { storageProvider, visionAIProvider } from '@/lib/ai/providers.server';
 import {
@@ -166,8 +168,9 @@ async function hydrateAlbums(albums: StudioAlbum[]): Promise<StudioAlbum[]> {
 
 export async function listPublishedAlbumsServer(
   surface?: 'estudio' | 'chat',
+  selection?: { albumSlug?: string; scope?: StudioSurfaceScope },
 ): Promise<StudioAlbum[]> {
-  const cacheKey = surface ?? 'all';
+  const cacheKey = JSON.stringify([surface ?? 'all', selection?.albumSlug ?? '', selection?.scope ?? '']);
   const cached = publishedAlbumsCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
     return cached.albums;
@@ -178,10 +181,12 @@ export async function listPublishedAlbumsServer(
   const filtered = surface
     ? filterPublishedAlbums(merged, surface)
     : merged.filter((a) => a.isPublished && a.scenes.length > 0);
-  const hydrated = await hydrateAlbums(filtered);
+  const selected = selection?.albumSlug ? selectPublicAlbumRoute(filtered, selection.albumSlug) : selection?.scope ? scopeStudioAlbums(filtered, selection.scope) : filtered;
+  const hydrated = await hydrateAlbums(selected);
 
   // Never cache degraded fallback results when storage read failed transiently
   if (ok) {
+    if (publishedAlbumsCache.size >= 64) publishedAlbumsCache.clear();
     publishedAlbumsCache.set(cacheKey, {
       albums: hydrated,
       expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
