@@ -1168,6 +1168,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setQuickAuthOpen(true);
       return;
     }
+    if (homeAttachments.filter(a => a.kind === 'image').length > 3) { setHomeUploadError('Envie até 3 imagens por mensagem para análise visual.'); return; }
     const submittedText =
       rawTrimmed ||
       `Analise os arquivos anexados (${homeAttachments.map((a) => a.name).join(', ')}) e me diga como posso usar ou melhorar este material.`;
@@ -1433,6 +1434,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
             defaultCta: brandKit.defaultCta || undefined,
           },
           attachmentNames: homeAttachments.map((a) => a.name),
+          imagePaths: homeAttachments.filter(a => a.kind === 'image').map(a => a.path),
           attachments: homeAttachments
             .filter((a) => a.extractedText && a.extractedText.trim().length > 0)
             .map((a) => ({ name: a.name, content: a.extractedText! })),
