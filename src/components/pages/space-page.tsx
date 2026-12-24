@@ -548,8 +548,19 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         setter(previous => [previous.trim(), transcript].filter(Boolean).join(' '));
       }
     };
-    recognition.onerror = () => { setVoiceNotice('Não foi possível ouvir. Confira a permissão do microfone e tente novamente.'); recognitionRef.current = null; setDictating(false); };
-    recognition.onend = () => { recognitionRef.current = null; setDictating(false); };
+    recognition.onerror = ({ error }) => {
+      const notices: Record<string, string> = {
+        'not-allowed': 'Permita o acesso ao microfone nas configurações do navegador.',
+        'service-not-allowed': 'O serviço de ditado está bloqueado neste navegador.',
+        'audio-capture': 'Nenhum microfone disponível. Confira o dispositivo de entrada.',
+        'no-speech': 'Não detectei fala. Toque no microfone e tente novamente.',
+        'network': 'O serviço de reconhecimento de voz está sem conexão. Tente novamente.',
+        'language-not-supported': 'O navegador não oferece ditado em português.',
+      };
+      if (error !== 'aborted') setVoiceNotice(notices[error] ?? 'Não foi possível iniciar o ditado. Você pode continuar digitando.');
+      if (recognitionRef.current === recognition) { recognitionRef.current = null; setDictating(false); }
+    };
+    recognition.onend = () => { if (recognitionRef.current === recognition) { recognitionRef.current = null; setDictating(false); } };
     setVoiceNotice('');
     try { recognitionRef.current = recognition; recognition.start(); setDictating(true); } catch { recognitionRef.current = null; setDictating(false); setVoiceNotice('Microfone indisponível.'); }
   };
