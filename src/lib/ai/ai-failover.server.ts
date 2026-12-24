@@ -1033,6 +1033,7 @@ async function tryGoogleGeminiDirectChat(
     maxTokens?: number;
     temperature?: number;
     jsonMode?: boolean;
+    images?: Array<{ mimeType: string; data: string }>;
   },
   state: ProviderAttemptState,
 ): Promise<FailoverChatResult | null> {
@@ -1047,9 +1048,12 @@ async function tryGoogleGeminiDirectChat(
     .filter((m) => m.role !== 'system')
     .map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
+      parts: [{ text: m.content }] as Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>,
     }));
 
+  if (input.images?.length) {
+    contents.push({ role: 'user', parts: [{ text: 'Analise as imagens anexadas em relação ao pedido anterior.' }, ...input.images.map(image => ({ inlineData: image }))] } as typeof contents[number]);
+  }
   const textModels = buildOrderedModelList(creds.googleGeminiTextModel, DEFAULT_GEMINI_TEXT_MODELS);
 
   for (const model of textModels) {
@@ -1552,4 +1556,12 @@ export async function downloadDirectGoogleVeoVideo(downloadUri: string): Promise
   if (!resp.ok) throw new Error(`Falha ao baixar vídeo do Google Veo (HTTP ${resp.status})`);
   const bytes = new Uint8Array(await resp.arrayBuffer());
   return { bytes, contentType: resp.headers.get('content-type') || 'video/mp4' };
+}
+
+/** Private image analysis: use the existing Google credentials, never text-only fallback. */
+export async function generateGeminiVisionChat(messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>, images: Array<{ mimeType: string; data: string }>): Promise<FailoverChatResult> {
+  const creds = await loadBackupAICredentials();
+  const state: ProviderAttemptState = { sawPaymentRequired: false, sawRateLimit: false, lastError: '' };
+  const result = await tryGoogleGeminiDirectChat(creds, { messages, images }, state);
+  return result ?? { ok: false, code: 'gateway_error', error: 'Não foi possível analisar as imagens pelo Gemini. Tente novamente.' };
 }
