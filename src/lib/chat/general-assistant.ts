@@ -18,6 +18,7 @@ export const generalChatRequestSchema = z.object({
       brandName: z.string().max(120).optional(),
       instagramHandle: z.string().max(80).optional(),
       defaultCta: z.string().max(120).optional(),
+      primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     })
     .optional(),
   attachmentNames: z.array(z.string().max(160)).max(8).optional(),
