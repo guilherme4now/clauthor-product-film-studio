@@ -317,7 +317,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   useEffect(() => {
     let active = true;
     setCatalogStatus('loading');
-    void sharePublicCatalogRequest(() => fetchPublished({ data: { surface: 'estudio' } }))
+    void sharePublicCatalogRequest(JSON.stringify([scope, albumSlug]), () => fetchPublished({ data: { surface: 'estudio', scope, albumSlug } }))
       .then((res) => {
         if (active) setCatalogStatus(res.ok ? 'ready' : 'error');
         if (active && res.ok) {
