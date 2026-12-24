@@ -522,6 +522,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [dictating, setDictating] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState('');
   const [appsOpen, setAppsOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start(): void; stop(): void; abort(): void };
   const recognitionRef = useRef<Recognition | null>(null);
   useEffect(() => () => { recognitionRef.current?.abort(); }, []);
@@ -2214,10 +2215,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   />
                   {voiceNotice && <p role="status" className="px-3 text-xs opacity-75">{voiceNotice}</p>}
                   {dictating && <p role="status" className="px-3 text-xs">Ouvindo… toque no microfone para parar.</p>}
+                  <style>{` .ms-chat-hero-tools .ms-mobile-tools-toggle { display:none; } @media (max-width: 767px) { .ms-chat-hero-tools .ms-mobile-tools-toggle { display:inline-flex; } .ms-chat-hero-tools[data-mobile-expanded="false"] > :not(.ms-mobile-tools-toggle):not(.ms-mobile-voice) { display:none !important; } .ms-chat-hero-tools[data-mobile-expanded="true"] { flex-wrap:wrap; } .ms-chat-hero-bar { align-items:flex-end; } .ms-chat-hero-send { flex-shrink:0; } } `}</style>
                   <div className="ms-chat-hero-bar">
-                    <div className="ms-chat-hero-tools is-minimal">
+                    <div className="ms-chat-hero-tools is-minimal" data-mobile-expanded={mobileToolsOpen}>
+                      <button type="button" className="ms-chat-icon-btn ms-mobile-tools-toggle" aria-label="Mais ferramentas" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen(v => !v)}><Plus size={20}/></button>
+                      <button type="button" className="ms-chat-icon-btn ms-mobile-voice" title="Ditado por voz (o navegador pode processar áudio externamente)" aria-label={dictating ? "Parar ditado" : "Ditar mensagem"} aria-pressed={dictating} disabled={routing} onClick={toggleDictation}>{dictating ? <MicOff size={16}/> : <Mic size={16}/>}</button>
                       <button type="button" className="ms-chat-icon-btn" aria-label="Apps" aria-expanded={appsOpen} onClick={() => setAppsOpen(v => !v)}><Plug size={16}/></button>
-                      <button type="button" className="ms-chat-icon-btn" title="Ditado por voz (o navegador pode processar áudio externamente)" aria-label={dictating ? "Parar ditado" : "Ditar mensagem"} aria-pressed={dictating} disabled={routing} onClick={toggleDictation}>{dictating ? <MicOff size={16}/> : <Mic size={16}/>}</button>
+                      
                       <label
                         className="ms-chat-icon-btn ms-chat-tool-pill"
                         data-tour="attach-btn"
