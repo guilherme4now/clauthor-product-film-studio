@@ -2071,9 +2071,11 @@ export function SeasonalStudioPanel({
       return;
     }
     const batchSessionId =
-      viewingSavedAlbumId || generatedResults.some((art) => !art.watermarked)
-        ? createAlbumSessionId()
-        : currentAlbumSessionId;
+      publicCampaign && afterConfirmedPayment
+        ? currentAlbumSessionId
+        : viewingSavedAlbumId || generatedResults.some((art) => !art.watermarked)
+          ? createAlbumSessionId()
+          : currentAlbumSessionId;
     setCurrentAlbumSessionId(batchSessionId);
     setViewingSavedAlbumId(null);
     setAlbumSavedNotice('');
