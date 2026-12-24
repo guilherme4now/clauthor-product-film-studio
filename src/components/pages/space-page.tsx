@@ -670,6 +670,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
 
   const uploadHomeFile = async (file: File) => {
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    const imageMime = extension === 'png' ? 'image/png' : extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' : extension === 'webp' ? 'image/webp' : '';
+    if ((!file.type || file.type === 'application/octet-stream') && imageMime) file = new File([file], file.name, { type: imageMime, lastModified: file.lastModified });
     if (!HOME_ACCEPTED_TYPES.includes(file.type)) {
       setHomeUploadError('Tipo não suportado. Use imagem, vídeo, PDF, Word, Excel ou texto.');
       return;
@@ -1138,7 +1141,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
   const routeFreeText = async (text: string) => {
     const rawTrimmed = text.trim();
-    if ((!rawTrimmed && homeAttachments.length === 0) || routing) return;
+    if ((!rawTrimmed && homeAttachments.length === 0) || routing || homeUploading) return;
     if (auth.state !== 'authenticated') {
       setQuickAuthOpen(true);
       return;
@@ -2183,7 +2186,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
-                  <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. vamos criar seu Natal?` : 'Vamos criar seu Natal?'}</h2>
+                  <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
                   <p>Nossos agentes estão em recesso. O Estúdio de Natal continua aberto!</p>
                   <a href="/estudio?colecao=natal" className="ds-btn ds-btn-primary">Criar álbum de Natal</a>
                   <details className="mt-4 text-sm opacity-70">
@@ -2201,7 +2204,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   onDragLeave={() => setHomeDragOver(false)}
                   onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
                 >
-                  {homeAttachments.length > 0 && (
+                  {(homeAttachments.length > 0 || homeUploading) && (
                     <div className="ms-composer-attachments">
                       {homeAttachments.map((att) => (
                         <div key={att.path} className="ms-composer-att" title={att.name}>
@@ -2236,6 +2239,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
                   />
+                  {homeUploadError && <p role="alert" className="px-3 text-xs">{homeUploadError}</p>}
                   {voiceNotice && <p role="status" className="px-3 text-xs opacity-75">{voiceNotice}</p>}
                   {dictating && <p role="status" className="px-3 text-xs">Ouvindo… toque no microfone para parar.</p>}
                   <style>{` .ms-chat-hero-tools .ms-mobile-tools-toggle { display:none; } @media (max-width: 767px) { .ms-chat-hero-tools .ms-mobile-tools-toggle { display:inline-flex; } .ms-chat-hero-tools[data-mobile-expanded="false"] > :not(.ms-mobile-tools-toggle):not(.ms-mobile-voice) { display:none !important; } .ms-chat-hero-tools[data-mobile-expanded="true"] { flex-wrap:wrap; } .ms-chat-hero-bar { align-items:flex-end; } .ms-chat-hero-send { flex-shrink:0; } } `}</style>
@@ -2253,7 +2257,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       >
                         {homeUploading ? <LoaderCircle size={15} strokeWidth={1.65} className="ms-spinner" /> : <Paperclip size={15} strokeWidth={1.65} />}
                         <span className="ms-chat-tool-label">Foto</span>
-                        <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => handleHomeFileUpload(e.target.files)} />
+                        <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; void handleHomeFileUpload(files); }} />
                       </label>
                       {isVisible('studio') && (<button
                         type="button"
