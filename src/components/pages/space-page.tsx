@@ -1922,7 +1922,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         : '';
                     const guidedActions =
                       message.role === 'assistant'
-                        ? suggestChatActions(prevUserText, message.text, view).filter((action) => isVisible(action.target))
+                        ? suggestChatActions(prevUserText, message.text, view).filter((action) => isVisible(action.target) && !['studio', 'studio-natal', 'studio-pets'].includes(action.target))
                         : [];
                     const runGuidedAction = (target: ChatActionTarget) => {
                        if (!isVisible(target)) return;
