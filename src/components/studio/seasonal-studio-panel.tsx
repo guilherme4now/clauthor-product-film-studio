@@ -2045,11 +2045,10 @@ export function SeasonalStudioPanel({
         return;
       }
       saveSharedAlbumSelection({ albumId: activeAlbum?.id ?? null, selectedSceneIds: finalQueue.map(scene => scene.id), selectedScenes: finalQueue.map(scene => ({ id: scene.id, albumId: scene.albumId, title: scene.title, src: scene.src, storagePath: scene.storagePath, subjectType: scene.subjectType })) });
-      if (!fresh.isAdmin && fresh.photosRemaining < finalQueue.length) {
-        batchInFlightRef.current = false;
-        onOpenAlbumOffer?.();
-        return;
-      }
+      // A new commercial album always requires its own checkout, regardless of account balance.
+      batchInFlightRef.current = false;
+      onOpenAlbumOffer?.();
+      return;
     }
     if (publicCampaign && finalQueue.length !== 15) {
       batchInFlightRef.current = false;
