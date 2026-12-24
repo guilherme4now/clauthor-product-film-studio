@@ -27,6 +27,7 @@ import {
   type AlbumSubjectType,
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
+import { sharePublicCatalogRequest } from '@/lib/studio/public-catalog-request';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   createCompactPreviewDataUrl,
@@ -159,6 +160,7 @@ export const EXPRESS_UPLOAD_STORAGE_KEY = 'clauthor_express_upload_v1';
 export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const { locale } = useI18n();
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const runPhotoValidation = useServerFn(validateStudioPhoto);
   // Deep links wait for the published catalog instead of showing unrelated built-in albums.
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(BUILTIN_STUDIO_ALBUMS.filter(a => a.showInEstudio), scope));
@@ -314,14 +316,16 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
   useEffect(() => {
     let active = true;
-    void fetchPublished({ data: { surface: 'estudio' } })
+    setCatalogStatus('loading');
+    void sharePublicCatalogRequest(() => fetchPublished({ data: { surface: 'estudio' } }))
       .then((res) => {
+        if (active) setCatalogStatus(res.ok ? 'ready' : 'error');
         if (active && res.ok) {
           setPublishedAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
         }
       })
       .catch(() => {
-        // Keep built-in fallback options if server call fails offline
+        if (active) setCatalogStatus('error');
       });
     return () => {
       active = false;
@@ -684,7 +688,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       <div className="relative mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
         {/* Clean Silicon Valley Editorial Headline — less is more */}
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
+          initial={false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           className="text-center"
@@ -749,7 +753,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       <div id="criar" className="relative mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
         {/* Callout strip above the Studio Dock */}
         {!publicCampaign && <motion.div
-          initial={{ opacity: 0, y: 10 }}
+          initial={false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
           className="mb-4 flex flex-col items-center justify-between gap-4 rounded-[20px] border border-white/10 bg-[#0E0E13] px-6 py-4 text-center sm:flex-row sm:px-7 sm:text-left"
@@ -777,7 +781,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
         {/* Sculptural Dark Studio Dock */}
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.56, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
           className="rounded-[28px] border border-white/10 bg-[#0E0E13] p-6 shadow-[0_24px_64px_-32px_rgba(0,0,0,0.85)] sm:p-9 lg:p-11"
@@ -820,7 +824,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
           {expressOptions.length === 0 && (
             <div className="rounded-2xl border border-white/10 bg-[#07070A] p-5 text-sm text-zinc-400">
-              {albumSlug ? 'Este álbum não tem referências publicadas no momento. Confira as outras coleções.' : 'Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.'}
+              {catalogStatus === 'loading' ? 'Carregando referências…' : catalogStatus === 'error' ? 'Não foi possível carregar as referências. Atualize a página para tentar novamente.' : albumSlug ? 'Este álbum não tem referências publicadas no momento. Confira as outras coleções.' : 'Nenhum álbum geral está publicado no momento. As coleções temáticas ficam separadas.'}
             </div>
           )}
           {publicCampaign ? null : albumSlug ? (
