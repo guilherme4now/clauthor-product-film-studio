@@ -1563,5 +1563,5 @@ export async function generateGeminiVisionChat(messages: Array<{ role: 'system' 
   const creds = await loadBackupAICredentials();
   const state: ProviderAttemptState = { sawPaymentRequired: false, sawRateLimit: false, lastError: '' };
   const result = await tryGoogleGeminiDirectChat(creds, { messages, images }, state);
-  return result ?? { ok: false, code: 'gateway_error', error: 'Não foi possível analisar as imagens pelo Gemini. Tente novamente.' };
+  return result ?? { ok: false, code: 'error', error: 'Não foi possível analisar as imagens pelo Gemini. Tente novamente.' };
 }
