@@ -1169,12 +1169,21 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       return;
     }
     if (homeAttachments.filter(a => a.kind === 'image').length > 3) { setHomeUploadError('Envie até 3 imagens por mensagem para análise visual.'); return; }
+    if (homeAttachments.filter(a => a.kind === 'image').reduce((sum, a) => sum + a.size, 0) > 10 * 1024 * 1024) { setHomeUploadError('As imagens devem somar até 10 MB.'); return; }
     const submittedText =
       rawTrimmed ||
       `Analise os arquivos anexados (${homeAttachments.map((a) => a.name).join(', ')}) e me diga como posso usar ou melhorar este material.`;
     addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
 
+    // Keep image attachments on the vision-capable path.
+    const hasVisualAttachments = homeAttachments.some((a) => a.kind === 'image');
+    const explicitWeb = resolveLookupFollowUp(submittedText, pendingLookup).kind === 'web';
+    if (hasVisualAttachments) {
+      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+      setView('home');
+      setPendingLookup(null);
+    } else {
     const intent = resolveLookupFollowUp(submittedText, pendingLookup);
     const unavailable = () => addConversationMessage('assistant', 'Esta funcionalidade não está disponível no momento. Posso ajudar com outra opção.');
     if (intent.kind === 'domain' || intent.kind === 'inpi') {
@@ -1223,7 +1232,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       }
       return;
     }
-    const explicitWeb = intent.kind === 'web';
+
     if (explicitWeb) { setActiveChatTeamId(CHAT_TEAM_GENERAL_ID); setView('home'); }
 
     // Conversational video editing directly inside active Reels Studio
@@ -1410,6 +1419,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         }
       }
       return;
+    }
+
     }
 
     // 6. Universal ChatGPT / Manus Executive Assistant — handles proposals, presentations,
