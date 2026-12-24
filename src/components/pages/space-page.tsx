@@ -2273,7 +2273,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
                 {appsOpen && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><p className="mt-1 text-xs opacity-70">Integrações em preparação</p><div className="mt-3 grid grid-cols-2 gap-2">{["Higgsfield", "LoomaScale", "Canva", "ElevenLabs", "Google Drive", "WhatsApp Business", "Meta Ads", "n8n"].map(app => <div key={app} className="rounded-xl border p-3 text-sm"><strong>{app}</strong><p className="text-xs opacity-60">Em breve</p></div>)}</div></section>}
                 {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
-                {sharedSelection.selectedScenes.length > 0 && (
+                {view === 'studio' && sharedSelection.selectedScenes.length > 0 && (
                   <div
                     role="region"
                     aria-label="Fotos selecionadas do álbum"
