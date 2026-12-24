@@ -1,8 +1,8 @@
 # Roadmap
 
-- [ ] Álbum pago: validar sessão de 15 referências, Pix R$ 50 e posições de entrega atômicas em PostgreSQL isolado.
-- [ ] Álbum pago: integrar checkout, confirmação e geração existentes; persistir e recuperar cada foto sem usar saldo anterior ou privilégios administrativos.
-- [ ] Álbum pago: executar regressão, concorrência, recuperação e build; aplicar migração compatível somente após teste isolado e publicar somente após validação.
+- [x] Álbum pago: sessão de 15 referências, Pix R$ 50 e posições de entrega atômicas validados em 20 cenários PostgreSQL isolados; migração aditiva aplicada, sem alterar saldos ou pagamentos históricos.
+- [x] Álbum pago: checkout, consulta, webhook e entradas de geração ligados à sessão; 55 testes focados passaram, incluindo bloqueios, salvamento por foto, recuperação e testes do painel. Seleção e envio da foto conferidos no desktop e celular.
+- [ ] Álbum pago: publicação bloqueada. Build completo passou; a regressão completa inicial teve 413 testes aprovados, 11 falhas e 2 suítes com erro de importação. As 2 suítes do álbum foram corrigidas e passaram no teste focado; as 11 falhas também apareceram na cópia anterior. Falta nova regressão completa após ajustes, teste Pix ponta a ponta com autorização/ambiente de teste, recuperação de resultado de IA perdido antes de salvar e confirmação da sincronização GitHub. Não publicar até validar.
 
 - [ ] Integrar PR #16 (`guilherme4now/clauthor-product-film-studio`, head `05454567ede5566305e97ce177f4d7e0e80ae426`) sem substituir atualizações da main — acesso confirmado; aguarda ambiente isolado de teste.
 - [x] Executar testes puros do PR em cópia temporária: 22 testes passaram (billing-confirmation: 3, natal-credit-sync: 6, mp-store-catalog: 6, album-primary-action: 7). Não comprova concorrência SQL, reservas ou estornos reais.

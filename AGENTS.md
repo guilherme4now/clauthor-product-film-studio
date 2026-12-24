@@ -31,7 +31,7 @@ use the editor.
 
 ## Project rules
 
-- Album continuation uses the shared primary-action decision; an exhausted free preview opens the existing checkout, and panel tours/payment dialogs render through a body portal. Why: mobile scrolling and nested chat layers must not hide the payment or block its buttons.
+- Album originals require a server-confirmed Mercado Pago Pix for the owner-scoped delivery session and its frozen references; persistent photo positions arbitrate delivery, never profile balance or admin access. Keep the existing primary-action helper and body-portal payment dialogs. Why: cross-worker retries must preserve payment identity and completed photos without rebuilding the interface.
 - Scene direction remaps legacy image references before adding identity instructions in the pure scene-direction module. Why: the customer's photo, never the scene model, must remain the source of hair and expression.
 
 - Workspace creation actions stay in component scope so both conversation suggestions and empty-chat shortcuts use the same handlers. Why: render-local handlers are inaccessible to the message timeline.
