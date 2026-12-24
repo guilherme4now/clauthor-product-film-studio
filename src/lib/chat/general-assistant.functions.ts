@@ -29,7 +29,18 @@ export const runGeneralChatAssistant = createServerFn({ method: 'POST' })
         for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
         images.push({ mimeType, data: btoa(binary) });
       }
-      const res = await runGeneralChatAssistantServer(data, images);
+      const { data: savedKit } = await context.supabase.from('reels_brand_kits')
+        .select('brand_name, instagram_handle, default_cta, colors')
+        .eq('user_id', context.userId).maybeSingle();
+      const colors = savedKit?.colors;
+      const primary = colors && typeof colors === 'object' && !Array.isArray(colors) ? colors.primary : undefined;
+      const brandContext = savedKit ? {
+        brandName: savedKit.brand_name || undefined,
+        instagramHandle: savedKit.instagram_handle || undefined,
+        defaultCta: savedKit.default_cta || undefined,
+        primaryColor: typeof primary === 'string' && /^#[0-9a-fA-F]{6}$/.test(primary) ? primary : undefined,
+      } : undefined;
+      const res = await runGeneralChatAssistantServer({ ...data, brandContext }, images);
       if (res.ok) {
         const estimatedTokens = Math.ceil((data.message.length + res.reply.length) / 3.5);
         await settleAiQuota(quota.reservation, estimatedTokens);
