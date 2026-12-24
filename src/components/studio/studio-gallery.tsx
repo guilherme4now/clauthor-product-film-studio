@@ -15,6 +15,7 @@ import {
   type StudioAlbum,
   type StudioAlbumScene,
 } from '@/lib/studio/albums-catalog';
+import { sharePublicCatalogRequest } from '@/lib/studio/public-catalog-request';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   clearSharedAlbumSelection,
@@ -93,6 +94,7 @@ const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES
 
 export function StudioGallery({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [albums, setAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
@@ -214,14 +216,16 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
 
   useEffect(() => {
     let active = true;
-    void fetchPublished({ data: { surface: 'estudio' } })
+    setCatalogStatus('loading');
+    void sharePublicCatalogRequest(() => fetchPublished({ data: { surface: 'estudio' } }))
       .then((res) => {
+        if (active) setCatalogStatus(res.ok ? 'ready' : 'error');
         if (active && res.ok) {
           setAlbums(albumSlug ? selectPublicAlbumRoute(res.albums, albumSlug) : scopeStudioAlbums(res.albums, scope));
         }
       })
       .catch(() => {
-        // Keep built-in fallback albums if server call fails offline
+        if (active) setCatalogStatus('error');
       });
     return () => {
       active = false;
@@ -636,8 +640,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
           </>
         ) : (
           <div className="mt-10 rounded-2xl border border-dashed border-white/15 bg-[#0E0E13] p-10 text-center">
-            <p className="text-sm font-medium text-white">Ainda não temos referências neste álbum.</p>
-            <p className="mt-1.5 text-xs text-zinc-400">Escolha outra coleção publicada para continuar.</p>
+            <p className="text-sm font-medium text-white">{catalogStatus === 'loading' ? 'Carregando referências…' : catalogStatus === 'error' ? 'Não foi possível carregar as referências.' : 'Ainda não temos referências neste álbum.'}</p>
+            <p className="mt-1.5 text-xs text-zinc-400">{catalogStatus === 'loading' ? 'Aguarde enquanto buscamos as fotos.' : catalogStatus === 'error' ? 'Atualize a página para tentar novamente.' : 'Escolha outra coleção publicada para continuar.'}</p>
             {!albumSlug && scope === 'general' && <a href="/estudio?colecao=natal#galeria" className="mt-4 inline-block rounded-full border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-200 hover:border-white/35">Coleção especial de Natal</a>}
           </div>
         )}
