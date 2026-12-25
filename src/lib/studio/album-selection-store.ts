@@ -14,6 +14,17 @@ export interface SelectedAlbumSceneRef {
   subjectType: AlbumSubjectType;
 }
 
+/** A paid public album must have exactly 15 distinct references from its chosen album. */
+export function hasCompleteAlbumSelection(
+  scenes: readonly Pick<SelectedAlbumSceneRef, 'id' | 'albumId'>[],
+  albumId: string | null | undefined,
+): boolean {
+  return Boolean(albumId)
+    && scenes.length === MAX_SELECTED_ALBUM_SCENES
+    && scenes.every(scene => Boolean(scene.id.trim()) && scene.albumId === albumId)
+    && new Set(scenes.map(scene => scene.id)).size === MAX_SELECTED_ALBUM_SCENES;
+}
+
 export interface SharedAlbumSelectionState {
   albumId: string | null;
   selectedSceneIds: string[];

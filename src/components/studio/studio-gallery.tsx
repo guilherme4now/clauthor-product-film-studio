@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowUpRight, Check, Maximize2, Plus, Sparkles, X } from 'lucide-react';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { IconContactSheet, IconPetMark } from '@/components/studio/studio-icons';
 import {
   GuidedStepper,
-  emitGuidedAlbumSelection,
   GUIDED_ALBUM_SELECT_EVENT,
   type GuidedAlbumSelectionDetail,
 } from '@/components/studio/guided-stepper';
@@ -19,6 +18,7 @@ import { sharePublicCatalogRequest } from '@/lib/studio/public-catalog-request';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   clearSharedAlbumSelection,
+  hasCompleteAlbumSelection,
   loadSharedAlbumSelection,
   MAX_SELECTED_ALBUM_SCENES,
   removeSharedAlbumScene,
@@ -44,6 +44,7 @@ type DisplayScene = StudioAlbumScene & {
 };
 
 const INITIAL_VISIBLE_SCENES = 12;
+const PUBLIC_INITIAL_VISIBLE_SCENES = 18;
 const DEFAULT_ESTUDIO_ALBUMS = scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), 'general');
 
 function buildScenesByAlbum(albums: StudioAlbum[]): Map<string, DisplayScene[]> {
@@ -92,19 +93,26 @@ function buildAllScenes(
 const DEFAULT_SCENES_BY_ALBUM = buildScenesByAlbum(DEFAULT_ESTUDIO_ALBUMS);
 const DEFAULT_ALL_SCENES = buildAllScenes(DEFAULT_ESTUDIO_ALBUMS, DEFAULT_SCENES_BY_ALBUM);
 
-export function StudioGallery({ scope = 'general', albumSlug }: { scope?: StudioSurfaceScope; albumSlug?: string }) {
+export function StudioGallery({ scope = 'general', albumSlug, savedPhotoAlbumId }: { scope?: StudioSurfaceScope; albumSlug?: string; savedPhotoAlbumId?: string | null }) {
   const fetchPublished = useServerFn(getPublishedStudioAlbums);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [albums, setAlbums] = useState<StudioAlbum[]>(() => albumSlug ? [] : scopeStudioAlbums(filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'estudio'), scope));
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('all');
   const [selected, setSelected] = useState<DisplayScene | null>(null);
+  const [replacement, setReplacement] = useState<DisplayScene | null>(null);
   const [, setPickedIds] = useState<string[]>(() => loadSharedAlbumSelection().selectedSceneIds);
   const [storedPicks, setPickedScenes] = useState<SelectedAlbumSceneRef[]>(
     () => loadSharedAlbumSelection().selectedScenes,
   );
   const pickedScenes = storedPicks.filter(pick => albums.some(album => album.id === pick.albumId && album.scenes.some(scene => scene.id === pick.id)));
   const pickedIds = pickedScenes.map(scene => scene.id);
-  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_SCENES);
+  const publicCampaign = Boolean(albumSlug);
+  const selectionComplete = publicCampaign
+    ? hasCompleteAlbumSelection(pickedScenes, pickedScenes[0]?.albumId)
+    : pickedIds.length > 0;
+  const missing = Math.max(0, MAX_SELECTED_ALBUM_SCENES - pickedIds.length);
+  const missingLabel = missing === 1 ? 'Falta 1 referência' : `Faltam ${missing} referências`;
+  const [visibleCount, setVisibleCount] = useState<number>(albumSlug ? PUBLIC_INITIAL_VISIBLE_SCENES : INITIAL_VISIBLE_SCENES);
   const [guidedSubjectFilter, setGuidedSubjectFilter] = useState<string | null>(null);
   const [guidedAlbumLabel, setGuidedAlbumLabel] = useState<string | null>(null);
   const [autoSelectNotice, setAutoSelectNotice] = useState<string | null>(null);
@@ -147,6 +155,12 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
 
   const togglePick = (item: DisplayScene) => {
     setAutoSelectNotice(null);
+    // Replacing a photo in a full public album is explicit, never silent.
+    if (publicCampaign && selectionComplete && !pickedIds.includes(item.id) && item.albumId === pickedScenes[0]?.albumId) {
+      setSelected(null);
+      setReplacement(item);
+      return;
+    }
     if (storedPicks.some(scene => scene.albumId !== item.albumId || scene.subjectType !== item.subjectType)) clearSharedAlbumSelection();
     const next = toggleSharedAlbumScene({
       id: item.id,
@@ -160,7 +174,34 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
     setPickedScenes(next.selectedScenes);
   };
 
+  const handleReplacePick = (sceneId: string) => {
+    if (!replacement) return;
+    const current = loadSharedAlbumSelection();
+    if (!hasCompleteAlbumSelection(current.selectedScenes, replacement.albumId)
+      || !current.selectedSceneIds.includes(sceneId) || current.selectedSceneIds.includes(replacement.id)) {
+      setReplacement(null);
+      return;
+    }
+    const nextScenes = current.selectedScenes.map(scene => scene.id === sceneId ? {
+      id: replacement.id,
+      albumId: replacement.albumId,
+      title: replacement.title,
+      src: replacement.src,
+      storagePath: replacement.storagePath,
+      subjectType: replacement.subjectType,
+    } : scene);
+    const next = saveSharedAlbumSelection({
+      albumId: replacement.albumId,
+      selectedSceneIds: nextScenes.map(scene => scene.id),
+      selectedScenes: nextScenes,
+    });
+    setPickedIds(next.selectedSceneIds);
+    setPickedScenes(next.selectedScenes);
+    setReplacement(null);
+  };
+
   const handleRemoveSinglePick = (sceneId: string) => {
+    if (publicCampaign) setAutoSelectNotice(null);
     const next = removeSharedAlbumScene(sceneId);
     setPickedIds(next.selectedSceneIds);
     setPickedScenes(next.selectedScenes);
@@ -179,20 +220,15 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
       pickedScenes[0]?.albumId ||
       (selectedAlbumId !== 'all' ? selectedAlbumId : albums[0]?.id);
     const matchingPicks = pickedScenes.filter(scene => scene.albumId === resolvedAlbumId);
+    if (publicCampaign) {
+      if (!hasCompleteAlbumSelection(matchingPicks, resolvedAlbumId)) return;
+      document.getElementById('etapa-sua-foto')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     if (matchingPicks.length > 0 && resolvedAlbumId) {
       saveSharedAlbumSelection({ albumId: resolvedAlbumId, selectedSceneIds: matchingPicks.map(scene => scene.id), selectedScenes: matchingPicks });
     } else if (pickedIds.length > 0) {
       clearSharedAlbumSelection();
-    }
-    if (albumSlug) {
-      const album = albums.find(a => a.id === resolvedAlbumId);
-      if (!album) return;
-      emitGuidedAlbumSelection({ albumId: album.id, subjectType: album.subjectType, label: album.title });
-      window.setTimeout(() => {
-        const anchor = document.getElementById('etapa-sua-foto') ?? document.getElementById('criar');
-        anchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 100);
-      return;
     }
     const targetUrl = `/space?view=studio${resolvedAlbumId ? `&album=${encodeURIComponent(resolvedAlbumId)}` : ''}${scope === 'christmas' ? '&colecao=natal' : ''}`;
     try {
@@ -260,17 +296,36 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
   );
 
   const activeAlbum = albums.find((a) => a.id === selectedAlbumId) ?? null;
+  const publicTargetAlbumId = activeAlbum?.id
+    ?? (pickedScenes.length ? pickedScenes[0].albumId : undefined)
+    ?? albums.find(album => (scenesByAlbumId.get(album.id)?.length ?? 0) >= MAX_SELECTED_ALBUM_SCENES)?.id
+    ?? visibleItems[0]?.albumId;
+  const availableInTargetAlbum = publicTargetAlbumId ? scenesByAlbumId.get(publicTargetAlbumId)?.length ?? 0 : 0;
+  const canAutoComplete = !publicCampaign || availableInTargetAlbum >= MAX_SELECTED_ALBUM_SCENES;
+  const sceneLabel = (scene: { id: string; albumId: string; title: string }) => {
+    if (!publicCampaign) return scene.title;
+    const index = allScenes.findIndex(item => item.id === scene.id && item.albumId === scene.albumId);
+    return index >= 0 ? `Cenário ${index + 1}` : 'Cenário selecionado';
+  };
 
   /**
    * OPÇÃO B — Explicit user-consented automatic selection of up to 15 unique valid images
    * from the currently selected album/category. Never invents images when fewer than 15 exist.
    */
   const handleAutoSelect15 = () => {
-    const target = visibleItems[0];
+    if (!canAutoComplete) return;
+    const target = publicCampaign
+      ? visibleItems.find(scene => scene.albumId === publicTargetAlbumId)
+      : visibleItems[0];
     const pool = target ? visibleItems.filter(scene => scene.albumId === target.albumId && scene.subjectType === target.subjectType) : [];
     const unique: DisplayScene[] = [];
     const seenKeys = new Set<string>();
-    for (const scene of pool) {
+    const existing = publicCampaign && target
+      ? pickedScenes.flatMap(pick => {
+          const scene = pool.find(item => item.id === pick.id && item.albumId === pick.albumId);
+          return scene ? [scene] : [];
+        }) : [];
+    for (const scene of [...existing, ...pool]) {
       const key = scene.id || scene.storagePath || scene.src;
       if (!key || seenKeys.has(key)) continue;
       seenKeys.add(key);
@@ -281,7 +336,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
       setAutoSelectNotice('Nenhuma imagem disponível neste álbum no momento.');
       return;
     }
-    const targetAlbumId = activeAlbum?.id ?? unique[0]?.albumId ?? null;
+    const targetAlbumId = publicCampaign ? unique[0]?.albumId ?? null : activeAlbum?.id ?? unique[0]?.albumId ?? null;
     const next = saveSharedAlbumSelection({
       albumId: targetAlbumId,
       selectedSceneIds: unique.map((s) => s.id),
@@ -308,10 +363,13 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
   };
 
   const draft = loadOnboardingSession().albumDraft;
-  const hasSavedPhoto = Boolean(draft?.uploadedImageDataUrl && (!albumSlug || matchesPublicAlbumDraft(draft, albumSlug, pickedScenes[0]?.albumId)));
+  const hasSavedPhoto = savedPhotoAlbumId !== undefined
+    ? Boolean(savedPhotoAlbumId && savedPhotoAlbumId === pickedScenes[0]?.albumId)
+    : Boolean(draft?.uploadedImageDataUrl && (!albumSlug || matchesPublicAlbumDraft(draft, albumSlug, pickedScenes[0]?.albumId)));
   const selectionProgressPct = Math.min(100, Math.round((pickedIds.length / MAX_SELECTED_ALBUM_SCENES) * 100));
 
   const handleGoToPhotoStep = () => {
+    if (publicCampaign && !selectionComplete) return;
     const uploadAnchor = document.getElementById('etapa-sua-foto') ?? document.getElementById('topo');
     if (uploadAnchor) {
       uploadAnchor.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -319,15 +377,16 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
   };
 
   return (
-    <section id="galeria" className="scroll-mt-20 border-t border-white/[0.08] bg-[#0A0A0E] px-4 py-16 text-[#F5F5F7] sm:px-8 lg:py-24">
+    <section id="galeria" className={publicCampaign ? "scroll-mt-20 border-t border-white/[0.08] bg-[#0A0A0E] px-3 py-6 text-[#F5F5F7] sm:px-8 sm:py-10" : "scroll-mt-20 border-t border-white/[0.08] bg-[#0A0A0E] px-4 py-16 text-[#F5F5F7] sm:px-8 lg:py-24"}>
       <div className="mx-auto max-w-7xl">
         {/* Guided Progress Indicator */}
         <div className="mb-6 rounded-2xl border border-white/10 bg-[#0E0E13] px-4 py-3">
           <GuidedStepper
             variant="dark"
-            currentStep={pickedIds.length > 0 ? 'photo' : 'images'}
-            completedSteps={pickedIds.length > 0 ? ['album', 'images'] : ['album']}
+            currentStep={selectionComplete ? (publicCampaign && hasSavedPhoto ? 'login' : 'photo') : 'images'}
+            completedSteps={selectionComplete ? (publicCampaign && hasSavedPhoto ? ['album', 'images', 'photo'] : ['album', 'images']) : ['album']}
             compact
+            mobileSummary={publicCampaign}
           />
         </div>
 
@@ -338,7 +397,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
               Etapa 2 · Seleção das imagens {guidedAlbumLabel ? `· ${guidedAlbumLabel}` : ''}
             </p>
             <h2 className="mt-3 font-[family-name:var(--font-sora)] text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-white sm:text-3xl lg:text-[2.35rem]">
-              Agora é só escolher suas imagens favoritas!
+              {publicCampaign ? 'Escolha suas 15 fotos favoritas' : 'Agora é só escolher suas imagens favoritas!'}
             </h2>
             {albumSlug && getPublicAlbumCampaign(albumSlug)?.subject === "pet" && !getPublicAlbumCampaign(albumSlug)?.species && <p className="mt-3 text-sm leading-relaxed text-zinc-300">Todos os cenários funcionam para cães e gatos, independentemente do pet da foto de exemplo. Escolha seu favorito e envie uma foto do seu próprio pet.</p>}
           </div>
@@ -356,7 +415,9 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
               />
             </div>
             <p className="mt-2 text-xs text-zinc-400">
-              {pickedIds.length === 0
+              {publicCampaign && !selectionComplete
+                ? `${missingLabel}. Selecione manualmente ou complete automaticamente.`
+                : pickedIds.length === 0
                 ? 'Toque nas imagens abaixo para selecionar ou desmarcar. Você está cada vez mais perto de gerar suas fotos!'
                 : hasSavedPhoto
                   ? 'Tudo pronto! Suas imagens e sua foto estão salvas — confira o resumo acima para gerar.'
@@ -365,8 +426,14 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
           </div>
         </div>
 
+        {publicCampaign && catalogStatus === 'ready' && visibleItems.length > 0 && !canAutoComplete && (
+          <p role="status" className="mt-4 rounded-xl border border-white/10 bg-[#0E0E13] p-3 text-sm text-zinc-300">
+            Este álbum tem {availableInTargetAlbum} referências disponíveis. A compra será liberada quando houver 15.
+          </p>
+        )}
+
         {/* 1-Click Automatic Selection Bar (hidden once 15/15 scenes are already selected) */}
-        {visibleItems.length > 0 && pickedIds.length < MAX_SELECTED_ALBUM_SCENES && (
+        {visibleItems.length > 0 && canAutoComplete && pickedIds.length < MAX_SELECTED_ALBUM_SCENES && (
           <div className="mt-6 flex flex-col justify-between gap-4 rounded-[20px] border border-white/10 bg-[#0E0E13] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
             <div className="flex items-start gap-3.5">
               <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#07070A]">
@@ -375,11 +442,11 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-semibold text-white sm:text-[15px]">
-                    Prefere mais rapidez? Selecionamos 15 cenas para você
+                    {publicCampaign && pickedIds.length > 0 ? 'Complete sua seleção' : 'Prefere mais rapidez? Selecionamos 15 cenas para você'}
                   </h3>
-                  <span className="rounded-full bg-[#E5484D]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FF6B70]">
+                  {!publicCampaign && <span className="rounded-full bg-[#E5484D]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FF6B70]">
                     1 clique
-                  </span>
+                  </span>}
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-400 sm:text-[13px]">
                   Você pode visualizar, remover ou trocar qualquer imagem depois.
@@ -397,31 +464,31 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-xs font-semibold text-[#07070A] transition-all duration-200 hover:-translate-y-0.5 hover:bg-zinc-200 sm:text-[13px]"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#E5484D]" />
-              Selecionar 15 cenas automaticamente
+              {publicCampaign && pickedIds.length > 0 ? "Completar 15 referências" : "Selecionar 15 cenas automaticamente"}
             </button>
           </div>
         )}
 
         {/* Selected images preview strip — user can inspect, remove or replace any auto/manual pick */}
         {pickedScenes.length > 0 && (
-          <div className="mt-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+          <div className={publicCampaign && !selectionComplete ? "mt-5 rounded-2xl border border-white/10 bg-[#0E0E13] p-3" : "mt-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4"}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-bold text-emerald-200">
-                  Ótimo! Suas imagens estão selecionadas. {hasSavedPhoto ? 'Confira seu resumo para gerar!' : 'Agora falta apenas sua foto!'}
+                  {publicCampaign && !selectionComplete ? missingLabel : `Ótimo! Suas imagens estão selecionadas. ${hasSavedPhoto ? 'Confira seu resumo.' : 'Agora falta apenas sua foto!'}`}
                 </p>
                 <p className="mt-0.5 text-xs text-emerald-100/80">
-                  {pickedScenes.length} {pickedScenes.length === 1 ? 'imagem escolhida' : 'imagens escolhidas'} · Clique no × de qualquer miniatura para remover ou toque na galeria para trocar.
+                  {publicCampaign ? (selectionComplete ? 'Toque em outra referência para escolher qual substituir.' : 'Toque no × para remover uma referência.') : `${pickedScenes.length} ${pickedScenes.length === 1 ? 'imagem escolhida' : 'imagens escolhidas'} · Clique no × de qualquer miniatura para remover ou toque na galeria para trocar.`}
                 </p>
               </div>
-              <button
+              {!publicCampaign && <button
                 type="button"
                 onClick={handleGoToPhotoStep}
                 className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-5 py-2.5 text-xs font-bold text-[#07070A] transition-colors hover:bg-emerald-400"
               >
                 {hasSavedPhoto ? 'Ir para o resumo do pedido' : 'Avançar para enviar minha foto'}
                 <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
+              </button>}
             </div>
             <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
               {pickedScenes.map((scene, idx) => (
@@ -431,7 +498,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                 >
                   <img
                     src={scene.src}
-                    alt={scene.title}
+                    alt={sceneLabel(scene)}
                     loading="lazy"
                     decoding="async"
                     className="h-full w-full object-cover object-top"
@@ -442,8 +509,8 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                   <button
                     type="button"
                     onClick={() => handleRemoveSinglePick(scene.id)}
-                    aria-label={`Remover ${scene.title}`}
-                    className="absolute right-0.5 top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white hover:bg-[#E5484D]"
+                    aria-label={`Remover ${sceneLabel(scene)}`}
+                    className={`absolute right-0.5 top-0.5 inline-flex ${publicCampaign ? "h-7 w-7" : "h-4 w-4"} items-center justify-center rounded-full bg-black/80 text-white hover:bg-[#E5484D]`}
                   >
                     <X className="h-2.5 w-2.5" />
                   </button>
@@ -454,7 +521,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
         )}
 
         {/* Album filter tabs — synced live with Admin */}
-        <div
+        {(!publicCampaign || albums.length > 1) && <div
           role="tablist"
           aria-label="Filtrar galeria por álbum"
           className="mt-8 flex flex-wrap items-center gap-2 border-b border-white/10 pb-5"
@@ -465,7 +532,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
             aria-selected={selectedAlbumId === 'all'}
             onClick={() => {
               setSelectedAlbumId('all');
-              setVisibleCount(INITIAL_VISIBLE_SCENES);
+              setVisibleCount(publicCampaign ? PUBLIC_INITIAL_VISIBLE_SCENES : INITIAL_VISIBLE_SCENES);
             }}
             className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
               selectedAlbumId === 'all'
@@ -487,7 +554,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                 aria-selected={active}
                 onClick={() => {
                   setSelectedAlbumId(album.id);
-                  setVisibleCount(INITIAL_VISIBLE_SCENES);
+                  setVisibleCount(publicCampaign ? PUBLIC_INITIAL_VISIBLE_SCENES : INITIAL_VISIBLE_SCENES);
                 }}
                 className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold transition-all duration-200 ${
                   active
@@ -505,10 +572,10 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
               </button>
             );
           })}
-        </div>
+        </div>}
 
         {/* Active album action bar */}
-        {activeAlbum && (
+        {!publicCampaign && activeAlbum && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#0E0E13] px-5 py-4">
             <div>
               <div className="flex items-center gap-2.5">
@@ -534,7 +601,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
 
         {displayedItems.length > 0 ? (
           <>
-            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className={publicCampaign ? "mt-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4" : "mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"}>
               {displayedItems.map((item) => {
                 const pickIndex = pickedIds.indexOf(item.id);
                 const isPicked = pickIndex !== -1;
@@ -544,9 +611,10 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                     role="button"
                     tabIndex={0}
                     aria-pressed={isPicked}
+                    aria-label={publicCampaign ? sceneLabel(item) : undefined}
                     onClick={() => togglePick(item)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
                         togglePick(item);
                       }
@@ -560,7 +628,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                     <div className="relative aspect-[4/5] w-full overflow-hidden">
                       <img
                         src={item.src}
-                        alt={item.alt}
+                        alt={publicCampaign ? sceneLabel(item) : item.alt}
                         width={480}
                         height={600}
                         loading="lazy"
@@ -589,18 +657,18 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                         e.stopPropagation();
                         setSelected(item);
                       }}
-                      aria-label={`Ampliar ${item.title}`}
+                      aria-label={`Ampliar ${sceneLabel(item)}`}
                       title="Ver foto ampliada"
-                      className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-[#070708]/80 text-zinc-200 backdrop-blur-md transition-all hover:scale-105 hover:border-white/50 hover:bg-black hover:text-white"
+                      className={`absolute inline-flex ${publicCampaign ? "right-2 top-2 h-11 w-11" : "right-3 top-3 h-9 w-9"} items-center justify-center rounded-full border border-white/20 bg-[#070708]/80 text-zinc-200 backdrop-blur-md transition-all hover:scale-105 hover:border-white/50 hover:bg-black hover:text-white`}
                     >
                       <Maximize2 className="h-4 w-4" aria-hidden="true" />
                     </button>
 
                     {/* Always-visible prominent bottom Select bar */}
-                    <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2.5 p-3.5 sm:p-4">
-                      <span className="line-clamp-1 text-sm font-semibold text-white sm:text-[13px]">
+                    <div className={`absolute inset-x-0 bottom-0 flex flex-col gap-2.5 ${publicCampaign ? "p-2" : "p-3.5"} sm:p-4`}>
+                      {!publicCampaign && <span className="line-clamp-1 text-sm font-semibold text-white sm:text-[13px]">
                         {item.title}
-                      </span>
+                      </span>}
                       <div
                         className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all sm:text-[13px] ${
                           isPicked
@@ -616,7 +684,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                         ) : (
                           <>
                             <Plus className="h-4 w-4" strokeWidth={2.5} />
-                            Selecionar
+                            {publicCampaign && selectionComplete && item.albumId === pickedScenes[0]?.albumId ? 'Trocar' : 'Selecionar'}
                           </>
                         )}
                       </div>
@@ -653,7 +721,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
             activeAlbum?.id ??
             allScenes.find((s) => s.id === pickedIds[0])?.albumId;
           return (
-            <div className="sticky bottom-20 sm:bottom-6 z-30 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/40 bg-[#0A0A0E]/95 px-4 py-3.5 sm:pr-56 shadow-2xl backdrop-blur-xl">
+            <div className={publicCampaign ? "sticky bottom-2 z-30 mt-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5484D]/40 bg-[#0A0A0E]/95 px-3 py-3 shadow-2xl backdrop-blur-xl sm:bottom-6" : "sticky bottom-20 sm:bottom-6 z-30 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5484D]/40 bg-[#0A0A0E]/95 px-4 py-3.5 sm:pr-56 shadow-2xl backdrop-blur-xl"}>
               <div className="flex items-center gap-3">
                 {pickedScenes.length > 0 && (
                   <div className="flex -space-x-2">
@@ -661,7 +729,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                       <img
                         key={s.id}
                         src={s.src}
-                        alt={s.title}
+                        alt={sceneLabel(s)}
                         loading="lazy"
                         decoding="async"
                         className="h-9 w-9 rounded-lg border-2 border-[#0A0A0E] object-cover"
@@ -689,13 +757,14 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                 </button>
                 <button
                   type="button"
+                  disabled={publicCampaign && !selectionComplete}
                   onClick={() => {
                     // Explicit album links follow the public photo-first journey.
                     void handleContinueToStudio(resolvedTargetAlbumId);
                   }}
-                  className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#d13b40]"
+                  className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full bg-[#E5484D] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#d13b40] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Continuar com {pickedIds.length} {pickedIds.length === 1 ? 'foto' : 'fotos'}
+                  {publicCampaign ? (selectionComplete ? (hasSavedPhoto ? 'Revisar pedido' : 'Enviar minha foto') : missingLabel) : `Continuar com ${pickedIds.length} ${pickedIds.length === 1 ? 'foto' : 'fotos'}`}
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
@@ -711,7 +780,7 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
               <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
                 <div>
                   <DialogTitle className="font-[family-name:var(--font-sora)] text-lg font-semibold text-white">
-                    {selected.title}
+                    {sceneLabel(selected)}
                   </DialogTitle>
                   <p className="mt-1 text-xs text-zinc-400">
                     {selected.albumTitle}
@@ -734,11 +803,11 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                       </>
                     ) : (
                       <>
-                        <Plus className="h-3.5 w-3.5" /> Selecionar esta foto
+                        <Plus className="h-3.5 w-3.5" /> {publicCampaign && selectionComplete && selected.albumId === pickedScenes[0]?.albumId ? 'Trocar referência' : 'Selecionar esta foto'}
                       </>
                     )}
                   </button>
-                  <button
+                  {!publicCampaign && <button
                     type="button"
                     onClick={() => {
                       if (!pickedIds.includes(selected.id)) togglePick(selected);
@@ -749,16 +818,31 @@ export function StudioGallery({ scope = 'general', albumSlug }: { scope?: Studio
                   >
                     Continuar no Estúdio
                     <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  </button>}
                 </div>
               </div>
               <img
                 src={selected.src}
-                alt={selected.alt}
+                alt={publicCampaign ? sceneLabel(selected) : selected.alt}
                 className="mx-auto mt-4 max-h-[70vh] w-auto rounded-xl border border-white/[0.08] object-contain"
               />
             </>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={replacement !== null} onOpenChange={open => { if (!open) setReplacement(null); }}>
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto border-white/10 bg-[#0A0A0C] p-4 text-white sm:p-6">
+          <DialogTitle>Qual referência deseja substituir?</DialogTitle>
+          <DialogDescription className="text-zinc-400">Escolha uma das 15 referências atuais. As demais escolhas serão mantidas.</DialogDescription>
+          <div className="grid grid-cols-3 gap-2">
+            {pickedScenes.map(scene => (
+              <button key={scene.id} type="button" aria-label={`Substituir ${sceneLabel(scene)}`} onClick={() => handleReplacePick(scene.id)} className="overflow-hidden rounded-xl border border-white/15 text-sm font-medium hover:border-white">
+                <img src={scene.src} alt={sceneLabel(scene)} className="aspect-square w-full object-cover" />
+                <span className="block py-2">{sceneLabel(scene)}</span>
+              </button>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
 

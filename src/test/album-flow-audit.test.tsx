@@ -17,7 +17,8 @@ import {
 import type { StorageProvider } from '@/lib/ai/providers.server';
 import { BUILTIN_STUDIO_ALBUMS, type StudioAlbum } from '@/lib/studio/albums-catalog';
 import { saveStudioAlbumDraft } from '@/lib/onboarding/unified-session';
-import { loadSharedAlbumSelection } from '@/lib/studio/album-selection-store';
+import { loadSharedAlbumSelection, saveSharedAlbumSelection } from '@/lib/studio/album-selection-store';
+import { selectPublicAlbumRoute } from '@/lib/studio/public-album-route';
 import type { StudioCreditsSummary } from '@/lib/billing/studio-credits.functions';
 
 // ── In-memory StorageProvider backing real user-albums.server.ts logic ──
@@ -115,6 +116,15 @@ const TEST_ALBUM: StudioAlbum = {
 
 let mockCatalog = [TEST_ALBUM];
 let mockSwapSceneIds: string[] = [];
+
+// Public deep links must receive an explicit customer selection from the gallery.
+function seedPublicSelection(slug: string, albumId: string, count = 15) {
+  const album = selectPublicAlbumRoute(mockCatalog, slug).find(item => item.id === albumId);
+  if (!album || album.scenes.length < count) throw new Error('Invalid campaign test fixture');
+  const selectedScenes = album.scenes.slice(0, count).map(scene => ({ ...scene, albumId }));
+  saveSharedAlbumSelection({ albumId, selectedSceneIds: selectedScenes.map(scene => scene.id), selectedScenes });
+}
+
 
 // Mock server function modules with symbols so useServerFn can dispatch cleanly
 vi.mock('@/lib/studio/albums-catalog.functions', () => ({
@@ -391,12 +401,13 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
   it('public product page requires its own checkout despite existing balances', async () => {
     mockCatalog = BUILTIN_STUDIO_ALBUMS;
     const onOffer = vi.fn();
+    seedPublicSelection('produto-no-natal', 'album-natal-produtos');
     saveStudioAlbumDraft({ albumId: 'album-natal-produtos', publicAlbumSlug: 'produto-no-natal', typeId: 'produto',
       uploadedImageDataUrl: 'data:image/jpeg;base64,UFJPRFVDVA==', uploadedImageName: 'produto-publico.jpg' });
     render(<SeasonalStudioPanel embedded publicAlbumSlug="produto-no-natal" initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOffer} />);
     const btn = await waitFor(() => {
       const button = screen.getByTestId('generate-album-cta');
-      expect(button.textContent).toContain('Continuar para meu álbum');
+      expect(button.textContent).toContain('Continuar para o Pix');
       expect((button as HTMLButtonElement).disabled).toBe(false);
       return button;
     });
@@ -415,12 +426,13 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     mockTokensLimit = 50_000;
     mockFreePreviewAvailable = true;
     const onOffer = vi.fn();
+    seedPublicSelection('mulher-no-natal', 'album-natal-mulher');
     saveStudioAlbumDraft({ albumId: 'album-natal-mulher', publicAlbumSlug: 'mulher-no-natal', typeId: 'mulher',
       uploadedImageDataUrl: 'data:image/jpeg;base64,V09NQU4=', uploadedImageName: 'retrato-publico.jpg' });
     render(<SeasonalStudioPanel embedded publicAlbumSlug="mulher-no-natal" initialAlbumId="album-natal-mulher" onOpenAlbumOffer={onOffer} />);
     const btn = await waitFor(() => {
       const button = screen.getByTestId('generate-album-cta');
-      expect(button.textContent).toContain('Continuar para meu álbum');
+      expect(button.textContent).toContain('Continuar para o Pix');
       expect((button as HTMLButtonElement).disabled).toBe(false);
       return button;
     });
@@ -450,11 +462,31 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
     render(<SeasonalStudioPanel embedded publicAlbumSlug="gato-no-natal" initialAlbumId="album-pets" onOpenAlbumOffer={onOffer} />);
     const button = await waitFor(() => {
       const btn = screen.getByTestId('generate-album-cta');
-      expect(btn.textContent).toContain('Enviar minha foto');
+      expect(btn.textContent).toContain('Complete 15 referências');
+      expect(btn).toBeDisabled();
       return btn;
     });
     expect(screen.queryByText('wrong-dog.jpg')).toBeNull();
     fireEvent.click(button);
+    expect(onOffer).not.toHaveBeenCalled();
+    expect(mockSwapCallCount).toBe(0);
+  });
+
+  it('public checkout cannot silently fill an incomplete customer selection or start generation', async () => {
+    mockCatalog = BUILTIN_STUDIO_ALBUMS;
+    const onOffer = vi.fn();
+    seedPublicSelection('produto-no-natal', 'album-natal-produtos', 14);
+    saveStudioAlbumDraft({ albumId: 'album-natal-produtos', publicAlbumSlug: 'produto-no-natal', typeId: 'produto',
+      uploadedImageDataUrl: 'data:image/jpeg;base64,UFJPRFVDVA==', uploadedImageName: 'produto.jpg' });
+    render(<SeasonalStudioPanel embedded publicAlbumSlug="produto-no-natal" initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOffer} />);
+    const button = await waitFor(() => {
+      const current = screen.getByTestId('generate-album-cta');
+      expect(current).toHaveTextContent('Complete 15 referências');
+      expect(current).toBeDisabled();
+      return current;
+    });
+    fireEvent.click(button);
+    expect(loadSharedAlbumSelection().selectedSceneIds).toHaveLength(14);
     expect(onOffer).not.toHaveBeenCalled();
     expect(mockSwapCallCount).toBe(0);
   });
@@ -575,6 +607,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
   it('legacy free-preview allowance cannot authorize an unpaid public album', async () => {
     mockCatalog=BUILTIN_STUDIO_ALBUMS;mockPhotosRemaining=0;mockTokensLimit=0;mockFreePreviewAvailable=true;
     const onOffer=vi.fn();
+    seedPublicSelection('produto-no-natal', 'album-natal-produtos');
     saveStudioAlbumDraft({albumId:'album-natal-produtos',publicAlbumSlug:'produto-no-natal',typeId:'produto',uploadedImageDataUrl:'data:image/jpeg;base64,UFJPRFVDVA==',uploadedImageName:'produto.jpg'});
     render(<SeasonalStudioPanel embedded publicAlbumSlug="produto-no-natal" initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOffer}/>);
     const cta=await waitFor(()=>{const button=screen.getByTestId('generate-album-cta');expect(button).toBeEnabled();return button;});
@@ -585,6 +618,7 @@ describe('Auditoria Completa do Fluxo de Geração de Álbuns (Testes 1 a 8)', (
   it('an approval event for another session does not start generation', async () => {
     mockCatalog=BUILTIN_STUDIO_ALBUMS;
     const onOffer=vi.fn();
+    seedPublicSelection('produto-no-natal', 'album-natal-produtos');
     saveStudioAlbumDraft({albumId:'album-natal-produtos',publicAlbumSlug:'produto-no-natal',typeId:'produto',uploadedImageDataUrl:'data:image/jpeg;base64,UFJPRFVDVA==',uploadedImageName:'produto.jpg'});
     render(<SeasonalStudioPanel embedded publicAlbumSlug="produto-no-natal" initialAlbumId="album-natal-produtos" onOpenAlbumOffer={onOffer}/>);
     const cta=await waitFor(()=>{const button=screen.getByTestId('generate-album-cta');expect(button).toBeEnabled();return button;});

@@ -49,7 +49,7 @@ export function EstudioPage({ albumSlug }: { albumSlug?: string } = {}) {
       <ClayScrollProgress />
       <StudioNavbar campaignHref={campaignHref} />
       <StudioHero key={albumSlug || scope} scope={scope} albumSlug={albumSlug} />
-      <StudioGallery key={albumSlug || scope} scope={scope} albumSlug={albumSlug} />
+      {!albumSlug && <StudioGallery key={scope} scope={scope} />}
       {albumSlug ? <StudioFooter campaignHref={campaignHref} /> : <div className="border-t border-white/[0.08] bg-[#07070A] text-[#F5F5F7]">
         <ClayReveal y={32}>
           <StudioIdentity />

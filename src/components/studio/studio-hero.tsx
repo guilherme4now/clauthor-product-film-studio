@@ -1,5 +1,6 @@
 import { getPublicAlbumCampaign, matchesPublicAlbumDraft, publicAlbumOrderHref } from '@/lib/studio/public-album-route';
 import { StudioTour } from './studio-tour';
+import { StudioGallery } from './studio-gallery';
 import { scopeStudioAlbums, STUDIO_MARKETING_IMAGES, type StudioSurfaceScope } from '@/lib/studio/studio-surface';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -35,6 +36,7 @@ import {
   saveStudioAlbumDraft,
 } from '@/lib/onboarding/unified-session';
 import {
+  hasCompleteAlbumSelection,
   loadSharedAlbumSelection,
   MAX_SELECTED_ALBUM_SCENES,
   saveSharedAlbumSelection,
@@ -184,6 +186,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       ? t
       : null;
   });
+  const [photoAlbumId, setPhotoAlbumId] = useState<string | undefined>(() => readInitialDraft()?.albumId);
   const [photoMime, setPhotoMime] = useState<string>('image/jpeg');
   const [photoName, setPhotoName] = useState<string>(
     () => readInitialDraft()?.uploadedImageName || '',
@@ -222,7 +225,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   const campaignExamples = publishedAlbums.flatMap(a => a.scenes);
   const campaignReady = publishedAlbums.some(a => a.scenes.length >= MAX_SELECTED_ALBUM_SCENES);
   const speciesExamples = petCampaign ? (['dog', 'cat'] as const).flatMap(species => { const scene = campaignExamples.find(s => s.referenceSpecies === species); return scene ? [{ ...scene, label: species === 'dog' ? 'Cachorros' : 'Gatos' }] : []; }) : [];
-  const heroExamples = speciesExamples.length === 2 ? speciesExamples : campaignExamples.slice(0, 2).map(scene => ({ ...scene, label: scene.title }));
+  const heroExamples = speciesExamples.length === 2 ? speciesExamples : campaignExamples.slice(0, 2).map((scene, index) => ({ ...scene, label: `Cenário ${index + 1}` }));
   const copy =
     locale === 'en'
       ? {
@@ -411,6 +414,21 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
     return () => window.removeEventListener(GUIDED_ALBUM_SELECT_EVENT, syncAlbumFromGallery);
   }, [albumSlug, expressOptions]);
   const hasCompleteOffer = !publicCampaign || (publishedAlbums.find(a => a.id === activeOption?.albumId)?.scenes.length ?? 0) >= MAX_SELECTED_ALBUM_SCENES;
+  const selectionComplete = publicCampaign
+    ? hasCompleteAlbumSelection(pickedScenes, activeOption?.albumId)
+    : pickedScenes.length > 0;
+  const canUploadPhoto = !publicCampaign || (hasCompleteOffer && selectionComplete);
+
+  // Keep the photo when editing this album, but never show another album's photo.
+  useEffect(() => {
+    if (!publicCampaign || !activeOption || !photoDataUrl || photoAlbumId === activeOption.albumId) return;
+    setPhotoDataUrl('');
+    setPhotoName('');
+    setPhotoCategory(null);
+    setPhotoValidation(null);
+    setPhotoValidationConfirmed(false);
+    setPhotoAlbumId(undefined);
+  }, [publicCampaign, activeOption?.albumId, photoDataUrl, photoAlbumId]);
 
   const handleSelectOption = (opt: ExpressOption) => {
     const keepPhoto =
@@ -540,7 +558,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   };
 
   const handleFileChange = async (file: File | null | undefined) => {
-    if (!file) return;
+    if (!file || !canUploadPhoto) return;
     setUploadError('');
     if (!file.type.startsWith('image/')) {
       setUploadError('Envie um arquivo de imagem (JPG, PNG ou WebP).');
@@ -584,6 +602,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
       const resolvedMime = mimeMatch?.[1] || file.type || 'image/jpeg';
       const resolvedName = file.name || 'foto-cliente.jpg';
       setPhotoDataUrl(compactUrl);
+      setPhotoAlbumId(activeOption?.albumId);
       setPhotoMime(resolvedMime);
       setPhotoName(resolvedName);
       setPhotoCategory(activeOption?.subjectType ?? null);
@@ -627,6 +646,10 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
   const persistExpressDraftAndRedirect = () => {
     if (!activeOption || !photoDataUrl) return;
+    if (publicCampaign && (!selectionComplete || photoAlbumId !== activeOption.albumId || !hasCompleteAlbumSelection(loadSharedAlbumSelection().selectedScenes, activeOption.albumId))) {
+      setUploadError('Selecione exatamente 15 referências deste álbum antes de continuar.');
+      return;
+    }
     persistPhotoDraft(photoDataUrl, photoMime, photoName || 'foto-cliente.jpg', activeOption);
     const targetUrl = `/space?view=studio&album=${encodeURIComponent(activeOption.albumId)}&subject=${encodeURIComponent(activeOption.subjectType)}&autogen=1${scope === 'christmas' ? '&colecao=natal' : ''}`;
     window.location.assign(albumSlug ? publicAlbumOrderHref(albumSlug, activeOption.albumId) : targetUrl);
@@ -635,6 +658,10 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
   const handleGenerateClick = async () => {
     if (!activeOption || !photoDataUrl) return;
     if (!hasCompleteOffer) { setUploadError('Este álbum ainda não tem 15 cenários publicados. Nenhum pagamento será solicitado.'); return; }
+    if (publicCampaign && (!selectionComplete || photoAlbumId !== activeOption.albumId || !hasCompleteAlbumSelection(loadSharedAlbumSelection().selectedScenes, activeOption.albumId))) {
+      setUploadError('Selecione exatamente 15 referências deste álbum antes de continuar.');
+      return;
+    }
     if (isPhotoBlocked) {
       setUploadError(photoValidation?.message || 'Envie uma foto compatível com o álbum escolhido.');
       return;
@@ -705,7 +732,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
           <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-zinc-400 sm:text-[16.5px]">
             {publicCampaign && !campaignReady ? 'Veja os cenários disponíveis nesta coleção.' : <>
-            {publicCampaign ? 'Transforme uma foto sua em ' : copy.subtitlePre}
+            {publicCampaign ? (petCampaign ? 'Transforme uma foto do seu pet em ' : 'Transforme uma foto sua em ') : copy.subtitlePre}
             <strong className="font-medium text-white">{publicCampaign ? (scope === 'christmas' ? '15 fotos de Natal' : '15 fotos de estúdio') : copy.subtitleStrong1}</strong>
             {publicCampaign ? ' por apenas ' : copy.subtitleMid}
             <strong className="font-medium text-white">{publicCampaign ? `R$ ${offerPrice}` : copy.subtitleStrong2}</strong>
@@ -722,7 +749,6 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           </div>
           <a href="#galeria" className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-white px-5 font-semibold text-[#07070A]">Escolher minhas fotos <ArrowRight className="ml-2 h-4 w-4" /></a>
           <p className="mt-3 text-center text-xs text-zinc-400">Escolha os cenários · Envie sua foto · Pagamento único</p>
-          <a href={activeOption ? "#etapa-sua-foto" : "#criar"} className="mt-2 block text-center text-sm text-zinc-300 underline">Já escolhi, quero enviar minha foto</a>
         </>}
         {heroExamples.length === 0 && campaign?.scope === 'general' && <a href={`/album/${campaign.seasonalSlug}`} className="mt-4 flex min-h-12 items-center justify-center rounded-full border border-white/15 px-5 text-sm font-medium">Ver coleção de Natal de {campaign.label}</a>}
       </div> : <div className="mt-10">
@@ -750,7 +776,11 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
         </ClayScrollTrack>
       </div>}
 
-      <div id="criar" className="relative mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
+      {albumSlug && <div id="criar" className="mt-6 scroll-mt-20">
+        <StudioGallery scope={scope} albumSlug={albumSlug} savedPhotoAlbumId={photoDataUrl ? photoAlbumId ?? null : null} />
+      </div>}
+
+      {(!publicCampaign || canUploadPhoto) && <div id={publicCampaign ? undefined : "criar"} className="relative mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6 lg:px-8">
         {/* Callout strip above the Studio Dock */}
         {!publicCampaign && <motion.div
           initial={false}
@@ -787,17 +817,17 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
           className="rounded-[28px] border border-white/10 bg-[#0E0E13] p-6 shadow-[0_24px_64px_-32px_rgba(0,0,0,0.85)] sm:p-9 lg:p-11"
         >
           {/* 6-Step Guided Progress Indicator */}
-          {(() => {
+          {!publicCampaign && (() => {
             const currentStep: GuidedJourneyStepId = !activeOption
               ? 'album'
               : !photoDataUrl
-                ? pickedScenes.length > 0
+                ? selectionComplete
                   ? 'photo'
                   : 'images'
                 : 'login';
             const completedSteps: GuidedJourneyStepId[] = [];
             if (activeOption) completedSteps.push('album');
-            if (pickedScenes.length > 0) completedSteps.push('images');
+            if (selectionComplete) completedSteps.push('images');
             if (photoDataUrl) completedSteps.push('photo');
             return (
               <div className="mb-6 rounded-2xl border border-white/10 bg-[#07070A] px-3.5 py-2.5">
@@ -806,7 +836,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
             );
           })()}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-6 sm:pb-7">
+          {!publicCampaign && <><div className="flex flex-wrap items-center justify-between gap-3 pb-6 sm:pb-7">
             <div className="flex items-center gap-3.5">
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white font-mono text-xs font-semibold text-[#07070A]">
                 01
@@ -921,15 +951,17 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
             );
           })()}
 
+          </>}
+
           {/* ETAPA 3 & 4 — Photo Upload -> Unified Modern Review & Checkout */}
-          {activeOption && (
+          {activeOption && canUploadPhoto && (
             <motion.div
               id="etapa-sua-foto"
               ref={uploadStepRef}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-8 scroll-mt-24 border-t border-white/10 pt-7"
+              className={publicCampaign ? "scroll-mt-24" : "mt-8 scroll-mt-24 border-t border-white/10 pt-7"}
             >
               <input
                 ref={fileInputRef}
@@ -956,7 +988,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       </span>
                       <div>
                         <p className="text-base font-semibold text-white sm:text-lg">
-                          Agora envie uma foto sua para criarmos suas novas imagens!
+                          {publicCampaign ? (activeOption.subjectType === 'pet' ? 'Envie uma foto do seu pet' : 'Agora envie sua foto') : 'Agora envie uma foto sua para criarmos suas novas imagens!'}
                         </p>
                         <p className="text-xs text-zinc-400 sm:text-sm">{activeOption.uploadHint}</p>
                       </div>
@@ -997,9 +1029,9 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                   </div>
                 </>
               ) : (
-                <div ref={generateStepRef} data-tour="generate" className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+                <div ref={generateStepRef} data-tour="generate" className={publicCampaign ? "mx-auto max-w-xl" : "grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8"}>
                   {/* LEFT COLUMN — Clean Scene Selection Mode */}
-                  <div className="space-y-4 lg:col-span-7">
+                  {!publicCampaign && <div className="space-y-4 lg:col-span-7">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
@@ -1136,6 +1168,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                     )}
                   </div>
 
+                  }
                   {/* RIGHT COLUMN — Clean Single-Surface Editorial Order Summary */}
                   <div className="rounded-[24px] border border-white/10 bg-[#07070A] p-5 sm:p-6 lg:col-span-5">
                     <div className="flex items-center justify-between">
@@ -1192,6 +1225,10 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                             : '15 cenas (seleção automática)'}
                         </dd>
                       </div>
+                      {publicCampaign && <div className="flex items-center justify-between gap-2">
+                        <dt className="text-zinc-400">Referências</dt>
+                        <dd><a href="#galeria" className="font-medium text-white underline underline-offset-2">Editar seleção</a></dd>
+                      </div>}
                       {!publicCampaign && (<div className="flex items-center justify-between gap-2">
                         <dt className="text-zinc-400">1ª prévia</dt>
                         <dd className="font-semibold text-emerald-400">Grátis</dd>
@@ -1201,7 +1238,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                     <div className="mt-4 flex items-baseline justify-between border-t border-white/10 pt-4">
                       <div>
                         <span className="block text-xs font-medium text-zinc-300">Álbum completo</span>
-                        <span className="text-[11px] text-zinc-500">Pix ou até 5x · sem mensalidade</span>
+                        <span className="text-[11px] text-zinc-500">{publicCampaign ? "Pix · pagamento único" : "Pix ou até 5x · sem mensalidade"}</span>
                       </div>
                       <strong className="font-[family-name:var(--font-sora)] text-2xl font-bold tracking-[-0.03em] text-white">
                         R$ {SINGLE_ALBUM_OFFER.priceBrl.toFixed(2).replace('.', ',')}
@@ -1296,7 +1333,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                     {!hasCompleteOffer && <p role="status" className="mt-4 text-sm text-amber-200">Este álbum ainda não tem 15 cenários disponíveis para compra.</p>}
                     <button
                       type="button"
-                      disabled={preparing || validatingPhoto || isPhotoBlocked || needsPhotoConfirmation || !hasCompleteOffer}
+                      disabled={preparing || validatingPhoto || isPhotoBlocked || needsPhotoConfirmation || !hasCompleteOffer || (publicCampaign && (!selectionComplete || photoAlbumId !== activeOption.albumId))}
                       onClick={() => void handleGenerateClick()}
                       className="group mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-6 py-4 text-sm font-semibold text-[#07070A] shadow-[0_12px_28px_-12px_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[15px]"
                     >
@@ -1333,15 +1370,15 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
               <span className="hidden sm:inline">·</span>
               <span>{copy.trustFidelity}</span>
             </div>
-            <a
+            {!publicCampaign && <a
               href="#galeria"
               className="font-semibold text-white underline underline-offset-4 transition-colors hover:text-[#E5484D]"
             >
               {catalogStatus === 'loading' ? 'Carregando cenários…' : campaignExamples.length ? `Explorar ${campaignExamples.length} cenários ↓` : 'Ver disponibilidade ↓'}
-            </a>
+            </a>}
           </div>
         </motion.div>
-      </div>
+      </div>}
 
       {/* Fast Account Modal (WhatsApp or Email + Password only) */}
       {showAuthModal && (

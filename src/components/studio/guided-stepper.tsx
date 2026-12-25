@@ -26,6 +26,7 @@ export interface GuidedStepperProps {
   completedSteps?: GuidedJourneyStepId[];
   variant?: 'light' | 'dark';
   compact?: boolean;
+  mobileSummary?: boolean;
 }
 
 export function GuidedStepper({
@@ -33,6 +34,7 @@ export function GuidedStepper({
   completedSteps = [],
   variant = 'light',
   compact = false,
+  mobileSummary = false,
 }: GuidedStepperProps) {
   const currentIdx = GUIDED_JOURNEY_STEPS.findIndex((s) => s.id === currentStep);
   const completedSet = new Set(completedSteps);
@@ -43,7 +45,18 @@ export function GuidedStepper({
       aria-label="Progresso da criação do álbum"
       className={`w-full overflow-x-auto ${compact ? 'py-1' : 'py-2'}`}
     >
-      <ol className="flex min-w-max items-center justify-between gap-1.5 sm:gap-2">
+      {mobileSummary && <div className="sm:hidden" aria-current="step">
+        <div className={`mb-2 flex justify-between gap-2 text-xs font-semibold ${isDark ? 'text-white' : 'text-zinc-700'}`}>
+          <span>{GUIDED_JOURNEY_STEPS[currentIdx]?.label}</span>
+          <span>Etapa {currentIdx + 1} de {GUIDED_JOURNEY_STEPS.length}</span>
+        </div>
+        <div className="flex gap-1" aria-hidden="true">
+          {GUIDED_JOURNEY_STEPS.map((step, idx) => (
+            <span key={step.id} className={`h-1 flex-1 rounded-full ${idx === currentIdx ? 'bg-[#E5484D]' : idx < currentIdx ? 'bg-emerald-500' : isDark ? 'bg-white/10' : 'bg-zinc-200'}`} />
+          ))}
+        </div>
+      </div>}
+      <ol className={`${mobileSummary ? 'hidden sm:flex' : 'flex'} min-w-max items-center justify-between gap-1.5 sm:gap-2`}>
         {GUIDED_JOURNEY_STEPS.map((step, idx) => {
           const isCurrent = step.id === currentStep;
           const isDone = completedSet.has(step.id) || idx < currentIdx;

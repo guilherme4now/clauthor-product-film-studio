@@ -32,6 +32,7 @@ use the editor.
 ## Project rules
 
 - Album originals require a server-confirmed Mercado Pago Pix for the owner-scoped delivery session and its frozen references; persistent photo positions arbitrate delivery, never profile balance or admin access. Keep the existing primary-action helper and body-portal payment dialogs. Why: cross-worker retries must preserve payment identity and completed photos without rebuilding the interface.
+- Public album campaigns require exactly 15 unique published references from the same album before upload, login and Pix; use the shared selection predicate and never silently fill an incomplete selection. Keep the customer photo when editing the same album and preserve selected order through checkout. Why: the loading and completion states must reflect the actual order and never allow an incomplete purchase.
 - Scene direction remaps legacy image references before adding identity instructions in the pure scene-direction module. Why: the customer's photo, never the scene model, must remain the source of hair and expression.
 
 - Workspace creation actions stay in component scope so both conversation suggestions and empty-chat shortcuts use the same handlers. Why: render-local handlers are inaccessible to the message timeline.
