@@ -236,7 +236,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
     }
 
     const result = mode === 'signup'
-      ? await supabase.auth.signUp({ email: form.email.trim().toLowerCase(), password: form.password, options: { emailRedirectTo: `${window.location.origin}/space` } })
+      ? await supabase.auth.signUp({ email: form.email.trim().toLowerCase(), password: form.password, options: { emailRedirectTo: `${window.location.origin}${redirectTo}` } })
       : await supabase.auth.signInWithPassword({ email: form.email.trim().toLowerCase(), password: form.password });
     if (result.error) {
       setErrorMessage(authErrorMessage(result.error, mode));

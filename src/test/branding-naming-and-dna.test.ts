@@ -376,3 +376,21 @@ describe('Persistência cross-isolate no Brand Launch (fix "Nome não encontrado
   });
 });
 
+
+describe('Publicação dos modelos HTML no storage legado',()=>{
+  it('persiste dois sites de clientes diferentes em workers simultâneos sem perder o índice de publicação',async()=>{
+    const {publishImportedSite,unpublishImportedSite}=await import('@/lib/templates/imported-site-publication.server');
+    const {initialSiteDraft}=await import('@/lib/templates/imported-site-editor');
+    const storage=createSharedMockStorage();
+    const [a,b]=await Promise.all([
+      publishImportedSite(createStorageBrandRepository(storage),'cliente-a',{templateId:'tavola',draft:{...initialSiteDraft(),name:'Restaurante A',font:'Original'}},'active'),
+      publishImportedSite(createStorageBrandRepository(storage),'cliente-b',{templateId:'tavola',draft:{...initialSiteDraft(),name:'Restaurante B',font:'Original'}},'active'),
+    ]);
+    const reader=createStorageBrandRepository(storage);
+    expect((await reader.getPublishedWebsiteBySubdomain(a.subdomain))?.website.brandName).toBe('Restaurante A');
+    expect((await reader.getPublishedWebsiteBySubdomain(b.subdomain))?.website.brandName).toBe('Restaurante B');
+    await unpublishImportedSite(reader,'cliente-a',a.runId);
+    expect(await reader.getPublishedWebsiteBySubdomain(a.subdomain)).toBeNull();
+    expect(await reader.getPublishedWebsiteBySubdomain(b.subdomain)).not.toBeNull();
+  });
+});

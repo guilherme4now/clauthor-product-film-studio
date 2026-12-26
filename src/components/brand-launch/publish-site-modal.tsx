@@ -179,7 +179,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
               domainMode === 'subdomain' ? 'bg-white text-[#0A0A0C]' : 'text-white/65 hover:text-white'
             }`}
           >
-            Subdomínio grátis (.clauthor.site)
+            Endereço Clauthor
           </button>
           <button
             type="button"
@@ -208,7 +208,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
                 <span className="text-xs text-white/45">.clauthor.site</span>
               </div>
               <p className="mt-2 text-[11px] text-white/45">
-                Link imediato ativo também em <code className="text-white/75">/site/{subdomain || website.subdomain}</code>.
+                Após a publicação, link disponível em <code className="text-white/75">/site/{subdomain || website.subdomain}</code>.
               </p>
             </div>
           ) : (
@@ -238,7 +238,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
               </div>
 
               <div className="rounded-xl bg-black/40 p-3 text-[11px] ring-1 ring-white/[0.07]">
-                <p className="font-semibold text-white/80">Configure 1 registro DNS no seu provedor:</p>
+                <p className="font-semibold text-white/80">Destino de DNS previsto (aguarde a habilitação da hospedagem antes de alterar):</p>
                 <div className="mt-2 flex items-center justify-between gap-2 font-mono text-white/70">
                   <span>Tipo: <strong className="text-white">CNAME</strong></span>
                   <span>Destino: <strong className="text-emerald-300">{CNAME_TARGET}</strong></span>
@@ -252,7 +252,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
                   </button>
                 </div>
                 <p className="mt-1.5 text-[10.5px] text-white/45">
-                  SSL/HTTPS automático via Cloudflare for SaaS ou Caddy On-Demand TLS.
+                  A verificação do CNAME não ativa o certificado. Domínio próprio depende do roteamento e HTTPS na hospedagem.
                 </p>
               </div>
 

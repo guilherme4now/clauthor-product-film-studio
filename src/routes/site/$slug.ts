@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 export const Route = createFileRoute('/site/$slug')({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
         const { getServerBrandRepository } = await import('@/lib/brand-launch/supabase-repository.server');
         const { exportWebsiteHtml } = await import('@/lib/brand-launch/website');
 
@@ -42,6 +42,20 @@ export const Route = createFileRoute('/site/$slug')({
           });
         }
 
+        if (found.website.importedSite) {
+          const { renderPublishedImportedSite } = await import('@/lib/templates/imported-site-published.server');
+          const url = new URL(request.url);
+          const page = url.searchParams.get('pagina') || 'index.html';
+          const rendered = renderPublishedImportedSite(found.website.importedSite, slug, page, url.origin);
+          if (!rendered) return new Response('Página não encontrada.', {status:404,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+          return new Response(rendered.html,{headers:{
+            'Content-Type':'text/html; charset=utf-8',
+            'Content-Security-Policy':rendered.csp,
+            'Cache-Control':'no-store',
+            'X-Content-Type-Options':'nosniff',
+            'Referrer-Policy':'no-referrer',
+          }});
+        }
         const html = exportWebsiteHtml(found.website, found.identity, found.mockups ?? []);
         return new Response(html, {
           status: 200,

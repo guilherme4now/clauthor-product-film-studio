@@ -600,7 +600,7 @@ export function createSupabaseBrandRepository(): BrandRepository {
           project_id: projectId,
           user_id: userId,
           subdomain: website.subdomain,
-          custom_domain: website.customDomain ?? null,
+          custom_domain: website.customDomain?.trim() || null,
           published_at: website.published ? (website.publishedAt ?? nowIso()) : null,
           blocks: website,
           updated_at: nowIso(),

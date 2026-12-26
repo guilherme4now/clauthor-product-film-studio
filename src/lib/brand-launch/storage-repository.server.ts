@@ -60,6 +60,8 @@ type PublishedSiteEntry = {
 };
 
 const PUBLISHED_INDEX_PATH = 'system/brand-launch/published-sites.json';
+// Unique per-site lookup for new HTML sites; independent writes cannot erase another site's address.
+const importedPublishedPath = (slug:string) => 'system/brand-launch/published-html/'+slug+'.json';
 
 function sanitizeSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) || 'user';
@@ -522,10 +524,15 @@ export function createStorageBrandRepository(storage: StorageProvider = storageP
         const store = await readUserStore(userId);
         const p = store.projects[projectId];
         if (!p || p.userId !== userId) return null;
+        if (website.importedSite && (!/^[a-z0-9-]{3,40}$/.test(website.subdomain) || !website.subdomain.endsWith('-'+projectId.replace(/-/g,'')))) throw new Error('Endereço do site inválido.');
         store.websites[projectId] = structuredClone(website);
         p.updatedAt = nowIso();
         await writeUserStore(userId, store);
-        await syncPublishedIndex(userId, projectId, website);
+        if (website.importedSite) {
+          const slug = website.subdomain;
+          if (website.published) await storage.writeJson(importedPublishedPath(slug), {subdomain:slug,userId,projectId,updatedAt:nowIso()} satisfies PublishedSiteEntry);
+          else await storage.removeFiles([importedPublishedPath(slug)]).catch(()=>undefined);
+        } else await syncPublishedIndex(userId, projectId, website);
         return structuredClone(website);
       });
     },
@@ -533,12 +540,13 @@ export function createStorageBrandRepository(storage: StorageProvider = storageP
     async getPublishedWebsiteBySubdomain(subdomain) {
       const target = subdomain.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
       if (!target) return null;
-      const index = await storage.readJson<{ entries?: PublishedSiteEntry[] }>(PUBLISHED_INDEX_PATH, { entries: [] });
+      const direct = /-[0-9a-f]{32}$/.test(target) ? await storage.readJson<PublishedSiteEntry | null>(importedPublishedPath(target), null) : null;
+      const index = direct ? {entries:[direct]} : await storage.readJson<{ entries?: PublishedSiteEntry[] }>(PUBLISHED_INDEX_PATH, { entries: [] });
       const entry = (index.entries ?? []).find((e) => e.subdomain === target);
       if (!entry) return null;
       const store = await readUserStore(entry.userId);
       const site = store.websites[entry.projectId];
-      if (!site || !site.published) return null;
+      if (!site || !site.published || site.subdomain!==target) return null;
       return {
         website: structuredClone(site),
         identity: store.identities[entry.projectId] ? structuredClone(store.identities[entry.projectId]) : null,
@@ -563,10 +571,12 @@ export function createStorageBrandRepository(storage: StorageProvider = storageP
         delete store.brandDnaVersions[projectId];
         delete store.identities[projectId];
         delete store.mockups[projectId];
+        const deletedSite = store.websites[projectId];
         delete store.websites[projectId];
         delete store.projects[projectId];
         await writeUserStore(userId, store);
-        await syncPublishedIndex(userId, projectId, null);
+        if(deletedSite?.importedSite) await storage.removeFiles([importedPublishedPath(deletedSite.subdomain)]).catch(()=>undefined);
+        else await syncPublishedIndex(userId, projectId, null);
         return true;
       });
     },

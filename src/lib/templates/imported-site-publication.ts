@@ -1,0 +1,48 @@
+import { z } from 'zod';
+import { IMPORTED_SITE_TEMPLATES } from './imported-site-templates';
+import { modelPages, SITE_FONTS, type SiteDraft } from './imported-site-editor';
+
+export const SITE_PUBLISH_ADDON = 'site-publish-49';
+export const SITE_CNAME_TARGET = 'sites.clauthor.site';
+export const SITE_DNS_TXT_PREFIX = '_clauthor-verification.';
+const image = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
+const logo = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[a-z0-9+/=]+$/i;
+
+export const siteDraftSchema = z.object({
+  name:z.string().trim().min(2,'Informe o nome da marca.').max(120),
+  color:z.string().regex(/^(?:#[a-f0-9]{6})?$/i),
+  font:z.enum(SITE_FONTS),
+  logo:z.string().max(1_500_000).refine(v=>!v||logo.test(v)),
+  whatsapp:z.string().max(25),
+  instagram:z.string().max(200),
+  facebook:z.string().max(200),
+  pages:z.record(z.record(z.string().max(1_500_000))),
+});
+export const importedPublishSchema = z.object({
+  templateId:z.string().max(40),
+  runId:z.string().uuid().optional(),
+  draft:siteDraftSchema,
+}).superRefine((v,ctx)=>{
+  if(!IMPORTED_SITE_TEMPLATES.some(t=>t.id===v.templateId))ctx.addIssue({code:'custom',message:'Modelo inválido.'});
+  const pages=modelPages(v.templateId);
+  if(JSON.stringify(v.draft).length>3_000_000)ctx.addIssue({code:'custom',message:'Site muito grande. Reduza o tamanho das imagens para publicar.'});
+  for(const [page,edits] of Object.entries(v.draft.pages)){
+    if(!pages.includes(page)||Object.keys(edits).length>2000){ctx.addIssue({code:'custom',message:'Página ou edição inválida.'});continue;}
+    for(const [key,value] of Object.entries(edits)){
+      if(!(/^t\d{1,4}$/.test(key)&&value.length<=4000)&&!(/^i\d{1,4}$/.test(key)&&image.test(value)))ctx.addIssue({code:'custom',message:'Conteúdo da página inválido.'});
+    }
+  }
+});
+export type ImportedSiteDomain = { hostname:string; token:string; dnsVerified:boolean; checkedAt?:string };
+export type ImportedSitePublication = { templateId:string; draft:SiteDraft; domain?:ImportedSiteDomain };
+
+export function normalizeCustomerDomain(raw:string):string|null {
+  const host=raw.trim().toLowerCase().replace(/\.$/,'');
+  // A bare customer hostname only. No URLs, IPs, local/private or Clauthor-owned names.
+  if(host.length>120||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host))return null;
+  if(host==='clauthor.com'||host.endsWith('.clauthor.com')||host==='clauthor.site'||host.endsWith('.clauthor.site')||host.endsWith('.local')||host.endsWith('.internal'))return null;
+  return host;
+}
+export function importedSiteHref(slug:string,page='index.html') {
+  return '/site/'+encodeURIComponent(slug)+(page==='index.html'?'':'?pagina='+encodeURIComponent(page));
+}

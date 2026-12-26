@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+const ImportedSitePublishPanel=lazy(()=>import('./imported-site-publish-panel').then(m=>({default:m.ImportedSitePublishPanel})));
 import { Download, ImagePlus, Loader2, Monitor, Save, Smartphone } from 'lucide-react';
 import { buildImportedSiteZip, fetchModelFile, getEditFields, initialSiteDraft, modelPages, readSiteDraft, renderImportedSite, SITE_FONTS, siteContactLinks, siteDraftKey, type SiteDraft, type SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 import type { ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
@@ -7,15 +8,16 @@ import { downloadZipArchive } from '@/lib/studio/zip-export';
 const field='w-full min-w-0 rounded-lg border border-white/15 bg-[#17171a] px-3 py-2 text-sm text-white placeholder:text-zinc-500';
 const secondary='inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/10 disabled:opacity-50';
 const pageLabel=(page:string)=>page==='index.html'?'Início':page.replace('.html','').replace(/-/g,' ');
-const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['contact','Contato']] as const;
+const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['contact','Contato'],['publish','Publicar']] as const;
 type Tab=typeof tabs[number][0];
 
-export function ImportedSiteEditor({ template, brand }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand }) {
+export function ImportedSiteEditor({ template, brand, startPublish = false }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; startPublish?: boolean }) {
   const [draft,setDraft]=useState(()=>readSiteDraft(template.id,brand));
   const [page,setPage]=useState('index.html');
   const [html,setHtml]=useState('');
   const [preview,setPreview]=useState('');
-  const [tab,setTab]=useState<Tab>('brand');
+  const [tab,setTab]=useState<Tab>(startPublish?'publish':'brand');
+  const [publishOpened,setPublishOpened]=useState(startPublish);
   const [query,setQuery]=useState('');
   const [selected,setSelected]=useState('');
   const [mobile,setMobile]=useState(false);
@@ -86,8 +88,8 @@ export function ImportedSiteEditor({ template, brand }: { template: ImportedSite
     reader.readAsDataURL(file);
   };
   const save=()=>{
-    try{localStorage.setItem(key,JSON.stringify(draft));setNotice('Rascunho salvo neste navegador.');setError('');}
-    catch{setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');}
+    try{localStorage.setItem(key,JSON.stringify(draft));setNotice('Rascunho salvo neste navegador.');setError('');return true;}
+    catch{setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');return false;}
   };
   const reset=()=>{
     setDraft(initialSiteDraft(brand));setNotice('Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');
@@ -120,7 +122,7 @@ export function ImportedSiteEditor({ template, brand }: { template: ImportedSite
     <div className="grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[320px_minmax(0,1fr)] md:grid-rows-1">
       <div ref={panel} className="order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0">
         <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 flex flex-wrap gap-1 border-b border-white/10 bg-[#101012] p-3">
-          {tabs.map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
+          {tabs.map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
         </div>
         {tab==='brand'&&<div className="space-y-4">
           <label className="block space-y-1 text-xs text-zinc-300"><span>Nome da marca</span><input className={field} maxLength={120} value={draft.name} placeholder={template.name} onChange={e=>change('name',e.target.value)}/></label>
@@ -151,7 +153,8 @@ export function ImportedSiteEditor({ template, brand }: { template: ImportedSite
           {([['whatsapp','WhatsApp','5511999999999'],['instagram','Instagram','https://instagram.com/suamarca'],['facebook','Facebook','https://facebook.com/suamarca']] as const).map(([k,label,placeholder])=><label key={k} className="block space-y-1 text-xs text-zinc-300"><span>{label}</span><input className={field} type={k==='whatsapp'?'tel':'url'} maxLength={k==='whatsapp'?25:200} value={draft[k]} placeholder={placeholder} onChange={e=>change(k,e.target.value)}/>{draft[k]&&!siteContactLinks(draft).some(c=>c.label===label)&&<span className="text-amber-300">Confira o contato.</span>}</label>)}
           <p className="text-xs text-zinc-400">Formulários, carrinho e pagamentos dos modelos são demonstrativos. Para funcionar, precisam de integração.</p>
         </div>}
-        <p className="mt-5 text-[11px] text-zinc-500">Rascunho local. O ZIP inclui todas as páginas, imagens, scripts e licenças. Hospedagem e domínio não são configurados automaticamente.</p>
+        {publishOpened&&<div hidden={tab!=='publish'}><Suspense fallback={<p className="text-xs text-zinc-400">Carregando publicação…</p>}><ImportedSitePublishPanel template={template} draft={draft} onDraftChange={setDraft} onSaveDraft={save}/></Suspense></div>}
+        <p className="mt-5 text-[11px] text-zinc-500">Rascunho local. O ZIP inclui todas as páginas, imagens, scripts e licenças.</p>
       </div>
       <div className="order-1 flex min-h-0 justify-center overflow-hidden bg-[#060608] p-2 md:order-2">
         {preview?<iframe ref={iframe} title={'Prévia personalizada '+template.name} srcDoc={preview} onLoad={()=>{visiblePage.current=page;iframe.current?.contentWindow?.postMessage({type:'cl-site-restore',y:scroll.current[page]||0},'*');}} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-lg border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>:

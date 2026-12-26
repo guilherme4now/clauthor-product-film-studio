@@ -1,3 +1,4 @@
+import type { ImportedSitePublication } from '@/lib/templates/imported-site-publication';
 /**
  * Block-based Agency Website Builder for Brand Launch (pure, no I/O).
  * Generates structured, editable sections from BrandDNA + VisualIdentity + Mockups
@@ -99,6 +100,7 @@ export type WebsiteProject = {
   location?: string;
   theme: WebsiteTheme;
   layoutPreset?: NativeSitePresetId;
+  importedSite?: ImportedSitePublication;
   subdomain: string;
   customDomain: string;
   published: boolean;

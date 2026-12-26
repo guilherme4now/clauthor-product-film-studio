@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 const ImportedSiteEditor = lazy(() => import('./imported-site-editor').then(m => ({ default: m.ImportedSiteEditor })));
 import { ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, X } from 'lucide-react';
@@ -10,6 +10,8 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const [selected, setSelected] = useState<ImportedSiteTemplate | null>(null);
   const [mobile, setMobile] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [startPublish,setStartPublish]=useState(false);
+  useEffect(()=>{if(!pageHeading)return;const id=new URLSearchParams(window.location.search).get('modelo');const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id);if(model){setSelected(model);setEditing(true);setStartPublish(true);}},[pageHeading]);
   const [revision, setRevision] = useState(0);
   const [category, setCategory] = useState('');
   const [query, setQuery] = useState('');
@@ -24,6 +26,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const open = (template: ImportedSiteTemplate) => {
     setMobile(false);
     setEditing(false);
+    setStartPublish(false);
     setRevision(0);
     setSelected(template);
   };
@@ -88,7 +91,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
                 <button type="button" onClick={() => setSelected(null)} aria-label="Fechar prévia" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><X size={15}/></button>
               </div>
             </div>
-            {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={selected.id} template={selected} brand={editorBrand}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
+            {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={selected.id} template={selected} brand={editorBrand} startPublish={startPublish}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
               <iframe key={`${selected.id}-${revision}`} title={`Site original ${selected.name}`} src={importedSiteUrl(selected.id)} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-xl border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>
             </div>}
           </DialogContent>

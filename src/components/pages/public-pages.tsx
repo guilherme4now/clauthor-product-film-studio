@@ -50,10 +50,10 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   );
 }
 
-export function LoginPage() {
+export function LoginPage({redirectTo}:{redirectTo?:string} = {}) {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
-      <LazyAuthPanel />
+      <LazyAuthPanel redirectTo={redirectTo} />
     </Suspense>
   );
 }

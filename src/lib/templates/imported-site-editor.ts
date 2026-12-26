@@ -89,6 +89,7 @@ export function getEditFields(html: string): EditField[] {
     ...images.map((img,i): EditField => ({key:'i'+i,kind:'image',label:img.alt || img.getAttribute('src')!.split('/').pop() || 'Imagem',value:img.getAttribute('src')!})),
   ];
 }
+export function siteContactLinks(draft: SiteDraft) {
 function socialLink(value: string, host: string) {
   if (!value.trim()) return '';
   try {
@@ -97,7 +98,7 @@ function socialLink(value: string, host: string) {
   } catch { /* invalid */ }
   return '';
 }
-export function siteContactLinks(draft: SiteDraft) {
+
   const number = draft.whatsapp.replace(/\D/g,'');
   return [
     {label:'WhatsApp',href: number.length>=10 && number.length<=15 ? 'https://wa.me/'+number : ''},
@@ -106,10 +107,27 @@ export function siteContactLinks(draft: SiteDraft) {
   ].filter(c=>c.href);
 }
 
-/** All changes operate on text nodes, constrained CSS values, and image URLs — not HTML interpolation. */
-export function renderImportedSite(html: string, template: ImportedSiteTemplate, page: string, draft: SiteDraft, previewOrigin?: string) {
-  const doc = parseSource(html);
-  const {textNodes, images} = listFields(doc);
+/** Standalone: the same trusted DOM mutation runs in the interactive editor and on published model pages.
+ * Keep every dependency local or passed explicitly: the public renderer serializes this function.
+ */
+export function applyImportedSiteContent(doc: Document, templateName: string, page: string, draft: SiteDraft, markEditable: boolean, fonts: readonly string[], contactsForDraft: (draft: SiteDraft) => Array<{label:string;href:string}>) {
+  const colorPattern = /^#[0-9a-f]{6}$/i;
+  const validRaster = (v: string) => v.length <= 1_500_000 && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(v);
+  const validLogo = (v: string) => validRaster(v) || (v.length <= 500_000 && /^data:image\/svg\+xml;base64,[a-z0-9+/=]+$/i.test(v));
+  const brandSelector = '.navbar-brand, .wordmark';
+  const omitted = 'script,style,svg,template,noscript,[aria-hidden="true"],.visually-hidden,.visually-hidden-focusable,[data-year],[role="note"]';
+  function collectFields(document: Document) {
+    const textNodes: Text[] = [];
+    const walk = document.createTreeWalker(document.body, 4);
+    while (walk.nextNode()) {
+      const node = walk.currentNode as Text;
+      if (node.parentElement?.closest(omitted) || !node.textContent?.trim() || node.parentElement?.closest(brandSelector)) continue;
+      textNodes.push(node);
+    }
+    const images = Array.from(document.body.querySelectorAll<HTMLImageElement>('img[src]')).filter(img => !img.closest(brandSelector));
+    return {textNodes, images};
+  }
+  const {textNodes, images} = collectFields(doc);
   const edits = draft.pages[page] || {};
   textNodes.forEach((node,i) => {
     const key = 't'+i;
@@ -117,19 +135,19 @@ export function renderImportedSite(html: string, template: ImportedSiteTemplate,
       const original = node.textContent || '';
       node.textContent = (original.match(/^\s*/)?.[0] || '') + edits[key] + (original.match(/\s*$/)?.[0] || '');
     }
-    if (previewOrigin && !node.parentElement!.hasAttribute('data-cl-edit')) node.parentElement!.setAttribute('data-cl-edit',key);
+    if (markEditable && !node.parentElement!.hasAttribute('data-cl-edit')) node.parentElement!.setAttribute('data-cl-edit',key);
   });
   images.forEach((img,i) => {
     const key = 'i'+i;
     if (validRaster(edits[key] || '')) {img.src = edits[key]; img.removeAttribute('srcset');}
-    if (previewOrigin) img.setAttribute('data-cl-edit',key);
+    if (markEditable) img.setAttribute('data-cl-edit',key);
   });
   if (draft.name.trim() || validLogo(draft.logo)) {
     doc.querySelectorAll(brandSelector).forEach(el => {
       if (validLogo(draft.logo)) {
         const img = doc.createElement('img');
         img.src = draft.logo;
-        img.alt = draft.name || template.name;
+        img.alt = draft.name || templateName;
         img.style.cssText = 'max-width:170px;max-height:48px;width:auto;height:auto;object-fit:contain';
         el.replaceChildren(img);
       } else el.textContent = draft.name.trim();
@@ -146,9 +164,9 @@ export function renderImportedSite(html: string, template: ImportedSiteTemplate,
     --bs-primary-border:light-dark(color-mix(in oklab,var(--brand),white 56%),color-mix(in oklab,var(--brand),black 28%));
     --bs-primary-focus-ring:color-mix(in oklab,var(--brand),transparent 70%);
   }`);
-  if (draft.font !== 'Original' && SITE_FONTS.includes(draft.font as typeof SITE_FONTS[number])) css.push('body,h1,h2,h3,h4,h5,h6,button,input,select,textarea{font-family:"'+draft.font+'",sans-serif!important;}');
+  if (draft.font !== 'Original' && fonts.includes(draft.font)) css.push('body,h1,h2,h3,h4,h5,h6,button,input,select,textarea{font-family:"'+draft.font+'",sans-serif!important;}');
   if (css.length) {const style = doc.createElement('style');style.textContent=css.join('\n');doc.head.append(style);}
-  const contacts = siteContactLinks(draft);
+  const contacts = contactsForDraft(draft);
   if (contacts.length) {
     const footer = doc.createElement('nav');
     footer.setAttribute('aria-label','Contatos');
@@ -158,6 +176,12 @@ export function renderImportedSite(html: string, template: ImportedSiteTemplate,
     }
     doc.body.append(footer);
   }
+}
+
+/** All changes operate on text nodes, constrained CSS values, and image URLs — not HTML interpolation. */
+export function renderImportedSite(html: string, template: ImportedSiteTemplate, page: string, draft: SiteDraft, previewOrigin?: string) {
+  const doc = parseSource(html);
+  applyImportedSiteContent(doc,template.name,page,draft,!!previewOrigin,SITE_FONTS,siteContactLinks);
   if (previewOrigin) {
     const origin = new URL(previewOrigin).origin;
     const base = origin + '/site-models/' + template.id + '/' + page;

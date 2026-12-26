@@ -458,13 +458,14 @@ export async function generateWebsiteForRun(
 ): Promise<WebsiteProject> {
   const run = await repo.getRun(userId, runId);
   if (!run) throw new Error('Projeto não encontrado.');
+  const prev = await repo.getWebsite(userId, run.projectId);
+  if (prev?.importedSite) throw new Error('Este projeto é um site HTML. Abra Sites com efeitos para editar.');
   const dna = await repo.getBrandDna(userId, run.projectId);
   if (!dna) throw new Error('Gere o Brand DNA antes de montar o site.');
   const identity =
     (await repo.getVisualIdentity(userId, run.projectId)) ??
     (await generateVisualIdentityForRun(repo, userId, runId));
   const mockups = await repo.listMockups(userId, run.projectId);
-  const prev = await repo.getWebsite(userId, run.projectId);
 
   await repo.updateStep(userId, runId, 'website', { status: 'processing', startedAt: now(), error: undefined });
   try {
@@ -515,6 +516,7 @@ export async function updateWebsiteForRun(
   if (!run) throw new Error('Projeto não encontrado.');
   const current = await repo.getWebsite(userId, run.projectId);
   if (!current) throw new Error('Gere o site antes de editar.');
+  if (current.importedSite) throw new Error('Edite este modelo em Sites com efeitos.');
 
   const sanitizedBlocks = patch.blocks
     ? patch.blocks.map((b) => ({
@@ -553,6 +555,7 @@ export async function publishWebsiteForRun(
   if (!run) throw new Error('Projeto não encontrado.');
   const current = await repo.getWebsite(userId, run.projectId);
   if (!current) throw new Error('Gere o site antes de publicar.');
+  if (current.importedSite) throw new Error('Publique este modelo em Sites com efeitos.');
 
   const published: WebsiteProject = {
     ...current,
