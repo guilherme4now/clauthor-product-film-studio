@@ -155,65 +155,32 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     expect(withPreview.every((i) => Boolean(i.preview_url))).toBe(true);
   });
 
-  it('renderiza a página /templates com busca, filtro de segmento, atribuição visível HTML5 UP e download via Storage', async () => {
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-
+  it('exibe exclusivamente os 23 sites com efeitos na página pública, sem abas ou cartões antigos', () => {
     render(<TemplatesCatalogPage />);
-
-    // The default collection is entirely visual, not the old ZIP-card grid.
+    expect(screen.getByRole('heading',{level:1,name:'Sites com efeitos'})).toBeTruthy();
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(23);
+    expect(screen.queryByRole('button',{name:/Editáveis no Brand/})).toBeNull();
+    expect(screen.queryByRole('button',{name:/Arquivos ZIP/})).toBeNull();
+    expect(screen.queryAllByTestId(/^native-site-/)).toHaveLength(0);
+    expect(screen.queryAllByTestId(/^template-card-/)).toHaveLength(0);
     expect(screen.queryByTestId('templates-results-count')).toBeNull();
-    expect(screen.queryByTestId('template-card-colorlib-atelier')).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:/Editáveis no Brand/}));
-    expect(screen.getAllByTestId(/^native-site-/)).toHaveLength(14);
-    fireEvent.click(screen.getByRole('button',{name:/Arquivos ZIP/}));
-    expect(screen.getByTestId('templates-results-count').textContent).toContain('44');
+    expect(screen.queryByText(/Prévia ilustrativa/i)).toBeNull();
+    expect(mockSignedCalls).toHaveLength(0);
 
-    // Filter by segment "Blog e revista"
-    fireEvent.change(screen.getByTestId('templates-segment-select'), {
-      target: { value: 'Blog e revista' },
+    fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{
+      target:{value:'casamento'}
     });
-    expect(screen.getByTestId('template-card-html5up-massively')).toBeTruthy();
-    expect(screen.getByTestId('template-card-colorlib-pressroom')).toBeTruthy();
-    expect(screen.queryByTestId('template-card-colorlib-atelier')).toBeNull();
-
-    // Visible mandatory attribution for HTML5 UP template
-    const attrBox = screen.getByTestId('attribution-notice-html5up-massively');
-    expect(attrBox.textContent).toContain('Atribuição obrigatória (HTML5 UP)');
-    expect(attrBox.textContent).toContain('Massively by HTML5 UP');
-    expect(attrBox.textContent).toContain('CC BY 3.0');
-
-    // Live preview button opens interactive site preview modal inside Clauthor
-    fireEvent.click(screen.getByTestId('preview-link-html5up-massively'));
-    expect(screen.getByRole('dialog', { name: /Prévia ao vivo do modelo Massively/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Fechar prévia/i }));
-    // MIT license label is hidden from cards
-    expect(screen.queryByText(/Licença MIT/i)).toBeNull();
-
-    // Search narrows further to Massively
-    fireEvent.change(screen.getByTestId('templates-search-input'), {
-      target: { value: 'Massively' },
-    });
-    expect(screen.getByTestId('templates-results-count').textContent).toContain('Exibindo 1 de 44');
-
-    // Click download -> calls server function and triggers signed URL download
-    fireEvent.click(screen.getByTestId('download-btn-html5up-massively'));
-    await waitFor(() => {
-      expect(mockSignedCalls).toEqual([{ collectionId: 'html5up-massively' }]);
-      expect(screen.getByText(/Download iniciado \(html5up-massively\.zip\)/i)).toBeTruthy();
-    });
-    expect(clickSpy).toHaveBeenCalledTimes(1);
-
-    // Simulate missing ZIP in bucket -> shows clear Storage path error
-    mockDownloadMissing = true;
-    fireEvent.click(screen.getByTestId('download-btn-html5up-massively'));
-    await waitFor(() => {
-      expect(
-        screen.getByText(/pacotes\/html5up-massively\/template\.zip/i),
-      ).toBeTruthy();
-    });
-
-    clickSpy.mockRestore();
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button',{name:'Abrir site Marigold'}));
+    const preview=screen.getByTitle('Site original Marigold');
+    expect(preview.getAttribute('src')).toBe('/site-models/marigold/index.html');
+    expect(preview.getAttribute('sandbox')).toBe('allow-scripts');
+    fireEvent.click(screen.getByRole('button',{name:'Celular'}));
+    expect(preview.style.width).toBe('390px');
+    fireEvent.click(screen.getByRole('button',{name:'Fechar prévia'}));
+    expect(screen.queryByTitle('Site original Marigold')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:''}});
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(23);
   });
 
   it('recomenda templates de acordo com o segmento da marca no Brand Launch e permite explorar outros segmentos e baixar ZIP', async () => {
@@ -267,6 +234,13 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     await waitFor(() => {
       expect(mockSignedCalls).toContainEqual({ collectionId: 'colorlib-tavola' });
       expect(screen.getByText(/Download iniciado \(colorlib-tavola\.zip\)/i)).toBeTruthy();
+    });
+
+    // The internal Brand archive still reports a missing ZIP clearly.
+    mockDownloadMissing = true;
+    fireEvent.click(screen.getByTestId('brand-template-download-colorlib-tavola'));
+    await waitFor(() => {
+      expect(screen.getByText(/pacotes\/colorlib-tavola\/template\.zip/i)).toBeTruthy();
     });
 
     // Switch to All templates and filter to HTML5 UP Blog e revista -> attribution visible

@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { resolveBrandingSegmentProfile } from '@/lib/branding/segment-intelligence';
 import { IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
-export function ImportedSiteGallery({ segmentContext }: { segmentContext?: string }) {
+export function ImportedSiteGallery({ segmentContext, pageHeading = false }: { segmentContext?: string; pageHeading?: boolean }) {
   const [selected, setSelected] = useState<ImportedSiteTemplate | null>(null);
   const [mobile, setMobile] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -27,8 +27,12 @@ export function ImportedSiteGallery({ segmentContext }: { segmentContext?: strin
     <section aria-label="Sites importados" className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">Explore sites completos</h2>
-          <p className="mt-1 text-sm text-zinc-400">Modelos HTML gratuitos, com código original e navegação real.</p>
+          {pageHeading ? (
+            <h1 className="font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-tight text-white sm:text-5xl">Sites com efeitos</h1>
+          ) : (
+            <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">Explore sites completos</h2>
+          )}
+          <p className="mt-2 text-sm text-zinc-400">{IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos, com código original e navegação real.</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <input type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Buscar sites…" value={query} onChange={e=>setQuery(e.target.value)}

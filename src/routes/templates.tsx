@@ -5,8 +5,8 @@ import { buildSimpleHead } from '@/lib/i18n/seo';
 export const Route = createFileRoute('/templates')({
   head: () =>
     buildSimpleHead(
-      'Clauthor | Catálogo de Templates Responsivos',
-      'Catálogo de templates responsivos por segmento com busca, prévia, licenças oficiais e download direto via Storage.',
+      'Clauthor | Sites com efeitos',
+      'Explore sites HTML gratuitos com efeitos, navegação real, busca por segmento e prévias para computador e celular.',
     ),
   component: TemplatesCatalogPage,
 });
