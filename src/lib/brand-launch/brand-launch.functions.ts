@@ -1,3 +1,4 @@
+import { NATIVE_SITE_PRESET_IDS } from './website-presets';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 
@@ -652,6 +653,7 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
     idSchema
       .extend({
         theme: z.enum(WEBSITE_THEMES).optional(),
+        layoutPreset: z.enum(NATIVE_SITE_PRESET_IDS).optional(),
         segment: z.string().max(80).optional(),
         location: z.string().max(120).optional(),
         services: z.array(z.string().max(100)).max(6).optional(),
@@ -671,8 +673,10 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
     };
     const baseSite = await generateWebsiteForRun(repo, context.userId, data.id, {
       theme: data.theme,
+      layoutPreset: data.layoutPreset,
       extras,
     });
+    if (data.layoutPreset) return baseSite;
     try {
       const run = await repo.getRun(context.userId, data.id);
       const dna = run ? await repo.getBrandDna(context.userId, run.projectId) : null;
@@ -702,6 +706,7 @@ export const updateWebsiteFn = createServerFn({ method: 'POST' })
     idSchema
       .extend({
         theme: z.enum(WEBSITE_THEMES).optional(),
+        layoutPreset: z.enum(NATIVE_SITE_PRESET_IDS).nullable().optional(),
         subdomain: z.string().trim().max(60).optional(),
         customDomain: z.string().trim().max(120).optional(),
         blocks: z.array(z.any()).max(20).optional(),
@@ -711,6 +716,7 @@ export const updateWebsiteFn = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     return updateWebsiteForRun(getBrandRepository(), context.userId, data.id, {
       theme: data.theme,
+      layoutPreset: data.layoutPreset,
       subdomain: data.subdomain,
       customDomain: data.customDomain,
       blocks: data.blocks as WebsiteBlock[] | undefined,

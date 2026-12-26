@@ -417,7 +417,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       setSiteEditBusy(true);
       setError('');
       try {
-        await updateSite({ data: { id: runId, theme } });
+        await updateSite({ data: { id: runId, theme, layoutPreset: null } });
         await refreshRun(runId);
         setNotice(`Template alterado para ${WEBSITE_THEME_LABELS[theme]} em 1 clique!`);
       } catch (err) {
@@ -2152,6 +2152,19 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       .join(' ')}
                     appliedTemplateId={appliedTemplateId}
                     applyingTemplateId={applyingTemplateId}
+                    appliedNativeId={data.website?.layoutPreset}
+                    onApplyNative={async (preset) => {
+                      if (!runId || siteEditBusy || busyLabel) throw new Error('Aguarde a operação atual.');
+                      setSiteEditBusy(true);
+                      setError('');
+                      try {
+                        if (data.website) await updateSite({data:{id:runId,layoutPreset:preset.id,theme:preset.theme}});
+                        else await genWebsite({data:{id:runId,layoutPreset:preset.id,theme:preset.theme}});
+                        await refreshRun(runId);
+                        setAppliedTemplateId(null);
+                        setNotice(`Site "${preset.name}" aplicado e salvo.`);
+                      } finally { setSiteEditBusy(false); }
+                    }}
                     onApplyTemplate={async (item, suggestedTheme) => {
                       if (!runId) return;
                       setApplyingTemplateId(item.collection_id);

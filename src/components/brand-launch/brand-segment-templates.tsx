@@ -1,3 +1,5 @@
+import { NativeSiteTemplateGallery } from '@/components/templates/native-site-template-gallery';
+import type { NativeSitePreset, NativeSitePresetId } from '@/lib/brand-launch/website-presets';
 import { useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -50,6 +52,8 @@ export interface BrandSegmentTemplatesSectionProps {
   onApplyTemplate?: (item: TemplateCatalogItem, suggestedTheme: WebsiteTheme) => void | Promise<void>;
   appliedTemplateId?: string | null;
   applyingTemplateId?: string | null;
+  appliedNativeId?: NativeSitePresetId;
+  onApplyNative?: (preset: NativeSitePreset) => Promise<void>;
 }
 
 export function BrandSegmentTemplatesSection({
@@ -58,6 +62,8 @@ export function BrandSegmentTemplatesSection({
   onApplyTemplate,
   appliedTemplateId,
   applyingTemplateId,
+  appliedNativeId,
+  onApplyNative,
 }: BrandSegmentTemplatesSectionProps) {
   const requestDownload = useServerFn(getTemplateDownloadUrl);
 
@@ -148,11 +154,13 @@ export function BrandSegmentTemplatesSection({
       aria-label="Templates de sites recomendados para o segmento da marca"
       className="mt-4 rounded-[22px] border border-white/10 bg-white/[0.03] p-4 sm:p-5"
     >
+      <NativeSiteTemplateGallery brandName={brandName} segmentContext={segmentContext} appliedId={appliedNativeId} onApply={onApplyNative} />
+      <div className="mt-8 border-t border-white/10 pt-5" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FCA5A5]">
             <Sparkles size={12} aria-hidden="true" />
-            <span>Sites prontos para o seu segmento</span>
+            <span>Biblioteca externa de arquivos ZIP</span>
           </div>
           <h4 className="mt-1 text-sm font-semibold text-white sm:text-base">
             {brandName
@@ -161,7 +169,7 @@ export function BrandSegmentTemplatesSection({
           </h4>
           <p className="mt-0.5 text-xs text-white/60">
             {recommendation.isFallback
-              ? 'Clique em "Ver site ao vivo" para visualizar qualquer modelo ou aplique direto na sua marca.'
+              ? 'Prévia ilustrativa e download do arquivo original. O tema é apenas uma adaptação visual.'
               : `Selecionados automaticamente para: ${recommendation.matchedSegments.join(' · ')}.`}
           </p>
         </div>
@@ -328,7 +336,7 @@ export function BrandSegmentTemplatesSection({
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-[11.5px] font-semibold text-white transition hover:bg-white/[0.12]"
                   >
                     <Eye size={12} />
-                    Ver site ao vivo
+                    Prévia ilustrativa
                   </button>
 
                   {onApplyTemplate && (
@@ -351,12 +359,12 @@ export function BrandSegmentTemplatesSection({
                       ) : appliedTemplateId === item.collection_id ? (
                         <>
                           <Check size={12} />
-                          Usando no meu site
+                          Tema aplicado
                         </>
                       ) : (
                         <>
                           <Sparkles size={12} />
-                          Usar este site
+                          Usar tema semelhante
                         </>
                       )}
                     </button>
@@ -415,7 +423,8 @@ export function BrandSegmentTemplatesSection({
                 <h5 className="text-sm font-semibold text-white">
                   {previewItem.name} · <span className="text-white/60">{previewItem.category}</span>
                 </h5>
-                <p className="text-[11px] text-white/55">{previewItem.description_pt_br}</p>
+                <p className="text-[11px] text-white/55">Prévia ilustrativa, não o arquivo original.</p>
+                {previewItem.preview_url && <a href={previewItem.preview_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-white underline">Abrir demonstração oficial</a>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-full bg-white/[0.08] p-0.5">
@@ -449,7 +458,7 @@ export function BrandSegmentTemplatesSection({
                     }}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#dc3b40]"
                   >
-                    <Sparkles size={12} /> Usar este site
+                    <Sparkles size={12} /> Usar tema semelhante
                   </button>
                 )}
 

@@ -1,3 +1,4 @@
+import { NativeSiteTemplateGallery } from './native-site-template-gallery';
 import { useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -6,13 +7,10 @@ import {
   Download,
   ExternalLink,
   Eye,
-  FileArchive,
   Filter,
   Globe,
-  Layers,
   LoaderCircle,
   Monitor,
-  Scale,
   Search,
   Smartphone,
   Sparkles,
@@ -151,35 +149,15 @@ export function TemplatesCatalogPage() {
       <Navbar />
 
       <main className="mx-auto max-w-7xl px-4 pb-20 pt-24 sm:px-6 lg:px-8">
-        {/* Hero Header */}
-        <header className="mb-8 rounded-3xl border border-white/10 bg-white/[0.03] p-6 sm:p-8">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#FCA5A5]">
-            <Sparkles size={14} aria-hidden="true" />
-            <span>Catálogo Oficial de Templates · Clauthor</span>
-          </div>
-          <h1 className="mt-3 font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-tight text-white sm:text-4xl">
-            Templates de sites prontos para baixar e personalizar
-          </h1>
-          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-zinc-300 sm:text-base">
-            Explore {TEMPLATES_CATALOG.length} templates estáticos responsivos organizados por segmento.
-            Todos os pacotes ZIP são entregues diretamente pelo Supabase Storage com licenças oficiais preservadas.
-          </p>
-
-          <div className="mt-5 flex flex-wrap gap-2 text-xs text-zinc-300">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1">
-              <Layers size={13} aria-hidden="true" />
-              {TEMPLATES_CATALOG.length} templates · {segments.length} segmentos
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1">
-              <FileArchive size={13} aria-hidden="true" />
-              Entrega via Supabase Storage (URLs assinadas)
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-amber-200">
-              <Scale size={13} aria-hidden="true" />
-              Templates HTML5 UP exigem atribuição visível (CC BY 3.0)
-            </span>
-          </div>
+        <header className="mb-7">
+          <h1 className="font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-tight text-white sm:text-5xl">Templates de sites</h1>
+          <p className="mt-2 max-w-2xl text-base text-zinc-400">Modelos autorais editáveis e uma biblioteca complementar de arquivos externos.</p>
         </header>
+        <NativeSiteTemplateGallery />
+        <div className="mb-5 mt-14 border-t border-white/10 pt-7">
+          <h2 className="text-xl font-semibold text-white">Biblioteca de arquivos externos</h2>
+          <p className="mt-1 text-sm text-zinc-400">{TEMPLATES_CATALOG.length} arquivos ZIP de terceiros · licenças originais preservadas. As prévias internas são ilustrações, não os arquivos originais.</p>
+        </div>
 
         {/* Search & Filter Controls */}
         <section
@@ -388,7 +366,7 @@ export function TemplatesCatalogPage() {
                         className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-white/20"
                       >
                         <Eye size={12} aria-hidden="true" />
-                        Ver site ao vivo
+                        Prévia ilustrativa
                       </button>
                     </div>
                   </div>
@@ -445,7 +423,7 @@ export function TemplatesCatalogPage() {
                         className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#E5484D] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#dc3b40]"
                       >
                         <Sparkles size={14} aria-hidden="true" />
-                        Usar na minha marca
+                        Abrir Brand
                       </a>
 
                       <button
@@ -530,7 +508,8 @@ export function TemplatesCatalogPage() {
                 <h3 className="text-sm font-semibold text-white">
                   {previewItem.name} · <span className="text-white/60">{previewItem.category}</span>
                 </h3>
-                <p className="text-[11px] text-white/55">{previewItem.description_pt_br}</p>
+                <p className="text-[11px] text-white/55">Prévia ilustrativa · não reproduz o arquivo ZIP original.</p>
+                {previewItem.preview_url && <a href={previewItem.preview_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-white underline">Abrir demonstração oficial</a>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-full bg-white/[0.08] p-0.5">
@@ -558,7 +537,7 @@ export function TemplatesCatalogPage() {
                   href="/space?view=brand-launch"
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#dc3b40]"
                 >
-                  <Sparkles size={12} /> Usar na minha marca
+                  <Sparkles size={12} /> Abrir Brand
                 </a>
 
                 <button

@@ -1,3 +1,5 @@
+import { NativeSiteTemplateGallery } from '@/components/templates/native-site-template-gallery';
+import type { NativeSitePreset } from '@/lib/brand-launch/website-presets';
 import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
 import { useEffect, useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -189,13 +191,25 @@ export function WebsiteTab({
     setBusy('theme');
     onError('');
     try {
-      await updateFn({ data: { id: run.id, theme } });
+      await updateFn({ data: { id: run.id, theme, layoutPreset:null } });
       await refresh();
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Erro ao trocar tema.');
     } finally {
       setBusy(null);
     }
+  };
+
+  const handleApplyNative = async (preset: NativeSitePreset) => {
+    if (busy) throw new Error('Aguarde a operação atual.');
+    setBusy('theme');
+    onError('');
+    try {
+      if (website) await updateFn({data:{id:run.id,theme:preset.theme,layoutPreset:preset.id}});
+      else await genFn({data:{id:run.id,theme:preset.theme,layoutPreset:preset.id,segment,location:location.trim()||undefined,services:parsedServices.length?parsedServices:undefined}});
+      await refresh();
+      setNotice(`Site "${preset.name}" aplicado e salvo.`);
+    } finally { setBusy(null); }
   };
 
   const handleSaveBlocks = async () => {
@@ -294,6 +308,7 @@ export function WebsiteTab({
   if (!website) {
     return (
       <div className="space-y-4">
+        <NativeSiteTemplateGallery brandName={dna.name} segmentContext={brandSegmentContext} onApply={handleApplyNative}/>
         <div className={`${card} space-y-4 p-6`}>
           <div className="text-center">
             <Globe className="mx-auto mb-3 text-[#E5484D]" aria-hidden="true" />
@@ -711,6 +726,8 @@ export function WebsiteTab({
       <BrandSegmentTemplatesSection
         brandName={dna.name}
         segmentContext={brandSegmentContext}
+        appliedNativeId={website.layoutPreset}
+        onApplyNative={handleApplyNative}
         onApplyTemplate={async (_item, suggestedTheme) => {
           await handleThemeSwitch(suggestedTheme);
         }}

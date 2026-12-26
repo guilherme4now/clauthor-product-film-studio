@@ -5,6 +5,8 @@
  * and strict text/URL sanitization.
  */
 import type { BrandDNA } from './brand-dna';
+import { getNativeSitePreset, NATIVE_SITE_PHOTO_GRID, type NativeSitePresetId } from './website-presets';
+import { nativeWebsitePresetCss } from './website-preset-styles';
 import type { BrandMockup } from './mockups';
 import { contrastInk, escapeXml, type VisualIdentity } from './visual-identity';
 import {
@@ -96,6 +98,7 @@ export type WebsiteProject = {
   segmentLabel?: string;
   location?: string;
   theme: WebsiteTheme;
+  layoutPreset?: NativeSitePresetId;
   subdomain: string;
   customDomain: string;
   published: boolean;
@@ -188,6 +191,7 @@ export function generateWebsiteFromBrand(
   mockups: BrandMockup[],
   opts: {
     theme?: WebsiteTheme;
+    layoutPreset?: NativeSitePresetId;
     prevVersion?: number;
     subdomain?: string;
     customDomain?: string;
@@ -354,7 +358,8 @@ export function generateWebsiteFromBrand(
     segment: segmentProfile.id,
     segmentLabel: segmentProfile.label,
     location: location || undefined,
-    theme: opts.theme ?? pickRecommendedTheme(dna),
+    theme: getNativeSitePreset(opts.layoutPreset)?.theme ?? opts.theme ?? pickRecommendedTheme(dna),
+    layoutPreset: opts.layoutPreset,
     subdomain,
     customDomain: opts.customDomain?.trim() ?? '',
     published: false,
@@ -604,8 +609,9 @@ export function exportWebsiteHtml(
   site: WebsiteProject,
   identity: VisualIdentity | null,
   mockups: BrandMockup[] = [],
-  opts: { interactiveEdit?: boolean; selectedBlockId?: string } = {},
+  opts: { interactiveEdit?: boolean; selectedBlockId?: string; demoMode?: boolean; presetPhotoUrl?: string } = {},
 ): string {
+  const preset = getNativeSitePreset(site.layoutPreset);
   const baseTokens = resolveThemeTokens(site.theme);
   const segProfile = site.segment ? resolveBrandingSegmentProfile(site.segment) : null;
   const tokens: ThemeTokens = segProfile
@@ -631,7 +637,13 @@ export function exportWebsiteHtml(
     showcaseMockups.find((m) => isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
     segProfile?.curatedPhotoUrl ??
     '';
-  const heroSafeUrl = isSafeImageSrc(site.heroImageUrl) ? site.heroImageUrl : fallbackMockupHero;
+  // A native photo is only used for its own business segment. Real customer photos
+  // and uploaded mockup assets keep priority over stock imagery.
+  const usePresetPhoto = Boolean(preset && (opts.demoMode || (site.segment === preset.segment &&
+    (!site.heroImageUrl || site.heroImageUrl.startsWith('/brand-references/')) &&
+    !showcaseMockups.some(m => isSafeImageSrc(m.aiImageUrl)))));
+  const presetPhoto = isSafeImageSrc(opts.presetPhotoUrl) ? opts.presetPhotoUrl! : NATIVE_SITE_PHOTO_GRID;
+  const heroSafeUrl = usePresetPhoto ? presetPhoto : isSafeImageSrc(site.heroImageUrl) ? site.heroImageUrl : fallbackMockupHero;
   const aboutSafeUrl = isSafeImageSrc(site.aboutImageUrl) ? site.aboutImageUrl : '';
   const heroAlt = site.heroImageAlt || `${site.brandName}${segProfile ? ` — ${segProfile.curatedPhotoAlt}` : ' — imagem principal'}`;
   const aboutAlt = site.aboutImageAlt || `Sobre a ${site.brandName}${segProfile ? ` (${segProfile.label})` : ''}`;
@@ -677,20 +689,21 @@ export function exportWebsiteHtml(
 
       if (b.kind === 'hero') {
         const ctaLabel = escapeXml(b.ctaLabel || segProfile?.heroCta || 'Falar com a marca');
+        const ctaTarget = preset && ['#sobre','#oferta','#contato','#faq'].includes(b.ctaHref ?? '') ? b.ctaHref : '#contato';
         const secondaryBtn = waHref
           ? `<a class="btn-ghost" href="${escapeXml(waHref)}" target="_blank" rel="noopener noreferrer">WhatsApp direto</a>`
           : `<a class="btn-ghost" href="#sobre">${escapeXml(segProfile?.secondaryCta || 'Conhecer a marca')}</a>`;
 
         const heroVisual = heroSafeUrl
           ? `<div class="hero-media">
-              <img src="${escapeXml(heroSafeUrl)}" alt="${escapeXml(heroAlt)}" loading="eager" />
+              ${usePresetPhoto && preset ? `<div class="preset-photo"><img src="${escapeXml(heroSafeUrl)}" alt="${escapeXml(preset.photoAlt)}" loading="eager" /></div>` : `<img src="${escapeXml(heroSafeUrl)}" alt="${escapeXml(heroAlt)}" loading="eager" />`}
               ${site.heroImageCredit ? `<span class="media-badge">${escapeXml(site.heroImageCredit)}</span>` : ''}
             </div>`
           : '';
 
         const pillHtml = `<span class="pill"><span class="niche-ico">${tokens.nicheIconSvg}</span>${eye || escapeXml(tokens.nicheBadgeLabel)}</span>`;
 
-        if (tokens.heroLayout === 'split' && heroVisual) {
+        if ((preset ? preset.style !== 'center' : tokens.heroLayout === 'split') && heroVisual) {
           return `<section class="section hero hero-split" aria-label="Apresentação">
             <div class="container hero-grid">
               <div class="hero-copy">
@@ -698,7 +711,7 @@ export function exportWebsiteHtml(
                 <h1>${t}</h1>
                 <p class="lead">${sub}</p>
                 <div class="actions">
-                  <a class="btn-primary" href="#contato">${ctaLabel} →</a>
+                  <a class="btn-primary" href="${ctaTarget}">${ctaLabel} →</a>
                   ${secondaryBtn}
                 </div>
               </div>
@@ -713,7 +726,7 @@ export function exportWebsiteHtml(
             <h1>${t}</h1>
             <p class="lead">${sub}</p>
             <div class="actions center">
-              <a class="btn-primary" href="#contato">${ctaLabel} →</a>
+              <a class="btn-primary" href="${ctaTarget}">${ctaLabel} →</a>
               ${secondaryBtn}
             </div>
             ${heroVisual ? `<div class="hero-media-wide">${heroVisual}</div>` : ''}
@@ -887,7 +900,7 @@ export function exportWebsiteHtml(
               ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
               <h2>${t}</h2>
               <p class="sec-sub">${sub}</p>
-              <form class="contact-form" data-subdomain="${escapeXml(site.subdomain)}" onsubmit="event.preventDefault();var f=this,ok=f.querySelector('.form-ok'),btn=f.querySelector('button[type=submit]');if(btn)btn.disabled=true;fetch('/api/public/site-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subdomain:f.dataset.subdomain,name:f.elements.leadName.value,contact:f.elements.leadContact.value,message:f.elements.leadMessage.value})}).catch(function(){}).finally(function(){if(ok)ok.style.display='block';if(btn)btn.disabled=false;f.reset();});">
+              ${opts.demoMode ? `<form class="contact-form" onsubmit="event.preventDefault();this.querySelector('.form-ok').style.display='block';">` : `<form class="contact-form" data-subdomain="${escapeXml(site.subdomain)}" onsubmit="event.preventDefault();var f=this,ok=f.querySelector('.form-ok'),btn=f.querySelector('button[type=submit]');if(btn)btn.disabled=true;fetch('/api/public/site-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subdomain:f.dataset.subdomain,name:f.elements.leadName.value,contact:f.elements.leadContact.value,message:f.elements.leadMessage.value})}).catch(function(){}).finally(function(){if(ok)ok.style.display='block';if(btn)btn.disabled=false;f.reset();});">`}
                 <div class="form-row">
                   <input name="leadName" type="text" required placeholder="Seu nome" aria-label="Seu nome" />
                   <input name="leadContact" type="text" required placeholder="Seu e-mail ou WhatsApp" aria-label="Seu e-mail ou WhatsApp" />
@@ -897,7 +910,7 @@ export function exportWebsiteHtml(
                   <button type="submit" class="btn-primary">${escapeXml(b.ctaLabel || 'Enviar mensagem')}</button>
                   ${waBtn}
                 </div>
-                <p class="form-ok" style="display:none">Mensagem recebida! Retornaremos em breve.</p>
+                <p class="form-ok" role="status" style="display:none">${opts.demoMode ? 'Formulário de demonstração — nenhuma mensagem foi enviada.' : 'Mensagem recebida! Retornaremos em breve.'}</p>
               </form>
               ${email ? `<p class="contact-email">${email}</p>` : ''}
             </div>
@@ -1001,7 +1014,7 @@ export function exportWebsiteHtml(
   <meta property="og:type" content="website" />
   <meta property="og:url" content="${seoUrl}" />
   <script type="application/ld+json">${jsonLd}</script>
-  <link rel="stylesheet" href="${escapeXml(site.googleFontsUrl)}" />
+  ${site.googleFontsUrl ? `<link rel="stylesheet" href="${escapeXml(site.googleFontsUrl)}" />` : ''}
   <style>
     :root {
       --bg: ${tokens.bg};
@@ -1453,9 +1466,10 @@ export function exportWebsiteHtml(
     `
         : ''
     }
+    ${preset ? nativeWebsitePresetCss(preset) : ''}
   </style>
 </head>
-<body>
+<body${preset ? ` data-native-template="${preset.id}"` : ''}>
   <a class="skip-link" href="#conteudo-principal">Pular para o conteúdo principal</a>
   <div class="scroll-progress" id="cl-progress" aria-hidden="true"></div>
   <header class="site-header" id="cl-header">
@@ -1471,7 +1485,7 @@ export function exportWebsiteHtml(
   </header>
   <main id="conteudo-principal">${sections}</main>
   ${floatingWa}
-  ${aiAgentWidget}
+  ${opts.demoMode ? '' : aiAgentWidget}
   <script>
   (function() {
     var navToggle = document.getElementById('cl-nav-toggle');
@@ -1567,6 +1581,7 @@ export function exportWebsiteHtml(
       return d;
     }
     function sendToAgent(text) {
+      if (${Boolean(opts.demoMode)}) return;
       var q = (text || '').trim();
       if (!q) return;
       appendMsg('user', q);

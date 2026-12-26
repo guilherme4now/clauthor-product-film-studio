@@ -1,3 +1,4 @@
+import { getNativeSitePreset, type NativeSitePresetId } from './website-presets';
 import {
   NAME_OPTIONS_COUNT,
   STEP_LABELS,
@@ -453,7 +454,7 @@ export async function generateWebsiteForRun(
   repo: BrandRepository,
   userId: string,
   runId: string,
-  opts: { theme?: WebsiteTheme; extras?: import('./website').WebsiteGenerationExtras } = {},
+  opts: { theme?: WebsiteTheme; layoutPreset?: NativeSitePresetId; extras?: import('./website').WebsiteGenerationExtras } = {},
 ): Promise<WebsiteProject> {
   const run = await repo.getRun(userId, runId);
   if (!run) throw new Error('Projeto não encontrado.');
@@ -469,6 +470,7 @@ export async function generateWebsiteForRun(
   try {
     const site = generateWebsiteFromBrand(dna, identity, mockups, {
       theme: opts.theme ?? prev?.theme,
+      layoutPreset: opts.layoutPreset ?? (opts.theme && opts.theme !== prev?.theme ? undefined : prev?.layoutPreset),
       prevVersion: prev?.version ?? 0,
       subdomain: prev?.subdomain,
       customDomain: prev?.customDomain,
@@ -503,6 +505,7 @@ export async function updateWebsiteForRun(
   runId: string,
   patch: {
     theme?: WebsiteTheme;
+    layoutPreset?: NativeSitePresetId | null;
     subdomain?: string;
     customDomain?: string;
     blocks?: WebsiteBlock[];
@@ -528,7 +531,8 @@ export async function updateWebsiteForRun(
 
   const updated: WebsiteProject = {
     ...current,
-    theme: patch.theme ?? current.theme,
+    theme: getNativeSitePreset(patch.layoutPreset)?.theme ?? patch.theme ?? current.theme,
+    layoutPreset: patch.layoutPreset === null ? undefined : patch.layoutPreset ?? (patch.theme && patch.theme !== current.theme ? undefined : current.layoutPreset),
     subdomain: patch.subdomain !== undefined ? sanitizeSubdomain(patch.subdomain) : current.subdomain,
     customDomain: patch.customDomain !== undefined ? sanitizeSiteText(patch.customDomain, 120) : current.customDomain,
     blocks: sanitizedBlocks,

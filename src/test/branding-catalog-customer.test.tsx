@@ -14,8 +14,8 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); });
 
 describe('Brand customer reference catalog', () => {
   it('gets published references for the current segment, selects one and changes segment without cross-contamination', async () => {
-    vi.mocked(listPublishedBrandingCatalogFn).mockImplementation(async ({data}) =>
-      BRAND_IDENTITY_BOARD_COLLECTIONS.filter(col => col.segment === data?.segment));
+    vi.mocked(listPublishedBrandingCatalogFn).mockImplementation(async (options) =>
+      BRAND_IDENTITY_BOARD_COLLECTIONS.filter(col => col.segment === (options?.data as { segment?: string } | undefined)?.segment));
     render(<ClientPrivateAssetsPanel projectId="test-brand" segment="restaurante" />);
     fireEvent.click(screen.getByRole('button', { name: 'Repositório Licenciado' }));
     expect(await screen.findByText('Brasa 27 · Identidade visual')).toBeInTheDocument();
