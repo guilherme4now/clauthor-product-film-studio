@@ -160,7 +160,13 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
 
     render(<TemplatesCatalogPage />);
 
-    // Shows all 44 templates initially
+    // The default collection is entirely visual, not the old ZIP-card grid.
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(23);
+    expect(screen.queryByTestId('templates-results-count')).toBeNull();
+    expect(screen.queryByTestId('template-card-colorlib-atelier')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/Editáveis no Brand/}));
+    expect(screen.getAllByTestId(/^native-site-/)).toHaveLength(14);
+    fireEvent.click(screen.getByRole('button',{name:/Arquivos ZIP/}));
     expect(screen.getByTestId('templates-results-count').textContent).toContain('44');
 
     // Filter by segment "Blog e revista"

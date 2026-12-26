@@ -1,0 +1,4 @@
+Clauthor preview — adapted from ColorlibHQ/bootstrap-templates, pinned tree feebd4716ef5c9149613b3c5a78030c34cbf846d (MIT).
+Photos are demonstration assets, not depictions of fictional people or businesses. Replace before launch.
+
+img/hero.jpg — Gravensteen, Ghent, Belgium, CC0 1.0: https://commons.wikimedia.org/w/index.php?curid=175771199

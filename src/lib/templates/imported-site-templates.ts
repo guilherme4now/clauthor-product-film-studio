@@ -1,5 +1,15 @@
 // Local, pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'liftoff', name: 'Liftoff', label: 'Lançamentos e lista de espera', segment: 'startup', pages: 3 },
+  { id: 'ledgerline', name: 'Ledgerline', label: 'Fintech e serviços financeiros', segment: 'saas', pages: 2 },
+  { id: 'marigold', name: 'Marigold', label: 'Casamentos e celebrações', segment: 'casamento', pages: 2 },
+  { id: 'northgate', name: 'Northgate', label: 'Escolas e instituições de ensino', segment: 'escola', pages: 2 },
+  { id: 'syllabus', name: 'Syllabus', label: 'Cursos online', segment: 'cursos-online', pages: 2 },
+  { id: 'shortlist', name: 'Shortlist', label: 'Empregos e recrutamento', segment: 'rh', pages: 2 },
+  { id: 'locale', name: 'Locale', label: 'Guias e diretórios locais', segment: 'agencia-viagens', pages: 2 },
+  { id: 'pressroom', name: 'Pressroom', label: 'Blog, revista e notícias', segment: 'portal-noticias', pages: 2 },
+  { id: 'caseworth', name: 'Caseworth', label: 'Advocacia e consultoria jurídica', segment: 'advocacia', pages: 2 },
+  { id: 'openhands', name: 'Openhands', label: 'ONGs e projetos sociais', segment: 'ong', pages: 2 },
   { id: 'tavola', name: 'Tavola', label: 'Restaurantes', segment: 'restaurante', pages: 2 },
   { id: 'havenhomes', name: 'Haven Homes', label: 'Imobiliárias', segment: 'imobiliaria', pages: 2 },
   { id: 'meridian', name: 'Meridian', label: 'Clínicas', segment: 'clinica', pages: 2 },

@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom');
+
+const folder = 'public/site-models/';
+const shared = readFileSync(folder + '_vendor/preview-base.js', 'utf8');
+const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands'];
+
+async function withPreview(id: string, page: string, check?: (document: any, window: any) => unknown) {
+  const errors: string[] = [];
+  const console = new VirtualConsole();
+  console.on('jsdomError', (error: Error) => errors.push(error.message));
+  const dom = new JSDOM(readFileSync(folder + id + '/' + page, 'utf8'), {
+    url: 'https://preview.invalid/site-models/' + id + '/' + page,
+    runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: console,
+  });
+  try {
+    const w = dom.window;
+    w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+    w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    w.addEventListener('error', (event: ErrorEvent) => errors.push(event.message));
+    w.eval(shared);
+    w.eval(readFileSync(folder + id + '/assets/js/preview.bundle.js', 'utf8'));
+    await new Promise(resolve => w.setTimeout(resolve, 10));
+    if (check) await check(w.document, w);
+    expect(errors, id + '/' + page).toEqual([]);
+  } finally {
+    dom.window.close();
+  }
+}
+
+describe('shared runtime for new HTML site previews', () => {
+  it('initializes all 21 pages without JavaScript exceptions', async () => {
+    let pages = 0;
+    for (const id of newIds) {
+      for (const page of readdirSync(folder + id).filter(name => name.endsWith('.html'))) {
+        await withPreview(id, page);
+        pages++;
+      }
+    }
+    expect(pages).toBe(21);
+  });
+  it('updates pricing when a payment volume slider changes', async () => {
+    await withPreview('ledgerline', 'pricing.html', (doc, w) => {
+      const slider = doc.querySelector('#calcCount');
+      const volume = doc.querySelector('[data-volume]');
+      const initial = volume.textContent;
+      slider.value = slider.value === slider.max ? slider.min : slider.max;
+      slider.dispatchEvent(new w.Event('input', { bubbles: true }));
+      expect(volume.textContent).not.toBe(initial);
+    });
+  });
+  it('adds wedding RSVP guests in the isolated demo', async () => {
+    await withPreview('marigold', 'index.html', doc => {
+      const list = doc.querySelector('#guests');
+      const initial = list.children.length;
+      doc.querySelector('#addGuest').click();
+      expect(list.children.length).toBe(initial + 1);
+    });
+  });
+  it('updates lesson completion without sending any data', async () => {
+    await withPreview('syllabus', 'index.html', doc => {
+      const done = doc.querySelector('[data-done]');
+      const before = Number(done.textContent);
+      doc.querySelector('[data-lesson]').click();
+      expect(Number(done.textContent)).toBe(before + 1);
+    });
+  });
+  it('updates the salary-range indicator on the jobs site', async () => {
+    await withPreview('shortlist', 'index.html', (doc, w) => {
+      const slider = doc.querySelector('[data-range-out]');
+      const output = doc.getElementById(slider.dataset.rangeOut);
+      const before = output.textContent;
+      slider.value = slider.value === slider.max ? slider.min : slider.max;
+      slider.dispatchEvent(new w.Event('input', { bubbles: true }));
+      expect(output.textContent).not.toBe(before);
+    });
+  });
+});

@@ -1,0 +1,6 @@
+Clauthor preview — adapted from ColorlibHQ/bootstrap-templates, pinned tree feebd4716ef5c9149613b3c5a78030c34cbf846d (MIT).
+Photos are demonstration assets, not depictions of fictional people or businesses. Replace before launch.
+
+Original CSS initials replace placeholder portraits.
+
+img/security.jpg replaced with ../northmark/img/work-4.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.

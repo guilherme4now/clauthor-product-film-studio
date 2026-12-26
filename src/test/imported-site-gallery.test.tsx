@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve, dirname, relative } from 'node:path';
 import { IMPORTED_SITE_TEMPLATES, importedSiteUrl } from '@/lib/templates/imported-site-templates';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all thirteen original websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(13);
+  it('ships all twenty-three original websites, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(23);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -27,9 +28,52 @@ describe('locally hosted original site templates', () => {
     }
   });
 
+  it('ships all 21 new pages with local assets, working internal links and shared runtime',()=>{
+    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands'];
+    const root=resolve('public');
+    let total=0;
+    for(const id of newIds){
+      const directory=resolve(root,'site-models',id);
+      expect(existsSync(resolve(directory,'CREDITS.txt'))).toBe(true);
+      for(const page of readdirSync(directory).filter(file=>file.endsWith('.html'))){
+        total++;
+        const file=resolve(directory,page);
+        const doc=new DOMParser().parseFromString(readFileSync(file,'utf8'),'text/html');
+        expect(doc.querySelector('script[src="../_vendor/preview-base.js"]')).not.toBeNull();
+        expect(doc.querySelector('link[href="../_vendor/preview-base.css"]')).not.toBeNull();
+        expect(doc.querySelector('[data-cl-preview-title]')).not.toBeNull();
+        for(const node of doc.querySelectorAll('[src],[href]')){
+          const value=node.getAttribute('src') ?? node.getAttribute('href') ?? '';
+          if(!value || value==='#' || value.startsWith('data:'))continue;
+          expect(value).not.toMatch(/^(?:https?:|mailto:|tel:|\/\/)/);
+          const [path,anchor]=value.split('#');
+          const target=path ? resolve(dirname(file),path) : file;
+          expect(relative(root,target)).not.toMatch(/^\.\./);
+          expect(existsSync(target),id+'/'+page+' → '+value).toBe(true);
+          if(anchor && target.endsWith('.html')){
+            const linked=new DOMParser().parseFromString(readFileSync(target,'utf8'),'text/html');
+            expect(linked.getElementById(anchor),id+'/'+page+' → '+value).not.toBeNull();
+          }
+        }
+      }
+    }
+    expect(total).toBe(21);
+    expect(readFileSync('public/site-models/_vendor/preview-base.css','utf8')).toContain('prefers-reduced-motion:no-preference');
+  });
+
+  it('searches visually browsable sites by name and accent-insensitive segment',()=>{
+    render(<ImportedSiteGallery/>);
+    fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'noticias'}});
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
+    expect(screen.getByTitle('Miniatura de Pressroom')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'naoexiste'}});
+    expect(screen.queryAllByTitle(/^Miniatura de /)).toHaveLength(0);
+    expect(screen.getByText(/Nenhum site encontrado/)).toBeTruthy();
+  });
+
   it('shows local real miniatures, filters, opens a sandboxed full original site and supports mobile', () => {
     render(<ImportedSiteGallery/>);
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(13);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(23);
     fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'tavola'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', {name:'Abrir site Tavola'}));

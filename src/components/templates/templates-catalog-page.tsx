@@ -1,5 +1,7 @@
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 import { NativeSiteTemplateGallery } from './native-site-template-gallery';
+import { IMPORTED_SITE_TEMPLATES } from '@/lib/templates/imported-site-templates';
+import { NATIVE_SITE_PRESETS } from '@/lib/brand-launch/website-presets';
 import { useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -14,7 +16,6 @@ import {
   Monitor,
   Search,
   Smartphone,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { Navbar } from '@/components/landing/navbar';
@@ -44,6 +45,7 @@ function triggerSignedDownload(url: string, filename: string): void {
 export function TemplatesCatalogPage() {
   const requestDownloadUrl = useServerFn(getTemplateDownloadUrl);
 
+  const [galleryMode, setGalleryMode] = useState<'html' | 'editable' | 'zip'>('html');
   const [query, setQuery] = useState('');
   const [selectedSegment, setSelectedSegment] = useState<string>('all');
   const [selectedProvider, setSelectedProvider] = useState<string>('all');
@@ -152,11 +154,25 @@ export function TemplatesCatalogPage() {
       <main className="mx-auto max-w-7xl px-4 pb-20 pt-24 sm:px-6 lg:px-8">
         <header className="mb-7">
           <h1 className="font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-tight text-white sm:text-5xl">Templates de sites</h1>
-          <p className="mt-2 max-w-2xl text-base text-zinc-400">Sites completos para explorar e modelos editáveis para personalizar sua marca.</p>
+          <p className="mt-2 max-w-2xl text-base text-zinc-400">Explore sites completos e escolha um modelo gratuito para a sua marca.</p>
         </header>
-        <ImportedSiteGallery />
-        <div className="mt-14 border-t border-white/10 pt-7"><NativeSiteTemplateGallery /></div>
-        <div className="mb-5 mt-14 border-t border-white/10 pt-7">
+        <nav aria-label="Coleções de sites" className="mb-7 flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
+          {([
+            ['html', 'Sites com efeitos', IMPORTED_SITE_TEMPLATES.length],
+            ['editable', 'Editáveis no Brand', NATIVE_SITE_PRESETS.length],
+            ['zip', 'Arquivos ZIP', TEMPLATES_CATALOG.length],
+          ] as const).map(([mode,label,count])=>(
+            <button key={mode} type="button" aria-pressed={galleryMode===mode}
+              onClick={()=>{setGalleryMode(mode);setPreviewItem(null);}}
+              className={`rounded-full border px-4 py-2.5 text-sm font-medium transition ${galleryMode===mode?'border-white bg-white text-black':'border-white/15 bg-white/[0.03] text-zinc-300 hover:border-white/35 hover:text-white'}`}>
+              {label} <span className={galleryMode===mode?'text-black/55':'text-zinc-500'}>({count})</span>
+            </button>
+          ))}
+        </nav>
+        {galleryMode==='html' && <ImportedSiteGallery />}
+        {galleryMode==='editable' && <NativeSiteTemplateGallery />}
+        {galleryMode==='zip' && <>
+        <div className="mb-5">
           <h2 className="text-xl font-semibold text-white">Biblioteca de arquivos externos</h2>
           <p className="mt-1 text-sm text-zinc-400">{TEMPLATES_CATALOG.length} arquivos ZIP de terceiros · licenças originais preservadas. As prévias internas são ilustrações, não os arquivos originais.</p>
         </div>
@@ -420,14 +436,6 @@ export function TemplatesCatalogPage() {
 
                     {/* Actions */}
                     <div className="mt-auto space-y-2 pt-1">
-                      <a
-                        href="/space?view=brand-launch"
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#E5484D] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#dc3b40]"
-                      >
-                        <Sparkles size={14} aria-hidden="true" />
-                        Abrir Brand
-                      </a>
-
                       <button
                         type="button"
                         disabled={isDownloading}
@@ -495,6 +503,7 @@ export function TemplatesCatalogPage() {
             ).
           </p>
         </section>
+        </>}
       </main>
 
       {previewItem && (
@@ -535,12 +544,7 @@ export function TemplatesCatalogPage() {
                   </button>
                 </div>
 
-                <a
-                  href="/space?view=brand-launch"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#dc3b40]"
-                >
-                  <Sparkles size={12} /> Abrir Brand
-                </a>
+
 
                 <button
                   type="button"

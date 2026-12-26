@@ -1,0 +1,6 @@
+Clauthor preview — adapted from ColorlibHQ/bootstrap-templates, pinned tree feebd4716ef5c9149613b3c5a78030c34cbf846d (MIT).
+Photos are demonstration assets, not depictions of fictional people or businesses. Replace before launch.
+
+Classical sculpture image reused from ../../brand-references/site-templates/advocacia.jpg (see that folder's CREDITS.txt). Fictional profiles use original CSS initials instead of real portraits.
+
+img/office.jpg replaced with ../../brand-references/site-templates/advocacia.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.

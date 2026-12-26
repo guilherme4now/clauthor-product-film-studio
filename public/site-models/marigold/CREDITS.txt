@@ -1,0 +1,11 @@
+Clauthor preview — adapted from ColorlibHQ/bootstrap-templates, pinned tree feebd4716ef5c9149613b3c5a78030c34cbf846d (MIT).
+Photos are demonstration assets, not depictions of fictional people or businesses. Replace before launch.
+
+img/gal-2.jpg — Aspen Country Hills Wedding Venue, CC0 1.0: https://commons.wikimedia.org/w/index.php?curid=157011221
+
+img/hero.jpg replaced with ../../brand-references/site-templates/casamento.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/story.jpg replaced with ../tavola/img/room-1.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/gal-1.jpg replaced with ../../brand-references/site-templates/casamento.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/gal-3.jpg replaced with ../lantern/img/stay.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/gal-4.jpg replaced with ../tavola/img/room-3.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/gal-5.jpg replaced with ../liftoff/img/backdrop.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.

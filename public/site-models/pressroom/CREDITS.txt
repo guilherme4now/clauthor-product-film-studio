@@ -1,0 +1,12 @@
+Clauthor preview — adapted from ColorlibHQ/bootstrap-templates, pinned tree feebd4716ef5c9149613b3c5a78030c34cbf846d (MIT).
+Photos are demonstration assets, not depictions of fictional people or businesses. Replace before launch.
+
+Original CSS initials replace fictional author portraits. Real photos are illustrative rather than photos of the described fictional article subjects.
+
+img/lead.jpg replaced with ../forecourt/img/car-5.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/post-1.jpg replaced with ../northmark/img/work-6.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/post-2.jpg replaced with ../tavola/img/room-1.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/post-6.jpg replaced with ../locale/img/hero.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/post-4.jpg replaced with ../northmark/img/work-3.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/post-5.jpg replaced with ../../brand-references/site-templates/casamento.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/article.jpg replaced with ../bedrock/img/hero.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.

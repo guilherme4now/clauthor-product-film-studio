@@ -1,0 +1,9 @@
+Clauthor preview — adapted from ColorlibHQ/bootstrap-templates, pinned tree feebd4716ef5c9149613b3c5a78030c34cbf846d (MIT).
+Photos are demonstration assets, not depictions of fictional people or businesses. Replace before launch.
+
+img/hero.jpg — Make A Difference Day 2011, CC0 1.0: https://www.rawpixel.com/image/4040273/make-difference-day-2011
+img/prog-1.jpg — Food commodities continue to come, CC0 1.0: https://www.rawpixel.com/image/3262026/free-photo-image-warehouse-food-factory
+img/story.jpg — Community Cannery, Asheville, N.C., CC0 1.0: https://www.rawpixel.com/image/6992711/community-cannery-asheville-nc
+
+img/prog-2.jpg replaced with ../northmark/img/work-1.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/prog-3.jpg replaced with ../tavola/img/room-2.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.

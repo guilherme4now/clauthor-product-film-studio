@@ -1,0 +1,7 @@
+Clauthor preview — adapted from ColorlibHQ/bootstrap-templates, pinned tree feebd4716ef5c9149613b3c5a78030c34cbf846d (MIT).
+Photos are demonstration assets, not depictions of fictional people or businesses. Replace before launch.
+
+img/hero-sports.jpg — Brighton and Hove High School Sports Centre, CC0 1.0: https://commons.wikimedia.org/w/index.php?curid=92502885
+
+img/hero-science.jpg replaced with ../forecourt/img/car-2.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.
+img/hero-library.jpg replaced with ../northmark/img/work-6.jpg; source and CC0 credits in the referenced folder's CREDITS.txt.

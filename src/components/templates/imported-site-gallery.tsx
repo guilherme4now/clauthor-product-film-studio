@@ -9,12 +9,15 @@ export function ImportedSiteGallery({ segmentContext }: { segmentContext?: strin
   const [mobile, setMobile] = useState(false);
   const [revision, setRevision] = useState(0);
   const [category, setCategory] = useState('');
+  const [query, setQuery] = useState('');
   const ordered = useMemo(() => {
     const segment = segmentContext ? resolveBrandingSegmentProfile(segmentContext).id : null;
+    const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    const search = normalize(query);
     return [...IMPORTED_SITE_TEMPLATES]
       .sort((a, b) => Number(b.segment === segment) - Number(a.segment === segment))
-      .filter((template) => !category || template.id === category);
-  }, [segmentContext, category]);
+      .filter((template) => (!category || template.id === category) && (!search || normalize(template.name+' '+template.label).includes(search)));
+  }, [segmentContext, category, query]);
   const open = (template: ImportedSiteTemplate) => {
     setMobile(false);
     setRevision(0);
@@ -27,12 +30,17 @@ export function ImportedSiteGallery({ segmentContext }: { segmentContext?: strin
           <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">Explore sites completos</h2>
           <p className="mt-1 text-sm text-zinc-400">Modelos HTML gratuitos, com código original e navegação real.</p>
         </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <input type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Buscar sites…" value={query} onChange={e=>setQuery(e.target.value)}
+            className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-sm text-white placeholder:text-zinc-500 sm:max-w-48" />
         <label className="sr-only" htmlFor="imported-site-segment">Filtrar segmento</label>
         <select id="imported-site-segment" className="max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">Todos os segmentos</option>
           {IMPORTED_SITE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
         </select>
+        </div>
       </header>
+      {ordered.length===0 && <p className="rounded-xl border border-white/10 p-5 text-sm text-zinc-400">Nenhum site encontrado. Ajuste a busca ou o segmento.</p>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {ordered.map((template) => (
           <article key={template.id} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
@@ -57,7 +65,7 @@ export function ImportedSiteGallery({ segmentContext }: { segmentContext?: strin
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
               <div>
                 <DialogTitle className="text-sm font-semibold">{selected.name} · {selected.label}</DialogTitle>
-                <DialogDescription className="mt-0.5 text-[11px] text-zinc-400">HTML gratuito · licença MIT · conteúdo e transações ilustrativos. Edição e publicação no Brand ainda não disponíveis.</DialogDescription>
+                <DialogDescription className="mt-0.5 text-[11px] text-zinc-400">HTML gratuito · licença MIT · demonstração em inglês com dados ilustrativos. Edição direta no Brand indisponível.</DialogDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex rounded-full bg-white/[0.07] p-0.5">

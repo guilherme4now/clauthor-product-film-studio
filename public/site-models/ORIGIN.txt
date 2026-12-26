@@ -3,3 +3,5 @@ Source tree: feebd4716ef5c9149613b3c5a78030c34cbf846d
 Code: MIT (see LICENSE.txt); photograph credits and source-specific rights: each CREDITS.txt.
 Local adaptations: shared vendor assets, classic preview bundle with in-memory theme state, CSP, no external navigation or form submission, demo notice.
 New previews (Ironworks, Bedrock, Summit): subtle reduced-motion-aware hero entrance, safe demo-only contact links, no paid or remote services.
+
+Second expanded preview set: Liftoff, Ledgerline, Marigold, Northgate, Syllabus, Shortlist, Locale, Pressroom, Caseworth, Openhands. The 21 HTML pages retain original layout and interactions and share one local classic base bundle and stylesheet. Mismatching or incompletely credited photos were replaced by credited local examples or CSS initials; adjusted links, isolated demo forms, and optional reduced-motion-safe entrance. See each CREDITS.txt.

@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pressroom — Free Bootstrap 6 Blog &amp; Magazine Website Template</title>
+<meta name="description" content="Pressroom is a free Bootstrap 6 magazine template — featured lead story, section rails, most-read list, author bylines and a full article layout.">
+<!-- Bootstrap 6, bundled in assets/vendor/bootstrap6 (version in the JS bundle header). To load it from jsDelivr instead, replace both paths below with https://cdn.jsdelivr.net/npm/bootstrap@VERSION/dist/... -->
+<link rel="stylesheet" href="../_vendor/bootstrap.min.css">
+<link rel="stylesheet" href="../_vendor/preview-base.css">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<a class="visually-hidden-focusable btn-solid theme-primary m-3" href="#main">Skip to main content</a>
+
+<div class="masthead-top">
+  <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <span class="fg-2">Monday, 27 July 2026</span>
+    <span class="fg-3 d-none md:d-inline">Independent since 2009 · No paywall</span>
+    <a class="fg-2" href="#newsletter">Subscribe</a>
+  </div>
+</div>
+
+<header class="site-header">
+  <div class="container py-5 text-center">
+    <a class="masthead-title" href="index.html">Pressroom</a>
+  </div>
+  <nav class="navbar lg:navbar-expand py-0" aria-label="Sections">
+    <div class="container justify-content-center">
+      <dialog class="drawer drawer-end" tabindex="-1" id="navDrawer" aria-labelledby="navDrawerLabel">
+        <div class="drawer-header">
+          <h5 class="drawer-title" id="navDrawerLabel">Sections</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="Close"></button>
+        </div>
+        <div class="drawer-body mb-3 lg:mb-0">
+          <ul class="nav navbar-nav">
+            <li class="nav-item"><a class="nav-link active" aria-current="page" href="index.html">Front page</a></li>
+            <li class="nav-item"><a class="nav-link" href="#cities">Cities</a></li>
+            <li class="nav-item"><a class="nav-link" href="#culture">Culture</a></li>
+            <li class="nav-item"><a class="nav-link" href="#making">Making</a></li>
+            <li class="nav-item"><a class="nav-link" href="article.html">Long reads</a></li>
+            <li class="nav-item"><a class="nav-link" href="#newsletter">Newsletter</a></li>
+          </ul>
+        </div>
+      </dialog>
+      <div class="d-flex align-items-center gap-3 ms-auto lg:ms-0 py-3">
+        <button class="btn-icon btn-sm" type="button" data-bs-toggle="drawer" data-bs-target="#searchDrawer" aria-label="Search">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 4 4" stroke-linecap="round"/></svg>
+        </button>
+        <button class="btn-icon btn-sm" type="button" id="themeToggle" aria-label="Toggle color mode">
+          <svg class="theme-icon-light" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3.25"/><path d="M8 1v1.5M8 13.5V15M15 8h-1.5M2.5 8H1m11-4-1 1M5 11l-1 1m0-8 1 1m6 6 1 1"/></svg>
+          <svg class="theme-icon-dark" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277q.792-.001 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278"/></svg>
+        </button>
+        <button class="btn-icon btn-sm navbar-toggler" type="button" data-bs-toggle="drawer" data-bs-target="#navDrawer" aria-controls="navDrawer" aria-label="Open sections">
+          <span class="navbar-toggler-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<main id="main" class="section">
+  <div class="container">
+
+    <!-- Lead + rail -->
+    <div class="row g-6 mb-7">
+      <div class="lg:col-8">
+        <article class="story story-lead">
+          <div class="story-media">
+            <img src="../forecourt/img/car-5.jpg" alt="Rua comercial e pedestres, imagem ilustrativa" width="1400" height="840" loading="eager">
+          </div>
+          <p class="kicker mb-3">Cities</p>
+          <h1 data-cl-preview-title class="headline fs-4xl mb-4"><a href="article.html">The town that bought its own high street</a></h1>
+          <p class="fs-lg fg-2 mb-4" style="max-width:44rem">
+            When the last two banks closed within a month of each other, a group of
+            residents did something unusual: they stopped writing letters and started
+            raising money.
+          </p>
+          <p class="byline d-flex align-items-center gap-3 mb-0">
+            <span class="cl-preview-initials author-chip" aria-hidden="true">DO</span>
+            Daniel Osei · 27 July · 14 min read
+          </p>
+        </article>
+      </div>
+
+      <aside class="lg:col-4">
+        <div class="section-rule"><h2>Also today</h2></div>
+        <div class="rail-item">
+          <p class="kicker mb-1">Culture</p>
+          <h3 class="headline fs-lg mb-3"><a href="article.html">Nobody agrees what a listed building is for</a></h3>
+          <p class="byline mb-0">Marta Kowalczyk · 9 min</p>
+        </div>
+        <div class="rail-item">
+          <p class="kicker mb-1">Making</p>
+          <h3 class="headline fs-lg mb-3"><a href="article.html">The last foundry on the canal</a></h3>
+          <p class="byline mb-0">Daniel Osei · 12 min</p>
+        </div>
+        <div class="rail-item">
+          <p class="kicker mb-1">Cities</p>
+          <h3 class="headline fs-lg mb-3"><a href="article.html">Six roundabouts and a theory of traffic</a></h3>
+          <p class="byline mb-0">Priya Raman · 7 min</p>
+        </div>
+        <div class="rail-item">
+          <p class="kicker mb-1">Culture</p>
+          <h3 class="headline fs-lg mb-3"><a href="article.html">Reading rooms are quietly coming back</a></h3>
+          <p class="byline mb-0">Marta Kowalczyk · 6 min</p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Cities -->
+    <section class="mb-7" id="cities">
+      <div class="section-rule">
+        <h2>Cities</h2>
+        <div class="ms-auto" style="min-width:12rem">
+          <button class="form-control combobox-toggle btn-sm" type="button" id="citiesSort" aria-controls="citiesStories" data-bs-toggle="combobox" data-bs-name="sort" data-bs-placeholder="Newest first">
+            <span class="combobox-value">Newest first</span>
+            <svg class="combobox-caret" width="10" height="16" viewBox="0 0 10 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M0.46967 5.46967C0.762563 5.17678 1.23744 5.17678 1.53033 5.46967L5 8.93934L8.46967 5.46967C8.76256 5.17678 9.23744 5.17678 9.53033 5.46967C9.82322 5.76256 9.82322 6.23744 9.53033 6.53033L5.53033 10.5303C5.23744 10.8232 4.76256 10.8232 4.46967 10.5303L0.46967 6.53033C0.176777 6.23744 0.176777 5.76256 0.46967 5.46967Z" fill="currentcolor"/></svg>
+          </button>
+          <div class="menu">
+            <button class="menu-item" type="button" data-bs-value="new">Newest first</button>
+            <button class="menu-item" type="button" data-bs-value="read">Most read</button>
+            <button class="menu-item" type="button" data-bs-value="long">Longest reads</button>
+          </div>
+        </div>
+      </div>
+      <div class="row g-5" id="citiesStories">
+        <div class="md:col-4" data-new="1" data-read="2" data-minutes="8">
+          <article class="story">
+            <div class="story-media"><img src="../northmark/img/work-6.jpg" alt="Biblioteca, imagem ilustrativa" width="800" height="500" loading="lazy"></div>
+            <p class="kicker mb-1">Cities</p>
+            <h3 class="headline fs-lg mb-3"><a href="article.html">What a library is for when nobody borrows books</a></h3>
+            <p class="fg-2 fs-sm mb-3">Warm banks, job clubs, and the quiet civic infrastructure nobody budgeted for.</p>
+            <p class="byline mb-0">Priya Raman · 8 min</p>
+          </article>
+        </div>
+        <div class="md:col-4" data-new="2" data-read="1" data-minutes="11">
+          <article class="story">
+            <div class="story-media"><img src="../tavola/img/room-1.jpg" alt="Mesa de restaurante, imagem ilustrativa" width="800" height="500" loading="lazy"></div>
+            <p class="kicker mb-1">Cities</p>
+            <h3 class="headline fs-lg mb-3"><a href="article.html">The economics of the third place</a></h3>
+            <p class="fg-2 fs-sm mb-3">Rent went up, the sofas went out, and something else went with them.</p>
+            <p class="byline mb-0">Daniel Osei · 11 min</p>
+          </article>
+        </div>
+        <div class="md:col-4" data-new="3" data-read="3" data-minutes="9">
+          <article class="story">
+            <div class="story-media"><img src="../locale/img/hero.jpg" alt="Marco arquitetônico em cidade histórica" width="800" height="500" loading="lazy"></div>
+            <p class="kicker mb-1">Cities</p>
+            <h3 class="headline fs-lg mb-3"><a href="article.html">Everyone wants the cycle lane, nobody wants the parking gone</a></h3>
+            <p class="fg-2 fs-sm mb-3">Four councils, the same consultation, and four different answers.</p>
+            <p class="byline mb-0">Priya Raman · 9 min</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Making + most read -->
+    <div class="row g-6">
+      <div class="lg:col-8">
+        <section id="making">
+          <div class="section-rule"><h2>Making</h2></div>
+          <div class="row g-5">
+            <div class="md:col-6">
+              <article class="story">
+                <div class="story-media"><img src="../northmark/img/work-3.jpg" alt="Atividade de design, imagem ilustrativa" width="800" height="500" loading="lazy"></div>
+                <p class="kicker mb-1">Making</p>
+                <h3 class="headline fs-lg mb-3"><a href="article.html">Repair cafés are fixing more than kettles</a></h3>
+                <p class="fg-2 fs-sm mb-3">A Saturday morning in a church hall, and 41 things that didn't go to landfill.</p>
+                <p class="byline mb-0">Marta Kowalczyk · 10 min</p>
+              </article>
+            </div>
+            <div class="md:col-6">
+              <article class="story">
+                <div class="story-media"><img src="../../brand-references/site-templates/casamento.jpg" alt="Flores, imagem ilustrativa" width="800" height="500" loading="lazy"></div>
+                <p class="kicker mb-1">Making</p>
+                <h3 class="headline fs-lg mb-3"><a href="article.html">The allotment waiting list is now eleven years</a></h3>
+                <p class="fg-2 fs-sm mb-3">What happens to a city when the soil runs out before the demand does.</p>
+                <p class="byline mb-0">Daniel Osei · 7 min</p>
+              </article>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="lg:col-4" id="culture">
+        <div class="section-rule"><h2>Most read</h2></div>
+        <ol class="ranked mb-7">
+          <li><div><h3 class="headline fs-md mb-1"><a href="article.html">The town that bought its own high street</a></h3><p class="byline mb-0">14 min</p></div></li>
+          <li><div><h3 class="headline fs-md mb-1"><a href="article.html">Nobody agrees what a listed building is for</a></h3><p class="byline mb-0">9 min</p></div></li>
+          <li><div><h3 class="headline fs-md mb-1"><a href="article.html">Repair cafés are fixing more than kettles</a></h3><p class="byline mb-0">10 min</p></div></li>
+          <li><div><h3 class="headline fs-md mb-1"><a href="article.html">The last foundry on the canal</a></h3><p class="byline mb-0">12 min</p></div></li>
+          <li><div><h3 class="headline fs-md mb-1"><a href="article.html">The economics of the third place</a></h3><p class="byline mb-0">11 min</p></div></li>
+        </ol>
+
+        <div class="section-rule"><h2>Writers</h2></div>
+        <div class="vstack gap-4">
+          <div class="d-flex align-items-center gap-4">
+            <span class="cl-preview-initials author-chip" style="width:2.5rem;height:2.5rem" aria-hidden="true">DO</span>
+            <div><p class="fw-semibold fs-sm mb-0">Daniel Osei</p><p class="byline mb-0">Cities &amp; infrastructure</p></div>
+          </div>
+          <div class="d-flex align-items-center gap-4">
+            <span class="cl-preview-initials author-chip" style="width:2.5rem;height:2.5rem" aria-hidden="true">ED</span>
+            <div><p class="fw-semibold fs-sm mb-0">Marta Kowalczyk</p><p class="byline mb-0">Culture &amp; heritage</p></div>
+          </div>
+          <div class="d-flex align-items-center gap-4">
+            <span class="avatar" style="width:2.5rem;height:2.5rem"><span class="avatar-initials">PR</span></span>
+            <div><p class="fw-semibold fs-sm mb-0">Priya Raman</p><p class="byline mb-0">Transport &amp; planning</p></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Newsletter -->
+    <section class="mt-12" id="newsletter">
+      <div class="section-rule"><h2>The Monday letter</h2></div>
+      <div class="row g-6 align-items-center">
+        <div class="lg:col-6">
+          <p class="fs-lg fg-2 mb-4">One email a week, on Monday morning. What we published, what we're working on, and one thing we read elsewhere and wished we'd written.</p>
+          <p class="byline mb-0">11,400 subscribers · No advertising · Unsubscribe in one click</p>
+        </div>
+        <div class="lg:col-6">
+          <form class="vstack gap-4" id="nlForm" data-demo-form data-bs-validate novalidate>
+            <div class="form-control form-adorn">
+              <div class="form-adorn-icon">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="m2 4 6 4.5L14 4"/></svg>
+              </div>
+              <input type="email" class="form-ghost" placeholder="you@example.com" aria-label="Email address" required>
+            </div>
+            <div>
+              <label class="form-label fs-sm" for="nlTopics">Sections you care about</label>
+              <div class="chip-input" data-bs-chips>
+                <span class="chip">cities</span><span class="chip">making</span>
+                <input type="text" class="form-ghost" id="nlTopics" placeholder="Add…">
+              </div>
+            </div>
+            <div><button class="btn-solid theme-primary" type="submit" data-done-text="Subscribed ✓">Subscribe</button></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer class="site-footer bg-2 py-7 mt-12">
+  <div class="container d-flex flex-wrap justify-content-between align-items-center gap-4">
+    <p class="fg-3 fs-xs mb-0">&copy; <span data-year>2026</span> Pressroom. A free template for uicookies.</p>
+    <p class="fg-3 fs-xs mb-0">Built with Bootstrap 6.0.0-alpha1</p>
+  </div>
+</footer>
+
+<dialog class="drawer drawer-top" tabindex="-1" id="searchDrawer" aria-labelledby="searchDrawerLabel">
+  <div class="drawer-header">
+    <h5 class="drawer-title" id="searchDrawerLabel">Search the archive</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="Close"></button>
+  </div>
+  <div class="drawer-body">
+    <div class="form-control form-adorn mb-5">
+      <div class="form-adorn-icon">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 4 4" stroke-linecap="round"/></svg>
+      </div>
+      <input type="search" class="form-ghost" placeholder="Search 4,200 articles…" aria-label="Search articles">
+    </div>
+    <p class="kicker mb-3">Recent searches</p>
+    <div class="d-flex flex-wrap gap-3">
+      <a class="chip" href="#cities">high street</a><a class="chip" href="#making">repair</a>
+      <a class="chip" href="#cities">planning</a><a class="chip" href="#culture">heritage</a>
+    </div>
+  </div>
+</dialog>
+
+<script src="../_vendor/preview-base.js"></script>
+<script src="assets/js/preview.bundle.js"></script>
+<div id="cl-preview-notice" role="note" class="cl-preview-notice">Demonstração gratuita · fotos e dados ilustrativos · nenhum pagamento, envio ou cadastro real</div>
+</body>
+</html>
