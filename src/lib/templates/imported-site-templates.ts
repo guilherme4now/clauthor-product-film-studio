@@ -1,5 +1,9 @@
-// Local, pinned upstream source files. These are browsing demos, not published customer sites.
+// Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'navalha', name: 'Navalha', label: 'Barbearia premium', segment: 'barbearia', pages: 2, origin: 'clauthor' },
+  { id: 'linha', name: 'Linha', label: 'Barbearia moderna', segment: 'barbearia', pages: 2, origin: 'clauthor' },
+  { id: 'patinhas', name: 'Patinhas', label: 'Pet shop e banho & tosa', segment: 'pet', pages: 2, origin: 'clauthor' },
+  { id: 'viva-pet', name: 'Viva Pet', label: 'Clínica veterinária e pet', segment: 'pet', pages: 2, origin: 'clauthor' },
   { id: 'liftoff', name: 'Liftoff', label: 'Lançamentos e lista de espera', segment: 'startup', pages: 3 },
   { id: 'ledgerline', name: 'Ledgerline', label: 'Fintech e serviços financeiros', segment: 'saas', pages: 2 },
   { id: 'marigold', name: 'Marigold', label: 'Casamentos e celebrações', segment: 'casamento', pages: 2 },
@@ -32,5 +36,7 @@ export function importedSiteUrl(id: ImportedSiteTemplate['id']) {
 
 /** Original MIT-licensed HTML, CSS and JavaScript; the pinned version matches these demos. */
 export function importedSiteSourceUrl(id: ImportedSiteTemplate['id']) {
+  const model = IMPORTED_SITE_TEMPLATES.find(template => template.id === id);
+  if (model && 'origin' in model) return null; // Full original code is available from the editor's ZIP export.
   return `https://github.com/ColorlibHQ/bootstrap-templates/tree/feebd4716ef5c9149613b3c5a78030c34cbf846d/${id}`;
 }

@@ -23,7 +23,7 @@ function mockFiles(){
 afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
 
 describe('personalização dos sites HTML originais',()=>{
-  it('covers all 23 models and every actual asset/page without altering source files',()=>{
+  it('covers all 27 models and every actual asset/page without altering source files',()=>{
     const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
     for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
     for(const model of IMPORTED_SITE_TEMPLATES){
@@ -92,6 +92,24 @@ describe('personalização dos sites HTML originais',()=>{
       }
     }
     expect(Array.from(buildZipBytes(entries).slice(0,4))).toEqual([80,75,3,4]);
+  });
+  it('exports both business pages, licensed design, photo and shared animation assets', async () => {
+    mockFiles();
+    for (const id of ['navalha','linha','patinhas','viva-pet']) {
+      const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id)!;
+      const entries=await buildImportedSiteZip(model,{...initialSiteDraft(),name:'Minha marca',color:'#123456'});
+      const names=entries.map(item=>item.filename);
+      expect(names).toEqual(expect.arrayContaining(['index.html','servicos.html','img/hero.webp','assets/css/style.css','_vendor/segment-business.css','LICENSE.txt','CREDITS.txt']));
+      for (const page of ['index.html','servicos.html']) {
+        const doc=parse(new TextDecoder().decode(entries.find(e=>e.filename===page)!.data));
+        expect(doc.title).toBe('Minha marca');
+        expect(doc.querySelector('a[href="servicos.html"]')).not.toBeNull();
+        for (const element of doc.querySelectorAll('[src],link[href]')) {
+          const value=element.getAttribute('src')||element.getAttribute('href')||'';
+          if(value && !value.startsWith('data:'))expect(names).toContain(value);
+        }
+      }
+    }
   });
   it('opens personalisation from the existing gallery and maintains a sandboxed preview',async()=>{
     mockFiles();

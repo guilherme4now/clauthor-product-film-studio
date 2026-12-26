@@ -5,7 +5,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom');
 
 const folder = 'public/site-models/';
 const shared = readFileSync(folder + '_vendor/preview-base.js', 'utf8');
-const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands'];
+const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet'];
 
 async function withPreview(id: string, page: string, check?: (document: any, window: any) => unknown) {
   const errors: string[] = [];
@@ -32,7 +32,7 @@ async function withPreview(id: string, page: string, check?: (document: any, win
 }
 
 describe('shared runtime for new HTML site previews', () => {
-  it('initializes all 21 pages without JavaScript exceptions', async () => {
+  it('initializes all 29 pages without JavaScript exceptions', async () => {
     let pages = 0;
     for (const id of newIds) {
       for (const page of readdirSync(folder + id).filter(name => name.endsWith('.html'))) {
@@ -40,7 +40,7 @@ describe('shared runtime for new HTML site previews', () => {
         pages++;
       }
     }
-    expect(pages).toBe(21);
+    expect(pages).toBe(29);
   });
   it('updates pricing when a payment volume slider changes', async () => {
     await withPreview('ledgerline', 'pricing.html', (doc, w) => {

@@ -5,3 +5,5 @@ Local adaptations: shared vendor assets, classic preview bundle with in-memory t
 New previews (Ironworks, Bedrock, Summit): subtle reduced-motion-aware hero entrance, safe demo-only contact links, no paid or remote services.
 
 Second expanded preview set: Liftoff, Ledgerline, Marigold, Northgate, Syllabus, Shortlist, Locale, Pressroom, Caseworth, Openhands. The 21 HTML pages retain original layout and interactions and share one local classic base bundle and stylesheet. Mismatching or incompletely credited photos were replaced by credited local examples or CSS initials; adjusted links, isolated demo forms, and optional reduced-motion-safe entrance. See each CREDITS.txt.
+
+Clauthor originals: Navalha, Linha, Patinhas and Viva Pet. Original HTML/CSS/JS under MIT, generated illustrative photography. Shared upstream runtime and CSS remain under their respective licenses. See per-model CREDITS.txt.

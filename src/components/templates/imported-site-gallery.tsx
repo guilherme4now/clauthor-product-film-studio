@@ -21,8 +21,9 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     const search = normalize(query);
     return [...IMPORTED_SITE_TEMPLATES]
       .sort((a, b) => Number(b.segment === segment) - Number(a.segment === segment))
-      .filter((template) => (!category || template.id === category) && (!search || normalize(template.name+' '+template.label).includes(search)));
+      .filter((template) => (!category || template.id === category || template.segment === category) && (!search || normalize(template.name+' '+template.label).includes(search)));
   }, [segmentContext, category, query]);
+  const sourceUrl = selected ? importedSiteSourceUrl(selected.id) : null;
   const open = (template: ImportedSiteTemplate) => {
     setMobile(false);
     setEditing(false);
@@ -47,6 +48,8 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         <label className="sr-only" htmlFor="imported-site-segment">Filtrar segmento</label>
         <select id="imported-site-segment" className="max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">Todos os segmentos</option>
+          <option value="barbearia">Todas as barbearias</option>
+          <option value="pet">Todos os negócios pet</option>
           {IMPORTED_SITE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
         </select>
         </div>
@@ -85,7 +88,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
                   <button type="button" aria-label="Desktop" aria-pressed={!mobile} onClick={() => setMobile(false)} className={`rounded-full px-3 py-2 ${!mobile?'bg-white text-black':'text-white/70'}`}><Monitor size={15}/></button>
                   <button type="button" aria-label="Celular" aria-pressed={mobile} onClick={() => setMobile(true)} className={`rounded-full px-3 py-2 ${mobile?'bg-white text-black':'text-white/70'}`}><Smartphone size={15}/></button>
                 </div>
-                <a href={importedSiteSourceUrl(selected.id)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-2 text-xs hover:bg-white/10">Código HTML <ArrowUpRight size={13}/></a>
+                {sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-2 text-xs hover:bg-white/10">Código HTML <ArrowUpRight size={13}/></a>}
                 <button type="button" aria-label="Voltar ao início do site" onClick={() => setRevision((r) => r + 1)} className="rounded-full border border-white/15 p-2"><RotateCcw size={15}/></button>
                 </>}
                 <button type="button" onClick={() => setSelected(null)} aria-label="Fechar prévia" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><X size={15}/></button>

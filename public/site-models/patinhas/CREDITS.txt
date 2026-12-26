@@ -1,0 +1,2 @@
+Modelo HTML original criado para Clauthor, código disponível para uso, edição e publicação comercial sob licença MIT (consulte LICENSE.txt). Imagem ilustrativa gerada por IA para este modelo, sem marca ou pessoa real identificada. Textos, horários e valores são demonstrativos, devem ser substituídos antes de uso.
+Os componentes compartilhados do kit Colorlib/Bootstrap mantêm suas licenças próprias.

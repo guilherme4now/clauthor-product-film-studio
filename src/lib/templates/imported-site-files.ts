@@ -5,7 +5,8 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "bootstrap.bundle.mjs",
     "bootstrap.min.css",
     "preview-base.css",
-    "preview-base.js"
+    "preview-base.js",
+    "segment-business.css"
   ],
   "atelier": [
     "CREDITS.txt",
@@ -150,6 +151,14 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "minimal.html",
     "split.html"
   ],
+  "linha": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "index.html",
+    "servicos.html"
+  ],
   "locale": [
     "CREDITS.txt",
     "assets/css/style.css",
@@ -176,6 +185,14 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/hero.jpg",
     "index.html",
     "service.html"
+  ],
+  "navalha": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "index.html",
+    "servicos.html"
   ],
   "northgate": [
     "CREDITS.txt",
@@ -214,6 +231,14 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/prog-1.jpg",
     "img/story.jpg",
     "index.html"
+  ],
+  "patinhas": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "index.html",
+    "servicos.html"
   ],
   "pressroom": [
     "CREDITS.txt",
@@ -274,5 +299,13 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/room-5.jpg",
     "index.html",
     "menu.html"
+  ],
+  "viva-pet": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "index.html",
+    "servicos.html"
   ]
 };
