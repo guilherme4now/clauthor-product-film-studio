@@ -306,10 +306,17 @@ export function WebsiteTab({
     .filter(Boolean)
     .join(' ');
 
+  const importedEditorBrand = {
+    scope: run.userId + ":" + run.projectId,
+    name: dna.name,
+    color: dna.colorPalette.find(c => c.role === "primary")?.hex ?? dna.colorPalette[0]?.hex,
+    logo: identity?.logos?.primary?.svg ? "data:image/svg+xml;base64," + btoa(Array.from(new TextEncoder().encode(identity.logos.primary.svg), b => String.fromCharCode(b)).join("")) : undefined,
+  };
+
   if (!website) {
     return (
       <div className="space-y-4">
-        <ImportedSiteGallery segmentContext={brandSegmentContext} />
+        <ImportedSiteGallery segmentContext={brandSegmentContext} editorBrand={importedEditorBrand} />
         <NativeSiteTemplateGallery brandName={dna.name} segmentContext={brandSegmentContext} onApply={handleApplyNative}/>
         <div className={`${card} space-y-4 p-6`}>
           <div className="text-center">
@@ -725,7 +732,7 @@ export function WebsiteTab({
         </div>
       )}
 
-      <ImportedSiteGallery segmentContext={brandSegmentContext} />
+      <ImportedSiteGallery segmentContext={brandSegmentContext} editorBrand={importedEditorBrand} />
       <BrandSegmentTemplatesSection
         brandName={dna.name}
         segmentContext={brandSegmentContext}

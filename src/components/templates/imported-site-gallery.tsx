@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
-import { ArrowUpRight, Monitor, RotateCcw, Smartphone, X } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import type { SiteEditorBrand } from '@/lib/templates/imported-site-editor';
+const ImportedSiteEditor = lazy(() => import('./imported-site-editor').then(m => ({ default: m.ImportedSiteEditor })));
+import { ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { resolveBrandingSegmentProfile } from '@/lib/branding/segment-intelligence';
 import { IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
-export function ImportedSiteGallery({ segmentContext, pageHeading = false }: { segmentContext?: string; pageHeading?: boolean }) {
+export function ImportedSiteGallery({ segmentContext, pageHeading = false, editorBrand }: { segmentContext?: string; pageHeading?: boolean; editorBrand?: SiteEditorBrand }) {
   const [selected, setSelected] = useState<ImportedSiteTemplate | null>(null);
   const [mobile, setMobile] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [revision, setRevision] = useState(0);
   const [category, setCategory] = useState('');
   const [query, setQuery] = useState('');
@@ -20,6 +23,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false }: { s
   }, [segmentContext, category, query]);
   const open = (template: ImportedSiteTemplate) => {
     setMobile(false);
+    setEditing(false);
     setRevision(0);
     setSelected(template);
   };
@@ -69,21 +73,24 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false }: { s
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
               <div>
                 <DialogTitle className="text-sm font-semibold">{selected.name} · {selected.label}</DialogTitle>
-                <DialogDescription className="mt-0.5 text-[11px] text-zinc-400">HTML gratuito · licença MIT · demonstração em inglês com dados ilustrativos. Edição direta no Brand indisponível.</DialogDescription>
+                <DialogDescription className="mt-0.5 text-[11px] text-zinc-400">HTML gratuito · licença MIT · {editing ? "Personalize o modelo e baixe os arquivos." : "Demonstração com dados ilustrativos."}</DialogDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => setEditing(true)} disabled={editing} className="inline-flex items-center gap-1.5 rounded-full bg-[#e5484d] px-3 py-2 text-xs font-semibold text-white disabled:opacity-70"><Pencil size={13}/> Personalizar este site</button>
+                {!editing && <>
                 <div className="flex rounded-full bg-white/[0.07] p-0.5">
                   <button type="button" aria-label="Desktop" aria-pressed={!mobile} onClick={() => setMobile(false)} className={`rounded-full px-3 py-2 ${!mobile?'bg-white text-black':'text-white/70'}`}><Monitor size={15}/></button>
                   <button type="button" aria-label="Celular" aria-pressed={mobile} onClick={() => setMobile(true)} className={`rounded-full px-3 py-2 ${mobile?'bg-white text-black':'text-white/70'}`}><Smartphone size={15}/></button>
                 </div>
                 <a href={importedSiteSourceUrl(selected.id)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-2 text-xs hover:bg-white/10">Código HTML <ArrowUpRight size={13}/></a>
                 <button type="button" aria-label="Voltar ao início do site" onClick={() => setRevision((r) => r + 1)} className="rounded-full border border-white/15 p-2"><RotateCcw size={15}/></button>
+                </>}
                 <button type="button" onClick={() => setSelected(null)} aria-label="Fechar prévia" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><X size={15}/></button>
               </div>
             </div>
-            <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
+            {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={selected.id} template={selected} brand={editorBrand}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
               <iframe key={`${selected.id}-${revision}`} title={`Site original ${selected.name}`} src={importedSiteUrl(selected.id)} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-xl border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>
-            </div>
+            </div>}
           </DialogContent>
         )}
       </Dialog>

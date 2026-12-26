@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { IMPORTED_SITE_TEMPLATES } from '@/lib/templates/imported-site-templates';
+import { SITE_MODEL_FILES } from '@/lib/templates/imported-site-files';
+import { buildImportedSiteZip, getEditFields, initialSiteDraft, modelPages, readSiteDraft, renderImportedSite, siteDraftKey, siteContactLinks } from '@/lib/templates/imported-site-editor';
+import { ImportedSiteEditor } from '@/components/templates/imported-site-editor';
+import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
+import { buildZipBytes } from '@/lib/studio/zip-export';
+
+const template=IMPORTED_SITE_TEMPLATES.find(t=>t.id==='tavola')!;
+const root='public/site-models';
+const source=(id:string,page:string)=>readFileSync(join(root,id,page),'utf8');
+const parse=(html:string)=>new DOMParser().parseFromString(html,'text/html');
+const image='data:image/png;base64,aGVsbG8=';
+function mockFiles(){
+  vi.stubGlobal('fetch',vi.fn(async (url:string)=>{
+    try{return new Response(readFileSync('public'+url),{status:200});}
+    catch{return new Response('missing',{status:404});}
+  }));
+}
+afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
+
+describe('personalização dos sites HTML originais',()=>{
+  it('covers all 23 models and every actual asset/page without altering source files',()=>{
+    const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
+    for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
+    for(const model of IMPORTED_SITE_TEMPLATES){
+      expect(modelPages(model.id)).toHaveLength(model.pages);
+      for(const page of modelPages(model.id)){
+        const html=source(model.id,page);
+        const original=parse(html);
+        const fields=getEditFields(html);
+        expect(fields.some(f=>f.kind==='text')).toBe(true);
+        const d=initialSiteDraft({scope:'test',name:'Marca Teste',color:'#123456'});
+        const preview=parse(renderImportedSite(html,model,page,d,'https://clauthor.com'));
+        const output=parse(renderImportedSite(html,model,page,d));
+        expect(preview.title).toBe('Marca Teste');
+        expect(output.title).toBe('Marca Teste');
+        expect(output.querySelectorAll('script').length).toBe(original.querySelectorAll('script').length);
+        expect(preview.querySelector('script[src$="/assets/js/preview.bundle.js"]')?.getAttribute('src')).toBe('https://clauthor.com/site-models/'+model.id+'/assets/js/preview.bundle.js');
+        expect(output.querySelector('link[href="_vendor/bootstrap.min.css"]')).not.toBeNull();
+        expect(output.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toContain("form-action 'none'");
+        expect(output.body.textContent).toContain('Demonstração');
+        expect(output.querySelector('[data-cl-edit]')).toBeNull();
+        expect(output.querySelector('style')?.textContent).toBeTruthy();
+      }
+    }
+  }, 30000);
+  it('edits content, preserves scripts and markup, constrains CSS and contact URLs, and keeps user text inert',()=>{
+    const html=source(template.id,'index.html');
+    const fields=getEditFields(html);
+    const title=fields.find(f=>f.label==='h1')!;
+    const img=fields.find(f=>f.kind==='image')!;
+    const d={...initialSiteDraft(),name:'Minha Loja',color:'#334455',font:'Georgia',logo:image,whatsapp:'55 11 99999 9999',instagram:'https://instagram.com/minhaloja',facebook:'javascript:alert(1)',pages:{'index.html':{[title.key]:'<script>alert(1)</script>',[img.key]:image}}};
+    const doc=parse(renderImportedSite(html,template,'index.html',d));
+    expect(doc.querySelector('h1')?.textContent).toContain('<script>alert(1)</script>');
+    expect([...doc.scripts].some(s=>s.textContent?.includes('alert(1)'))).toBe(false);
+    expect(doc.querySelector('.wordmark img')?.getAttribute('src')).toBe(image);
+    expect(doc.querySelectorAll('img[src^="data:image/png"]').length).toBeGreaterThanOrEqual(2);
+    expect(doc.querySelector('a[href="https://wa.me/5511999999999"]')).not.toBeNull();
+    expect(siteContactLinks(d)).toHaveLength(2);
+    expect(doc.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(getEditFields(html).some(f=>f.value.includes('Demonstração · sem'))).toBe(false);
+  });
+  it('keeps local drafts separate for every project and template, and rejects invalid stored CSS/images',()=>{
+    const draft=initialSiteDraft({scope:'u:p',name:'Marca A'});
+    localStorage.setItem(siteDraftKey('tavola','u:p'),JSON.stringify({...draft,color:'red; background:url(evil)',pages:{'index.html':{i0:'javascript:alert(1)',t0:'Teste'}}}));
+    const same=readSiteDraft('tavola',{scope:'u:p',name:'Marca A'});
+    expect(same.color).toBe('');
+    expect(same.pages['index.html']).toEqual({t0:'Teste'});
+    expect(readSiteDraft('tavola',{scope:'other:p',name:'Marca B'}).name).toBe('Marca B');
+    expect(readSiteDraft('atelier',{scope:'u:p',name:'Marca C'}).name).toBe('Marca C');
+  });
+  it('exports a complete self-contained ZIP with all pages, original assets, license and contacts',async()=>{
+    mockFiles();
+    const entries=await buildImportedSiteZip(template,{...initialSiteDraft(),name:'Restaurante A'});
+    const names=entries.map(e=>e.filename);
+    expect(names).toContain('index.html');
+    expect(names).toContain('menu.html');
+    expect(names).toContain('_vendor/bootstrap.min.css');
+    expect(names).toContain('assets/js/preview.bundle.js');
+    expect(names).toContain('CREDITS.txt');
+    expect(names).toContain('LICENSE.txt');
+    for(const p of modelPages(template.id)){
+      const doc=parse(new TextDecoder().decode(entries.find(e=>e.filename===p)!.data));
+      expect(doc.title).toBe('Restaurante A');
+      for(const el of doc.querySelectorAll('[src],link[href]')){
+        const attr=el.getAttribute('src')||el.getAttribute('href')||'';
+        if(attr && !attr.startsWith('data:'))expect(names).toContain(attr);
+      }
+    }
+    expect(Array.from(buildZipBytes(entries).slice(0,4))).toEqual([80,75,3,4]);
+  });
+  it('opens personalisation from the existing gallery and maintains a sandboxed preview',async()=>{
+    mockFiles();
+    render(<ImportedSiteGallery/>);
+    fireEvent.click(screen.getByRole('button',{name:'Abrir site Tavola'}));
+    fireEvent.click(screen.getByRole('button',{name:'Personalizar este site'}));
+    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Tavola').getAttribute('sandbox')).toBe('allow-scripts'));
+    fireEvent.change(screen.getByLabelText('Nome da marca'),{target:{value:'Bistrô Teste'}});
+    fireEvent.click(screen.getByRole('button',{name:'Salvar rascunho'}));
+    expect(readSiteDraft('tavola').name).toBe('Bistrô Teste');
+    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Tavola').getAttribute('srcdoc')).toContain('Bistrô Teste'));
+    fireEvent.change(screen.getByLabelText('Página do site'),{target:{value:'menu.html'}});
+    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Tavola').getAttribute('srcdoc')).toContain('Bistrô Teste'));
+    fireEvent.click(screen.getByRole('button',{name:'Prévia celular'}));
+    expect(screen.getByTitle('Prévia personalizada Tavola').style.width).toBe('390px');
+  });
+  it('prefills an existing Brand project without changing the native website',async()=>{
+    mockFiles();
+    render(<ImportedSiteEditor template={template} brand={{scope:'customer:project',name:'Marca DNA',color:'#123456',logo:image}}/>);
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('Marca DNA');
+    expect(screen.getByLabelText('Cor principal')).toHaveValue('#123456');
+    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Tavola')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button',{name:'Salvar rascunho'}));
+    expect(readSiteDraft('tavola',{scope:'customer:project',name:'Marca DNA'}).logo).toBe(image);
+    expect(readSiteDraft('tavola').logo).toBe('');
+  });
+});
