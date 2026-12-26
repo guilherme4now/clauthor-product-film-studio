@@ -9,3 +9,5 @@ Second expanded preview set: Liftoff, Ledgerline, Marigold, Northgate, Syllabus,
 Clauthor originals: Navalha, Linha, Patinhas and Viva Pet. Original HTML/CSS/JS under MIT, generated illustrative photography. Shared upstream runtime and CSS remain under their respective licenses. See per-model CREDITS.txt.
 
 Clauthor originals: Ofício and Bicho Bom — original HTML5, CSS and JS under MIT with locally bundled generated illustrative photography. See per-model CREDITS.txt.
+
+Clauthor originals: Aura, Fala Mundo, Pulso Fit, Loop Tech and Via Motors. MIT HTML, CSS, JS; generated local illustrative photographs and fictional merchandise.

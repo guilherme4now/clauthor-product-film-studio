@@ -6,7 +6,8 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "bootstrap.min.css",
     "preview-base.css",
     "preview-base.js",
-    "segment-business.css"
+    "segment-business.css",
+    "segment-showcase.css"
   ],
   "atelier": [
     "CREDITS.txt",
@@ -18,6 +19,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/portrait.jpg",
     "index.html",
     "project.html"
+  ],
+  "aura-beauty": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hair.webp",
+    "img/hero.webp",
+    "img/produtos.webp",
+    "index.html"
   ],
   "bedrock": [
     "CREDITS.txt",
@@ -82,6 +92,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/proj-4.jpg",
     "index.html",
     "project.html"
+  ],
+  "fala-mundo": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/atividades.webp",
+    "img/hero.webp",
+    "img/projetos.webp",
+    "index.html"
   ],
   "forecourt": [
     "CREDITS.txt",
@@ -177,6 +196,16 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "index.html",
     "listing.html"
   ],
+  "loop-tech": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/celular.webp",
+    "img/fone.webp",
+    "img/hero.webp",
+    "img/notebook.webp",
+    "index.html"
+  ],
   "marigold": [
     "CREDITS.txt",
     "assets/css/style.css",
@@ -269,6 +298,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "assets/js/preview.bundle.js",
     "index.html"
   ],
+  "pulso-fit": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/estrutura.webp",
+    "img/funcional.webp",
+    "img/hero.webp",
+    "index.html"
+  ],
   "shortlist": [
     "CREDITS.txt",
     "assets/css/style.css",
@@ -321,6 +359,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/room-5.jpg",
     "index.html",
     "menu.html"
+  ],
+  "via-motors": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "img/seda.webp",
+    "img/suv.webp",
+    "index.html"
   ],
   "viva-pet": [
     "CREDITS.txt",

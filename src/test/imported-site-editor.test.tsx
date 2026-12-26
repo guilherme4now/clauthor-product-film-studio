@@ -23,7 +23,7 @@ function mockFiles(){
 afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
 
 describe('personalização dos sites HTML originais',()=>{
-  it('covers all 29 models and every actual asset/page without altering source files',()=>{
+  it('covers all 34 models and every actual asset/page without altering source files',()=>{
     const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
     for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
     for(const model of IMPORTED_SITE_TEMPLATES){
@@ -128,6 +128,22 @@ describe('personalização dos sites HTML originais',()=>{
       expect(doc.querySelectorAll('img').length).toBeGreaterThan(3);
     }
   });
+  it('exports all five new segment showcases and their editable photos',async()=>{
+    mockFiles();
+    for(const id of ['aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors']){
+      const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id)!;
+      const entries=await buildImportedSiteZip(model,{...initialSiteDraft(),name:'Minha empresa',color:'#123456'});
+      const names=entries.map(e=>e.filename);
+      expect(names).toEqual(expect.arrayContaining(['index.html','_vendor/segment-showcase.css','img/hero.webp','CREDITS.txt','LICENSE.txt']));
+      const doc=parse(new TextDecoder().decode(entries.find(e=>e.filename==='index.html')!.data));
+      expect(doc.title).toBe('Minha empresa');
+      for(const element of doc.querySelectorAll('[src],link[href]')){
+        const value=element.getAttribute('src')||element.getAttribute('href')||'';
+        if(value&&!value.startsWith('data:'))expect(names).toContain(value);
+      }
+      expect(getEditFields(source(id,'index.html')).filter(f=>f.kind==='image').length).toBeGreaterThanOrEqual(5);
+    }
+  },30000);
   it('opens personalisation from the existing gallery and maintains a sandboxed preview',async()=>{
     mockFiles();
     render(<ImportedSiteGallery/>);

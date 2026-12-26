@@ -1,5 +1,10 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'aura-beauty', name: 'Aura', label: 'Salão de beleza e estética', segment: 'salao', pages: 1, origin: 'clauthor' },
+  { id: 'fala-mundo', name: 'Fala Mundo', label: 'Escola de idiomas infantil', segment: 'escola', pages: 1, origin: 'clauthor' },
+  { id: 'pulso-fit', name: 'Pulso Fit', label: 'Academia e treinamento', segment: 'academia', pages: 1, origin: 'clauthor' },
+  { id: 'loop-tech', name: 'Loop Tech', label: 'Loja de eletrônicos', segment: 'produtos', pages: 1, origin: 'clauthor' },
+  { id: 'via-motors', name: 'Via Motors', label: 'Concessionária e loja de veículos', segment: 'loja-veiculos', pages: 1, origin: 'clauthor' },
   { id: 'oficio', name: 'Ofício', label: 'Barbearia luxo e serviços', segment: 'barbearia', pages: 1, origin: 'clauthor' },
   { id: 'bicho-bom', name: 'Bicho Bom', label: 'Pet shop e catálogo de produtos', segment: 'pet', pages: 1, origin: 'clauthor' },
   { id: 'navalha', name: 'Navalha', label: 'Barbearia premium', segment: 'barbearia', pages: 2, origin: 'clauthor' },
