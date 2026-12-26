@@ -10,6 +10,7 @@ export const BRANDING_SEGMENT_GROUPS = [
     ['cafeteria','Cafeterias','café especial, xícaras, grãos','Cafés, Lanches, Cardápio'],
     ['confeitaria','Confeitarias','bolos, doces finos, confeitaria','Bolos, Doces, Encomendas'],
     ['padaria','Padarias','pães artesanais, vitrine, forno','Pães, Salgados, Encomendas'],
+    ['acai','Açaí e bowls','tigela de açaí, frutas frescas, granola, textura roxa','Açaís, Bowls, Acompanhamentos, Pedidos','açaí, acai, açaiteria'],
     ['sorveteria','Sorveterias','sorvete, casquinha, sabores','Sorvetes, Sobremesas, Pedidos'],
     ['churrascaria','Churrascarias','cortes de carne, brasa, salão','Cardápio, Reservas, Eventos'],
     ['bar','Bares e pubs','balcão, coquetel, luz ambiente','Bebidas, Porções, Reservas'],

@@ -17,3 +17,5 @@ Clauthor originals: Brasa Smash, Noir Burger, Clareza and Âncora Jurídica. MIT
 Clauthor originals: Velora, Dente Vivo, Refúgio Alto and Raiz Botânica. MIT HTML/CSS/JS, original generated local images and illustrative catalogues.
 
 Grão & Pausa, Alva Botânica e Forno Nobre: HTML5/CSS/JS originais criados para Clauthor; fotografias ilustrativas geradas por IA.
+
+Sora Sushi, Mesa de Brasa, Roxo Vivo e Fatia & Fogo: HTML5/CSS/JS originais Clauthor, fotografias ilustrativas geradas por IA.

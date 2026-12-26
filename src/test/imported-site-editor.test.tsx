@@ -23,7 +23,7 @@ function mockFiles(){
 afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
 
 describe('personalização dos sites HTML originais',()=>{
-  it('covers all 45 models and every actual asset/page without altering source files',()=>{
+  it('covers all 49 models and every actual asset/page without altering source files',()=>{
     const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
     for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
     for(const model of IMPORTED_SITE_TEMPLATES){
@@ -108,6 +108,29 @@ describe('personalização dos sites HTML originais',()=>{
           const value=element.getAttribute('src')||element.getAttribute('href')||'';
           if(value && !value.startsWith('data:'))expect(names).toContain(value);
         }
+      }
+    }
+  });
+  it('exports the four original food templates with editable text, photos and local scripts', async () => {
+    mockFiles();
+    for(const id of ['sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo']){
+      const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id)!;
+      const html=source(model.id,'index.html');
+      const fields=getEditFields(html);
+      const photo=fields.find(f=>f.kind==='image')!;
+      const heading=fields.find(f=>f.label==='h1')!;
+      const draft={...initialSiteDraft(),name:'Meu restaurante',color:'#123456',pages:{'index.html':{[heading.key]:'Bem-vindo à casa',[photo.key]:image}}};
+      const entries=await buildImportedSiteZip(model,draft);
+      const names=entries.map(item=>item.filename);
+      expect(names).toEqual(expect.arrayContaining(['index.html','img/hero.webp','_vendor/gastronomia-showcase.css','assets/js/preview.bundle.js','CREDITS.txt','LICENSE.txt']));
+      const doc=parse(new TextDecoder().decode(entries.find(e=>e.filename==='index.html')!.data));
+      expect(doc.title).toBe('Meu restaurante');
+      expect(doc.querySelector('h1')?.textContent).toBe('Bem-vindo à casa');
+      expect(doc.querySelector('img[src^="data:image/"]')).not.toBeNull();
+      expect(doc.querySelector('style')?.textContent).toContain('--brand:#123456');
+      for(const el of doc.querySelectorAll('[src],link[href]')){
+        const value=el.getAttribute('src')||el.getAttribute('href')||'';
+        if(value&&!value.startsWith('data:'))expect(names).toContain(value);
       }
     }
   });

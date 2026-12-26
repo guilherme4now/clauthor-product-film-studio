@@ -1,5 +1,9 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'sora-sushi', name: 'Sora Sushi', label: 'Sushi e restaurante japonês', segment: 'sushi', pages: 1, origin: 'clauthor' },
+  { id: 'mesa-de-brasa', name: 'Mesa de Brasa', label: 'Restaurante gourmet e gastronomia', segment: 'restaurante', pages: 1, origin: 'clauthor' },
+  { id: 'roxo-vivo', name: 'Roxo Vivo', label: 'Açaí e bowls de frutas', segment: 'acai', pages: 1, origin: 'clauthor' },
+  { id: 'fatia-e-fogo', name: 'Fatia & Fogo', label: 'Pizzaria artesanal e delivery', segment: 'pizzaria', pages: 1, origin: 'clauthor' },
   { id: 'grao-e-pausa', name: 'Grão & Pausa', label: 'Cafeterias e cafés especiais', segment: 'cafeteria', pages: 1, origin: 'clauthor' },
   { id: 'alva-botanica', name: 'Alva Botânica', label: 'Skincare natural e beleza minimalista', segment: 'cosmeticos', pages: 1, origin: 'clauthor' },
   { id: 'forno-nobre', name: 'Forno Nobre', label: 'Padarias artesanais e confeitaria', segment: 'padaria', pages: 1, origin: 'clauthor' },

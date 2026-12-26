@@ -4,6 +4,7 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "BOOTSTRAP-LICENSE.txt",
     "bootstrap.bundle.mjs",
     "bootstrap.min.css",
+    "gastronomia-showcase.css",
     "luxury-showcase.css",
     "preview-base.css",
     "preview-base.js",
@@ -148,6 +149,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/projetos.webp",
     "index.html"
   ],
+  "fatia-e-fogo": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/bosque.webp",
+    "img/hero.webp",
+    "img/pepperoni.webp",
+    "index.html"
+  ],
   "forecourt": [
     "CREDITS.txt",
     "assets/css/base.css",
@@ -289,6 +299,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "index.html",
     "service.html"
   ],
+  "mesa-de-brasa": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "img/polvo.webp",
+    "img/sobremesa.webp",
+    "index.html"
+  ],
   "navalha": [
     "CREDITS.txt",
     "assets/css/style.css",
@@ -398,12 +417,30 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/vila.webp",
     "index.html"
   ],
+  "roxo-vivo": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/copo.webp",
+    "img/frutas.webp",
+    "img/hero.webp",
+    "index.html"
+  ],
   "shortlist": [
     "CREDITS.txt",
     "assets/css/style.css",
     "assets/js/preview.bundle.js",
     "index.html",
     "job.html"
+  ],
+  "sora-sushi": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "img/maki.webp",
+    "img/tataki.webp",
+    "index.html"
   ],
   "stratos": [
     "404.html",

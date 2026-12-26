@@ -5,7 +5,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom');
 
 const folder = 'public/site-models/';
 const shared = readFileSync(folder + '_vendor/preview-base.js', 'utf8');
-const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre'];
+const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo'];
 
 async function withPreview(id: string, page: string, check?: (document: any, window: any) => unknown) {
   const errors: string[] = [];
@@ -32,7 +32,7 @@ async function withPreview(id: string, page: string, check?: (document: any, win
 }
 
 describe('shared runtime for new HTML site previews', () => {
-  it('initializes all 47 pages without JavaScript exceptions', async () => {
+  it('initializes all 51 pages without JavaScript exceptions', async () => {
     let pages = 0;
     for (const id of newIds) {
       for (const page of readdirSync(folder + id).filter(name => name.endsWith('.html'))) {
@@ -40,7 +40,7 @@ describe('shared runtime for new HTML site previews', () => {
         pages++;
       }
     }
-    expect(pages).toBe(47);
+    expect(pages).toBe(51);
   }, 30000);
   it('filters the pet shop showcase by category and resets to all items', async () => {
     await withPreview('bicho-bom','index.html',(doc)=>{
@@ -98,6 +98,29 @@ describe('shared runtime for new HTML site previews', () => {
         expect(visible()[0].dataset.category).toBe(category);
         doc.querySelector('[data-filter="todos"]').click();
         expect(visible()).toHaveLength(total);
+      });
+    }
+  });
+  it('filters all four food menus and switches local size details without a real checkout', async () => {
+    const cases=[['sora-sushi','entradas'],['mesa-de-brasa','mar'],['roxo-vivo','copo'],['fatia-e-fogo','especiais']];
+    for(const [id,category] of cases){
+      await withPreview(id,'index.html',doc=>{
+        const visible=()=>doc.querySelectorAll('[data-category]:not([hidden])');
+        expect(visible()).toHaveLength(3);
+        doc.querySelector(`[data-filter="${category}"]`).click();
+        expect(visible()).toHaveLength(1);
+        expect(visible()[0].dataset.category).toBe(category);
+        doc.querySelector('[data-filter="todos"]').click();
+        expect(visible()).toHaveLength(3);
+        if(id==='roxo-vivo'||id==='fatia-e-fogo'){
+          expect(doc.querySelector('[data-size-panel="peq"]').hidden).toBe(false);
+          doc.querySelector('[data-size="grd"]').click();
+          expect(doc.querySelector('[data-size-panel="peq"]').hidden).toBe(true);
+          expect(doc.querySelector('[data-size-panel="grd"]').hidden).toBe(false);
+          expect(doc.querySelector('[data-size="grd"]').getAttribute('aria-pressed')).toBe('true');
+          expect(doc.querySelectorAll('[data-size-panel]:not([hidden])')).toHaveLength(1);
+        }
+        expect(doc.querySelector('form')).toBeNull();
       });
     }
   });
