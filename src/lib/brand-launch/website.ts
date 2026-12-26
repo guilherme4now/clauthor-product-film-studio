@@ -5,7 +5,7 @@
  * and strict text/URL sanitization.
  */
 import type { BrandDNA } from './brand-dna';
-import { getNativeSitePreset, NATIVE_SITE_PHOTO_GRID, type NativeSitePresetId } from './website-presets';
+import { getNativeSitePreset, nativeSitePresetPhotoUrl, type NativeSitePresetId } from './website-presets';
 import { nativeWebsitePresetCss } from './website-preset-styles';
 import type { BrandMockup } from './mockups';
 import { contrastInk, escapeXml, type VisualIdentity } from './visual-identity';
@@ -642,7 +642,7 @@ export function exportWebsiteHtml(
   const usePresetPhoto = Boolean(preset && (opts.demoMode || (site.segment === preset.segment &&
     (!site.heroImageUrl || site.heroImageUrl.startsWith('/brand-references/')) &&
     !showcaseMockups.some(m => isSafeImageSrc(m.aiImageUrl)))));
-  const presetPhoto = isSafeImageSrc(opts.presetPhotoUrl) ? opts.presetPhotoUrl! : NATIVE_SITE_PHOTO_GRID;
+  const presetPhoto = isSafeImageSrc(opts.presetPhotoUrl) ? opts.presetPhotoUrl! : preset ? nativeSitePresetPhotoUrl(preset) : '';
   const heroSafeUrl = usePresetPhoto ? presetPhoto : isSafeImageSrc(site.heroImageUrl) ? site.heroImageUrl : fallbackMockupHero;
   const aboutSafeUrl = isSafeImageSrc(site.aboutImageUrl) ? site.aboutImageUrl : '';
   const heroAlt = site.heroImageAlt || `${site.brandName}${segProfile ? ` — ${segProfile.curatedPhotoAlt}` : ' — imagem principal'}`;

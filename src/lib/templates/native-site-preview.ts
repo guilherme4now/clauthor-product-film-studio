@@ -10,6 +10,12 @@ const DETAILS: Record<NativeSitePresetId, readonly [string,string,string]> = {
   patuzu: ['Conheça as opções de cuidado para cães e gatos.','Explore acessórios e itens para a rotina do seu pet.','Consulte os horários e serviços disponíveis.'],
   nexori: ['Conheça possibilidades de simplificar fluxos de trabalho.','Explore conexões com ferramentas da sua operação.','Solicite uma apresentação da solução.'],
   velluna: ['Descubra a direção visual e as linhas da marca.','Explore formatos, texturas e possibilidades de uso.','Converse com a equipe sobre disponibilidade e detalhes.'],
+  pulso: ['Descubra nossa estrutura para treinar com autonomia.','Conheça as atividades coletivas disponíveis.','Converse com a equipe sobre acompanhamento individual.'],
+  maralto: ['Conheça opções de hospedagem e conforto.','Descubra atividades, passeios e momentos de descanso.','Consulte períodos e disponibilidades.'],
+  veritas: ['Informações sobre questões civis e relações jurídicas.','Orientação para demandas e decisões da atividade empresarial.','Conheça as formas de atendimento e análise da sua situação.'],
+  floratta: ['Organize as etapas da celebração com uma proposta personalizada.','Descubra possibilidades de ambientação e direção visual.','Converse sobre a coordenação do dia do evento.'],
+  lume: ['Conheça propostas de retratos e ensaios personalizados.','Descubra projetos de imagem para marcas e produtos.','Explore possibilidades de produção de filmes e conteúdos.'],
+  alicerce: ['Organize os requisitos e etapas de um projeto.','Conheça as possibilidades de execução da obra.','Converse sobre acompanhamento e organização dos processos.'],
 };
 
 /** Actual HTML exported by the same builder used for customer sites. No network/AI operations in demo mode. */

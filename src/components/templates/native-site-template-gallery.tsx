@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, Check, Download, Loader2, Monitor, Smartphone, X } from 'lucide-react';
 import {
-  NATIVE_SITE_PHOTO_GRID, NATIVE_SITE_PRESETS, type NativeSitePreset, type NativeSitePresetId,
+  nativeSitePresetPhotoUrl, NATIVE_SITE_PRESETS, type NativeSitePreset, type NativeSitePresetId,
 } from '@/lib/brand-launch/website-presets';
 import { buildNativeSitePreviewHtml } from '@/lib/templates/native-site-preview';
 import { resolveBrandingSegmentProfile } from '@/lib/branding/segment-intelligence';
@@ -15,7 +15,7 @@ type Props = {
 };
 
 async function downloadSite(preset: NativeSitePreset, brandName?: string) {
-  const response = await fetch(NATIVE_SITE_PHOTO_GRID);
+  const response = await fetch(nativeSitePresetPhotoUrl(preset));
   if (!response.ok) throw new Error('Não foi possível carregar as fotografias do modelo.');
   const blob = await response.blob();
   const dataUrl = await new Promise<string>((resolve,reject) => {
@@ -33,14 +33,16 @@ async function downloadSite(preset: NativeSitePreset, brandName?: string) {
 }
 
 export function NativeSiteTemplateGallery({ brandName, segmentContext, appliedId, onApply }: Props) {
+  const [segmentFilter,setSegmentFilter] = useState('');
   const [selected,setSelected] = useState<NativeSitePreset | null>(null);
   const [mobile,setMobile] = useState(false);
   const [busy,setBusy] = useState<'apply'|'download'|null>(null);
   const [error,setError] = useState('');
   const ordered = useMemo(()=>{
     const seg=segmentContext ? resolveBrandingSegmentProfile(segmentContext).id : null;
-    return [...NATIVE_SITE_PRESETS].sort((a,b)=>Number(b.segment===seg)-Number(a.segment===seg));
-  },[segmentContext]);
+    return [...NATIVE_SITE_PRESETS].sort((a,b)=>Number(b.segment===seg)-Number(a.segment===seg))
+      .filter(preset=>!segmentFilter || preset.segment===segmentFilter);
+  },[segmentContext, segmentFilter]);
   const previews = useMemo(()=>new Map(ordered.map(preset=>[preset.id,buildNativeSitePreviewHtml(preset.id)])),[ordered]);
   const fullPreview = useMemo(()=>selected?buildNativeSitePreviewHtml(selected.id,brandName):'',[selected,brandName]);
   const open = (preset:NativeSitePreset)=>{setError('');setMobile(false);setSelected(preset);};
@@ -62,9 +64,17 @@ export function NativeSiteTemplateGallery({ brandName, segmentContext, appliedId
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">Sites profissionais</h2>
-          <p className="mt-1 text-sm text-zinc-400">Escolha um site completo. Visualize no computador e no celular.</p>
+          <p className="mt-1 text-sm text-zinc-400">Modelos gratuitos para visualizar, personalizar e baixar em HTML.</p>
         </div>
-        <span className="text-xs text-zinc-400">{ordered.length} modelos editáveis</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-zinc-400">{ordered.length} modelos editáveis</span>
+          <label className="sr-only" htmlFor="native-site-segment">Filtrar modelos editáveis</label>
+          <select id="native-site-segment" value={segmentFilter} onChange={e=>setSegmentFilter(e.target.value)}
+            className="max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white">
+            <option value="">Todos os segmentos</option>
+            {NATIVE_SITE_PRESETS.map(preset=><option key={preset.id} value={preset.segment}>{preset.label}</option>)}
+          </select>
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {ordered.map(preset=>(

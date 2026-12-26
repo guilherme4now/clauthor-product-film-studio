@@ -1,0 +1,19 @@
+New native website presets — illustrative photographs
+Source: ColorlibHQ/bootstrap-templates, pinned tree feebd4716ef5c9149613b3c5a78030c34cbf846d.
+Upstream photography credits declare the following assets CC0 1.0. They are placeholders; replace with the client's own photos before public launch.
+No paid image or template service is used.
+
+advocacia.jpg — caseworth/img/office.jpg
+Machiavel Offices Florence (classical sculpture), CC0 1.0
+https://commons.wikimedia.org/w/index.php?curid=16252357
+
+casamento.jpg — marigold/img/gal-1.jpg
+Free flower arrangement image, CC0 1.0
+https://www.rawpixel.com/image/5923957/photo-image-flower-public-domain-wedding
+
+fotografia.jpg — silverhalide/img/frame-3.jpg
+Alone Girl, by Anthony Tran, CC0 1.0
+https://stocksnap.io/photo/alone-girl-KIMNXEYKOM
+
+Pulso, Maralto and Alicerce reuse local photographs from
+public/site-models/ironworks, lantern and bedrock respectively, with their existing CREDITS.txt files.
