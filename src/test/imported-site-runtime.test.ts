@@ -5,7 +5,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom');
 
 const folder = 'public/site-models/';
 const shared = readFileSync(folder + '_vendor/preview-base.js', 'utf8');
-const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors'];
+const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica'];
 
 async function withPreview(id: string, page: string, check?: (document: any, window: any) => unknown) {
   const errors: string[] = [];
@@ -32,7 +32,7 @@ async function withPreview(id: string, page: string, check?: (document: any, win
 }
 
 describe('shared runtime for new HTML site previews', () => {
-  it('initializes all 36 pages without JavaScript exceptions', async () => {
+  it('initializes all 40 pages without JavaScript exceptions', async () => {
     let pages = 0;
     for (const id of newIds) {
       for (const page of readdirSync(folder + id).filter(name => name.endsWith('.html'))) {
@@ -40,7 +40,7 @@ describe('shared runtime for new HTML site previews', () => {
         pages++;
       }
     }
-    expect(pages).toBe(36);
+    expect(pages).toBe(40);
   }, 30000);
   it('filters the pet shop showcase by category and resets to all items', async () => {
     await withPreview('bicho-bom','index.html',(doc)=>{
@@ -65,6 +65,27 @@ describe('shared runtime for new HTML site previews', () => {
         expect(visible()).toHaveLength(3);
       });
     }
+  });
+  it('filters both new burger menus, and recalculates a purely arithmetic finance goal',async()=>{
+    for(const id of ['brasa-smash','noir-burger']){
+      await withPreview(id,'index.html',(doc)=>{
+        const visible=()=>Array.from(doc.querySelectorAll('[data-category]')).filter((el:any)=>!el.hidden);
+        expect(visible()).toHaveLength(4);
+        doc.querySelector('[data-filter="combo"]').click();
+        expect(visible()).toHaveLength(1);
+        doc.querySelector('[data-filter="todos"]').click();
+        expect(visible()).toHaveLength(4);
+      });
+    }
+    await withPreview('clareza-financeira','index.html',(doc,w)=>{
+      const result=doc.querySelector('#monthly');
+      doc.querySelector('#goal').value='14000';
+      doc.querySelector('#goal').dispatchEvent(new w.Event('input',{bubbles:true}));
+      expect(result.textContent).toContain('1.000,00');
+      doc.querySelector('#months').value='0';
+      doc.querySelector('#months').dispatchEvent(new w.Event('input',{bubbles:true}));
+      expect(result.textContent).toBe('Confira os valores');
+    });
   });
   it('updates pricing when a payment volume slider changes', async () => {
     await withPreview('ledgerline', 'pricing.html', (doc, w) => {

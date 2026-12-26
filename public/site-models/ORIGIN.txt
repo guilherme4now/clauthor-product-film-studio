@@ -11,3 +11,5 @@ Clauthor originals: Navalha, Linha, Patinhas and Viva Pet. Original HTML/CSS/JS 
 Clauthor originals: Ofício and Bicho Bom — original HTML5, CSS and JS under MIT with locally bundled generated illustrative photography. See per-model CREDITS.txt.
 
 Clauthor originals: Aura, Fala Mundo, Pulso Fit, Loop Tech and Via Motors. MIT HTML, CSS, JS; generated local illustrative photographs and fictional merchandise.
+
+Clauthor originals: Brasa Smash, Noir Burger, Clareza and Âncora Jurídica. MIT HTML/CSS/JS, original AI-generated illustrations and local demo interactions.

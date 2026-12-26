@@ -1,5 +1,9 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'brasa-smash', name: 'Brasa Smash', label: 'Hamburgueria smash e delivery', segment: 'hamburgueria', pages: 1, origin: 'clauthor' },
+  { id: 'noir-burger', name: 'Noir Burger', label: 'Hamburgueria gourmet', segment: 'hamburgueria', pages: 1, origin: 'clauthor' },
+  { id: 'clareza-financeira', name: 'Clareza', label: 'Consultoria e planejamento financeiro', segment: 'consultoria', pages: 1, origin: 'clauthor' },
+  { id: 'ancora-juridica', name: 'Âncora Jurídica', label: 'Advocacia e direito penal', segment: 'advocacia', pages: 1, origin: 'clauthor' },
   { id: 'aura-beauty', name: 'Aura', label: 'Salão de beleza e estética', segment: 'salao', pages: 1, origin: 'clauthor' },
   { id: 'fala-mundo', name: 'Fala Mundo', label: 'Escola de idiomas infantil', segment: 'escola', pages: 1, origin: 'clauthor' },
   { id: 'pulso-fit', name: 'Pulso Fit', label: 'Academia e treinamento', segment: 'academia', pages: 1, origin: 'clauthor' },

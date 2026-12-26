@@ -7,7 +7,16 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "preview-base.css",
     "preview-base.js",
     "segment-business.css",
-    "segment-showcase.css"
+    "segment-showcase.css",
+    "segment-specialty.css"
+  ],
+  "ancora-juridica": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/escritorio.webp",
+    "img/hero.webp",
+    "index.html"
   ],
   "atelier": [
     "CREDITS.txt",
@@ -53,12 +62,29 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/pug.webp",
     "index.html"
   ],
+  "brasa-smash": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/classico.webp",
+    "img/combo.webp",
+    "img/hero.webp",
+    "index.html"
+  ],
   "caseworth": [
     "CREDITS.txt",
     "assets/css/style.css",
     "assets/js/preview.bundle.js",
     "index.html",
     "practice.html"
+  ],
+  "clareza-financeira": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "img/mesa.webp",
+    "index.html"
   ],
   "commerce": [
     "CREDITS.txt",
@@ -232,6 +258,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/hero.webp",
     "index.html",
     "servicos.html"
+  ],
+  "noir-burger": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/especial.webp",
+    "img/fritas.webp",
+    "img/hero.webp",
+    "index.html"
   ],
   "northgate": [
     "CREDITS.txt",

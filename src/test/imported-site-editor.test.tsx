@@ -23,7 +23,7 @@ function mockFiles(){
 afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
 
 describe('personalização dos sites HTML originais',()=>{
-  it('covers all 34 models and every actual asset/page without altering source files',()=>{
+  it('covers all 38 models and every actual asset/page without altering source files',()=>{
     const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
     for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
     for(const model of IMPORTED_SITE_TEMPLATES){
@@ -142,6 +142,21 @@ describe('personalização dos sites HTML originais',()=>{
         if(value&&!value.startsWith('data:'))expect(names).toContain(value);
       }
       expect(getEditFields(source(id,'index.html')).filter(f=>f.kind==='image').length).toBeGreaterThanOrEqual(5);
+    }
+  },30000);
+  it('exports the new specialty websites with their local assets and editable photos',async()=>{
+    mockFiles();
+    for(const id of ['brasa-smash','noir-burger','clareza-financeira','ancora-juridica']){
+      const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id)!;
+      const entries=await buildImportedSiteZip(model,{...initialSiteDraft(),name:'Minha marca',color:'#123456'});
+      const names=entries.map(e=>e.filename);
+      expect(names).toEqual(expect.arrayContaining(['index.html','_vendor/segment-specialty.css','img/hero.webp','LICENSE.txt','CREDITS.txt']));
+      const doc=parse(new TextDecoder().decode(entries.find(e=>e.filename==='index.html')!.data));
+      expect(doc.title).toBe('Minha marca');
+      for(const el of doc.querySelectorAll('[src],link[href]')){
+        const value=el.getAttribute('src')||el.getAttribute('href')||'';
+        if(value&&!value.startsWith('data:'))expect(names).toContain(value);
+      }
     }
   },30000);
   it('opens personalisation from the existing gallery and maintains a sandboxed preview',async()=>{
