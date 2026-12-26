@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CREATIVE_AVAILABILITY_DISCLAIMER,
   brandBriefSchema,
@@ -25,6 +25,13 @@ import {
   resetFeatureFlagOverrides,
   setFeatureFlagOverride,
 } from '@/lib/feature-flags';
+
+// These repository journey tests intentionally exercise the deterministic DNA fallback,
+// never the real AI gateway or paid credits.
+vi.mock('@/lib/ai/ai-failover.server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/ai/ai-failover.server')>(),
+  generateChatWithFailover: vi.fn(async () => ({ ok: false })),
+}));
 
 afterEach(() => {
   resetFeatureFlagOverrides();

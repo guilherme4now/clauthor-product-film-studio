@@ -1,3 +1,4 @@
+import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
 import { useEffect, useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -36,7 +37,6 @@ import {
 } from '@/lib/brand-launch/brand-launch.functions';
 import { authorizeBrandingDownloadFn } from '@/lib/branding/branding-entitlements.functions';
 import {
-  BRANDING_SEGMENT_IDS,
   BRANDING_SEGMENT_PROFILES,
   resolveBrandingSegmentProfile,
   type BrandingSegmentId,
@@ -315,11 +315,7 @@ export function WebsiteTab({
                 value={segment}
                 onChange={(e) => setSegment(e.target.value as BrandingSegmentId)}
               >
-                {BRANDING_SEGMENT_IDS.map((id) => (
-                  <option key={id} value={id} className="bg-[#141418] text-white">
-                    {BRANDING_SEGMENT_PROFILES[id].label}
-                  </option>
-                ))}
+                <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
               </select>
             </div>
             <div>
@@ -402,11 +398,7 @@ export function WebsiteTab({
               value={segment}
               onChange={(e) => setSegment(e.target.value as BrandingSegmentId)}
             >
-              {BRANDING_SEGMENT_IDS.map((id) => (
-                <option key={id} value={id} className="bg-[#141418] text-white">
-                  {BRANDING_SEGMENT_PROFILES[id].label}
-                </option>
-              ))}
+              <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
             </select>
           </div>
           <div>

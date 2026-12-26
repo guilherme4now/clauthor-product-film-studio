@@ -1,3 +1,5 @@
+import { BrandingSegmentOptions } from './branding-segment-options';
+import { BRANDING_SEGMENT_IDS, BRANDING_SEGMENT_PROFILES, findExactBrandingSegment, type BrandingSegmentId } from '@/lib/branding/segment-intelligence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
@@ -391,7 +393,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
       setCustomSegmentText('');
       setBusyLabel('Entendendo sua ideia e gerando 10 nomes + domínios + INPI…');
       try {
-        const brief = brandBriefSchema.parse({ brief: normalizedBrief });
+        const segmentId = findExactBrandingSegment(clean);
+        const brief = brandBriefSchema.parse({ brief: normalizedBrief, ...(segmentId ? { segment: BRANDING_SEGMENT_PROFILES[segmentId].label } : {}) });
         const { runId: createdRunId } = await createRun({ data: brief });
         setRunId(createdRunId);
         setHistoryOpen(false);
@@ -931,10 +934,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                     </span>
                     <div className="min-w-0 flex-1">
                       <strong className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-white">
-                        Outro segmento
+                        Todos os segmentos
                       </strong>
                       <p className="mt-0.5 line-clamp-1 text-[11.5px] text-white/48">
-                        Pet, advocacia, loja, arquitetura…
+                        {BRANDING_SEGMENT_IDS.length} opções ou descreva seu negócio
                       </p>
                     </div>
                     <ChevronRight
@@ -952,9 +955,17 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                       e.preventDefault();
                       void startFromPrompt(customSegmentText);
                     }}
-                    className="flex flex-col gap-2 rounded-[22px] bg-white/[0.04] p-2.5 text-left ring-1 ring-white/[0.12] sm:flex-row sm:items-center"
+                    className="flex flex-col gap-2 rounded-[22px] bg-white/[0.04] p-2.5 text-left ring-1 ring-white/[0.12]"
                   >
+                    <select aria-label="Escolher segmento do catálogo"
+                      value={findExactBrandingSegment(customSegmentText) ?? ''}
+                      onChange={e => setCustomSegmentText(e.target.value ? BRANDING_SEGMENT_PROFILES[e.target.value as BrandingSegmentId].label : '')}
+                      className="w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15">
+                      <option value="">Selecione o segmento</option>
+                      <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
+                    </select>
                     <input
+                      aria-label="Descreva seu negócio"
                       value={customSegmentText}
                       onChange={(e) => setCustomSegmentText(e.target.value)}
                       placeholder="Descreva seu negócio (ex.: escritório de arquitetura minimalista)…"

@@ -1,5 +1,5 @@
 import type { AdminBrandingAssetKind, AdminBrandingCategory, AdminBrandingCollection } from './admin-branding-catalog';
-import { BRANDING_SEGMENT_IDS, BRANDING_SEGMENT_PROFILES, type BrandingSegmentId } from './segment-intelligence';
+import { detectSegmentFromFilenameOrText, type BrandingSegmentId } from './segment-intelligence';
 
 export const MAX_BRAND_REFERENCE_BYTES = 4_000_000;
 export const MAX_BRAND_IMAGE_INPUT_BYTES = 15_000_000;
@@ -26,19 +26,9 @@ export function uploadScopeError(collection: AdminBrandingCollection, segment: B
 export function isAssetInCollectionScope(collection: AdminBrandingCollection, item: AdminBrandingCollection['items'][number]): boolean {
   return collectionAllowsKind(collection.category, item.kind) && (isMixedBuiltinCollection(collection) || item.segment === collection.segment);
 }
-const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 // Never assign a segment from an unknown or equally ambiguous brief.
 export function resolveStrictReferenceSegment(raw: string): BrandingSegmentId | null {
-  const text = normalize(raw);
-  const direct = BRANDING_SEGMENT_IDS.find(id => id === text);
-  if (direct) return direct;
-  const padded = ' ' + text + ' ';
-  const ranked = BRANDING_SEGMENT_IDS.map(id => {
-    const profile = BRANDING_SEGMENT_PROFILES[id];
-    const terms = [...new Set([normalize(id), ...profile.keywords.map(normalize)])];
-    return { id, score: terms.reduce((score,term) => score + (term && padded.includes(' '+term+' ') ? Math.min(8,term.length) : 0),0) };
-  }).sort((a,b) => b.score-a.score);
-  return ranked[0]?.score > 0 && ranked[0]?.score !== ranked[1]?.score ? ranked[0].id : null;
+  return detectSegmentFromFilenameOrText(raw);
 }
 
 export function detectBrandRasterMime(bytes: Uint8Array): 'image/jpeg'|'image/png'|'image/webp'|null {

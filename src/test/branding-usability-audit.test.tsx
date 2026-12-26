@@ -466,9 +466,19 @@ describe('4. Admin Branding Studio (Arts, References, Videos, Logos, Sites & HTM
     });
     expect(upArt.ok).toBe(true);
 
+    const videos = await upsertBrandingCollectionServer('admin-1', {
+      title: 'Vídeos Barbearia', segment: 'barbearia', category: 'videos',
+      showInBranding: true, showInSocial: true, showInWebsite: false, isPublished: true,
+    });
+    const sites = await upsertBrandingCollectionServer('admin-1', {
+      title: 'Sites Barbearia', segment: 'barbearia', category: 'sites_html',
+      showInBranding: true, showInSocial: false, showInWebsite: true, isPublished: true,
+    });
+    expect(videos.ok && sites.ok).toBe(true);
+    if (!videos.ok || !sites.ok) return;
     // Upload Video (mock MP4 data URL)
     const upVideo = await uploadBrandingAssetServer('admin-1', {
-      collectionId: colId,
+      collectionId: videos.collection.id,
       title: 'Reels Degradê na Navalha',
       kind: 'video',
       segment: 'barbearia',
@@ -480,7 +490,7 @@ describe('4. Admin Branding Studio (Arts, References, Videos, Logos, Sites & HTM
 
     // Upload Site HTML template
     const upHtml = await uploadBrandingAssetServer('admin-1', {
-      collectionId: colId,
+      collectionId: sites.collection.id,
       title: 'Landing Page Barbearia HTML5',
       kind: 'site_template',
       segment: 'barbearia',
@@ -501,13 +511,13 @@ describe('4. Admin Branding Studio (Arts, References, Videos, Logos, Sites & HTM
 
     // Update & delete asset + collection
     const updated = await updateBrandingAssetServer('admin-1', {
-      collectionId: colId,
+      collectionId: sites.collection.id,
       assetId: upHtml.asset.id,
       title: 'Landing Page Barbearia v2',
     });
     expect(updated.ok).toBe(true);
 
-    const delAsset = await deleteBrandingAssetServer('admin-1', colId, upHtml.asset.id);
+    const delAsset = await deleteBrandingAssetServer('admin-1', sites.collection.id, upHtml.asset.id);
     expect(delAsset.ok).toBe(true);
 
     const delCol = await deleteBrandingCollectionServer('admin-1', colId);

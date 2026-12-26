@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';
 import {
@@ -22,6 +22,13 @@ import {
   buildHashChainedAudit,
   sha256Hex,
 } from '@/lib/proposals/signudoc-seal';
+
+// These repository journey tests intentionally exercise the deterministic DNA fallback,
+// never the real AI gateway or paid credits.
+vi.mock('@/lib/ai/ai-failover.server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/ai/ai-failover.server')>(),
+  generateChatWithFailover: vi.fn(async () => ({ ok: false })),
+}));
 
 describe('CLauthor End-to-End Platform Journey (Brand Launch → Visual Website → Brand Book PDF → Billing MP → SignuDoc)', () => {
   it('completes full brand creation, visual + chat website sync, Brand Book PDF export, MP billing and SignuDoc verification', async () => {
@@ -128,7 +135,7 @@ describe('CLauthor End-to-End Platform Journey (Brand Launch → Visual Website 
       item: { kind: 'ecosystem_addon', packId: 'site-publish-49' },
     });
     expect(
-      isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', transaction_amount: 49 }, grant!),
+      isMpPaymentValidFor({ status: 'approved', currency_id: 'BRL', payment_method_id: 'pix', transaction_amount: 49 }, grant!),
     ).toBe(true);
 
     // 7. SignuDoc SHA-256 hash-chained contract seal integrity

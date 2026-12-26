@@ -11,7 +11,9 @@ import type { WebsiteFaqItem, WebsiteItem, WebsiteTheme } from '@/lib/brand-laun
 
 export const MAX_VISUAL_REFERENCES = 10 as const;
 
-export const BRANDING_SEGMENT_IDS = [
+import { BRANDING_CATALOG_ENTRIES, type CatalogSegmentId } from './segment-catalog';
+
+const LEGACY_SEGMENT_IDS = [
   'cafeteria',
   'barbearia',
   'restaurante',
@@ -29,7 +31,9 @@ export const BRANDING_SEGMENT_IDS = [
   'tech',
 ] as const;
 
-export type BrandingSegmentId = (typeof BRANDING_SEGMENT_IDS)[number];
+type LegacySegmentId = (typeof LEGACY_SEGMENT_IDS)[number];
+export type BrandingSegmentId = LegacySegmentId | CatalogSegmentId;
+export const BRANDING_SEGMENT_IDS = [...new Set<BrandingSegmentId>([...LEGACY_SEGMENT_IDS, ...BRANDING_CATALOG_ENTRIES.map(({ entry }) => entry[0] as CatalogSegmentId)])] as [BrandingSegmentId, ...BrandingSegmentId[]];
 
 export type BrandingSegmentProfile = {
   id: BrandingSegmentId;
@@ -83,7 +87,7 @@ const SVG_SPARK =
 const SVG_PAW =
   '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>';
 
-export const BRANDING_SEGMENT_PROFILES: Record<BrandingSegmentId, BrandingSegmentProfile> = {
+const LEGACY_SEGMENT_PROFILES: Record<LegacySegmentId, BrandingSegmentProfile> = {
   cafeteria: {
     id: 'cafeteria',
     label: 'Cafeteria & Café Especial',
@@ -716,6 +720,58 @@ export const BRANDING_SEGMENT_PROFILES: Record<BrandingSegmentId, BrandingSegmen
   },
 };
 
+// Expanded profiles share visual foundations but never inherit unrelated services,
+ // photography, factual claims or promises from another segment.
+function makeExpandedProfile(
+  id: BrandingSegmentId, label: string, motifs: string, offerings: string,
+  aliases: string | undefined, base: BrandingSegmentProfile,
+): BrandingSegmentProfile {
+  const subjects = motifs.split(', ');
+  const items = offerings.split(', ');
+  const service = (title: string) => ({ title, description: `Conheça as opções de ${title.toLowerCase()} e consulte a equipe para detalhes.` });
+  return {
+    id, label, keywords: [label, id.replace(/-/g, ' '), ...(aliases?.split(', ') ?? [])],
+    recommendedTheme: base.recommendedTheme,
+    palette: base.palette, typography: base.typography,
+    heroEyebrow: label, heroCta: 'Entrar em contato', secondaryCta: 'Conhecer opções',
+    trustChips: ['Conheça nosso trabalho', 'Informações sobre serviços', 'Contato direto'],
+    iconSvg: SVG_SPARK,
+    visualMotifs: subjects,
+    forbiddenElements: ['marcas de terceiros', 'imagens de segmentos não relacionados', 'promessas ou selos não comprovados'],
+    defaultServicesTitle: `Conheça: ${label}`,
+    defaultServices: items.map(service),
+    defaultBenefits: [
+      { title: 'Informações claras', description: 'Consulte os detalhes de cada opção antes de decidir.' },
+      { title: 'Sua necessidade', description: 'Converse com a equipe sobre o que procura.' },
+    ],
+    defaultDifferentials: [
+      { title: 'Identidade própria', description: `Conheça a proposta e o trabalho em ${label.toLowerCase()}.` },
+    ],
+    defaultFaqs: [
+      { question: 'Como conhecer as opções disponíveis?', answer: 'Entre em contato para consultar disponibilidade e detalhes.' },
+      { question: 'Onde encontro valores e condições?', answer: 'Solicite informações pelo canal de atendimento.' },
+    ],
+    siteStructure: [`Apresentação de ${label}`, 'Sobre a marca', ...items, 'Galeria', 'FAQ', 'Contato'],
+    socialCampaignThemes: [`${label}: apresentação da marca`, `Conheça ${items[0].toLowerCase()}`, `Destaque: ${subjects[0]}`, 'Bastidores e contato'],
+    socialToneDefault: base.socialToneDefault,
+    curatedPhotoAlt: `Direção visual para ${label}`,
+    curatedPhotoLicense: 'Sem imagem de referência cadastrada',
+  };
+}
+export const BRANDING_SEGMENT_PROFILES = { ...LEGACY_SEGMENT_PROFILES } as Record<BrandingSegmentId, BrandingSegmentProfile>;
+for (const { entry: [rawId, label, motifs, offerings, aliases], base } of BRANDING_CATALOG_ENTRIES) {
+  const id = rawId as BrandingSegmentId;
+  const existing = BRANDING_SEGMENT_PROFILES[id];
+  if (existing) {
+    BRANDING_SEGMENT_PROFILES[id] = {
+      ...existing,
+      keywords: [...new Set([...existing.keywords, label, ...(aliases?.split(', ') ?? [])])],
+    };
+  } else {
+    BRANDING_SEGMENT_PROFILES[id] = makeExpandedProfile(id, label, motifs, offerings, aliases, LEGACY_SEGMENT_PROFILES[base]);
+  }
+}
+
 function normalizeText(value: string): string {
   return value
     .normalize('NFD')
@@ -723,43 +779,37 @@ function normalizeText(value: string): string {
     .toLowerCase();
 }
 
+/** Exact labels and identifiers take precedence over general keyword matches. */
+export function findExactBrandingSegment(raw: string): BrandingSegmentId | null {
+  const normalized = normalizeText(raw).trim();
+  return BRANDING_SEGMENT_IDS.find(id => normalized === id || normalized === normalizeText(BRANDING_SEGMENT_PROFILES[id].label))
+    ?? (BRANDING_CATALOG_ENTRIES.find(({ entry }) => normalizeText(entry[1]) === normalized)?.entry[0] as BrandingSegmentId | undefined)
+    ?? null;
+}
+
+function rankBrandingSegments(raw: string) {
+  const hay = ' ' + normalizeText(raw).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  return BRANDING_SEGMENT_IDS.map(id => {
+    const profile = BRANDING_SEGMENT_PROFILES[id];
+    const terms = [...new Set([id, ...profile.keywords].map(term => normalizeText(term).replace(/[^a-z0-9]+/g, ' ').trim()))];
+    // Specific multiword segments outrank their broader categories.
+    const score = Math.max(0, ...terms.filter(term => term && (hay.includes(' ' + term + ' ') || (term.endsWith('s') && hay.includes(' ' + term.slice(0, -1) + ' ')))).map(term => term.length + 10 * (term.split(' ').length - 1)));
+    return { id, score };
+  }).sort((a, b) => b.score - a.score);
+}
+
 /** Resolves the canonical segment profile from free-form segment/category/description text. */
 export function resolveBrandingSegmentProfile(rawSegment?: string | null): BrandingSegmentProfile {
-  const hay = normalizeText(rawSegment || '');
-  if (!hay.trim()) return BRANDING_SEGMENT_PROFILES.cafeteria;
-
-  // Check explicit ID match first
-  for (const id of BRANDING_SEGMENT_IDS) {
-    if (hay === id) return BRANDING_SEGMENT_PROFILES[id];
-  }
-
-  let best: { profile: BrandingSegmentProfile; score: number } | null = null;
-  for (const id of BRANDING_SEGMENT_IDS) {
-    const profile = BRANDING_SEGMENT_PROFILES[id];
-    let score = 0;
-    for (const kw of profile.keywords) {
-      const nkw = normalizeText(kw);
-      if (hay.includes(nkw)) {
-        score += nkw.length >= 6 ? 3 : 2;
-      }
-    }
-    if (score > 0 && (!best || score > best.score)) {
-      best = { profile, score };
-    }
-  }
-
-  return best?.profile ?? BRANDING_SEGMENT_PROFILES.tech;
+  if (!rawSegment?.trim()) return BRANDING_SEGMENT_PROFILES.cafeteria;
+  const id = detectSegmentFromFilenameOrText(rawSegment);
+  return BRANDING_SEGMENT_PROFILES[id ?? 'tech'];
 }
 
 export function detectSegmentFromFilenameOrText(text: string): BrandingSegmentId | null {
-  const hay = normalizeText(text);
-  for (const id of BRANDING_SEGMENT_IDS) {
-    const profile = BRANDING_SEGMENT_PROFILES[id];
-    if (profile.keywords.some((kw) => hay.includes(normalizeText(kw)))) {
-      return id;
-    }
-  }
-  return null;
+  const exact = findExactBrandingSegment(text);
+  if (exact) return exact;
+  const ranked = rankBrandingSegments(text);
+  return ranked[0]?.score > 0 && ranked[0].score !== ranked[1]?.score ? ranked[0].id : null;
 }
 
 /* ───────────── 10-Reference Visual Upload & Summary Engine ───────────── */

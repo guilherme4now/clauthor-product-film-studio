@@ -1,3 +1,5 @@
+import { BrandingSegmentOptions } from './branding-segment-options';
+import { BRANDING_SEGMENT_PROFILES, findExactBrandingSegment, type BrandingSegmentId } from '@/lib/branding/segment-intelligence';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -260,9 +262,8 @@ function RunBadge({ run, approved }: { run: BrandRun | null; approved: boolean }
 
 /* ───────────── New brand form ───────────── */
 
-const STYLE_CHIPS = ['forte', 'minimalista', 'premium', 'divertido', 'acolhedor', 'moderno', 'artesanal', 'tecnológico'];
+const STYLE_CHIPS = ['forte', 'minimalista', 'premium', 'divertido', 'acolhedor', 'moderno', 'artesanal', 'tecnológico', 'luxury', 'futurista', 'criativo', 'clássico', 'urbano', 'orgânico', 'corporativo', 'editorial'];
 const PERSONALITY_CHIPS = ['sofisticada', 'próxima', 'inovadora', 'ousada', 'confiável', 'editorial', 'sustentável', 'exclusiva'];
-const SEGMENT_PRESETS = ['Beleza & Estética', 'Barbearia', 'Gastronomia', 'Saúde & Clínicas', 'Moda', 'Construção', 'Imobiliário', 'Tech & SaaS'];
 
 function parseCsvTags(raw: string): string[] {
   return raw
@@ -359,18 +360,12 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
             value={v.segment ?? ''}
             onChange={(x) => setV({ ...v, segment: x })}
           />
-          <div className="flex flex-wrap gap-1.5">
-            {SEGMENT_PRESETS.map((seg) => (
-              <button
-                key={seg}
-                type="button"
-                onClick={() => setV({ ...v, segment: seg })}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] ${v.segment === seg ? 'border-[#E5484D] bg-[#E5484D]/20 text-white' : 'border-white/10 text-white/60 hover:bg-white/10'}`}
-              >
-                {seg}
-              </button>
-            ))}
-          </div>
+          <select aria-label="Escolher segmento do catálogo" className={field}
+            value={findExactBrandingSegment(v.segment ?? '') ?? ''}
+            onChange={e => { if (e.target.value) setV({ ...v, segment: BRANDING_SEGMENT_PROFILES[e.target.value as BrandingSegmentId].label }); }}>
+            <option value="">Escolher entre os segmentos do catálogo</option>
+            <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
+          </select>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -453,7 +448,7 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
           </div>
         </fieldset>
         <fieldset>
-          <legend className="mb-1.5 text-sm font-medium">Estilo visual (opcional)</legend>
+          <legend className="mb-1.5 text-sm font-medium">Estilo visual (até 8, opcional)</legend>
           <div className="flex flex-wrap gap-2">
             {STYLE_CHIPS.map((s) => {
               const on = (v.style ?? []).includes(s);
@@ -462,8 +457,9 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
                   key={s}
                   type="button"
                   aria-pressed={on}
+                  disabled={!on && (v.style?.length ?? 0) >= 8}
                   onClick={() => setV({ ...v, style: on ? (v.style ?? []).filter((x) => x !== s) : [...(v.style ?? []), s] })}
-                  className={`rounded-full border px-3 py-1 text-xs ${on ? 'border-[#E5484D] bg-[#E5484D]/20 text-white' : 'border-white/15 text-white/70 hover:bg-white/10'}`}
+                  className={`rounded-full border px-3 py-1 text-xs disabled:opacity-40 ${on ? 'border-[#E5484D] bg-[#E5484D]/20 text-white' : 'border-white/15 text-white/70 hover:bg-white/10'}`}
                 >
                   {s}
                 </button>

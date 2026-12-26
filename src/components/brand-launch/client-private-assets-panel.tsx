@@ -9,8 +9,10 @@
  *  - Anti-copy guardrail (style/direction only, never copying third-party logos/text)
  *  - Built-in Curated Licensed Reference Repository filterable by segment & format
  */
+import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
+import { listPublishedBrandingCatalogFn } from '@/lib/branding/admin-branding-catalog.functions';
 import {
   AlertTriangle,
   BookOpen,
@@ -30,9 +32,7 @@ import {
 } from '@/lib/branding/reference-library.functions';
 import type { BrandReferenceAsset } from '@/lib/branding/reference-library';
 import {
-  BRANDING_SEGMENT_IDS,
   BRANDING_SEGMENT_PROFILES,
-  CURATED_REFERENCE_REPOSITORY,
   MAX_VISUAL_REFERENCES,
   buildConsolidatedReferenceSummary,
   detectSegmentFromFilenameOrText,
@@ -43,6 +43,7 @@ import {
   type ConsolidatedReferenceVisualSummary,
   type ProjectVisualReference,
   type ReferenceFormat,
+  type CuratedReferenceEntry,
 } from '@/lib/branding/segment-intelligence';
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -75,6 +76,7 @@ export function ClientPrivateAssetsPanel({
 }) {
   const searchFn = useServerFn(searchBrandReferencesFn);
   const uploadFn = useServerFn(uploadClientPrivateAssetFn);
+  const listPublished = useServerFn(listPublishedBrandingCatalogFn);
 
   const defaultSegment = useMemo<BrandingSegmentId>(
     () => resolveBrandingSegmentProfile(segment).id,
@@ -93,6 +95,32 @@ export function ClientPrivateAssetsPanel({
   const [activeTab, setActiveTab] = useState<'uploads' | 'repository'>('uploads');
   const [repoFormat, setRepoFormat] = useState<ReferenceFormat | 'all'>('all');
   const [repoSearch, setRepoSearch] = useState('');
+  const [publishedRepo, setPublishedRepo] = useState<CuratedReferenceEntry[]>([]);
+  const [repoLoading, setRepoLoading] = useState(false);
+  const [repoError, setRepoError] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== 'repository') return;
+    let current = true;
+    setPublishedRepo([]);
+    setRepoLoading(true);
+    setRepoError(false);
+    void listPublished({ data: { segment: targetSegment, surface: 'branding' } })
+      .then(collections => {
+        if (!current) return;
+        setPublishedRepo(collections.flatMap(collection => collection.items)
+          .filter(item => item.segment === targetSegment && item.isPublished && item.src && item.license && item.usageAuthorization &&
+            (item.kind === 'reference' || item.kind === 'visual_art' || item.kind === 'logo') &&
+            ['feed','story','reels','carrossel','logo','site'].includes(item.format))
+          .map(item => ({
+            id: item.id, name: item.title, segment: item.segment, format: item.format as ReferenceFormat,
+            campaign: item.campaign, style: item.style, theme: item.theme, source: item.sourceName,
+            url: item.src, license: item.license, usageAuthorization: item.usageAuthorization, observation: item.observation || item.description,
+          })));
+      }).catch(() => { if (current) setRepoError(true); })
+      .finally(() => { if (current) setRepoLoading(false); });
+    return () => { current = false; };
+  }, [activeTab, targetSegment, listPublished]);
 
   const multiInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
@@ -317,9 +345,7 @@ export function ClientPrivateAssetsPanel({
     setNotice(`Todas as referências foram classificadas em "${BRANDING_SEGMENT_PROFILES[targetSegment].label}".`);
   };
 
-  const handleAddCuratedReference = (entryId: string) => {
-    const entry = CURATED_REFERENCE_REPOSITORY.find((e) => e.id === entryId);
-    if (!entry) return;
+  const handleAddCuratedReference = (entry: CuratedReferenceEntry) => {
     if (references.length >= MAX_VISUAL_REFERENCES) {
       setError(`Você já atingiu o limite de ${MAX_VISUAL_REFERENCES} referências.`);
       return;
@@ -351,15 +377,14 @@ export function ClientPrivateAssetsPanel({
     setActiveTab('uploads');
   };
 
-  const filteredRepo = useMemo(
-    () =>
-      filterCuratedReferences({
-        segment: 'all',
-        format: repoFormat,
-        query: repoSearch,
-      }),
-    [repoFormat, repoSearch],
-  );
+  const filteredRepo = useMemo(() => {
+    const legacy = filterCuratedReferences({ segment: targetSegment, format: repoFormat, query: repoSearch });
+    const query = repoSearch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const published = publishedRepo.filter(item => item.segment === targetSegment &&
+      (repoFormat === 'all' || item.format === repoFormat) &&
+      (!query || `${item.name} ${item.style} ${item.campaign} ${item.theme}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(query)));
+    return [...published, ...legacy.filter(item => !published.some(entry => entry.url === item.url))];
+  }, [publishedRepo, targetSegment, repoFormat, repoSearch]);
 
   return (
     <div className="space-y-4">
@@ -417,11 +442,7 @@ export function ClientPrivateAssetsPanel({
               }}
               className="rounded-lg border border-white/15 bg-[#121216] px-2.5 py-1.5 text-xs text-white"
             >
-              {BRANDING_SEGMENT_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {BRANDING_SEGMENT_PROFILES[id].label}
-                </option>
-              ))}
+              <BrandingSegmentOptions />
             </select>
           </div>
           <span className="text-[11px] text-emerald-300">
@@ -573,11 +594,7 @@ export function ClientPrivateAssetsPanel({
                           onChange={(e) => handleUpdateSegment(ref.id, e.target.value as BrandingSegmentId)}
                           className="w-full rounded-lg border border-white/10 bg-black/40 px-1.5 py-1 text-[10.5px] text-white/85"
                         >
-                          {BRANDING_SEGMENT_IDS.map((id) => (
-                            <option key={id} value={id} className="bg-[#121216]">
-                              {BRANDING_SEGMENT_PROFILES[id].label}
-                            </option>
-                          ))}
+                          <BrandingSegmentOptions optionClassName="bg-[#121216]" />
                         </select>
                         <div className="flex items-center justify-between gap-1 pt-0.5">
                           <button
@@ -686,6 +703,9 @@ export function ClientPrivateAssetsPanel({
               />
             </div>
 
+            {repoLoading && <p role="status" className="text-xs text-white/65">Carregando referências do segmento…</p>}
+            {repoError && <p role="alert" className="text-xs text-amber-300">Não foi possível carregar o acervo do Admin. Tente abrir a aba novamente.</p>}
+            {!repoLoading && filteredRepo.length === 0 && <p className="text-xs text-white/60">Nenhuma referência encontrada para este segmento.</p>}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {filteredRepo.map((item) => {
                 const alreadyAdded = references.some((r) => r.imageUrl === item.url);
@@ -694,7 +714,7 @@ export function ClientPrivateAssetsPanel({
                     key={item.id}
                     className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-black/30"
                   >
-                    <img src={item.url} alt={item.name} className="h-36 w-full object-cover" />
+                    <img src={item.url} alt={item.name} loading="lazy" className="h-52 w-full object-contain bg-black/20" />
                     <div className="flex flex-1 flex-col gap-1.5 p-3 text-[11px]">
                       <div className="flex flex-wrap gap-1">
                         <span className="rounded-full bg-white/10 px-2 py-0.5 font-semibold text-white">
@@ -712,7 +732,7 @@ export function ClientPrivateAssetsPanel({
                       <button
                         type="button"
                         disabled={alreadyAdded || references.length >= MAX_VISUAL_REFERENCES}
-                        onClick={() => handleAddCuratedReference(item.id)}
+                        onClick={() => handleAddCuratedReference(item)}
                         className="mt-auto inline-flex items-center justify-center gap-1 rounded-lg bg-white/10 py-1.5 text-[11px] font-semibold text-white hover:bg-white/20 disabled:opacity-45"
                       >
                         {alreadyAdded ? (

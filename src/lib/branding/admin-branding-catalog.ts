@@ -150,7 +150,42 @@ export function buildDefaultBrandingPrompt(input: {
     .join(' ');
 }
 
+const identityBoards = [
+  ['restaurante', 'Brasa 27', 'Gastronômico premium'],
+  ['imobiliaria', 'Vértice Morada', 'Editorial sofisticado'],
+  ['clinica', 'Aureva', 'Clean e acolhedor'],
+  ['moda', 'Lunera', 'Editorial contemporâneo'],
+  ['barbearia', 'Navalha 08', 'Clássico urbano'],
+  ['pet', 'Patuzu', 'Criativo e afetivo'],
+  ['tech', 'Nexori', 'Tecnológico moderno'],
+  ['produtos', 'Velluna', 'Produtos premium'],
+] as const satisfies readonly (readonly [BrandingSegmentId, string, string])[];
+
+export const BRAND_IDENTITY_BOARD_COLLECTIONS: AdminBrandingCollection[] = identityBoards.map(([segment, brand, style]) => {
+  const id = `builtin-brand-board-${segment}`;
+  const src = `/brand-references/identity-boards/${segment}.webp`;
+  const title = `${brand} · Identidade visual`;
+  const description = 'Marca conceitual fictícia, com paleta e aplicações de identidade visual. Referência de estilo, não copiar a marca.';
+  const createdAt = '2026-12-25T00:00:00.000Z';
+  return {
+    id, slug: `identidade-visual-${segment}`, title, subtitle: description, segment,
+    category: 'referencias', coverSrc: src,
+    showInBranding: true, showInSocial: true, showInWebsite: true,
+    isPublished: true, isBuiltIn: true, updatedAt: createdAt,
+    items: [{
+      id: `${id}-ref`, title, description, kind: 'reference', segment, format: 'feed', style,
+      campaign: 'Identidade visual', theme: 'Brand board',
+      prompt: buildDefaultBrandingPrompt({ title, kind: 'reference', segment, format: 'feed', style }),
+      src, mimeType: 'image/webp', license: 'Referência conceitual gerada para CLauthor',
+      sourceName: 'CLauthor · Arte original gerada por IA', sourceUrl: src,
+      usageAuthorization: 'Referência de direção visual; não reproduzir logotipos ou nomes',
+      observation: 'Nome fictício, sem consulta de registro de marca.', isPublished: true, createdAt,
+    }],
+  };
+});
+
 export const BUILTIN_BRANDING_COLLECTIONS: AdminBrandingCollection[] = [
+  ...BRAND_IDENTITY_BOARD_COLLECTIONS,
   {
     id: 'builtin-branding-segments-refs',
     slug: 'referencias-por-segmento',

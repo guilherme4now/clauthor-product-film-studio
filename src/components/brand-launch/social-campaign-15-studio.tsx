@@ -1,3 +1,4 @@
+import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -42,7 +43,6 @@ import {
   getBrandingVariationStatus,
 } from '@/lib/branding/branding-entitlements';
 import {
-  BRANDING_SEGMENT_IDS,
   BRANDING_SEGMENT_PROFILES,
   resolveBrandingSegmentProfile,
   type BrandingSegmentId,
@@ -522,11 +522,7 @@ export function SocialCampaign15Studio({
               }}
               className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
             >
-              {BRANDING_SEGMENT_IDS.map((id) => (
-                <option key={id} value={id} className="bg-[#121216]">
-                  {BRANDING_SEGMENT_PROFILES[id].label}
-                </option>
-              ))}
+              <BrandingSegmentOptions optionClassName="bg-[#121216]" />
             </select>
           </label>
 

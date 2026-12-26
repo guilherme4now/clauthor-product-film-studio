@@ -4,6 +4,7 @@
  * Site Templates, and HTML snippets by segment, with live HTML iframe preview,
  * batch multi-file upload, license metadata, publish toggles, and inline editing.
  */
+import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
@@ -48,7 +49,6 @@ import {
   upsertAdminBrandingCollectionFn,
 } from '@/lib/branding/admin-branding-catalog.functions';
 import {
-  BRANDING_SEGMENT_IDS,
   BRANDING_SEGMENT_PROFILES,
   type BrandingSegmentId,
 } from '@/lib/branding/segment-intelligence';
@@ -588,11 +588,7 @@ export function AdminBrandingStudioPanel() {
               value={newSegment}
               onChange={(e) => setNewSegment(e.target.value as BrandingSegmentId)}
             >
-              {BRANDING_SEGMENT_IDS.map((s) => (
-                <option key={s} value={s}>
-                  {BRANDING_SEGMENT_PROFILES[s].label}
-                </option>
-              ))}
+              <BrandingSegmentOptions />
             </select>
             <input
               className="ds-input"
@@ -635,7 +631,7 @@ export function AdminBrandingStudioPanel() {
           <label className="text-xs font-semibold" htmlFor="brand-segment-filter">Segmento da coleção</label>
           <select id="brand-segment-filter" className="ds-input" disabled={busy} value={segmentFilter} onChange={e => setSegmentFilter(e.target.value as BrandingSegmentId | 'all')}>
             <option value="all">Todos os segmentos</option>
-            {BRANDING_SEGMENT_IDS.map(id=><option key={id} value={id}>{BRANDING_SEGMENT_PROFILES[id].label}</option>)}
+            <BrandingSegmentOptions />
           </select>
           <div className="flex flex-wrap gap-1">
             <button
