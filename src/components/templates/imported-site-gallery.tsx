@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowUpRight, Monitor, RotateCcw, Smartphone, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { resolveBrandingSegmentProfile } from '@/lib/branding/segment-intelligence';
-import { IMPORTED_SITE_TEMPLATES, importedSiteUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
+import { IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
 export function ImportedSiteGallery({ segmentContext }: { segmentContext?: string }) {
   const [selected, setSelected] = useState<ImportedSiteTemplate | null>(null);
@@ -25,7 +25,7 @@ export function ImportedSiteGallery({ segmentContext }: { segmentContext?: strin
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">Explore sites completos</h2>
-          <p className="mt-1 text-sm text-zinc-400">Modelos originais navegáveis, hospedados aqui no Clauthor.</p>
+          <p className="mt-1 text-sm text-zinc-400">Modelos HTML gratuitos, com código original e navegação real.</p>
         </div>
         <label className="sr-only" htmlFor="imported-site-segment">Filtrar segmento</label>
         <select id="imported-site-segment" className="max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white" value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -57,13 +57,14 @@ export function ImportedSiteGallery({ segmentContext }: { segmentContext?: strin
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
               <div>
                 <DialogTitle className="text-sm font-semibold">{selected.name} · {selected.label}</DialogTitle>
-                <DialogDescription className="mt-0.5 text-[11px] text-zinc-400">Demonstração original · conteúdo e transações ilustrativos. Edição e publicação ainda não disponíveis para este modelo.</DialogDescription>
+                <DialogDescription className="mt-0.5 text-[11px] text-zinc-400">HTML gratuito · licença MIT · conteúdo e transações ilustrativos. Edição e publicação no Brand ainda não disponíveis.</DialogDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex rounded-full bg-white/[0.07] p-0.5">
                   <button type="button" aria-label="Desktop" aria-pressed={!mobile} onClick={() => setMobile(false)} className={`rounded-full px-3 py-2 ${!mobile?'bg-white text-black':'text-white/70'}`}><Monitor size={15}/></button>
                   <button type="button" aria-label="Celular" aria-pressed={mobile} onClick={() => setMobile(true)} className={`rounded-full px-3 py-2 ${mobile?'bg-white text-black':'text-white/70'}`}><Smartphone size={15}/></button>
                 </div>
+                <a href={importedSiteSourceUrl(selected.id)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-2 text-xs hover:bg-white/10">Código HTML <ArrowUpRight size={13}/></a>
                 <button type="button" aria-label="Voltar ao início do site" onClick={() => setRevision((r) => r + 1)} className="rounded-full border border-white/15 p-2"><RotateCcw size={15}/></button>
                 <button type="button" onClick={() => setSelected(null)} aria-label="Fechar prévia" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><X size={15}/></button>
               </div>

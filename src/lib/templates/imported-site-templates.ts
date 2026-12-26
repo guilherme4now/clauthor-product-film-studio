@@ -10,9 +10,17 @@ export const IMPORTED_SITE_TEMPLATES = [
   { id: 'atelier', name: 'Atelier', label: 'Portfólios criativos', segment: 'moda', pages: 2 },
   { id: 'drafthouse', name: 'Drafthouse', label: 'Arquitetura e interiores', segment: 'arquitetura', pages: 2 },
   { id: 'forecourt', name: 'Forecourt', label: 'Lojas de veículos', segment: 'loja-veiculos', pages: 2 },
+  { id: 'ironworks', name: 'Ironworks', label: 'Academias e fitness', segment: 'academia', pages: 1 },
+  { id: 'bedrock', name: 'Bedrock', label: 'Construção e engenharia', segment: 'construtora', pages: 2 },
+  { id: 'summit-conf', name: 'Summit', label: 'Eventos e conferências', segment: 'festival', pages: 1 },
 ] as const;
 
 export type ImportedSiteTemplate = (typeof IMPORTED_SITE_TEMPLATES)[number];
 export function importedSiteUrl(id: ImportedSiteTemplate['id']) {
   return `/site-models/${id}/index.html`;
+}
+
+/** Original MIT-licensed HTML, CSS and JavaScript; the pinned version matches these demos. */
+export function importedSiteSourceUrl(id: ImportedSiteTemplate['id']) {
+  return `https://github.com/ColorlibHQ/bootstrap-templates/tree/feebd4716ef5c9149613b3c5a78030c34cbf846d/${id}`;
 }

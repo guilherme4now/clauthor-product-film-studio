@@ -6,8 +6,8 @@ import { ImportedSiteGallery } from '@/components/templates/imported-site-galler
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all ten original websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(10);
+  it('ships all thirteen original websites, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(13);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -29,13 +29,14 @@ describe('locally hosted original site templates', () => {
 
   it('shows local real miniatures, filters, opens a sandboxed full original site and supports mobile', () => {
     render(<ImportedSiteGallery/>);
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(10);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(13);
     fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'tavola'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', {name:'Abrir site Tavola'}));
     const iframe = screen.getByTitle('Site original Tavola');
     expect(iframe.getAttribute('src')).toBe('/site-models/tavola/index.html');
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(screen.getByRole('link',{name:'Código HTML'}).getAttribute('href')).toMatch(/ColorlibHQ\/bootstrap-templates\/tree\/[^/]+\/tavola$/);
     fireEvent.click(screen.getByRole('button',{name:'Celular'}));
     expect(iframe.style.width).toBe('390px');
     fireEvent.click(screen.getByRole('button',{name:'Desktop'}));
