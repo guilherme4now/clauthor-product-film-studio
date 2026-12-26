@@ -1,4 +1,4 @@
-import type { AlbumSubjectType, StudioAlbum } from './albums-catalog';
+import { slugifyAlbumTitle, type AlbumSubjectType, type StudioAlbum } from './albums-catalog';
 import { isChristmasText, scopeStudioAlbums, type StudioSurfaceScope } from './studio-surface';
 
 const aliases: Readonly<Record<string, AlbumSubjectType>> = {
@@ -12,6 +12,7 @@ const seasonal: Readonly<Record<string, AlbumSubjectType>> = {
   'natal-produtos': 'produto', 'natal': 'produto', 'bebe-primeiro-natal': 'bebe',
   'familia-no-natal': 'familia', 'casal-no-natal': 'familia',
 };
+const canonical: Readonly<Record<string, string>> = { 'ano-novo': 'ano-novo-reveillon', verao: 'verao-lifestyle' };
 const normalize = (slug: string) => slug.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const names: Record<AlbumSubjectType, string> = {
   pet: 'Pets', mulher: 'Mulher', homem: 'Homem', produto: 'Produtos', bebe: 'Bebês', familia: 'Casal & família',
@@ -35,15 +36,57 @@ export function getPublicAlbumCampaign(routeSlug: string) {
   return { slug, subject, scope, species, label, title, seasonalSlug: species === 'dog' ? 'cachorro-no-natal' : species === 'cat' ? 'gato-no-natal' : seasonalLinks[subject] };
 }
 
+/** Reserved category/campaign paths must never be claimed by a new individual page. */
+function isReservedPublicSlug(slug: string): boolean {
+  return Boolean(getPublicAlbumCampaign(slug)) || Object.hasOwn(canonical, slug);
+}
+
+/** A new page has a unique, stable URL even when its title repeats an existing campaign. */
+export function allocatePublicAlbumSlug(title: string, albums: readonly Pick<StudioAlbum, 'id' | 'slug'>[]): string {
+  const base = slugifyAlbumTitle(title);
+  const occupied = new Set(albums.flatMap(album => [normalize(album.id), normalize(album.slug)]));
+  let candidate = base;
+  for (let suffix = 2; isReservedPublicSlug(candidate) || occupied.has(candidate); suffix++) {
+    const tail = `-${suffix}`;
+    candidate = base.slice(0, 60 - tail.length) + tail;
+  }
+  return candidate;
+}
+
+/** Legacy campaign aliases stay reserved; ambiguous individual slugs use the album ID in Admin. */
+export function describePublicAlbumPage(album: StudioAlbum, albums: readonly StudioAlbum[]) {
+  const slug = normalize(album.slug);
+  const individualSlug = slug && !isReservedPublicSlug(slug)
+    && !albums.some(other => other.id !== album.id && [normalize(other.id), normalize(other.slug)].includes(slug))
+    ? album.slug : album.id;
+  const seenIds = new Set<string>();
+  const seenMedia = new Set<string>();
+  const references = album.scenes.filter(scene => {
+    const media = scene.storagePath || scene.src;
+    if (scene.subjectType !== album.subjectType || !scene.id.trim() || !media || seenIds.has(scene.id) || seenMedia.has(media)) return false;
+    seenIds.add(scene.id);
+    seenMedia.add(media);
+    return true;
+  });
+  return {
+    path: `/album/${encodeURIComponent(individualSlug)}`,
+    references,
+    visible: album.isPublished && album.showInEstudio,
+  };
+}
+
 /** Keep the catalog's original IDs (including for checkout), and scope the actual scenes, not just album labels. */
 export function selectPublicAlbumRoute(albums: readonly StudioAlbum[], routeSlug: string): StudioAlbum[] {
   const slug = normalize(routeSlug);
   const published = albums.filter(album => album.isPublished && album.showInEstudio && album.scenes.length > 0);
   const campaign = getPublicAlbumCampaign(slug);
-  const canonical: Readonly<Record<string, string>> = { 'ano-novo': 'ano-novo-reveillon', verao: 'verao-lifestyle' };
-  const exact = published.filter(album => album.id.toLowerCase() === slug || album.slug.toLowerCase() === slug || (Object.hasOwn(canonical, slug) && album.slug === canonical[slug]));
   if (!campaign) {
-    return exact.flatMap(album => scopeSceneAlbum(album, album.subjectType));
+    // ID links always refer to one specific album (including pre-existing duplicate slugs).
+    const byId = published.find(album => normalize(album.id) === slug);
+    if (byId) return scopeSceneAlbum(byId, byId.subjectType);
+    const exact = published.filter(album => normalize(album.slug) === slug || (Object.hasOwn(canonical, slug) && album.slug === canonical[slug]));
+    // Never combine two individual albums behind a single ambiguous URL.
+    return exact.length === 1 ? scopeSceneAlbum(exact[0], exact[0].subjectType) : [];
   }
   const scoped = scopeStudioAlbums(published, campaign.scope);
   const matching = scoped.filter(album => album.subjectType === campaign.subject).map(album => album.id === 'album-natal-produtos' && campaign.subject === 'produto' ? { ...album, title: 'Produtos no Natal', subtitle: 'Cenários de Natal exclusivos para o seu produto', badge: 'Produtos' } : album);

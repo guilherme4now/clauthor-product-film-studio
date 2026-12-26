@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
   Check,
+  Copy,
+  ExternalLink,
   Edit3,
   Eye,
   EyeOff,
@@ -35,6 +37,11 @@ import {
   uploadStudioAlbumScene,
   upsertStudioAlbum,
 } from '@/lib/studio/albums-catalog.functions';
+import { allocatePublicAlbumSlug, describePublicAlbumPage } from '@/lib/studio/public-album-route';
+import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
+
+const PUBLIC_PAGE_REFERENCE_COUNT = SINGLE_ALBUM_OFFER.postsCount;
+const PUBLIC_PAGE_PRICE = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(SINGLE_ALBUM_OFFER.priceBrl);
 
 const SUBJECT_LABELS: Record<AlbumSubjectType, string> = {
   pet: 'Pets (Gato & Cachorro)',
@@ -104,6 +111,7 @@ export function AdminAlbumsPanel() {
   const [albums, setAlbums] = useState<StudioAlbum[]>(BUILTIN_STUDIO_ALBUMS);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(BUILTIN_STUDIO_ALBUMS[0]?.id ?? '');
   const [loading, setLoading] = useState(true);
+  const [catalogReady, setCatalogReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -114,12 +122,12 @@ export function AdminAlbumsPanel() {
   const [albumDraft, setAlbumDraft] = useState({
     title: '',
     subtitle: '',
-    theme: 'Natal',
+    theme: '',
     badge: '',
     subjectType: 'pet' as AlbumSubjectType,
     showInEstudio: true,
     showInChat: true,
-    isPublished: true,
+    isPublished: false,
   });
 
   // Upload single/batch scenes
@@ -150,6 +158,7 @@ export function AdminAlbumsPanel() {
 
   const loadAlbums = useCallback(async () => {
     setLoading(true);
+    setCatalogReady(false);
     setError('');
     try {
       const res = await fetchAlbums();
@@ -157,6 +166,7 @@ export function AdminAlbumsPanel() {
         setError(res.error);
       } else {
         setAlbums(res.albums);
+        setCatalogReady(true);
         setSelectedAlbumId((prev) =>
           res.albums.some((a) => a.id === prev) ? prev : res.albums[0]?.id ?? '',
         );
@@ -177,17 +187,24 @@ export function AdminAlbumsPanel() {
     [albums, selectedAlbumId],
   );
 
+  const activePage = useMemo(() => activeAlbum ? describePublicAlbumPage(activeAlbum, albums) : null, [activeAlbum, albums]);
+  const pageReady = Boolean(activePage && activePage.references.length >= PUBLIC_PAGE_REFERENCE_COUNT);
+  const editingPage = editingAlbumId ? albums.find(album => album.id === editingAlbumId) : undefined;
+  const draftPagePath = editingPage
+    ? describePublicAlbumPage(editingPage, albums).path
+    : albumDraft.title.trim().length >= 2 ? `/album/${allocatePublicAlbumSlug(albumDraft.title, albums)}` : '';
+
   const openNewAlbumForm = () => {
     setEditingAlbumId(null);
     setAlbumDraft({
       title: '',
       subtitle: '',
-      theme: 'Natal',
-      badge: 'Novo',
+      theme: '',
+      badge: '',
       subjectType: 'pet',
       showInEstudio: true,
       showInChat: true,
-      isPublished: true,
+      isPublished: false,
     });
     setAlbumFormOpen(true);
   };
@@ -233,7 +250,7 @@ export function AdminAlbumsPanel() {
         setSelectedAlbumId(res.album.id);
         setAlbumFormOpen(false);
         setNotice(
-          `Álbum "${res.album.title}" salvo! Disponível ${res.album.showInEstudio ? 'no Estúdio (/estudio)' : ''}${res.album.showInEstudio && res.album.showInChat ? ' e ' : ''}${res.album.showInChat ? 'no Chat (/space)' : ''}.`,
+          res.album.isPublished ? `Álbum "${res.album.title}" atualizado. Confira a disponibilidade da página abaixo.` : `Rascunho "${res.album.title}" salvo. Adicione as referências para publicar a página.`,
         );
       }
     } catch {
@@ -273,6 +290,41 @@ export function AdminAlbumsPanel() {
       setError('Falha ao atualizar visibilidade.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handlePublishPage = async () => {
+    if (!activeAlbum || !pageReady || !catalogReady || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await saveAlbumFn({ data: {
+        id: activeAlbum.id, title: activeAlbum.title, subtitle: activeAlbum.subtitle,
+        theme: activeAlbum.theme, badge: activeAlbum.badge ?? '', subjectType: activeAlbum.subjectType,
+        showInEstudio: true, showInChat: activeAlbum.showInChat, isPublished: true,
+        publishPublicPage: true,
+      } });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setAlbums(res.albums);
+      setNotice(`Página "${res.album.title}" publicada. Use o link do álbum para divulgar.`);
+    } catch {
+      setError('Não foi possível publicar a página. Tente novamente.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopyPage = async () => {
+    if (!activePage?.visible || !catalogReady) return;
+    try {
+      await navigator.clipboard.writeText(new URL(activePage.path, window.location.origin).href);
+      setNotice('Link da página copiado.');
+    } catch {
+      setError('Não foi possível copiar automaticamente. Abra a página e copie o endereço.');
     }
   };
 
@@ -381,7 +433,7 @@ export function AdminAlbumsPanel() {
     setAlbums(latestAlbums);
     if (uploadedCount > 0) {
       setNotice(
-        `${uploadedCount} imagem(ns) adicionada(s) em "${activeAlbum.title}" com prompts prontos — já disponíveis no Estúdio e no Chat!`,
+        `${uploadedCount} imagem(ns) adicionada(s) em "${activeAlbum.title}" com prompts prontos. Confira o status da página.`,
       );
     } else {
       setError('Não foi possível enviar as imagens selecionadas.');
@@ -450,7 +502,7 @@ export function AdminAlbumsPanel() {
         setAlbums(res.albums);
         setPendingUpload(null);
         setNotice(
-          `Imagem "${pendingUpload.title.trim()}" publicada em "${activeAlbum.title}" — sincronizada com o Estúdio e o Chat!`,
+          `Imagem "${pendingUpload.title.trim()}" publicada em "${activeAlbum.title}" — referência salva no catálogo.`,
         );
       }
     } catch {
@@ -539,10 +591,10 @@ export function AdminAlbumsPanel() {
           <div>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#f87171' }}>
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#E5484D', boxShadow: '0 0 10px #E5484D' }} />
-              CLAUTHOR STUDIO OS · LIVE SYNC (/ESTUDIO + CHAT)
+              ESTÚDIO · PÁGINAS E REFERÊNCIAS
             </div>
             <h3 style={{ margin: '5px 0 0', fontSize: 18, fontWeight: 600, letterSpacing: '-0.025em', color: '#f5f5f7' }}>
-              Central Futurista de Álbuns & Cenários 2K
+              Álbuns e páginas de venda
             </h3>
           </div>
 
@@ -554,9 +606,10 @@ export function AdminAlbumsPanel() {
               type="button"
               className="ds-btn ds-btn-primary ds-btn-sm"
               onClick={openNewAlbumForm}
+              disabled={!catalogReady || busy}
               style={{ background: '#E5484D', borderColor: 'transparent', color: '#fff' }}
             >
-              <FolderPlus size={14} /> Novo Álbum
+              <FolderPlus size={14} /> Criar página de álbum
             </button>
           </div>
         </div>
@@ -637,7 +690,7 @@ export function AdminAlbumsPanel() {
         <div className="ds-card ds-card-pad-lg" style={{ borderColor: 'var(--accent)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <strong style={{ fontSize: 15 }}>
-              {editingAlbumId ? 'Editar álbum do Estúdio' : 'Criar novo álbum temático'}
+              {editingAlbumId ? 'Editar álbum e página' : 'Criar página de álbum'}
             </strong>
             <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setAlbumFormOpen(false)}>
               <X size={14} />
@@ -671,6 +724,8 @@ export function AdminAlbumsPanel() {
               >
                 <option value="pet">Pets (Gato e Cachorro)</option>
                 <option value="produto">Produto / Marca</option>
+                <option value="mulher">Mulher</option>
+                <option value="homem">Homem</option>
                 <option value="familia">Família / Casal</option>
                 <option value="bebe">Bebê / Infantil</option>
               </select>
@@ -694,6 +749,10 @@ export function AdminAlbumsPanel() {
               onChange={(e) => setAlbumDraft((d) => ({ ...d, subtitle: e.target.value }))}
             />
           </label>
+          {draftPagePath && <div style={{ marginTop: 12, fontSize: 12, overflowWrap: 'anywhere' }}>
+            <strong>Endereço da página </strong><span>{draftPagePath}</span>
+            <p style={{ color: 'var(--text-3)', margin: '4px 0 0' }}>{editingAlbumId ? 'O endereço é preservado ao editar o título.' : 'O endereço definitivo será reservado ao salvar o rascunho.'}</p>
+          </div>}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 12, fontSize: 12.5 }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
               <input
@@ -711,14 +770,14 @@ export function AdminAlbumsPanel() {
               />
               Exibir no Chat para criação (/space)
             </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+            {editingAlbumId ? <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
               <input
                 type="checkbox"
                 checked={albumDraft.isPublished}
                 onChange={(e) => setAlbumDraft((d) => ({ ...d, isPublished: e.target.checked }))}
               />
-              Publicado (ativo agora)
-            </label>
+              Publicado no catálogo
+            </label> : <span style={{ color: 'var(--text-3)' }}>A página começa como rascunho.</span>}
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => setAlbumFormOpen(false)}>
@@ -727,18 +786,18 @@ export function AdminAlbumsPanel() {
             <button
               type="button"
               className="ds-btn ds-btn-primary ds-btn-sm"
-              disabled={busy || albumDraft.title.trim().length < 2 || albumDraft.theme.trim().length < 2}
+              disabled={!catalogReady || busy || albumDraft.title.trim().length < 2 || albumDraft.theme.trim().length < 2}
               onClick={() => void handleSaveAlbum()}
             >
               {busy ? <LoaderCircle size={13} className="ms-spinner" /> : <Check size={13} />}
-              Salvar álbum
+              {editingAlbumId ? 'Salvar alterações' : 'Salvar rascunho'}
             </button>
           </div>
         </div>
       )}
 
       {/* Main 2-column layout: Albums list + Selected Album Scenes */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 280px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)]" style={{ gap: 16, alignItems: 'start' }}>
         {/* Left: Album List */}
         <div className="ds-card ds-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-3)', padding: '2px 4px' }}>
@@ -878,6 +937,34 @@ export function AdminAlbumsPanel() {
                   )}
                 </div>
               </div>
+
+              {activePage && catalogReady && <section aria-label="Página de venda" style={{ border: '1px solid var(--border)', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <strong>Página de venda</strong>
+                  <span className={activePage.visible && pageReady ? 'ds-badge ds-badge-success' : 'ds-badge'}>
+                    {!activePage.visible ? 'Rascunho / ocultada' : pageReady ? 'Disponível para venda' : 'Visível · venda bloqueada'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {activePage.references.filter(scene => scene.src).slice(0, 2).map(scene => (
+                    <img key={scene.id} src={scene.src} alt={scene.alt || scene.title} style={{ width: 62, aspectRatio: '4 / 5', borderRadius: 9, objectFit: 'cover' }} />
+                  ))}
+                  <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+                    <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{activeAlbum.title}</strong>
+                    <span style={{ fontSize: 12, color: 'var(--text-2)' }}>{PUBLIC_PAGE_REFERENCE_COUNT} fotos · {PUBLIC_PAGE_PRICE} no Pix</span>
+                    <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-3)' }}>{activePage.references.length} referências válidas · mínimo de {PUBLIC_PAGE_REFERENCE_COUNT}</p>
+                  </div>
+                </div>
+                <p style={{ fontSize: 12, color: 'var(--text-3)', margin: 0, overflowWrap: 'anywhere' }}>{activePage.path}</p>
+                {!pageReady && <p role="status" style={{ fontSize: 12, margin: 0, color: '#fbbf24' }}>Adicione mais {PUBLIC_PAGE_REFERENCE_COUNT - activePage.references.length} referência(s) para liberar a venda.</p>}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {!activePage.visible && <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={busy || !pageReady} onClick={() => void handlePublishPage()}><Globe size={13} /> Publicar página</button>}
+                  {activePage.visible && <>
+                    <a className="ds-btn ds-btn-secondary ds-btn-sm" href={activePage.path} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} /> Abrir página pública</a>
+                    <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => void handleCopyPage()}><Copy size={13} /> Copiar link</button>
+                  </>}
+                </div>
+              </section>}
 
               {/* Upload Dropzone */}
               <input

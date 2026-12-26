@@ -221,7 +221,8 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
 
   const campaign = albumSlug ? getPublicAlbumCampaign(albumSlug) : undefined;
   const publicCampaign = Boolean(albumSlug);
-  const petCampaign = campaign?.subject === 'pet' && !campaign.species;
+  const individualAlbum = publicCampaign && !campaign ? publishedAlbums[0] : undefined;
+  const petCampaign = (campaign?.subject === 'pet' && !campaign.species) || individualAlbum?.subjectType === 'pet';
   const campaignExamples = publishedAlbums.flatMap(a => a.scenes);
   const campaignReady = publishedAlbums.some(a => a.scenes.length >= MAX_SELECTED_ALBUM_SCENES);
   const speciesExamples = petCampaign ? (['dog', 'cat'] as const).flatMap(species => { const scene = campaignExamples.find(s => s.referenceSpecies === species); return scene ? [{ ...scene, label: species === 'dog' ? 'Cachorros' : 'Gatos' }] : []; }) : [];
@@ -722,7 +723,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
         >
           <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-[11.5px] font-medium tracking-[-0.01em] text-zinc-300">
             <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" />
-            {publicCampaign ? (scope === 'christmas' ? 'Ensaio de Natal' : 'Ensaio de estúdio') : copy.eyebrow}
+            {publicCampaign ? (individualAlbum?.theme || (scope === 'christmas' ? 'Ensaio de Natal' : 'Ensaio de estúdio')) : copy.eyebrow}
           </span>
 
           <h1 className="mx-auto mt-5 max-w-2xl font-[family-name:var(--font-sora)] text-[1.95rem] font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-[2.75rem] lg:text-[3.25rem]">
@@ -730,6 +731,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
             <span className="text-[#E5484D]">.</span>
           </h1>
 
+          {individualAlbum?.subtitle && <p className="mx-auto mt-3 max-w-xl text-sm text-zinc-300 sm:text-base">{individualAlbum.subtitle}</p>}
           <p className="mx-auto mt-4 max-w-xl text-[15px] leading-[1.6] text-zinc-400 sm:text-[16.5px]">
             {publicCampaign && !campaignReady ? 'Veja os cenários disponíveis nesta coleção.' : <>
             {publicCampaign ? (petCampaign ? 'Transforme uma foto do seu pet em ' : 'Transforme uma foto sua em ') : copy.subtitlePre}

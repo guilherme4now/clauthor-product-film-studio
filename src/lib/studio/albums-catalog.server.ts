@@ -1,4 +1,5 @@
-import { selectPublicAlbumRoute } from './public-album-route';
+import { allocatePublicAlbumSlug, describePublicAlbumPage, selectPublicAlbumRoute } from './public-album-route';
+import { SINGLE_ALBUM_OFFER } from '@/lib/billing/pricing-catalog';
 import { scopeStudioAlbums, type StudioSurfaceScope } from './studio-surface';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { storageProvider, visionAIProvider } from '@/lib/ai/providers.server';
@@ -8,7 +9,6 @@ import {
   buildDefaultSwapPrompt,
   filterPublishedAlbums,
   mergeStudioAlbums,
-  slugifyAlbumTitle,
   type AlbumSubjectType,
   type PetSpeciesTag,
   type StudioAlbum,
@@ -201,7 +201,8 @@ export async function listAdminAlbumsServer(
   if (!(await requireAdminRole(callerUserId))) {
     return { ok: false, error: 'Acesso restrito a administradores.' };
   }
-  const { store } = await readRawStore({ bypassCache: true });
+  const { store, ok } = await readRawStore({ bypassCache: true });
+  if (!ok) return { ok: false, error: 'Catálogo temporariamente indisponível. Tente sincronizar novamente.' };
   const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
   const hydrated = await hydrateAlbums(merged);
   return { ok: true, albums: hydrated };
@@ -217,6 +218,7 @@ export type UpsertAlbumInput = {
   showInEstudio: boolean;
   showInChat: boolean;
   isPublished: boolean;
+  publishPublicPage?: boolean;
 };
 
 export async function upsertStudioAlbumServer(
@@ -227,15 +229,18 @@ export async function upsertStudioAlbumServer(
     return { ok: false, error: 'Acesso restrito a administradores.' };
   }
 
-  const { store } = await readRawStore({ bypassCache: true });
+  const { store, ok } = await readRawStore({ bypassCache: true });
+  if (!ok) return { ok: false, error: 'Catálogo temporariamente indisponível. Nenhuma alteração foi salva.' };
   const merged = mergeStudioAlbums(store, BUILTIN_STUDIO_ALBUMS);
   const existing = input.id ? merged.find((a) => a.id === input.id) : undefined;
-  const albumId = existing?.id ?? `album-${slugifyAlbumTitle(input.title)}-${Date.now().toString(36)}`;
+  if (input.id && !existing) return { ok: false, error: 'Álbum não encontrado. Atualize o catálogo antes de editar.' };
+  const slug = existing?.slug ?? allocatePublicAlbumSlug(input.title, [...merged, ...BUILTIN_STUDIO_ALBUMS]);
+  const albumId = existing?.id ?? `album-${slug}-${crypto.randomUUID().slice(0, 12)}`;
   const now = new Date().toISOString();
 
   const updatedAlbum: StudioAlbum = {
     id: albumId,
-    slug: existing?.slug ?? slugifyAlbumTitle(input.title),
+    slug,
     title: input.title.trim(),
     subtitle: input.subtitle?.trim() || `Cenários prontos de ${input.theme.trim()}`,
     theme: input.theme.trim(),
@@ -249,6 +254,11 @@ export async function upsertStudioAlbumServer(
     scenes: existing?.scenes ?? [],
     updatedAt: now,
   };
+
+  if (input.publishPublicPage && (!updatedAlbum.showInEstudio || !updatedAlbum.isPublished
+    || describePublicAlbumPage(updatedAlbum, merged).references.length < SINGLE_ALBUM_OFFER.postsCount)) {
+    return { ok: false, error: `Adicione pelo menos ${SINGLE_ALBUM_OFFER.postsCount} referências válidas antes de publicar a página de venda.` };
+  }
 
   // Strip transient signed URLs before persisting scenes with storagePath
   const persistedAlbum: StudioAlbum = {

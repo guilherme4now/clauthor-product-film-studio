@@ -51,6 +51,7 @@ export const upsertStudioAlbum = createServerFn({ method: 'POST' })
         showInEstudio: z.boolean(),
         showInChat: z.boolean(),
         isPublished: z.boolean(),
+        publishPublicPage: z.boolean().optional(),
       })
       .parse(input),
   )

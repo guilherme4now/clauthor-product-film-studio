@@ -78,6 +78,20 @@ describe('Public album: exactly 15 references, photo, login, then checkout', () 
     expect(getPublishedStudioAlbums).toHaveBeenCalledTimes(1);
   });
 
+  it('reuses the same paid journey for a custom Admin page and displays its configured content', async () => {
+    const custom = { ...album, slug: 'ensaio-verao-personalizado', title: 'Ensaio de Verão', subtitle: 'Fotos exclusivas na praia', theme: 'Verão' };
+    vi.mocked(getPublishedStudioAlbums).mockResolvedValue({ ok: true, albums: [custom] });
+    const { container } = render(<StudioHero scope="general" albumSlug={custom.slug} />);
+    expect(await screen.findByRole('heading', { name: /Ensaio de Verão/ })).toBeInTheDocument();
+    expect(screen.getByText('Fotos exclusivas na praia')).toBeInTheDocument();
+    expect(container.querySelector('#etapa-sua-foto')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar 15 cenas automaticamente' }));
+    expect(await screen.findByRole('button', { name: 'Enviar minha foto' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Cenário 15' }));
+    expect(screen.getByRole('button', { name: /Falta 1 referência/ })).toBeDisabled();
+    expect(container.querySelector('#etapa-sua-foto')).toBeNull();
+  });
+
   it('keeps the uploaded photo when a reference is removed, completed or replaced', async () => {
     seedSelection(15);
     saveStudioAlbumDraft({
