@@ -23,7 +23,7 @@ function mockFiles(){
 afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
 
 describe('personalização dos sites HTML originais',()=>{
-  it('covers all 27 models and every actual asset/page without altering source files',()=>{
+  it('covers all 29 models and every actual asset/page without altering source files',()=>{
     const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
     for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
     for(const model of IMPORTED_SITE_TEMPLATES){
@@ -109,6 +109,23 @@ describe('personalização dos sites HTML originais',()=>{
           if(value && !value.startsWith('data:'))expect(names).toContain(value);
         }
       }
+    }
+  });
+  it('exports the two new reference-inspired HTML5 models with every local photo', async () => {
+    mockFiles();
+    for (const id of ['oficio','bicho-bom']) {
+      const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id)!;
+      const entries=await buildImportedSiteZip(model,{...initialSiteDraft(),name:'Minha empresa',color:'#123456'});
+      const names=entries.map(e=>e.filename);
+      expect(names).toEqual(expect.arrayContaining(['index.html','assets/css/style.css','assets/js/preview.bundle.js','CREDITS.txt','LICENSE.txt']));
+      const html=new TextDecoder().decode(entries.find(e=>e.filename==='index.html')!.data);
+      const doc=parse(html);
+      expect(doc.title).toBe('Minha empresa');
+      for (const element of doc.querySelectorAll('[src],link[href]')) {
+        const value=element.getAttribute('src')||element.getAttribute('href')||'';
+        if(value && !value.startsWith('data:'))expect(names).toContain(value);
+      }
+      expect(doc.querySelectorAll('img').length).toBeGreaterThan(3);
     }
   });
   it('opens personalisation from the existing gallery and maintains a sandboxed preview',async()=>{

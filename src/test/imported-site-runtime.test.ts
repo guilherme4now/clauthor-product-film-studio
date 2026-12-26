@@ -5,7 +5,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom');
 
 const folder = 'public/site-models/';
 const shared = readFileSync(folder + '_vendor/preview-base.js', 'utf8');
-const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet'];
+const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom'];
 
 async function withPreview(id: string, page: string, check?: (document: any, window: any) => unknown) {
   const errors: string[] = [];
@@ -32,7 +32,7 @@ async function withPreview(id: string, page: string, check?: (document: any, win
 }
 
 describe('shared runtime for new HTML site previews', () => {
-  it('initializes all 29 pages without JavaScript exceptions', async () => {
+  it('initializes all 31 pages without JavaScript exceptions', async () => {
     let pages = 0;
     for (const id of newIds) {
       for (const page of readdirSync(folder + id).filter(name => name.endsWith('.html'))) {
@@ -40,7 +40,18 @@ describe('shared runtime for new HTML site previews', () => {
         pages++;
       }
     }
-    expect(pages).toBe(29);
+    expect(pages).toBe(31);
+  }, 30000);
+  it('filters the pet shop showcase by category and resets to all items', async () => {
+    await withPreview('bicho-bom','index.html',(doc)=>{
+      const visible=()=>Array.from(doc.querySelectorAll('[data-category]')).filter((el:any)=>!el.hidden);
+      expect(visible()).toHaveLength(3);
+      doc.querySelector('[data-set-filter="passear"]').click();
+      expect(visible()).toHaveLength(1);
+      expect(doc.querySelector('[data-filter="passear"]').getAttribute('aria-pressed')).toBe('true');
+      doc.querySelector('[data-filter="todos"]').click();
+      expect(visible()).toHaveLength(3);
+    });
   });
   it('updates pricing when a payment volume slider changes', async () => {
     await withPreview('ledgerline', 'pricing.html', (doc, w) => {

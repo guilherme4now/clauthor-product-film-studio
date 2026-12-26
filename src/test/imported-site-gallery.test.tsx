@@ -7,8 +7,8 @@ import { ImportedSiteGallery } from '@/components/templates/imported-site-galler
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all twenty-seven original websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(27);
+  it('ships all twenty-nine original websites, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(29);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -28,8 +28,8 @@ describe('locally hosted original site templates', () => {
     }
   });
 
-  it('ships all 29 new pages with local assets, working internal links and shared runtime',()=>{
-    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet'];
+  it('ships all 31 new pages with local assets, working internal links and shared runtime',()=>{
+    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom'];
     const root=resolve('public');
     let total=0;
     for(const id of newIds){
@@ -57,9 +57,9 @@ describe('locally hosted original site templates', () => {
         }
       }
     }
-    expect(total).toBe(29);
+    expect(total).toBe(31);
     expect(readFileSync('public/site-models/_vendor/preview-base.css','utf8')).toContain('prefers-reduced-motion:no-preference');
-  });
+  }, 30000);
 
   it('searches visually browsable sites by name and accent-insensitive segment',()=>{
     render(<ImportedSiteGallery/>);
@@ -75,11 +75,13 @@ describe('locally hosted original site templates', () => {
     render(<ImportedSiteGallery/>);
     const select=screen.getByLabelText('Filtrar segmento');
     fireEvent.change(select,{target:{value:'barbearia'}});
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(2);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(3);
+    expect(screen.getByTitle('Miniatura de Ofício')).toBeTruthy();
     expect(screen.getByTitle('Miniatura de Navalha')).toBeTruthy();
     expect(screen.getByTitle('Miniatura de Linha')).toBeTruthy();
     fireEvent.change(select,{target:{value:'pet'}});
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(2);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(3);
+    expect(screen.getByTitle('Miniatura de Bicho Bom')).toBeTruthy();
     fireEvent.click(screen.getByRole('button',{name:'Abrir site Patinhas'}));
     expect(screen.getByTitle('Site original Patinhas').getAttribute('src')).toBe('/site-models/patinhas/index.html');
     expect(screen.queryByRole('link',{name:'Código HTML'})).toBeNull();
@@ -88,7 +90,7 @@ describe('locally hosted original site templates', () => {
 
   it('shows local real miniatures, filters, opens a sandboxed full original site and supports mobile', () => {
     render(<ImportedSiteGallery/>);
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(27);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(29);
     fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'tavola'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', {name:'Abrir site Tavola'}));

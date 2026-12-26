@@ -33,6 +33,16 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "index.html",
     "project.html"
   ],
+  "bicho-bom": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/beagle.webp",
+    "img/bulldog.webp",
+    "img/gato.webp",
+    "img/pug.webp",
+    "index.html"
+  ],
   "caseworth": [
     "CREDITS.txt",
     "assets/css/style.css",
@@ -220,6 +230,18 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/work-4.jpg",
     "img/work-5.jpg",
     "img/work-6.jpg",
+    "index.html"
+  ],
+  "oficio": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/ambiente.webp",
+    "img/barba.webp",
+    "img/combo.webp",
+    "img/corte.webp",
+    "img/hero.webp",
+    "img/ritual.webp",
     "index.html"
   ],
   "openhands": [

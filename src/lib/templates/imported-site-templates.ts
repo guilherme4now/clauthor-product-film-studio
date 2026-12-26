@@ -1,5 +1,7 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'oficio', name: 'Ofício', label: 'Barbearia luxo e serviços', segment: 'barbearia', pages: 1, origin: 'clauthor' },
+  { id: 'bicho-bom', name: 'Bicho Bom', label: 'Pet shop e catálogo de produtos', segment: 'pet', pages: 1, origin: 'clauthor' },
   { id: 'navalha', name: 'Navalha', label: 'Barbearia premium', segment: 'barbearia', pages: 2, origin: 'clauthor' },
   { id: 'linha', name: 'Linha', label: 'Barbearia moderna', segment: 'barbearia', pages: 2, origin: 'clauthor' },
   { id: 'patinhas', name: 'Patinhas', label: 'Pet shop e banho & tosa', segment: 'pet', pages: 2, origin: 'clauthor' },
