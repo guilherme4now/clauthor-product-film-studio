@@ -1,5 +1,12 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'grao-e-pausa', name: 'Grão & Pausa', label: 'Cafeterias e cafés especiais', segment: 'cafeteria', pages: 1, origin: 'clauthor' },
+  { id: 'alva-botanica', name: 'Alva Botânica', label: 'Skincare natural e beleza minimalista', segment: 'cosmeticos', pages: 1, origin: 'clauthor' },
+  { id: 'forno-nobre', name: 'Forno Nobre', label: 'Padarias artesanais e confeitaria', segment: 'padaria', pages: 1, origin: 'clauthor' },
+  { id: 'velora-skin', name: 'Velora', label: 'Skincare e cuidados faciais', segment: 'cosmeticos', pages: 1, origin: 'clauthor' },
+  { id: 'dente-vivo', name: 'Dente Vivo', label: 'Odontologia e implantodontia', segment: 'odontologia', pages: 1, origin: 'clauthor' },
+  { id: 'refugio-alto', name: 'Refúgio Alto', label: 'Imóveis de luxo e temporada', segment: 'imobiliaria', pages: 1, origin: 'clauthor' },
+  { id: 'raiz-botanica', name: 'Raiz Botânica', label: 'Cosméticos botânicos e produtos capilares', segment: 'cosmeticos', pages: 1, origin: 'clauthor' },
   { id: 'brasa-smash', name: 'Brasa Smash', label: 'Hamburgueria smash e delivery', segment: 'hamburgueria', pages: 1, origin: 'clauthor' },
   { id: 'noir-burger', name: 'Noir Burger', label: 'Hamburgueria gourmet', segment: 'hamburgueria', pages: 1, origin: 'clauthor' },
   { id: 'clareza-financeira', name: 'Clareza', label: 'Consultoria e planejamento financeiro', segment: 'consultoria', pages: 1, origin: 'clauthor' },

@@ -156,10 +156,10 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     expect(withPreview.every((i) => Boolean(i.preview_url))).toBe(true);
   });
 
-  it('exibe exclusivamente os 21 sites com efeitos na página pública, sem abas ou cartões antigos', () => {
+  it('exibe exclusivamente os 28 sites com efeitos na página pública, sem abas ou cartões antigos', () => {
     render(<TemplatesCatalogPage />);
     expect(screen.getByRole('heading',{level:1,name:'Sites com efeitos'})).toBeTruthy();
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(21);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(28);
     expect(screen.queryByRole('button',{name:/Editáveis no Brand/})).toBeNull();
     expect(screen.queryByRole('button',{name:/Arquivos ZIP/})).toBeNull();
     expect(screen.queryAllByTestId(/^native-site-/)).toHaveLength(0);
@@ -181,7 +181,7 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     fireEvent.click(screen.getByRole('button',{name:'Fechar prévia'}));
     expect(screen.queryByTitle('Site original Liftoff')).toBeNull();
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:''}});
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(21);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(28);
   });
 
   it('recomenda templates de acordo com o segmento da marca no Brand Launch e permite explorar outros segmentos e baixar ZIP', async () => {

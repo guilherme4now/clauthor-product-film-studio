@@ -4,11 +4,22 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "BOOTSTRAP-LICENSE.txt",
     "bootstrap.bundle.mjs",
     "bootstrap.min.css",
+    "luxury-showcase.css",
     "preview-base.css",
     "preview-base.js",
     "segment-business.css",
     "segment-showcase.css",
     "segment-specialty.css"
+  ],
+  "alva-botanica": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/colecao.webp",
+    "img/creme.webp",
+    "img/hero.webp",
+    "img/ritual.webp",
+    "index.html"
   ],
   "ancora-juridica": [
     "CREDITS.txt",
@@ -100,6 +111,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "index.html",
     "product.html"
   ],
+  "dente-vivo": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/consultorio.webp",
+    "img/hero.webp",
+    "img/implante.webp",
+    "index.html"
+  ],
   "drafthouse": [
     "CREDITS.txt",
     "assets/css/base.css",
@@ -144,6 +164,24 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/hero.jpg",
     "index.html",
     "vehicle.html"
+  ],
+  "forno-nobre": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/folhados.webp",
+    "img/hero.webp",
+    "img/massa.webp",
+    "index.html"
+  ],
+  "grao-e-pausa": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/cafe.webp",
+    "img/hero.webp",
+    "img/latte.webp",
+    "index.html"
   ],
   "havenhomes": [
     "CREDITS.txt",
@@ -342,6 +380,24 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/hero.webp",
     "index.html"
   ],
+  "raiz-botanica": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "img/mascara.webp",
+    "img/oleo.webp",
+    "index.html"
+  ],
+  "refugio-alto": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "img/interior.webp",
+    "img/vila.webp",
+    "index.html"
+  ],
   "shortlist": [
     "CREDITS.txt",
     "assets/css/style.css",
@@ -394,6 +450,15 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/room-5.jpg",
     "index.html",
     "menu.html"
+  ],
+  "velora-skin": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/colecao.webp",
+    "img/hero.webp",
+    "img/ritual.webp",
+    "index.html"
   ],
   "via-motors": [
     "CREDITS.txt",

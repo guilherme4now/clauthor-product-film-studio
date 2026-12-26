@@ -23,7 +23,7 @@ function mockFiles(){
 afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
 
 describe('personalização dos sites HTML originais',()=>{
-  it('covers all 38 models and every actual asset/page without altering source files',()=>{
+  it('covers all 45 models and every actual asset/page without altering source files',()=>{
     const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
     for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
     for(const model of IMPORTED_SITE_TEMPLATES){
@@ -108,6 +108,21 @@ describe('personalização dos sites HTML originais',()=>{
           const value=element.getAttribute('src')||element.getAttribute('href')||'';
           if(value && !value.startsWith('data:'))expect(names).toContain(value);
         }
+      }
+    }
+  });
+  it('exports the seven premium templates with all local photography and styles', async () => {
+    mockFiles();
+    for (const id of ['velora-skin','raiz-botanica','dente-vivo','refugio-alto','grao-e-pausa','alva-botanica','forno-nobre']) {
+      const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id)!;
+      const entries=await buildImportedSiteZip(model,{...initialSiteDraft(),name:'Marca premium',color:'#123456'});
+      const names=entries.map(item=>item.filename);
+      expect(names).toEqual(expect.arrayContaining(['index.html','img/hero.webp','_vendor/luxury-showcase.css','CREDITS.txt','LICENSE.txt']));
+      const doc=parse(new TextDecoder().decode(entries.find(e=>e.filename==='index.html')!.data));
+      expect(doc.title).toBe('Marca premium');
+      for (const el of doc.querySelectorAll('[src],link[href]')) {
+        const value=el.getAttribute('src')||el.getAttribute('href')||'';
+        if(value && !value.startsWith('data:'))expect(names).toContain(value);
       }
     }
   });

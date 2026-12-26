@@ -5,7 +5,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom');
 
 const folder = 'public/site-models/';
 const shared = readFileSync(folder + '_vendor/preview-base.js', 'utf8');
-const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica'];
+const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre'];
 
 async function withPreview(id: string, page: string, check?: (document: any, window: any) => unknown) {
   const errors: string[] = [];
@@ -32,7 +32,7 @@ async function withPreview(id: string, page: string, check?: (document: any, win
 }
 
 describe('shared runtime for new HTML site previews', () => {
-  it('initializes all 40 pages without JavaScript exceptions', async () => {
+  it('initializes all 47 pages without JavaScript exceptions', async () => {
     let pages = 0;
     for (const id of newIds) {
       for (const page of readdirSync(folder + id).filter(name => name.endsWith('.html'))) {
@@ -40,7 +40,7 @@ describe('shared runtime for new HTML site previews', () => {
         pages++;
       }
     }
-    expect(pages).toBe(40);
+    expect(pages).toBe(47);
   }, 30000);
   it('filters the pet shop showcase by category and resets to all items', async () => {
     await withPreview('bicho-bom','index.html',(doc)=>{
@@ -86,6 +86,20 @@ describe('shared runtime for new HTML site previews', () => {
       doc.querySelector('#months').dispatchEvent(new w.Event('input',{bubbles:true}));
       expect(result.textContent).toBe('Confira os valores');
     });
+  });
+  it('filters the original premium cosmetics, lodging and food catalogs', async () => {
+    const cases = [['velora-skin','kit',3],['raiz-botanica','mascara',3],['refugio-alto','vila',2],['alva-botanica','cuidado',3],['grao-e-pausa','gelados',3],['forno-nobre','folhados',3]] as const;
+    for (const [id, category, total] of cases) {
+      await withPreview(id,'index.html',(doc)=>{
+        const visible=()=>doc.querySelectorAll('[data-category]:not([hidden])');
+        expect(visible()).toHaveLength(total);
+        doc.querySelector(`[data-filter="${category}"]`).click();
+        expect(visible()).toHaveLength(1);
+        expect(visible()[0].dataset.category).toBe(category);
+        doc.querySelector('[data-filter="todos"]').click();
+        expect(visible()).toHaveLength(total);
+      });
+    }
   });
   it('updates pricing when a payment volume slider changes', async () => {
     await withPreview('ledgerline', 'pricing.html', (doc, w) => {

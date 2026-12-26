@@ -7,8 +7,8 @@ import { ImportedSiteGallery } from '@/components/templates/imported-site-galler
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all thirty-eight original websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(38);
+  it('ships all forty-five original websites, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(45);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -28,8 +28,8 @@ describe('locally hosted original site templates', () => {
     }
   });
 
-  it('ships all 40 new pages with local assets, working internal links and shared runtime',()=>{
-    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica'];
+  it('ships all 47 new pages with local assets, working internal links and shared runtime',()=>{
+    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre'];
     const root=resolve('public');
     let total=0;
     for(const id of newIds){
@@ -57,7 +57,7 @@ describe('locally hosted original site templates', () => {
         }
       }
     }
-    expect(total).toBe(40);
+    expect(total).toBe(47);
     expect(readFileSync('public/site-models/_vendor/preview-base.css','utf8')).toContain('prefers-reduced-motion:no-preference');
   }, 30000);
 
@@ -91,12 +91,12 @@ describe('locally hosted original site templates', () => {
   it('retires exactly the requested 17 models from both public and Brand discovery', () => {
     const ids=['marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','tavola','havenhomes','meridian','commerce','lantern','stratos','northmark','atelier','drafthouse'];
     expect([...RETIRED_SITE_MODEL_IDS].sort()).toEqual(ids.sort());
-    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(21);
-    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(15);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(28);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(22);
     for(const props of [{pageHeading:true},{segmentContext:'Restaurantes'}]){
       const result=render(<ImportedSiteGallery {...props}/>);
-      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(21);
-      expect(screen.getByText(/21 modelos HTML gratuitos/)).toBeTruthy();
+      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(28);
+      expect(screen.getByText(/28 modelos HTML gratuitos/)).toBeTruthy();
       for(const model of IMPORTED_SITE_TEMPLATES.filter(t=>RETIRED_SITE_MODEL_IDS.has(t.id))){
         expect(screen.queryByTitle('Miniatura de '+model.name)).toBeNull();
         expect(screen.queryByRole('option',{name:model.label})).toBeNull();
@@ -110,7 +110,7 @@ describe('locally hosted original site templates', () => {
 
   it('shows local real miniatures, filters, opens a sandboxed full original site and supports mobile', () => {
     render(<ImportedSiteGallery/>);
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(21);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(28);
     fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'liftoff'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', {name:'Abrir site Liftoff'}));

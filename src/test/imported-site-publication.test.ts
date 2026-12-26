@@ -70,7 +70,7 @@ describe('sites HTML publicáveis',()=>{
     expect(importedPublishSchema.safeParse({...input,draft:{...draft,pages:{'other.html':{t0:'test'}}}}).success).toBe(false);
     expect(importedPublishSchema.safeParse({...input,draft:{...draft,pages:{'index.html':{i0:'javascript:alert(1)'}}}}).success).toBe(false);
   });
-  it('renders all 70 pages from bundled originals and keeps data inert in sandboxed public HTML',()=>{
+  it('renders all 77 pages from bundled originals and keeps data inert in sandboxed public HTML',()=>{
     let pages=0;
     for(const template of IMPORTED_SITE_TEMPLATES)for(const page of modelPages(template.id)){
       pages++;
@@ -96,7 +96,7 @@ describe('sites HTML publicáveis',()=>{
       if(template.pages>1)expect(dom.window.document.querySelector('a[href^="/site/marca-a"]')).not.toBeNull();
       dom.window.close();
     }
-    expect(pages).toBe(70);
+    expect(pages).toBe(77);
     expect(renderPublishedImportedSite({templateId:'tavola',draft},'marca-a','../secret','https://clauthor.com')).toBeNull();
   },30000);
 });
