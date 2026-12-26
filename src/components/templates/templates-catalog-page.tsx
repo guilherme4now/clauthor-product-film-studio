@@ -1,3 +1,4 @@
+import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 import { NativeSiteTemplateGallery } from './native-site-template-gallery';
 import { useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -151,9 +152,10 @@ export function TemplatesCatalogPage() {
       <main className="mx-auto max-w-7xl px-4 pb-20 pt-24 sm:px-6 lg:px-8">
         <header className="mb-7">
           <h1 className="font-[family-name:var(--font-sora)] text-3xl font-semibold tracking-tight text-white sm:text-5xl">Templates de sites</h1>
-          <p className="mt-2 max-w-2xl text-base text-zinc-400">Modelos autorais editáveis e uma biblioteca complementar de arquivos externos.</p>
+          <p className="mt-2 max-w-2xl text-base text-zinc-400">Sites completos para explorar e modelos editáveis para personalizar sua marca.</p>
         </header>
-        <NativeSiteTemplateGallery />
+        <ImportedSiteGallery />
+        <div className="mt-14 border-t border-white/10 pt-7"><NativeSiteTemplateGallery /></div>
         <div className="mb-5 mt-14 border-t border-white/10 pt-7">
           <h2 className="text-xl font-semibold text-white">Biblioteca de arquivos externos</h2>
           <p className="mt-1 text-sm text-zinc-400">{TEMPLATES_CATALOG.length} arquivos ZIP de terceiros · licenças originais preservadas. As prévias internas são ilustrações, não os arquivos originais.</p>

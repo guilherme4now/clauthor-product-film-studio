@@ -1,3 +1,4 @@
+import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 import { NativeSiteTemplateGallery } from '@/components/templates/native-site-template-gallery';
 import type { NativeSitePreset } from '@/lib/brand-launch/website-presets';
 import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
@@ -308,6 +309,7 @@ export function WebsiteTab({
   if (!website) {
     return (
       <div className="space-y-4">
+        <ImportedSiteGallery segmentContext={brandSegmentContext} />
         <NativeSiteTemplateGallery brandName={dna.name} segmentContext={brandSegmentContext} onApply={handleApplyNative}/>
         <div className={`${card} space-y-4 p-6`}>
           <div className="text-center">
@@ -723,6 +725,7 @@ export function WebsiteTab({
         </div>
       )}
 
+      <ImportedSiteGallery segmentContext={brandSegmentContext} />
       <BrandSegmentTemplatesSection
         brandName={dna.name}
         segmentContext={brandSegmentContext}
