@@ -5,7 +5,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom');
 
 const folder = 'public/site-models/';
 const shared = readFileSync(folder + '_vendor/preview-base.js', 'utf8');
-const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo'];
+const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo','onda-one','prisma-flux','quadra-nove'];
 
 async function withPreview(id: string, page: string, check?: (document: any, window: any) => unknown) {
   const errors: string[] = [];
@@ -32,7 +32,7 @@ async function withPreview(id: string, page: string, check?: (document: any, win
 }
 
 describe('shared runtime for new HTML site previews', () => {
-  it('initializes all 51 pages without JavaScript exceptions', async () => {
+  it('initializes all 54 pages without JavaScript exceptions', async () => {
     let pages = 0;
     for (const id of newIds) {
       for (const page of readdirSync(folder + id).filter(name => name.endsWith('.html'))) {
@@ -40,7 +40,7 @@ describe('shared runtime for new HTML site previews', () => {
         pages++;
       }
     }
-    expect(pages).toBe(51);
+    expect(pages).toBe(54);
   }, 30000);
   it('filters the pet shop showcase by category and resets to all items', async () => {
     await withPreview('bicho-bom','index.html',(doc)=>{
@@ -120,6 +120,24 @@ describe('shared runtime for new HTML site previews', () => {
           expect(doc.querySelector('[data-size="grd"]').getAttribute('aria-pressed')).toBe('true');
           expect(doc.querySelectorAll('[data-size-panel]:not([hidden])')).toHaveLength(1);
         }
+        expect(doc.querySelector('form')).toBeNull();
+      });
+    }
+  });
+  it('switches the premium headphone, creative agency and padel selectors locally', async () => {
+    const cases=[['onda-one','laranja','grafite'],['prisma-flux','identidade','interfaces'],['quadra-nove','manha','noite']];
+    for(const [id,first,next] of cases){
+      await withPreview(id,'index.html',doc=>{
+        const visible=()=>[...doc.querySelectorAll('[data-choice-panel]:not([hidden])')].map((p:any)=>p.dataset.choicePanel);
+        expect(visible().every(key=>key===first)).toBe(true);
+        doc.querySelector(`[data-choice="${next}"]`).click();
+        expect(visible().length).toBeGreaterThan(0);
+        expect(visible().every(key=>key===next)).toBe(true);
+        expect(doc.querySelector(`[data-choice="${next}"]`).getAttribute('aria-pressed')).toBe('true');
+        expect(doc.querySelector(`[data-choice="${first}"]`).getAttribute('aria-pressed')).toBe('false');
+        if(id==='onda-one')expect(doc.querySelector('[data-choice-panel="grafite"]:not([hidden]) img[src="img/grafite.webp"]')).not.toBeNull();
+        doc.querySelector(`[data-choice="${first}"]`).click();
+        expect(visible().every(key=>key===first)).toBe(true);
         expect(doc.querySelector('form')).toBeNull();
       });
     }

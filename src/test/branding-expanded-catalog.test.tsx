@@ -8,10 +8,10 @@ import { resolveStrictReferenceSegment, isAssetInCollectionScope } from '@/lib/b
 import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
 
 describe('expanded Brand catalog', () => {
-  it('has 153 distinct profiles in 15 groups, keeping all original IDs', () => {
+  it('has 156 distinct profiles in 15 groups, keeping all original IDs', () => {
     expect(BRANDING_SEGMENT_GROUPS.length).toBe(15);
-    expect(BRANDING_SEGMENT_IDS.length).toBe(153);
-    expect(new Set(BRANDING_SEGMENT_IDS).size).toBe(153);
+    expect(BRANDING_SEGMENT_IDS.length).toBe(156);
+    expect(new Set(BRANDING_SEGMENT_IDS).size).toBe(156);
     for (const group of BRANDING_SEGMENT_GROUPS) {
       for (const [id, label] of group.entries) {
         expect(resolveBrandingSegmentProfile(label).id).toBe(id);
@@ -30,7 +30,7 @@ describe('expanded Brand catalog', () => {
   });
   it('renders all segment choices in native optgroups', () => {
     render(<select aria-label="Segmento"><BrandingSegmentOptions /></select>);
-    expect(screen.getAllByRole('option')).toHaveLength(153);
+    expect(screen.getAllByRole('option')).toHaveLength(156);
     expect(screen.getAllByRole('group')).toHaveLength(15);
   });
   it('has eight real local boards with segment-safe publication and provenance', () => {

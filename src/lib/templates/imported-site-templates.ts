@@ -1,5 +1,8 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'onda-one', name: 'Onda One', label: 'Fones de ouvido e equipamentos de áudio', segment: 'audio', pages: 1, origin: 'clauthor' },
+  { id: 'prisma-flux', name: 'Prisma Flux', label: 'Agência digital, Web3 e UI/UX', segment: 'design-digital', pages: 1, origin: 'clauthor' },
+  { id: 'quadra-nove', name: 'Quadra Nove', label: 'Clube de padel e esportes de raquete', segment: 'padel', pages: 1, origin: 'clauthor' },
   { id: 'sora-sushi', name: 'Sora Sushi', label: 'Sushi e restaurante japonês', segment: 'sushi', pages: 1, origin: 'clauthor' },
   { id: 'mesa-de-brasa', name: 'Mesa de Brasa', label: 'Restaurante gourmet e gastronomia', segment: 'restaurante', pages: 1, origin: 'clauthor' },
   { id: 'roxo-vivo', name: 'Roxo Vivo', label: 'Açaí e bowls de frutas', segment: 'acai', pages: 1, origin: 'clauthor' },

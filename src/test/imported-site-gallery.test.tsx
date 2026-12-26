@@ -7,8 +7,8 @@ import { ImportedSiteGallery } from '@/components/templates/imported-site-galler
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all forty-nine original websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(49);
+  it('ships all fifty-two original websites, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(52);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -28,8 +28,8 @@ describe('locally hosted original site templates', () => {
     }
   });
 
-  it('ships all 51 new pages with local assets, working internal links and shared runtime',()=>{
-    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo'];
+  it('ships all 54 new pages with local assets, working internal links and shared runtime',()=>{
+    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo','onda-one','prisma-flux','quadra-nove'];
     const root=resolve('public');
     let total=0;
     for(const id of newIds){
@@ -57,7 +57,7 @@ describe('locally hosted original site templates', () => {
         }
       }
     }
-    expect(total).toBe(51);
+    expect(total).toBe(54);
     expect(readFileSync('public/site-models/_vendor/preview-base.css','utf8')).toContain('prefers-reduced-motion:no-preference');
   }, 30000);
 
@@ -98,15 +98,25 @@ describe('locally hosted original site templates', () => {
       result.unmount();
     }
   });
+  it('prioritizes the three new audio, digital design and padel models in Brand',()=>{
+    for(const [context,name,id] of [['fones de ouvido','Onda One','onda-one'],['agência digital','Prisma Flux','prisma-flux'],['padel','Quadra Nove','quadra-nove']]){
+      const result=render(<ImportedSiteGallery segmentContext={context}/>);
+      expect(screen.getAllByTitle(/^Miniatura de /)[0].getAttribute('title')).toBe('Miniatura de '+name);
+      fireEvent.change(screen.getByLabelText('Filtrar segmento'),{target:{value:id}});
+      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
+      expect(screen.getByTitle('Miniatura de '+name)).toBeTruthy();
+      result.unmount();
+    }
+  });
   it('retires exactly the requested 17 models from both public and Brand discovery', () => {
     const ids=['marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','tavola','havenhomes','meridian','commerce','lantern','stratos','northmark','atelier','drafthouse'];
     expect([...RETIRED_SITE_MODEL_IDS].sort()).toEqual(ids.sort());
-    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(32);
-    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(26);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(35);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(29);
     for(const props of [{pageHeading:true},{segmentContext:'Restaurantes'}]){
       const result=render(<ImportedSiteGallery {...props}/>);
-      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(32);
-      expect(screen.getByText(/32 modelos HTML gratuitos/)).toBeTruthy();
+      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(35);
+      expect(screen.getByText(/35 modelos HTML gratuitos/)).toBeTruthy();
       for(const model of IMPORTED_SITE_TEMPLATES.filter(t=>RETIRED_SITE_MODEL_IDS.has(t.id))){
         expect(screen.queryByTitle('Miniatura de '+model.name)).toBeNull();
         expect(screen.queryByRole('option',{name:model.label})).toBeNull();
@@ -120,7 +130,7 @@ describe('locally hosted original site templates', () => {
 
   it('shows local real miniatures, filters, opens a sandboxed full original site and supports mobile', () => {
     render(<ImportedSiteGallery/>);
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(32);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(35);
     fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'liftoff'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', {name:'Abrir site Liftoff'}));

@@ -6,6 +6,7 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "bootstrap.min.css",
     "gastronomia-showcase.css",
     "luxury-showcase.css",
+    "motion-showcase.css",
     "preview-base.css",
     "preview-base.js",
     "segment-business.css",
@@ -365,6 +366,16 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/ritual.webp",
     "index.html"
   ],
+  "onda-one": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/detalhe.webp",
+    "img/grafite.webp",
+    "img/hero.webp",
+    "img/lifestyle.webp",
+    "index.html"
+  ],
   "openhands": [
     "CREDITS.txt",
     "appeal.html",
@@ -390,6 +401,14 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "assets/js/preview.bundle.js",
     "index.html"
   ],
+  "prisma-flux": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/hero.webp",
+    "img/interface.webp",
+    "index.html"
+  ],
   "pulso-fit": [
     "CREDITS.txt",
     "assets/css/style.css",
@@ -397,6 +416,16 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "img/estrutura.webp",
     "img/funcional.webp",
     "img/hero.webp",
+    "index.html"
+  ],
+  "quadra-nove": [
+    "CREDITS.txt",
+    "assets/css/style.css",
+    "assets/js/preview.bundle.js",
+    "img/clube.webp",
+    "img/equipamento.webp",
+    "img/hero.webp",
+    "img/treino.webp",
     "index.html"
   ],
   "raiz-botanica": [
