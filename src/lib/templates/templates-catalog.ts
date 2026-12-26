@@ -1,4 +1,5 @@
 import rawCatalog from '@/data/catalogo-templates.json';
+import { RETIRED_SITE_MODEL_IDS } from './imported-site-templates';
 
 export const TEMPLATES_STORAGE_BUCKET_DEFAULT = 'templates';
 
@@ -35,6 +36,11 @@ export interface TemplateCatalogItem {
 
 export const TEMPLATES_CATALOG: readonly TemplateCatalogItem[] =
   rawCatalog as TemplateCatalogItem[];
+
+// Keep issued downloads valid while excluding retired designs from discovery.
+export const VISIBLE_TEMPLATES_CATALOG = TEMPLATES_CATALOG.filter(
+  item => !RETIRED_SITE_MODEL_IDS.has(item.slug),
+);
 
 export function normalizeTemplateStoragePath(archivePath: string): string {
   return archivePath.replace(/^\/+/, '').trim();
@@ -307,7 +313,7 @@ export interface BrandSegmentRecommendation {
 export function recommendTemplatesForBrandSegment(
   segmentContext: string,
   limit = 6,
-  items: readonly TemplateCatalogItem[] = TEMPLATES_CATALOG,
+  items: readonly TemplateCatalogItem[] = VISIBLE_TEMPLATES_CATALOG,
 ): BrandSegmentRecommendation {
   const normalized = normalizeSearch(segmentContext);
   if (!normalized) {

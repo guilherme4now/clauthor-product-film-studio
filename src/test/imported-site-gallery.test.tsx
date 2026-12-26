@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname, relative } from 'node:path';
-import { IMPORTED_SITE_TEMPLATES, importedSiteUrl } from '@/lib/templates/imported-site-templates';
+import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, RETIRED_SITE_MODEL_IDS, importedSiteUrl } from '@/lib/templates/imported-site-templates';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 
 afterEach(cleanup);
@@ -63,9 +63,9 @@ describe('locally hosted original site templates', () => {
 
   it('searches visually browsable sites by name and accent-insensitive segment',()=>{
     render(<ImportedSiteGallery/>);
-    fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'noticias'}});
+    fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'juridica'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
-    expect(screen.getByTitle('Miniatura de Pressroom')).toBeTruthy();
+    expect(screen.getByTitle('Miniatura de Âncora Jurídica')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'naoexiste'}});
     expect(screen.queryAllByTitle(/^Miniatura de /)).toHaveLength(0);
     expect(screen.getByText(/Nenhum site encontrado/)).toBeTruthy();
@@ -88,21 +88,41 @@ describe('locally hosted original site templates', () => {
     expect(screen.getByRole('button',{name:'Personalizar este site'})).toBeTruthy();
   });
 
+  it('retires exactly the requested 17 models from both public and Brand discovery', () => {
+    const ids=['marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','tavola','havenhomes','meridian','commerce','lantern','stratos','northmark','atelier','drafthouse'];
+    expect([...RETIRED_SITE_MODEL_IDS].sort()).toEqual(ids.sort());
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(21);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(15);
+    for(const props of [{pageHeading:true},{segmentContext:'Restaurantes'}]){
+      const result=render(<ImportedSiteGallery {...props}/>);
+      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(21);
+      expect(screen.getByText(/21 modelos HTML gratuitos/)).toBeTruthy();
+      for(const model of IMPORTED_SITE_TEMPLATES.filter(t=>RETIRED_SITE_MODEL_IDS.has(t.id))){
+        expect(screen.queryByTitle('Miniatura de '+model.name)).toBeNull();
+        expect(screen.queryByRole('option',{name:model.label})).toBeNull();
+        expect(existsSync('public'+importedSiteUrl(model.id))).toBe(true);
+      }
+      fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'Marigold'}});
+      expect(screen.queryAllByTitle(/^Miniatura de /)).toHaveLength(0);
+      result.unmount();
+    }
+  });
+
   it('shows local real miniatures, filters, opens a sandboxed full original site and supports mobile', () => {
     render(<ImportedSiteGallery/>);
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(38);
-    fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'tavola'}});
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(21);
+    fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'liftoff'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', {name:'Abrir site Tavola'}));
-    const iframe = screen.getByTitle('Site original Tavola');
-    expect(iframe.getAttribute('src')).toBe('/site-models/tavola/index.html');
+    fireEvent.click(screen.getByRole('button', {name:'Abrir site Liftoff'}));
+    const iframe = screen.getByTitle('Site original Liftoff');
+    expect(iframe.getAttribute('src')).toBe('/site-models/liftoff/index.html');
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(screen.getByRole('link',{name:'Código HTML'}).getAttribute('href')).toMatch(/ColorlibHQ\/bootstrap-templates\/tree\/[^/]+\/tavola$/);
+    expect(screen.getByRole('link',{name:'Código HTML'}).getAttribute('href')).toMatch(/ColorlibHQ\/bootstrap-templates\/tree\/[^/]+\/liftoff$/);
     fireEvent.click(screen.getByRole('button',{name:'Celular'}));
     expect(iframe.style.width).toBe('390px');
     fireEvent.click(screen.getByRole('button',{name:'Desktop'}));
     expect(iframe.style.width).toBe('100%');
     fireEvent.click(screen.getByRole('button',{name:'Fechar prévia'}));
-    expect(screen.queryByTitle('Site original Tavola')).toBeNull();
+    expect(screen.queryByTitle('Site original Liftoff')).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   TEMPLATES_CATALOG,
+  VISIBLE_TEMPLATES_CATALOG,
   filterTemplatesCatalog,
   getEffectiveAttributionText,
   getTemplateProviders,
@@ -155,10 +156,10 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     expect(withPreview.every((i) => Boolean(i.preview_url))).toBe(true);
   });
 
-  it('exibe exclusivamente os 38 sites com efeitos na página pública, sem abas ou cartões antigos', () => {
+  it('exibe exclusivamente os 21 sites com efeitos na página pública, sem abas ou cartões antigos', () => {
     render(<TemplatesCatalogPage />);
     expect(screen.getByRole('heading',{level:1,name:'Sites com efeitos'})).toBeTruthy();
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(38);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(21);
     expect(screen.queryByRole('button',{name:/Editáveis no Brand/})).toBeNull();
     expect(screen.queryByRole('button',{name:/Arquivos ZIP/})).toBeNull();
     expect(screen.queryAllByTestId(/^native-site-/)).toHaveLength(0);
@@ -168,19 +169,19 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     expect(mockSignedCalls).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{
-      target:{value:'casamento'}
+      target:{value:'lançamentos'}
     });
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button',{name:'Abrir site Marigold'}));
-    const preview=screen.getByTitle('Site original Marigold');
-    expect(preview.getAttribute('src')).toBe('/site-models/marigold/index.html');
+    fireEvent.click(screen.getByRole('button',{name:'Abrir site Liftoff'}));
+    const preview=screen.getByTitle('Site original Liftoff');
+    expect(preview.getAttribute('src')).toBe('/site-models/liftoff/index.html');
     expect(preview.getAttribute('sandbox')).toBe('allow-scripts');
     fireEvent.click(screen.getByRole('button',{name:'Celular'}));
     expect(preview.style.width).toBe('390px');
     fireEvent.click(screen.getByRole('button',{name:'Fechar prévia'}));
-    expect(screen.queryByTitle('Site original Marigold')).toBeNull();
+    expect(screen.queryByTitle('Site original Liftoff')).toBeNull();
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:''}});
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(38);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(21);
   });
 
   it('recomenda templates de acordo com o segmento da marca no Brand Launch e permite explorar outros segmentos e baixar ZIP', async () => {
@@ -189,17 +190,12 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
       '@/components/brand-launch/brand-segment-templates'
     );
 
-    // Restaurante -> Tavola
+    // Retired business designs do not appear anywhere in discovery.
+    expect(VISIBLE_TEMPLATES_CATALOG).toHaveLength(27);
     const foodRec = recommendTemplatesForBrandSegment('Restaurante italiano artesanal em São Paulo');
-    expect(foodRec.isFallback).toBe(false);
-    expect(foodRec.matchedSegments).toContain('Restaurantes e alimentação');
-    expect(foodRec.templates.map((t) => t.slug)).toContain('tavola');
-
-    // Clínica médica -> Meridian
+    expect(foodRec.templates.map(t=>t.slug)).not.toContain('tavola');
     const clinicRec = recommendTemplatesForBrandSegment('Clínica odontológica estética premium');
-    expect(clinicRec.isFallback).toBe(false);
-    expect(clinicRec.matchedSegments).toContain('Saúde e clínicas');
-    expect(clinicRec.templates.map((t) => t.slug)).toContain('meridian');
+    expect(clinicRec.templates.map(t=>t.slug)).not.toContain('meridian');
 
     // SaaS / Fintech -> Ledgerline / Stratos / Stellar
     const saasRec = recommendTemplatesForBrandSegment('Startup SaaS de gestão financeira e pagamentos');
@@ -211,36 +207,36 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     expect(genericRec.isFallback).toBe(true);
     expect(genericRec.templates.length).toBeGreaterThan(0);
 
-    // Render BrandSegmentTemplatesSection for a Restaurant brand
+    // Render remaining fintech model through the Brand archive
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     render(
       <BrandSegmentTemplatesSection
-        brandName="Bistrô Bellini"
-        segmentContext="Restaurante italiano artesanal e gastronomia"
+        brandName="Finanças Bellini"
+        segmentContext="Fintech SaaS de gestão financeira"
       />,
     );
 
-    expect(screen.getByText(/Modelos de site recomendados para Bistrô Bellini/i)).toBeTruthy();
-    expect(screen.getByTestId('brand-template-card-colorlib-tavola')).toBeTruthy();
+    expect(screen.getByText(/Modelos de site recomendados para Finanças Bellini/i)).toBeTruthy();
+    expect(screen.getByTestId('brand-template-card-colorlib-ledgerline')).toBeTruthy();
     expect(screen.queryByText(/Licença MIT/i)).toBeNull();
 
     // Open live preview right inside Brand Launch
-    fireEvent.click(screen.getByTestId('brand-template-preview-colorlib-tavola'));
-    expect(screen.getByRole('dialog', { name: /Prévia ao vivo do modelo Tavola/i })).toBeTruthy();
+    fireEvent.click(screen.getByTestId('brand-template-preview-colorlib-ledgerline'));
+    expect(screen.getByRole('dialog', { name: /Prévia ao vivo do modelo Ledgerline/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Fechar prévia/i }));
 
     // Download directly from Brand Launch
-    fireEvent.click(screen.getByTestId('brand-template-download-colorlib-tavola'));
+    fireEvent.click(screen.getByTestId('brand-template-download-colorlib-ledgerline'));
     await waitFor(() => {
-      expect(mockSignedCalls).toContainEqual({ collectionId: 'colorlib-tavola' });
-      expect(screen.getByText(/Download iniciado \(colorlib-tavola\.zip\)/i)).toBeTruthy();
+      expect(mockSignedCalls).toContainEqual({ collectionId: 'colorlib-ledgerline' });
+      expect(screen.getByText(/Download iniciado \(colorlib-ledgerline\.zip\)/i)).toBeTruthy();
     });
 
     // The internal Brand archive still reports a missing ZIP clearly.
     mockDownloadMissing = true;
-    fireEvent.click(screen.getByTestId('brand-template-download-colorlib-tavola'));
+    fireEvent.click(screen.getByTestId('brand-template-download-colorlib-ledgerline'));
     await waitFor(() => {
-      expect(screen.getByText(/pacotes\/colorlib-tavola\/template\.zip/i)).toBeTruthy();
+      expect(screen.getByText(/pacotes\/colorlib-ledgerline\/template\.zip/i)).toBeTruthy();
     });
 
     // Switch to All templates and filter to HTML5 UP Blog e revista -> attribution visible
@@ -249,6 +245,10 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
       target: { value: 'Blog e revista' },
     });
     expect(screen.getByTestId('brand-template-attribution-html5up-massively')).toBeTruthy();
+    expect(screen.queryByTestId('brand-template-card-colorlib-pressroom')).toBeNull();
+    fireEvent.change(screen.getByTestId('brand-templates-segment-select'),{target:{value:'all'}});
+    fireEvent.change(screen.getByTestId('brand-templates-search'),{target:{value:'Marigold'}});
+    expect(screen.queryByTestId('brand-template-card-colorlib-marigold')).toBeNull();
 
     clickSpy.mockRestore();
   });

@@ -41,6 +41,19 @@ export const IMPORTED_SITE_TEMPLATES = [
 ] as const;
 
 export type ImportedSiteTemplate = (typeof IMPORTED_SITE_TEMPLATES)[number];
+
+/** Retired from discovery only. These IDs and files remain resolvable so saved
+ * drafts, shared links, downloads and published customer websites stay intact. */
+export const RETIRED_SITE_MODEL_IDS: ReadonlySet<string> = new Set([
+  'marigold', 'northgate', 'syllabus', 'shortlist', 'locale', 'pressroom',
+  'caseworth', 'openhands', 'tavola', 'havenhomes', 'meridian', 'commerce',
+  'lantern', 'stratos', 'northmark', 'atelier', 'drafthouse',
+] satisfies ImportedSiteTemplate['id'][]);
+
+export const VISIBLE_IMPORTED_SITE_TEMPLATES = IMPORTED_SITE_TEMPLATES.filter(
+  template => !RETIRED_SITE_MODEL_IDS.has(template.id),
+);
+
 export function importedSiteUrl(id: ImportedSiteTemplate['id']) {
   return `/site-models/${id}/index.html`;
 }

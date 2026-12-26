@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  TEMPLATES_CATALOG,
+  VISIBLE_TEMPLATES_CATALOG,
   filterTemplatesCatalog,
   formatArchiveSize,
   getEffectiveAttributionText,
@@ -71,7 +71,7 @@ export function BrandSegmentTemplatesSection({
     () => recommendTemplatesForBrandSegment(segmentContext, 6),
     [segmentContext],
   );
-  const allSegments = useMemo(() => getTemplateSegments(TEMPLATES_CATALOG), []);
+  const allSegments = useMemo(() => getTemplateSegments(VISIBLE_TEMPLATES_CATALOG), []);
 
   const [viewMode, setViewMode] = useState<'recommended' | 'all'>('recommended');
   const [query, setQuery] = useState('');
@@ -88,7 +88,7 @@ export function BrandSegmentTemplatesSection({
     if (viewMode === 'recommended' && !query.trim() && selectedSegment === 'all') {
       return recommendation.templates;
     }
-    return filterTemplatesCatalog(TEMPLATES_CATALOG, {
+    return filterTemplatesCatalog(VISIBLE_TEMPLATES_CATALOG, {
       query,
       segment: selectedSegment,
     });
@@ -202,7 +202,7 @@ export function BrandSegmentTemplatesSection({
                   : 'text-white/65 hover:text-white'
               }`}
             >
-              Todos ({TEMPLATES_CATALOG.length})
+              Todos ({VISIBLE_TEMPLATES_CATALOG.length})
             </button>
           </div>
           <a
@@ -256,7 +256,7 @@ export function BrandSegmentTemplatesSection({
               }}
               className="w-full appearance-none rounded-xl border border-white/12 bg-black/50 py-2 pl-8 pr-6 text-xs text-white focus:border-white/35 focus:outline-none"
             >
-              <option value="all">Todos os segmentos ({TEMPLATES_CATALOG.length})</option>
+              <option value="all">Todos os segmentos ({VISIBLE_TEMPLATES_CATALOG.length})</option>
               {allSegments.map((s) => (
                 <option key={s.segment} value={s.segment}>
                   {s.segment} ({s.count})

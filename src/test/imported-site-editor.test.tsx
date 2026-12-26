@@ -162,17 +162,17 @@ describe('personalização dos sites HTML originais',()=>{
   it('opens personalisation from the existing gallery and maintains a sandboxed preview',async()=>{
     mockFiles();
     render(<ImportedSiteGallery/>);
-    fireEvent.click(screen.getByRole('button',{name:'Abrir site Tavola'}));
+    fireEvent.click(screen.getByRole('button',{name:'Abrir site Liftoff'}));
     fireEvent.click(screen.getByRole('button',{name:'Personalizar este site'}));
-    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Tavola').getAttribute('sandbox')).toBe('allow-scripts'));
+    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Liftoff').getAttribute('sandbox')).toBe('allow-scripts'));
     fireEvent.change(screen.getByLabelText('Nome da marca'),{target:{value:'Bistrô Teste'}});
     fireEvent.click(screen.getByRole('button',{name:'Salvar rascunho'}));
-    expect(readSiteDraft('tavola').name).toBe('Bistrô Teste');
-    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Tavola').getAttribute('srcdoc')).toContain('Bistrô Teste'));
-    fireEvent.change(screen.getByLabelText('Página do site'),{target:{value:'menu.html'}});
-    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Tavola').getAttribute('srcdoc')).toContain('Bistrô Teste'));
+    expect(readSiteDraft('liftoff').name).toBe('Bistrô Teste');
+    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Liftoff').getAttribute('srcdoc')).toContain('Bistrô Teste'));
+    fireEvent.change(screen.getByLabelText('Página do site'),{target:{value:'split.html'}});
+    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Liftoff').getAttribute('srcdoc')).toContain('Bistrô Teste'));
     fireEvent.click(screen.getByRole('button',{name:'Prévia celular'}));
-    expect(screen.getByTitle('Prévia personalizada Tavola').style.width).toBe('390px');
+    expect(screen.getByTitle('Prévia personalizada Liftoff').style.width).toBe('390px');
   });
   it('prefills an existing Brand project without changing the native website',async()=>{
     mockFiles();

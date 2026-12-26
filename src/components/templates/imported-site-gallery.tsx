@@ -4,7 +4,7 @@ const ImportedSiteEditor = lazy(() => import('./imported-site-editor').then(m =>
 import { ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { resolveBrandingSegmentProfile } from '@/lib/branding/segment-intelligence';
-import { IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
+import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
 export function ImportedSiteGallery({ segmentContext, pageHeading = false, editorBrand }: { segmentContext?: string; pageHeading?: boolean; editorBrand?: SiteEditorBrand }) {
   const [selected, setSelected] = useState<ImportedSiteTemplate | null>(null);
@@ -19,7 +19,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     const segment = segmentContext ? resolveBrandingSegmentProfile(segmentContext).id : null;
     const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const search = normalize(query);
-    return [...IMPORTED_SITE_TEMPLATES]
+    return [...VISIBLE_IMPORTED_SITE_TEMPLATES]
       .sort((a, b) => Number(b.segment === segment) - Number(a.segment === segment))
       .filter((template) => (!category || template.id === category || template.segment === category) && (!search || normalize(template.name+' '+template.label).includes(search)));
   }, [segmentContext, category, query]);
@@ -40,7 +40,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           ) : (
             <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">Explore sites completos</h2>
           )}
-          <p className="mt-2 text-sm text-zinc-400">{IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos, com código original e navegação real.</p>
+          <p className="mt-2 text-sm text-zinc-400">{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos, com código original e navegação real.</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <input type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Buscar sites…" value={query} onChange={e=>setQuery(e.target.value)}
@@ -50,7 +50,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           <option value="">Todos os segmentos</option>
           <option value="barbearia">Todas as barbearias</option>
           <option value="pet">Todos os negócios pet</option>
-          {IMPORTED_SITE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
+          {VISIBLE_IMPORTED_SITE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
         </select>
         </div>
       </header>
